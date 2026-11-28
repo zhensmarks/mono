@@ -2,6 +2,7 @@ slint::include_modules!();
 
 mod batch;
 mod batch_exec;
+mod credman;
 mod db;
 mod doc_manager;
 mod executor;
@@ -1573,6 +1574,16 @@ struct LiveFetch {
 /// Fetch sheet + POINTS dari Sheets API (jalan di thread latar).
 /// Mengembalikan Err bila kredensial/ID tidak lengkap atau API gagal.
 fn fetch_live_sheets(cfg: &SheetsConfig) -> Result<LiveFetch, String> {
+    // File kredensial hilang = penyebab POINTS 0 yang paling sering
+    // (28 Nov 2026: Google.CredsPath menunjuk file yang sudah tidak
+    // ada di PC) — sebutkan jalurnya + tempat memperbaikinya, jangan
+    // hanya "gagal membaca" (dulu POINTS diam-diam 0).
+    if !std::path::Path::new(&cfg.creds_path).is_file() {
+        return Err(format!(
+            "File kredensial Google tidak ditemukan: {} — atur ulang di Settings > Account (Google Integration)",
+            cfg.creds_path
+        ));
+    }
     let creds = sheets_api::ServiceAccount::from_file(&cfg.creds_path)?;
     let mut client =
         sheets_api::SheetsClient::new(creds).with_bases(&cfg.api_base, &cfg.token_url);
@@ -4315,6 +4326,49 @@ fn push_reguler_to_ui(
 
 /// Isi push_reguler_to_ui tanpa sinkronisasi window terlepas
 /// (alasan sama seperti push_batch_to_ui_inner).
+/// Baris Daftar untuk UI + klik: hasil scan Folder Reguler, atau
+/// (bila scan kosong — DB asli tidak punya kunci
+/// `Batch.FolderReguler`, jadi tidak ada yang di-scan) sekolah
+/// working-set. Tanpa fallback ini Daftar kosong setelah tambah
+/// sekolah lewat "Pilih Folder" lalu kembali (28 Nov 2026), padahal
+/// sekolahnya sudah ada di working set. Mengembalikan (baris,
+/// dari-working-set?) — baris fallback tidak punya hitungan file
+/// (file_count -1 = tidak tampil).
+fn reguler_display_rows(
+    st: &batch::BatchState,
+    scan: &RegulerScanState,
+) -> (Vec<batch::RegulerRow>, bool) {
+    let filtered = batch::filter_reguler_rows(&scan.all, &scan.filter, &scan.month);
+    if !filtered.is_empty() || !scan.month.is_empty() {
+        return (filtered, false);
+    }
+    let q = scan.filter.trim().to_ascii_lowercase();
+    let rows: Vec<batch::RegulerRow> = st
+        .working_set
+        .iter()
+        .filter(|e| q.is_empty() || e.name.to_ascii_lowercase().contains(&q))
+        .map(|e| batch::RegulerRow {
+            bulan: String::new(),
+            marketing: String::new(),
+            sekolah: e.name.clone(),
+            path: e.path.clone(),
+            counts: batch::FileCounts::default(),
+        })
+        .collect();
+    // Dedup per nama sekolah (28 Nov 2026): satu sekolah bisa punya
+    // DUA entri working set — folder sekolahnya (dari "Pilih Folder")
+    // dan subfolder PILIHAN-nya (dari klik baris Daftar, yang me-resolve
+    // ke PILIHAN via resolve_pilihan_dir). Daftar menampilkan SEKOLAH,
+    // jadi nama yang sama hanya boleh muncul sekali (entri terbaru menang).
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let rows: Vec<batch::RegulerRow> = rows
+        .into_iter()
+        .filter(|r| seen.insert(r.sekolah.to_ascii_lowercase()))
+        .collect();
+    let is_fallback = !rows.is_empty();
+    (rows, is_fallback)
+}
+
 fn push_reguler_to_ui_inner(
     ui: &AppWindow,
     st: &batch::BatchState,
@@ -4356,7 +4410,7 @@ fn push_reguler_to_ui_inner(
             .unwrap_or(-1)
     };
     ui.set_reguler_scan_dir_idx(scan_idx);
-    let filtered = batch::filter_reguler_rows(&scan.all, &scan.filter, &scan.month);
+    let (filtered, is_fallback) = reguler_display_rows(st, scan);
     let rows: Vec<RegulerSchoolRow> = filtered
         .iter()
         .map(|r| RegulerSchoolRow {
@@ -4367,9 +4421,15 @@ fn push_reguler_to_ui_inner(
             // Angka dari cache scan (keranjang ekstensi pilihan);
             // cache lama (counts 0 semua) dimigrasikan refresh
             // inkremental sekali (counts_v) sebelum tampil di sini.
-            file_count: r.counts.get(&st.file_count_ext) as i32,
+            // Baris fallback (working set) belum dihitung → -1.
+            file_count: if is_fallback {
+                -1
+            } else {
+                r.counts.get(&st.file_count_ext) as i32
+            },
         })
         .collect();
+    let row_count = rows.len();
     ui.set_reguler_scan_rows(slint::ModelRc::new(slint::VecModel::from(rows)));
     let mut months = vec!["Semua bulan".to_string()];
     months.extend(batch::reguler_months(&scan.all));
@@ -4386,12 +4446,12 @@ fn push_reguler_to_ui_inner(
     ui.set_reguler_month_idx(month_idx);
     let status = if scan.scanning {
         "Memindai…".to_string()
-    } else if scan.dir.is_empty() {
+    } else if row_count == 0 && scan.dir.is_empty() {
         "Pilih direktori dulu".to_string()
-    } else if filtered.is_empty() {
+    } else if row_count == 0 {
         "Tidak ada sekolah".to_string()
     } else {
-        format!("{} sekolah", filtered.len())
+        format!("{} sekolah", row_count)
     };
     ui.set_reguler_scan_status(slint::SharedString::from(status.as_str()));
 }
@@ -5346,6 +5406,38 @@ fn batch_task_followup_ui(
 
 /// Baca satu key DB (port dulu, lalu key C# sebagai fallback — DB asli
 /// abeng memakai key C# `Configs.Master.*`).
+/// Simpan secret Trello (`Trello.ApiKey` / `Trello.Token`) dengan
+/// paritas C# `SetAsync` (`DatabaseService.cs`): di Windows tulis ke
+/// Windows Credential Manager + hapus baris legacy di DB (C#
+/// `DeleteLegacyValueAsync`); kosong = hapus dari vault + DB.
+/// Bila tulis vault gagal, simpan ke DB sebagai fallback (jangan
+/// sampai kredensial hilang). Di luar Windows (tidak ada vault)
+/// tulis ke DB seperti biasa.
+fn save_trello_secret(db: &mut DatabaseService, key: &str, value: &str) {
+    let v = value.trim();
+    if cfg!(target_os = "windows") {
+        if v.is_empty() {
+            let _ = credman::delete_secret(key);
+            let _ = db.delete(key);
+        } else {
+            match credman::write_secret(key, v) {
+                Ok(()) => {
+                    let _ = db.delete(key);
+                }
+                Err(e) => {
+                    eprintln!(
+                        "[trello] gagal simpan {} ke vault ({}); disimpan ke DB sebagai fallback",
+                        key, e
+                    );
+                    let _ = db.set(key, v, "String");
+                }
+            }
+        }
+    } else {
+        let _ = db.set(key, v, "String");
+    }
+}
+
 fn batch_db_get(db: &Option<Arc<Mutex<DatabaseService>>>, port_key: &str, csharp_key: &str) -> String {
     let Some(dbm) = db else { return String::new() };
     let Ok(g) = dbm.lock() else { return String::new() };
@@ -6882,6 +6974,18 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     }
 
+    // Daftar awal dari working set bila tidak ada cache/scan yang
+    // mengisinya (28 Nov 2026): tanpa ini reguler-scan-rows tetap
+    // model kosong sampai ada scan/refresh, padahal working set
+    // (tersimpan di DB) sudah berisi sekolah — Daftar tampak kosong
+    // di tab BATCH pertama kali dibuka. Fallback working-set di
+    // reguler_display_rows yang mengisi barisnya.
+    {
+        let s = batch_state.lock().unwrap();
+        let sc = reguler_scan_state.lock().unwrap();
+        push_reguler_to_ui_inner(&ui, &s, &sc, false);
+    }
+
     // Task Manager — window OS terpisah (tahap 5): cell + flag tampil,
     // pola sama seperti sheet_win / DynamicBarWindow (buka-ulang selalu
     // buat window baru).
@@ -6905,11 +7009,36 @@ fn main() -> Result<(), slint::PlatformError> {
 
     if let Some(ref db_mutex) = db {
         if let Ok(db_guard) = db_mutex.lock() {
-            if let Some(key) = db_guard.get("Trello.ApiKey") {
+            // Kredensial Trello: C# menyimpannya di Windows Credential
+            // Manager (bukan DB) — baca vault dulu, fallback DB
+            // (credman.rs). Tanpa ini port tidak pernah melihat
+            // kredensial C# (DB asli tidak punya baris
+            // Trello.ApiKey/Token sama sekali — ditemukan 28 Nov
+            // 2026, dashboard 0 card). Nilai DB di sini sudah
+            // di-unquote oleh db.get (C# menulis string dikutip JSON).
+            let vault_key = credman::read_secret("Trello.ApiKey");
+            let vault_tok = credman::read_secret("Trello.Token");
+            if let Some(key) = vault_key
+                .clone()
+                .or_else(|| db_guard.get("Trello.ApiKey"))
+            {
+                eprintln!(
+                    "[trello] api-key dimuat ({} karakter, sumber: {})",
+                    key.chars().count(),
+                    if vault_key.is_some() { "vault" } else { "db" }
+                );
                 init_trello_key = key.clone();
                 ui.set_trello_api_key(slint::SharedString::from(key));
             }
-            if let Some(token) = db_guard.get("Trello.Token") {
+            if let Some(token) = vault_tok
+                .clone()
+                .or_else(|| db_guard.get("Trello.Token"))
+            {
+                eprintln!(
+                    "[trello] token dimuat ({} karakter, sumber: {})",
+                    token.chars().count(),
+                    if vault_tok.is_some() { "vault" } else { "db" }
+                );
                 init_trello_tok = token.clone();
                 ui.set_trello_token(slint::SharedString::from(token));
             }
@@ -7172,7 +7301,9 @@ fn main() -> Result<(), slint::PlatformError> {
                 ui.set_app_path_profesi(slint::SharedString::from(v));
             }
             if let Some(v) = db_guard.get("Trello.IsConnected") {
-                let conn = v == "true" || v == "1";
+                // C# menulis "True" (kapital) — bandingkan tak peka
+                // huruf; sebelumnya "True" dibaca false (28 Nov 2026).
+                let conn = v.eq_ignore_ascii_case("true") || v == "1";
                 ui.set_app_trello_connected(conn);
                 if conn {
                     ui.set_app_trello_status(slint::SharedString::from("Tersambung ke Trello."));
@@ -7481,6 +7612,18 @@ fn main() -> Result<(), slint::PlatformError> {
             // Error fetch pertama (trello2, item 6): refresh manual
             // harus memberi tahu bila gagal, bukan toast "sukses".
             let mut first_err: Option<String> = None;
+            // Log diagnosis (28 Nov 2026: dashboard 0 card di PC
+            // tanpa jejak — kredensial/list ID tidak pernah
+            // tercatat). Hanya PANJANG kredensial, bukan isinya.
+            eprintln!(
+                "[trello] sync mulai: key {} karakter, token {} karakter, base {}, lists editing={} revision={} late={}",
+                k.chars().count(),
+                t.chars().count(),
+                base_url,
+                !el.is_empty(),
+                !rl.is_empty(),
+                !ll.is_empty()
+            );
             if !k.is_empty() && !t.is_empty() {
                 // Skip bila list ini masih di-fetch thread lain
                 // (auto-refresh / refresh manual — `if (!IsRefreshing)`
@@ -7490,6 +7633,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     let cards_res =
                         trello_api::TrelloApiService::fetch_cards(&base_url, &k, &t, &el);
                     if let Err(e) = &cards_res {
+                        eprintln!("[trello] EDITING fetch gagal: {}", e);
                         if first_err.is_none() {
                             first_err = Some(format!("EDITING: {}", e));
                         }
@@ -7640,6 +7784,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     let cards_res =
                         trello_api::TrelloApiService::fetch_cards(&base_url, &k, &t, &rl);
                     if let Err(e) = &cards_res {
+                        eprintln!("[trello] REVISION fetch gagal: {}", e);
                         if first_err.is_none() {
                             first_err = Some(format!("REVISION: {}", e));
                         }
@@ -7773,6 +7918,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     let cards_res =
                         trello_api::TrelloApiService::fetch_cards(&base_url, &k, &t, &ll);
                     if let Err(e) = &cards_res {
+                        eprintln!("[trello] LATE fetch gagal: {}", e);
                         if first_err.is_none() {
                             first_err = Some(format!("LATE: {}", e));
                         }
@@ -7928,6 +8074,21 @@ fn main() -> Result<(), slint::PlatformError> {
                         u.set_toast(slint::SharedString::from("Trello di-refresh"));
                     }
                 });
+            } else if let Some(err) = first_err {
+                // Startup / auto-refresh gagal: jangan toast (spam
+                // tiap 60 detik), tapi JANGAN diam — tulis ke status
+                // Trello + log, supaya "0 card" karena fetch gagal
+                // tidak terlihat seperti "tidak ada kartu" (28 Nov
+                // 2026: dashboard PC 0/0/0 tanpa pesan apa pun).
+                eprintln!("[trello] sync gagal: {}", err);
+                let _ = ui_weak.upgrade_in_event_loop(move |u| {
+                    u.set_app_trello_status(slint::SharedString::from(format!(
+                        "Gagal memuat Trello — {}",
+                        err
+                    )));
+                });
+            } else {
+                eprintln!("[trello] sync selesai: {} card", synced);
             }
         });
     }
@@ -9110,7 +9271,26 @@ fn main() -> Result<(), slint::PlatformError> {
         let ui_weak = ui.as_weak();
         let batch_c = batch_win_cell.clone();
         let st = batch_state.clone();
+        let db_c = db.clone();
+        let scripts = batch_scripts.clone();
         ui.on_batch_refresh(move || {
+            // Daftar script ikut di-scan ulang: folder Scripts bisa
+            // muncul/diperbaiki setelah startup — daftar yang dipindai
+            // sekali di startup akan basi (28 Nov 2026: Scripts
+            // disalin ke <exe>/Scripts setelah app jalan, chip tetap
+            // label default).
+            {
+                let dir = batch_scripts_dir(&db_c);
+                let fresh = batch_exec::scan_master_scripts(&dir);
+                let names: Vec<String> =
+                    fresh.iter().map(|e| e.display.clone()).collect();
+                *scripts.lock().unwrap() = fresh;
+                if !names.is_empty() {
+                    if let Some(ui) = ui_weak.upgrade() {
+                        ui.set_batch_scripts(sheet_model(names));
+                    }
+                }
+            }
             {
                 let mut s = st.lock().unwrap();
                 batch::rescan_all(&mut s.roots);
@@ -9416,8 +9596,11 @@ fn main() -> Result<(), slint::PlatformError> {
                 return;
             };
             let (path, school, dir) = {
+                let s = st.lock().unwrap();
                 let sc = scan.lock().unwrap();
-                let rows = batch::filter_reguler_rows(&sc.all, &sc.filter, &sc.month);
+                // Baris yang sama dengan yang ditampilkan Daftar
+                // (termasuk fallback working-set — reguler_display_rows).
+                let (rows, _) = reguler_display_rows(&s, &sc);
                 match rows.get(idx as usize) {
                     Some(r) => (r.path.clone(), r.sekolah.clone(), sc.dir.clone()),
                     None => return,
@@ -9487,6 +9670,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let ui_weak = ui.as_weak();
         let batch_c = batch_win_cell.clone();
         let st = batch_state.clone();
+        let scan = reguler_scan_state.clone();
+        let handle = batch_run_handle.clone();
         ui.on_batch_back_to_list(move || {
             let Some(ui) = ui_weak.upgrade() else {
                 return;
@@ -9496,7 +9681,13 @@ fn main() -> Result<(), slint::PlatformError> {
                 s.clear();
             }
             push_batch_to_ui(&ui, &st.lock().unwrap(), &batch_c);
-            sync_batch_to_open_window(&batch_c, &ui);
+            // Daftar juga harus disegarkan di sini: push_batch_to_ui
+            // TIDAK menyentuh reguler-scan-rows, jadi tanpa ini Daftar
+            // tetap kosong walau working set berisi sekolah (28 Nov
+            // 2026 — reguler_display_rows punya fallback working-set
+            // yang tidak pernah dipanggil dari jalur ini).
+            let sc = scan.lock().unwrap();
+            push_reguler_to_ui(&ui, &st.lock().unwrap(), &sc, handle.is_running(), &batch_c);
         });
     }
     {
@@ -9566,9 +9757,11 @@ fn main() -> Result<(), slint::PlatformError> {
                         }
                     })
             };
+            eprintln!("[batch] run-script '{}' -> file '{}'", name, filename);
             if let Err(msg) = batch_start_run(
                 &ui, &handle, &db_c, &st, &pl, &task_cell, &task_visible, &filename, &batch_c,
             ) {
+                eprintln!("[batch] run-script '{}' gagal: {}", name, msg);
                 ui.set_toast(slint::SharedString::from(msg));
             }
         });
@@ -9789,8 +9982,8 @@ fn main() -> Result<(), slint::PlatformError> {
                             let name = member.full_name.unwrap_or(member.username);
                             if let Some(ref db_mutex) = db_c {
                                 if let Ok(mut g) = db_mutex.lock() {
-                                    let _ = g.set("Trello.ApiKey", &k, "String");
-                                    let _ = g.set("Trello.Token", &t, "String");
+                                    save_trello_secret(&mut g, "Trello.ApiKey", &k);
+                                    save_trello_secret(&mut g, "Trello.Token", &t);
                                     let _ = g.set(
                                         "Trello.BaseUrl",
                                         &trello_api::normalize_base_url(&base_url),
@@ -11978,8 +12171,8 @@ fn main() -> Result<(), slint::PlatformError> {
 
                 if let Some(ref db_mutex) = db_clone {
                     if let Ok(mut db_guard) = db_mutex.lock() {
-                        let _ = db_guard.set("Trello.ApiKey", &k, "String");
-                        let _ = db_guard.set("Trello.Token", &t, "String");
+                        save_trello_secret(&mut db_guard, "Trello.ApiKey", &k);
+                        save_trello_secret(&mut db_guard, "Trello.Token", &t);
                         let _ = db_guard.set(
                             "Trello.BaseUrl",
                             &trello_api::normalize_base_url(&base_url),
@@ -15165,6 +15358,15 @@ fn main() -> Result<(), slint::PlatformError> {
                             let Some(ui) = ui_weak.upgrade() else {
                                 continue;
                             };
+                            // Pesan juga di toast (bukan hanya status
+                            // spreadsheet) supaya user yang hanya melihat
+                            // dashboard tahu kenapa POINTS 0 — fetch
+                            // hanya jalan di startup + Muat Ulang manual,
+                            // jadi toast tidak spam (28 Nov 2026).
+                            ui.set_toast(slint::SharedString::from(format!(
+                                "Google Sheets gagal: {}",
+                                e
+                            )));
                             set_sheet_status_both(
                                 &ui,
                                 &sheet_cell_inbox,
@@ -15986,6 +16188,40 @@ mod tests {
         assert_eq!(range_start_row("ALL DATA REGULER!A3:Z"), 3);
         assert_eq!(range_start_row("EDITOR HARIAN!J14"), 14);
         assert_eq!(range_start_row(""), 1);
+    }
+
+    #[test]
+    fn reguler_display_rows_fallback_dedups_same_school() {
+        // Satu sekolah bisa punya dua entri working set (folder sekolah
+        // + subfolder PILIHAN-nya) — Daftar menampilkan SEKOLAH, jadi
+        // nama yang sama hanya boleh muncul sekali (28 Nov 2026).
+        let mut st = batch::BatchState::default();
+        st.working_set = vec![
+            batch::WorkingSetEntry {
+                name: "26_TK PUTRA AMANAH (SUSULAN)".to_string(),
+                path: "/tmp/x/26_TK PUTRA AMANAH (SUSULAN)/PILIHAN".to_string(),
+            },
+            batch::WorkingSetEntry {
+                name: "26_TK PUTRA AMANAH (SUSULAN)".to_string(),
+                path: "/tmp/x/26_TK PUTRA AMANAH (SUSULAN)".to_string(),
+            },
+            batch::WorkingSetEntry {
+                name: "SDN LAIN".to_string(),
+                path: "/tmp/x/SDN LAIN".to_string(),
+            },
+        ];
+        let scan = RegulerScanState {
+            dir: String::new(),
+            all: vec![],
+            filter: String::new(),
+            month: String::new(),
+            scanning: false,
+        };
+        let (rows, is_fallback) = reguler_display_rows(&st, &scan);
+        assert!(is_fallback);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].sekolah, "26_TK PUTRA AMANAH (SUSULAN)");
+        assert_eq!(rows[1].sekolah, "SDN LAIN");
     }
 
     #[test]

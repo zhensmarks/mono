@@ -2,6 +2,19 @@ use rusqlite::{Connection, Result, params};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// Kupas satu lapis kutip JSON dari nilai string DB (lihat
+/// `DatabaseService::get`): `"abc"` → `abc`, `abc` → `abc`,
+/// `{"a":1}` / `[1,2]` / `60` / `true` → apa adanya.
+pub fn unquote_db_string(raw: &str) -> String {
+    let t = raw.trim();
+    if t.len() >= 2 && t.starts_with('"') && t.ends_with('"') {
+        if let Ok(inner) = serde_json::from_str::<String>(t) {
+            return inner;
+        }
+    }
+    raw.to_string()
+}
+
 pub struct DatabaseService {
     conn: Connection,
     #[allow(dead_code)]
@@ -28,13 +41,36 @@ impl DatabaseService {
         })
     }
 
-    pub fn get(&self, key: &str) -> Option<String> {
+    /// Baca nilai mentah satu kunci (apa adanya di kolom Value —
+    /// dipakai bila pemanggil memang butuh JSON mentahnya, mis.
+    /// `keys_with_prefix` / debug). Untuk nilai string biasa pakai
+    /// `get` (yang mengupas kutip JSON gaya C#).
+    pub fn get_raw(&self, key: &str) -> Option<String> {
         let mut stmt = self
             .conn
             .prepare("SELECT Value FROM KeyValueStore WHERE Key = ?1")
             .ok()?;
         let val: Result<String> = stmt.query_row(params![key], |row| row.get(0));
         val.ok()
+    }
+
+    /// Baca nilai string satu kunci.
+    ///
+    /// C# menyimpan SEMUA nilai lewat `JsonSerializer.Serialize`
+    /// (`DatabaseService.SetAsync`) — string tersimpan dikutip JSON,
+    /// mis. `Trello.EditingListId` = `"68180ea016681efa4f5063c5"`,
+    /// `Configs.Master.LocalOutput` = `"D:\\#GAWENA\\"`, `User.Name`
+    /// = `"ABENG"`. Port sendiri menulis polos (`set` tanpa kutip).
+    /// Fungsi ini mengupas SATU lapis kutip JSON bila ada, supaya
+    /// pemanggil selalu dapat string polos apa pun penulisnya
+    /// (ditemukan 28 Nov 2026: port memakai nilai mentah → URL
+    /// Trello `/lists/"68180..."/cards` 404, `LocalOutput` +
+    /// `Google.CredsPath` + path UNC Explorer tidak ketemu,
+    /// `Trello.IsConnected` = `"True"` dibaca false).
+    /// Bukan string JSON (angka/bool polos, objek/array JSON) →
+    /// dikembalikan apa adanya.
+    pub fn get(&self, key: &str) -> Option<String> {
+        self.get_raw(key).map(|v| unquote_db_string(&v))
     }
 
     pub fn set(&mut self, key: &str, value: &str, val_type: &str) -> Result<()> {
@@ -318,6 +354,59 @@ mod tests {
         assert_eq!(rows[1].0, "Trello.DescOverride.48328499");
         // Prefix lain tidak ikut.
         assert!(db.keys_with_prefix("Tidak.Ada.").is_empty());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn get_unquotes_csharp_json_strings() {
+        // DB asli C#: semua string dikutip JSON. Port: polos. get()
+        // harus mengembalikan string polos untuk keduanya.
+        let dir = test_dir("unquote");
+        let mut db = open_test_db(&dir.join("live.db"));
+        // Simulasi tulisan C# (JsonSerializer.Serialize).
+        db.conn
+            .execute(
+                "INSERT INTO KeyValueStore (Key, Value, Type) VALUES (?1, ?2, 'System.String')",
+                params!["Trello.EditingListId", "\"68180ea016681efa4f5063c5\""],
+            )
+            .unwrap();
+        db.conn
+            .execute(
+                "INSERT INTO KeyValueStore (Key, Value, Type) VALUES (?1, ?2, 'System.String')",
+                params!["Configs.Master.LocalOutput", "\"D:\\\\#GAWENA\\\\\""],
+            )
+            .unwrap();
+        db.conn
+            .execute(
+                "INSERT INTO KeyValueStore (Key, Value, Type) VALUES (?1, ?2, 'System.String')",
+                params!["Trello.IsConnected", "\"True\""],
+            )
+            .unwrap();
+        // Tulisan port (polos) tetap terbaca.
+        db.set("User.Name", "ABENG", "String").unwrap();
+        db.set("Configs.Window.Width", "960", "String").unwrap();
+        db.set("Doc.Tabs", "[{\"a\":1}]", "String").unwrap();
+
+        assert_eq!(
+            db.get("Trello.EditingListId").as_deref(),
+            Some("68180ea016681efa4f5063c5")
+        );
+        assert_eq!(
+            db.get("Configs.Master.LocalOutput").as_deref(),
+            Some("D:\\#GAWENA\\")
+        );
+        assert_eq!(db.get("Trello.IsConnected").as_deref(), Some("True"));
+        assert_eq!(db.get("User.Name").as_deref(), Some("ABENG"));
+        assert_eq!(db.get("Configs.Window.Width").as_deref(), Some("960"));
+        assert_eq!(db.get("Doc.Tabs").as_deref(), Some("[{\"a\":1}]"));
+        // get_raw tetap mengembalikan apa adanya.
+        assert_eq!(
+            db.get_raw("Trello.EditingListId").as_deref(),
+            Some("\"68180ea016681efa4f5063c5\"")
+        );
+        assert_eq!(unquote_db_string("\"a\\\"b\""), "a\"b");
+        assert_eq!(unquote_db_string("polos"), "polos");
+        assert_eq!(unquote_db_string(""), "");
         let _ = fs::remove_dir_all(&dir);
     }
 

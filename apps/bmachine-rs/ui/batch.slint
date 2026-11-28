@@ -687,16 +687,38 @@ export component BatchView inherits Rectangle {
                             padding: Design.space-md;
                             spacing: Design.space-sm;
 
-                            HorizontalLayout {
-                                height: 24px * root.ui-scale;
-                                spacing: 8px * root.ui-scale;
-                                Text {
-                                    text: "SOURCE";
-                                    font-size: 11px * root.ui-scale;
-                                    font-weight: 800;
-                                    color: Design.text-muted;
-                                    letter-spacing: 1px * root.ui-scale;
-                                    vertical-alignment: center;
+                            // Header SOURCE: label + status di baris 1,
+                            // NAMA SEKOLAH PENUH di baris 2 (wrap, bukan
+                            // elide — 28 Nov 2026: "26_TK PUTRA AMANAH
+                            // (SU…" terpotong di header; abeng melarang
+                            // ada yang terpotong).
+                            VerticalLayout {
+                                spacing: 2px * root.ui-scale;
+                                HorizontalLayout {
+                                    height: 24px * root.ui-scale;
+                                    spacing: 8px * root.ui-scale;
+                                    Text {
+                                        text: "SOURCE";
+                                        font-size: 11px * root.ui-scale;
+                                        font-weight: 800;
+                                        color: Design.text-muted;
+                                        letter-spacing: 1px * root.ui-scale;
+                                        vertical-alignment: center;
+                                    }
+                                    Text {
+                                        text: root.batch-out-pending ? "(pending)" : "";
+                                        font-size: 11px * root.ui-scale;
+                                        font-weight: 700;
+                                        color: Design.cat-revision;
+                                        vertical-alignment: center;
+                                    }
+                                    Text {
+                                        text: root.batch-sel-count > 0 ? root.batch-sel-count + " dipilih" : "";
+                                        font-size: 11px * root.ui-scale;
+                                        font-weight: 700;
+                                        color: Design.accent;
+                                        vertical-alignment: center;
+                                    }
                                 }
                                 Text {
                                     text: root.src-name;
@@ -704,22 +726,7 @@ export component BatchView inherits Rectangle {
                                     font-weight: 700;
                                     color: Design.text-primary;
                                     vertical-alignment: center;
-                                    horizontal-stretch: 1;
-                                    overflow: elide;
-                                }
-                                Text {
-                                    text: root.batch-out-pending ? "(pending)" : "";
-                                    font-size: 11px * root.ui-scale;
-                                    font-weight: 700;
-                                    color: Design.cat-revision;
-                                    vertical-alignment: center;
-                                }
-                                Text {
-                                    text: root.batch-sel-count > 0 ? root.batch-sel-count + " dipilih" : "";
-                                    font-size: 11px * root.ui-scale;
-                                    font-weight: 700;
-                                    color: Design.accent;
-                                    vertical-alignment: center;
+                                    wrap: word-wrap;
                                 }
                             }
                             HSeparator { }
@@ -831,16 +838,29 @@ export component BatchView inherits Rectangle {
                             padding: Design.space-md;
                             spacing: Design.space-sm;
 
-                            HorizontalLayout {
-                                height: 24px * root.ui-scale;
-                                spacing: 8px * root.ui-scale;
-                                Text {
-                                    text: "OUTPUT";
-                                    font-size: 11px * root.ui-scale;
-                                    font-weight: 800;
-                                    color: Design.text-muted;
-                                    letter-spacing: 1px * root.ui-scale;
-                                    vertical-alignment: center;
+                            // Header OUTPUT: label + status di baris 1,
+                            // NAMA OUTPUT PENUH di baris 2 (wrap, bukan
+                            // elide — sama seperti SOURCE, 28 Nov 2026).
+                            VerticalLayout {
+                                spacing: 2px * root.ui-scale;
+                                HorizontalLayout {
+                                    height: 24px * root.ui-scale;
+                                    spacing: 8px * root.ui-scale;
+                                    Text {
+                                        text: "OUTPUT";
+                                        font-size: 11px * root.ui-scale;
+                                        font-weight: 800;
+                                        color: Design.text-muted;
+                                        letter-spacing: 1px * root.ui-scale;
+                                        vertical-alignment: center;
+                                    }
+                                    Text {
+                                        text: root.batch-out-pending ? "(pending)" : "";
+                                        font-size: 11px * root.ui-scale;
+                                        font-weight: 700;
+                                        color: Design.cat-revision;
+                                        vertical-alignment: center;
+                                    }
                                 }
                                 Text {
                                     text: root.selected-output;
@@ -848,15 +868,7 @@ export component BatchView inherits Rectangle {
                                     font-weight: 700;
                                     color: Design.text-primary;
                                     vertical-alignment: center;
-                                    horizontal-stretch: 1;
-                                    overflow: elide;
-                                }
-                                Text {
-                                    text: root.batch-out-pending ? "(pending)" : "";
-                                    font-size: 11px * root.ui-scale;
-                                    font-weight: 700;
-                                    color: Design.cat-revision;
-                                    vertical-alignment: center;
+                                    wrap: word-wrap;
                                 }
                             }
                             HSeparator { }
@@ -1025,6 +1037,11 @@ export component BatchView inherits Rectangle {
                         label: "Replace";
                         variant: "secondary";
                         scale: root.ui-scale;
+                        // Nonaktif bila tidak ada yang dipilih — Replace
+                        // (Auto) butuh seleksi folder (28 Nov 2026: klik
+                        // tanpa seleksi hanya toast "Pilih folder dulu"
+                        // yang mudah terlewat, dikira tombol mati).
+                        enabled: root.batch-sel-count > 0;
                         clicked => { root.batch-replace-auto(); }
                     }
                 }
