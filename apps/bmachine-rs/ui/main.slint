@@ -1305,6 +1305,129 @@ export component AppWindow inherits Window {
     // kecil sementara kartunya tinggi — teks harus mengisi kartu.
     property <float> card-scale: max(root.ui-scale, ((root.height - 68px * root.ui-scale - 42px) / 1px) / 400);
 
+    // ----- Grid bento dashboard (abeng 28 Nov 18:03, ref video bento) -----
+    // Lebar: hero EDITING besar di kiri + 3 kartu kecil menumpuk di kanan.
+    // Sempit (content-width < 560px, window ~520px min-width): 1 kolom,
+    // hero di atas, kartu kecil menumpuk — di-scroll (Flickable).
+    property <bool> bento-single: root.content-width < 560px;
+    // Tinggi baris grid (sama seperti grid 2x2 lama, cap 240px).
+    property <length> bento-row-h: min((root.height - 68px * root.ui-scale - 42px) / 2, 240px);
+    // Lebar hero / kartu kecil (mode lebar): 58/42 dari lebar grid dalam.
+    property <length> bento-hero-w: (root.content-width - 52px) * 0.58;
+    property <length> bento-small-w: (root.content-width - 52px) * 0.42;
+    // Tinggi hero = 2 baris; kartu kecil = sepertiga kolom kanan.
+    property <length> bento-hero-h: 2 * root.bento-row-h + Design.space-md;
+    property <length> bento-small-h: (root.bento-hero-h - 2 * Design.space-md) / 3;
+    // Ukuran font nilai: hero 96px tetap (hierarki); kartu kecil 48px
+    // (1 kolom) atau dibatasi tinggi kartu di mode lebar (bento kecil
+    // lebih pendek dari grid 2x2 lama) + lebar — tidak pernah < 16px.
+    property <length> bento-hero-val-size: root.bento-single ? 56px : 96px;
+    property <length> bento-small-val-size: root.bento-single ? 48px : max(16px, min(root.bento-small-w * 0.18, (root.bento-small-h - 84px) / 1.25));
+    // Mode 1 kolom: tinggi hero/kecil diskalakan card-scale supaya isi
+    // (font/padding ikut scale) tidak meluber di window tinggi-sempit.
+    property <length> bento-single-hero-h: 176px * root.card-scale + 84px;
+    property <length> bento-single-small-h: 76px * root.card-scale + 72px;
+    // Tinggi total grid (isi Flickable): lebar = hero; 1 kolom =
+    // hero + 3 kecil + spasi + padding bawah.
+    property <length> bento-grid-h: root.bento-single ? root.bento-single-hero-h + 3 * root.bento-single-small-h + 3 * Design.space-md + 24px : root.bento-hero-h;
+    // Tinggi efektif hero (dipakai ambang baris mini-list).
+    property <length> bento-hero-h-eff: root.bento-single ? root.bento-single-hero-h : root.bento-hero-h;
+    // Tinggi nilai hero (font × 1.25) — dipakai ambang baris mini-list.
+    property <length> bento-hero-val-h: root.bento-hero-val-size * 1.25;
+    // Jumlah baris mini-list yang muat di hero (0 = hero terlalu pendek,
+    // mini-list disembunyikan — hanya header + angka). Ambang = isi hero:
+    // header 20s + padding 40s + spacing 24s + nilai + blok (1 + 6s +
+    // baris 40s + spasi 6s + footer 24s).
+    property <int> bento-hero-rows: root.bento-hero-h-eff >= 222px * root.card-scale + root.bento-hero-val-h + 1px ? 3 : root.bento-hero-h-eff >= 176px * root.card-scale + root.bento-hero-val-h + 1px ? 2 : root.bento-hero-h-eff >= 130px * root.card-scale + root.bento-hero-val-h + 1px ? 1 : 0;
+    property <bool> bento-hero-footer: !root.bento-single && root.bento-hero-h-eff >= 252px * root.card-scale + root.bento-hero-val-h + 1px;
+
+    // Pembuka daftar/window/detail per kategori — dipakai grid bento di
+    // dua mode (lebar + 1 kolom) supaya handler tidak diduplikasi.
+    // Isi = handler lama StatWidget (klik badan / panah / baris mini-list).
+    callback open-editing-list();
+    open-editing-list => {
+        root.list-titles = root.editing-titles;
+        root.list-subs = root.editing-subs;
+        root.list-due = root.editing-due;
+        root.selected-card = "";
+        root.list-category = "EDITING";
+        root.toast = "Daftar EDITING — " + root.stat-editing + " kartu";
+    }
+    callback open-editing-window();
+    open-editing-window => {
+        root.list-titles = root.editing-titles;
+        root.list-subs = root.editing-subs;
+        root.list-due = root.editing-due;
+        root.selected-card = "";
+        root.trello-window-cat = "EDITING";
+        root.open-new-card-window("EDITING");
+        root.toast = "Membuka Window Trello EDITING";
+    }
+    callback open-editing-card(int);
+    open-editing-card(index) => {
+        root.list-titles = root.editing-titles;
+        root.list-subs = root.editing-subs;
+        root.list-due = root.editing-due;
+        root.selected-card = root.editing-titles[index];
+        root.selected-index = index;
+        root.detail-panel = "";
+        root.detail-added-count = 0;
+        root.list-category = "EDITING";
+        root.toast = "Membuka: " + root.editing-titles[index];
+    }
+    callback open-revision-list();
+    open-revision-list => {
+        root.list-titles = root.revision-titles;
+        root.list-subs = root.revision-subs;
+        root.list-due = root.revision-due;
+        root.selected-card = "";
+        root.list-category = "REVISION";
+        root.toast = "Daftar REVISION — " + root.stat-revision + " kartu";
+    }
+    callback open-revision-window();
+    open-revision-window => {
+        root.list-titles = root.revision-titles;
+        root.list-subs = root.revision-subs;
+        root.list-due = root.revision-due;
+        root.selected-card = "";
+        root.trello-window-cat = "REVISION";
+        root.open-new-card-window("REVISION");
+        root.toast = "Membuka Window Trello REVISI";
+    }
+    callback open-late-list();
+    open-late-list => {
+        root.list-titles = root.late-titles;
+        root.list-subs = root.late-subs;
+        root.list-due = root.late-due;
+        root.selected-card = "";
+        root.list-category = "LATE";
+        root.toast = "Daftar LATE — " + root.stat-late + " kartu";
+    }
+    callback open-late-window();
+    open-late-window => {
+        root.list-titles = root.late-titles;
+        root.list-subs = root.late-subs;
+        root.list-due = root.late-due;
+        root.selected-card = "";
+        root.trello-window-cat = "LATE";
+        root.open-new-card-window("LATE");
+        root.toast = "Membuka Window Trello SUSULAN";
+    }
+    callback open-points-leaderboard();
+    open-points-leaderboard => {
+        root.list-category = "";
+        root.selected-card = "";
+        root.overlay-view = "LEADERBOARD";
+        root.toast = "Leaderboard — poin editor";
+    }
+    callback open-points-sheet();
+    open-points-sheet => {
+        root.list-category = "";
+        root.selected-card = "";
+        root.open-new-sheet-window();
+        root.toast = "Spreadsheet BMachine";
+    }
+
     // Data BATCH beneran (Rust, src/batch.rs) — model flat rows.
     // SOURCE/OUTPUT dirender sebagai DAFTAR DATAR (parallel arrays):
     // Rust meratakan tree terlihat (hormat expand) ke FlatRow; Slint
@@ -1691,22 +1814,105 @@ export component AppWindow inherits Window {
             // hotkey global (rdev) — default sama seperti C#
             // (TriggerConfig: Mouse / Middle / Shift).
 
-            // ----- HOME: grid 2x2 StatWidget mengisi window -----
-            // Hanya tampil saat tidak ada daftar kategori yang dibuka.
-            VerticalLayout {
+            // ----- HOME: grid bento (abeng 28 Nov 18:03) -----
+            // Lebar: hero EDITING besar di kiri + 3 kartu kecil menumpuk
+            // di kanan. Sempit (content-width < 560px, window ~520px):
+            // 1 kolom — hero di atas, kartu kecil menumpuk, di-scroll
+            // (Flickable) bila tidak muat. Hanya tampil saat tidak ada
+            // daftar kategori yang dibuka.
+            Flickable {
                 x: 0; y: 0;
                 width: 100%; height: 100%;
                 visible: root.current-tab == "HOME" && root.list-category == "";
-                padding-left: Design.space-xl;
-                padding-right: Design.space-xl;
-                padding-bottom: 24px;
-                spacing: Design.space-md;
-
-                HorizontalLayout {
+                VerticalLayout {
+                    width: 100%;
+                    height: root.bento-grid-h;
+                    padding-left: Design.space-xl;
+                    padding-right: Design.space-xl;
+                    padding-bottom: 24px;
                     spacing: Design.space-md;
-                    height: min((root.height - 68px * root.ui-scale - 42px) / 2, 240px);
-                    StatWidget {
-                        width: (root.content-width - 52px) / 2;
+
+                    // --- Mode lebar: hero + kolom 3 kartu kecil ---
+                    if !root.bento-single : HorizontalLayout {
+                        spacing: Design.space-md;
+                        height: root.bento-hero-h;
+                        StatWidget {
+                            width: root.bento-hero-w;
+                            hero: true;
+                            mini-titles: root.editing-titles;
+                            mini-subs: root.editing-subs;
+                            mini-count: root.bento-hero-rows;
+                            mini-footer: root.bento-hero-footer;
+                            value-size: root.bento-hero-val-size;
+                            label: "EDITING"; value: root.stat-editing; suffix: "CARD";
+                            accent: Design.cat-editing;
+                            gauge-ratio: root.gauge-editing;
+                            gauge-arc-cmds: root.gauge-arc-editing;
+                            bg: root.widget-bg;
+                            bg-style: root.widget-style;
+                            scale: root.card-scale;
+                            clicked => { root.open-editing-list(); }
+                            arrow-clicked => { root.open-editing-window(); }
+                            mini-clicked(index) => { root.open-editing-card(index); }
+                        }
+                        VerticalLayout {
+                            width: root.bento-small-w;
+                            spacing: Design.space-md;
+                            StatWidget {
+                                width: 100%;
+                                height: root.bento-small-h;
+                                value-size: root.bento-small-val-size;
+                                scale: 1;
+                                label: "REVISION"; value: root.stat-revision; suffix: "CARD";
+                                accent: Design.cat-revision;
+                                gauge-ratio: root.gauge-revision;
+                                gauge-arc-cmds: root.gauge-arc-revision;
+                                bg: root.widget-bg;
+                                bg-style: root.widget-style;
+                                clicked => { root.open-revision-list(); }
+                                arrow-clicked => { root.open-revision-window(); }
+                            }
+                            StatWidget {
+                                width: 100%;
+                                height: root.bento-small-h;
+                                value-size: root.bento-small-val-size;
+                                scale: 1;
+                                label: "LATE"; value: root.stat-late; suffix: "CARD";
+                                accent: Design.cat-late;
+                                gauge-ratio: root.gauge-late;
+                                gauge-arc-cmds: root.gauge-arc-late;
+                                bg: root.widget-bg;
+                                bg-style: root.widget-style;
+                                clicked => { root.open-late-list(); }
+                                arrow-clicked => { root.open-late-window(); }
+                            }
+                            StatWidget {
+                                width: 100%;
+                                height: root.bento-small-h;
+                                value-size: root.bento-small-val-size;
+                                scale: 1;
+                                label: "POINTS"; value: root.stat-points; suffix: "POIN";
+                                accent: Design.cat-points;
+                                gauge-ratio: root.gauge-points;
+                                gauge-arc-cmds: root.gauge-arc-points;
+                                bg: root.widget-bg;
+                                bg-style: root.widget-style;
+                                clicked => { root.open-points-leaderboard(); }
+                                arrow-clicked => { root.open-points-sheet(); }
+                            }
+                        }
+                    }
+
+                    // --- Mode 1 kolom: hero di atas, kecil menumpuk ---
+                    if root.bento-single : StatWidget {
+                        width: 100%;
+                        height: root.bento-single-hero-h;
+                        hero: true;
+                        mini-titles: root.editing-titles;
+                        mini-subs: root.editing-subs;
+                        mini-count: root.bento-hero-rows;
+                        mini-footer: root.bento-hero-footer;
+                        value-size: root.bento-hero-val-size;
                         label: "EDITING"; value: root.stat-editing; suffix: "CARD";
                         accent: Design.cat-editing;
                         gauge-ratio: root.gauge-editing;
@@ -1714,103 +1920,51 @@ export component AppWindow inherits Window {
                         bg: root.widget-bg;
                         bg-style: root.widget-style;
                         scale: root.card-scale;
-                        clicked => {
-                            root.list-titles = root.editing-titles;
-                            root.list-subs = root.editing-subs;
-                            root.list-due = root.editing-due;
-                            root.selected-card = "";
-                            root.list-category = "EDITING";
-                            root.toast = "Daftar EDITING — " + root.stat-editing + " kartu";
-                        }
-                        arrow-clicked => {
-                            root.list-titles = root.editing-titles;
-                            root.list-subs = root.editing-subs;
-                            root.list-due = root.editing-due;
-                            root.selected-card = "";
-                            root.trello-window-cat = "EDITING";
-                            root.open-new-card-window("EDITING");
-                            root.toast = "Membuka Window Trello EDITING";
-                        }
+                        clicked => { root.open-editing-list(); }
+                        arrow-clicked => { root.open-editing-window(); }
+                        mini-clicked(index) => { root.open-editing-card(index); }
                     }
-                    StatWidget {
-                        width: (root.content-width - 52px) / 2;
+                    if root.bento-single : StatWidget {
+                        width: 100%;
+                        height: root.bento-single-small-h;
+                        value-size: root.bento-small-val-size;
+                        scale: 1;
                         label: "REVISION"; value: root.stat-revision; suffix: "CARD";
                         accent: Design.cat-revision;
                         gauge-ratio: root.gauge-revision;
                         gauge-arc-cmds: root.gauge-arc-revision;
                         bg: root.widget-bg;
                         bg-style: root.widget-style;
-                        scale: root.card-scale;
-                        clicked => {
-                            root.list-titles = root.revision-titles;
-                            root.list-subs = root.revision-subs;
-                            root.list-due = root.revision-due;
-                            root.selected-card = "";
-                            root.list-category = "REVISION";
-                            root.toast = "Daftar REVISION — " + root.stat-revision + " kartu";
-                        }
-                        arrow-clicked => {
-                            root.list-titles = root.revision-titles;
-                            root.list-subs = root.revision-subs;
-                            root.list-due = root.revision-due;
-                            root.selected-card = "";
-                            root.trello-window-cat = "REVISION";
-                            root.open-new-card-window("REVISION");
-                            root.toast = "Membuka Window Trello REVISI";
-                        }
+                        clicked => { root.open-revision-list(); }
+                        arrow-clicked => { root.open-revision-window(); }
                     }
-                }
-                HorizontalLayout {
-                    spacing: Design.space-md;
-                    height: min((root.height - 68px * root.ui-scale - 42px) / 2, 240px);
-                    StatWidget {
-                        width: (root.content-width - 52px) / 2;
+                    if root.bento-single : StatWidget {
+                        width: 100%;
+                        height: root.bento-single-small-h;
+                        value-size: root.bento-small-val-size;
+                        scale: 1;
                         label: "LATE"; value: root.stat-late; suffix: "CARD";
                         accent: Design.cat-late;
                         gauge-ratio: root.gauge-late;
                         gauge-arc-cmds: root.gauge-arc-late;
                         bg: root.widget-bg;
                         bg-style: root.widget-style;
-                        scale: root.card-scale;
-                        clicked => {
-                            root.list-titles = root.late-titles;
-                            root.list-subs = root.late-subs;
-                            root.list-due = root.late-due;
-                            root.selected-card = "";
-                            root.list-category = "LATE";
-                            root.toast = "Daftar LATE — " + root.stat-late + " kartu";
-                        }
-                        arrow-clicked => {
-                            root.list-titles = root.late-titles;
-                            root.list-subs = root.late-subs;
-                            root.list-due = root.late-due;
-                            root.selected-card = "";
-                            root.trello-window-cat = "LATE";
-                            root.open-new-card-window("LATE");
-                            root.toast = "Membuka Window Trello SUSULAN";
-                        }
+                        clicked => { root.open-late-list(); }
+                        arrow-clicked => { root.open-late-window(); }
                     }
-                    StatWidget {
-                        width: (root.content-width - 52px) / 2;
+                    if root.bento-single : StatWidget {
+                        width: 100%;
+                        height: root.bento-single-small-h;
+                        value-size: root.bento-small-val-size;
+                        scale: 1;
                         label: "POINTS"; value: root.stat-points; suffix: "POIN";
                         accent: Design.cat-points;
                         gauge-ratio: root.gauge-points;
                         gauge-arc-cmds: root.gauge-arc-points;
                         bg: root.widget-bg;
                         bg-style: root.widget-style;
-                        scale: root.card-scale;
-                        clicked => {
-                            root.list-category = "";
-                            root.selected-card = "";
-                            root.overlay-view = "LEADERBOARD";
-                            root.toast = "Leaderboard — poin editor";
-                        }
-                        arrow-clicked => {
-                            root.list-category = "";
-                            root.selected-card = "";
-                            root.open-new-sheet-window();
-                            root.toast = "Spreadsheet BMachine";
-                        }
+                        clicked => { root.open-points-leaderboard(); }
+                        arrow-clicked => { root.open-points-sheet(); }
                     }
                 }
             }

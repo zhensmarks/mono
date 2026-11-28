@@ -373,6 +373,31 @@ lengkung sudut kartu):
   tetap muat di kartu 234px (520×600) dan tetap besar di
   kartu 614px (1280×800); tidak ada angka yang ukurannya beda.
 
+**Grid bento (28 Nov 2026, abeng 18:03, ref video bento):** dashboard
+bukan lagi 2×2 — EDITING jadi hero besar (lebar 58% grid, tinggi 2
+baris) dengan mini-list 2–3 kartu EDITING teratas DI DALAMNYA;
+REVISION / LATE / POINTS jadi kartu kecil menumpuk di kanan (lebar
+42%, tinggi sepertiga kolom). Mini-list: judul 12px tebal + sub
+11px muted (baris pertama deskripsi kartu), dot aksen 6px, baris
+40px × scale, hover bg, klik baris → detail kartu itu (sama seperti
+klik baris di daftar embedded); klik di luar baris = klik badan
+(buka daftar); footer "Lihat semua →" = affordance visual, kliknya
+= klik badan. Mini-list HANYA dari data Trello EDITING yang sudah
+dimuat (model yang sama dengan daftar embedded); 0 kartu → teks
+jujur "Belum ada kartu di list ini", bukan dekorasi. Jumlah baris
+adaptif dari tinggi hero (`bento-hero-rows`: 3/2/1/0) + footer
+hanya bila muat (`bento-hero-footer`); di hero terlalu pendek
+mini-list disembunyikan (hanya header + angka). Mode gauge TIDAK
+punya mini-list (layout gauge sendiri). **Penyimpangan sengaja
+dari aturan "ukuran font nilai SAMA" di atas:** hero 96px tetap,
+kartu kecil dibatasi tinggi kartunya (mode lebar:
+`max(16px, min(small-w × 0,18, (small-h − 84px) / 1,25))`; 1 kolom:
+hero 56px, kecil 48px) — hierarki bento menuntut angka hero jauh
+lebih besar; didokumentasikan di sini, bukan diam-diam. Kartu
+kecil pakai `scale: 1` (internal tak diskalakan: header 13px,
+padding 20px) supaya angka tetap besar di kartu pendek; hero
+pakai `scale: card-scale` seperti dulu.
+
 **Latar widget (bisa dipilih user — setting `widget-bg`)**:
 `"doodle" | "dots" | "impulse" | "none"`. Default `"doodle"`.
 Semua StatWidget membaca `bg: root.widget-bg` dari AppWindow,
@@ -682,14 +707,20 @@ lagi alasan memakai tombol kembali sebagai fallback.
 
 ## 11. Layout & Responsif
 
-- **Grid dashboard mengisi window.** Grid 2×2 StatWidget
-  mengisi seluruh window (margin samping 20px, bawah 30px) —
-  bukan kotak 600×400 di tengah seperti C#.
-- **Sel HARUS sama besar** — lewat ukuran eksplisit, jangan
-  andalkan stretch saja (anak layout dengan preferred size
-  berbeda + stretch sama = hasil akhir tidak sama). Lebar
-  sel = `(root.width − 52px) / 2`; tinggi baris =
-  `(root.height − 68px × ui-scale − 42px) / 2`.
+- **Grid dashboard mengisi window — grid bento (28 Nov 2026).**
+  Hero EDITING besar di kiri (lebar 58% grid, tinggi 2 baris)
+  + 3 kartu kecil menumpuk di kanan (42%, tinggi sepertiga
+  kolom); margin samping 20px, bawah 30px — bukan kotak
+  600×400 di tengah seperti C#. Sempit (`content-width <
+  560px`, window ~520px min-width): 1 kolom — hero di atas,
+  kartu kecil menumpuk, di-scroll (Flickable) bila tidak muat.
+- **Ukuran sel eksplisit** — jangan andalkan stretch saja
+  (anak layout dengan preferred size berbeda + stretch sama =
+  hasil akhir tidak sama). Lebar hero/kecil =
+  `(content-width − 52px) × 0,58 / 0,42`; tinggi hero =
+  `2 × bento-row-h + space-md`; tinggi kecil =
+  `(hero-h − 2 × space-md) / 3`; tinggi baris =
+  `min((height − 68px × ui-scale − 42px) / 2, 240px)`.
 - **Font fluid via `ui-scale`** (di AppWindow):
   `scale-w = ((width − 40px) / 1px) / 600`,
   `scale-h = ((height − 98px) / 1px) / 400`,
@@ -741,6 +772,15 @@ lagi alasan memakai tombol kembali sebagai fallback.
   (mis. `accent` di Chip).
 - `for` di dalam `for` langsung = error sintaks — hindari
   loop bersarang; pakai loop tunggal terpisah.
+- `for i in N : if cond : Elemen` = error sintaks (Slint di sini
+  tidak menerima `if` setelah `for ... :`) — pakai baris
+  eksplisit ber-`if` (tidak diinstansiasi saat false) atau
+  kondisi di dalam elemen (tinggi 0 + `visible: false`, tapi
+  spacing layout tetap dihitung — mini-list bento 28 Nov).
+- Callback komponen sendiri BISA diberi handler default di badan
+  komponen (`callback foo(); foo => { ... }`) — dipakai grid
+  bento supaya dua mode (lebar + 1 kolom) berbagi handler tanpa
+  duplikasi (terverifikasi build 28 Nov).
 - Mengindeks literal array inline (`[0.0, …][i]`) = error
   sintaks — definisikan array sebagai properti komponen dulu,
   baru indeks propertinya.
