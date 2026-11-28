@@ -1096,7 +1096,7 @@ export component StatWidget inherits Rectangle {
     // tetap besar di kartu 614 px (1280×800).
     // Suffix = 25% dari font nilai. Rata bawah dihitung dari
     // kedua ukuran ini.
-    property <length> val-size: root.value-size > 0px ? root.value-size : root.width * 0.18;
+    property <length> val-size: root.width * 0.18;
     property <length> suffix-size: root.val-size * 0.25;
     // Skala fluid: mengikuti ukuran window (1 = ukuran desain,
     // >1 saat window besar). Diberi AppWindow via card-scale.
@@ -1106,25 +1106,6 @@ export component StatWidget inherits Rectangle {
     // tombol panah di StatWidget membuka CardListWindow). TouchArea
     // sendiri di area panah — klik panah TIDAK memicu klik badan.
     callback arrow-clicked();
-
-    // --- Mode hero bento (dashboard, abeng 28 Nov 18:03) ---
-    // Kartu hero besar dengan mini-list kartu teratas di dalamnya.
-    // Bukan C# — invensi port (ref video bento @davidm_ai).
-    // Mini-list hanya tampil di luar mode gauge.
-    in property <bool> hero: false;
-    // Judul + sub-info baris mini-list (diisi AppWindow dari model EDITING).
-    in property <[string]> mini-titles: [];
-    in property <[string]> mini-subs: [];
-    // Jumlah baris mini-list yang muat (dihitung AppWindow dari tinggi hero).
-    in property <int> mini-count: 3;
-    // Tampilkan baris footer "Lihat semua →" (hero cukup tinggi).
-    in property <bool> mini-footer: false;
-    // Override ukuran font nilai (0 = proporsional lebar kartu seperti biasa).
-    // Dipakai bento: angka hero + kartu kecil diatur AppWindow supaya
-    // muat di kartu pendek (bento kecil lebih pendek dari grid 2x2 lama).
-    in property <length> value-size: 0px;
-    // Klik baris mini-list — AppWindow membuka detail kartu itu.
-    callback mini-clicked(int);
 
     touch := TouchArea {
         mouse-cursor: pointer;
@@ -1319,138 +1300,6 @@ export component StatWidget inherits Rectangle {
                     font-weight: 800;
                     color: accent;
                     letter-spacing: 1px * scale;
-                }
-            }
-
-            // --- Mini-list hero (bento) ---
-            // Hanya saat hero + ada ruang (mini-count > 0). Baris: dot
-            // aksen + judul (tebal) + sub (muted). Klik baris =
-            // mini-clicked(index) — AppWindow membuka detail kartu itu.
-            // Klik di luar baris = klik badan kartu (buka daftar),
-            // seperti biasa. Di mode gauge blok ini tidak ada (layout
-            // gauge punya wadahnya sendiri di bawah).
-            if root.hero && root.mini-count > 0 : VerticalLayout {
-                spacing: 6px * scale;
-                Rectangle { height: 1px; background: Design.separator; }
-                // Tiga baris eksplisit (bukan for+if — Slint di sini
-                // tidak menerima `for i in 3 : if ... : Rectangle`).
-                // Baris yang kondisinya false tidak diinstansiasi.
-                if root.mini-count > 0 && root.mini-titles.length > 0 : Rectangle {
-                    height: 40px * scale;
-                    background: mini-row-touch-0.has-hover ? Design.bg-hover : transparent;
-                    border-radius: Design.radius-sm;
-                    mini-row-touch-0 := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { root.mini-clicked(0); }
-                    }
-                    HorizontalLayout {
-                        spacing: 8px * scale;
-                        padding-left: 4px * scale;
-                        padding-right: 4px * scale;
-                        alignment: center;
-                        Rectangle {
-                            width: 6px * scale; height: 6px * scale;
-                            background: accent; border-radius: 999px * scale;
-                        }
-                        VerticalLayout {
-                            spacing: 2px * scale;
-                            horizontal-stretch: 1;
-                            Text {
-                                text: root.mini-titles[0];
-                                font-size: 12px * scale; font-weight: 700;
-                                color: Design.text-primary; overflow: elide;
-                            }
-                            Text {
-                                text: root.mini-subs[0];
-                                font-size: 11px * scale;
-                                color: Design.text-muted; overflow: elide;
-                            }
-                        }
-                    }
-                }
-                if root.mini-count > 1 && root.mini-titles.length > 1 : Rectangle {
-                    height: 40px * scale;
-                    background: mini-row-touch-1.has-hover ? Design.bg-hover : transparent;
-                    border-radius: Design.radius-sm;
-                    mini-row-touch-1 := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { root.mini-clicked(1); }
-                    }
-                    HorizontalLayout {
-                        spacing: 8px * scale;
-                        padding-left: 4px * scale;
-                        padding-right: 4px * scale;
-                        alignment: center;
-                        Rectangle {
-                            width: 6px * scale; height: 6px * scale;
-                            background: accent; border-radius: 999px * scale;
-                        }
-                        VerticalLayout {
-                            spacing: 2px * scale;
-                            horizontal-stretch: 1;
-                            Text {
-                                text: root.mini-titles[1];
-                                font-size: 12px * scale; font-weight: 700;
-                                color: Design.text-primary; overflow: elide;
-                            }
-                            Text {
-                                text: root.mini-subs[1];
-                                font-size: 11px * scale;
-                                color: Design.text-muted; overflow: elide;
-                            }
-                        }
-                    }
-                }
-                if root.mini-count > 2 && root.mini-titles.length > 2 : Rectangle {
-                    height: 40px * scale;
-                    background: mini-row-touch-2.has-hover ? Design.bg-hover : transparent;
-                    border-radius: Design.radius-sm;
-                    mini-row-touch-2 := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { root.mini-clicked(2); }
-                    }
-                    HorizontalLayout {
-                        spacing: 8px * scale;
-                        padding-left: 4px * scale;
-                        padding-right: 4px * scale;
-                        alignment: center;
-                        Rectangle {
-                            width: 6px * scale; height: 6px * scale;
-                            background: accent; border-radius: 999px * scale;
-                        }
-                        VerticalLayout {
-                            spacing: 2px * scale;
-                            horizontal-stretch: 1;
-                            Text {
-                                text: root.mini-titles[2];
-                                font-size: 12px * scale; font-weight: 700;
-                                color: Design.text-primary; overflow: elide;
-                            }
-                            Text {
-                                text: root.mini-subs[2];
-                                font-size: 11px * scale;
-                                color: Design.text-muted; overflow: elide;
-                            }
-                        }
-                    }
-                }
-                // State kosong yang jujur (0 kartu) — bukan dekorasi.
-                if root.mini-titles.length == 0 : Text {
-                    text: "Belum ada kartu di list ini";
-                    font-size: 12px * scale;
-                    color: Design.text-muted;
-                    horizontal-alignment: center;
-                }
-                // Footer affordance — klik = klik badan (buka daftar).
-                if root.mini-footer : Rectangle {
-                    height: 24px * scale;
-                    Text {
-                        text: "Lihat semua →";
-                        font-size: 12px * scale; font-weight: 700;
-                        color: accent;
-                        horizontal-alignment: right;
-                        vertical-alignment: center;
-                    }
                 }
             }
         }
