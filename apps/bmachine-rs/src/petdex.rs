@@ -448,6 +448,24 @@ impl PetState {
         }
     }
 
+    /// State dari mood maskot (kanal `pet_mood_until` di main.rs):
+    /// "happy" → Waving, "surprised" → Jumping, "running" → Running
+    /// (tugas BATCH jalan), "waiting" → Waiting (Fase 1 menunggu
+    /// "Lanjutkan"), "failed" → Failed (tugas gagal), "review" →
+    /// Review (tugas selesai, menunggu QC) — selebihnya Idle.
+    /// Dipakai timer frame 50 ms (mode pet, sprite aktif).
+    pub fn from_mood(mood: &str) -> PetState {
+        match mood {
+            "happy" => PetState::Waving,
+            "surprised" => PetState::Jumping,
+            "running" => PetState::Running,
+            "waiting" => PetState::Waiting,
+            "failed" => PetState::Failed,
+            "review" => PetState::Review,
+            _ => PetState::Idle,
+        }
+    }
+
     /// Daftar frame state: (kolom, durasi_ms). Frame terakhir tiap
     /// state lebih lama (jeda napas sebelum loop) — sama persis dengan
     /// petdex-core.
@@ -548,6 +566,23 @@ impl PetAnimationEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mood_maps_to_distinct_states() {
+        assert_eq!(PetState::from_mood("running"), PetState::Running);
+        assert_eq!(PetState::from_mood("waiting"), PetState::Waiting);
+        assert_eq!(PetState::from_mood("failed"), PetState::Failed);
+        assert_eq!(PetState::from_mood("review"), PetState::Review);
+        assert_eq!(PetState::from_mood("happy"), PetState::Waving);
+        assert_eq!(PetState::from_mood("surprised"), PetState::Jumping);
+        assert_eq!(PetState::from_mood("idle"), PetState::Idle);
+        assert_eq!(PetState::from_mood("tidak-ada"), PetState::Idle);
+        // Keempat state baru = baris atlas berbeda (reaksi visual beda).
+        assert_ne!(PetState::Running.row(), PetState::Waiting.row());
+        assert_ne!(PetState::Waiting.row(), PetState::Failed.row());
+        assert_ne!(PetState::Failed.row(), PetState::Review.row());
+        assert_ne!(PetState::Review.row(), PetState::Running.row());
+    }
 
     #[test]
     fn all_nine_states_match_petdex_core_table() {

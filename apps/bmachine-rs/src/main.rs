@@ -531,14 +531,28 @@ struct BarState {
     synced_lists: std::collections::HashSet<String>,
     last_points: Option<i64>,
     notifications: Vec<BarNotification>,
-    /// Mood maskot dari event terakhir: ("happy"|"surprised",
-    /// sampai-kapan). Timer 2 detik membacanya dan mendorong ke
-    /// properti `pet-mood` window bar; kedaluwarsa → "idle".
-    /// Tidur/sapa dihitung sisi Slint (effective-mood).
+    /// Mood maskot dari event terakhir: ("happy"|"surprised"|
+    /// "running"|"waiting"|"failed"|"review", sampai-kapan). Timer
+    /// 2 detik membacanya dan mendorong ke properti `pet-mood`
+    /// window bar; kedaluwarsa → "idle". Tidur/sapa dihitung sisi
+    /// Slint (effective-mood).
     pet_mood_until: Option<(String, Instant)>,
 }
 
 type BarStore = Arc<Mutex<BarState>>;
+
+/// Set mood maskot (PetDex + blob notch) dengan kedaluwarsa —
+/// kanal yang sama dengan "happy"/"surprised" yang sudah ada
+/// (`pet_mood_until` di BarState; kedaluwarsa → "idle"). Event
+/// berikutnya menimpa mood ini.
+fn set_pet_mood(bar_store: &BarStore, mood: &str, secs: u64) {
+    if let Ok(mut st) = bar_store.lock() {
+        st.pet_mood_until = Some((
+            mood.to_string(),
+            Instant::now() + std::time::Duration::from_secs(secs),
+        ));
+    }
+}
 
 const BAR_MAX_NOTIFICATIONS: usize = 10;
 const BAR_MAX_NEW_PER_SYNC: usize = 3;
@@ -15513,10 +15527,11 @@ fn main() -> Result<(), slint::PlatformError> {
     // tidak ada frame yang terlewat) dan mendorong (baris, kolom)
     // frame ke window bar. State diambil dari mood + gerakan yang
     // SUDAH ADA — jangan sistem mood baru: bergerak → RunningRight /
-    // RunningLeft (arah x window); happy → Waving; surprised →
-    // Jumping; selebihnya Idle (tidur juga Idle — baris idle sudah
-    // berisi frame mata terpejam). Ganti state TIDAK di-fade
-    // (opacity): state berbalik Idle ↔ Running tiap langkah wander,
+    // RunningLeft (arah x window); diam → PetState::from_mood
+    // (happy → Waving, surprised → Jumping, running → Running,
+    // waiting → Waiting, failed → Failed, review → Review,
+    // selebihnya Idle; tidur juga Idle — baris idle sudah berisi
+    // frame mata terpejam). Ganti state TIDAK di-fade (opacity): state berbalik Idle ↔ Running tiap langkah wander,
     // fade akan menahan sprite di opacity 0 terus-menerus; yang
     // membuat animasi smooth adalah durasi per-frame engine
     // (tidak ada frame yang dilewat/dilompati).
@@ -15563,11 +15578,11 @@ fn main() -> Result<(), slint::PlatformError> {
                 } else if dx < 0 {
                     petdex::PetState::RunningLeft
                 } else {
-                    match mood.as_str() {
-                        "happy" => petdex::PetState::Waving,
-                        "surprised" => petdex::PetState::Jumping,
-                        _ => petdex::PetState::Idle,
-                    }
+                    // Mood → state (PetState::from_mood): happy →
+                    // Waving, surprised → Jumping, running → Running,
+                    // waiting → Waiting, failed → Failed, review →
+                    // Review, selebihnya Idle.
+                    petdex::PetState::from_mood(&mood)
                 };
                 if rt.engine.state() != desired {
                     rt.engine.set_state(desired);
@@ -15647,6 +15662,7 @@ fn main() -> Result<(), slint::PlatformError> {
             let pl = proc_log.clone();
             let task_cell = task_win.clone();
             let batch_c = batch_win_cell.clone();
+            let bar_pump = bar_store.clone();
             move || {
                 let Some(ui) = ui_weak.upgrade() else {
                     return;
@@ -15716,10 +15732,22 @@ fn main() -> Result<(), slint::PlatformError> {
                         }
                     }
                 }
+                // Pet: selama BATCH jalan, segarkan mood "running"
+                // (tugas aktif) — hanya bila ada pesan masuk di tick
+                // ini (aktivitas nyata) dan run belum selesai; bila
+                // run selesai, mood akhir ("failed"/"review"/
+                // "waiting") di bawah yang menang.
+                if finished.is_none() && changed && handle.is_running() {
+                    set_pet_mood(&bar_pump, "running", 10);
+                }
                 if changed {
                     push_log_lines(&ui, &pl);
                 }
                 if let Some(ok) = finished {
+                    // Mood akhir pet (dipakai di bawah): dihitung dari
+                    // apa yang terjadi di blok ini.
+                    let mut went_waiting = false;
+                    let mut run_failed = false;
                     {
                         let mut s = st.lock().unwrap();
                         batch::rescan_all(&mut s.roots);
@@ -15741,6 +15769,9 @@ fn main() -> Result<(), slint::PlatformError> {
                             let failed_before = t.state == batch::TaskState::Failed;
                             if ok && is_fase1 && !failed_before {
                                 t.state = batch::TaskState::WaitingSave;
+                                // Pet: Fase 1 menunggu save Photoshop —
+                                // "waiting" (mood akhir di bawah).
+                                went_waiting = true;
                                 t.followups = vec!["BUAT MASTER (duplikat)".to_string()];
                                 for p in t.phases.iter_mut() {
                                     if p.state == batch::PhaseState::Running {
@@ -15753,6 +15784,11 @@ fn main() -> Result<(), slint::PlatformError> {
                                 } else {
                                     batch::TaskState::Failed
                                 };
+                                // Pet: gagal bila run dibatalkan / tugas
+                                // sudah Failed sebelumnya (mood akhir di
+                                // bawah; gagal per-root juga tertangkap
+                                // via handle.failed).
+                                run_failed = !ok || failed_before;
                                 for p in t.phases.iter_mut() {
                                     if p.state == batch::PhaseState::Running {
                                         p.state = if ok && !failed_before {
@@ -15792,6 +15828,9 @@ fn main() -> Result<(), slint::PlatformError> {
                                             // sebelum Fase 2 — menunggu save,
                                             // follow-up utuh lagi.
                                             other.state = batch::TaskState::WaitingSave;
+                                            // Pet: kembali menunggu (mood
+                                            // akhir di bawah).
+                                            went_waiting = true;
                                             other.followups =
                                                 vec!["BUAT MASTER (duplikat)".to_string()];
                                             other.phases.retain(|p| {
@@ -15829,6 +15868,22 @@ fn main() -> Result<(), slint::PlatformError> {
                     push_tasks_to_panel(&task_cell, &st.lock().unwrap());
                     ui.set_batch_running(false);
                     sync_batch_to_open_window(&batch_c, &ui);
+                    // Pet: mood akhir run (kanal pet_mood_until —
+                    // kedaluwarsa → idle). Gagal DIDAHULUKAN atas
+                    // menunggu: Fase 1 yang selesai tapi ada root gagal
+                    // (exit != 0) tetap masuk WaitingSave di state tugas
+                    // (logika BATCH yang sudah ada — jangan diubah),
+                    // tapi pet harus menunjukkan "failed", bukan
+                    // "waiting". Selesai bersih → "review" 5 dtk (hasil
+                    // menunggu QC); dihentikan user → tanpa mood (idle).
+                    if ok && (run_failed || handle.failed.load(Ordering::SeqCst)) {
+                        set_pet_mood(&bar_pump, "failed", 5);
+                        voice::speak_event("Ada tugas batch yang gagal.");
+                    } else if went_waiting {
+                        set_pet_mood(&bar_pump, "waiting", 1800);
+                    } else if ok {
+                        set_pet_mood(&bar_pump, "review", 5);
+                    }
                     let toast = if ok {
                         if handle.failed.load(Ordering::SeqCst) {
                             "[SUCCESS] Batch Selesai (ada folder yang gagal — cek log)."

@@ -1836,8 +1836,9 @@ export component DynamicBarWindow inherits Window {
     in-out property <bool> volume-muted: false;
     in-out property <bool> volume-available: true;
     // Mood maskot (diisi Rust dari event terakhir; "idle" bila
-    // tidak ada): "idle" | "happy" | "surprised". Tidur dan
-    // sapa dihitung sisi Slint (effective-mood di bawah).
+    // tidak ada): "idle" | "happy" | "surprised" | "running" |
+    // "waiting" | "failed" | "review". Tidur dan sapa dihitung
+    // sisi Slint (effective-mood di bawah).
     in-out property <string> pet-mood: "idle";
     // Pet PetDex aktif (mode pet saja): sprite sheet + frame saat
     // ini. Kosong = blob bawaan. Geometri frame (ukuran tampil
@@ -1885,16 +1886,23 @@ export component DynamicBarWindow inherits Window {
     // Semua transisi mata + mulut di-interpolasi (SYARAT
     // TEGAS abeng: gerakan pet harus smooth, jangan lompat).
     property <string> effective-mood: root.sleeping ? "sleepy" : (root.greeting ? "happy" : root.pet-mood);
-    property <length> eye-w: root.effective-mood == "surprised" ? 22px : (root.bar-mode == "pet" ? 20px : 14px);
-    property <length> eye-h: root.sleeping || root.blinking ? 2px : (root.effective-mood == "happy" ? (root.bar-mode == "pet" ? 8px : 12px) : (root.effective-mood == "surprised" ? (root.bar-mode == "pet" ? 30px : 22px) : (root.bar-mode == "pet" ? 24px : 18px)));
+    // Mata per mood (notch 32px hanya mata; pet 84px mata +
+    // mulut): running fokus (mata agak sipit), waiting waspada
+    // (mata melebar), failed sayu (mata setengah tertutup),
+    // review memperhatikan (mata besar) — masing-masing beda
+    // dari idle/happy/surprised.
+    property <length> eye-w: root.effective-mood == "surprised" ? 22px : (root.effective-mood == "waiting" ? (root.bar-mode == "pet" ? 20px : 18px) : (root.bar-mode == "pet" ? 20px : 14px));
+    property <length> eye-h: root.sleeping || root.blinking ? 2px : (root.effective-mood == "happy" ? (root.bar-mode == "pet" ? 8px : 12px) : (root.effective-mood == "surprised" ? (root.bar-mode == "pet" ? 30px : 22px) : (root.effective-mood == "failed" ? 6px : (root.effective-mood == "review" ? (root.bar-mode == "pet" ? 28px : 20px) : (root.effective-mood == "running" ? (root.bar-mode == "pet" ? 16px : 14px) : (root.effective-mood == "waiting" ? (root.bar-mode == "pet" ? 20px : 16px) : (root.bar-mode == "pet" ? 24px : 18px)))))));
     animate eye-h { duration: 250ms; easing: ease-in-out; }
     animate eye-w { duration: 250ms; easing: ease-in-out; }
     // Mulut blob (hanya mode pet — pill notch 32px terlalu
     // pendek): idle garis tipis, happy senyum lebar,
-    // surprised "o" kecil, sleepy garis sangat tipis.
-    property <length> mouth-w: root.effective-mood == "happy" ? 22px : (root.effective-mood == "surprised" ? 10px : (root.effective-mood == "sleepy" ? 8px : 14px));
-    property <length> mouth-h: root.effective-mood == "happy" ? 11px : (root.effective-mood == "surprised" ? 13px : (root.effective-mood == "sleepy" ? 2px : 3px));
-    property <length> mouth-r: root.effective-mood == "surprised" ? 6px : 5px;
+    // surprised "o" kecil, sleepy garis sangat tipis,
+    // running garis datar, waiting "o" harap, failed garis
+    // kecil datar, review garis pendek.
+    property <length> mouth-w: root.effective-mood == "happy" ? 22px : (root.effective-mood == "surprised" ? 10px : (root.effective-mood == "sleepy" ? 8px : (root.effective-mood == "waiting" ? 9px : (root.effective-mood == "failed" ? 8px : (root.effective-mood == "running" ? 10px : (root.effective-mood == "review" ? 12px : 14px))))));
+    property <length> mouth-h: root.effective-mood == "happy" ? 11px : (root.effective-mood == "surprised" ? 13px : (root.effective-mood == "sleepy" ? 2px : (root.effective-mood == "waiting" ? 9px : (root.effective-mood == "failed" ? 2px : (root.effective-mood == "running" ? 2px : (root.effective-mood == "review" ? 4px : 3px))))));
+    property <length> mouth-r: root.effective-mood == "surprised" ? 6px : (root.effective-mood == "waiting" ? 4px : 5px);
     // Pusat pill (untuk arah pupil) — berubah saat mengembang:
     // notch mengembang = pill 150px di tengah window 560px.
     property <length> pill-cx: root.expanded ? (root.bar-mode == "pet" ? 50px : 280px) : (root.bar-mode == "pet" ? 42px : 75px);
