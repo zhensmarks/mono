@@ -1,3 +1,10 @@
+## 2026-11-28 — Dex — Revert bento grid dashboard (abeng: "jelek")
+
+- Diubah: `git revert eb3d974` (commit `239ca08`) — dashboard kembali ke grid 2×2 (EDITING/REVISION/LATE/POINTS sama besar); hero EDITING + mini-list + reflow 1 kolom dihapus. Revert biasa, bukan reset — history `eb3d974` tetap ada.
+- Alasan: abeng 28 Nov ~20:57 — bento grid dibatalkan ("jelek").
+- Terverifikasi: `cargo build --offline` exit 0 (hanya warning lama `sha2`); GUI Xvfb :98, APPDATA terisolasi `appdata-smallrevert`: dashboard tampil 4 kartu sama besar 2×2 (`small-revert-2x2.png`); geometri window 960x640 di (0,0) (default, belum ada key tersimpan). Bonus: tutup via klik × menulis `Configs.Window.*` ke DB terisolasi (960/640/Normal/0/0) — jalur simpan Item 1 (Configs.Window) sudah jalan.
+- Masih terbuka: item kecil (Configs.Window + PetDex states) dilanjutkan di atas tree hasil revert.
+
 ## 2026-11-28 — Dex — Notch: warna pill kustom, default hitam (abeng 19:37)
 
 - Diubah:
