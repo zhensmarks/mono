@@ -2101,6 +2101,23 @@ fn valid_eye_style(raw: &str) -> String {
     }
 }
 
+/// Warna pill notch dari hex (#RRGGBB) — nilai tak valid → hitam
+/// (#000000, default abeng 28 Nov 19:37). Dipakai startup +
+/// handler Settings supaya DB kotor tidak pernah merusak pill.
+fn valid_pill_color(raw: &str) -> slint::Color {
+    match theme::parse_hex_rgb(&theme::unquote(raw)) {
+        Some((r, g, b)) => slint::Color::from_rgb_u8(r, g, b),
+        None => slint::Color::from_rgb_u8(0, 0, 0),
+    }
+}
+
+/// Normalisasi hex warna pill ke "#rrggbb" huruf kecil — None bila
+/// tak valid (dipakai simpan DB + samakan field hex Settings).
+fn normalize_pill_hex(raw: &str) -> Option<String> {
+    theme::parse_hex_rgb(&theme::unquote(raw))
+        .map(|(r, g, b)| format!("#{:02x}{:02x}{:02x}", r, g, b))
+}
+
 /// Gaya radial ("glass" | "hud" | "flat") — nilai tak dikenal → "glass".
 fn valid_radial_style(raw: &str) -> String {
     match theme::unquote(raw).as_str() {
@@ -2159,6 +2176,26 @@ mod eye_style_tests {
         assert_eq!(valid_eye_style("kucing"), "nusa");
         // Nilai DB warisan C# yang dikutip JSON.
         assert_eq!(valid_eye_style("\"baymax\""), "baymax");
+    }
+
+    #[test]
+    fn valid_pill_color_parses_hex_and_defaults_invalid_to_black() {
+        use slint::Color;
+        assert_eq!(valid_pill_color("#3b82f6"), Color::from_rgb_u8(0x3b, 0x82, 0xf6));
+        assert_eq!(valid_pill_color("ffffff"), Color::from_rgb_u8(255, 255, 255));
+        assert_eq!(valid_pill_color("#000000"), Color::from_rgb_u8(0, 0, 0));
+        // Nilai tak valid → hitam (bukan panic / warna sembarang).
+        assert_eq!(valid_pill_color(""), Color::from_rgb_u8(0, 0, 0));
+        assert_eq!(valid_pill_color("#zzz"), Color::from_rgb_u8(0, 0, 0));
+        assert_eq!(valid_pill_color("#12345"), Color::from_rgb_u8(0, 0, 0));
+        // Nilai DB warisan C# yang dikutip JSON.
+        assert_eq!(
+            valid_pill_color("\"#f97316\""),
+            Color::from_rgb_u8(0xf9, 0x73, 0x16)
+        );
+        assert_eq!(normalize_pill_hex("#3B82F6"), Some("#3b82f6".to_string()));
+        assert_eq!(normalize_pill_hex("  #FFFFFF "), Some("#ffffff".to_string()));
+        assert_eq!(normalize_pill_hex("bukan-warna"), None);
     }
 }
 
@@ -2414,6 +2451,9 @@ fn open_dynamic_bar_window(
             w.set_eye_style(slint::SharedString::from(valid_eye_style(
                 &ui.get_app_notch_eye_style(),
             )));
+            // Warna pill kustom dari AppWindow (sumber kebenaran) —
+            // berlaku live ke window bar yang sedang tampil.
+            w.set_pill_color(ui.get_app_notch_pill_color());
         }
         // Posisi: mode pet = simpanan dulu (default tengah atas
         // LAYAR, y=60); mode notch SELALU tengah atas LAYAR, y=0
@@ -6820,6 +6860,17 @@ fn main() -> Result<(), slint::PlatformError> {
                 eye_style = valid_eye_style(&v);
             }
             ui.set_app_notch_eye_style(slint::SharedString::from(eye_style.as_str()));
+            // Warna pill notch (default hitam #000000; nilai tak
+            // valid → hitam via normalize_pill_hex).
+            let mut pill_hex = "#000000".to_string();
+            if let Some(v) = db_guard.get("Settings.Notch.PillColor") {
+                if let Some(norm) = normalize_pill_hex(&v) {
+                    pill_hex = norm;
+                }
+            }
+            ui.set_app_notch_pill_hex(slint::SharedString::from(pill_hex.as_str()));
+            ui.set_app_notch_pill_hex_good(slint::SharedString::from(pill_hex.as_str()));
+            ui.set_app_notch_pill_color(valid_pill_color(&pill_hex));
             // Gaya radial (default "glass") + jumlah segmen ring
             // (default 8; nilai tak dikenal / di luar 2–8 dijepit).
             let mut radial_style = "glass".to_string();
@@ -11095,6 +11146,26 @@ fn main() -> Result<(), slint::PlatformError> {
             };
             let mode = ui.get_app_notch_mode().to_string();
             let eye_style = valid_eye_style(&ui.get_app_notch_eye_style());
+            // Warna pill kustom (default hitam): ketikan hex tak valid
+            // → kembalikan ke hex-good terakhir + toast, jangan simpan
+            // nilai rusak ke DB.
+            let pill_hex_raw = ui.get_app_notch_pill_hex().to_string();
+            let pill_hex = match normalize_pill_hex(&pill_hex_raw) {
+                Some(norm) => norm,
+                None => {
+                    let good = ui.get_app_notch_pill_hex_good().to_string();
+                    ui.set_app_notch_pill_hex(slint::SharedString::from(good.as_str()));
+                    ui.set_app_notch_pill_color(valid_pill_color(&good));
+                    ui.set_toast(slint::SharedString::from(
+                        "Warna pill tidak valid — dipakai warna sebelumnya",
+                    ));
+                    good
+                }
+            };
+            let pill_color = valid_pill_color(&pill_hex);
+            ui.set_app_notch_pill_hex(slint::SharedString::from(pill_hex.as_str()));
+            ui.set_app_notch_pill_hex_good(slint::SharedString::from(pill_hex.as_str()));
+            ui.set_app_notch_pill_color(pill_color);
             let enabled = ui.get_app_notch_voice_enabled();
             let auto_hide = ui.get_app_notch_auto_hide();
             let vol_str = ui.get_app_notch_voice_volume().to_string();
@@ -11118,6 +11189,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 if let Ok(mut guard) = db_mutex.lock() {
                     let _ = guard.set("Settings.Notch.Mode", &mode, "String");
                     let _ = guard.set("Settings.Notch.EyeStyle", &eye_style, "String");
+                    let _ = guard.set("Settings.Notch.PillColor", &pill_hex, "String");
                     let _ = guard.set(
                         "Settings.Notch.VoiceEnabled",
                         if enabled { "true" } else { "false" },

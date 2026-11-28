@@ -1597,8 +1597,10 @@ export component CommentWindow inherits Window {
 // saja dan bergerak sendiri (idle wander dari timer Rust).
 // Voice: maskot bicara via SAPI Windows (Rust, src/voice.rs) —
 // suara beneran, bukan bubble teks.
-// Notch sendiri selalu hitam (ala Nusa) di semua tema; panel
-// mengembang mengikuti token Design aktif (sync_design_to_bar).
+// Notch sendiri memakai warna pill kustom (default hitam, abeng
+// 28 Nov 19:37) di semua tema; panel mengembang mengikuti token
+// Design aktif (sync_design_to_bar). Mata/mulut diturunkan dari
+// luminance warna pill supaya selalu kontras.
 // Satu mata maskot. Gaya mata (eye-style) — "nusa" (oval putih
 // bercahaya + pupil hitam, bawaan), "baymax" (titik bundar tanpa
 // pupil — titiknya sendiri yang bergeser mengikuti kursor),
@@ -1613,6 +1615,11 @@ component MascotEye inherits Rectangle {
     in property <length> pupil-dy: 0px;
     in property <bool> eye-closed: false;
     in property <string> eye-style: "nusa";
+    // Warna mata + pupil diturunkan dari warna pill (kustom, default
+    // hitam — abeng 28 Nov 19:37): pill gelap → mata terang, pill
+    // terang → mata gelap; pupil = warna pill itu sendiri.
+    in property <color> ink: Design.text-primary;
+    in property <color> pupil-color: Design.surface-elevated;
 
     // "bulat" = lingkaran: diameter = sisi terpanjang mata.
     property <length> dot-w: root.eye-style == "bulat" ? max(root.eye-w, root.eye-h) : root.eye-w;
@@ -1621,35 +1628,35 @@ component MascotEye inherits Rectangle {
     width: root.eye-w + 10px;
     height: 34px;
 
-    // Glow di belakang mata — hanya gaya Nusa. Warna mengikuti
-    // tema (text-primary: putih di gelap, gelap di terang).
+    // Glow di belakang mata — hanya gaya Nusa. Warna = tinta mata
+    // (diturunkan dari warna pill).
     if root.eye-style == "nusa" : Rectangle {
         width: root.eye-w + 8px;
         height: root.eye-h + 8px;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         border-radius: 12px;
-        background: Design.text-primary;
+        background: root.ink;
         opacity: 0.14;
     }
-    // Bola mata. Warna mengikuti tema (text-primary) supaya tetap
-    // kontras dengan pill yang juga mengikuti tema.
+    // Bola mata. Warna = tinta mata supaya tetap kontras dengan
+    // warna pill yang dipilih user.
     Rectangle {
         width: root.dot-w;
         height: root.dot-h;
         x: (parent.width - self.width) / 2 + (root.eye-style == "baymax" ? root.pupil-dx : 0px);
         y: (parent.height - self.height) / 2 + (root.eye-style == "baymax" ? root.pupil-dy : 0px);
         border-radius: root.dot-w / 2;
-        background: Design.text-primary;
-        // Pupil — warna latar pill (surface-elevated): hilang saat
-        // mata terpejam/tidur; gaya Baymax tidak punya pupil.
+        background: root.ink;
+        // Pupil — warna pill: hilang saat mata terpejam/tidur;
+        // gaya Baymax tidak punya pupil.
         if !root.eye-closed && root.eye-style != "baymax" : Rectangle {
             width: 7px;
             height: 9px;
             x: (parent.width - self.width) / 2 + root.pupil-dx;
             y: (parent.height - self.height) / 2 + root.pupil-dy;
             border-radius: 4px;
-            background: Design.surface-elevated;
+            background: root.pupil-color;
         }
     }
 }
@@ -1668,6 +1675,9 @@ component MascotEyes inherits Rectangle {
     in property <bool> eye-closed: false;
     in property <string> eye-style: "nusa";
     in property <length> gap: 12px;
+    // Diteruskan ke tiap MascotEye (warna diturunkan dari pill).
+    in property <color> ink: Design.text-primary;
+    in property <color> pupil-color: Design.surface-elevated;
 
     width: 2 * (root.eye-w + 10px) + root.gap;
     height: 34px;
@@ -1677,7 +1687,7 @@ component MascotEyes inherits Rectangle {
         y: (parent.height - 2px) / 2;
         width: (root.eye-w + 10px) + root.gap;
         height: 2px;
-        background: Design.text-primary;
+        background: root.ink;
     }
     HorizontalLayout {
         spacing: root.gap;
@@ -1688,6 +1698,8 @@ component MascotEyes inherits Rectangle {
             pupil-dy: root.pupil-dy;
             eye-closed: root.eye-closed;
             eye-style: root.eye-style;
+            ink: root.ink;
+            pupil-color: root.pupil-color;
         }
         MascotEye {
             eye-w: root.eye-w;
@@ -1696,6 +1708,8 @@ component MascotEyes inherits Rectangle {
             pupil-dy: root.pupil-dy;
             eye-closed: root.eye-closed;
             eye-style: root.eye-style;
+            ink: root.ink;
+            pupil-color: root.pupil-color;
         }
     }
 }
@@ -1802,6 +1816,17 @@ export component DynamicBarWindow inherits Window {
     // Berlaku ke mata notch DAN mata blob pet bawaan (bukan
     // sprite PetDex — sprite adalah wajahnya sendiri).
     in-out property <string> eye-style: "nusa";
+    // Warna pill notch (kustom — abeng 28 Nov 19:37, default
+    // hitam #000000, DB Settings.Notch.PillColor; diisi Rust dari
+    // AppWindow saat bar dibuka + tiap ganti setting). Pill TIDAK
+    // lagi mengikuti tema (dulu surface-elevated, commit 321210e)
+    // — hanya panel mengembang yang tetap mengikuti tema.
+    in-out property <color> pill-color: #000000;
+    // Tinta mata/mulut diturunkan dari luminance warna pill
+    // (Rec. 601): pill gelap → mata putih, pill terang → mata
+    // gelap — supaya selalu terbaca di warna pill apa pun.
+    property <bool> pill-dark: (0.299 * root.pill-color.red + 0.587 * root.pill-color.green + 0.114 * root.pill-color.blue) < 128;
+    property <color> pill-ink: root.pill-dark ? #ffffff : #111111;
     // True saat mouse di dalam window (dipakai Rust: pet tidak
     // wander saat sedang di-hover).
     in-out property <bool> pet-hovering: false;
@@ -1992,13 +2017,15 @@ export component DynamicBarWindow inherits Window {
             border-radius: 2px;
         }
 
-        // ----- Pill notch / badan pet (mengikuti tema) -----
-        // Latar = surface-elevated (gelap di tema gelap, putih di
-        // tema terang) + border 1px separator supaya pill kelihatan
-        // di wallpaper apa pun; mata/mulut = text-primary (kontras
-        // dengan latar). Dulu latar hardcode #0d0d0d + border putih
-        // 15% — pill nyaris tak terlihat di desktop gelap dan tetap
-        // hitam di mode Terang (temuan Windows 28 Nov 2026).
+        // ----- Pill notch / badan pet (warna kustom) -----
+        // Latar = warna pill pilihan user (default hitam) + border
+        // 1px separator supaya pill kelihatan di wallpaper apa pun;
+        // mata/mulut = tinta yang diturunkan dari luminance warna
+        // pill. Dulu latar mengikuti tema (surface-elevated, commit
+        // 321210e) — diganti kustom atas permintaan abeng 28 Nov
+        // 19:37 ("mending diberi customisasi warna saja, defaultnya
+        // hitam saja"). Panel mengembang di bawah TETAP mengikuti
+        // tema — hanya pill yang dikustom.
         // Pet PetDex aktif (mode pet): latar hitam blob hilang —
         // sprite-nya sendiri yang menentukan bentuk (latar sheet
         // transparan, seperti PetDex Desktop).
@@ -2007,7 +2034,7 @@ export component DynamicBarWindow inherits Window {
             width: root.pill-w;
             x: root.expanded ? (root.bar-mode == "pet" ? 8px : (parent.width - root.pill-w) / 2) : 0px;
             height: root.pill-h;
-            background: (root.pet-sprite-active && root.bar-mode == "pet") ? transparent : Design.surface-elevated;
+            background: (root.pet-sprite-active && root.bar-mode == "pet") ? transparent : root.pill-color;
             border-color: root.notif-count > 0 ? Design.accent : Design.separator;
             border-width: (root.pet-sprite-active && root.bar-mode == "pet") ? 0px : 1px;
             border-radius: root.bar-mode == "pet" ? 42px : 16px;
@@ -2031,9 +2058,9 @@ export component DynamicBarWindow inherits Window {
             }
 
             // Wajah maskot blob (hanya bila tidak ada sprite
-            // PetDex aktif): mata + mulut mengikuti tema (text-primary),
-            // di tengah pill. Mode notch hanya mata (pill 32px);
-            // mode pet mata + mulut.
+            // PetDex aktif): mata + mulut mengikuti warna pill
+            // (tinta diturunkan dari luminance), di tengah pill.
+            // Mode notch hanya mata (pill 32px); mode pet mata + mulut.
             if !root.pet-sprite-active : VerticalLayout {
                 width: 100%;
                 y: (parent.height - self.height) / 2;
@@ -2048,6 +2075,8 @@ export component DynamicBarWindow inherits Window {
                         pupil-dy: root.pupil-dy;
                         eye-closed: root.sleeping || root.blinking || root.effective-mood == "happy" || root.effective-mood == "sleepy";
                         eye-style: root.eye-style;
+                        ink: root.pill-ink;
+                        pupil-color: root.pill-color;
                         gap: root.bar-mode == "pet" ? 14px : 12px;
                     }
                 }
@@ -2062,7 +2091,7 @@ export component DynamicBarWindow inherits Window {
                         width: root.mouth-w;
                         height: root.mouth-h;
                         border-radius: root.mouth-r;
-                        background: Design.text-primary;
+                        background: root.pill-ink;
                         animate width { duration: 250ms; easing: ease-in-out; }
                         animate height { duration: 250ms; easing: ease-in-out; }
                         animate border-radius { duration: 250ms; easing: ease-in-out; }

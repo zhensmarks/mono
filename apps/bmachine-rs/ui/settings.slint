@@ -753,6 +753,12 @@ export component SettingsView inherits Rectangle {
     // Gaya mata maskot ("nusa" | "baymax" | "bulat") — berlaku ke
     // mata notch + blob pet bawaan (bukan sprite PetDex).
     in-out property <string> notch-eye-style: "nusa";
+    // Warna pill notch (kustom, default hitam — abeng 28 Nov
+    // 19:37). Terikat dua arah ke AppWindow; hex-good = nilai
+    // terakhir yang valid (dipakai kembalikan bila ketikan salah).
+    in-out property <color> notch-pill-color: #000000;
+    in-out property <string> notch-pill-hex: "#000000";
+    in-out property <string> notch-pill-hex-good: "#000000";
     // Gaya ring radial ("glass" | "hud" | "flat") + jumlah segmen
     // ring (2–8) — terikat dua arah ke AppWindow.
     in-out property <string> radial-style: "glass";
@@ -3524,6 +3530,70 @@ export component SettingsView inherits Rectangle {
                         }
 
                         
+
+                        // Warna pill notch (kustom, default hitam —
+                        // abeng 28 Nov 19:37). Bukan warna tema: pill
+                        // selalu memakai warna ini di tema apa pun;
+                        // mata/mulut diturunkan otomatis dari warna
+                        // pill supaya tetap terbaca. Pola baris sama
+                        // seperti Accent di Appearance (preview +
+                        // field hex + swatch).
+                        SettingRow {
+                            title: "Warna pill";
+                            desc: "Warna pill notch — default hitam; ketik #RRGGBB + Enter atau pilih swatch. Mata dan mulut menyesuaikan otomatis supaya tetap terbaca";
+                            stacked: root.stacked;
+                            HorizontalLayout {
+                                spacing: root.stacked ? 2px : root.hex-compact ? 2px : 8px;
+                                height: 36px;
+                                Rectangle {
+                                    width: 36px; height: 36px;
+                                    background: root.notch-pill-color;
+                                    border-color: Design.border-hover;
+                                    border-width: 1px;
+                                    border-radius: Design.radius-sm;
+                                }
+                                TextField {
+                                    width: root.stacked ? 80px : root.hex-compact ? 96px : 120px;
+                                    text <=> root.notch-pill-hex;
+                                    placeholder: "#000000";
+                                    edited(text) => { root.notch-pill-hex = text; }
+                                    accepted(text) => {
+                                        root.notch-pill-hex = text;
+                                        root.notch-settings-changed();
+                                    }
+                                }
+                                SwatchDot {
+                                    swatch: #000000;
+                                    compact: root.stacked;
+                                    selected: root.notch-pill-color == #000000;
+                                    clicked => { root.notch-pill-color = #000000; root.notch-pill-hex = "#000000"; root.notch-pill-hex-good = "#000000"; root.notch-settings-changed(); root.toast("Warna pill #000000 diterapkan"); }
+                                }
+                                SwatchDot {
+                                    swatch: #ffffff;
+                                    compact: root.stacked;
+                                    selected: root.notch-pill-color == #ffffff;
+                                    clicked => { root.notch-pill-color = #ffffff; root.notch-pill-hex = "#ffffff"; root.notch-pill-hex-good = "#ffffff"; root.notch-settings-changed(); root.toast("Warna pill #ffffff diterapkan"); }
+                                }
+                                SwatchDot {
+                                    swatch: #3b82f6;
+                                    compact: root.stacked;
+                                    selected: root.notch-pill-color == #3b82f6;
+                                    clicked => { root.notch-pill-color = #3b82f6; root.notch-pill-hex = "#3b82f6"; root.notch-pill-hex-good = "#3b82f6"; root.notch-settings-changed(); root.toast("Warna pill #3b82f6 diterapkan"); }
+                                }
+                                SwatchDot {
+                                    swatch: #f97316;
+                                    compact: root.stacked;
+                                    selected: root.notch-pill-color == #f97316;
+                                    clicked => { root.notch-pill-color = #f97316; root.notch-pill-hex = "#f97316"; root.notch-pill-hex-good = "#f97316"; root.notch-settings-changed(); root.toast("Warna pill #f97316 diterapkan"); }
+                                }
+                                SwatchDot {
+                                    swatch: #2dd4bf;
+                                    compact: root.stacked;
+                                    selected: root.notch-pill-color == #2dd4bf;
+                                    clicked => { root.notch-pill-color = #2dd4bf; root.notch-pill-hex = "#2dd4bf"; root.notch-pill-hex-good = "#2dd4bf"; root.notch-settings-changed(); root.toast("Warna pill #2dd4bf diterapkan"); }
+                                }
+                            }
+                        }
 
                         Text {
                             text: "Suara";

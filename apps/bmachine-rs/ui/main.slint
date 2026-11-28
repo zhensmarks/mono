@@ -773,6 +773,11 @@ export component AppWindow inherits Window {
     // Gaya mata maskot ("nusa" | "baymax" | "bulat") — DB
     // Settings.Notch.EyeStyle, berlaku live tanpa restart.
     in-out property <string> app-notch-eye-style: "nusa";
+    // Warna pill notch (kustom, default hitam #000000 — DB
+    // Settings.Notch.PillColor, berlaku live tanpa restart).
+    in-out property <color> app-notch-pill-color: #000000;
+    in-out property <string> app-notch-pill-hex: "#000000";
+    in-out property <string> app-notch-pill-hex-good: "#000000";
     // Radial: gaya ring ("glass" | "hud" | "flat", DB
     // Settings.Radial.Style) + jumlah segmen ring (2–8, DB
     // Settings.Radial.Segments) — berlaku live tanpa restart.
@@ -2787,6 +2792,9 @@ export component AppWindow inherits Window {
         notch-mode <=> root.app-notch-mode;
         notch-auto-hide <=> root.app-notch-auto-hide;
         notch-eye-style <=> root.app-notch-eye-style;
+        notch-pill-color <=> root.app-notch-pill-color;
+        notch-pill-hex <=> root.app-notch-pill-hex;
+        notch-pill-hex-good <=> root.app-notch-pill-hex-good;
         notch-voice-enabled <=> root.app-notch-voice-enabled;
         notch-voice-name <=> root.app-notch-voice-name;
         notch-voice-volume <=> root.app-notch-voice-volume;
