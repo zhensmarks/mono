@@ -1,3 +1,10 @@
+## 2026-11-28 — Dex — `unsafe extern` di credman.rs (build PC gagal)
+
+- Diubah: `src/credman.rs` — dua blok `extern "C"` (advapi32 baris 140, kernel32 baris 237) jadi `unsafe extern "C"`.
+- Alasan: Build f4c8a35 di PC abeng (cargo 1.97.1, edition 2024) GAGAL: `error: extern blocks must be unsafe` (2 error, di `src/credman.rs:140:5` dan `:237:5`). Edisi 2024 mewajibkan `unsafe extern`; di VM (rustc 1.100.0) plain `extern` lolos, di PC tidak. Perbaikan ini yang bikin build PC jalan.
+- Terverifikasi: `cargo build --offline` exit 0 (VM, rustc 1.100.0); `cargo test --offline` 207 passed, 0 failed, 1 ignored. Belum diuji build di PC (tunggu pull + rebuild di RDP).
+- Masih terbuka: Rebuild + tes CredMan di PC Windows asli (Trello harus baca kredensial langsung dari Credential Manager tanpa suntik DB).
+
 ## 2026-11-28 — Dex — Perbaikan bug ronde tes PC data nyata (Trello 0, BATCH chip, Daftar, Replace, Sheets)
 
 - Diubah:

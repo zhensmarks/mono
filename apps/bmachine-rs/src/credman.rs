@@ -137,7 +137,7 @@ mod imp {
     }
 
     #[link(name = "advapi32")]
-    extern "C" {
+    unsafe extern "C" {
         fn CredReadW(
             target_name: *const u16,
             cred_type: u32,
@@ -234,7 +234,7 @@ mod imp {
     }
 
     #[link(name = "kernel32")]
-    extern "C" {
+    unsafe extern "C" {
         fn GetLastError() -> u32;
     }
 
