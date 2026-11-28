@@ -10629,8 +10629,24 @@ fn main() -> Result<(), slint::PlatformError> {
                 if let Ok(w) = CardListWindow::new() {
                     let w_weak = w.as_weak();
                     let vis_close = card_visible.clone();
+                    let ui_weak_close = ui_weak.clone();
                     w.on_close_window(move || {
                         vis_close.set(false);
+                        // Reset kategori window: tanpanya
+                        // trello-window-cat tetap menunjuk kategori
+                        // terakhir yang dibuka, dan auto-refresh
+                        // berkala (spawn_trello_sync) lalu menimpa
+                        // list-titles embedded dengan kartu kategori
+                        // itu — daftar terlihat "melompat" ke kategori
+                        // lain saat user sedang di tab lain (tertangkap
+                        // saat polish: tab SUSULAN menampilkan 3 kartu
+                        // EDITING). Esc sudah mereset ini (§ Esc
+                        // TRELLO-WINDOW); tutup via klik-kanan/× belum.
+                        if let Some(ui) = ui_weak_close.upgrade() {
+                            ui.set_trello_window_cat(
+                                slint::SharedString::from(""),
+                            );
+                        }
                         if let Some(w) = w_weak.upgrade() {
                             let _ = w.hide();
                         }

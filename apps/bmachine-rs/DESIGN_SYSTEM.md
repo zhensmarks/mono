@@ -934,6 +934,17 @@ State di AppWindow (`ui/main.slint`):
   terbuka (`overlay-view` `"TRELLO-WINDOW"`). Window TIDAK
   memakai `list-category` (supaya menutup window kembali ke
   grid). Judul/aksen window dari properti ini (`tw-accent`).
+  WAJIB direset ke `""` saat window ditutup — SEMUA jalur
+  tutup (klik-kanan/`×` via `on_close_window` Rust, Esc via
+  handler Esc TRELLO-WINDOW): properti ini dipakai dua tempat
+  kritis — (1) `list-*` derived (id/desc/label/dll) mendahulukan
+  `trello-window-cat` atas `list-category`, (2) `spawn_trello_sync`
+  menimpa `list-titles` embedded bila kategori sync cocok dengan
+  salah satunya. Bila basi (window sudah tutup tapi cat masih
+  terisi), daftar embedded "melompat" ke kartu kategori window
+  tiap auto-refresh + detail menampilkan data kategori yang
+  salah (tertangkap 28 Nov 2026: tab SUSULAN menampilkan 3 kartu
+  EDITING).
 - `editing-titles/subs/due`, `revision-titles/subs/due`,
   `late-titles/subs/due`: data daftar — SATU sumber (jangan
   duplikasi literal di tiap handler; pola sama seperti
