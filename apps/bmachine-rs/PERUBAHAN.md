@@ -1,3 +1,12 @@
+## 2026-11-28 — Dex — Configs.Window: pulihkan ukuran + posisi window utama dari DB
+
+- Diubah:
+  - **`src/main.rs` — helper `parse_saved_window_size` / `parse_saved_window_pos` + `save_window_state_to_db`:** baca `Configs.Window.Width/Height/X/Y` saat startup (setelah DB init, sebelum `ui.run()`); ukuran valid (W > 520, H > 0) → `set_size` (clamp [520,3840]×[500,2160]) + posisi (bila X/Y ≠ 0) → `set_position`; bila W/H tidak parse, SELURUH restore dilewati (posisi pun tidak) — sama seperti C# `GetSavedWindowState` yang mengembalikan null. Simpan saat tutup via `on_close_requested` (klik × / Alt+F4) + `on_confirm_exit` (dialog keluar memakai `process::exit` yang melewatkan close-requested). State ditulis "Normal" — lihat "Masih terbuka".
+  - **2 unit test baru** (`saved_window_size_parses_and_clamps`, `saved_window_pos_skips_zero`).
+- Alasan: C# `MainWindowViewModel.GetSavedWindowState`/`SaveWindowState` + `App.axaml.cs`/`MainWindow.axaml.cs` — port selama ini selalu buka 960x640. Penyimpangan sadar: floor lebar clamp 520 mengikuti MinWidth port (C# `App.axaml.cs` memakai 800, bertentangan dengan MinWidth 520-nya sendiri; `OnOpened` hanya mensyaratkan W > MinWidth).
+- Terverifikasi: `cargo build --offline` exit 0 (hanya warning lama `sha2`); unit test baru 2 passed. GUI Xvfb :98, APPDATA terisolasi `appdata-smallwin` (DB asli abeng tidak disentuh), geometri diukur `xdotool getwindowgeometry` + screenshot: seed 800×600 di (100,80) → buka 800×600 di (100,80) (`small-win-restore.png`); resize `xdotool windowsize` 1100×700 → tutup × → DB jadi 1100/700/100/80 → buka lagi 1100×700 di (100,80) (`small-win-resized.png`, `small-win-repersist.png`); Width dirusak ("bukan-angka") → fallback 960×640 di (0,0) (`small-win-corrupt.png`); tanpa key → default 960×640 (`small-revert-2x2.png`, DB terisi 960/640/Normal/0/0 saat tutup).
+- Masih terbuka: State Maximized TIDAK dipulihkan — Slint 1.19 tidak punya API maximize (sesi maximized tersimpan sebagai Normal berukuran sama); tidak ada validasi on-screen (C# mengecek rect bersinggungan dengan `Screens.All` — Slint tidak punya enumerasi layar); LogPanel tetap jalur `Dashboard.*` yang sudah ada (bukan `Configs.Window.LogPanel`). Belum diuji di PC Windows asli.
+
 ## 2026-11-28 — Dex — Revert bento grid dashboard (abeng: "jelek")
 
 - Diubah: `git revert eb3d974` (commit `239ca08`) — dashboard kembali ke grid 2×2 (EDITING/REVISION/LATE/POINTS sama besar); hero EDITING + mini-list + reflow 1 kolom dihapus. Revert biasa, bukan reset — history `eb3d974` tetap ada.

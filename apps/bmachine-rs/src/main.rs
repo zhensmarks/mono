@@ -697,11 +697,68 @@ fn read_bar_position(db: &Option<Arc<Mutex<DatabaseService>>>) -> Option<(i32, i
     Some((x, y))
 }
 
+/// Geometri window utama tersimpan (C#: MainWindowViewModel.
+/// GetSavedWindowState + App.axaml.cs pre-show + MainWindow.axaml.cs
+/// OnOpened). W/H dibaca sebagai f64 (C# double.TryParse); valid bila
+/// W > MinWidth port (520 — sama seperti C# MinWidth) dan H > 0.
+/// Ukuran di-clamp ke [520, 3840] x [500, 2160]: C# App.axaml.cs
+/// meng-clamp [800, 3840] x [500, 2160], tapi floor lebar 800
+/// bertentangan dengan MinWidth 520 port (keputusan abeng 27 Nov
+/// 2026) — OnOpened sendiri hanya mensyaratkan W > MinWidth — jadi
+/// floor lebar mengikuti MinWidth port. None bila key tidak ada/rusak.
+fn parse_saved_window_size(w: &str, h: &str) -> Option<(u32, u32)> {
+    let wf: f64 = w.trim().parse().ok()?;
+    let hf: f64 = h.trim().parse().ok()?;
+    if wf <= 520.0 || hf <= 0.0 {
+        return None;
+    }
+    Some((
+        wf.clamp(520.0, 3840.0) as u32,
+        hf.clamp(500.0, 2160.0) as u32,
+    ))
+}
+
+/// Posisi window tersimpan (C#: int.TryParse, default 0).
+/// (0, 0) = belum pernah disimpan (C# OnOpened: posisi hanya
+/// diterapkan bila X != 0 || Y != 0) → None.
+fn parse_saved_window_pos(x: &str, y: &str) -> Option<(i32, i32)> {
+    let xi: i32 = x.trim().parse().ok()?;
+    let yi: i32 = y.trim().parse().ok()?;
+    if xi == 0 && yi == 0 {
+        return None;
+    }
+    Some((xi, yi))
+}
+
+/// Simpan ukuran + posisi window utama ke DB (C#:
+/// MainWindow.OnClosing — hanya saat Normal; port tidak bisa
+/// mendeteksi maximized via Slint 1.19, jadi selalu ditulis
+/// State "Normal"). Dipanggil dari on_close_requested dan dari
+/// on_confirm_exit (process::exit melewatkan close-requested).
+fn save_window_state_to_db(db: &Option<Arc<Mutex<DatabaseService>>>, ui: &AppWindow) {
+    let Some(db_mutex) = db.as_ref() else {
+        return;
+    };
+    let Ok(mut guard) = db_mutex.lock() else {
+        return;
+    };
+    let size = ui.window().size();
+    let pos = ui.window().position();
+    let _ = guard.set("Configs.Window.Width", &size.width.to_string(), "String");
+    let _ = guard.set(
+        "Configs.Window.Height",
+        &size.height.to_string(),
+        "String",
+    );
+    let _ = guard.set("Configs.Window.State", "Normal", "String");
+    let _ = guard.set("Configs.Window.X", &pos.x.to_string(), "String");
+    let _ = guard.set("Configs.Window.Y", &pos.y.to_string(), "String");
+}
+
 /// Simpan posisi Dynamic Bar (logis) ke DB. Hanya X/Y — lebar dan
 /// tinggi bar diatur .slint (560px / 46px atau mengembang), jadi
 /// tidak disimpan seperti window lain.
-fn save_bar_position(win: &slint::Window, db: &Option<Arc<Mutex<DatabaseService>>>) {
-    let Some(db_mutex) = db.as_ref() else {
+fn save_bar_position(win: &slint::Window, db: &Option<Arc<Mutex<DatabaseService>>>) {    let Some(db_mutex) = db.as_ref() else {
         return;
     };
     let Ok(mut guard) = db_mutex.lock() else {
@@ -2147,6 +2204,27 @@ mod radial_settings_tests {
         assert_eq!(valid_radial_style(""), "glass");
         assert_eq!(valid_radial_style("kaca"), "glass");
         assert_eq!(valid_radial_style("\"hud\""), "hud");
+    }
+
+    #[test]
+    fn saved_window_size_parses_and_clamps() {
+        assert_eq!(parse_saved_window_size("960", "640"), Some((960, 640)));
+        assert_eq!(parse_saved_window_size("800.0", "600.0"), Some((800, 600)));
+        assert_eq!(parse_saved_window_size("5000", "3000"), Some((3840, 2160)));
+        assert_eq!(parse_saved_window_size("600", "100"), Some((600, 500)));
+        assert_eq!(parse_saved_window_size("520", "640"), None); // W harus > 520
+        assert_eq!(parse_saved_window_size("960", "0"), None);
+        assert_eq!(parse_saved_window_size("abc", "640"), None);
+        assert_eq!(parse_saved_window_size("960", ""), None);
+        assert_eq!(parse_saved_window_size("", ""), None);
+    }
+
+    #[test]
+    fn saved_window_pos_skips_zero() {
+        assert_eq!(parse_saved_window_pos("100", "80"), Some((100, 80)));
+        assert_eq!(parse_saved_window_pos("0", "0"), None);
+        assert_eq!(parse_saved_window_pos("-50", "100"), Some((-50, 100)));
+        assert_eq!(parse_saved_window_pos("x", "80"), None);
     }
 
     #[test]
@@ -6369,6 +6447,43 @@ fn main() -> Result<(), slint::PlatformError> {
             None
         }
     };
+
+    // Configs.Window (C#: GetSavedWindowState + OnOpened + App.axaml.cs
+    // pre-show): pulihkan ukuran + posisi window utama dari DB.
+    // Fallback 960x640 (di-set di atas) bila key tidak ada/rusak.
+    // State Maximized TIDAK dipulihkan — Slint 1.19 tidak punya API
+    // maximize. LogPanel dipulihkan jalur Dashboard.* yang sudah ada
+    // (di bawah).
+    if let Some(db_arc) = &db {
+        if let Ok(g) = db_arc.lock() {
+            let w = g.get("Configs.Window.Width").unwrap_or_default();
+            let h = g.get("Configs.Window.Height").unwrap_or_default();
+            // C#: bila W/H tidak parse, SELURUH state diabaikan
+            // (GetSavedWindowState mengembalikan null) — posisi pun
+            // tidak diterapkan.
+            if let Some((cw, ch)) = parse_saved_window_size(&w, &h) {
+                ui.window().set_size(slint::PhysicalSize::new(cw, ch));
+                let x = g.get("Configs.Window.X").unwrap_or_default();
+                let y = g.get("Configs.Window.Y").unwrap_or_default();
+                if let Some((px, py)) = parse_saved_window_pos(&x, &y) {
+                    ui.window().set_position(slint::PhysicalPosition::new(px, py));
+                }
+            }
+        }
+    }
+
+    // Configs.Window (C#: MainWindow.OnClosing): simpan ukuran +
+    // posisi saat window ditutup (klik × / Alt+F4).
+    {
+        let db_c = db.clone();
+        let ui_weak = ui.as_weak();
+        ui.window().on_close_requested(move || {
+            if let Some(ui) = ui_weak.upgrade() {
+                save_window_state_to_db(&db_c, &ui);
+            }
+            slint::CloseRequestResponse::HideWindow
+        });
+    }
 
     // Dynamic Bar: state bersama (kartu terlihat + poin terakhir +
     // notifikasi). Dibuat di sini supaya blok load SQLite di bawah
@@ -12086,8 +12201,14 @@ fn main() -> Result<(), slint::PlatformError> {
     }
 
     {
-        let _ui_weak = ui.as_weak();
+        // Keluar via dialog juga menyimpan Configs.Window dulu —
+        // process::exit melewatkan on_close_requested di atas.
+        let ui_weak = ui.as_weak();
+        let db_c = db.clone();
         ui.on_confirm_exit(move || {
+            if let Some(ui) = ui_weak.upgrade() {
+                save_window_state_to_db(&db_c, &ui);
+            }
             std::process::exit(0);
         });
     }
