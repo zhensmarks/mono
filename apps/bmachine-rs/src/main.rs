@@ -731,9 +731,9 @@ fn parse_saved_window_pos(x: &str, y: &str) -> Option<(i32, i32)> {
 }
 
 /// Simpan ukuran + posisi window utama ke DB (C#:
-/// MainWindow.OnClosing — hanya saat Normal; port tidak bisa
-/// mendeteksi maximized via Slint 1.19, jadi selalu ditulis
-/// State "Normal"). Dipanggil dari on_close_requested dan dari
+/// MainWindow.OnClosing — hanya saat Normal; bila maximized,
+/// hanya State yang ditulis dan geometri Normal lama dipertahankan).
+/// Dipanggil dari on_close_requested dan dari
 /// on_confirm_exit (process::exit melewatkan close-requested).
 fn save_window_state_to_db(db: &Option<Arc<Mutex<DatabaseService>>>, ui: &AppWindow) {
     let Some(db_mutex) = db.as_ref() else {
@@ -742,6 +742,10 @@ fn save_window_state_to_db(db: &Option<Arc<Mutex<DatabaseService>>>, ui: &AppWin
     let Ok(mut guard) = db_mutex.lock() else {
         return;
     };
+    if ui.window().is_maximized() {
+        let _ = guard.set("Configs.Window.State", "Maximized", "String");
+        return;
+    }
     let size = ui.window().size();
     let pos = ui.window().position();
     let _ = guard.set("Configs.Window.Width", &size.width.to_string(), "String");
@@ -6451,10 +6455,11 @@ fn main() -> Result<(), slint::PlatformError> {
     // Configs.Window (C#: GetSavedWindowState + OnOpened + App.axaml.cs
     // pre-show): pulihkan ukuran + posisi window utama dari DB.
     // Fallback 960x640 (di-set di atas) bila key tidak ada/rusak.
-    // State Maximized TIDAK dipulihkan — Slint 1.19 tidak punya API
-    // maximize. LogPanel dipulihkan jalur Dashboard.* yang sudah ada
-    // (di bawah).
-    if let Some(db_arc) = &db {
+    // State Maximized dipulihkan via set_maximized (Slint punya API-nya)
+    // — TAPI harus setelah window tampil (lihat timer di bawah:
+    // set_maximized sebelum show tidak diteruskan WM). LogPanel
+    // dipulihkan jalur Dashboard.* yang sudah ada (di bawah).
+    let restore_maximized = if let Some(db_arc) = &db {
         if let Ok(g) = db_arc.lock() {
             let w = g.get("Configs.Window.Width").unwrap_or_default();
             let h = g.get("Configs.Window.Height").unwrap_or_default();
@@ -6469,7 +6474,35 @@ fn main() -> Result<(), slint::PlatformError> {
                     ui.window().set_position(slint::PhysicalPosition::new(px, py));
                 }
             }
+            g.get("Configs.Window.State").as_deref() == Some("Maximized")
+        } else {
+            false
         }
+    } else {
+        false
+    };
+
+    // Configs.Window: Maximized diterapkan ~2,5 detik setelah start
+    // — window utama baru tampil setelah splash/bootstrapper (~2
+    // detik, sama seperti timer buka Dynamic Bar); set_maximized
+    // sebelum window tampil tidak diteruskan WM (terbukti di
+    // Xvfb+openbox: timer 300 ms tidak mempan, window tetap 960x640).
+    // Timer dideklarasi di scope main() (bukan di dalam if) supaya
+    // hidup sampai ui.run() selesai.
+    let _max_restore_timer = slint::Timer::default();
+    if restore_maximized {
+        _max_restore_timer.start(
+            slint::TimerMode::SingleShot,
+            std::time::Duration::from_millis(2500),
+            {
+                let ui_weak = ui.as_weak();
+                move || {
+                    if let Some(ui) = ui_weak.upgrade() {
+                        ui.window().set_maximized(true);
+                    }
+                }
+            },
+        );
     }
 
     // Configs.Window (C#: MainWindow.OnClosing): simpan ukuran +
