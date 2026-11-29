@@ -1898,7 +1898,7 @@ export component ExplorerView inherits Rectangle {
                     }
                     Rectangle { horizontal-stretch: 1; }
                     Btn {
-                        label: "Kirim ke BATCH";
+                        label: "Kirim ke " + Design.forja-name;
                         small: true; variant: "primary";
                         enabled: root.sel-count > 0;
                         clicked => { root.send-selected-to-batch(); }

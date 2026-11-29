@@ -9,7 +9,9 @@ mod executor;
 mod explorer;
 mod fullscreen;
 mod icons;
+mod license;
 mod local_update;
+mod machine_id;
 mod markdown;
 mod mc_scan;
 mod notch_geom;
@@ -2425,6 +2427,10 @@ fn valid_radial_style(raw: &str) -> String {
     match theme::unquote(raw).as_str() {
         "hud" => "hud".to_string(),
         "flat" => "flat".to_string(),
+        // "sakuga" hanya sebagai gaya EFEKTIF saat preset Sakuga
+        // aktif (theme.rs::apply_appearance); tidak ditawarkan di
+        // picker Settings.
+        "sakuga" => "sakuga".to_string(),
         _ => "glass".to_string(),
     }
 }
@@ -3059,21 +3065,14 @@ fn open_dynamic_bar_window(
         if let Some(ui) = ui_weak.upgrade() {
             theme::sync_design_to_bar(&ui, w);
         }
-        // Island Notch (Aksara): ReduceMotion + warna glow dari
-        // AppWindow/DB, lalu dorong state island (jam, Focus,
-        // Water, Todo, Shelf) ke properti window bar.
+        // Island Notch (Aksara): ReduceMotion + warna glow
+        // EFEKTIF dari AppWindow (Sakuga → cyan; selain itu nilai
+        // user dari DB — lihat theme::apply_appearance), lalu
+        // dorong state island (jam, Focus, Water, Todo, Shelf)
+        // ke properti window bar.
         if let Some(ui) = ui_weak.upgrade() {
             w.set_notch_reduce_motion(ui.get_app_notch_reduce_motion());
-        }
-        if let Some(db_mutex) = db {
-            if let Ok(guard) = db_mutex.lock() {
-                let glow = guard
-                    .get("Settings.Notch.GlowColor")
-                    .and_then(|g| normalize_pill_hex(&g))
-                    .map(|g| valid_pill_color(&g))
-                    .unwrap_or(slint::Color::from_rgb_u8(0x33, 0x88, 0xff));
-                w.set_notch_glow_color(glow);
-            }
+            w.set_notch_glow_color(ui.get_app_notch_glow_color());
         }
         if let Ok(st) = bar_store.lock() {
             let (clock, date) = notch_state::clock_and_date();
@@ -3257,6 +3256,11 @@ fn hide_dynamic_bar_window(
 fn sync_bar_theme(ui: &AppWindow, cell: &std::rc::Rc<std::cell::RefCell<Option<DynamicBarWindow>>>) {
     if let Some(w) = cell.borrow().as_ref() {
         theme::sync_design_to_bar(ui, w);
+        // Warna pill + glow EFEKTIF (Sakuga → pill pink + glow
+        // cyan) ikut tema — tanpa ini bar yang sudah tampil tidak
+        // berubah saat ganti tema (29 Nov 2026, Sakuga menyeluruh).
+        w.set_pill_color(ui.get_app_notch_pill_color());
+        w.set_notch_glow_color(ui.get_app_notch_glow_color());
     }
 }
 
@@ -3324,6 +3328,13 @@ fn push_chrome_to_cardlist(w: &CardListWindow, ui: &AppWindow) {
 }
 
 fn push_chrome_to_batch(w: &BatchWindow, ui: &AppWindow) {
+    // Jangan sentuh window mati (crash window terlepas, 29 Nov 2026):
+    // window yang dihancurkan dari luar tanpa WM_DELETE_WINDOW tidak
+    // bisa disentuh lagi — Slint 1.19 mengabaikan WindowEvent::Destroyed
+    // sehingga adapter tetap pegang winit Window mati.
+    if !batch_window_alive(w) {
+        return;
+    }
     theme::sync_design_to_batch(ui, w);
     w.set_chrome_style(slint::SharedString::from(ui.get_app_chrome()));
     w.set_chrome_button_style(slint::SharedString::from(
@@ -3335,6 +3346,10 @@ fn push_chrome_to_batch(w: &BatchWindow, ui: &AppWindow) {
 }
 
 fn push_chrome_to_doc(w: &DocWindow, ui: &AppWindow) {
+    // Jangan sentuh window mati (crash window terlepas, 29 Nov 2026).
+    if !doc_window_alive(w) {
+        return;
+    }
     theme::sync_design_to_doc(ui, w);
     w.set_chrome_style(slint::SharedString::from(ui.get_app_chrome()));
     w.set_chrome_button_style(slint::SharedString::from(
@@ -4374,6 +4389,12 @@ fn push_batch_to_ui_inner(ui: &AppWindow, st: &batch::BatchState) {
 /// cermin — callback-nya meneruskan ke AppWindow via invoke_* (Rust),
 /// jadi semua perubahan state mengalir lewat handler AppWindow.
 fn sync_batch_window(w: &BatchWindow, ui: &AppWindow) {
+    // Jangan sentuh window mati (crash window terlepas, 29 Nov
+    // 2026): set properti apa pun akan mengotori window properties
+    // dan winit panic di set_title/position saat evaluasi berikutnya.
+    if !batch_window_alive(w) {
+        return;
+    }
     w.set_src_rows(ui.get_src_rows());
     w.set_out_rows(ui.get_out_rows());
     w.set_src_name(ui.get_src_name());
@@ -4394,9 +4415,6 @@ fn sync_batch_window(w: &BatchWindow, ui: &AppWindow) {
     w.set_ctx_panel(ui.get_ctx_panel());
     w.set_ctx_is_dir(ui.get_ctx_is_dir());
     w.set_ctx_is_root(ui.get_ctx_is_root());
-    w.set_reguler_manage_open(ui.get_reguler_manage_open());
-    w.set_reguler_dirs(ui.get_reguler_dirs());
-    w.set_reguler_scan_dir_idx(ui.get_reguler_scan_dir_idx());
     w.set_reguler_scan_rows(ui.get_reguler_scan_rows());
     w.set_reguler_scan_status(ui.get_reguler_scan_status());
     w.set_reguler_filter(ui.get_reguler_filter());
@@ -4408,6 +4426,15 @@ fn sync_batch_window(w: &BatchWindow, ui: &AppWindow) {
 
 /// Sinkronkan ke BatchWindow bila sedang terlepas (no-op bila tidak).
 fn sync_batch_to_open_window(cell: &BatchWinCell, ui: &AppWindow) {
+    // Probe dulu: bila window sudah mati dari luar, buang (Forja
+    // kembali ke dashboard) alih-alih menyentuh handle mati.
+    // Borrow pertama dilepas sebelum drop (NLL) supaya tidak bentrok
+    // dengan borrow_mut di drop_dead_batch_window.
+    let alive = cell.borrow().as_ref().map(batch_window_alive).unwrap_or(true);
+    if !alive {
+        drop_dead_batch_window(cell, ui);
+        return;
+    }
     if let Some(w) = cell.borrow().as_ref() {
         sync_batch_window(w, ui);
     }
@@ -4464,6 +4491,10 @@ fn persist_doc_sources(db: &Option<Arc<Mutex<DatabaseService>>>, mgr: &DocManage
 /// cermin — callback-nya meneruskan ke AppWindow via invoke_* (Rust),
 /// jadi semua perubahan state mengalir lewat handler AppWindow.
 fn sync_doc_window(w: &DocWindow, ui: &AppWindow) {
+    // Jangan sentuh window mati (crash window terlepas, 29 Nov 2026).
+    if !doc_window_alive(w) {
+        return;
+    }
     w.set_doc_school(ui.get_doc_school());
     w.set_doc_address(ui.get_doc_address());
     w.set_doc_tab_titles(ui.get_doc_tab_titles());
@@ -4483,6 +4514,13 @@ fn sync_doc_window(w: &DocWindow, ui: &AppWindow) {
 
 /// Sinkronkan ke DocWindow bila sedang terlepas (no-op bila tidak).
 fn sync_doc_to_open_window(cell: &DocWinCell, ui: &AppWindow) {
+    // Sama seperti sync_batch_to_open_window (crash window terlepas,
+    // 29 Nov 2026): window mati dibuang, bukan disentuh.
+    let alive = cell.borrow().as_ref().map(doc_window_alive).unwrap_or(true);
+    if !alive {
+        drop_dead_doc_window(cell, ui);
+        return;
+    }
     if let Some(w) = cell.borrow().as_ref() {
         sync_doc_window(w, ui);
     }
@@ -4769,6 +4807,18 @@ fn spawn_reguler_incremental(
 /// set tetap nama sekolah yang dipilih user. Tutup popup Kelola
 /// bila terbuka; dorong UI + toast.
 #[allow(clippy::too_many_arguments)]
+/// Nama fitur Forja/Kaze (29 Nov 2026, abeng): "Kaze" saat salah
+/// satu varian Sakuga aktif, "Forja" bila bukan — dipakai
+/// toast/pesan Rust supaya konsisten dengan label Slint
+/// (Design.forja-name, diisi theme::apply_appearance).
+fn forja_name(ui: &AppWindow) -> &'static str {
+    if theme::is_sakuga_preset(ui.get_app_theme_preset().as_str()) {
+        "Kaze"
+    } else {
+        "Forja"
+    }
+}
+
 fn load_school_as_source(
     ui: &AppWindow,
     st: &Arc<Mutex<batch::BatchState>>,
@@ -4802,23 +4852,24 @@ fn load_school_as_source(
     let ws = st.lock().unwrap().working_set.clone();
     persist_working_set(db, &ws);
     push_batch_to_ui(ui, &st.lock().unwrap(), batch_win);
-    ui.set_reguler_manage_open(false);
     sync_batch_to_open_window(batch_win, ui);
     ui.set_toast(slint::SharedString::from(msg));
 }
 
-/// Dorong state Folder Reguler ke Slint: daftar direktori (status
-/// warna + kunci + konteks output) + daftar sekolah hasil scan
-/// (sudah difilter — dibaca tampilan daftar BATCH dan popup Kelola)
-/// + daftar bulan + status scan.
+/// Dorong state Folder Reguler ke Slint: daftar sekolah hasil scan
+/// (sudah difilter — dibaca tampilan daftar BATCH) + daftar bulan +
+/// status scan. Daftar DIREKTORI (popup Kelola) DIHAPUS 29 Nov 2026
+/// (abeng: Kelola = buka treeview, bukan popup) — `run_active`
+/// dipertahankan sebagai `_run_active` supaya 18 call-site tidak
+/// perlu diubah; dulu dipakai status "inuse" direktori popup.
 fn push_reguler_to_ui(
     ui: &AppWindow,
     st: &batch::BatchState,
     scan: &RegulerScanState,
-    run_active: bool,
+    _run_active: bool,
     batch_win: &BatchWinCell,
 ) {
-    push_reguler_to_ui_inner(ui, st, scan, run_active);
+    push_reguler_to_ui_inner(ui, st, scan, _run_active);
     sync_batch_to_open_window(batch_win, ui);
 }
 
@@ -4878,43 +4929,8 @@ fn push_reguler_to_ui_inner(
     ui: &AppWindow,
     st: &batch::BatchState,
     scan: &RegulerScanState,
-    run_active: bool,
+    _run_active: bool,
 ) {
-    let in_use = |path: &str| {
-        run_active
-            && st.roots.iter().any(|r| {
-                let sp = r.source_path.to_string_lossy();
-                sp.as_ref() == path
-                    || (sp.starts_with(path)
-                        && sp[path.len()..].starts_with(std::path::MAIN_SEPARATOR))
-            })
-    };
-    let dirs: Vec<RegulerDirRow> = st
-        .reguler_dirs
-        .iter()
-        .map(|d| {
-            let status = batch::reguler_status(d, in_use(&d.path));
-            RegulerDirRow {
-                path: slint::SharedString::from(d.path.as_str()),
-                name: slint::SharedString::from(d.display_name().as_str()),
-                status: slint::SharedString::from(status.key()),
-                status_label: slint::SharedString::from(status.label()),
-                locked: d.locked,
-                last_output: slint::SharedString::from(d.last_output.as_str()),
-            }
-        })
-        .collect();
-    ui.set_reguler_dirs(slint::ModelRc::new(slint::VecModel::from(dirs)));
-    let scan_idx = if scan.dir.is_empty() {
-        -1
-    } else {
-        st.reguler_dirs
-            .iter()
-            .position(|d| d.path == scan.dir)
-            .map(|i| i as i32)
-            .unwrap_or(-1)
-    };
-    ui.set_reguler_scan_dir_idx(scan_idx);
     let (filtered, is_fallback) = reguler_display_rows(st, scan);
     let rows: Vec<RegulerSchoolRow> = filtered
         .iter()
@@ -5283,18 +5299,6 @@ fn ensure_batch_window(
             }
         });
         let ui_weak = ui.as_weak();
-        w.on_batch_reguler_close(move || {
-            if let Some(ui) = ui_weak.upgrade() {
-                ui.invoke_batch_reguler_close();
-            }
-        });
-        let ui_weak = ui.as_weak();
-        w.on_batch_reguler_add(move || {
-            if let Some(ui) = ui_weak.upgrade() {
-                ui.invoke_batch_reguler_add();
-            }
-        });
-        let ui_weak = ui.as_weak();
         w.on_batch_list_open_school(move |a| {
             if let Some(ui) = ui_weak.upgrade() {
                 ui.invoke_batch_list_open_school(a);
@@ -5382,24 +5386,6 @@ fn ensure_batch_window(
         w.on_batch_confirm_new_folder(move |a, b| {
             if let Some(ui) = ui_weak.upgrade() {
                 ui.invoke_batch_confirm_new_folder(a, b);
-            }
-        });
-        let ui_weak = ui.as_weak();
-        w.on_batch_reguler_remove(move |a| {
-            if let Some(ui) = ui_weak.upgrade() {
-                ui.invoke_batch_reguler_remove(a);
-            }
-        });
-        let ui_weak = ui.as_weak();
-        w.on_batch_reguler_toggle_lock(move |a| {
-            if let Some(ui) = ui_weak.upgrade() {
-                ui.invoke_batch_reguler_toggle_lock(a);
-            }
-        });
-        let ui_weak = ui.as_weak();
-        w.on_batch_reguler_select_dir(move |a| {
-            if let Some(ui) = ui_weak.upgrade() {
-                ui.invoke_batch_reguler_select_dir(a);
             }
         });
         let ui_weak = ui.as_weak();
@@ -5494,18 +5480,97 @@ fn detach_batch_window(
     ui.set_batch_detached(true);
 }
 
+/// Probe apakah OS window di balik window terlepas masih hidup.
+///
+/// Latar (29 Nov 2026, crash window terlepas): bila OS window
+/// dihancurkan dari luar app (tutup via WM yang tidak melewati
+/// WM_DELETE_WINDOW — mis. `xdotool windowclose` di X tanpa WM,
+/// XKillClient), handler `on_close_requested` TIDAK jalan, jadi cell
+/// tetap memegang handle mati. Slint 1.19 tidak menangani
+/// `WindowEvent::Destroyed` (backend winit-nya membuang event itu),
+/// sehingga adapter tetap pegang winit Window yang X window-nya
+/// sudah tidak ada — sentuhan apa pun sesudahnya (`position()`,
+/// `set_title` lewat evaluasi properti) membuat winit panic dan
+/// SELURUH app mati (`BadDrawable` / `BadWindow`).
+///
+/// `position()` dipakai sebagai probe: pada window hidup ia
+/// mengembalikan posisi; pada window mati winit panic — panic itu
+/// ditangkap di sini, BUKAN dibiarkan membunuh app. Setelah panic
+/// ditangkap, koneksi X tetap bisa dipakai (panic berasal dari
+/// `.expect()` winit atas error X yang sudah diterima).
+fn batch_window_alive(w: &BatchWindow) -> bool {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _ = w.window().position();
+    }))
+    .is_ok()
+}
+
+/// Sama seperti `batch_window_alive`, untuk DocWindow terlepas.
+fn doc_window_alive(w: &DocWindow) -> bool {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _ = w.window().position();
+    }))
+    .is_ok()
+}
+
+/// Buang window terlepas yang OS-nya sudah mati TANPA menyimpan
+/// geometri (tidak ada yang bisa disimpan dari window mati) —
+/// placeholder hilang, Forja/DOC kembali ke dashboard. Dipakai
+/// sync saat probe mendeteksi window mati. Drop handle mati aman
+/// (winit `Window::drop` mengabaikan error X) — dibungkus
+/// catch_unwind untuk jaga-jaga bila destructor Slint menyentuh
+/// window mati. Catatan jujur: membuang handle TIDAK mencegah
+/// panic `set_title` yang datang dari evaluasi properti internal
+/// Slint sesudahnya (eksperimen 29 Nov 2026) — itu keterbatasan
+/// Slint 1.19 + winit 0.30; jalur tutup OS yang normal
+/// (WM_DELETE_WINDOW → CloseRequested → dock) tidak kena ini.
+fn drop_dead_batch_window(cell: &BatchWinCell, ui: &AppWindow) {
+    if let Some(old) = cell.borrow_mut().take() {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            drop(old);
+        }));
+    }
+    ui.set_batch_detached(false);
+}
+
+/// Sama seperti `drop_dead_batch_window`, untuk DocWindow terlepas.
+fn drop_dead_doc_window(cell: &DocWinCell, ui: &AppWindow) {
+    if let Some(old) = cell.borrow_mut().take() {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            drop(old);
+        }));
+    }
+    ui.set_doc_detached(false);
+}
+
 /// Kembalikan BATCH ke dashboard: sembunyikan + buang window terlepas
 /// (lepas-ulang selalu buat window baru), simpan geometrinya.
+/// `take()` dulu supaya tidak ada destructor yang jalan sebelum
+/// waktunya; lalu simpan + sembunyikan + drop masing-masing
+/// dibungkus `catch_unwind` SENDIRI — bila window sudah mati dari
+/// luar, winit panic di `position()`/`hide()` (terbukti 29 Nov
+/// 2026, insiden pertama) — tangkap satu-satu supaya panic di
+/// langkah pertama tidak melewatkan langkah berikut dan tidak
+/// lolos ke pemanggil (klik "Kembalikan ke Dashboard" sesudah
+/// window mati dari luar tidak boleh membunuh app).
 fn dock_batch_window(
     ui: &AppWindow,
     cell: &BatchWinCell,
     db: &Option<Arc<Mutex<DatabaseService>>>,
 ) {
-    if let Some(w) = cell.borrow().as_ref() {
+    let Some(w) = cell.borrow_mut().take() else {
+        ui.set_batch_detached(false);
+        return;
+    };
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         save_window_geometry(w.window(), db, "BatchWindow");
+    }));
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let _ = w.hide();
-    }
-    *cell.borrow_mut() = None;
+    }));
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        drop(w);
+    }));
     ui.set_batch_detached(false);
 }
 
@@ -5762,16 +5827,27 @@ fn detach_doc_window(
 
 /// Kembalikan DOC ke tab panel: sembunyikan + buang window terlepas
 /// (lepas-ulang selalu buat window baru), simpan geometrinya.
+/// Pola sama seperti dock_batch_window (crash window terlepas,
+/// 29 Nov 2026): take() dulu, lalu simpan + sembunyikan + drop
+/// masing-masing dalam catch_unwind sendiri.
 fn dock_doc_window(
     ui: &AppWindow,
     cell: &DocWinCell,
     db: &Option<Arc<Mutex<DatabaseService>>>,
 ) {
-    if let Some(w) = cell.borrow().as_ref() {
+    let Some(w) = cell.borrow_mut().take() else {
+        ui.set_doc_detached(false);
+        return;
+    };
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         save_window_geometry(w.window(), db, "DocWindow");
+    }));
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let _ = w.hide();
-    }
-    *cell.borrow_mut() = None;
+    }));
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        drop(w);
+    }));
     ui.set_doc_detached(false);
 }
 
@@ -7910,14 +7986,25 @@ fn main() -> Result<(), slint::PlatformError> {
             }
             ui.set_app_notch_pill_hex(slint::SharedString::from(pill_hex.as_str()));
             ui.set_app_notch_pill_hex_good(slint::SharedString::from(pill_hex.as_str()));
-            ui.set_app_notch_pill_color(valid_pill_color(&pill_hex));
+            // Warna pill + glow disimpan ke properti `*-user`
+            // (29 Nov 2026, Sakuga menyeluruh); efektif diturunkan
+            // apply_appearance dari sini + preset (Sakuga → pill
+            // pink + glow cyan).
+            ui.set_app_notch_pill_color_user(valid_pill_color(&pill_hex));
+            let mut glow_hex = "#3388ff".to_string();
+            if let Some(v) = db_guard.get("Settings.Notch.GlowColor") {
+                if let Some(norm) = normalize_pill_hex(&v) {
+                    glow_hex = norm;
+                }
+            }
+            ui.set_app_notch_glow_color_user(valid_pill_color(&glow_hex));
             // Gaya radial (default "glass") + jumlah segmen ring
             // (default 8; nilai tak dikenal / di luar 2–8 dijepit).
             let mut radial_style = "glass".to_string();
             if let Some(v) = db_guard.get("Settings.Radial.Style") {
                 radial_style = valid_radial_style(&v);
             }
-            ui.set_app_radial_style(slint::SharedString::from(radial_style.as_str()));
+            ui.set_app_radial_style_user(slint::SharedString::from(radial_style.as_str()));
             let mut radial_segments = 8usize;
             if let Some(v) = db_guard.get("Settings.Radial.Segments") {
                 if let Ok(n) = v.trim().trim_matches('"').parse::<i32>() {
@@ -7931,7 +8018,7 @@ fn main() -> Result<(), slint::PlatformError> {
             if let Some(v) = db_guard.get("Settings.ToggleStyle") {
                 toggle_style = theme::valid_toggle_style(&v);
             }
-            ui.set_app_toggle_style(slint::SharedString::from(toggle_style.as_str()));
+            ui.set_app_toggle_style_user(slint::SharedString::from(toggle_style.as_str()));
             // Paket ikon (default "lucide"; nilai tak dikenal →
             // "lucide" via valid_icon_pack). Path didorong ke Design
             // window utama di sini — sebelum ui.run() — supaya ikon
@@ -7948,7 +8035,7 @@ fn main() -> Result<(), slint::PlatformError> {
             if let Some(v) = db_guard.get("Settings.ProfileFlyoutStyle") {
                 flyout_style = theme::valid_flyout_style(&v);
             }
-            ui.set_app_flyout_style(slint::SharedString::from(flyout_style.as_str()));
+            ui.set_app_flyout_style_user(slint::SharedString::from(flyout_style.as_str()));
             // Sidebar Settings ciut/lebarkan (default terbuka;
             // nilai tak dikenal → terbuka).
             let mut sidebar_collapsed = false;
@@ -8065,6 +8152,28 @@ fn main() -> Result<(), slint::PlatformError> {
                 ui.set_batch_file_filter(slint::SharedString::from(v));
             }
             theme::load_theme_from_db(&ui, &db_guard);
+            // Lisensi Sakuga (29 Nov 2026): baca ID komputer +
+            // status lisensi. Bila preset tersimpan Sakuga tapi
+            // lisensi tidak lolos validasi ulang (mis. DB disalin
+            // ke komputer lain) → cabut lisensi + kembali ke
+            // BMachine Dark, sebelum ui.run() (tidak ada kilas
+            // Sakuga).
+            let machine_id = machine_id::machine_id();
+            ui.set_app_machine_id(slint::SharedString::from(
+                machine_id.as_ref().map(|m| m.raw.clone()).unwrap_or_default(),
+            ));
+            let machine_raw = machine_id
+                .as_ref()
+                .map(|m| m.raw.as_str())
+                .unwrap_or("");
+            if theme::is_sakuga_preset(ui.get_app_theme_preset().as_str())
+                && !license::revalidate_stored(&db_guard, machine_raw)
+            {
+                license::clear_license(&mut db_guard);
+                let _ = theme::apply_preset(&ui, "bmachine-dark");
+                theme::save_theme_to_db(&ui, &mut db_guard);
+            }
+            ui.set_app_sakuga_licensed(license::is_licensed(&db_guard));
         }
     }
 
@@ -8941,11 +9050,22 @@ fn main() -> Result<(), slint::PlatformError> {
                 ui.set_app_font_choice(slint::SharedString::from("Inter"));
                 ui.set_widget_bg(slint::SharedString::from("doodle"));
                 ui.set_widget_style(slint::SharedString::from("solid"));
-                ui.set_app_corner_style(slint::SharedString::from("default"));
-                ui.set_app_nav_style(slint::SharedString::from("capsule"));
+                // Gaya komponen ikut kembali ke default — via
+                // properti `*-user` (29 Nov 2026, Sakuga
+                // menyeluruh); efektif diturunkan apply_appearance
+                // di bawah, jadi reset tidak ditimpa nilai lama.
+                ui.set_app_corner_style_user(slint::SharedString::from("default"));
+                ui.set_app_nav_style_user(slint::SharedString::from("capsule"));
                 ui.set_app_chrome(slint::SharedString::from("custom"));
-                ui.set_app_chrome_button_style(slint::SharedString::from("icons"));
+                ui.set_app_chrome_button_style_user(slint::SharedString::from("icons"));
                 ui.set_app_chrome_button_position(slint::SharedString::from("right"));
+                ui.set_app_toggle_style_user(slint::SharedString::from("classic"));
+                ui.set_app_flyout_style_user(slint::SharedString::from("standard"));
+                ui.set_app_radial_style_user(slint::SharedString::from("glass"));
+                ui.set_app_notch_pill_color_user(slint::Color::from_rgb_u8(0, 0, 0));
+                ui.set_app_notch_pill_hex(slint::SharedString::from("#000000"));
+                ui.set_app_notch_pill_hex_good(slint::SharedString::from("#000000"));
+                ui.set_app_notch_glow_color_user(slint::Color::from_rgb_u8(0x33, 0x88, 0xff));
                 let _ = theme::apply_appearance(&ui);
                 sync_bar_theme(&ui, &bar_cell_sync);
                 sync_radial_theme(&ui, &radial_cell_sync);
@@ -8985,6 +9105,15 @@ fn main() -> Result<(), slint::PlatformError> {
         let doc_cell_sync = doc_win_cell.clone();
         ui.on_apply_theme_preset(move |id| {
             if let Some(ui) = ui_weak.upgrade() {
+                // Sakuga terkunci (29 Nov 2026): tanpa lisensi,
+                // preset Sakuga (dark/light) tidak bisa dipilih —
+                // arahkan ke aktivasi, jangan terapkan.
+                if theme::is_sakuga_preset(id.as_str()) && !ui.get_app_sakuga_licensed() {
+                    ui.set_toast(slint::SharedString::from(
+                        "Sakuga adalah tema Premium — aktifkan dengan kode lisensi di bawah",
+                    ));
+                    return;
+                }
                 match theme::apply_preset(&ui, id.as_str()) {
                     Ok(()) => {
                         if let Some(ref db_mutex) = db_clone {
@@ -9010,7 +9139,7 @@ fn main() -> Result<(), slint::PlatformError> {
                         );
                         // Sakuga (§22.1): ganti ke preset Sakuga =
                         // burst "SAKUGA!" di tengah window.
-                        if id.as_str() == "sakuga" {
+                        if theme::is_sakuga_preset(id.as_str()) {
                             theme::trigger_sakuga_burst(&ui, "SAKUGA!", 0.5, 0.42);
                         }
                         let name = theme::palette_for(id.as_str())
@@ -9024,6 +9153,63 @@ fn main() -> Result<(), slint::PlatformError> {
                     Err(msg) => {
                         ui.set_toast(slint::SharedString::from(msg));
                     }
+                }
+            }
+        });
+    }
+    // Aktivasi lisensi Sakuga (29 Nov 2026): validasi kode
+    // (pembeli machine-bound / admin) → simpan ke DB + buka
+    // kunci. Kode dikosongkan dari field setelah BERHASIL
+    // (jangan tertinggal tampil di layar); bila gagal, kode
+    // dibiarkan supaya user bisa koreksi typo.
+    {
+        let ui_weak = ui.as_weak();
+        let db_clone = db.clone();
+        ui.on_license_activate(move |code| {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            let machine_raw = ui.get_app_machine_id().to_string();
+            match license::validate_license(code.as_str(), machine_raw.as_str()) {
+                Ok(kind) => {
+                    if let Some(ref db_mutex) = db_clone {
+                        if let Ok(mut guard) = db_mutex.lock() {
+                            license::store_license(&mut guard, code.as_str(), kind);
+                        }
+                    }
+                    ui.set_app_sakuga_licensed(true);
+                    ui.set_app_license_code(slint::SharedString::from(""));
+                    ui.set_toast(slint::SharedString::from(
+                        "Sakuga aktif — tema Dark + Light sudah terbuka",
+                    ));
+                }
+                Err(e) => {
+                    ui.set_toast(slint::SharedString::from(e.message()));
+                }
+            }
+        });
+    }
+    // Salin ID komputer (29 Nov 2026): pembeli kirim ID ini ke
+    // abeng untuk dibuatkan kode lisensi.
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_copy_machine_id(move || {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            let id = ui.get_app_machine_id().to_string();
+            if id.trim().is_empty() {
+                ui.set_toast(slint::SharedString::from(
+                    "ID komputer tidak bisa dibaca",
+                ));
+                return;
+            }
+            match platform::copy_to_clipboard(&id) {
+                Ok(()) => {
+                    ui.set_toast(slint::SharedString::from("ID komputer disalin"));
+                }
+                Err(msg) => {
+                    ui.set_toast(slint::SharedString::from(msg));
                 }
             }
         });
@@ -9411,48 +9597,93 @@ fn main() -> Result<(), slint::PlatformError> {
     // ================= BATCH callbacks (Stage 2 + stub tahap 3/4/5) =================
     {
         // -- Tambah folder: dialog folder (thread, blocking) --
+        // (29 Nov 2026, abeng — popup Kelola dihapus, manajemen
+        // direktori lewat "Pilih Folder"): bila folder yang dipilih
+        // berisi folder bulan (tampak seperti root Reguler),
+        // daftarkan JUGA sebagai direktori Reguler + pindai, supaya
+        // sekolah di dalamnya muncul di Daftar. Folder sekolah biasa
+        // (DOC/MENTAHAN/PILIHAN, tanpa folder bulan) tidak
+        // didaftarkan — hanya jadi SOURCE seperti sebelumnya.
         let ui_weak = ui.as_weak();
         let batch_c = batch_win_cell.clone();
         let st = batch_state.clone();
         let db_c = db.clone();
+        let scan_c = reguler_scan_state.clone();
+        let rxh = reguler_scan_rx.clone();
+        let handle_c = batch_run_handle.clone();
         ui.on_batch_pick_folder(move || {
             let ui_w = ui_weak.clone();
             let st_c = st.clone();
             let db_cc = db_c.clone();
+            let scan_cc = scan_c.clone();
+            let rxh_c = rxh.clone();
+            let handle_cc = handle_c.clone();
             // Weak (Send) — Rc di BatchWinCell tidak boleh masuk thread.
             let batch_w = batch_c.borrow().as_ref().map(|w| w.as_weak());
             std::thread::spawn(move || {
                 match platform::pick_folder("Pilih Folder Sumber") {
                     platform::PickResult::Picked(path) => {
                         let p = std::path::PathBuf::from(&path);
-                        let msg = {
+                        let (msg, registered) = {
                             let mut s = st_c.lock().unwrap();
                             if !p.is_dir() {
-                                format!("Bukan folder: {}", path)
+                                (format!("Bukan folder: {}", path), false)
                             } else {
+                                let mut registered = false;
+                                if !batch::reguler_month_fingerprints(&p).is_empty()
+                                    && !s.reguler_dirs.iter().any(|d| {
+                                        d.path.to_ascii_lowercase()
+                                            == path.to_ascii_lowercase()
+                                    })
+                                {
+                                    s.reguler_dirs.push(batch::RegulerDir::new(&path));
+                                    persist_reguler_dirs(&db_cc, &s.reguler_dirs);
+                                    registered = true;
+                                }
                                 s.add_folder(&p);
                                 let out = s
                                     .roots
                                     .first()
                                     .map(|r| r.output_path.display().to_string())
                                     .unwrap_or_default();
-                                format!(
+                                let mut m = format!(
                                     "SOURCE: {}  →  Output: {}",
                                     p.file_name()
                                         .map(|n| n.to_string_lossy().into_owned())
                                         .unwrap_or(path.clone()),
                                     out
-                                )
+                                );
+                                if registered {
+                                    m = format!("Folder Reguler ditambah: {} — {}", path, m);
+                                }
+                                (m, registered)
                             }
                         };
+                        if registered {
+                            {
+                                let mut sc = scan_cc.lock().unwrap();
+                                sc.dir = path.clone();
+                                sc.all.clear();
+                                sc.scanning = true;
+                            }
+                            spawn_reguler_scan(&path, &rxh_c, master_lib_dirs(&db_cc));
+                        }
                         // Working set ikut berubah (add_folder mencatat
                         // sumber baru) — klon SEBELUM st_c dipindah ke
                         // closure event-loop di bawah.
                         let ws = st_c.lock().unwrap().working_set.clone();
+                        let scan_ccc = scan_cc.clone();
                         let _ = ui_w.upgrade_in_event_loop(move |ui| {
                             {
                                 let s = st_c.lock().unwrap();
                                 push_batch_to_ui_inner(&ui, &s);
+                                let sc = scan_ccc.lock().unwrap();
+                                push_reguler_to_ui_inner(
+                                    &ui,
+                                    &s,
+                                    &sc,
+                                    handle_cc.is_running(),
+                                );
                                 if let Some(w) =
                                     batch_w.as_ref().and_then(|w| w.upgrade())
                                 {
@@ -9484,6 +9715,10 @@ fn main() -> Result<(), slint::PlatformError> {
         let db_c = db.clone();
         ui.on_batch_add_folder(move |path| {
             let p = std::path::PathBuf::from(path.to_string());
+            let fname = ui_weak
+                .upgrade()
+                .map(|u| forja_name(&u))
+                .unwrap_or("Forja");
             let msg = {
                 let mut s = st.lock().unwrap();
                 if !p.is_dir() {
@@ -9491,7 +9726,8 @@ fn main() -> Result<(), slint::PlatformError> {
                 } else {
                     s.add_folder(&p);
                     format!(
-                        "Dikirim ke BATCH: {}",
+                        "Dikirim ke {}: {}",
+                        fname,
                         p.file_name()
                             .map(|n| n.to_string_lossy().into_owned())
                             .unwrap_or_else(|| p.display().to_string())
@@ -9900,6 +10136,10 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.on_batch_ctx_replace_auto(move || {
             let t = ctx.lock().unwrap().clone();
             let panel = t.panel.unwrap_or(batch::BatchPanel::Source);
+            let fname = ui_weak
+                .upgrade()
+                .map(|u| forja_name(&u))
+                .unwrap_or("Forja");
             let ids: Vec<String> = {
                 let s = st.lock().unwrap();
                 if s.selection.ids.len() > 1 {
@@ -9913,8 +10153,10 @@ fn main() -> Result<(), slint::PlatformError> {
                 batch::resolve_replace_pairs(&s.roots, panel, &ids)
             };
             let msg = if pairs.is_empty() {
-                "Replace: folder yang dipilih bukan direktori / bukan bagian dari pasangan BATCH."
-                    .to_string()
+                format!(
+                    "Replace: folder yang dipilih bukan direktori / bukan bagian dari pasangan {}.",
+                    fname
+                )
             } else {
                 batch_launch_replace(pairs, &db_c, &pl)
             };
@@ -9944,6 +10186,10 @@ fn main() -> Result<(), slint::PlatformError> {
             let st_c = st.clone();
             let db_cc = db_c.clone();
             let pl_c = pl.clone();
+            let fname = ui_weak
+                .upgrade()
+                .map(|u| forja_name(&u))
+                .unwrap_or("Forja");
             std::thread::spawn(move || {
                 let msg = match platform::pick_folder(title) {
                     platform::PickResult::Picked(p) => {
@@ -9960,7 +10206,10 @@ fn main() -> Result<(), slint::PlatformError> {
                                 }
                                 batch_launch_replace(vec![(o, s2)], &db_cc, &pl_c)
                             }
-                            None => "Replace: folder yang dipilih bukan direktori / bukan bagian dari pasangan BATCH.".to_string(),
+                            None => format!(
+                                "Replace: folder yang dipilih bukan direktori / bukan bagian dari pasangan {}.",
+                                fname
+                            ),
                         }
                     }
                     platform::PickResult::Cancelled => return,
@@ -9999,13 +10248,19 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
                 return;
             }
+            let fname = ui_weak
+                .upgrade()
+                .map(|u| forja_name(&u))
+                .unwrap_or("Forja");
             let pairs = {
                 let s = st.lock().unwrap();
                 batch::resolve_replace_pairs(&s.roots, panel, &ids)
             };
             let msg = if pairs.is_empty() {
-                "Replace: folder yang dipilih bukan direktori / bukan bagian dari pasangan BATCH."
-                    .to_string()
+                format!(
+                    "Replace: folder yang dipilih bukan direktori / bukan bagian dari pasangan {}.",
+                    fname
+                )
             } else {
                 batch_launch_replace(pairs, &db_c, &pl)
             };
@@ -10069,211 +10324,30 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
     {
-        // -- Folder Reguler: buka popup Kelola (manajemen direktori
-        // saja — daftar sekolah sudah di tampilan utama, dari cache /
-        // scan latar; membuka popup TIDAK memindai ulang).
+        // -- Kelola (29 Nov 2026, abeng): BUKA TREEVIEW SOURCE +
+        // OUTPUT, bukan popup "Folder Reguler" (popup dihapus).
+        // Sekolah yang dibuka = working set PALING BARU (indeks 0,
+        // working_set_add prepend). Belum ada yang dibuka → toast
+        // dan tetap di Daftar.
         let ui_weak = ui.as_weak();
         let batch_c = batch_win_cell.clone();
         let st = batch_state.clone();
-        let scan = reguler_scan_state.clone();
-        let handle = batch_run_handle.clone();
+        let db_c = db.clone();
         ui.on_batch_reguler_manage(move || {
             let Some(ui) = ui_weak.upgrade() else {
                 return;
             };
-            let run_active = handle.is_running();
-            push_reguler_to_ui(&ui, &st.lock().unwrap(), &scan.lock().unwrap(), run_active, &batch_c);
-            ui.set_reguler_manage_open(true);
-            sync_batch_to_open_window(&batch_c, &ui);
-        });
-    }
-    {
-        // -- Folder Reguler: tutup popup Kelola (×, Tutup, klik di luar,
-        // klik kanan, Esc).
-        let ui_weak = ui.as_weak();
-        let batch_c = batch_win_cell.clone();
-        ui.on_batch_reguler_close(move || {
-            if let Some(ui) = ui_weak.upgrade() {
-                ui.set_reguler_manage_open(false);
-                sync_batch_to_open_window(&batch_c, &ui);
-            }
-        });
-    }
-    {
-        // -- Folder Reguler: tambah direktori (dialog pilih folder).
-        let ui_weak = ui.as_weak();
-        let batch_c = batch_win_cell.clone();
-        let st = batch_state.clone();
-        let db_c = db.clone();
-        let scan = reguler_scan_state.clone();
-        let handle = batch_run_handle.clone();
-        ui.on_batch_reguler_add(move || {
-            let ui_w = ui_weak.clone();
-            let st_c = st.clone();
-            let db_cc = db_c.clone();
-            let scan_c = scan.clone();
-            let handle_c = handle.clone();
-            // Weak (Send) — Rc di BatchWinCell tidak boleh masuk thread.
-            let batch_w = batch_c.borrow().as_ref().map(|w| w.as_weak());
-            std::thread::spawn(move || {
-                match platform::pick_folder("Pilih Folder Reguler") {
-                    platform::PickResult::Picked(path) => {
-                        let p = std::path::PathBuf::from(&path);
-                        let msg = {
-                            let mut s = st_c.lock().unwrap();
-                            if !p.is_dir() {
-                                format!("Bukan folder: {}", path)
-                            } else if s
-                                .reguler_dirs
-                                .iter()
-                                .any(|d| d.path.to_ascii_lowercase() == path.to_ascii_lowercase())
-                            {
-                                format!("Sudah ada di daftar: {}", path)
-                            } else {
-                                s.reguler_dirs.push(batch::RegulerDir::new(&path));
-                                persist_reguler_dirs(&db_cc, &s.reguler_dirs);
-                                format!("Folder Reguler ditambah: {}", path)
-                            }
-                        };
-                        let _ = ui_w.upgrade_in_event_loop(move |ui| {
-                            let run_active = handle_c.is_running();
-                            push_reguler_to_ui_inner(
-                                &ui,
-                                &st_c.lock().unwrap(),
-                                &scan_c.lock().unwrap(),
-                                run_active,
-                            );
-                            push_batch_to_ui_inner(&ui, &st_c.lock().unwrap());
-                            if let Some(w) =
-                                batch_w.as_ref().and_then(|w| w.upgrade())
-                            {
-                                sync_batch_window(&w, &ui);
-                            }
-                            ui.set_toast(slint::SharedString::from(msg));
-                        });
-                    }
-                    _ => {}
-                }
-            });
-        });
-    }
-    {
-        // -- Folder Reguler: hapus direktori (terkunci = tolak).
-        let ui_weak = ui.as_weak();
-        let batch_c = batch_win_cell.clone();
-        let st = batch_state.clone();
-        let db_c = db.clone();
-        let scan = reguler_scan_state.clone();
-        let handle = batch_run_handle.clone();
-        ui.on_batch_reguler_remove(move |idx| {
-            let Some(ui) = ui_weak.upgrade() else {
-                return;
-            };
-            let msg = {
-                let mut s = st.lock().unwrap();
-                let Some(d) = s.reguler_dirs.get(idx as usize) else {
-                    return;
-                };
-                if d.locked {
-                    format!("Direktori terkunci — buka kunci dulu: {}", d.display_name())
-                } else {
-                    let removed = d.path.clone();
-                    s.reguler_dirs.remove(idx as usize);
-                    persist_reguler_dirs(&db_c, &s.reguler_dirs);
-                    let mut sc = scan.lock().unwrap();
-                    if sc.dir == removed {
-                        sc.dir.clear();
-                        sc.all.clear();
-                        sc.scanning = false;
-                    }
-                    format!("Folder Reguler dihapus: {}", removed)
-                }
-            };
-            let run_active = handle.is_running();
-            push_reguler_to_ui(&ui, &st.lock().unwrap(), &scan.lock().unwrap(), run_active, &batch_c);
-            push_batch_to_ui(&ui, &st.lock().unwrap(), &batch_c);
-            ui.set_toast(slint::SharedString::from(msg));
-        });
-    }
-    {
-        // -- Folder Reguler: kunci/buka kunci direktori.
-        let ui_weak = ui.as_weak();
-        let batch_c = batch_win_cell.clone();
-        let st = batch_state.clone();
-        let db_c = db.clone();
-        let scan = reguler_scan_state.clone();
-        let handle = batch_run_handle.clone();
-        ui.on_batch_reguler_toggle_lock(move |idx| {
-            let Some(ui) = ui_weak.upgrade() else {
-                return;
-            };
-            {
-                let mut s = st.lock().unwrap();
-                if let Some(d) = s.reguler_dirs.get_mut(idx as usize) {
-                    d.locked = !d.locked;
-                }
-                persist_reguler_dirs(&db_c, &s.reguler_dirs);
-            }
-            let run_active = handle.is_running();
-            push_reguler_to_ui(&ui, &st.lock().unwrap(), &scan.lock().unwrap(), run_active, &batch_c);
-        });
-    }
-    {
-        // -- Folder Reguler: pilih direktori → tampil dari cache bila
-        // ada (lalu refresh inkremental), kalau tidak scan penuh.
-        let ui_weak = ui.as_weak();
-        let batch_c = batch_win_cell.clone();
-        let st = batch_state.clone();
-        let db_c = db.clone();
-        let scan = reguler_scan_state.clone();
-        let rxh = reguler_scan_rx.clone();
-        let handle = batch_run_handle.clone();
-        ui.on_batch_reguler_select_dir(move |idx| {
-            let Some(ui) = ui_weak.upgrade() else {
-                return;
-            };
-            let dir = {
+            let entry = {
                 let s = st.lock().unwrap();
-                s.reguler_dirs
-                    .get(idx as usize)
-                    .map(|d| d.path.clone())
-                    .unwrap_or_default()
+                s.working_set.first().cloned()
             };
-            if dir.is_empty() {
+            let Some(entry) = entry else {
+                ui.set_toast(slint::SharedString::from(
+                    "Belum ada sekolah yang dibuka — pilih sekolah dari Daftar dulu.",
+                ));
                 return;
-            }
-            let cache = load_reguler_cache(&db_c);
-            let cache_hit = cache.as_ref().map(|c| c.dir == dir).unwrap_or(false);
-            if cache_hit {
-                let cache = cache.unwrap();
-                {
-                    let mut sc = scan.lock().unwrap();
-                    sc.dir = dir.clone();
-                    sc.all = cache.rows.clone();
-                    sc.scanning = false;
-                }
-                let run_active = handle.is_running();
-                push_reguler_to_ui(&ui, &st.lock().unwrap(), &scan.lock().unwrap(), run_active, &batch_c);
-                spawn_reguler_incremental(
-                    dir,
-                    cache,
-                    db_c.clone(),
-                    st.clone(),
-                    scan.clone(),
-                    ui_weak.clone(),
-                    batch_c.clone(),
-                );
-            } else {
-                {
-                    let mut sc = scan.lock().unwrap();
-                    sc.dir = dir.clone();
-                    sc.all.clear();
-                    sc.scanning = true;
-                }
-                spawn_reguler_scan(&dir, &rxh, master_lib_dirs(&db_c));
-                let run_active = handle.is_running();
-                push_reguler_to_ui(&ui, &st.lock().unwrap(), &scan.lock().unwrap(), run_active, &batch_c);
-            }
+            };
+            load_school_as_source(&ui, &st, &db_c, &batch_c, &entry.path, &entry.name, None);
         });
     }
     {
@@ -10455,7 +10529,7 @@ fn main() -> Result<(), slint::PlatformError> {
             };
             let dir = scan.lock().unwrap().dir.clone();
             if dir.is_empty() {
-                ui.set_toast(slint::SharedString::from("Pilih direktori dulu (Kelola)."));
+                ui.set_toast(slint::SharedString::from("Pilih direktori dulu (Pilih Folder)."));
                 return;
             }
             {
@@ -12284,7 +12358,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 None => {
                     let good = ui.get_app_notch_pill_hex_good().to_string();
                     ui.set_app_notch_pill_hex(slint::SharedString::from(good.as_str()));
-                    ui.set_app_notch_pill_color(valid_pill_color(&good));
+                    ui.set_app_notch_pill_color_user(valid_pill_color(&good));
                     ui.set_toast(slint::SharedString::from(
                         "Warna pill tidak valid — dipakai warna sebelumnya",
                     ));
@@ -12294,7 +12368,10 @@ fn main() -> Result<(), slint::PlatformError> {
             let pill_color = valid_pill_color(&pill_hex);
             ui.set_app_notch_pill_hex(slint::SharedString::from(pill_hex.as_str()));
             ui.set_app_notch_pill_hex_good(slint::SharedString::from(pill_hex.as_str()));
-            ui.set_app_notch_pill_color(pill_color);
+            // Pilihan user → properti `*-user` (29 Nov 2026, Sakuga
+            // menyeluruh); efektif (Sakuga → pink) diturunkan di sini.
+            ui.set_app_notch_pill_color_user(pill_color);
+            let _ = theme::apply_appearance(&ui);
             let enabled = ui.get_app_notch_voice_enabled();
             let auto_hide = ui.get_app_notch_auto_hide();
             let vol_str = ui.get_app_notch_voice_volume().to_string();
@@ -12694,17 +12771,23 @@ fn main() -> Result<(), slint::PlatformError> {
             let Some(ui) = ui_weak.upgrade() else {
                 return;
             };
-            let style = valid_radial_style(&ui.get_app_radial_style());
+            // Picker menulis properti `*-user` (29 Nov 2026,
+            // Sakuga menyeluruh); efektif diturunkan
+            // apply_appearance (Sakuga → "sakuga").
+            let user_style = valid_radial_style(&ui.get_app_radial_style_user());
+            ui.set_app_radial_style_user(slint::SharedString::from(user_style.as_str()));
             let n = valid_radial_segments(ui.get_app_radial_segments());
             if let Some(ref db_mutex) = db_clone {
                 if let Ok(mut guard) = db_mutex.lock() {
-                    let _ = guard.set("Settings.Radial.Style", &style, "String");
+                    let _ = guard.set("Settings.Radial.Style", &user_style, "String");
                     let _ = guard.set("Settings.Radial.Segments", &n.to_string(), "Int");
                 }
             }
+            let _ = theme::apply_appearance(&ui);
             if let Some(w) = radial_cell.borrow().as_ref() {
                 theme::sync_design_to_radial(&ui, w);
-                push_radial_geometry(w, &style, n);
+                let eff = ui.get_app_radial_style().to_string();
+                push_radial_geometry(w, &eff, n);
             }
         });
     }
@@ -12721,12 +12804,17 @@ fn main() -> Result<(), slint::PlatformError> {
             let Some(ui) = ui_weak.upgrade() else {
                 return;
             };
-            let style = theme::valid_toggle_style(&ui.get_app_toggle_style());
+            // Picker menulis properti `*-user` (29 Nov 2026,
+            // Sakuga menyeluruh); efektif diturunkan
+            // apply_appearance.
+            let style = theme::valid_toggle_style(&ui.get_app_toggle_style_user());
+            ui.set_app_toggle_style_user(slint::SharedString::from(style.as_str()));
             if let Some(ref db_mutex) = db_clone {
                 if let Ok(mut guard) = db_mutex.lock() {
                     let _ = guard.set("Settings.ToggleStyle", &style, "String");
                 }
             }
+            let _ = theme::apply_appearance(&ui);
             if let Some(w) = toolbox_cell.borrow().as_ref() {
                 push_toggle_style_to_toolbox(w, &ui);
             }
@@ -12777,13 +12865,17 @@ fn main() -> Result<(), slint::PlatformError> {
             let Some(ui) = ui_weak.upgrade() else {
                 return;
             };
-            let style = theme::valid_flyout_style(&ui.get_app_flyout_style());
-            ui.set_app_flyout_style(slint::SharedString::from(style.as_str()));
+            // Picker menulis properti `*-user` (29 Nov 2026,
+            // Sakuga menyeluruh); efektif diturunkan
+            // apply_appearance.
+            let style = theme::valid_flyout_style(&ui.get_app_flyout_style_user());
+            ui.set_app_flyout_style_user(slint::SharedString::from(style.as_str()));
             if let Some(ref db_mutex) = db_clone {
                 if let Ok(mut guard) = db_mutex.lock() {
                     let _ = guard.set("Settings.ProfileFlyoutStyle", &style, "String");
                 }
             }
+            let _ = theme::apply_appearance(&ui);
         });
     }
 
@@ -16727,11 +16819,26 @@ fn main() -> Result<(), slint::PlatformError> {
             let pl = proc_log.clone();
             let task_cell = task_win.clone();
             let batch_c = batch_win_cell.clone();
+            let doc_c = doc_win_cell.clone();
             let bar_pump = bar_store.clone();
             move || {
                 let Some(ui) = ui_weak.upgrade() else {
                     return;
                 };
+                // TIDAK ada reaper window terlepas mati di sini
+                // (crash window terlepas, 29 Nov 2026): eksperimen
+                // A/B/D membuktikan membuang handle mati TIDAK
+                // mencegah panic `set_title` — pemicunya evaluasi
+                // properti internal Slint 1.19 (backend winit
+                // mengabaikan WindowEvent::Destroyed), bukan kode
+                // kita. Reaper hanya menambah spam panic tertangkap
+                // dari probe `position()` tiap 200 ms. Window mati
+                // tetap dibersihkan lewat guard sync/chrome (probe
+                // → drop_dead_*) dan dock yang dikeraskan; jalur
+                // tutup OS yang normal (WM_DELETE_WINDOW →
+                // CloseRequested → dock) terverifikasi aman.
+                let _ = &batch_c;
+                let _ = &doc_c;
                 let mut rx_guard = handle.rx.lock().unwrap();
                 let Some(rx) = rx_guard.as_mut() else {
                     return;

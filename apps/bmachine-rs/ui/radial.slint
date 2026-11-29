@@ -19,12 +19,15 @@ component RadialMenuButton inherits Rectangle {
     in property <bool> hovered;
     in property <bool> has-sub;
     in property <bool> is-nav;
+    // Sakuga: tombol hover jadi KUNING impact (cat-revision) di
+    // atas wedge pink — kontras pop ala poster anime.
+    in property <bool> sakuga: false;
     callback clicked();
 
     width: 36px;
     height: 36px;
     border-radius: 18px;
-    background: root.hovered ? Design.accent-subtle : Design.card-bg;
+    background: root.hovered ? (root.sakuga ? Design.cat-revision : Design.accent-subtle) : Design.card-bg;
     border-color: root.hovered ? Design.accent : Design.separator;
     border-width: root.hovered ? 2px : 1px;
     clip: false;
@@ -44,14 +47,14 @@ component RadialMenuButton inherits Rectangle {
             y: (parent.height - self.height) / 2;
             name: root.icon-name;
             size: root.hovered ? 20px : 18px;
-            icon-color: root.hovered ? Design.accent : Design.text-primary;
+            icon-color: root.hovered ? (root.sakuga ? Design.app-bg : Design.accent) : Design.text-primary;
         }
 
         if root.icon-name == "" : Text {
             text: root.short-name;
             font-size: 11px;
             font-weight: 800;
-            color: root.hovered ? Design.accent : Design.text-primary;
+            color: root.hovered ? (root.sakuga ? Design.app-bg : Design.accent) : Design.text-primary;
             horizontal-alignment: center;
             vertical-alignment: center;
             width: 100%;
@@ -66,7 +69,7 @@ component RadialMenuButton inherits Rectangle {
         width: 5px;
         height: 5px;
         border-radius: 2.5px;
-        background: root.hovered ? Design.accent : Design.text-muted;
+        background: root.hovered ? (root.sakuga ? Design.cat-revision : Design.accent) : Design.text-muted;
     }
 }
 
@@ -124,10 +127,16 @@ export component RadialMenuView inherits Rectangle {
 
     in-out property <int> doc-tab-count: 2;
 
-    // Gaya radial ("glass" | "hud" | "flat") + jumlah segmen ring.
-    // Geometri ring (wedge/divider/posisi tombol) dihitung Rust dari
-    // sector-count (split rule — lihat src/radial_geom.rs) dan
-    // didorong saat radial dibuka / pengaturan berubah. Default =
+    // Gaya radial ("glass" | "hud" | "flat" | "sakuga") + jumlah
+    // segmen ring. "sakuga" = gaya Sakuga (hanya sebagai gaya
+    // EFEKTIF saat preset Sakuga aktif — lihat
+    // theme.rs::apply_appearance; tidak ditawarkan di picker):
+    // pelat tinta solid + border pink, wedge hover pink SOLID
+    // (bukan glow redup), busur kuning impact, hub tengah pink
+    // + judul tinta. Geometri ring (wedge/divider/posisi tombol)
+    // dihitung Rust dari sector-count (split rule — lihat
+    // src/radial_geom.rs) dan didorong saat radial dibuka /
+    // pengaturan berubah. Default =
     // tata letak 8 segmen C# (nilai di bawah = hasil hitung n=8).
     in-out property <string> radial-style: "glass";
     in-out property <int> sector-count: 8;
@@ -482,35 +491,39 @@ export component RadialMenuView inherits Rectangle {
 
         // 2. Pelat Lingkaran Utama 200px (radius 100px) — gaya
         //    radial: Kaca = kaca gelap transparan; HUD = transparan
-        //    dengan outline aksen; Flat = datar warna kartu.
+        //    dengan outline aksen; Flat = datar warna kartu;
+        //    Sakuga = tinta solid + border pink 2px.
         main-plate := Rectangle {
             x: 60px; y: 60px;
             width: 200px; height: 200px;
             border-radius: 100px;
-            background: root.radial-style == "hud" ? transparent : (root.radial-style == "flat" ? Design.card-bg : Design.surface-elevated.with-alpha(0.88));
-            border-color: root.radial-style == "hud" ? Design.accent.with-alpha(0.45) : Design.separator;
-            border-width: 1px;
+            background: root.radial-style == "sakuga" ? Design.app-bg : (root.radial-style == "hud" ? transparent : (root.radial-style == "flat" ? Design.card-bg : Design.surface-elevated.with-alpha(0.88)));
+            border-color: root.radial-style == "sakuga" ? Design.accent : (root.radial-style == "hud" ? Design.accent.with-alpha(0.45) : Design.separator);
+            border-width: root.radial-style == "sakuga" ? 2px : 1px;
             clip: true;
 
             // 3. Hover PieWedge Glow — satu Path per segmen, perintah
             //    busur dihitung Rust dari sector-count (split rule).
             //    Hanya segmen yang di-hover yang terlihat (opacity 0
             //    untuk sisanya). Kaca: aksen 0.35; HUD: aksen 0.15 +
-            //    busur glow; Flat: aksen-subtle datar, tanpa glow.
+            //    busur glow; Flat: aksen-subtle datar, tanpa glow;
+            //    Sakuga: pink SOLID (opacity 1.0) — sektor aktif
+            //    jadi blok pink penuh, bukan glow redup.
             for i in root.sector-count : Path {
                 width: 100%; height: 100%;
                 viewbox-x: 0; viewbox-y: 0; viewbox-width: 200; viewbox-height: 200;
                 fill: root.radial-style == "flat" ? Design.accent-subtle : Design.accent;
-                opacity: root.hovered-sector == i ? (root.radial-style == "flat" ? 1.0 : (root.radial-style == "hud" ? 0.15 : 0.35)) : 0.0;
+                opacity: root.hovered-sector == i ? (root.radial-style == "flat" ? 1.0 : (root.radial-style == "sakuga" ? 1.0 : (root.radial-style == "hud" ? 0.15 : 0.35))) : 0.0;
                 commands: root.wedge-cmds[i];
             }
             // 3b. Busur glow di tepi luar segmen aktif (Kaca/HUD —
-            //     ala ref 3a/2; Flat tanpa glow).
+            //     ala ref 3a/2; Flat tanpa glow; Sakuga: KUNING
+            //     impact di tepi wedge pink).
             for i in root.sector-count : Path {
                 width: 100%; height: 100%;
                 viewbox-x: 0; viewbox-y: 0; viewbox-width: 200; viewbox-height: 200;
                 fill: transparent;
-                stroke: Design.accent;
+                stroke: root.radial-style == "sakuga" ? Design.cat-revision : Design.accent;
                 stroke-width: 2.5px;
                 opacity: root.hovered-sector == i && root.radial-style != "flat" ? 1.0 : 0.0;
                 commands: root.arc-cmds[i];
@@ -518,13 +531,14 @@ export component RadialMenuView inherits Rectangle {
 
             // 4. Garis Pembatas Sektor (Persis RadialMenuWindow.axaml C#
             //    untuk n=8) — perintah dihitung Rust dari sector-count.
+            //    Sakuga: garis pink 0.5 (terlihat, bukan bayangan).
             Path {
                 width: 100%; height: 100%;
                 viewbox-x: 0; viewbox-y: 0; viewbox-width: 200; viewbox-height: 200;
                 fill: transparent;
-                stroke: root.radial-style == "hud" ? Design.accent : Design.text-primary;
+                stroke: root.radial-style == "sakuga" ? Design.accent : (root.radial-style == "hud" ? Design.accent : Design.text-primary);
                 stroke-width: 1px;
-                opacity: root.radial-style == "hud" ? 0.3 : 0.18;
+                opacity: root.radial-style == "sakuga" ? 0.5 : (root.radial-style == "hud" ? 0.3 : 0.18);
                 commands: root.divider-cmds;
             }
         }
@@ -556,20 +570,23 @@ export component RadialMenuView inherits Rectangle {
             hovered: root.hovered-sector == i;
             has-sub: root.current-page == 0 ? root.p1-subs[root.vis-idx(i)] : root.p2-subs[root.vis-idx(i)];
             is-nav: root.vis-idx(i) == 4;
+            sakuga: root.radial-style == "sakuga";
             clicked => {
                 root.resolve-sector(i);
                 root.execute-current();
             }
         }
 
-        // 7. Hub Tengah Padat 88x88 (Circular Center Hub)
+        // 7. Hub Tengah Padat 88x88 (Circular Center Hub) —
+        //    Sakuga: hub PINK + border kuning + judul tinta
+        //    (poster impact), subjudul kuning saat hover submenu.
         center-hub := Rectangle {
             x: 116px; y: 116px;
             width: 88px; height: 88px;
             border-radius: 44px;
-            background: Design.card-bg;
-            border-color: root.radial-style == "hud" ? Design.accent : Design.separator;
-            border-width: 1.5px;
+            background: root.radial-style == "sakuga" ? Design.accent : Design.card-bg;
+            border-color: root.radial-style == "sakuga" ? Design.cat-revision : (root.radial-style == "hud" ? Design.accent : Design.separator);
+            border-width: root.radial-style == "sakuga" ? 2px : 1.5px;
             clip: true;
 
             VerticalLayout {
@@ -583,7 +600,7 @@ export component RadialMenuView inherits Rectangle {
                     font-size: 10px;
                     font-weight: 800;
                     letter-spacing: 1.5px;
-                    color: Design.text-primary;
+                    color: root.radial-style == "sakuga" ? Design.app-bg : Design.text-primary;
                     horizontal-alignment: center;
                     overflow: elide;
                     max-width: 76px;
@@ -592,7 +609,7 @@ export component RadialMenuView inherits Rectangle {
                     text: root.center-subtitle;
                     font-size: 8px;
                     font-weight: 600;
-                    color: root.hovered-has-sub ? Design.accent : Design.text-secondary;
+                    color: root.radial-style == "sakuga" ? (root.hovered-has-sub ? Design.cat-revision : Design.app-bg) : (root.hovered-has-sub ? Design.accent : Design.text-secondary);
                     horizontal-alignment: center;
                     overflow: elide;
                     max-width: 76px;

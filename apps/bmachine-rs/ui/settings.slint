@@ -469,6 +469,9 @@ component FontCard inherits Rectangle {
 // Preview palet: 4 titik warna (aksen, revisi/sekunder, background,
 // foreground) supaya tema dikenali sekilas — ala picker tema Omarchy.
 // `deletable` = tema user (× hapus, tidak memicu klik baris).
+// `locked` = preset premium terkunci (Sakuga tanpa lisensi):
+// badge gembok + "Premium", klik ditangani pemakai (toast, bukan
+// apply) — lihat baris Sakuga di bawah.
 component ThemeRow inherits Rectangle {
     in property <string> label;
     in property <bool> selected;
@@ -477,6 +480,7 @@ component ThemeRow inherits Rectangle {
     in property <color> sw3: transparent;
     in property <color> sw4: transparent;
     in property <bool> deletable: false;
+    in property <bool> locked: false;
     callback clicked();
     callback delete();
     height: 36px;
@@ -499,6 +503,25 @@ component ThemeRow inherits Rectangle {
             color: selected ? Design.accent : Design.text-primary;
             vertical-alignment: center;
             horizontal-stretch: 1;
+        }
+        // Badge premium (hanya bila terkunci).
+        if root.locked : VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                spacing: 4px;
+                SvgIcon {
+                    name: "lock";
+                    size: 12px;
+                    icon-color: Design.accent;
+                }
+                Text {
+                    text: "Premium";
+                    font-size: 11px;
+                    font-weight: 800;
+                    color: Design.accent;
+                    vertical-alignment: center;
+                }
+            }
         }
         // Titik preview palet (aturan §7: elemen ber-height
         // eksplisit di baris dibungkus VerticalLayout center).
@@ -707,6 +730,10 @@ export component SettingsView inherits Rectangle {
     callback save-user-theme(string);
     callback apply-user-theme(string);
     callback delete-user-theme(string);
+    // Lisensi Sakuga (29 Nov 2026): aktivasi kode lisensi +
+    // salin ID komputer — ditangani Rust (main.rs).
+    callback license-activate(string);
+    callback copy-machine-id();
     callback save-general-settings();
     callback export-database();
     callback import-database();
@@ -877,6 +904,13 @@ export component SettingsView inherits Rectangle {
     // --- Appearance (live global theme) ---
     in-out property <string> color-mode: "dark";
     in-out property <string> theme-preset: "bmachine-dark";
+    // Lisensi Sakuga (29 Nov 2026) — diikat dari AppWindow:
+    // `sakuga-licensed` = Sakuga sudah diaktivasi; `machine-id` =
+    // ID komputer untuk disalin ke abeng; `license-code` = isi
+    // field aktivasi.
+    in-out property <bool> sakuga-licensed: false;
+    in-out property <string> machine-id: "";
+    in-out property <string> license-code: "";
     in-out property <color> accent-color: #3b82f6;
     in-out property <string> accent-hex: "#3b82f6";
     in-out property <string> accent-hex-good: "#3b82f6";
@@ -944,6 +978,7 @@ export component SettingsView inherits Rectangle {
         : root.theme-preset == "gwen" ? "Gwen Pink"
         : root.theme-preset == "armor" ? "Armor Red"
         : root.theme-preset == "sakuga" ? "Sakuga"
+        : root.theme-preset == "sakuga-light" ? "Sakuga Light"
         : root.theme-preset == "custom" ? "Custom" : "";
 
     // --- General ---
@@ -1373,14 +1408,14 @@ export component SettingsView inherits Rectangle {
                                 spacing: 4px;
                                 // Lebar: 360px saat lebar, penuh saat
                                 // menumpuk. Tinggi = field 36px +
-                                // daftar bila terbuka (10 baris bawaan +
+                                // daftar bila terbuka (11 baris bawaan +
                                 // tema user). `preferred-height` WAJIB
                                 // sama dengan `height` (pola ComboBox —
                                 // layout Slint tidak memakai binding
                                 // `height` untuk mengukur baris induk).
                                 width: root.stacked ? parent.width : 360px;
-                                height: 36px + (root.theme-dropdown-open ? 4px + (10 + root.user-theme-ids.length) * 36px : 0px);
-                                preferred-height: 36px + (root.theme-dropdown-open ? 4px + (10 + root.user-theme-ids.length) * 36px : 0px);
+                                height: 36px + (root.theme-dropdown-open ? 4px + (11 + root.user-theme-ids.length) * 36px : 0px);
+                                preferred-height: 36px + (root.theme-dropdown-open ? 4px + (11 + root.user-theme-ids.length) * 36px : 0px);
                                 // Field tertutup.
                                 Rectangle {
                                     height: 36px;
@@ -1494,7 +1529,29 @@ export component SettingsView inherits Rectangle {
                                             label: "Sakuga";
                                             sw1: #FF2E63; sw2: #FFC700; sw3: #0E0E13; sw4: #F5F5F0;
                                             selected: root.theme-preset == "sakuga";
-                                            clicked => { root.theme-dropdown-open = false; root.apply-theme-preset("sakuga"); }
+                                            locked: !root.sakuga-licensed;
+                                            clicked => {
+                                                if root.sakuga-licensed {
+                                                    root.theme-dropdown-open = false;
+                                                    root.apply-theme-preset("sakuga");
+                                                } else {
+                                                    root.toast("Sakuga adalah tema Premium — aktifkan dengan kode lisensi di bawah");
+                                                }
+                                            }
+                                        }
+                                        ThemeRow {
+                                            label: "Sakuga Light";
+                                            sw1: #FF2E63; sw2: #FFC700; sw3: #FDFDFB; sw4: #14141A;
+                                            selected: root.theme-preset == "sakuga-light";
+                                            locked: !root.sakuga-licensed;
+                                            clicked => {
+                                                if root.sakuga-licensed {
+                                                    root.theme-dropdown-open = false;
+                                                    root.apply-theme-preset("sakuga-light");
+                                                } else {
+                                                    root.toast("Sakuga adalah tema Premium — aktifkan dengan kode lisensi di bawah");
+                                                }
+                                            }
                                         }
                                         ThemeRow {
                                             label: "Custom";
@@ -1519,6 +1576,74 @@ export component SettingsView inherits Rectangle {
                                             delete => { root.delete-user-theme(ut2); }
                                         }
                                     }
+                                }
+                            }
+                        }
+
+                        // Aktivasi Sakuga (29 Nov 2026): tema Premium,
+                        // terkunci sampai aktivasi. Dua langkah:
+                        // 1) pembeli salin "ID Komputer Saya" dan
+                        //    kirim ke abeng; 2) abeng generate kode
+                        //    khusus ID itu, pembeli masukkan di sini.
+                        // Kode admin abeng (tanpa machine ID) juga
+                        // bisa dipakai di field yang sama.
+                        SettingRow {
+                            title: "Aktivasi Sakuga";
+                            desc: root.sakuga-licensed ? "Sakuga aktif — tema Dark + Light sudah terbuka" : "Tema Premium — salin ID komputermu, kirim ke abeng, lalu masukkan kode lisensi yang kamu terima";
+                            stacked: root.stacked;
+                            VerticalLayout {
+                                spacing: 8px;
+                                width: root.stacked ? parent.width : 360px;
+                                // ID komputer + tombol salin.
+                                HorizontalLayout {
+                                    spacing: Design.space-sm;
+                                    height: 36px;
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                        background: Design.bg-input;
+                                        border-color: Design.border-default;
+                                        border-width: 1px;
+                                        border-radius: Design.radius-sm;
+                                        Text {
+                                            x: 12px;
+                                            width: parent.width - 24px;
+                                            height: 100%;
+                                            text: root.machine-id == "" ? "ID komputer tidak bisa dibaca" : root.machine-id;
+                                            font-size: Design.font-body;
+                                            color: Design.text-primary;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                        }
+                                    }
+                                    Btn {
+                                        label: "Salin ID";
+                                        clicked => { root.copy-machine-id(); }
+                                    }
+                                }
+                                // Field kode + tombol aktifkan (hanya
+                                // bila belum aktif).
+                                if !root.sakuga-licensed : HorizontalLayout {
+                                    spacing: Design.space-sm;
+                                    height: 36px;
+                                    TextField {
+                                        horizontal-stretch: 1;
+                                        text <=> root.license-code;
+                                        placeholder: "SAKUGA-XXXX-XXXX-XXXX";
+                                        edited(text) => { root.license-code = text; }
+                                        accepted(text) => { root.license-activate(text); }
+                                    }
+                                    Btn {
+                                        label: "Aktifkan";
+                                        variant: "primary";
+                                        clicked => { root.license-activate(root.license-code); }
+                                    }
+                                }
+                                if root.sakuga-licensed : Text {
+                                    text: "✓ Sakuga aktif";
+                                    font-size: Design.font-body;
+                                    font-weight: 700;
+                                    color: Design.accent;
+                                    vertical-alignment: center;
                                 }
                             }
                         }
@@ -3104,7 +3229,7 @@ export component SettingsView inherits Rectangle {
                         }
                         SettingRow {
                             title: "Filter ekstensi file";
-                            desc: "Filter file saat batch (kosong = semua)";
+                            desc: "Filter file saat " + Design.forja-name + " (kosong = semua)";
                             stacked: root.stacked;
                             TextField {
                                 width: root.stacked ? parent.width : 140px;

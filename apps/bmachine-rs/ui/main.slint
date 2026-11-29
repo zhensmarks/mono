@@ -13,7 +13,7 @@ import { LogPanelView } from "logpanel.slint";
 import { ExplorerView } from "explorer.slint";
 import { TrelloDetailPanel, MdLine, ApiComment } from "trello-detail.slint";
 import { RadialMenuView } from "radial.slint";
-import { BatchView, BatchRow, RegulerDirRow, RegulerSchoolRow } from "batch.slint";
+import { BatchView, BatchRow, RegulerSchoolRow } from "batch.slint";
 import { SplashView } from "splash.slint";
 import { ExitConfirmDialog, UpdateDialog } from "dialog.slint";
 export { SpreadsheetWindow, CardListWindow, CommentWindow, RadialMenuWindow, ToolboxWindow, ReportBugDialog, DynamicBarWindow, BatchWindow, DocWindow, DocSettingsWindow } from "windows.slint";
@@ -398,7 +398,7 @@ component FlyoutMenu inherits Rectangle {
 }
 
 export component TaskManagerWindow inherits Window {
-    title: "Tugas — BATCH";
+    title: "Tugas — " + Design.forja-name;
     width: 340px;
     height: 600px;
 
@@ -441,7 +441,7 @@ export component TaskManagerWindow inherits Window {
             }
             HSeparator { }
             if task-rows.length == 0 : Text {
-                text: "Belum ada tugas.\nJalankan script master dari tab BATCH.";
+                text: "Belum ada tugas.\nJalankan script master dari tab " + Design.forja-name + ".";
                 font-size: 12px;
                 color: Design.text-muted;
                 wrap: word-wrap;
@@ -634,6 +634,10 @@ export component AppWindow inherits Window {
     callback save-user-theme(string);
     callback apply-user-theme(string);
     callback delete-user-theme(string);
+    // Lisensi Sakuga (29 Nov 2026): aktivasi kode + salin ID
+    // komputer — ditangani Rust (main.rs).
+    callback license-activate(string);
+    callback copy-machine-id();
     callback save-general-settings();
     callback save-paths-settings();
     callback save-explorer-settings();
@@ -690,6 +694,17 @@ export component AppWindow inherits Window {
     // ---- Appearance & Customization (persisted in SQLite) ----
     in-out property <string> app-color-mode: "dark";
     in-out property <string> app-theme-preset: "bmachine-dark";
+    // Lisensi Sakuga (29 Nov 2026): true bila Sakuga (dark/light)
+    // sudah diaktivasi (DB `License.Sakuga`); false = terkunci.
+    in-out property <bool> app-sakuga-licensed: false;
+    // ID komputer (MachineGuid Windows / /etc/machine-id Linux)
+    // — ditampilkan di Settings → Tema → Sakuga untuk disalin
+    // pembeli ke abeng; "" bila tidak bisa dibaca.
+    in-out property <string> app-machine-id: "";
+    // Isi field kode lisensi (Settings → Tema → Sakuga) — diikat
+    // supaya Rust bisa mengosongkannya setelah aktivasi berhasil
+    // (kode JANGAN tertinggal tampil di layar).
+    in-out property <string> app-license-code: "";
     in-out property <color> app-accent-color: #3b82f6;
     in-out property <string> app-accent-hex: "#3b82f6";
     in-out property <string> app-accent-hex-good: "#3b82f6";
@@ -720,18 +735,28 @@ export component AppWindow inherits Window {
     in-out property <string> new-user-theme-name: "";
     in-out property <string> app-font-choice: "Inter";
     in-out property <string> app-corner-style: "default";
+    // Pilihan user untuk gaya di bawah (29 Nov 2026, Sakuga
+    // menyeluruh): properti `*-user` menyimpan setelan user ASLI
+    // (dari DB + picker Settings); properti efektif (tanpa `-user`)
+    // diturunkan `apply_appearance` dari sini + preset — saat
+    // Sakuga aktif, efektif = gaya Sakuga, dan saat ganti preset
+    // lain, efektif kembali ke nilai `*-user` ini (tidak nyangkut).
+    in-out property <string> app-corner-style-user: "default";
     in-out property <string> app-nav-style: "capsule";
+    in-out property <string> app-nav-style-user: "capsule";
     in-out property <string> app-ui-density: "normal";
     in-out property <string> app-chrome: "custom";
     // Gaya tombol kontrol window ("icons" | "dots") + posisinya
     // ("right" | "left") — DB Settings.Chrome.ButtonStyle /
     // Settings.Chrome.ButtonPosition, berlaku live tanpa restart.
     in-out property <string> app-chrome-button-style: "icons";
+    in-out property <string> app-chrome-button-style-user: "icons";
     in-out property <string> app-chrome-button-position: "right";
     // Gaya toggle on/off ("classic" | "pill" | "outline") — DB
     // Settings.ToggleStyle, berlaku ke semua Toggle app-wide,
     // live tanpa restart (lihat DESIGN_SYSTEM.md §5.2).
     in-out property <string> app-toggle-style: "classic";
+    in-out property <string> app-toggle-style-user: "classic";
     // Paket ikon ("lucide" | "tabler" | "phosphor" | "heroicons" |
     // "feather" | "material") — DB Settings.IconPack, berlaku ke
     // semua SvgIcon app-wide, live tanpa restart.
@@ -740,6 +765,7 @@ export component AppWindow inherits Window {
     // "profile-fill") — DB Settings.ProfileFlyoutStyle, berlaku
     // live tanpa restart (lihat DESIGN_SYSTEM.md §18.3).
     in-out property <string> app-flyout-style: "standard";
+    in-out property <string> app-flyout-style-user: "standard";
     // Sidebar Settings ciut (rail ikon) — DB
     // Settings.SidebarCollapsed (Bool), default false (terbuka).
     in-out property <bool> app-settings-sidebar-collapsed: false;
@@ -782,12 +808,19 @@ export component AppWindow inherits Window {
     // Warna pill notch (kustom, default hitam #000000 — DB
     // Settings.Notch.PillColor, berlaku live tanpa restart).
     in-out property <color> app-notch-pill-color: #000000;
+    in-out property <color> app-notch-pill-color-user: #000000;
+    // Warna glow notch (default biru Aksara #3388ff — DB
+    // Settings.Notch.GlowColor). Efektif: cyan Sakuga saat preset
+    // Sakuga aktif, selain itu nilai user (lihat apply_appearance).
+    in-out property <color> app-notch-glow-color: #3388ff;
+    in-out property <color> app-notch-glow-color-user: #3388ff;
     in-out property <string> app-notch-pill-hex: "#000000";
     in-out property <string> app-notch-pill-hex-good: "#000000";
     // Radial: gaya ring ("glass" | "hud" | "flat", DB
     // Settings.Radial.Style) + jumlah segmen ring (2–8, DB
     // Settings.Radial.Segments) — berlaku live tanpa restart.
     in-out property <string> app-radial-style: "glass";
+    in-out property <string> app-radial-style-user: "glass";
     in-out property <int> app-radial-segments: 8;
     in-out property <bool> app-notch-voice-enabled: true;
     in-out property <string> app-notch-voice-name: "";
@@ -1352,11 +1385,7 @@ export component AppWindow inherits Window {
     // header treeview + label tampilannya ("jpg" / "file").
     in-out property <int> batch-file-count-ext-idx: 0;
     in-out property <string> batch-file-count-ext-label: "jpg";
-    // Popup Kelola Folder Reguler (tahap 4) — overlay di tab BATCH.
-    in-out property <bool> reguler-manage-open: false;
-    in-out property <[RegulerDirRow]> reguler-dirs: [];
-    // Direktori yang sedang di-scan tabel sekolahnya (-1 = belum ada).
-    in-out property <int> reguler-scan-dir-idx: -1;
+    // Daftar sekolah hasil scan Folder Reguler (tahap 4).
     in-out property <[RegulerSchoolRow]> reguler-scan-rows: [];
     in-out property <string> reguler-scan-status: "";
     in-out property <string> reguler-filter: "";
@@ -1398,11 +1427,6 @@ export component AppWindow inherits Window {
     callback batch-back-to-list();
     callback batch-reguler-refresh();
     callback batch-reguler-manage();
-    callback batch-reguler-close();
-    callback batch-reguler-add();
-    callback batch-reguler-remove(int);
-    callback batch-reguler-toggle-lock(int);
-    callback batch-reguler-select-dir(int);
     callback batch-reguler-filter-changed(string);
     callback batch-reguler-month-picked(int);
     callback batch-open-task-manager();
@@ -1471,9 +1495,6 @@ export component AppWindow inherits Window {
             activated => {
                 if (root.dialog-open != "") {
                     root.dialog-open = "";
-                } else if (root.reguler-manage-open) {
-                    // Esc = tutup popup Kelola Folder Reguler.
-                    root.reguler-manage-open = false;
                 } else if (root.overlay-view == "EXPLORER") {
                     // Prioritas Esc Explorer: dialog → tab-ctx → ctx →
                     // rename → addr-edit → search → buffer type-ahead →
@@ -1668,7 +1689,7 @@ export component AppWindow inherits Window {
                         clicked => { root.current-tab = "HOME"; root.show-flyout = false; root.list-category = ""; root.selected-card = ""; root.add-manual-open = false; root.detail-panel = ""; root.detail-added-count = 0; }
                     }
                     NavTab {
-                        label: "BATCH";
+                        label: Design.forja-name;
                         selected: root.current-tab == "BATCH";
                         scale: root.ui-scale;
                         icon: "layers";
@@ -2533,9 +2554,6 @@ export component AppWindow inherits Window {
                 batch-working-set-idx <=> root.batch-working-set-idx;
                 batch-file-count-ext-idx <=> root.batch-file-count-ext-idx;
                 batch-file-count-ext-label <=> root.batch-file-count-ext-label;
-                reguler-manage-open <=> root.reguler-manage-open;
-                reguler-dirs <=> root.reguler-dirs;
-                reguler-scan-dir-idx <=> root.reguler-scan-dir-idx;
                 reguler-scan-rows <=> root.reguler-scan-rows;
                 reguler-scan-status <=> root.reguler-scan-status;
                 reguler-filter <=> root.reguler-filter;
@@ -2572,11 +2590,6 @@ export component AppWindow inherits Window {
                 batch-back-to-list() => { root.batch-back-to-list(); }
                 batch-reguler-refresh() => { root.batch-reguler-refresh(); }
                 batch-reguler-manage() => { root.batch-reguler-manage(); }
-                batch-reguler-close() => { root.batch-reguler-close(); }
-                batch-reguler-add() => { root.batch-reguler-add(); }
-                batch-reguler-remove(idx) => { root.batch-reguler-remove(idx); }
-                batch-reguler-toggle-lock(idx) => { root.batch-reguler-toggle-lock(idx); }
-                batch-reguler-select-dir(idx) => { root.batch-reguler-select-dir(idx); }
                 batch-reguler-filter-changed(text) => { root.batch-reguler-filter-changed(text); }
                 batch-reguler-month-picked(idx) => { root.batch-reguler-month-picked(idx); }
                 batch-open-task-manager() => { root.batch-open-task-manager(); }
@@ -2595,14 +2608,14 @@ export component AppWindow inherits Window {
                     alignment: center;
                     spacing: 12px * root.ui-scale;
                     Text {
-                        text: "BATCH sedang terbuka di window terpisah.";
+                        text: Design.forja-name + " sedang terbuka di window terpisah.";
                         font-size: 14px * root.ui-scale;
                         font-weight: 800;
                         color: Design.text-primary;
                         horizontal-alignment: center;
                     }
                     Text {
-                        text: "Tutup window BATCH untuk mengembalikannya ke sini, atau klik tombol di bawah.";
+                        text: "Tutup window " + Design.forja-name + " untuk mengembalikannya ke sini, atau klik tombol di bawah.";
                         font-size: 12px * root.ui-scale;
                         color: Design.text-muted;
                         horizontal-alignment: center;
@@ -2757,6 +2770,11 @@ export component AppWindow inherits Window {
         sidebar-collapsed <=> root.app-settings-sidebar-collapsed;
         color-mode <=> root.app-color-mode;
         theme-preset <=> root.app-theme-preset;
+        sakuga-licensed <=> root.app-sakuga-licensed;
+        machine-id <=> root.app-machine-id;
+        license-code <=> root.app-license-code;
+        license-activate(code) => { root.license-activate(code); }
+        copy-machine-id() => { root.copy-machine-id(); }
         accent-color <=> root.app-accent-color;
         accent-hex <=> root.app-accent-hex;
         accent-hex-good <=> root.app-accent-hex-good;
@@ -2782,11 +2800,11 @@ export component AppWindow inherits Window {
         user-theme-fgs <=> root.user-theme-fgs;
         new-user-theme-name <=> root.new-user-theme-name;
         font-choice <=> root.app-font-choice;
-        corner-style <=> root.app-corner-style;
-        nav-style <=> root.app-nav-style;
+        corner-style <=> root.app-corner-style-user;
+        nav-style <=> root.app-nav-style-user;
         ui-density <=> root.app-ui-density;
         chrome <=> root.app-chrome;
-        chrome-button-style <=> root.app-chrome-button-style;
+        chrome-button-style <=> root.app-chrome-button-style-user;
         chrome-button-position <=> root.app-chrome-button-position;
         user-name <=> root.app-user-name;
         user-initial <=> root.app-user-initial;
@@ -2801,7 +2819,7 @@ export component AppWindow inherits Window {
         notch-reduce-motion <=> root.app-notch-reduce-motion;
         notch-auto-hide <=> root.app-notch-auto-hide;
         notch-eye-style <=> root.app-notch-eye-style;
-        notch-pill-color <=> root.app-notch-pill-color;
+        notch-pill-color <=> root.app-notch-pill-color-user;
         notch-pill-hex <=> root.app-notch-pill-hex;
         notch-pill-hex-good <=> root.app-notch-pill-hex-good;
         notch-voice-enabled <=> root.app-notch-voice-enabled;
@@ -2815,14 +2833,14 @@ export component AppWindow inherits Window {
         dynamic-bar-visible <=> root.app-dynamic-bar-visible;
         open-dynamic-bar() => { root.open-dynamic-bar(); }
         hide-dynamic-bar() => { root.hide-dynamic-bar(); }
-        radial-style <=> root.app-radial-style;
+        radial-style <=> root.app-radial-style-user;
         radial-segments <=> root.app-radial-segments;
         radial-settings-changed() => { root.radial-settings-changed(); }
-        toggle-style <=> root.app-toggle-style;
+        toggle-style <=> root.app-toggle-style-user;
         toggle-settings-changed() => { root.toggle-settings-changed(); }
         icon-pack <=> root.app-icon-pack;
         icon-pack-settings-changed() => { root.icon-pack-settings-changed(); }
-        flyout-style <=> root.app-flyout-style;
+        flyout-style <=> root.app-flyout-style-user;
         flyout-style-settings-changed() => { root.flyout-style-settings-changed(); }
         sidebar-collapsed-changed() => { root.sidebar-collapsed-changed(); }
         pet-names <=> root.app-pet-names;

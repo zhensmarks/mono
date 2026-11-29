@@ -13,6 +13,9 @@
 //!   `batch::select_automation_rows` (MC membuang folder tak bernomor
 //!   bila ada yang bernomor; bila tak ada yang bernomor, MC memproses
 //!   root sebagai satu target yang kelas-kelasnya = subfolder sekolah).
+//! - **Pemisah nomor prefix + underscore `_`** (abeng, 29 Nov 2026,
+//!   "ubah saja"): MC hanya kenal `.` `,` `)` — port ini menerima
+//!   `_` juga, supaya folder gaya abeng "26_TK..." ikut bernomor.
 
 use std::path::{Path, PathBuf};
 
@@ -22,8 +25,9 @@ use crate::batch::natural_cmp;
 // 1. Parse nomor prefix — MC `_automation_parse_prefix_number`
 //    (regex `^\s*(\d{1,4})\s*[\.,\)]\s*`, `re.match`).
 //    "26. TK..." → 26; "26) ..." → 26; "26, ..." → 26.
-//    "26_TK..." / "26 TK..." / "12345. ..." → None (TIDAK cocok —
-//    perilaku MC yang sesungguhnya, diverifikasi lawan regex aslinya).
+//    PENYIMPANGAN dari MC (abeng, 29 Nov 2026, "ubah saja"):
+//    underscore `_` juga diterima sebagai pemisah — "26_TK..." → 26.
+//    "26 TK..." / "12345. ..." / "2026-2027" → None (TIDAK cocok).
 // ---------------------------------------------------------------------------
 
 /// Parse nomor prefix dari nama folder ala MC. `None` = tidak ada
@@ -43,13 +47,16 @@ pub fn parse_prefix_number(name: &str) -> Option<u32> {
         return None;
     }
     // Regex backtracking: coba 4 digit dulu, lalu 3, 2, 1 — tiap
-    // percobaan: lewati spasi, lalu SATU pemisah `.` `,` `)` wajib.
+    // percobaan: lewati spasi, lalu SATU pemisah `.` `,` `)` `_` wajib
+    // ("_" = penyimpangan dari MC, abeng 29 Nov 2026 "ubah saja").
     for take in (1..=nd).rev() {
         let mut j = ds + take;
         while j < b.len() && (b[j] as char).is_ascii_whitespace() {
             j += 1;
         }
-        if j < b.len() && (b[j] == b'.' || b[j] == b',' || b[j] == b')') {
+        if j < b.len()
+            && (b[j] == b'.' || b[j] == b',' || b[j] == b')' || b[j] == b'_')
+        {
             return name[ds..ds + take].parse::<u32>().ok();
         }
     }
@@ -820,10 +827,14 @@ mod tests {
         assert_eq!(parse_prefix_number("  7. SDN X"), Some(7));
         assert_eq!(parse_prefix_number("1. PAS FOTO"), Some(1));
         assert_eq!(parse_prefix_number("1234. ABC"), Some(1234));
-        // Perilaku MC yang sesungguhnya — underscore / spasi saja TIDAK cocok.
-        assert_eq!(parse_prefix_number("26_TK PUTRA AMANAH (SUSULAN)"), None);
+        // Penyimpangan dari MC (abeng 29 Nov 2026 "ubah saja"):
+        // underscore juga pemisah nomor.
+        assert_eq!(parse_prefix_number("26_TK PUTRA AMANAH (SUSULAN)"), Some(26));
+        assert_eq!(parse_prefix_number("27_SDN X"), Some(27));
+        // Tetap TIDAK cocok: spasi saja, 5 digit, folder tahun ("-" bukan pemisah).
         assert_eq!(parse_prefix_number("26 TK PUTRA AMANAH"), None);
         assert_eq!(parse_prefix_number("12345. ABC"), None);
+        assert_eq!(parse_prefix_number("2026-2027"), None);
         assert_eq!(parse_prefix_number("02 AGUSTUS 2025"), None);
         assert_eq!(parse_prefix_number("TK PUTRA AMANAH"), None);
         assert_eq!(parse_prefix_number(""), None);
@@ -876,17 +887,22 @@ mod tests {
         fs::write(d.join("file.txt"), b"x").unwrap();
         let t = scan_targets(&d);
         let names: Vec<&str> = t.iter().map(|x| x.name.as_str()).collect();
-        assert_eq!(names, vec!["1. PAS FOTO", "3. WISUDA", "10. PROFESI"]);
+        // "26_TK..." kini ikut bernomor (underscore = pemisah, abeng 29 Nov 2026).
+        assert_eq!(
+            names,
+            vec!["1. PAS FOTO", "3. WISUDA", "10. PROFESI", "26_TK PUTRA AMANAH"]
+        );
         assert_eq!(t[0].number, Some(1));
         assert_eq!(t[1].kind, McKind::Wisuda);
         assert_eq!(t[2].kind, McKind::Profesi);
+        assert_eq!(t[3].number, Some(26));
     }
 
     #[test]
     fn scan_targets_no_numbered_falls_back_to_root() {
         let d = tmpdir("targets2");
-        fs::create_dir(d.join("26_TK PUTRA AMANAH")).unwrap();
-        fs::create_dir(d.join("27_SDN X")).unwrap();
+        fs::create_dir(d.join("TK PUTRA AMANAH")).unwrap();
+        fs::create_dir(d.join("SDN X")).unwrap();
         let t = scan_targets(&d);
         assert_eq!(t.len(), 1);
         assert_eq!(t[0].path, d);

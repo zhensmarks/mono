@@ -28,17 +28,6 @@ export struct BatchRow {
     file-count: int,
 }
 
-// Satu direktori Folder Reguler tersimpan (popup Kelola, tahap 4).
-// status: "ready" | "empty" | "missing" | "locked" | "inuse".
-export struct RegulerDirRow {
-    path: string,
-    name: string,
-    status: string,
-    status-label: string,
-    locked: bool,
-    last-output: string,
-}
-
 // Satu baris sekolah hasil scan Folder Reguler (tahap 4).
 // Field MC (29 Nov 2026, scan ala Master Creator): kind = label
 // jenis (WISUDA/PROFESI/.../UNKNOWN, "" = cache lama), number =
@@ -325,8 +314,9 @@ component BatchCtxMenu inherits Card {
     }
 }
 
-// Grip tear-off (dipakai header daftar + header treeview): seret
-// melewati 48px ke arah mana pun -> BATCH lepas jadi window OS;
+// Grip tear-off (dipakai header treeview SAJA sejak 29 Nov 2026 —
+// grip header daftar dihapus karena dobel dengan tombol "Lepas"):
+// seret melewati 48px ke arah mana pun -> BATCH lepas jadi window OS;
 // tutup window itu -> kembali ke dashboard (§16.10).
 component BatchTearGrip inherits TouchArea {
     in property <float> scale: 1;
@@ -387,7 +377,7 @@ component BatchListActions inherits HorizontalLayout {
         clicked => { root.pick-folder(); }
     }
     Btn {
-        label: "Kelola…";
+        label: "Kelola";
         variant: "ghost";
         scale: root.scale;
         clicked => { root.reguler-manage(); }
@@ -492,11 +482,7 @@ export component BatchView inherits Rectangle {
     property <[string]> file-count-exts: ["jpg", "png", "psd", "semua"];
     in-out property <int> batch-file-count-ext-idx: 0;
     in-out property <string> batch-file-count-ext-label: "jpg";
-    // Popup Kelola Folder Reguler (tahap 4) — overlay di tab BATCH.
-    in-out property <bool> reguler-manage-open: false;
-    in-out property <[RegulerDirRow]> reguler-dirs: [];
-    // Direktori yang sedang di-scan tabel sekolahnya (-1 = belum ada).
-    in-out property <int> reguler-scan-dir-idx: -1;
+    // Daftar sekolah hasil scan Folder Reguler (tahap 4).
     in-out property <[RegulerSchoolRow]> reguler-scan-rows: [];
     in-out property <string> reguler-scan-status: "";
     in-out property <string> reguler-filter: "";
@@ -545,11 +531,6 @@ export component BatchView inherits Rectangle {
     callback batch-back-to-list();
     callback batch-reguler-refresh();
     callback batch-reguler-manage();
-    callback batch-reguler-close();
-    callback batch-reguler-add();
-    callback batch-reguler-remove(int);
-    callback batch-reguler-toggle-lock(int);
-    callback batch-reguler-select-dir(int);
     callback batch-reguler-filter-changed(string);
     callback batch-reguler-month-picked(int);
     callback batch-open-task-manager();
@@ -617,7 +598,7 @@ export component BatchView inherits Rectangle {
                             tear-off(x, y) => { root.batch-tear-off(x, y); }
                         }
                         Text {
-                            text: "BATCH";
+                            text: Design.forja-name;
                             font-size: 14px;
                             font-weight: 800;
                             color: Design.text-primary;
@@ -1156,8 +1137,10 @@ export component BatchView inherits Rectangle {
                     padding-bottom: Design.space-xl;
                     spacing: 8px * root.ui-scale;
 
-                    // Header daftar: grip + BATCH + cari (paling
+                    // Header daftar: BATCH + cari (paling
                     // menonjol, filter-as-you-type) + bulan + ↻.
+                    // (Grip tear-off dihapus 29 Nov 2026 — dobel
+                    // dengan tombol "Lepas"; grip treeview tetap.)
                     // Sempit: baris 2 = aksi (Pilih Folder, Kelola,
                     // ☰ Tugas, Lepas) rata kanan.
                     // SEMUA kontrol 36px, skala 1 (28 Nov 2026 —
@@ -1169,13 +1152,8 @@ export component BatchView inherits Rectangle {
                         spacing: 8px * root.ui-scale;
                         HorizontalLayout {
                             spacing: 8px;
-                            BatchTearGrip {
-                                scale: 1;
-                                show: root.show-tear-off;
-                                tear-off(x, y) => { root.batch-tear-off(x, y); }
-                            }
                             Text {
-                                text: "BATCH";
+                                text: Design.forja-name;
                                 font-size: 14px;
                                 font-weight: 800;
                                 color: Design.text-primary;
@@ -1238,74 +1216,208 @@ export component BatchView inherits Rectangle {
                         vertical-alignment: center;
                     }
 
-                    // Daftar sekolah (satu kolom). Baris: nama besar
-                    // (satu baris elide) + bulan · marketing kecil
-                    // redup. Klik satu kali = buka treeview.
-                    // TINGGI BARIS: eksplisit = preferred-height VL
-                    // dalam. Tanpa ini, Flickable meregangkan VL
-                    // konten ke tinggi viewport dan Slint 1.19 membagi
-                    // ruang ekstra ke semua baris (tanpa stretch pun)
-                    // sehingga tiap baris jadi ~163px, bukan ~77px
-                    // (defect 28 Nov 2026; pola sama seperti baris
-                    // tree yang pakai height eksplisit 36px/26px).
-                    // BUNGKUS: pola sama seperti panel tree — Flickable
-                    // di dalam Rectangle stretch+clip dengan width/
-                    // height 100%; Flickable sebagai anak langsung
-                    // layout membuat konten tidak rata atas (daftar
-                    // terdorong ke bawah, defect 28 Nov 2026).
+                    // Daftar sekolah sebagai TABEL ala Master Creator
+                    // (29 Nov 2026, abeng — MC: QTableWidget kolom
+                    // Bulan | Marketing | Sekolah; versi BMachine
+                    // tambah JPG | Jenis | Kode | PSD, gaya visual
+                    // BMachine, bukan jiplak Qt). Klik satu kali pada
+                    // baris = pilih sekolah + buka treeview (sama
+                    // seperti sebelumya). Filter cari + dropdown bulan
+                    // tetap jalan (memfilter reguler-scan-rows di Rust).
+                    // Kolom Kode + PSD disembunyikan saat sempit
+                    // (narrow) supaya tabel tetap rapi di 520px.
+                    // TINGGI BARIS eksplisit 30px (defect 28 Nov 2026:
+                    // tanpa height eksplisit Slint 1.19 membagi ruang
+                    // ekstra ke semua baris). BUNGKUS: Flickable di
+                    // dalam Rectangle stretch+clip (pola panel tree).
                     if root.reguler-scan-rows.length > 0 : Rectangle {
                         vertical-stretch: 1;
                         clip: true;
-                        list-scroll := Flickable {
-                            x: 0; y: 0; width: 100%; height: 100%;
-                            VerticalLayout {
-                                width: list-scroll.width;
-                                spacing: 2px;
-                            for r[idx] in root.reguler-scan-rows : Rectangle {
-                                height: list-row-inner.preferred-height;
-                                background: list-row-touch.has-hover ? Design.bg-hover : transparent;
-                                border-radius: Design.radius-sm;
-                                list-row-touch := TouchArea {
-                                    width: parent.width;
-                                    height: parent.height;
-                                    mouse-cursor: pointer;
-                                    clicked => { root.batch-list-open-school(idx); }
-                                }
-                                // Lebar eksplisit = lebar baris: VL anak
-                                // Rectangle (bukan dalam layout) hanya
-                                // selebar kontennya bila tanpa width.
-                                list-row-inner := VerticalLayout {
-                                    width: parent.width;
+                        VerticalLayout {
+                            width: 100%; height: 100%;
+                            spacing: 0px;
+                            // Header tabel.
+                            Rectangle {
+                                height: 28px;
+                                HorizontalLayout {
+                                    x: 0; y: 0; width: 100%; height: 100%;
                                     padding-left: 8px;
                                     padding-right: 8px;
-                                    padding-top: 6px * root.ui-scale;
-                                    padding-bottom: 6px * root.ui-scale;
-                                    spacing: 2px;
+                                    spacing: 8px;
                                     Text {
-                                        text: r.sekolah;
-                                        font-size: 14px * root.ui-scale;
+                                        text: "Bulan";
+                                        width: 116px;
+                                        height: 100%;
+                                        font-size: 11px * root.ui-scale;
                                         font-weight: 700;
-                                        color: Design.text-primary;
-                                        // Satu baris elide (BUKAN wrap):
-                                        // nama realistis (≤60 karakter)
-                                        // tetap kebaca penuh di 520px.
+                                        color: Design.text-muted;
+                                        vertical-alignment: center;
                                         overflow: elide;
                                     }
                                     Text {
-                                        // Baris 2: bulan · marketing · N <ekstensi>
-                                        // (angka dari cache scan; -1 = belum
-                                        // dihitung → tidak tampil, layout satu
-                                        // kolom tetap utuh) · JENIS (MC) · kode
-                                        // NOTE · PSD master paling cocok.
-                                        text: r.bulan + (r.marketing != "" ? " · " + r.marketing : "") + (r.file-count >= 0 ? " · " + r.file-count + " " + root.batch-file-count-ext-label : "") + (r.kind != "" && r.kind != "UNKNOWN" ? " · " + r.kind : "") + (r.note-codes != "" ? " · " + r.note-codes : "") + (r.best-psd != "" ? " · PSD: " + r.best-psd : "");
+                                        text: "Marketing";
+                                        width: 68px;
+                                        height: 100%;
                                         font-size: 11px * root.ui-scale;
+                                        font-weight: 700;
                                         color: Design.text-muted;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: "Sekolah";
+                                        horizontal-stretch: 1;
+                                        height: 100%;
+                                        font-size: 11px * root.ui-scale;
+                                        font-weight: 700;
+                                        color: Design.text-muted;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: "JPG";
+                                        width: 52px;
+                                        height: 100%;
+                                        font-size: 11px * root.ui-scale;
+                                        font-weight: 700;
+                                        color: Design.text-muted;
+                                        horizontal-alignment: right;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: "Jenis";
+                                        width: 80px;
+                                        height: 100%;
+                                        font-size: 11px * root.ui-scale;
+                                        font-weight: 700;
+                                        color: Design.text-muted;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                    if !root.narrow : Text {
+                                        text: "Kode";
+                                        width: 72px;
+                                        height: 100%;
+                                        font-size: 11px * root.ui-scale;
+                                        font-weight: 700;
+                                        color: Design.text-muted;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                    if !root.narrow : Text {
+                                        text: "PSD";
+                                        width: 140px;
+                                        height: 100%;
+                                        font-size: 11px * root.ui-scale;
+                                        font-weight: 700;
+                                        color: Design.text-muted;
+                                        vertical-alignment: center;
                                         overflow: elide;
                                     }
                                 }
                             }
+                            Rectangle {
+                                height: 1px;
+                                background: Design.separator;
+                            }
+                            // Baris tabel (scroll).
+                            Rectangle {
+                                vertical-stretch: 1;
+                                clip: true;
+                                list-scroll := Flickable {
+                                    x: 0; y: 0; width: 100%; height: 100%;
+                                    VerticalLayout {
+                                        width: list-scroll.width;
+                                        spacing: 0px;
+                                        for r[idx] in root.reguler-scan-rows : Rectangle {
+                                            height: 30px;
+                                            background: list-row-touch.has-hover ? Design.bg-hover : transparent;
+                                            border-radius: Design.radius-sm;
+                                            list-row-touch := TouchArea {
+                                                width: parent.width;
+                                                height: parent.height;
+                                                mouse-cursor: pointer;
+                                                clicked => { root.batch-list-open-school(idx); }
+                                            }
+                                            HorizontalLayout {
+                                                x: 0; y: 0; width: 100%; height: 100%;
+                                                padding-left: 8px;
+                                                padding-right: 8px;
+                                                spacing: 8px;
+                                                Text {
+                                                    text: r.bulan;
+                                                    width: 116px;
+                                                    height: 100%;
+                                                    font-size: 12px * root.ui-scale;
+                                                    color: Design.text-secondary;
+                                                    vertical-alignment: center;
+                                                    overflow: elide;
+                                                }
+                                                Text {
+                                                    text: r.marketing != "" ? r.marketing : "–";
+                                                    width: 68px;
+                                                    height: 100%;
+                                                    font-size: 12px * root.ui-scale;
+                                                    color: Design.text-secondary;
+                                                    vertical-alignment: center;
+                                                    overflow: elide;
+                                                }
+                                                Text {
+                                                    text: r.sekolah;
+                                                    horizontal-stretch: 1;
+                                                    height: 100%;
+                                                    font-size: 13px * root.ui-scale;
+                                                    font-weight: 700;
+                                                    color: Design.text-primary;
+                                                    vertical-alignment: center;
+                                                    overflow: elide;
+                                                }
+                                                Text {
+                                                    // Angka dari cache scan; -1 =
+                                                    // belum dihitung → "–".
+                                                    text: r.file-count >= 0 ? r.file-count + " " + root.batch-file-count-ext-label : "–";
+                                                    width: 52px;
+                                                    height: 100%;
+                                                    font-size: 12px * root.ui-scale;
+                                                    color: Design.text-secondary;
+                                                    horizontal-alignment: right;
+                                                    vertical-alignment: center;
+                                                    overflow: elide;
+                                                }
+                                                Text {
+                                                    text: r.kind != "" && r.kind != "UNKNOWN" ? r.kind : "–";
+                                                    width: 80px;
+                                                    height: 100%;
+                                                    font-size: 12px * root.ui-scale;
+                                                    color: Design.text-secondary;
+                                                    vertical-alignment: center;
+                                                    overflow: elide;
+                                                }
+                                                if !root.narrow : Text {
+                                                    text: r.note-codes != "" ? r.note-codes : "–";
+                                                    width: 72px;
+                                                    height: 100%;
+                                                    font-size: 12px * root.ui-scale;
+                                                    color: Design.text-secondary;
+                                                    vertical-alignment: center;
+                                                    overflow: elide;
+                                                }
+                                                if !root.narrow : Text {
+                                                    text: r.best-psd != "" ? r.best-psd : "–";
+                                                    width: 140px;
+                                                    height: 100%;
+                                                    font-size: 12px * root.ui-scale;
+                                                    color: Design.text-muted;
+                                                    vertical-alignment: center;
+                                                    overflow: elide;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
-                    }
                     }
                     // Kosong: status scan menjelaskan kenapa (belum ada
                     // direktori / sedang memindai / tidak ada yang cocok).
@@ -1322,7 +1434,7 @@ export component BatchView inherits Rectangle {
                                 horizontal-alignment: center;
                             }
                             if root.reguler-scan-status == "Pilih direktori dulu" : Text {
-                                text: "Tambah direktori lewat Kelola, atau pilih folder langsung.";
+                                text: "Tambah direktori lewat Pilih Folder, atau pilih folder langsung.";
                                 font-size: 12px * root.ui-scale;
                                 color: Design.text-muted;
                                 horizontal-alignment: center;
@@ -1333,152 +1445,4 @@ export component BatchView inherits Rectangle {
                 }
             }
 
-    // Popup Kelola Folder Reguler — MANAJEMEN DIREKTORI saja
-    // (28 Nov 2026): tabel sekolah pindah ke tampilan daftar utama;
-    // di sini hanya direktori tersimpan (status, kunci, konteks
-    // output) + tambah/hapus. Tinggi mengikuti konten.
-    if root.reguler-manage-open : Rectangle {
-        x: 0; y: 0;
-        width: 100%; height: 100%;
-        background: #80000000;
-        reguler-dim-touch := TouchArea {
-            clicked => { root.batch-reguler-close(); }
-            pointer-event(ev) => {
-                if (ev.kind == PointerEventKind.up && ev.button == PointerEventButton.right) {
-                    root.batch-reguler-close();
-                }
-            }
-        }
-        Rectangle {
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
-            width: min(760px * root.ui-scale, parent.width - 32px);
-            background: Design.surface-elevated;
-            border-color: Design.border-hover;
-            border-width: 1px;
-            border-radius: Design.radius-md;
-            VerticalLayout {
-                padding: Design.space-md;
-                spacing: Design.space-sm;
-                HorizontalLayout {
-                    height: 28px * root.ui-scale;
-                    spacing: 8px * root.ui-scale;
-                    Text {
-                        text: "Folder Reguler";
-                        font-size: 14px * root.ui-scale;
-                        font-weight: 800;
-                        color: Design.text-primary;
-                        vertical-alignment: center;
-                    }
-                    Rectangle { horizontal-stretch: 1; }
-                    IconBtn {
-                        glyph: "×";
-                        variant: "ghost";
-                        scale: root.ui-scale;
-                        size: 28px;
-                        clicked => { root.batch-reguler-close(); }
-                    }
-                }
-                HSeparator { }
-                Text {
-                    text: "Direktori tersimpan";
-                    font-size: 11px * root.ui-scale;
-                    font-weight: 800;
-                    color: Design.text-muted;
-                    letter-spacing: 1px * root.ui-scale;
-                }
-                reguler-dirs-scroll := Flickable {
-                    height: 132px;
-                    reguler-dirs-layout := VerticalLayout {
-                        spacing: 2px;
-                        for d[idx] in root.reguler-dirs : Rectangle {
-                            height: 32px;
-                            background: root.reguler-scan-dir-idx == idx ? Design.accent-subtle : (dir-touch.has-hover ? Design.bg-hover : transparent);
-                            border-radius: Design.radius-sm;
-                            dir-touch := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => { root.batch-reguler-select-dir(idx); }
-                            }
-                            HorizontalLayout {
-                                padding-left: 8px;
-                                padding-right: 8px;
-                                spacing: 8px;
-                                Text {
-                                    text: "●";
-                                    font-size: 10px;
-                                    color: d.status == "ready" ? Design.status-success : d.status == "empty" ? Design.status-warning : d.status == "missing" ? Design.status-danger : d.status == "inuse" ? Design.accent : Design.text-muted;
-                                    vertical-alignment: center;
-                                }
-                                VerticalLayout {
-                                    spacing: 0px;
-                                    horizontal-stretch: 1;
-                                    Text {
-                                        text: d.name + "  ·  " + d.status-label;
-                                        font-size: 12px;
-                                        font-weight: 700;
-                                        color: Design.text-primary;
-                                        vertical-alignment: center;
-                                        overflow: elide;
-                                    }
-                                    Text {
-                                        text: d.last-output != "" ? d.path + "  →  " + d.last-output : d.path;
-                                        font-size: 11px;
-                                        color: Design.text-muted;
-                                        vertical-alignment: center;
-                                        overflow: elide;
-                                    }
-                                }
-                                IconBtn {
-                                    glyph: d.locked ? "🔒" : "🔓";
-                                    variant: "ghost";
-                                    scale: 1;
-                                    size: 28px;
-                                    clicked => { root.batch-reguler-toggle-lock(idx); }
-                                }
-                                IconBtn {
-                                    glyph: "×";
-                                    variant: "ghost";
-                                    scale: 1;
-                                    size: 28px;
-                                    opacity: d.locked ? 0.35 : 1;
-                                    clicked => { root.batch-reguler-remove(idx); }
-                                }
-                            }
-                        }
-                    }
-                }
-                HorizontalLayout {
-                    height: 32px * root.ui-scale;
-                    spacing: 8px * root.ui-scale;
-                    Btn {
-                        label: "+ Tambah…";
-                        variant: "secondary";
-                        scale: root.ui-scale;
-                        small: true;
-                        clicked => { root.batch-reguler-add(); }
-                    }
-                    Text {
-                        text: "Klik direktori untuk memindai sekolah di dalamnya (tampil di daftar). Kunci = tidak bisa dihapus.";
-                        font-size: 11px * root.ui-scale;
-                        color: Design.text-muted;
-                        vertical-alignment: center;
-                        horizontal-stretch: 1;
-                        wrap: word-wrap;
-                    }
-                }
-                HSeparator { }
-                HorizontalLayout {
-                    height: 36px * root.ui-scale;
-                    spacing: 8px * root.ui-scale;
-                    alignment: end;
-                    Btn {
-                        label: "Tutup";
-                        variant: "ghost";
-                        scale: root.ui-scale;
-                        clicked => { root.batch-reguler-close(); }
-                    }
-                }
-            }
-        }
-    }
 }

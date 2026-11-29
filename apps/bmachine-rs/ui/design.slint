@@ -6,6 +6,12 @@
 // ============================================================
 
 export global Design {
+    // Nama fitur Forja/Kaze (29 Nov 2026, abeng): "Kaze" saat preset
+    // tema Sakuga aktif, "Forja" bila bukan — diisi Rust dari
+    // apply_appearance (src/theme.rs) + disalin ke window sekunder
+    // via sync_design_tokens; berlaku live tanpa restart. Dipakai
+    // nav/header/judul window Forja (bukan hardcode "BATCH" lagi).
+    in-out property <string> forja-name: "Forja";
     // ---------- Warna: tema gelap (sama seperti C# DarkTheme) ----------
     in-out property <color> app-bg: #121212;
     in-out property <color> card-bg: #1A1C20;
@@ -285,17 +291,22 @@ export component IconBtn inherits Rectangle {
 
 // ============================================================
 // WindowControls — tombol kontrol window (min/max/close).
-// Dua gaya (pilih di Settings → Appearance → Window chrome):
+// Tiga gaya (pilih di Settings → Appearance → Window chrome):
 // "icons" = glyph ─ □ × (32×24 tiap tombol, seperti titlebar
 // BMachine sekarang); "dots" = traffic-light pastel ala macOS
 // (ref chrome-buttons-ref.jpg): tiga dot 12px dalam pill putih —
 // merah × (tutup), kuning − (minimize), hijau panah maximize
 // (dua segitiga). Warna dot TETAP (bukan token tema), seperti
-// traffic light macOS asli. Dipakai titlebar window utama +
-// titlebar window sekunder (Spreadsheet, Toolbox, CardList).
+// traffic light macOS asli. "sakuga" = gaya Sakuga (hanya sebagai
+// gaya EFEKTIF saat preset Sakuga aktif — lihat
+// theme.rs::apply_appearance; tidak ditawarkan di picker):
+// tombol KOTAK tajam (radius 0), hover min/max pink redup,
+// hover close pink solid + glyph putih. Dipakai titlebar window
+// utama + titlebar window sekunder (Spreadsheet, Toolbox,
+// CardList).
 // ============================================================
 export component WindowControls inherits Rectangle {
-    in property <string> button-style: "icons"; // "icons" | "dots"
+    in property <string> button-style: "icons"; // "icons" | "dots" | "sakuga"
     in property <bool> show-min: true;
     in property <bool> show-max: true;
     callback minimize();
@@ -371,6 +382,65 @@ export component WindowControls inherits Rectangle {
                 font-size: 14px;
                 font-weight: 700;
                 color: close-touch.has-hover ? white : Design.text-secondary;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                width: 100%; height: 100%;
+            }
+        }
+    }
+
+    // Gaya "sakuga": sama seperti "icons" tapi KOTAK tajam
+    // (radius 0, ala poster) + hover pink — min/max pink redup,
+    // close pink solid + glyph putih.
+    if root.button-style == "sakuga" : HorizontalLayout {
+        spacing: 8px;
+        if root.show-min : Rectangle {
+            width: 32px; height: 24px;
+            border-radius: 0px;
+            background: smin-touch.has-hover ? Design.accent-subtle : transparent;
+            smin-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.minimize(); }
+            }
+            Text {
+                text: "─";
+                font-size: 11px;
+                color: Design.text-secondary;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                width: 100%; height: 100%;
+            }
+        }
+        if root.show-max : Rectangle {
+            width: 32px; height: 24px;
+            border-radius: 0px;
+            background: smax-touch.has-hover ? Design.accent-subtle : transparent;
+            smax-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.maximize(); }
+            }
+            Text {
+                text: "□";
+                font-size: 11px;
+                color: Design.text-secondary;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                width: 100%; height: 100%;
+            }
+        }
+        Rectangle {
+            width: 32px; height: 24px;
+            border-radius: 0px;
+            background: sclose-touch.has-hover ? Design.accent : transparent;
+            sclose-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.close(); }
+            }
+            Text {
+                text: "×";
+                font-size: 14px;
+                font-weight: 700;
+                color: sclose-touch.has-hover ? white : Design.text-secondary;
                 horizontal-alignment: center;
                 vertical-alignment: center;
                 width: 100%; height: 100%;
@@ -783,12 +853,17 @@ export component ComboBox inherits Rectangle {
 //   menampilkan label satunya (abu-abu redup).
 // - "outline": track 44x24 transparan + border 2px, thumb
 //   lingkaran solid 16px.
+// - "sakuga" (hanya sebagai gaya EFEKTIF saat preset Sakuga
+//   aktif — lihat theme.rs::apply_appearance; tidak ditawarkan
+//   di picker): track pink saat ON, thumb KOTAK kuning impact
+//   saat ON / putih saat OFF, sudut tajam.
 // Animasi geser knob 250ms (anim-slow, ease-in-out) di semua gaya.
 // ============================================================
 export component Toggle inherits Rectangle {
     in-out property <bool> checked;
-    // Gaya toggle ("classic" | "pill" | "outline") — diikat dari
-    // AppWindow (app-toggle-style); nilai tak dikenal → "classic".
+    // Gaya toggle ("classic" | "pill" | "outline" | "sakuga") —
+    // diikat dari AppWindow (app-toggle-style); nilai tak dikenal
+    // → "classic".
     in property <string> toggle-style: "classic";
     callback toggled(bool);
     // Klik-kanan diteruskan ke pemakai (mis. FlyoutItem): TouchArea
@@ -801,7 +876,7 @@ export component Toggle inherits Rectangle {
     background: root.toggle-style == "pill" ? #111111 : root.toggle-style == "outline" ? transparent : checked ? Design.accent : Design.toggle-off-bg;
     border-color: root.toggle-style == "outline" ? (checked ? Design.accent : #555555) : transparent;
     border-width: root.toggle-style == "outline" ? 2px : 0px;
-    border-radius: Design.radius-xl;
+    border-radius: root.toggle-style == "sakuga" ? Design.radius-sm : Design.radius-xl;
 
     animate background { duration: Design.anim-slow; easing: ease-in-out; }
     animate border-color { duration: Design.anim-slow; easing: ease-in-out; }
@@ -876,6 +951,20 @@ export component Toggle inherits Rectangle {
         y: 4px;
         background: checked ? Design.accent : #888888;
         border-radius: 8px;
+
+        animate x { duration: Design.anim-slow; easing: ease-in-out; }
+        animate background { duration: Design.anim-slow; easing: ease-in-out; }
+    }
+
+    // Sakuga: thumb kotak tajam 18px — kuning impact saat ON
+    // (cat-revision = #FFC700 di Sakuga), putih saat OFF.
+    if root.toggle-style == "sakuga" : Rectangle {
+        width: 18px;
+        height: 18px;
+        x: checked ? parent.width - 21px : 3px;
+        y: 3px;
+        background: checked ? Design.cat-revision : white;
+        border-radius: Design.radius-xs;
 
         animate x { duration: Design.anim-slow; easing: ease-in-out; }
         animate background { duration: Design.anim-slow; easing: ease-in-out; }

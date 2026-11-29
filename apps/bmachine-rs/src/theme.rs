@@ -63,12 +63,24 @@ pub fn valid_chrome_style(raw: &str) -> String {
     }
 }
 
+/// Apakah id preset ini salah satu varian Sakuga (dark atau
+/// light)? Satu sumber kebenaran untuk: nama dinamis Forja/Kaze,
+/// burst, override gaya Sakuga, dan kunci lisensi. Tambah varian
+/// Sakuga baru → tambah di sini, bukan di tiap `== "sakuga"`.
+pub fn is_sakuga_preset(id: &str) -> bool {
+    id == "sakuga" || id == "sakuga-light"
+}
+
 /// Validasi gaya tombol kontrol window — nilai tak dikenal → "icons".
 /// "icons" = glyph ─ □ ×; "dots" = traffic-light pastel ala macOS
-/// (tiga dot dalam pill putih, ref chrome-buttons-ref.jpg).
+/// (tiga dot dalam pill putih, ref chrome-buttons-ref.jpg);
+/// "sakuga" = gaya Sakuga (tombol kotak tajam, hover pink) — hanya
+/// dipakai sebagai gaya EFEKTIF saat preset Sakuga aktif (lihat
+/// `apply_appearance`); tidak ditawarkan di picker Settings.
 pub fn valid_chrome_button_style(raw: &str) -> String {
     match unquote(raw).to_lowercase().as_str() {
         "dots" => "dots".to_string(),
+        "sakuga" => "sakuga".to_string(),
         _ => "icons".to_string(),
     }
 }
@@ -86,11 +98,15 @@ pub fn valid_chrome_button_position(raw: &str) -> String {
 /// "classic" = track 44×24 isi aksen + thumb putih 18px (bawaan);
 /// "pill" = pill hitam lebar 64×24, knob putih geser berisi teks ON/OFF
 /// (ref toggle-ref.gif); "outline" = track transparan border 2px +
-/// thumb lingkaran solid.
+/// thumb lingkaran solid; "sakuga" = gaya Sakuga (track pink, thumb
+/// kuning, sudut tajam) — hanya sebagai gaya EFEKTIF saat preset
+/// Sakuga aktif (lihat `apply_appearance`); tidak ditawarkan di
+/// picker Settings.
 pub fn valid_toggle_style(raw: &str) -> String {
     match unquote(raw).to_lowercase().as_str() {
         "pill" => "pill".to_string(),
         "outline" => "outline".to_string(),
+        "sakuga" => "sakuga".to_string(),
         _ => "classic".to_string(),
     }
 }
@@ -275,6 +291,29 @@ pub fn builtin_presets() -> Vec<ThemePalette> {
             "#FF2E63",
             "#0E0E13",
             "#F5F5F0",
+            "#FF2E63",
+            "#FFC700",
+            "#FF3B30",
+            "#22D3EE",
+        )
+        .with_widget_style("gradient"),
+        // Sakuga Light (29 Nov 2026, abeng): estetika Sakuga yang
+        // SAMA di atas latar terang — bukan sekadar invert. Latar
+        // putih hangat (#FDFDFB, senada kertas #F5F5F0 varian dark),
+        // teks tinta (#14141A), permukaan kartu putih. Aksen tetap
+        // pink panas #FF2E63 + kuning impact + cyan kristal, jadi
+        // widget gradient + burst + semua override gaya Sakuga
+        // (lihat `apply_appearance`) berlaku sama di kedua varian.
+        // Kategori: editing pink, revision kuning, late merah,
+        // points cyan — sama seperti dark, supaya kartu Trello +
+        // widget tetap terbaca di permukaan terang.
+        ThemePalette::new(
+            "sakuga-light",
+            "Sakuga Light",
+            "light",
+            "#FF2E63",
+            "#FDFDFB",
+            "#14141A",
             "#FF2E63",
             "#FFC700",
             "#FF3B30",
@@ -542,6 +581,72 @@ pub fn apply_appearance(ui: &AppWindow) -> Result<(), String> {
     let light_surface = is_light_rgb(eff_bg);
     let d = Design::get(ui);
 
+    // Nama fitur dinamis (29 Nov 2026, abeng): "Kaze" saat preset
+    // tema Sakuga aktif (dark ATAU light), "Forja" bila bukan.
+    // apply_appearance dipanggil di akhir apply_preset +
+    // apply_user_theme + muat tema saat startup, jadi satu tempat
+    // ini menutup semua jalur ganti tema — berlaku live tanpa
+    // restart.
+    let sakuga = is_sakuga_preset(ui.get_app_theme_preset().as_str());
+    d.set_forja_name(SharedString::from(if sakuga {
+        "Kaze"
+    } else {
+        "Forja"
+    }));
+
+    // Gaya EFEKTIF (29 Nov 2026, Sakuga menyeluruh): selama preset
+    // Sakuga aktif, gaya komponen di-override ke gaya Sakuga —
+    // toggle "sakuga", nav "sakuga", chrome-button "sakuga",
+    // flyout "profile-fill" (header isi aksen — varian yang sudah
+    // ada, paling cocok dengan pink Sakuga), corner "sharp"
+    // (sudut tajam ala poster anime), radial "sakuga", pill pink,
+    // glow cyan. Nilai PILIHAN USER disimpan di properti `*-user`
+    // dan TIDAK PERNAH ditulis di sini — jadi saat ganti ke preset
+    // lain, gaya langsung kembali ke setelan user (tidak nyangkut),
+    // di semua jalur (dropdown preset, tema user, Custom) karena
+    // semua jalur berakhir di apply_appearance. Picker Settings
+    // terikat ke properti `*-user`, bukan ke properti efektif.
+    ui.set_app_nav_style(if sakuga {
+        SharedString::from("sakuga")
+    } else {
+        ui.get_app_nav_style_user()
+    });
+    ui.set_app_toggle_style(if sakuga {
+        SharedString::from("sakuga")
+    } else {
+        ui.get_app_toggle_style_user()
+    });
+    ui.set_app_chrome_button_style(if sakuga {
+        SharedString::from("sakuga")
+    } else {
+        ui.get_app_chrome_button_style_user()
+    });
+    ui.set_app_flyout_style(if sakuga {
+        SharedString::from("profile-fill")
+    } else {
+        ui.get_app_flyout_style_user()
+    });
+    ui.set_app_corner_style(if sakuga {
+        SharedString::from("sharp")
+    } else {
+        ui.get_app_corner_style_user()
+    });
+    ui.set_app_radial_style(if sakuga {
+        SharedString::from("sakuga")
+    } else {
+        ui.get_app_radial_style_user()
+    });
+    ui.set_app_notch_pill_color(if sakuga {
+        slint::Color::from_rgb_u8(0xFF, 0x2E, 0x63)
+    } else {
+        ui.get_app_notch_pill_color_user()
+    });
+    ui.set_app_notch_glow_color(if sakuga {
+        slint::Color::from_rgb_u8(0x22, 0xD3, 0xEE)
+    } else {
+        ui.get_app_notch_glow_color_user()
+    });
+
     d.set_app_bg(rgb(eff_bg.0, eff_bg.1, eff_bg.2));
     d.set_accent(rgb(accent_rgb.0, accent_rgb.1, accent_rgb.2));
     d.set_text_primary(rgb(eff_fg.0, eff_fg.1, eff_fg.2));
@@ -646,6 +751,25 @@ pub fn apply_appearance(ui: &AppWindow) -> Result<(), String> {
         d.set_row_text_alt(rgb(170, 180, 191));
     }
 
+    // Sakuga menyeluruh (29 Nov 2026): token yang tidak bisa
+    // diwakili varian style — tombol UTAMA dan nav terpilih jadi
+    // pink. Deviasi SADAR dari bahasa desain BMachine: di tema
+    // lain tombol utama itu netral terbalik (terang di dark, tinta
+    // di light) dan nav terpilih netral — tapi Sakuga itu tema
+    // spesial, jadi pink di sini adalah identitasnya, bukan
+    // sekadar aksen. Override di sini (bukan di properti user),
+    // jadi ganti preset lain langsung kembali normal.
+    if sakuga {
+        let hover = blend(accent_rgb, (0, 0, 0), 0.15);
+        let pressed = blend(accent_rgb, (0, 0, 0), 0.30);
+        d.set_btn_primary_bg(rgb(accent_rgb.0, accent_rgb.1, accent_rgb.2));
+        d.set_btn_primary_bg_hover(rgb(hover.0, hover.1, hover.2));
+        d.set_btn_primary_bg_pressed(rgb(pressed.0, pressed.1, pressed.2));
+        d.set_btn_primary_fg(rgb(255, 255, 255));
+        d.set_nav_selected_bg(rgb(accent_rgb.0, accent_rgb.1, accent_rgb.2));
+        d.set_nav_selected_fg(rgb(255, 255, 255));
+    }
+
     // Font family
     let font = ui.get_app_font_choice().to_string();
     d.set_font_family(SharedString::from(if font.is_empty() {
@@ -679,10 +803,14 @@ pub fn apply_appearance(ui: &AppWindow) -> Result<(), String> {
         }
     }
 
-    // Nav pill style
+    // Nav pill style — "sakuga" = 6px (tajam ala poster, di
+    // antara flat 4px dan rounded 10px; capsule 999px tetap
+    // bawaan). Bersama nav terpilih pink di atas, nav Sakuga
+    // langsung kelihatan beda.
     match ui.get_app_nav_style().as_str() {
         "rounded" => d.set_nav_pill_radius(10.0),
         "flat" => d.set_nav_pill_radius(4.0),
+        "sakuga" => d.set_nav_pill_radius(6.0),
         _ => d.set_nav_pill_radius(999.0),
     }
 
@@ -818,6 +946,9 @@ pub fn sync_design_tokens(src: &Design, dst: &Design) {
     dst.set_font_h3(src.get_font_h3());
     dst.set_font_h2(src.get_font_h2());
     dst.set_font_h1(src.get_font_h1());
+    // Nama fitur dinamis Forja/Kaze (29 Nov 2026) — ikut disalin ke
+    // window sekunder supaya judul/header di sana juga berubah live.
+    dst.set_forja_name(src.get_forja_name());
     // Paket ikon (model icon-paths ikut dibagikan).
     sync_icons(src, dst);
 }
@@ -981,7 +1112,7 @@ pub const USER_THEMES_KEY: &str = "Settings.Theme.UserThemes";
 /// nyalakan lagi 120ms kemudian supaya animasi spring mulai dari
 /// awal (bukan menumpuk di tengah jalan).
 pub fn trigger_sakuga_burst(ui: &AppWindow, text: &str, x: f32, y: f32) {
-    if ui.get_app_theme_preset().as_str() != "sakuga" {
+    if !is_sakuga_preset(ui.get_app_theme_preset().as_str()) {
         return;
     }
     if ui.get_sakuga_burst_active() {
@@ -1171,16 +1302,16 @@ pub fn load_theme_from_db(ui: &AppWindow, db: &DatabaseService) {
         ui.set_widget_style(SharedString::from(valid_widget_style(&v)));
     }
     if let Some(v) = db.get("Settings.CornerRadius") {
-        ui.set_app_corner_style(SharedString::from(unquote(&v)));
+        ui.set_app_corner_style_user(SharedString::from(unquote(&v)));
     }
     if let Some(v) = db.get("Settings.NavStyle") {
-        ui.set_app_nav_style(SharedString::from(unquote(&v)));
+        ui.set_app_nav_style_user(SharedString::from(unquote(&v)));
     }
     if let Some(v) = db.get("Settings.Chrome") {
         ui.set_app_chrome(SharedString::from(valid_chrome_style(&v)));
     }
     if let Some(v) = db.get("Settings.Chrome.ButtonStyle") {
-        ui.set_app_chrome_button_style(SharedString::from(valid_chrome_button_style(&v)));
+        ui.set_app_chrome_button_style_user(SharedString::from(valid_chrome_button_style(&v)));
     }
     if let Some(v) = db.get("Settings.Chrome.ButtonPosition") {
         ui.set_app_chrome_button_position(SharedString::from(valid_chrome_button_position(
@@ -1257,12 +1388,12 @@ pub fn save_theme_to_db(ui: &AppWindow, db: &mut DatabaseService) {
     );
     let _ = db.set(
         "Settings.CornerRadius",
-        ui.get_app_corner_style().as_str(),
+        ui.get_app_corner_style_user().as_str(),
         "String",
     );
     let _ = db.set(
         "Settings.NavStyle",
-        ui.get_app_nav_style().as_str(),
+        ui.get_app_nav_style_user().as_str(),
         "String",
     );
     let _ = db.set(
@@ -1272,7 +1403,8 @@ pub fn save_theme_to_db(ui: &AppWindow, db: &mut DatabaseService) {
     );
     let _ = db.set(
         "Settings.Chrome.ButtonStyle",
-        valid_chrome_button_style(ui.get_app_chrome_button_style().as_str()).as_str(),
+        valid_chrome_button_style(ui.get_app_chrome_button_style_user().as_str())
+            .as_str(),
         "String",
     );
     let _ = db.set(
@@ -1313,13 +1445,13 @@ mod tests {
     }
 
     #[test]
-    fn builtin_presets_are_nine_valid_palettes() {
+    fn builtin_presets_are_ten_valid_palettes() {
         let presets = builtin_presets();
-        assert_eq!(presets.len(), 9);
+        assert_eq!(presets.len(), 10);
         let mut ids: Vec<&str> = presets.iter().map(|p| p.id.as_str()).collect();
         ids.sort_unstable();
         ids.dedup();
-        assert_eq!(ids.len(), 9, "id preset harus unik");
+        assert_eq!(ids.len(), 10, "id preset harus unik");
         for p in &presets {
             for hex in [
                 &p.accent, &p.bg, &p.fg, &p.editing, &p.revision, &p.late, &p.points,
@@ -1339,7 +1471,43 @@ mod tests {
         assert!(palette_for("gwen").is_some());
         assert!(palette_for("armor").is_some());
         assert!(palette_for("sakuga").is_some());
+        assert!(palette_for("sakuga-light").is_some());
         assert!(palette_for("tidak-ada").is_none());
+    }
+
+    #[test]
+    fn sakuga_light_is_light_with_same_sakuga_accents() {
+        let light = palette_for("sakuga-light").expect("Sakuga Light ada");
+        assert_eq!(light.mode, "light");
+        assert_eq!(light.name, "Sakuga Light");
+        // Aksen SAMA seperti Sakuga Dark (pink/kuning/cyan).
+        let dark = palette_for("sakuga").expect("Sakuga Dark ada");
+        assert_eq!(light.accent, dark.accent);
+        assert_eq!(light.revision, dark.revision);
+        assert_eq!(light.points, dark.points);
+        assert_eq!(light.widget_style, "gradient");
+        // Tapi latar terang + teks gelap (bukan invert mentah).
+        assert_ne!(light.bg, dark.bg);
+        assert!(is_light_rgb(parse_hex_rgb(&light.bg).unwrap()));
+        assert!(!is_light_rgb(parse_hex_rgb(&light.fg).unwrap()));
+    }
+
+    #[test]
+    fn is_sakuga_preset_covers_both_variants() {
+        assert!(is_sakuga_preset("sakuga"));
+        assert!(is_sakuga_preset("sakuga-light"));
+        assert!(!is_sakuga_preset("spider"));
+        assert!(!is_sakuga_preset("bmachine-dark"));
+        assert!(!is_sakuga_preset("custom"));
+        assert!(!is_sakuga_preset(""));
+    }
+
+    #[test]
+    fn valid_toggle_and_chrome_button_accept_sakuga() {
+        assert_eq!(valid_toggle_style("sakuga"), "sakuga");
+        assert_eq!(valid_toggle_style("nonsense"), "classic");
+        assert_eq!(valid_chrome_button_style("sakuga"), "sakuga");
+        assert_eq!(valid_chrome_button_style("nonsense"), "icons");
     }
 
     #[test]

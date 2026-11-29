@@ -707,8 +707,9 @@ pub struct RegulerRow {
     #[serde(default)]
     pub counts: FileCounts,
     /// Nomor prefix ala Master Creator (`parse_prefix_number`):
-    /// "26. TK..." → 26; "26_TK..." → None (regex MC hanya kenal
-    /// "26." / "26)" / "26,"). `#[serde(default)]` = cache lama.
+    /// "26. TK..." → 26; "26_TK..." → 26 (underscore diterima sebagai
+    /// pemisah — penyimpangan dari MC, abeng 29 Nov 2026 "ubah saja").
+    /// `#[serde(default)]` = cache lama.
     #[serde(default)]
     pub number: Option<u32>,
     /// Jenis ala Master Creator (`detect_kind`): WISUDA / PROFESI /
@@ -1415,15 +1416,48 @@ impl BatchTask {
 
     /// Tandai fase yang labelnya sama dengan path root (cocokkan nama
     /// folder terakhir) — dipakai timer drain saat RootDone tiba.
+    ///
+    /// Urutan fallback (29 Nov 2026, temuan verifikasi GUI): root src
+    /// bisa jadi subfolder PILIHAN (`resolve_pilihan_dir`), jadi nama
+    /// folder terakhir ("PILIHAN") TIDAK cocok dengan label sekolah.
+    /// (1) cocok label; (2) fase yang sedang Running; (3) fase Pending
+    /// pertama — root jalan berurutan, jadi Pending pertama adalah
+    /// root yang baru selesai. Tanpa (3), RootDone hilang diam-diam
+    /// bila tidak ada fase Running (tidak ada yang memajukan Running
+    /// ke fase berikut), dan tugas tampil "Selesai" dengan satu fase
+    /// masih ○ Pending. Setelah menandai, fase Pending berikut
+    /// dimajukan jadi Running supaya progres live terlihat.
     pub fn set_phase_by_root(&mut self, root_path: &str, state: PhaseState) {
         let name = std::path::Path::new(root_path)
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| root_path.to_string());
-        if let Some(idx) = self.phases.iter().position(|p| p.label == name) {
+        let idx = self
+            .phases
+            .iter()
+            .position(|p| p.label == name)
+            .or_else(|| {
+                self.phases
+                    .iter()
+                    .position(|p| p.state == PhaseState::Running)
+            })
+            .or_else(|| {
+                self.phases
+                    .iter()
+                    .position(|p| p.state == PhaseState::Pending)
+            });
+        if let Some(idx) = idx {
             self.set_phase(idx, state);
-        } else if let Some(idx) = self.phases.iter().position(|p| p.state == PhaseState::Running) {
-            self.set_phase(idx, state);
+            // Majukan fase Pending berikut jadi Running (bila ada).
+            if let Some(next) = self
+                .phases
+                .iter()
+                .position(|p| p.state == PhaseState::Pending)
+            {
+                if let Some(p) = self.phases.get_mut(next) {
+                    p.state = PhaseState::Running;
+                }
+            }
         }
     }
 
@@ -2076,7 +2110,8 @@ mod tests {
         fs::create_dir_all(&wis).unwrap();
         fs::write(wis.join("foto.jpg"), b"x").unwrap();
         fs::write(wis.join("NOTE.txt"), "TIPE 12\nMARKETING: AMEL\n").unwrap();
-        // Sekolah underscore (gaya nyata abeng): nomor None, kind UNKNOWN.
+        // Sekolah underscore (gaya nyata abeng): nomor 26 (underscore =
+        // pemisah, abeng 29 Nov 2026), kind UNKNOWN, PSD cocok nomor 26.
         let sus = m.join("26_TK PUTRA AMANAH (SUSULAN)");
         fs::create_dir_all(sus.join("DOC")).unwrap();
         fs::write(sus.join("DOC").join("a.jpg"), b"x").unwrap();
@@ -2098,10 +2133,14 @@ mod tests {
             w.best_psd
         );
         let s = rows.iter().find(|r| r.sekolah == "26_TK PUTRA AMANAH (SUSULAN)").unwrap();
-        assert_eq!(s.number, None);
+        assert_eq!(s.number, Some(26));
         assert_eq!(s.kind, "UNKNOWN");
         assert_eq!(s.note_codes, "");
-        assert_eq!(s.best_psd, "");
+        assert!(
+            s.best_psd.ends_with("WISUDA-026.psd"),
+            "best_psd={}",
+            s.best_psd
+        );
         // Tanpa lib master → best_psd selalu kosong.
         let rows2 = scan_reguler(&d, &[]);
         let w2 = rows2.iter().find(|r| r.sekolah == "2. WISUDA SDN X").unwrap();
@@ -2277,6 +2316,47 @@ mod tests {
         assert_eq!(t.lines[0], "baris 5");
         t.followups.push("BUAT MASTER (duplikat)".to_string());
         assert_eq!(t.followups.len(), 1);
+    }
+
+    #[test]
+    fn set_phase_by_root_pilihan_src_never_loses_rootdone() {
+        // Regresi 29 Nov 2026 (verifikasi GUI batch3-28): otomasi 3
+        // sekolah, src root 1 & 3 = subfolder PILIHAN (resolve_pilihan_dir)
+        // sehingga file_name "PILIHAN" tidak cocok label sekolah; tugas
+        // tampil "Selesai" tapi fase ke-3 tetap ○ Pending karena tidak
+        // ada fase Running saat RootDone ke-3 tiba.
+        let labels = [
+            "1. PAS FOTO SDN Y",
+            "2. WISUDA SDN X",
+            "26_TK PUTRA AMANAH (SUSULAN)",
+        ];
+        let mut t = BatchTask::new("t2", "Otomasi — 3 sekolah", &labels);
+        t.phases[0].state = PhaseState::Running;
+        // Root 1: src PILIHAN -> fallback fase Running (0) -> Done;
+        // fase berikut (1) maju jadi Running.
+        t.set_phase_by_root(
+            "/x/05 November 2026/1. PAS FOTO SDN Y/PILIHAN",
+            PhaseState::Done,
+        );
+        assert_eq!(t.phases[0].state, PhaseState::Done);
+        assert_eq!(t.phases[1].state, PhaseState::Running);
+        // Root 2: tanpa PILIHAN -> cocok label -> Done; fase 2 Running.
+        t.set_phase_by_root("/x/05 November 2026/2. WISUDA SDN X", PhaseState::Done);
+        assert_eq!(t.phases[1].state, PhaseState::Done);
+        assert_eq!(t.phases[2].state, PhaseState::Running);
+        // Root 3: src PILIHAN lagi -> fallback Running (2) -> Done.
+        t.set_phase_by_root(
+            "/x/05 November 2026/26_TK PUTRA AMANAH (SUSULAN)/PILIHAN",
+            PhaseState::Done,
+        );
+        assert_eq!(t.phases[2].state, PhaseState::Done);
+        assert_eq!(t.progress, 100);
+        // Kasus tanpa fase Running sama sekali: fallback ke Pending
+        // pertama (urutan jalan berurutan).
+        let mut u = BatchTask::new("t3", "Otomasi — 2 sekolah", &["A", "B"]);
+        u.set_phase_by_root("/x/A/PILIHAN", PhaseState::Done);
+        assert_eq!(u.phases[0].state, PhaseState::Done);
+        assert_eq!(u.phases[1].state, PhaseState::Running);
     }
 
     #[test]

@@ -7,7 +7,7 @@ import { SpreadsheetComponent } from "spreadsheet.slint";
 import { TrelloDetailPanel, CommentRow, MdLine, MdToolbar, MarkdownView, ApiComment } from "trello-detail.slint";
 import { RadialMenuView } from "radial.slint";
 import { ToolboxView } from "modul.slint";
-import { BatchView, BatchRow, RegulerDirRow, RegulerSchoolRow } from "batch.slint";
+import { BatchView, BatchRow, RegulerSchoolRow } from "batch.slint";
 import { DocView } from "doc.slint";
 import { NotchIsland } from "notch.slint";
 
@@ -1914,7 +1914,7 @@ export component DynamicBarWindow inherits Window {
 // (push_chrome_to_batch) seperti window sekunder lain.
 // ============================================================
 export component BatchWindow inherits Window {
-    title: "BMachine — BATCH";
+    title: "BMachine — " + Design.forja-name;
     width: 1100px;
     height: 700px;
     // Lebar minimum 520px (seperti AppWindow) tidak bisa dipasang
@@ -1957,9 +1957,6 @@ export component BatchWindow inherits Window {
     in-out property <int> batch-working-set-idx: -1;
     in-out property <int> batch-file-count-ext-idx: 0;
     in-out property <string> batch-file-count-ext-label: "jpg";
-    in-out property <bool> reguler-manage-open: false;
-    in-out property <[RegulerDirRow]> reguler-dirs: [];
-    in-out property <int> reguler-scan-dir-idx: -1;
     in-out property <[RegulerSchoolRow]> reguler-scan-rows: [];
     in-out property <string> reguler-scan-status: "";
     in-out property <string> reguler-filter: "";
@@ -2004,11 +2001,6 @@ export component BatchWindow inherits Window {
     callback batch-back-to-list();
     callback batch-reguler-refresh();
     callback batch-reguler-manage();
-    callback batch-reguler-close();
-    callback batch-reguler-add();
-    callback batch-reguler-remove(int);
-    callback batch-reguler-toggle-lock(int);
-    callback batch-reguler-select-dir(int);
     callback batch-reguler-filter-changed(string);
     callback batch-reguler-month-picked(int);
     callback batch-open-task-manager();
@@ -2053,9 +2045,7 @@ export component BatchWindow inherits Window {
         KeyBinding {
             keys: @keys(Escape);
             activated => {
-                if (root.reguler-manage-open) {
-                    root.batch-reguler-close();
-                } else if (root.ctx-node != "") {
+                if (root.ctx-node != "") {
                     root.batch-close-ctx();
                 }
             }
@@ -2113,7 +2103,7 @@ export component BatchWindow inherits Window {
                     }
 
                     Text {
-                        text: "BATCH" + (root.src-name != "" ? " — " + root.src-name : "");
+                        text: Design.forja-name + (root.src-name != "" ? " — " + root.src-name : "");
                         font-size: Design.font-body;
                         font-weight: 800;
                         color: Design.text-primary;
@@ -2157,9 +2147,6 @@ export component BatchWindow inherits Window {
                 batch-working-set-idx <=> root.batch-working-set-idx;
                 batch-file-count-ext-idx <=> root.batch-file-count-ext-idx;
                 batch-file-count-ext-label <=> root.batch-file-count-ext-label;
-                reguler-manage-open <=> root.reguler-manage-open;
-                reguler-dirs <=> root.reguler-dirs;
-                reguler-scan-dir-idx <=> root.reguler-scan-dir-idx;
                 reguler-scan-rows <=> root.reguler-scan-rows;
                 reguler-scan-status <=> root.reguler-scan-status;
                 reguler-filter <=> root.reguler-filter;
@@ -2196,11 +2183,6 @@ export component BatchWindow inherits Window {
                 batch-back-to-list() => { root.batch-back-to-list(); }
                 batch-reguler-refresh() => { root.batch-reguler-refresh(); }
                 batch-reguler-manage() => { root.batch-reguler-manage(); }
-                batch-reguler-close() => { root.batch-reguler-close(); }
-                batch-reguler-add() => { root.batch-reguler-add(); }
-                batch-reguler-remove(idx) => { root.batch-reguler-remove(idx); }
-                batch-reguler-toggle-lock(idx) => { root.batch-reguler-toggle-lock(idx); }
-                batch-reguler-select-dir(idx) => { root.batch-reguler-select-dir(idx); }
                 batch-reguler-filter-changed(text) => { root.batch-reguler-filter-changed(text); }
                 batch-reguler-month-picked(idx) => { root.batch-reguler-month-picked(idx); }
                 batch-open-task-manager() => { root.batch-open-task-manager(); }
