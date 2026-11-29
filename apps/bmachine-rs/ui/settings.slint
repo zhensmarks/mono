@@ -206,32 +206,22 @@ component SettingRow inherits VerticalLayout {
     }
 }
 
-// Chip statis rincian slot radial (28px, teks 10px di tengah).
-// `accent-text`: teks warna aksen (slot skrip); `more`: chip navigasi
-// More/Back (latar aksen-subtle + border aksen + teks tebal).
-component SlotChip inherits Rectangle {
-    in property <string> label;
-    in property <bool> accent-text: false;
-    in property <bool> more: false;
-    height: 28px;
-    background: more ? Design.accent-subtle : Design.bg-hover;
-    border-color: more ? Design.accent : transparent;
-    border-width: more ? 1px : 0px;
-    border-radius: 4px;
-    Text {
-        text: root.label;
-        font-size: 10px;
-        font-weight: more ? 800 : accent-text ? 700 : 400;
-        color: accent-text || more ? Design.accent : Design.text-primary;
-        vertical-alignment: center;
-        horizontal-alignment: center;
-    }
-}
-
 // Pratinjau roda radial 200x200 (RadialSlotsControl C#) — komponen
 // supaya bisa dipakai di layout lebar (roda + rincian di kanan) maupun
 // menumpuk (roda di atas, rincian di bawah) tanpa menduplikasi ~90 baris.
+// Pratinjau roda live (editor radial): 8 posisi sudut, ikon dari
+// DB `Radial.Slots` untuk halaman yang dipilih; slot kosong =
+// lingkaran "+" redup, slot tersembunyi = redup, nav = latar aksen.
 component RadialWheelPreview inherits Rectangle {
+    in property <[string]> icons;
+    in property <[string]> kinds;
+    in property <[bool]> slot-visible;
+    in property <int> page: 0;
+    // Posisi 8 tombol 32x32 pada R=72 (pusat 100,100):
+    // 0°(84,12) 45°(135,33) 90°(156,84) 135°(135,135)
+    // 180°(84,156) 225°(33,135) 270°(12,84) 315°(33,33).
+    property <[length]> px: [84px, 135px, 156px, 135px, 84px, 33px, 12px, 33px];
+    property <[length]> py: [12px, 33px, 84px, 135px, 156px, 135px, 84px, 33px];
     width: 200px;
     height: 200px;
     border-radius: 100px;
@@ -262,58 +252,30 @@ component RadialWheelPreview inherits Rectangle {
             alignment: center;
             spacing: 2px;
             Text { text: "RADIAL"; font-size: 10px; font-weight: 800; letter-spacing: 1px; color: Design.text-primary; horizontal-alignment: center; }
-            Text { text: "7 SLOTS"; font-size: 8px; font-weight: 600; color: Design.accent; horizontal-alignment: center; }
+            Text { text: root.page == 0 ? "HAL. 1" : "HAL. 2"; font-size: 8px; font-weight: 600; color: Design.accent; horizontal-alignment: center; }
         }
     }
 
-    // 8 Tombol slot pada R = 72px (cx=100, cy=100, btn 32x32 -> -16px)
-    // 0° (Utara): (100 - 16, 100 - 72 - 16) = (84, 12)
-    Rectangle {
-        x: 84px; y: 12px; width: 32px; height: 32px; border-radius: 16px;
-        background: Design.card-bg; border-color: Design.accent; border-width: 1.5px;
-        SvgIcon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: "image"; size: 16px; icon-color: Design.accent; }
-    }
-    // 45° (NE): (100 + 51 - 16, 100 - 51 - 16) = (135, 33)
-    Rectangle {
-        x: 135px; y: 33px; width: 32px; height: 32px; border-radius: 16px;
-        background: Design.card-bg; border-color: Design.accent; border-width: 1.5px;
-        SvgIcon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: "file-text"; size: 16px; icon-color: Design.accent; }
-    }
-    // 90° (Timur): (100 + 72 - 16, 100 - 16) = (156, 84)
-    Rectangle {
-        x: 156px; y: 84px; width: 32px; height: 32px; border-radius: 16px;
-        background: Design.card-bg; border-color: Design.accent; border-width: 1.5px;
-        SvgIcon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: "wrench"; size: 16px; icon-color: Design.accent; }
-    }
-    // 135° (SE): (100 + 51 - 16, 100 + 51 - 16) = (135, 135)
-    Rectangle {
-        x: 135px; y: 135px; width: 32px; height: 32px; border-radius: 16px;
-        background: Design.card-bg; border-color: Design.separator; border-width: 1px;
-        SvgIcon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: "crop"; size: 16px; icon-color: Design.text-primary; }
-    }
-    // 180° (Selatan - More/Nav): (100 - 16, 100 + 72 - 16) = (84, 156)
-    Rectangle {
-        x: 84px; y: 156px; width: 32px; height: 32px; border-radius: 16px;
-        background: Design.accent-subtle; border-color: Design.accent; border-width: 1px;
-        SvgIcon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: "more-horizontal"; size: 16px; icon-color: Design.accent; }
-    }
-    // 225° (SW): (100 - 51 - 16, 100 + 51 - 16) = (33, 135)
-    Rectangle {
-        x: 33px; y: 135px; width: 32px; height: 32px; border-radius: 16px;
-        background: Design.card-bg; border-color: Design.separator; border-width: 1px;
-        SvgIcon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: "palette"; size: 16px; icon-color: Design.text-primary; }
-    }
-    // 270° (Barat): (100 - 72 - 16, 100 - 16) = (12, 84)
-    Rectangle {
-        x: 12px; y: 84px; width: 32px; height: 32px; border-radius: 16px;
-        background: Design.card-bg; border-color: Design.separator; border-width: 1px;
-        SvgIcon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: "save"; size: 16px; icon-color: Design.text-primary; }
-    }
-    // 315° (NW): (100 - 51 - 16, 100 - 51 - 16) = (33, 33)
-    Rectangle {
-        x: 33px; y: 33px; width: 32px; height: 32px; border-radius: 16px;
-        background: Design.card-bg; border-color: Design.separator; border-width: 1px;
-        SvgIcon { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; name: "download"; size: 16px; icon-color: Design.text-primary; }
+    for pos in 8 : Rectangle {
+        x: root.px[pos];
+        y: root.py[pos];
+        width: 32px; height: 32px; border-radius: 16px;
+        background: root.kinds[root.page * 8 + pos] == "nav" ? Design.accent-subtle : Design.card-bg;
+        border-color: root.icons[root.page * 8 + pos] == "" ? Design.separator : (root.kinds[root.page * 8 + pos] == "submenu" || root.kinds[root.page * 8 + pos] == "grup" ? Design.accent : Design.separator);
+        border-width: root.kinds[root.page * 8 + pos] == "submenu" || root.kinds[root.page * 8 + pos] == "grup" ? 1.5px : 1px;
+        opacity: root.icons[root.page * 8 + pos] == "" ? 0.45 : (root.slot-visible[root.page * 8 + pos] ? 1.0 : 0.35);
+        if root.icons[root.page * 8 + pos] != "" : SvgIcon {
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            name: root.icons[root.page * 8 + pos]; size: 16px;
+            icon-color: root.kinds[root.page * 8 + pos] == "submenu" || root.kinds[root.page * 8 + pos] == "grup" || root.kinds[root.page * 8 + pos] == "nav" ? Design.accent : Design.text-primary;
+        }
+        if root.icons[root.page * 8 + pos] == "" : Text {
+            text: "+";
+            font-size: 14px; font-weight: 800;
+            color: Design.text-muted;
+            horizontal-alignment: center; vertical-alignment: center;
+            width: 100%; height: 100%;
+        }
     }
 }
 
@@ -796,10 +758,95 @@ export component SettingsView inherits Rectangle {
     in-out property <color> notch-pill-color: #000000;
     in-out property <string> notch-pill-hex: "#000000";
     in-out property <string> notch-pill-hex-good: "#000000";
-    // Gaya ring radial ("glass" | "hud" | "flat") + jumlah segmen
-    // ring (2–8) — terikat dua arah ke AppWindow.
+    // Gaya ring radial ("glass" | "hud" | "flat") — terikat dua
+    // arah ke AppWindow. Jumlah segmen ring DITURUNKAN dari slot
+    // terlihat (DB `Radial.Slots`); picker "Jumlah segmen" dihapus
+    // 29 Nov 2026 (Editor Radial Menu).
     in-out property <string> radial-style: "glass";
-    in-out property <int> radial-segments: 8;
+    // Editor slot radial (DB `Radial.Slots`): 16 posisi
+    // (halaman*8 + sudut/45), "" = kosong; anggota = JSX slot
+    // terpilih (kind "grup") + label tampil + ada-tidaknya file.
+    in-out property <[string]> radial-slot-ids: [];
+    in-out property <[string]> radial-slot-labels: [];
+    in-out property <[string]> radial-slot-shorts: [];
+    in-out property <[string]> radial-slot-icons: [];
+    in-out property <[string]> radial-slot-kinds: [];
+    in-out property <[bool]> radial-slot-visible: [];
+    in-out property <[string]> radial-slot-jsx: [];
+    in-out property <[string]> radial-slot-members: [];
+    in-out property <[string]> radial-slot-member-labels: [];
+    in-out property <[bool]> radial-slot-member-missing: [];
+    in-out property <int> radial-sel-idx: -1;
+    in-out property <[string]> radial-icon-names: [];
+    // File .jsx slot terpilih ada atau tidak (didorong Rust saat
+    // pilihan berubah / JSX berubah).
+    in-out property <bool> radial-sel-jsx-missing: false;
+    callback radial-slot-select(int);
+    callback radial-slot-add(int);
+    callback radial-slot-delete(int);
+    callback radial-slot-move(int, int);
+    callback radial-slot-save(int, string, string, string, string, bool, string);
+    callback radial-slot-pick-jsx(int);
+    callback radial-member-add(int);
+    callback radial-member-delete(int, int);
+    callback radial-member-move(int, int, int);
+    callback radial-template-clear();
+    callback radial-template-restore();
+    // State lokal editor radial (bukan DB): halaman yang ditampilkan
+    // + isi field rincian slot terpilih + konfirmasi dua-klik.
+    property <int> radial-editor-page: 0;
+    property <string> radial-edit-label: "";
+    property <string> radial-edit-short: "";
+    property <string> radial-edit-icon: "";
+    // Indeks ikon di radial-icon-names — DITULIS RUST (push saat
+    // pilihan berubah) karena Slint tidak punya index-of; terikat
+    // dua arah ke AppWindow supaya ComboBox ikut berubah.
+    in-out property <int> radial-edit-icon-idx: 0;
+    property <int> radial-edit-kind-idx: 0;
+    property <bool> radial-edit-visible: true;
+    property <string> radial-edit-jsx: "";
+    property <bool> radial-confirm-clear: false;
+    property <bool> radial-confirm-restore: false;
+    property <[string]> radial-angle-labels: ["0° (Utara)", "45° (NE)", "90° (Timur)", "135° (SE)", "180° (Selatan)", "225° (SW)", "270° (Barat)", "315° (NW)"];
+    property <[string]> radial-kind-labels: ["AKSI", "SUBMENU", "GRUP", "NAV"];
+    // Tag jenis untuk daftar slot.
+    function radial-kind-tag(kind: string) -> string {
+        return kind == "submenu" ? "[Sub]" : (kind == "grup" ? "[Grup]" : (kind == "nav" ? "[Nav]" : ""));
+    }
+    // Posisi kosong pertama di halaman editor (0..7), -1 bila penuh.
+    function radial-first-empty-pos() -> int {
+        if (root.radial-slot-ids[root.radial-editor-page * 8 + 0] == "") { return 0; }
+        if (root.radial-slot-ids[root.radial-editor-page * 8 + 1] == "") { return 1; }
+        if (root.radial-slot-ids[root.radial-editor-page * 8 + 2] == "") { return 2; }
+        if (root.radial-slot-ids[root.radial-editor-page * 8 + 3] == "") { return 3; }
+        if (root.radial-slot-ids[root.radial-editor-page * 8 + 4] == "") { return 4; }
+        if (root.radial-slot-ids[root.radial-editor-page * 8 + 5] == "") { return 5; }
+        if (root.radial-slot-ids[root.radial-editor-page * 8 + 6] == "") { return 6; }
+        if (root.radial-slot-ids[root.radial-editor-page * 8 + 7] == "") { return 7; }
+        return -1;
+    }
+    // Salin slot terpilih ke field rincian (dipanggil sesudah pilih /
+    // simpan / pindah / tambah — model di Rust sudah diperbarui saat
+    // callback kembali). Indeks ikon didorong Rust
+    // (app-radial-edit-icon-idx) karena Slint tidak punya index-of.
+    function radial-load-selected() {
+        let idx: int = root.radial-sel-idx;
+        if (idx < 0 || idx >= root.radial-slot-ids.length || root.radial-slot-ids[idx] == "") {
+            root.radial-edit-label = "";
+            root.radial-edit-short = "";
+            root.radial-edit-icon = "";
+            root.radial-edit-kind-idx = 0;
+            root.radial-edit-visible = true;
+            root.radial-edit-jsx = "";
+            return;
+        }
+        root.radial-edit-label = root.radial-slot-labels[idx];
+        root.radial-edit-short = root.radial-slot-shorts[idx];
+        root.radial-edit-icon = root.radial-slot-icons[idx];
+        root.radial-edit-kind-idx = root.radial-slot-kinds[idx] == "submenu" ? 1 : (root.radial-slot-kinds[idx] == "grup" ? 2 : (root.radial-slot-kinds[idx] == "nav" ? 3 : 0));
+        root.radial-edit-visible = root.radial-slot-visible[idx];
+        root.radial-edit-jsx = root.radial-slot-jsx[idx];
+    }
     // Gaya toggle on/off ("classic" | "pill" | "outline") —
     // terikat dua arah ke AppWindow; berlaku ke semua Toggle.
     in-out property <string> toggle-style: "classic";
@@ -3999,61 +4046,359 @@ export component SettingsView inherits Rectangle {
                                     wrap: word-wrap;
                                 }
                                 Text {
-                                    text: "Pratinjau roda live 1:1 — 7 slot skrip + 1 navigasi More/Back di posisi 180° (Selatan)";
+                                    text: "Slot disimpan di DB (Radial.Slots) — perubahan langsung tampil di roda, tanpa restart. 8 slot default adalah template: boleh dihapus satu-satu atau semua, bisa dipulihkan.";
                                     font-size: Design.font-caption;
                                     color: Design.text-muted;
                                     wrap: word-wrap;
                                 }
 
-                                // Lebar: roda + rincian berdampingan.
-                                // Menumpuk (520px): roda di atas (tengah),
-                                // 8 chip rincian penuh lebar di bawah —
-                                // berdampingan butuh ~500px, konten 520px
-                                // cuma 256px.
-                                if !root.stacked : HorizontalLayout {
-                                    spacing: Design.space-lg;
-                                    RadialWheelPreview { }
-                                    VerticalLayout {
+                                // Pilih halaman yang diedit.
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    OptionChip {
+                                        label: "HALAMAN 1";
                                         horizontal-stretch: 1;
-                                        spacing: 4px;
-                                        HorizontalLayout {
-                                            spacing: 6px;
-                                            SlotChip { label: "0° (Utara): SEND-LOGO [Sub]"; accent-text: true; width: 140px; }
-                                            SlotChip { label: "45° (NE): SEND-TEXT [Sub]"; accent-text: true; width: 140px; }
+                                        selected: root.radial-editor-page == 0;
+                                        clicked => { root.radial-editor-page = 0; root.radial-sel-idx = -1; root.radial-load-selected(); }
+                                    }
+                                    OptionChip {
+                                        label: "HALAMAN 2";
+                                        horizontal-stretch: 1;
+                                        selected: root.radial-editor-page == 1;
+                                        clicked => { root.radial-editor-page = 1; root.radial-sel-idx = -1; root.radial-load-selected(); }
+                                    }
+                                }
+
+                                // Pratinjau roda live (tengah).
+                                HorizontalLayout {
+                                    alignment: center;
+                                    RadialWheelPreview {
+                                        icons: root.radial-slot-icons;
+                                        kinds: root.radial-slot-kinds;
+                                        slot-visible: root.radial-slot-visible;
+                                        page: root.radial-editor-page;
+                                    }
+                                }
+
+                                // Daftar 8 posisi halaman aktif — klik
+                                // baris = pilih slot (rincian di bawah).
+                                for pos in 8 : Rectangle {
+                                    height: 36px;
+                                    background: root.radial-sel-idx == root.radial-editor-page * 8 + pos ? Design.accent-subtle : (row-touch.has-hover ? Design.bg-hover : transparent);
+                                    border-color: root.radial-sel-idx == root.radial-editor-page * 8 + pos ? Design.accent : transparent;
+                                    border-width: 1px;
+                                    border-radius: 4px;
+                                    row-touch := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            root.radial-sel-idx = root.radial-editor-page * 8 + pos;
+                                            root.radial-slot-select(root.radial-editor-page * 8 + pos);
+                                            root.radial-load-selected();
                                         }
-                                        HorizontalLayout {
-                                            spacing: 6px;
-                                            SlotChip { label: "90° (Timur): TOOLBOX [Grup]"; accent-text: true; width: 140px; }
-                                            SlotChip { label: "135° (SE): CROP-CENTER"; width: 140px; }
+                                    }
+                                    HorizontalLayout {
+                                        width: 100%;
+                                        height: 100%;
+                                        padding-left: 8px;
+                                        padding-right: 8px;
+                                        spacing: 8px;
+                                        Text {
+                                            text: root.radial-angle-labels[pos];
+                                            width: 104px;
+                                            font-size: 11px;
+                                            font-weight: 700;
+                                            color: Design.text-primary;
+                                            vertical-alignment: center;
                                         }
-                                        HorizontalLayout {
-                                            spacing: 6px;
-                                            SlotChip { label: "180° (Selatan): MORE (Nav)"; more: true; width: 140px; }
-                                            SlotChip { label: "225° (SW): COLOR-MATCH"; width: 140px; }
+                                        if root.radial-slot-icons[root.radial-editor-page * 8 + pos] != "" : VerticalLayout {
+                                            alignment: center;
+                                            SvgIcon {
+                                                name: root.radial-slot-icons[root.radial-editor-page * 8 + pos];
+                                                size: 16px;
+                                                icon-color: Design.text-primary;
+                                            }
                                         }
-                                        HorizontalLayout {
-                                            spacing: 6px;
-                                            SlotChip { label: "270° (Barat): AUTO-SAVE"; width: 140px; }
-                                            SlotChip { label: "315° (NW): EXPORT-JPG"; width: 140px; }
+                                        Text {
+                                            text: root.radial-slot-ids[root.radial-editor-page * 8 + pos] == "" ? "— kosong —" : root.radial-slot-labels[root.radial-editor-page * 8 + pos];
+                                            font-size: 12px;
+                                            color: root.radial-slot-ids[root.radial-editor-page * 8 + pos] == "" ? Design.text-muted : Design.text-primary;
+                                            horizontal-stretch: 1;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                        }
+                                        Text {
+                                            text: root.radial-kind-tag(root.radial-slot-kinds[root.radial-editor-page * 8 + pos]);
+                                            font-size: 10px;
+                                            font-weight: 700;
+                                            color: Design.accent;
+                                            vertical-alignment: center;
+                                        }
+                                        if root.radial-slot-ids[root.radial-editor-page * 8 + pos] != "" && !root.radial-slot-visible[root.radial-editor-page * 8 + pos] : Text {
+                                            text: "TERSEMBUNYI";
+                                            font-size: 10px;
+                                            color: Design.text-muted;
+                                            vertical-alignment: center;
                                         }
                                     }
                                 }
-                                if root.stacked : VerticalLayout {
-                                    spacing: Design.space-md;
-                                    HorizontalLayout {
-                                        alignment: center;
-                                        RadialWheelPreview { }
-                                    }
+
+                                // Rincian slot terpilih (edit + simpan).
+                                if root.radial-sel-idx >= 0 && root.radial-slot-ids[root.radial-sel-idx] != "" : Rectangle {
+                                    background: Design.bg-hover;
+                                    border-color: Design.separator;
+                                    border-width: 1px;
+                                    border-radius: Design.radius-sm;
                                     VerticalLayout {
-                                        spacing: 4px;
-                                        SlotChip { label: "0° (Utara): SEND-LOGO [Sub]"; accent-text: true; }
-                                        SlotChip { label: "45° (NE): SEND-TEXT [Sub]"; accent-text: true; }
-                                        SlotChip { label: "90° (Timur): TOOLBOX [Grup]"; accent-text: true; }
-                                        SlotChip { label: "135° (SE): CROP-CENTER"; }
-                                        SlotChip { label: "180° (Selatan): MORE (Nav)"; more: true; }
-                                        SlotChip { label: "225° (SW): COLOR-MATCH"; }
-                                        SlotChip { label: "270° (Barat): AUTO-SAVE"; }
-                                        SlotChip { label: "315° (NW): EXPORT-JPG"; }
+                                        padding: 12px;
+                                        spacing: 8px;
+                                        Text {
+                                            text: "RINCIAN SLOT — " + root.radial-angle-labels[root.radial-sel-idx - root.radial-editor-page * 8];
+                                            font-size: Design.font-body;
+                                            font-weight: 800;
+                                            letter-spacing: 1px;
+                                            color: Design.text-primary;
+                                        }
+                                        SettingRow {
+                                            title: "Nama slot";
+                                            desc: "Tampil di tengah roda saat di-hover";
+                                            stacked: root.stacked;
+                                            TextField {
+                                                width: root.stacked ? parent.width : 220px;
+                                                text <=> root.radial-edit-label;
+                                            }
+                                        }
+                                        SettingRow {
+                                            title: "Kode singkat";
+                                            desc: "Tampil di tombol roda (max 4 huruf)";
+                                            stacked: root.stacked;
+                                            TextField {
+                                                width: root.stacked ? parent.width : 120px;
+                                                text <=> root.radial-edit-short;
+                                            }
+                                        }
+                                        SettingRow {
+                                            title: "Ikon";
+                                            desc: "Ikon tombol roda";
+                                            stacked: root.stacked;
+                                            HorizontalLayout {
+                                                spacing: 8px;
+                                                ComboBox {
+                                                    width: 180px;
+                                                    model: root.radial-icon-names;
+                                                    current-index <=> root.radial-edit-icon-idx;
+                                                    selected(i) => { root.radial-edit-icon = root.radial-icon-names[i]; }
+                                                }
+                                                if root.radial-edit-icon != "" : VerticalLayout {
+                                                    alignment: center;
+                                                    SvgIcon {
+                                                        name: root.radial-edit-icon;
+                                                        size: 20px;
+                                                        icon-color: Design.accent;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        SettingRow {
+                                            title: "Jenis slot";
+                                            desc: "Aksi = satu JSX; Submenu = tab DOC; Grup = beberapa JSX; Nav = pindah halaman";
+                                            stacked: root.stacked;
+                                            ComboBox {
+                                                width: root.stacked ? parent.width : 180px;
+                                                model: root.radial-kind-labels;
+                                                current-index <=> root.radial-edit-kind-idx;
+                                            }
+                                        }
+                                        SettingRow {
+                                            title: "File .jsx";
+                                            desc: "Kosong = jalankan by nama. File tidak ada → \"file tidak ditemukan\" saat dijalankan.";
+                                            stacked: root.stacked;
+                                            VerticalLayout {
+                                                spacing: 6px;
+                                                TextField {
+                                                    width: 220px;
+                                                    text <=> root.radial-edit-jsx;
+                                                    placeholder: "Action/NAMA.jsx";
+                                                }
+                                                HorizontalLayout {
+                                                    spacing: 8px;
+                                                    Btn {
+                                                        label: "PILIH FILE";
+                                                        variant: "secondary";
+                                                        clicked => { root.radial-slot-pick-jsx(root.radial-sel-idx); root.radial-load-selected(); }
+                                                    }
+                                                    if root.radial-sel-jsx-missing : Text {
+                                                        text: "File tidak ditemukan";
+                                                        font-size: 11px;
+                                                        font-weight: 700;
+                                                        color: Design.accent;
+                                                        vertical-alignment: center;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        SettingRow {
+                                            title: "Terlihat di roda";
+                                            desc: "Mati = slot disembunyikan dari roda (tidak dihapus)";
+                                            stacked: root.stacked;
+                                            Toggle {
+                                                checked <=> root.radial-edit-visible;
+                                            }
+                                        }
+                                        // Anggota grup (hanya kind Grup).
+                                        if root.radial-edit-kind-idx == 2 : VerticalLayout {
+                                            spacing: 4px;
+                                            Text {
+                                                text: "ANGGOTA GRUP (urutan = urutan petal di roda)";
+                                                font-size: Design.font-caption;
+                                                font-weight: 800;
+                                                letter-spacing: 1px;
+                                                color: Design.text-primary;
+                                            }
+                                            for m in root.radial-slot-members.length : Rectangle {
+                                                height: 36px;
+                                                background: Design.card-bg;
+                                                border-color: Design.separator;
+                                                border-width: 1px;
+                                                border-radius: 4px;
+                                                HorizontalLayout {
+                                                    width: 100%;
+                                                    height: 100%;
+                                                    padding-left: 8px;
+                                                    padding-right: 8px;
+                                                    spacing: 6px;
+                                                    Text {
+                                                        text: root.radial-slot-member-labels[m];
+                                                        font-size: 12px;
+                                                        color: Design.text-primary;
+                                                        horizontal-stretch: 1;
+                                                        vertical-alignment: center;
+                                                        overflow: elide;
+                                                    }
+                                                    if root.radial-slot-member-missing[m] : Text {
+                                                        text: "(tidak ditemukan)";
+                                                        font-size: 10px;
+                                                        font-weight: 700;
+                                                        color: Design.accent;
+                                                        vertical-alignment: center;
+                                                    }
+                                                    Btn {
+                                                        label: "↑";
+                                                        small: true;
+                                                        clicked => { root.radial-member-move(root.radial-sel-idx, m, -1); }
+                                                    }
+                                                    Btn {
+                                                        label: "↓";
+                                                        small: true;
+                                                        clicked => { root.radial-member-move(root.radial-sel-idx, m, 1); }
+                                                    }
+                                                    Btn {
+                                                        label: "HAPUS";
+                                                        small: true;
+                                                        clicked => { root.radial-member-delete(root.radial-sel-idx, m); }
+                                                    }
+                                                }
+                                            }
+                                            Btn {
+                                                label: "TAMBAH ANGGOTA";
+                                                variant: "secondary";
+                                                clicked => { root.radial-member-add(root.radial-sel-idx); }
+                                            }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            Btn {
+                                                label: "↑ PINDAH";
+                                                variant: "secondary";
+                                                clicked => { root.radial-slot-move(root.radial-sel-idx, -1); root.radial-load-selected(); }
+                                            }
+                                            Btn {
+                                                label: "↓ PINDAH";
+                                                variant: "secondary";
+                                                clicked => { root.radial-slot-move(root.radial-sel-idx, 1); root.radial-load-selected(); }
+                                            }
+                                            Btn {
+                                                label: "SIMPAN";
+                                                variant: "primary";
+                                                clicked => {
+                                                    root.radial-slot-save(root.radial-sel-idx, root.radial-edit-label, root.radial-edit-short, root.radial-edit-icon, root.radial-kind-labels[root.radial-edit-kind-idx], root.radial-edit-visible, root.radial-edit-jsx);
+                                                    root.radial-load-selected();
+                                                }
+                                            }
+                                            Btn {
+                                                label: "HAPUS SLOT";
+                                                variant: "danger";
+                                                clicked => { root.radial-slot-delete(root.radial-sel-idx); root.radial-load-selected(); }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Posisi kosong terpilih.
+                                if root.radial-sel-idx >= 0 && root.radial-slot-ids[root.radial-sel-idx] == "" : Rectangle {
+                                    background: Design.bg-hover;
+                                    border-color: Design.separator;
+                                    border-width: 1px;
+                                    border-radius: Design.radius-sm;
+                                    VerticalLayout {
+                                        padding: 12px;
+                                        spacing: 8px;
+                                        Text {
+                                            text: "Slot kosong di " + root.radial-angle-labels[root.radial-sel-idx - root.radial-editor-page * 8] + " — belum ada slot di posisi ini.";
+                                            font-size: Design.font-caption;
+                                            color: Design.text-muted;
+                                            wrap: word-wrap;
+                                        }
+                                        Btn {
+                                            label: "TAMBAH SLOT DI SINI";
+                                            variant: "primary";
+                                            clicked => { root.radial-slot-add(root.radial-sel-idx); root.radial-load-selected(); }
+                                        }
+                                    }
+                                }
+
+                                // Aksi template.
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Btn {
+                                        label: "TAMBAH SLOT";
+                                        variant: "secondary";
+                                        clicked => {
+                                            let p: int = root.radial-first-empty-pos();
+                                            if (p < 0) {
+                                                root.toast("Halaman penuh (8 slot)");
+                                            } else {
+                                                root.radial-slot-add(root.radial-editor-page * 8 + p);
+                                                root.radial-load-selected();
+                                            }
+                                        }
+                                    }
+                                    Btn {
+                                        label: root.radial-confirm-clear ? "YAKIN HAPUS SEMUA?" : "HAPUS SEMUA TEMPLATE";
+                                        variant: "danger";
+                                        clicked => {
+                                            if (root.radial-confirm-clear) {
+                                                root.radial-confirm-clear = false;
+                                                root.radial-template-clear();
+                                                root.radial-load-selected();
+                                            } else {
+                                                root.radial-confirm-clear = true;
+                                                root.radial-confirm-restore = false;
+                                            }
+                                        }
+                                    }
+                                    Btn {
+                                        label: root.radial-confirm-restore ? "YAKIN PULIHKAN?" : "PULIHKAN TEMPLATE DEFAULT";
+                                        variant: "secondary";
+                                        clicked => {
+                                            if (root.radial-confirm-restore) {
+                                                root.radial-confirm-restore = false;
+                                                root.radial-template-restore();
+                                                root.radial-load-selected();
+                                            } else {
+                                                root.radial-confirm-restore = true;
+                                                root.radial-confirm-clear = false;
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -4064,7 +4409,7 @@ export component SettingsView inherits Rectangle {
                                 padding: Design.space-lg;
                                 spacing: Design.space-md;
                                 Text {
-                                    text: "GAYA & SEGMEN RADIAL";
+                                    text: "GAYA RADIAL";
                                     font-size: Design.font-h3;
                                     font-weight: 700;
                                     letter-spacing: 1px;
@@ -4072,7 +4417,7 @@ export component SettingsView inherits Rectangle {
                                     wrap: word-wrap;
                                 }
                                 Text {
-                                    text: "Segmen radial mengikuti warna aksen tema aktif (Spider = merah, Gwen = pink) — berlaku langsung tanpa restart";
+                                    text: "Segmen radial mengikuti warna aksen tema aktif (Spider = merah, Gwen = pink) — berlaku langsung tanpa restart. Jumlah segmen mengikuti jumlah slot yang terlihat di roda (Editor Radial Menu, 29 Nov 2026).";
                                     font-size: Design.font-caption;
                                     color: Design.text-muted;
                                     wrap: word-wrap;
@@ -4109,55 +4454,10 @@ export component SettingsView inherits Rectangle {
                                     }
                                 }
 
-                                // Jumlah segmen ring (split rule): ring
-                                // dibagi N segmen sama rata; segmen
-                                // terakhir selalu navigasi (More/Back).
-                                // 9–12 baru terbuka bila slot radial
-                                // bisa diedit user.
-                                SettingRow {
-                                    title: "Jumlah segmen";
-                                    desc: "Ring dibagi sama rata sesuai jumlah segmen — segmen terakhir selalu More/Back";
-                                    stacked: root.stacked;
-                                    HorizontalLayout {
-                                        spacing: 6px;
-                                        OptionChip {
-                                            label: "2";
-                                            horizontal-stretch: 1;
-                                            selected: root.radial-segments == 2;
-                                            clicked => { root.radial-segments = 2; root.radial-settings-changed(); root.toast("Segmen radial: 2"); }
-                                        }
-                                        OptionChip {
-                                            label: "3";
-                                            horizontal-stretch: 1;
-                                            selected: root.radial-segments == 3;
-                                            clicked => { root.radial-segments = 3; root.radial-settings-changed(); root.toast("Segmen radial: 3"); }
-                                        }
-                                        OptionChip {
-                                            label: "4";
-                                            horizontal-stretch: 1;
-                                            selected: root.radial-segments == 4;
-                                            clicked => { root.radial-segments = 4; root.radial-settings-changed(); root.toast("Segmen radial: 4"); }
-                                        }
-                                        OptionChip {
-                                            label: "5";
-                                            horizontal-stretch: 1;
-                                            selected: root.radial-segments == 5;
-                                            clicked => { root.radial-segments = 5; root.radial-settings-changed(); root.toast("Segmen radial: 5"); }
-                                        }
-                                        OptionChip {
-                                            label: "6";
-                                            horizontal-stretch: 1;
-                                            selected: root.radial-segments == 6;
-                                            clicked => { root.radial-segments = 6; root.radial-settings-changed(); root.toast("Segmen radial: 6"); }
-                                        }
-                                        OptionChip {
-                                            label: "8";
-                                            horizontal-stretch: 1;
-                                            selected: root.radial-segments == 8;
-                                            clicked => { root.radial-segments = 8; root.radial-settings-changed(); root.toast("Segmen radial: 8"); }
-                                        }
-                                    }
-                                }
+                                // Jumlah segmen ring DITURUNKAN dari
+                                // slot terlihat di DB `Radial.Slots`
+                                // (Editor Radial Menu, 29 Nov 2026) —
+                                // picker "Jumlah segmen" dihapus.
                             }
                         }
 

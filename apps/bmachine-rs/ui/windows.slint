@@ -29,7 +29,33 @@ export component RadialMenuWindow inherits Window {
     callback reset-wheel();
     callback release-execute();
     callback open-toolbox(string);
+    callback page-changed(int);
+    callback open-submenu(string);
     in-out property <int> doc-tab-count: 1;
+    in-out property <int> start-page: 0;
+    // Slot roda dari DB `Radial.Slots` (didorong Rust saat radial
+    // dibuka / halaman berubah / slot diedit): slot terlihat per
+    // halaman, urut sudut murni.
+    in-out property <[string]> p1-ids: [];
+    in-out property <[string]> p1-names: [];
+    in-out property <[string]> p1-icons: [];
+    in-out property <[string]> p1-shorts: [];
+    in-out property <[string]> p1-kinds: [];
+    in-out property <int> p1-count: 0;
+    in-out property <[string]> p2-ids: [];
+    in-out property <[string]> p2-names: [];
+    in-out property <[string]> p2-icons: [];
+    in-out property <[string]> p2-shorts: [];
+    in-out property <[string]> p2-kinds: [];
+    in-out property <int> p2-count: 0;
+    // Item submenu luar (didorong Rust lewat open-submenu).
+    in-out property <[string]> outer-labels: [];
+    in-out property <[string]> outer-icons: [];
+    in-out property <[string]> outer-scripts: [];
+    in-out property <[length]> outer-x: [];
+    in-out property <[length]> outer-y: [];
+    in-out property <[length]> outer-width: [];
+    in-out property <float> outer-parent-angle: 0.0;
     // Gaya + geometri ring radial (lihat ui/radial.slint) — didorong
     // Rust saat radial dibuka / pengaturan berubah.
     in-out property <string> radial-style: "glass";
@@ -43,6 +69,26 @@ export component RadialMenuWindow inherits Window {
     wheel := RadialMenuView {
         x: 0; y: 0; width: 320px; height: 320px;
         doc-tab-count: root.doc-tab-count;
+        start-page: root.start-page;
+        p1-ids: root.p1-ids;
+        p1-names: root.p1-names;
+        p1-icons: root.p1-icons;
+        p1-shorts: root.p1-shorts;
+        p1-kinds: root.p1-kinds;
+        p1-count: root.p1-count;
+        p2-ids: root.p2-ids;
+        p2-names: root.p2-names;
+        p2-icons: root.p2-icons;
+        p2-shorts: root.p2-shorts;
+        p2-kinds: root.p2-kinds;
+        p2-count: root.p2-count;
+        outer-labels: root.outer-labels;
+        outer-icons: root.outer-icons;
+        outer-scripts: root.outer-scripts;
+        outer-x: root.outer-x;
+        outer-y: root.outer-y;
+        outer-width: root.outer-width;
+        outer-parent-angle: root.outer-parent-angle;
         radial-style: root.radial-style;
         sector-count: root.sector-count;
         wedge-cmds: root.wedge-cmds;
@@ -54,6 +100,8 @@ export component RadialMenuWindow inherits Window {
         toast(message) => { root.toast(message); }
         execute-script(name) => { root.execute-script(name); }
         open-toolbox(tab) => { root.open-toolbox(tab); }
+        page-changed(page) => { root.page-changed(page); }
+        open-submenu(id) => { root.open-submenu(id); }
     }
 
     reset-wheel() => { wheel.reset(); }

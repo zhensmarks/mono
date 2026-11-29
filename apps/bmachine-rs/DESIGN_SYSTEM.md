@@ -2800,6 +2800,70 @@ kemungkinan artefak operasi X eksternal (windowraise/
 windowmove xdotool), bukan alur user normal; (4) 9–12
 segmen menunggu slot radial bisa diedit user.
 
+### 19.7b Radial Menu — Editor Slot (29 Nov 2026)
+
+Slot radial pindah dari hardcode (`ui/radial.slint` `p1-ids` dkk.
++ `SlotChip` di Settings) ke DB **`Radial.Slots`** (JSON, data
+user — updater tidak boleh menimpa). Model `src/radial_slots.rs`:
+tiap slot = id stabil, label, short (max 4, ala C# `ShortName`),
+ikon, halaman (0/1), sudut 0–315° (langkah 45°), path JSX ("" =
+tidak terikat file), visible, jenis ("aksi" | "submenu" | "grup" |
+"nav"), anggota (path JSX, hanya grup). Fresh install men-seed 16
+slot template (halaman 0 = 8 dari spek: SEND-LOGO [Sub] 0°,
+SEND-TEXT [Sub] 45°, TOOLBOX [Grup] 90°, CROP-CENTER 135°, MORE
+[Nav] 180°, COLOR-MATCH 225°, AUTO-SAVE 270°, EXPORT-JPG 315°;
+halaman 1 = 7 aksi + BACK [Nav] 180° dari hardcode lama).
+
+**Roda baca dari DB.** Rust mendorong array slot terlihat per
+halaman (urut sudut murni — nav di 180° = indeks 4/Selatan) + geometri ring halaman
+aktif ke `RadialMenuWindow` (`push_radial_page`); jumlah segmen =
+jumlah slot terlihat — **picker "Jumlah segmen" dihapus** (kini
+diturunkan dari slot; `Settings.Radial.Segments` di DB lama tidak
+lagi dibaca, `valid_radial_segments` dihapus). Halaman kosong tidak
+dibuka dari roda (nav ke halaman kosong → toast "Halaman X kosong")
+dan roda tidak dibuka sama sekali bila dua halaman kosong (toast
+"Radial kosong — tambah slot di Settings"). Satu slot terlihat =
+cincin penuh (kasus khusus n=1 di `radial_geom.rs`: wedge/arc dua
+busur 180°, tanpa divider). Submenu luar generik: grup (anggota
+`_tb_*.jsx` / JSX pilihan user) maupun submenu DOC (tab 1..N) —
+Rust mendorong label/ikon/skrip/posisi petal lewat `open-submenu`;
+petal tersebar 45°-an simetris di sekitar sudut tampil slot induk
+(ala C# `BuildOuterSubmenu`), dijepit ke kanvas 320×320. Klik
+sektor TOOLBOX tetap membuka ToolboxWindow langsung (perilaku lama);
+klik grup lain membuka submenu; induk grup tidak dieksekusi (C#).
+Eksekusi kirim ID slot ke Rust (`on_execute_script`): slot aksi
+dengan JSX yang filenya tidak ada → toast "file tidak ditemukan:
+\<path\>" (tidak crash); slot tanpa JSX → jalankan by nama (toast
+lama); petal grup → cek file anggota yang sama.
+
+**Editor (Settings → Radial Menu).** Daftar 8 posisi halaman aktif
+(klik = pilih) + pratinjau roda live + rincian slot: nama, kode
+singkat, ikon (ComboBox 45 nama `icons::ALL_ICON_NAMES` + pratinjau),
+jenis (AKSI/SUBMENU/GRUP/NAV), path JSX (ketik / PILIH FILE via
+`platform::pick_file`), terlihat (Toggle), anggota grup (tambah via
+pilih file / hapus / ↑↓), pindah posisi (↑↓, tukar sudut, melingkar
+315°↔0°), SIMPAN, HAPUS SLOT. File .jsx yang dipilih TIDAK disalin
+ke Scripts/Action (beda dari C#) — slot merujuk ke file milik user
+apa adanya; path di bawah folder Scripts disimpan relatif
+("Action/FOO.jsx"), di luar disimpan absolut. Template boleh
+dihapus: hapus satu-satu, "HAPUS SEMUA TEMPLATE" (konfirmasi
+dua-klik), "PULIHKAN TEMPLATE DEFAULT" (dua-klik, 16 slot kembali);
+tidak ada slot yang dikunci. Perubahan tersimpan ke DB + didorong
+live ke roda yang sedang tampil (`after_radial_slots_changed`).
+
+**Catatan perbaikan 29 Nov 2026.** (1) Urutan slot WAJIB urut sudut
+murni — aturan lama "nav selalu terakhir" menggeser posisi semua
+slot setelah 135° (MORE di Selatan malah mengeksekusi Color Match);
+nav mengikuti sudutnya (MORE 180° = indeks 4). (2) Petal submenu
+Timur/Barat (90°/270°) lebarnya dicap 88px supaya teks tidak
+tertutup tombol sektor (\"IMAGE SIZE\" sempat tampil \"GE SIZE\");
+nama lengkap tetap tampil di hub saat petal di-hover. (3) Membuka
+overlay apa pun (termasuk Settings) menutup roda (`changed
+overlay-view` → `radial-open = false`), jadi "live tanpa restart"
+artinya: edit di Settings → roda dibuka lagi (hotkey) → langsung
+tampil slot baru, tanpa restart aplikasi; roda membaca `Radial.Slots`
+dari DB setiap kali dibuka.
+
 ### 19.8 Pelajaran teknis Fase 4 (26 Nov 2026)
 
 - **Rantai persentase jatuh ke preferred-height.** `height:

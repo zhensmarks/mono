@@ -22,6 +22,7 @@ mod petdex;
 mod platform;
 mod process_log;
 mod radial_geom;
+mod radial_slots;
 mod sheets_api;
 mod sheet_model;
 mod spreadsheet_guard;
@@ -2440,10 +2441,6 @@ fn valid_radial_style(raw: &str) -> String {
 /// (`src/radial_geom.rs`) mendukung 2–12 (ref 8-layout.jpg), tapi satu
 /// halaman roda hanya memuat 8 slot (paritas C#) — 9–12 baru terbuka
 /// bila slot radial bisa diedit user. Di luar 2–8 → dijepit.
-fn valid_radial_segments(raw: i32) -> usize {
-    raw.clamp(2, 8) as usize
-}
-
 #[cfg(test)]
 mod radial_settings_tests {
     use super::*;
@@ -2477,19 +2474,6 @@ mod radial_settings_tests {
         assert_eq!(parse_saved_window_pos("0", "0"), None);
         assert_eq!(parse_saved_window_pos("-50", "100"), Some((-50, 100)));
         assert_eq!(parse_saved_window_pos("x", "80"), None);
-    }
-
-    #[test]
-    fn valid_radial_segments_clamps_to_wheel_range() {
-        assert_eq!(valid_radial_segments(8), 8);
-        assert_eq!(valid_radial_segments(4), 4);
-        assert_eq!(valid_radial_segments(2), 2);
-        assert_eq!(valid_radial_segments(1), 2);
-        assert_eq!(valid_radial_segments(0), 2);
-        assert_eq!(valid_radial_segments(-3), 2);
-        // 9–12 didukung mesin geometri, tapi roda dijepit ke 8 slot.
-        assert_eq!(valid_radial_segments(12), 8);
-        assert_eq!(valid_radial_segments(99), 8);
     }
 }
 
@@ -3991,6 +3975,199 @@ fn push_radial_geometry(w: &RadialMenuWindow, style: &str, n: usize) {
             .map(|v| v as f32)
             .collect::<Vec<_>>(),
     )));
+}
+
+fn shared_str_model(items: Vec<String>) -> slint::ModelRc<slint::SharedString> {
+    slint::ModelRc::new(slint::VecModel::from(
+        items
+            .into_iter()
+            .map(slint::SharedString::from)
+            .collect::<Vec<_>>(),
+    ))
+}
+
+fn bool_model(items: Vec<bool>) -> slint::ModelRc<bool> {
+    slint::ModelRc::new(slint::VecModel::from(items))
+}
+
+fn length_model(items: Vec<f32>) -> slint::ModelRc<f32> {
+    slint::ModelRc::new(slint::VecModel::from(items))
+}
+
+/// Dorong model editor slot radial ke AppWindow: 16 posisi
+/// (halaman*8 + sudut/45), "" = kosong.
+fn push_radial_editor_arrays(ui: &AppWindow, slots: &[radial_slots::RadialSlot]) {
+    let mut ids = vec![String::new(); 16];
+    let mut labels = vec![String::new(); 16];
+    let mut shorts = vec![String::new(); 16];
+    let mut icons = vec![String::new(); 16];
+    let mut kinds = vec![String::new(); 16];
+    let mut visible = vec![false; 16];
+    let mut jsx = vec![String::new(); 16];
+    for s in slots {
+        let i = radial_slots::slot_index(s);
+        if i < 16 {
+            ids[i] = s.id.clone();
+            labels[i] = s.label.clone();
+            shorts[i] = s.short.clone();
+            icons[i] = s.icon.clone();
+            kinds[i] = s.kind.clone();
+            visible[i] = s.visible;
+            jsx[i] = s.jsx.clone();
+        }
+    }
+    ui.set_app_radial_slot_ids(shared_str_model(ids));
+    ui.set_app_radial_slot_labels(shared_str_model(labels));
+    ui.set_app_radial_slot_shorts(shared_str_model(shorts));
+    ui.set_app_radial_slot_icons(shared_str_model(icons));
+    ui.set_app_radial_slot_kinds(shared_str_model(kinds));
+    ui.set_app_radial_slot_visible(bool_model(visible));
+    ui.set_app_radial_slot_jsx(shared_str_model(jsx));
+}
+
+/// Dorong anggota + status file slot terpilih ke AppWindow (panel
+/// rincian editor): anggota grup + label tampil + ada-tidaknya
+/// file, indeks ikon (Slint tidak punya index-of), dan peringatan
+/// JSX slot terpilih tidak ditemukan.
+fn push_radial_editor_selection(
+    ui: &AppWindow,
+    db: &Option<Arc<Mutex<DatabaseService>>>,
+    slots: &[radial_slots::RadialSlot],
+    sel: i32,
+) {
+    let mut members: Vec<String> = vec![];
+    let mut member_labels: Vec<String> = vec![];
+    let mut member_missing: Vec<bool> = vec![];
+    let mut icon_idx = 0i32;
+    let mut jsx_missing = false;
+    if sel >= 0 && (sel as usize) < 16 {
+        if let Some(slot) = slots
+            .iter()
+            .find(|s| radial_slots::slot_index(s) == sel as usize)
+        {
+            icon_idx = icons::ALL_ICON_NAMES
+                .iter()
+                .position(|n| *n == slot.icon)
+                .map(|i| i as i32)
+                .unwrap_or(0);
+            let dir = batch_scripts_dir(db);
+            jsx_missing = !slot.jsx.trim().is_empty()
+                && !radial_slots::resolve_jsx_path(&dir, &slot.jsx).is_file();
+            if slot.kind == "grup" {
+                for m in &slot.members {
+                    members.push(m.clone());
+                    member_labels.push(radial_slots::member_display_label(m));
+                    member_missing.push(!radial_slots::resolve_jsx_path(&dir, m).is_file());
+                }
+            }
+        }
+    }
+    ui.set_app_radial_slot_members(shared_str_model(members));
+    ui.set_app_radial_slot_member_labels(shared_str_model(member_labels));
+    ui.set_app_radial_slot_member_missing(bool_model(member_missing));
+    ui.set_app_radial_edit_icon_idx(icon_idx);
+    ui.set_app_radial_sel_jsx_missing(jsx_missing);
+}
+
+/// Dorong slot roda (kedua halaman) + geometri ring halaman `page`
+/// ke window radial: jumlah segmen = jumlah slot terlihat di halaman
+/// itu. `page` dijamin punya >= 1 slot terlihat
+/// (pemanggil memilih halaman non-kosong / menolak buka).
+fn push_radial_page(
+    w: &RadialMenuWindow,
+    slots: &[radial_slots::RadialSlot],
+    page: u8,
+    style: &str,
+) {
+    let mut counts = [0i32; 2];
+    for p in 0..2u8 {
+        let vis = radial_slots::visible_page_slots(slots, p);
+        counts[p as usize] = vis.len() as i32;
+        let ids: Vec<String> = vis.iter().map(|s| s.id.clone()).collect();
+        let names: Vec<String> = vis.iter().map(|s| s.label.clone()).collect();
+        let icons: Vec<String> = vis.iter().map(|s| s.icon.clone()).collect();
+        let shorts: Vec<String> = vis.iter().map(|s| s.short.clone()).collect();
+        let kinds: Vec<String> = vis.iter().map(|s| s.kind.clone()).collect();
+        if p == 0 {
+            w.set_p1_ids(shared_str_model(ids));
+            w.set_p1_names(shared_str_model(names));
+            w.set_p1_icons(shared_str_model(icons));
+            w.set_p1_shorts(shared_str_model(shorts));
+            w.set_p1_kinds(shared_str_model(kinds));
+            w.set_p1_count(counts[0]);
+        } else {
+            w.set_p2_ids(shared_str_model(ids));
+            w.set_p2_names(shared_str_model(names));
+            w.set_p2_icons(shared_str_model(icons));
+            w.set_p2_shorts(shared_str_model(shorts));
+            w.set_p2_kinds(shared_str_model(kinds));
+            w.set_p2_count(counts[1]);
+        }
+    }
+    let n = counts[page as usize].max(1) as usize;
+    push_radial_geometry(w, style, n);
+}
+
+/// Sesudah slot berubah (editor): simpan ke DB + dorong ke editor +
+/// bila roda sedang tampil, dorong ulang halaman aktif (live tanpa
+/// restart). Bila halaman aktif jadi kosong, dorongan roda dilewati
+/// (buka berikutnya baca dari DB — tidak pernah tampil sektor kosong).
+fn after_radial_slots_changed(
+    ui: &AppWindow,
+    db: &Option<Arc<Mutex<DatabaseService>>>,
+    radial_cell: &std::rc::Rc<std::cell::RefCell<Option<RadialMenuWindow>>>,
+    radial_vis: &std::rc::Rc<std::cell::Cell<bool>>,
+    radial_page: &std::rc::Rc<std::cell::Cell<i32>>,
+    slots: &[radial_slots::RadialSlot],
+    sel: i32,
+) {
+    radial_slots::save_slots(db, slots);
+    push_radial_editor_arrays(ui, slots);
+    push_radial_editor_selection(ui, db, slots, sel);
+    if radial_vis.get() {
+        if let Some(w) = radial_cell.borrow().as_ref() {
+            let page = radial_page.get().clamp(0, 1) as u8;
+            if !radial_slots::visible_page_slots(slots, page).is_empty() {
+                push_radial_page(
+                    w,
+                    slots,
+                    page,
+                    &valid_radial_style(&ui.get_app_radial_style()),
+                );
+            }
+        }
+    }
+}
+
+/// Posisi petal submenu luar (kanvas 320×320): item i berpusat di
+/// parent - 45*(n-1)/2 + i*45 (ala C# BuildOuterSubmenu), R=128;
+/// lebar dari panjang label, dijepit ke dalam kanvas.
+fn outer_petal_positions(parent_angle: f64, labels: &[String]) -> (Vec<f32>, Vec<f32>, Vec<f32>) {
+    let n = labels.len();
+    let mut xs = Vec::with_capacity(n);
+    let mut ys = Vec::with_capacity(n);
+    let mut ws = Vec::with_capacity(n);
+    for (i, label) in labels.iter().enumerate() {
+        let ang = parent_angle - 45.0 * (n as f64 - 1.0) / 2.0 + i as f64 * 45.0;
+        let (cx, cy) = radial_geom::point_on_circle(160.0, 160.0, 128.0, ang);
+        let mut w = (42.0 + 7.0 * label.chars().count() as f64).clamp(84.0, 150.0);
+        // Petal di Timur (90°) / Barat (270°): pil horizontal menimpa
+        // tombol sektor induk (pusat R=72, r=18 → tepi 250px) bila
+        // terlalu lebar — teks "IMAGE SIZE" tertutup tombol jadi
+        // "GE SIZE" (29 Nov 2026). Batasi lebar ke 88px agar teks
+        // (mulai x+26: padding 8 + ikon 13 + spasi 5) bersih dari
+        // tombol; nama lengkap tetap tampil di hub saat di-hover.
+        let ang_norm = ang.rem_euclid(360.0);
+        if (ang_norm - 90.0).abs() < 22.5 || (ang_norm - 270.0).abs() < 22.5 {
+            w = w.min(88.0);
+        }
+        let x = (cx - w / 2.0).clamp(4.0, 316.0 - w);
+        let y = (cy - 15.0).clamp(4.0, 316.0 - 30.0);
+        xs.push(x as f32);
+        ys.push(y as f32);
+        ws.push(w as f32);
+    }
+    (xs, ys, ws)
 }
 
 /// Buka ReportBugDialog di tengah window utama. Kirim laporan =
@@ -7970,20 +8147,27 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
             }
             ui.set_app_notch_glow_color_user(valid_pill_color(&glow_hex));
-            // Gaya radial (default "glass") + jumlah segmen ring
-            // (default 8; nilai tak dikenal / di luar 2–8 dijepit).
+            // Gaya radial (default "glass"; nilai tak dikenal →
+            // "glass"). Jumlah segmen ring DITURUNKAN dari slot
+            // terlihat (DB `Radial.Slots`, Editor Radial Menu,
+            // 29 Nov 2026) — Settings.Radial.Segments tidak lagi
+            // dibaca.
             let mut radial_style = "glass".to_string();
             if let Some(v) = db_guard.get("Settings.Radial.Style") {
                 radial_style = valid_radial_style(&v);
             }
             ui.set_app_radial_style_user(slint::SharedString::from(radial_style.as_str()));
-            let mut radial_segments = 8usize;
-            if let Some(v) = db_guard.get("Settings.Radial.Segments") {
-                if let Ok(n) = v.trim().trim_matches('"').parse::<i32>() {
-                    radial_segments = valid_radial_segments(n);
-                }
-            }
-            ui.set_app_radial_segments(radial_segments as i32);
+            // Slot radial (seed template bila fresh install) +
+            // daftar nama ikon untuk picker editor.
+            let radial_slots = radial_slots::load_slots_guard(&mut db_guard);
+            push_radial_editor_arrays(&ui, &radial_slots);
+            push_radial_editor_selection(&ui, &db, &radial_slots, -1);
+            ui.set_app_radial_icon_names(shared_str_model(
+                icons::ALL_ICON_NAMES
+                    .iter()
+                    .map(|n| n.to_string())
+                    .collect(),
+            ));
             // Gaya toggle on/off (default "classic"; nilai tak
             // dikenal → "classic" via valid_toggle_style).
             let mut toggle_style = "classic".to_string();
@@ -12886,13 +13070,20 @@ fn main() -> Result<(), slint::PlatformError> {
     // "tutup karena back()/klik-kanan" (batal, tanpa eksekusi).
     let radial_visible: std::rc::Rc<std::cell::Cell<bool>> =
         std::rc::Rc::new(std::cell::Cell::new(false));
+    // Halaman radial yang sedang tampil (0/1) — dilacak Rust supaya
+    // page-changed / open-submenu / perubahan gaya tahu geometri
+    // halaman mana yang didorong (current-page hidup di Slint).
+    let radial_page: std::rc::Rc<std::cell::Cell<i32>> =
+        std::rc::Rc::new(std::cell::Cell::new(0));
 
     {
         let radial_cell = radial_win_cell.clone();
         let radial_vis = radial_visible.clone();
+        let radial_page_open = radial_page.clone();
         let toolbox_cell = toolbox_win_cell.clone();
         let toolbox_visible_radial = toolbox_visible.clone();
         let ui_weak = ui.as_weak();
+        let db_open = db.clone();
         ui.on_open_radial_at_cursor(move || {
             let mut opt = radial_cell.borrow_mut();
             if opt.is_none() {
@@ -12911,14 +13102,61 @@ fn main() -> Result<(), slint::PlatformError> {
                             ui.set_radial_open(false);
                         }
                     });
+                    // Eksekusi slot: kirim ID slot (roda) / path JSX
+                    // (petal grup) / "send-logo - Tab N" (tab DOC).
+                    // Slot aksi dengan JSX yang filenya tidak ada →
+                    // "file tidak ditemukan" (tidak crash); slot tanpa
+                    // JSX → jalankan by nama (toast lama).
                     let ui_weak_exec = ui_weak.clone();
+                    let db_exec = db_open.clone();
                     w.on_execute_script(move |name| {
-                        if let Some(ui) = ui_weak_exec.upgrade() {
+                        let Some(ui) = ui_weak_exec.upgrade() else {
+                            return;
+                        };
+                        let slots = radial_slots::load_slots(&db_exec);
+                        let dir = batch_scripts_dir(&db_exec);
+                        // 1. ID slot roda.
+                        if let Some(slot) = slots.iter().find(|s| s.id.as_str() == name.as_str()) {
+                            if slot.kind == "aksi" && !slot.jsx.trim().is_empty() {
+                                let p = radial_slots::resolve_jsx_path(&dir, &slot.jsx);
+                                if !p.is_file() {
+                                    ui.set_toast(slint::SharedString::from(format!(
+                                        "file tidak ditemukan: {}",
+                                        slot.jsx
+                                    )));
+                                    return;
+                                }
+                            }
                             ui.set_toast(slint::SharedString::from(format!(
                                 "[Photoshop] Menjalankan: {}",
-                                name
+                                slot.label
                             )));
+                            return;
                         }
+                        // 2. Path JSX (petal anggota grup).
+                        if name.ends_with(".jsx")
+                            || name.contains('/')
+                            || name.contains('\\')
+                        {
+                            let p = radial_slots::resolve_jsx_path(&dir, &name);
+                            if !p.is_file() {
+                                ui.set_toast(slint::SharedString::from(format!(
+                                    "file tidak ditemukan: {}",
+                                    name
+                                )));
+                                return;
+                            }
+                            ui.set_toast(slint::SharedString::from(format!(
+                                "[Photoshop] Menjalankan: {}",
+                                radial_slots::member_display_label(&name)
+                            )));
+                            return;
+                        }
+                        // 3. Legacy (tab DOC "send-logo - Tab N" dll.).
+                        ui.set_toast(slint::SharedString::from(format!(
+                            "[Photoshop] Menjalankan: {}",
+                            name
+                        )));
                     });
                     let ui_weak_toast = ui_weak.clone();
                     w.on_toast(move |msg| {
@@ -12942,19 +13180,114 @@ fn main() -> Result<(), slint::PlatformError> {
                         }
                         open_toolbox_window(&tb_cell_inner, &tb_vis_inner, &ui_weak_tb, tab.to_string());
                     });
+                    // Pindah halaman (More/Back): dorong ulang slot +
+                    // geometri ring halaman baru.
+                    let w_weak_page = w.as_weak();
+                    let radial_page_cb = radial_page_open.clone();
+                    let ui_weak_page = ui_weak.clone();
+                    let db_page = db_open.clone();
+                    w.on_page_changed(move |page| {
+                        radial_page_cb.set(page);
+                        let Some(w) = w_weak_page.upgrade() else {
+                            return;
+                        };
+                        let Some(ui) = ui_weak_page.upgrade() else {
+                            return;
+                        };
+                        let slots = radial_slots::load_slots(&db_page);
+                        push_radial_page(
+                            &w,
+                            &slots,
+                            page.clamp(0, 1) as u8,
+                            &valid_radial_style(&ui.get_app_radial_style()),
+                        );
+                    });
+                    // Submenu dibuka (dwell / klik): dorong item luar
+                    // (anggota grup / tab DOC) + posisi petal.
+                    let w_weak_sub = w.as_weak();
+                    let radial_page_sub = radial_page_open.clone();
+                    let ui_weak_sub = ui_weak.clone();
+                    let db_sub = db_open.clone();
+                    w.on_open_submenu(move |id| {
+                        let Some(w) = w_weak_sub.upgrade() else {
+                            return;
+                        };
+                        let slots = radial_slots::load_slots(&db_sub);
+                        let page = radial_page_sub.get().clamp(0, 1) as u8;
+                        let vis = radial_slots::visible_page_slots(&slots, page);
+                        // Sudut tampil slot induk = sektornya di roda.
+                        let parent_angle = vis
+                            .iter()
+                            .position(|s| s.id.as_str() == id.as_str())
+                            .map(|i| i as f64 * 360.0 / vis.len().max(1) as f64)
+                            .unwrap_or(0.0);
+                        let mut labels: Vec<String> = vec![];
+                        let mut icons: Vec<String> = vec![];
+                        let mut scripts: Vec<String> = vec![];
+                        if let Some(slot) = slots.iter().find(|s| s.id.as_str() == id.as_str()) {
+                            if slot.kind == "grup" {
+                                if slot.members.is_empty() {
+                                    if let Some(ui) = ui_weak_sub.upgrade() {
+                                        ui.set_toast(slint::SharedString::from(format!(
+                                            "Grup {} kosong — tambah anggota di Settings → Radial Menu",
+                                            slot.label
+                                        )));
+                                    }
+                                }
+                                for m in &slot.members {
+                                    labels.push(radial_slots::member_display_label(m));
+                                    icons.push(radial_slots::member_icon(m).to_string());
+                                    scripts.push(m.clone());
+                                }
+                            } else if slot.kind == "submenu" {
+                                let tabs = w.get_doc_tab_count().max(1);
+                                for t in 0..tabs {
+                                    labels.push(format!("DOC Tab {}", t + 1));
+                                    icons.push("file-text".to_string());
+                                    scripts.push(format!("{} - Tab {}", id, t + 1));
+                                }
+                            }
+                        }
+                        let (xs, ys, ws) = outer_petal_positions(parent_angle, &labels);
+                        w.set_outer_labels(shared_str_model(labels));
+                        w.set_outer_icons(shared_str_model(icons));
+                        w.set_outer_scripts(shared_str_model(scripts));
+                        w.set_outer_x(length_model(xs));
+                        w.set_outer_y(length_model(ys));
+                        w.set_outer_width(length_model(ws));
+                        w.set_outer_parent_angle(parent_angle as f32);
+                    });
                     *opt = Some(w);
                 }
             }
             if let Some(w) = opt.as_ref() {
                 if let Some(ui) = ui_weak.upgrade() {
+                    // Halaman pertama yang punya slot terlihat; bila
+                    // dua-duanya kosong, roda tidak dibuka.
+                    let slots = radial_slots::load_slots(&db_open);
+                    let page: u8 = if !radial_slots::visible_page_slots(&slots, 0).is_empty()
+                    {
+                        0
+                    } else if !radial_slots::visible_page_slots(&slots, 1).is_empty() {
+                        1
+                    } else {
+                        ui.set_toast(slint::SharedString::from(
+                            "Radial kosong — tambah slot di Settings → Radial Menu",
+                        ));
+                        return;
+                    };
+                    radial_page_open.set(page as i32);
                     w.set_doc_tab_count(ui.get_radial_doc_tab_count());
-                    // Tema + geometri ring (split rule): aksen mengikuti
-                    // preset aktif, segmen dihitung dari jumlah item.
+                    w.set_start_page(page as i32);
+                    // Tema + slot + geometri ring (split rule): aksen
+                    // mengikuti preset aktif, segmen = jumlah slot
+                    // terlihat di halaman itu.
                     theme::sync_design_to_radial(&ui, w);
-                    push_radial_geometry(
+                    push_radial_page(
                         w,
+                        &slots,
+                        page,
                         &valid_radial_style(&ui.get_app_radial_style()),
-                        valid_radial_segments(ui.get_app_radial_segments()),
                     );
                     w.invoke_reset_wheel();
                     if let Some(cursor) = cursor_screen_position() {
@@ -12985,11 +13318,13 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
-    // Pengaturan radial berubah di Settings (gaya + jumlah segmen):
-    // simpan ke DB; bila window radial sedang tampil, dorong langsung
-    // (live tanpa restart).
+    // Gaya radial berubah di Settings: simpan ke DB; bila window
+    // radial sedang tampil, dorong langsung (live tanpa restart).
+    // Jumlah segmen TIDAK lagi disimpan di sini — diturunkan dari
+    // slot terlihat (DB `Radial.Slots`).
     {
         let radial_cell = radial_win_cell.clone();
+        let radial_page_style = radial_page.clone();
         let ui_weak = ui.as_weak();
         let db_clone = db.clone();
         ui.on_radial_settings_changed(move || {
@@ -13001,19 +13336,428 @@ fn main() -> Result<(), slint::PlatformError> {
             // apply_appearance (Sakuga → "sakuga").
             let user_style = valid_radial_style(&ui.get_app_radial_style_user());
             ui.set_app_radial_style_user(slint::SharedString::from(user_style.as_str()));
-            let n = valid_radial_segments(ui.get_app_radial_segments());
             if let Some(ref db_mutex) = db_clone {
                 if let Ok(mut guard) = db_mutex.lock() {
                     let _ = guard.set("Settings.Radial.Style", &user_style, "String");
-                    let _ = guard.set("Settings.Radial.Segments", &n.to_string(), "Int");
                 }
             }
             let _ = theme::apply_appearance(&ui);
             if let Some(w) = radial_cell.borrow().as_ref() {
                 theme::sync_design_to_radial(&ui, w);
                 let eff = ui.get_app_radial_style().to_string();
-                push_radial_geometry(w, &eff, n);
+                let slots = radial_slots::load_slots(&db_clone);
+                push_radial_page(
+                    w,
+                    &slots,
+                    radial_page_style.get().clamp(0, 1) as u8,
+                    &eff,
+                );
             }
+        });
+    }
+
+    // Editor slot radial (Settings → Radial Menu): semua mutasi
+    // simpan ke DB `Radial.Slots` + dorong ke editor + roda yang
+    // sedang tampil (live tanpa restart). `idx` = posisi absolut
+    // (halaman*8 + sudut/45).
+    {
+        let radial_cell_ed = radial_win_cell.clone();
+        let radial_vis_ed = radial_visible.clone();
+        let radial_page_ed = radial_page.clone();
+        let ui_weak = ui.as_weak();
+        let db_ed = db.clone();
+
+        // Pilih slot → dorong anggota + status file + indeks ikon.
+        let ui_weak_sel = ui_weak.clone();
+        let db_sel = db_ed.clone();
+        ui.on_radial_slot_select(move |idx| {
+            let Some(ui) = ui_weak_sel.upgrade() else {
+                return;
+            };
+            let slots = radial_slots::load_slots(&db_sel);
+            push_radial_editor_selection(&ui, &db_sel, &slots, idx);
+        });
+
+        // Tambah slot baru di posisi idx (label "Slot Baru", ikon zap).
+        let ui_weak_add = ui_weak.clone();
+        let db_add = db_ed.clone();
+        let radial_cell_add = radial_cell_ed.clone();
+        let radial_vis_add = radial_vis_ed.clone();
+        let radial_page_add = radial_page_ed.clone();
+        ui.on_radial_slot_add(move |idx| {
+            let Some(ui) = ui_weak_add.upgrade() else {
+                return;
+            };
+            let mut slots = radial_slots::load_slots(&db_add);
+            let page = (idx / 8).clamp(0, 1) as u8;
+            let angle = (idx % 8) * 45;
+            if radial_slots::slot_at(&slots, page, angle).is_some() {
+                ui.set_toast(slint::SharedString::from("Posisi sudah terisi"));
+                return;
+            }
+            let id = radial_slots::next_slot_id(&slots);
+            slots.push(radial_slots::RadialSlot {
+                id,
+                label: "Slot Baru".to_string(),
+                short: radial_slots::short_for_label("Slot Baru"),
+                icon: "zap".to_string(),
+                page,
+                angle,
+                jsx: String::new(),
+                visible: true,
+                kind: "aksi".to_string(),
+                members: vec![],
+            });
+            ui.set_app_radial_sel_idx(idx);
+            after_radial_slots_changed(
+                &ui,
+                &db_add,
+                &radial_cell_add,
+                &radial_vis_add,
+                &radial_page_add,
+                &slots,
+                idx,
+            );
+            ui.set_toast(slint::SharedString::from(format!(
+                "Slot baru ditambahkan di {}°",
+                angle
+            )));
+        });
+
+        // Hapus slot di posisi idx.
+        let ui_weak_del = ui_weak.clone();
+        let db_del = db_ed.clone();
+        let radial_cell_del = radial_cell_ed.clone();
+        let radial_vis_del = radial_vis_ed.clone();
+        let radial_page_del = radial_page_ed.clone();
+        ui.on_radial_slot_delete(move |idx| {
+            let Some(ui) = ui_weak_del.upgrade() else {
+                return;
+            };
+            let mut slots = radial_slots::load_slots(&db_del);
+            let page = (idx / 8).clamp(0, 1) as u8;
+            let angle = (idx % 8) * 45;
+            let before = slots.len();
+            slots.retain(|s| !(s.page == page && s.angle == angle));
+            if slots.len() == before {
+                return;
+            }
+            ui.set_app_radial_sel_idx(-1);
+            after_radial_slots_changed(
+                &ui,
+                &db_del,
+                &radial_cell_del,
+                &radial_vis_del,
+                &radial_page_del,
+                &slots,
+                -1,
+            );
+            ui.set_toast(slint::SharedString::from("Slot dihapus"));
+        });
+
+        // Pindah slot (dir -1 = ke sudut lebih kecil, +1 = lebih
+        // besar, melingkar 315°↔0°); tukar sudut dengan penghuni
+        // sudut tujuan bila ada, kalau tidak langsung pindah.
+        let ui_weak_mv = ui_weak.clone();
+        let db_mv = db_ed.clone();
+        let radial_cell_mv = radial_cell_ed.clone();
+        let radial_vis_mv = radial_vis_ed.clone();
+        let radial_page_mv = radial_page_ed.clone();
+        ui.on_radial_slot_move(move |idx, dir| {
+            let Some(ui) = ui_weak_mv.upgrade() else {
+                return;
+            };
+            let mut slots = radial_slots::load_slots(&db_mv);
+            let page = (idx / 8).clamp(0, 1) as u8;
+            let angle = (idx % 8) * 45;
+            let Some(pos) = slots
+                .iter()
+                .position(|s| s.page == page && s.angle == angle)
+            else {
+                return;
+            };
+            let cur = slots[pos].angle;
+            let new_angle = (cur + dir * 45).rem_euclid(360);
+            if let Some(other) = slots
+                .iter_mut()
+                .find(|s| s.page == page && s.angle == new_angle)
+            {
+                other.angle = cur;
+            }
+            slots[pos].angle = new_angle;
+            let new_idx = page as i32 * 8 + new_angle / 45;
+            ui.set_app_radial_sel_idx(new_idx);
+            after_radial_slots_changed(
+                &ui,
+                &db_mv,
+                &radial_cell_mv,
+                &radial_vis_mv,
+                &radial_page_mv,
+                &slots,
+                new_idx,
+            );
+        });
+
+        // Simpan rincian slot (nama/kode/ikon/jenis/terlihat/jsx).
+        let ui_weak_sv = ui_weak.clone();
+        let db_sv = db_ed.clone();
+        let radial_cell_sv = radial_cell_ed.clone();
+        let radial_vis_sv = radial_vis_ed.clone();
+        let radial_page_sv = radial_page_ed.clone();
+        ui.on_radial_slot_save(move |idx, label, short, icon, kind, visible, jsx| {
+            let Some(ui) = ui_weak_sv.upgrade() else {
+                return;
+            };
+            let mut slots = radial_slots::load_slots(&db_sv);
+            let page = (idx / 8).clamp(0, 1) as u8;
+            let angle = (idx % 8) * 45;
+            let Some(slot) = slots
+                .iter_mut()
+                .find(|s| s.page == page && s.angle == angle)
+            else {
+                return;
+            };
+            let label = label.trim();
+            if label.is_empty() {
+                ui.set_toast(slint::SharedString::from(
+                    "Nama slot tidak boleh kosong",
+                ));
+                return;
+            }
+            slot.label = label.to_string();
+            slot.short = radial_slots::valid_short(&short);
+            if icons::ALL_ICON_NAMES.contains(&icon.as_str()) {
+                slot.icon = icon.to_string();
+            }
+            slot.kind = radial_slots::valid_kind(&kind);
+            if slot.kind == "nav" {
+                slot.jsx = String::new();
+            } else {
+                slot.jsx = jsx.trim().to_string();
+            }
+            if slot.kind != "grup" {
+                slot.members.clear();
+            }
+            slot.visible = visible;
+            after_radial_slots_changed(
+                &ui,
+                &db_sv,
+                &radial_cell_sv,
+                &radial_vis_sv,
+                &radial_page_sv,
+                &slots,
+                idx,
+            );
+            ui.set_toast(slint::SharedString::from("Slot disimpan"));
+        });
+
+        // Pilih file .jsx untuk slot (dialog file; path disimpan
+        // relatif bila di bawah folder Scripts, absolut bila di luar).
+        let ui_weak_pick = ui_weak.clone();
+        let db_pick = db_ed.clone();
+        let radial_cell_pick = radial_cell_ed.clone();
+        let radial_vis_pick = radial_vis_ed.clone();
+        let radial_page_pick = radial_page_ed.clone();
+        ui.on_radial_slot_pick_jsx(move |idx| {
+            let Some(ui) = ui_weak_pick.upgrade() else {
+                return;
+            };
+            match platform::pick_file("Pilih file .jsx", "File JSX (*.jsx)|*.jsx") {
+                platform::PickResult::Picked(path) => {
+                    let mut slots = radial_slots::load_slots(&db_pick);
+                    let dir = batch_scripts_dir(&db_pick);
+                    let stored = radial_slots::store_picked_path(&dir, &path);
+                    let page = (idx / 8).clamp(0, 1) as u8;
+                    let angle = (idx % 8) * 45;
+                    if let Some(slot) = slots
+                        .iter_mut()
+                        .find(|s| s.page == page && s.angle == angle)
+                    {
+                        slot.jsx = stored;
+                    }
+                    after_radial_slots_changed(
+                        &ui,
+                        &db_pick,
+                        &radial_cell_pick,
+                        &radial_vis_pick,
+                        &radial_page_pick,
+                        &slots,
+                        idx,
+                    );
+                }
+                platform::PickResult::Cancelled => {}
+                platform::PickResult::Unavailable(msg) => {
+                    ui.set_toast(slint::SharedString::from(msg));
+                }
+            }
+        });
+
+        // Tambah anggota grup (pilih .jsx; duplikat ditolak).
+        let ui_weak_madd = ui_weak.clone();
+        let db_madd = db_ed.clone();
+        let radial_cell_madd = radial_cell_ed.clone();
+        let radial_vis_madd = radial_vis_ed.clone();
+        let radial_page_madd = radial_page_ed.clone();
+        ui.on_radial_member_add(move |idx| {
+            let Some(ui) = ui_weak_madd.upgrade() else {
+                return;
+            };
+            match platform::pick_file(
+                "Pilih file .jsx anggota grup",
+                "File JSX (*.jsx)|*.jsx",
+            ) {
+                platform::PickResult::Picked(path) => {
+                    let mut slots = radial_slots::load_slots(&db_madd);
+                    let dir = batch_scripts_dir(&db_madd);
+                    let stored = radial_slots::store_picked_path(&dir, &path);
+                    let page = (idx / 8).clamp(0, 1) as u8;
+                    let angle = (idx % 8) * 45;
+                    if let Some(slot) = slots
+                        .iter_mut()
+                        .find(|s| s.page == page && s.angle == angle)
+                    {
+                        if slot.kind == "grup" && !slot.members.contains(&stored) {
+                            slot.members.push(stored);
+                        }
+                    }
+                    after_radial_slots_changed(
+                        &ui,
+                        &db_madd,
+                        &radial_cell_madd,
+                        &radial_vis_madd,
+                        &radial_page_madd,
+                        &slots,
+                        idx,
+                    );
+                }
+                platform::PickResult::Cancelled => {}
+                platform::PickResult::Unavailable(msg) => {
+                    ui.set_toast(slint::SharedString::from(msg));
+                }
+            }
+        });
+
+        // Hapus anggota grup.
+        let ui_weak_mdel = ui_weak.clone();
+        let db_mdel = db_ed.clone();
+        let radial_cell_mdel = radial_cell_ed.clone();
+        let radial_vis_mdel = radial_vis_ed.clone();
+        let radial_page_mdel = radial_page_ed.clone();
+        ui.on_radial_member_delete(move |idx, midx| {
+            let Some(ui) = ui_weak_mdel.upgrade() else {
+                return;
+            };
+            let mut slots = radial_slots::load_slots(&db_mdel);
+            let page = (idx / 8).clamp(0, 1) as u8;
+            let angle = (idx % 8) * 45;
+            if let Some(slot) = slots
+                .iter_mut()
+                .find(|s| s.page == page && s.angle == angle)
+            {
+                if slot.kind == "grup"
+                    && midx >= 0
+                    && (midx as usize) < slot.members.len()
+                {
+                    slot.members.remove(midx as usize);
+                }
+            }
+            after_radial_slots_changed(
+                &ui,
+                &db_mdel,
+                &radial_cell_mdel,
+                &radial_vis_mdel,
+                &radial_page_mdel,
+                &slots,
+                idx,
+            );
+        });
+
+        // Pindah anggota grup (dir -1 = naik, +1 = turun).
+        let ui_weak_mmv = ui_weak.clone();
+        let db_mmv = db_ed.clone();
+        let radial_cell_mmv = radial_cell_ed.clone();
+        let radial_vis_mmv = radial_vis_ed.clone();
+        let radial_page_mmv = radial_page_ed.clone();
+        ui.on_radial_member_move(move |idx, midx, dir| {
+            let Some(ui) = ui_weak_mmv.upgrade() else {
+                return;
+            };
+            let mut slots = radial_slots::load_slots(&db_mmv);
+            let page = (idx / 8).clamp(0, 1) as u8;
+            let angle = (idx % 8) * 45;
+            if let Some(slot) = slots
+                .iter_mut()
+                .find(|s| s.page == page && s.angle == angle)
+            {
+                if slot.kind == "grup" {
+                    let n = slot.members.len() as i32;
+                    let j = midx + dir;
+                    if midx >= 0 && midx < n && j >= 0 && j < n {
+                        slot.members.swap(midx as usize, j as usize);
+                    }
+                }
+            }
+            after_radial_slots_changed(
+                &ui,
+                &db_mmv,
+                &radial_cell_mmv,
+                &radial_vis_mmv,
+                &radial_page_mmv,
+                &slots,
+                idx,
+            );
+        });
+
+        // Hapus SEMUA slot template (mulai dari kosong).
+        let ui_weak_clr = ui_weak.clone();
+        let db_clr = db_ed.clone();
+        let radial_cell_clr = radial_cell_ed.clone();
+        let radial_vis_clr = radial_vis_ed.clone();
+        let radial_page_clr = radial_page_ed.clone();
+        ui.on_radial_template_clear(move || {
+            let Some(ui) = ui_weak_clr.upgrade() else {
+                return;
+            };
+            let slots: Vec<radial_slots::RadialSlot> = vec![];
+            ui.set_app_radial_sel_idx(-1);
+            after_radial_slots_changed(
+                &ui,
+                &db_clr,
+                &radial_cell_clr,
+                &radial_vis_clr,
+                &radial_page_clr,
+                &slots,
+                -1,
+            );
+            ui.set_toast(slint::SharedString::from(
+                "Semua slot template dihapus — roda kosong",
+            ));
+        });
+
+        // Pulihkan 16 slot template default.
+        let ui_weak_rst = ui_weak.clone();
+        let db_rst = db_ed.clone();
+        let radial_cell_rst = radial_cell_ed.clone();
+        let radial_vis_rst = radial_vis_ed.clone();
+        let radial_page_rst = radial_page_ed.clone();
+        ui.on_radial_template_restore(move || {
+            let Some(ui) = ui_weak_rst.upgrade() else {
+                return;
+            };
+            let slots = radial_slots::default_slots();
+            ui.set_app_radial_sel_idx(-1);
+            after_radial_slots_changed(
+                &ui,
+                &db_rst,
+                &radial_cell_rst,
+                &radial_vis_rst,
+                &radial_page_rst,
+                &slots,
+                -1,
+            );
+            ui.set_toast(slint::SharedString::from(
+                "Template default dipulihkan (16 slot)",
+            ));
         });
     }
 
@@ -17544,5 +18288,21 @@ mod tests {
         ];
         let err = compute_live_save(&st, &live, &merged, 1).expect_err("harus diblokir");
         assert!(err.contains("6CCC002"), "pesan: {}", err);
+    }
+
+    #[test]
+    fn outer_petal_east_caps_width_so_label_clears_sector_button() {
+        // TOOLBOX di 90° (Timur), 5 anggota → petal tengah (idx 2)
+        // di 90°: lebar dibatasi 88px agar teks (x+26) bersih dari
+        // tombol sektor induk (tepi kanan 250px). Petal lain utuh.
+        let labels: Vec<String> = ["C-REDAKSI", "FOOTNOTE", "IMAGE SIZE", "NOMORSATSET", "SELEKSI ALAM"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let (xs, _ys, ws) = outer_petal_positions(90.0, &labels);
+        assert_eq!(ws[2], 88.0, "petal Timur harus dibatasi 88px");
+        // teks mulai x+26 (padding 8 + ikon 13 + spasi 5) ≥ 254.
+        assert!(xs[2] + 26.0 >= 254.0, "teks Timur harus bersih dari tombol: x={}", xs[2]);
+        assert!(ws[0] > 88.0, "petal Utara tidak dibatasi");
     }
 }

@@ -57,7 +57,13 @@ fn fmt(v: f64) -> String {
 /// Perintah SVG busur anular (wedge) sektor `i` dari `n`
 /// (koordinat lokal pelat 200×200, pusat 100,100, R 44..100).
 /// Sama persis dengan 8 wedge hardcode di `ui/radial.slint` untuk n=8.
+/// n=1: satu sektor = cincin penuh (dua busur 180° — busur 360°
+/// dari satu titik ke titik yang sama tidak valid di SVG).
 pub fn wedge_path(i: usize, n: usize) -> String {
+    if n == 1 {
+        return "M 100 0 A 100 100 0 1 1 100 200 A 100 100 0 1 1 100 0 L 100 56 A 44 44 0 1 0 100 144 A 44 44 0 1 0 100 56 Z"
+            .to_string();
+    }
     let step = sector_angle_deg(n);
     let a0 = i as f64 * step - step / 2.0;
     let a1 = i as f64 * step + step / 2.0;
@@ -83,7 +89,11 @@ pub fn wedge_path(i: usize, n: usize) -> String {
 
 /// Busur tepi luar saja sektor `i` dari `n` (garis glow aksen di tepi
 /// luar segmen aktif, ala ref 3a/2 — dipakai gaya Kaca/HUD).
+/// n=1: lingkaran penuh (dua busur 180°).
 pub fn wedge_arc_path(i: usize, n: usize) -> String {
+    if n == 1 {
+        return "M 100 0 A 100 100 0 1 1 100 200 A 100 100 0 1 1 100 0".to_string();
+    }
     let step = sector_angle_deg(n);
     let a0 = i as f64 * step - step / 2.0;
     let a1 = i as f64 * step + step / 2.0;
@@ -102,7 +112,11 @@ pub fn wedge_arc_path(i: usize, n: usize) -> String {
 
 /// Perintah SVG garis pembatas antar-sektor (dari R_dalam ke R_luar
 /// di tiap batas sektor; koordinat lokal pelat).
+/// n=1: tanpa pembatas (satu sektor penuh, tidak ada batas).
 pub fn divider_commands(n: usize) -> String {
+    if n == 1 {
+        return String::new();
+    }
     let step = sector_angle_deg(n);
     (0..n)
         .map(|i| {
@@ -243,6 +257,20 @@ mod tests {
                 assert_eq!(cmd.matches('A').count(), 2, "n={n}: {cmd}");
             }
         }
+    }
+
+    #[test]
+    fn n1_is_full_annulus_without_divider() {
+        // Satu slot terlihat: tombol di Utara, wedge cincin penuh,
+        // tanpa garis pembatas.
+        let g = radial_geometry(1);
+        assert_eq!(g.wedge_cmds.len(), 1);
+        assert_eq!(g.arc_cmds.len(), 1);
+        assert!(g.wedge_cmds[0].starts_with("M 100 0"));
+        assert!(g.wedge_cmds[0].ends_with(" Z"));
+        assert_eq!(g.wedge_cmds[0].matches('A').count(), 4);
+        assert_eq!(g.divider_cmds, "");
+        assert!((g.btn_x[0] - 142.0).abs() < 0.01 && (g.btn_y[0] - 70.0).abs() < 0.01);
     }
 
     #[test]

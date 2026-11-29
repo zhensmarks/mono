@@ -817,11 +817,45 @@ export component AppWindow inherits Window {
     in-out property <string> app-notch-pill-hex: "#000000";
     in-out property <string> app-notch-pill-hex-good: "#000000";
     // Radial: gaya ring ("glass" | "hud" | "flat", DB
-    // Settings.Radial.Style) + jumlah segmen ring (2–8, DB
-    // Settings.Radial.Segments) — berlaku live tanpa restart.
+    // Settings.Radial.Style) — berlaku live tanpa restart.
+    // Jumlah segmen ring DITURUNKAN dari slot terlihat di DB
+    // `Radial.Slots` (Editor Radial Menu, 29 Nov 2026) — picker
+    // "Jumlah segmen" dihapus; Settings.Radial.Segments di DB lama
+    // tidak lagi dibaca.
     in-out property <string> app-radial-style: "glass";
     in-out property <string> app-radial-style-user: "glass";
-    in-out property <int> app-radial-segments: 8;
+    // Editor slot radial (Settings → Radial Menu): 16 posisi
+    // (halaman*8 + sudut/45), "" = kosong; anggota = JSX slot
+    // terpilih (kind "grup") + label tampil + ada-tidaknya file.
+    // Diinisialisasi 16 entri supaya pratinjau tidak mengindeks
+    // model kosong sebelum dorongan Rust saat startup.
+    in-out property <[string]> app-radial-slot-ids: ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""];
+    in-out property <[string]> app-radial-slot-labels: ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""];
+    in-out property <[string]> app-radial-slot-shorts: ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""];
+    in-out property <[string]> app-radial-slot-icons: ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""];
+    in-out property <[string]> app-radial-slot-kinds: ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""];
+    in-out property <[bool]> app-radial-slot-visible: [false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false];
+    in-out property <[string]> app-radial-slot-jsx: ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""];
+    in-out property <[string]> app-radial-slot-members: [];
+    in-out property <[string]> app-radial-slot-member-labels: [];
+    in-out property <[bool]> app-radial-slot-member-missing: [];
+    in-out property <int> app-radial-sel-idx: -1;
+    in-out property <[string]> app-radial-icon-names: [];
+    in-out property <bool> app-radial-sel-jsx-missing: false;
+    // Indeks ikon slot terpilih di app-radial-icon-names (ditulis
+    // Rust saat pilihan berubah — Slint tidak punya index-of).
+    in-out property <int> app-radial-edit-icon-idx: 0;
+    callback radial-slot-select(int);
+    callback radial-slot-add(int);
+    callback radial-slot-delete(int);
+    callback radial-slot-move(int, int);
+    callback radial-slot-save(int, string, string, string, string, bool, string);
+    callback radial-slot-pick-jsx(int);
+    callback radial-member-add(int);
+    callback radial-member-delete(int, int);
+    callback radial-member-move(int, int, int);
+    callback radial-template-clear();
+    callback radial-template-restore();
     in-out property <bool> app-notch-voice-enabled: true;
     in-out property <string> app-notch-voice-name: "";
     in-out property <string> app-notch-voice-volume: "80";
@@ -2879,8 +2913,32 @@ export component AppWindow inherits Window {
         open-dynamic-bar() => { root.open-dynamic-bar(); }
         hide-dynamic-bar() => { root.hide-dynamic-bar(); }
         radial-style <=> root.app-radial-style-user;
-        radial-segments <=> root.app-radial-segments;
         radial-settings-changed() => { root.radial-settings-changed(); }
+        radial-slot-ids <=> root.app-radial-slot-ids;
+        radial-slot-labels <=> root.app-radial-slot-labels;
+        radial-slot-shorts <=> root.app-radial-slot-shorts;
+        radial-slot-icons <=> root.app-radial-slot-icons;
+        radial-slot-kinds <=> root.app-radial-slot-kinds;
+        radial-slot-visible <=> root.app-radial-slot-visible;
+        radial-slot-jsx <=> root.app-radial-slot-jsx;
+        radial-slot-members <=> root.app-radial-slot-members;
+        radial-slot-member-labels <=> root.app-radial-slot-member-labels;
+        radial-slot-member-missing <=> root.app-radial-slot-member-missing;
+        radial-sel-idx <=> root.app-radial-sel-idx;
+        radial-sel-jsx-missing <=> root.app-radial-sel-jsx-missing;
+        radial-edit-icon-idx <=> root.app-radial-edit-icon-idx;
+        radial-icon-names <=> root.app-radial-icon-names;
+        radial-slot-select(idx) => { root.radial-slot-select(idx); }
+        radial-slot-add(idx) => { root.radial-slot-add(idx); }
+        radial-slot-delete(idx) => { root.radial-slot-delete(idx); }
+        radial-slot-move(idx, dir) => { root.radial-slot-move(idx, dir); }
+        radial-slot-save(idx, label, short, icon, kind, visible, jsx) => { root.radial-slot-save(idx, label, short, icon, kind, visible, jsx); }
+        radial-slot-pick-jsx(idx) => { root.radial-slot-pick-jsx(idx); }
+        radial-member-add(idx) => { root.radial-member-add(idx); }
+        radial-member-delete(idx, midx) => { root.radial-member-delete(idx, midx); }
+        radial-member-move(idx, midx, dir) => { root.radial-member-move(idx, midx, dir); }
+        radial-template-clear() => { root.radial-template-clear(); }
+        radial-template-restore() => { root.radial-template-restore(); }
         toggle-style <=> root.app-toggle-style-user;
         toggle-style-effective <=> root.app-toggle-style;
         toggle-settings-changed() => { root.toggle-settings-changed(); }

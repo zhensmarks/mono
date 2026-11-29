@@ -124,8 +124,18 @@ export component RadialMenuView inherits Rectangle {
     callback toast(string);
     callback execute-script(string);
     callback open-toolbox(string);
+    // Halaman berubah (More/Back) → Rust mendorong ulang geometri
+    // ring halaman baru (sector-count mengikuti jumlah slot
+    // terlihat di halaman itu).
+    callback page-changed(int);
+    // Submenu dibuka (dwell / klik) → Rust mendorong item luar
+    // (anggota grup / tab DOC) + posisi petal.
+    callback open-submenu(string);
 
     in-out property <int> doc-tab-count: 2;
+    // Halaman awal saat roda dibuka (didorong Rust: halaman pertama
+    // yang punya slot terlihat; reset() memakai ini, bukan 0).
+    in-out property <int> start-page: 0;
 
     // Gaya radial ("glass" | "hud" | "flat" | "sakuga") + jumlah
     // segmen ring. "sakuga" = gaya Sakuga (hanya sebagai gaya
@@ -165,40 +175,56 @@ export component RadialMenuView inherits Rectangle {
     // Halaman menu: 0 = Page 1 (7 skrip + More), 1 = Page 2 (skrip berikutnya + Back)
     in-out property <int> current-page: 0;
 
-    // Hovered slot index: -1 = tidak ada, 0..7 = sektor 0..7
+    // Hovered slot index: -1 = tidak ada, 0..n-1 = sektor 0..n-1
     in-out property <int> hovered-sector: -1;
     in-out property <string> hovered-id: "";
     in-out property <string> hovered-name: "";
+    in-out property <string> hovered-kind: "";
     in-out property <bool> hovered-has-sub: false;
 
-    // Submenu aktif: "" | "TOOLBOX" | "SEND-LOGO" | "SEND-TEXT"
+    // Submenu aktif: "" | id slot grup/submenu (mis. "toolbox",
+    // "send-logo"). Item luar didorong Rust (open-submenu):
+    // label / ikon / skrip (path JSX anggota grup, atau
+    // "send-logo - Tab N" untuk tab DOC) + posisi petal.
     in-out property <string> active-submenu: "";
     in-out property <int> hovered-outer-idx: -1;
+    in-out property <[string]> outer-labels: [];
+    in-out property <[string]> outer-icons: [];
+    in-out property <[string]> outer-scripts: [];
+    in-out property <[length]> outer-x: [];
+    in-out property <[length]> outer-y: [];
+    in-out property <[length]> outer-width: [];
+    // Sudut tampil slot induk submenu (derajat, 0° = Utara) —
+    // dipakai update-pointer memetakan sudut ke petal luar.
+    in-out property <float> outer-parent-angle: 0.0;
 
     // Center Hub Texts (C# CenterTextTitle & CenterTextSubtitle)
     in-out property <string> center-title: "B-MACHINE";
     in-out property <string> center-subtitle: "HOLD TO SELECT";
 
-    // Metadata 8 Sektor Roda Dalam Page 1
-    // Urutan C#: 0=SEND-LOGO (Utara/0°), 1=SEND-TEXT (NE/45°), 2=TOOLBOX (East/90°), 3=CROP-CENTER (SE/135°),
-    // 4=MORE (South/180°), 5=COLOR-MATCH (SW/225°), 6=AUTO-SAVE (West/270°), 7=EXPORT-JPG (NW/315°)
-    property <[string]> p1-ids: ["SEND-LOGO", "SEND-TEXT", "TOOLBOX", "CROP-CENTER", "MORE", "COLOR-MATCH", "AUTO-SAVE", "EXPORT-JPG"];
-    property <[string]> p1-names: ["Send Logo", "Send Text", "Toolbox", "Crop Center", "More...", "Color Match", "Auto Save", "Export JPG"];
-    property <[string]> p1-icons: ["image", "file-text", "wrench", "crop", "more-horizontal", "palette", "save", "download"];
-    property <[string]> p1-shorts: ["LG", "TX", "TB", "CR", "•••", "CM", "SV", "EX"];
-    property <[bool]> p1-subs: [true, true, true, false, false, false, false, false];
+    // Metadata roda — DIDORONG RUST dari DB `Radial.Slots`
+    // (bukan hardcode lagi): slot terlihat per halaman, urut sudut murni.
+    // `p1-count`/`p2-count` = jumlah slot terlihat
+    // halaman itu (0 = halaman kosong).
+    // Urutan template halaman 0: 0=SEND-LOGO (Utara/0°), 1=SEND-TEXT
+    // (NE/45°), 2=TOOLBOX (East/90°), 3=CROP-CENTER (SE/135°),
+    // 4=MORE (South/180°), 5=COLOR-MATCH (SW/225°), 6=AUTO-SAVE
+    // (West/270°), 7=EXPORT-JPG (NW/315°).
+    in-out property <[string]> p1-ids: [];
+    in-out property <[string]> p1-names: [];
+    in-out property <[string]> p1-icons: [];
+    in-out property <[string]> p1-shorts: [];
+    in-out property <[string]> p1-kinds: [];
+    in-out property <int> p1-count: 0;
 
-    // Metadata 8 Sektor Roda Dalam Page 2
-    property <[string]> p2-ids: ["BATCH-CONV", "WATERMARK", "METADATA", "RENAME-ALL", "BACK", "COMPRESS", "SMART-CROP", "BACKUP"];
-    property <[string]> p2-names: ["Batch Conv", "Watermark", "Metadata", "Rename All", "Back", "Compress", "Smart Crop", "Backup"];
-    property <[string]> p2-icons: ["layers", "droplet", "info", "edit-3", "arrow-left", "minimize", "maximize", "hard-drive"];
-    property <[string]> p2-shorts: ["BC", "WM", "MD", "RN", "←", "CP", "SC", "BK"];
-    property <[bool]> p2-subs: [false, false, false, false, false, false, false, false];
-
-    // Items Submenu TOOLBOX: 5 file _tb_*.jsx C# asli (BMACHINE_RADIAL_MENU.md §11.3)
-    property <[string]> tb-items: ["C-REDAKSI", "FOOTNOTE", "IMAGE_SIZE", "NOMORSATSET", "SELEKSI_ALAM"];
-    property <[string]> tb-labels: ["C-Redaksi", "Footnote", "Image Size", "NomorSatset", "Seleksi Alam"];
-    property <[string]> tb-icons: ["file-text", "book-open", "maximize", "hash", "crop"];
+    // Metadata halaman 1 (template: BATCH-CONV, WATERMARK, METADATA,
+    // RENAME-ALL, BACK, COMPRESS, SMART-CROP, BACKUP).
+    in-out property <[string]> p2-ids: [];
+    in-out property <[string]> p2-names: [];
+    in-out property <[string]> p2-icons: [];
+    in-out property <[string]> p2-shorts: [];
+    in-out property <[string]> p2-kinds: [];
+    in-out property <int> p2-count: 0;
 
     // Posisi X/Y Tombol Menu pada R = 72px — dihitung Rust dari
     // sector-count (split rule); default di bawah = hasil hitung n=8
@@ -219,24 +245,22 @@ export component RadialMenuView inherits Rectangle {
         root.hovered-sector = -1;
         root.hovered-id = "";
         root.hovered-name = "";
+        root.hovered-kind = "";
         root.hovered-has-sub = false;
         root.active-submenu = "";
         root.hovered-outer-idx = -1;
-        root.current-page = 0;
+        root.current-page = root.start-page;
         root.center-title = "B-MACHINE";
         root.center-subtitle = "HOLD TO SELECT";
     }
 
-    // Eksekusi item yang saat ini disorot
+    // Eksekusi item yang saat ini disorot. Toast sukses / "file
+    // tidak ditemukan" datang dari Rust (on_execute_script) — di sini
+    // TIDAK ada toast tambahan sesudah execute-script (akan menimpa
+    // pesan file-tidak-ditemukan dari Rust).
     public function execute-current() {
         if (root.active-submenu != "" && root.hovered-outer-idx >= 0) {
-            if (root.active-submenu == "TOOLBOX") {
-                root.execute-script("_tb_" + root.tb-items[root.hovered-outer-idx] + ".jsx");
-                root.toast("Toolbox: " + root.tb-items[root.hovered-outer-idx]);
-            } else {
-                root.execute-script(root.active-submenu + " - Tab " + (root.hovered-outer-idx + 1));
-                root.toast(root.active-submenu + " (Tab " + (root.hovered-outer-idx + 1) + ")");
-            }
+            root.execute-script(root.outer-scripts[root.hovered-outer-idx]);
             root.reset();
             root.back();
             return;
@@ -248,21 +272,24 @@ export component RadialMenuView inherits Rectangle {
             return;
         }
 
-        // Handle navigation: MORE & BACK
-        if (root.hovered-id == "MORE") {
-            root.current-page = 1;
+        // Handle navigation: slot kind "nav" (MORE/BACK) pindah
+        // halaman; halaman tujuan yang kosong tidak dibuka.
+        if (root.hovered-kind == "nav") {
+            let target: int = root.current-page == 0 ? 1 : 0;
+            let target-count: int = target == 0 ? root.p1-count : root.p2-count;
+            if (target-count == 0) {
+                root.toast("Halaman " + (target + 1) + " kosong — tambah slot di Settings");
+                root.reset();
+                root.back();
+                return;
+            }
+            root.current-page = target;
             root.hovered-sector = -1;
             root.hovered-id = "";
-            root.center-title = "PAGE 2";
+            root.hovered-kind = "";
+            root.center-title = target == 0 ? "PAGE 1" : "PAGE 2";
             root.center-subtitle = "SELECT";
-            return;
-        }
-        if (root.hovered-id == "BACK") {
-            root.current-page = 0;
-            root.hovered-sector = -1;
-            root.hovered-id = "";
-            root.center-title = "PAGE 1";
-            root.center-subtitle = "SELECT";
+            root.page-changed(target);
             return;
         }
 
@@ -275,20 +302,23 @@ export component RadialMenuView inherits Rectangle {
             // psdbucin, jadi sektor TOOLBOX yang jadi pemicunya. Hover
             // tetap membuka submenu 5 skrip _tb_ (pointer-event di atas),
             // jadi skrip tetap bisa dieksekusi lewat petal.
-            if (root.hovered-id == "TOOLBOX") {
+            if (root.hovered-id == "toolbox") {
                 root.open-toolbox("MantraNama");
                 root.reset();
                 root.back();
                 return;
             }
-            root.active-submenu = root.hovered-id;
+            if (root.active-submenu != root.hovered-id) {
+                root.active-submenu = root.hovered-id;
+                root.open-submenu(root.hovered-id);
+            }
             root.center-subtitle = "PILIH SUB-MENU";
             return;
         }
 
-        // Eksekusi skrip biasa
-        root.execute-script(root.hovered-name);
-        root.toast("Menjalankan: " + root.hovered-name);
+        // Eksekusi skrip biasa — kirim ID slot (bukan nama) supaya
+        // Rust bisa cek file JSX-nya ("file tidak ditemukan").
+        root.execute-script(root.hovered-id);
         root.reset();
         root.back();
     }
@@ -303,29 +333,22 @@ export component RadialMenuView inherits Rectangle {
         }
     }
 
-    // Indeks item di halaman untuk segmen `i`: halaman punya 8 slot
-    // (paritas C#) dengan navigasi More/Back di slot 4; bila segmen
-    // < 8, segmen terakhir SELALU navigasi, sisanya aksi pertama
-    // (slot 0–3 lalu 5–7, lewati slot 4).
-    function vis-idx(i: int) -> int {
-        if (root.sector-count == 8) { return i; }
-        if (i < root.sector-count - 1) { return i < 4 ? i : i + 1; }
-        return 4;
-    }
+    // Nilai slot halaman aktif untuk sektor `i` (array sudah
+    // dikompakkan Rust: slot terlihat urut sudut murni —
+    // tidak ada lagi pemetaan vis-idx).
+    function cur-id(i: int) -> string { if (root.current-page == 0) { return root.p1-ids[i]; } else { return root.p2-ids[i]; } }
+    function cur-name(i: int) -> string { if (root.current-page == 0) { return root.p1-names[i]; } else { return root.p2-names[i]; } }
+    function cur-icon(i: int) -> string { if (root.current-page == 0) { return root.p1-icons[i]; } else { return root.p2-icons[i]; } }
+    function cur-short(i: int) -> string { if (root.current-page == 0) { return root.p1-shorts[i]; } else { return root.p2-shorts[i]; } }
+    function cur-kind(i: int) -> string { if (root.current-page == 0) { return root.p1-kinds[i]; } else { return root.p2-kinds[i]; } }
 
     // Set hovered-* + label tengah dari nomor segmen.
     function resolve-sector(sec: int) {
         root.hovered-sector = sec;
-        let vi: int = root.vis-idx(sec);
-        if (root.current-page == 0) {
-            root.hovered-id = root.p1-ids[vi];
-            root.hovered-name = root.p1-names[vi];
-            root.hovered-has-sub = root.p1-subs[vi];
-        } else {
-            root.hovered-id = root.p2-ids[vi];
-            root.hovered-name = root.p2-names[vi];
-            root.hovered-has-sub = root.p2-subs[vi];
-        }
+        root.hovered-id = root.cur-id(sec);
+        root.hovered-name = root.cur-name(sec);
+        root.hovered-kind = root.cur-kind(sec);
+        root.hovered-has-sub = root.hovered-kind == "submenu" || root.hovered-kind == "grup";
         root.center-title = root.hovered-name;
         root.center-subtitle = root.hovered-has-sub ? "HOLD FOR SUBMENU" : "SELECT";
     }
@@ -343,6 +366,7 @@ export component RadialMenuView inherits Rectangle {
             root.hovered-sector = -1;
             root.hovered-id = "";
             root.hovered-name = "";
+            root.hovered-kind = "";
             root.hovered-has-sub = false;
             root.hovered-outer-idx = -1;
             root.center-title = root.current-page == 0 ? "B-MACHINE" : "PAGE 2";
@@ -362,31 +386,24 @@ export component RadialMenuView inherits Rectangle {
         let deg-raw: float = atan2(dx, -dy) / 1deg;
         let deg: float = deg-raw < 0.0 ? deg-raw + 360.0 : deg-raw;
 
-        // Cek jika berada di band luar submenu (102px .. 156px) saat submenu aktif
+        // Cek jika berada di band luar submenu (102px .. 156px) saat submenu aktif.
+        // Item luar tersebar 45°-an simetris di sekitar sudut induk
+        // (ala C# BuildOuterSubmenu): item i berpusat di
+        // parent - 45*(n-1)/2 + i*45, jendela ±22.5°.
         if (root.active-submenu != "" && dist >= 102.0) {
-            if (root.active-submenu == "TOOLBOX") {
-                // 5 item TOOLBOX tersebar di busur timur-selatan (45° .. 225°)
-                if (deg >= 35.0 && deg < 75.0) { root.hovered-outer-idx = 0; }
-                else if (deg >= 75.0 && deg < 115.0) { root.hovered-outer-idx = 1; }
-                else if (deg >= 115.0 && deg < 155.0) { root.hovered-outer-idx = 2; }
-                else if (deg >= 155.0 && deg < 195.0) { root.hovered-outer-idx = 3; }
-                else if (deg >= 195.0 && deg < 235.0) { root.hovered-outer-idx = 4; }
-                else { root.hovered-outer-idx = -1; }
-
+            let n: int = root.outer-labels.length;
+            if (n > 0) {
+                let start: float = root.outer-parent-angle - 45.0 * (n - 1) / 2.0;
+                let rel-raw: float = deg - start;
+                let rel: float = rel-raw < 0.0 ? rel-raw + 360.0 : (rel-raw >= 360.0 ? rel-raw - 360.0 : rel-raw);
+                let idx: int = rel >= 337.5 ? 0 : floor((rel + 22.5) / 45.0);
+                root.hovered-outer-idx = idx >= n ? -1 : idx;
                 if (root.hovered-outer-idx >= 0) {
-                    root.center-title = root.tb-labels[root.hovered-outer-idx];
+                    root.center-title = root.outer-labels[root.hovered-outer-idx];
                     root.center-subtitle = "EXECUTE";
                 }
             } else {
-                // DOC tab 1 & 2 di busur utara-timur
-                if (deg >= 0.0 && deg < 60.0) { root.hovered-outer-idx = 0; }
-                else if (deg >= 60.0 && deg < 120.0 && root.doc-tab-count > 1) { root.hovered-outer-idx = 1; }
-                else { root.hovered-outer-idx = -1; }
-
-                if (root.hovered-outer-idx >= 0) {
-                    root.center-title = "DOC TAB " + (root.hovered-outer-idx + 1);
-                    root.center-subtitle = "EXECUTE";
-                }
+                root.hovered-outer-idx = -1;
             }
             return;
         }
@@ -402,8 +419,13 @@ export component RadialMenuView inherits Rectangle {
         root.hovered-outer-idx = -1;
 
         // Buka submenu otomatis jika dwell pada item ber-submenu
+        // (sekali per pergantian submenu — open-submenu mendorong
+        // item luar dari Rust).
         if (root.hovered-has-sub) {
-            root.active-submenu = root.hovered-id;
+            if (root.active-submenu != root.hovered-id) {
+                root.active-submenu = root.hovered-id;
+                root.open-submenu(root.hovered-id);
+            }
         } else if (root.active-submenu != "") {
             root.active-submenu = "";
         }
@@ -436,58 +458,6 @@ export component RadialMenuView inherits Rectangle {
         y: (root.height - 320px) / 2;
         width: 320px;
         height: 320px;
-
-        // 1. Cincin Luar Submenu Petals (R_in=104px, R_out=152px)
-        if root.active-submenu == "TOOLBOX" : Rectangle {
-            width: 100%; height: 100%;
-            // 5 Petal skrip toolbox di sisi kanan-bawah (_tb_*.jsx C#)
-            SubmenuPetal {
-                x: 185px; y: 22px; width: 110px;
-                label: root.tb-labels[0]; icon-name: root.tb-icons[0];
-                hovered: root.hovered-outer-idx == 0;
-                clicked => { root.hovered-outer-idx = 0; root.execute-current(); }
-            }
-            SubmenuPetal {
-                x: 212px; y: 64px; width: 105px;
-                label: root.tb-labels[1]; icon-name: root.tb-icons[1];
-                hovered: root.hovered-outer-idx == 1;
-                clicked => { root.hovered-outer-idx = 1; root.execute-current(); }
-            }
-            SubmenuPetal {
-                x: 218px; y: 145px; width: 100px;
-                label: root.tb-labels[2]; icon-name: root.tb-icons[2];
-                hovered: root.hovered-outer-idx == 2;
-                clicked => { root.hovered-outer-idx = 2; root.execute-current(); }
-            }
-            SubmenuPetal {
-                x: 205px; y: 225px; width: 105px;
-                label: root.tb-labels[3]; icon-name: root.tb-icons[3];
-                hovered: root.hovered-outer-idx == 3;
-                clicked => { root.hovered-outer-idx = 3; root.execute-current(); }
-            }
-            SubmenuPetal {
-                x: 170px; y: 268px; width: 110px;
-                label: root.tb-labels[4]; icon-name: root.tb-icons[4];
-                hovered: root.hovered-outer-idx == 4;
-                clicked => { root.hovered-outer-idx = 4; root.execute-current(); }
-            }
-        }
-
-        if root.active-submenu == "SEND-LOGO" || root.active-submenu == "SEND-TEXT" : Rectangle {
-            width: 100%; height: 100%;
-            SubmenuPetal {
-                x: 175px; y: 20px; width: 95px;
-                label: "DOC Tab 1"; icon-name: "file-text";
-                hovered: root.hovered-outer-idx == 0;
-                clicked => { root.hovered-outer-idx = 0; root.execute-current(); }
-            }
-            if root.doc-tab-count > 1 : SubmenuPetal {
-                x: 215px; y: 70px; width: 95px;
-                label: "DOC Tab 2"; icon-name: "file-text";
-                hovered: root.hovered-outer-idx == 1;
-                clicked => { root.hovered-outer-idx = 1; root.execute-current(); }
-            }
-        }
 
         // 2. Pelat Lingkaran Utama 200px (radius 100px) — gaya
         //    radial: Kaca = kaca gelap transparan; HUD = transparan
@@ -543,6 +513,26 @@ export component RadialMenuView inherits Rectangle {
             }
         }
 
+        // 2b. Cincin Luar Submenu Petals (R_in=104px, R_out=152px) —
+        //    satu loop generik untuk grup (anggota _tb_*.jsx / JSX
+        //    pilihan user) maupun submenu DOC (tab 1..N); posisi +
+        //    label didorong Rust lewat open-submenu. DIGAMBAR SETELAH
+        //    pelat utama (29 Nov 2026): sebelumnya di atas pelat,
+        //    label petal yang menimpa pelat (mis. IMAGE SIZE di Timur)
+        //    tertutup pelat — "IMA" hilang, tinggal "GE SIZE".
+        if root.active-submenu != "" : Rectangle {
+            width: 100%; height: 100%;
+            for i in root.outer-labels.length : SubmenuPetal {
+                x: root.outer-x[i];
+                y: root.outer-y[i];
+                width: root.outer-width[i];
+                label: root.outer-labels[i];
+                icon-name: root.outer-icons[i];
+                hovered: root.hovered-outer-idx == i;
+                clicked => { root.hovered-outer-idx = i; root.execute-current(); }
+            }
+        }
+
         // 5. Cincin Struktural Konsentris Luar (200px) & Dalam (88px)
         Rectangle {
             x: 60px; y: 60px; width: 200px; height: 200px;
@@ -560,16 +550,16 @@ export component RadialMenuView inherits Rectangle {
         }
 
         // 6. Tombol Menu Bundar 36x36 pada R = 72px — satu per
-        //    segmen; bila segmen < 8, segmen terakhir SELALU navigasi
-        //    (More/Back, slot 4) via vis-idx.
+        //    segmen; array sudah dikompakkan Rust (slot terlihat,
+        //    urut sudut murni), jadi indeks sektor = indeks slot.
         for i in root.sector-count : RadialMenuButton {
             x: root.btn-x[i];
             y: root.btn-y[i];
-            icon-name: root.current-page == 0 ? root.p1-icons[root.vis-idx(i)] : root.p2-icons[root.vis-idx(i)];
-            short-name: root.current-page == 0 ? root.p1-shorts[root.vis-idx(i)] : root.p2-shorts[root.vis-idx(i)];
+            icon-name: root.cur-icon(i);
+            short-name: root.cur-short(i);
             hovered: root.hovered-sector == i;
-            has-sub: root.current-page == 0 ? root.p1-subs[root.vis-idx(i)] : root.p2-subs[root.vis-idx(i)];
-            is-nav: root.vis-idx(i) == 4;
+            has-sub: root.cur-kind(i) == "submenu" || root.cur-kind(i) == "grup";
+            is-nav: root.cur-kind(i) == "nav";
             sakuga: root.radial-style == "sakuga";
             clicked => {
                 root.resolve-sector(i);
