@@ -1295,17 +1295,17 @@ AppWindow embedded + BatchWindow terlepas):
    pindah ke Kelola. Klik satu kali baris sekolah = pilih
    sekolah itu dan pindah ke treeview. Rapi di 520px (satu
    kolom, nama kebaca penuh, tidak ada kolom kepotong).
-2. **Treeview (SOURCE/OUTPUT sekolah terpilih).** Di atas
-   treeview ada dropdown direktori (working set = sekolah yang
-   sudah dipilih dari Folder Reguler, max 20, terbaru dulu);
-   ganti dropdown = ganti sekolah di treeview. Tombol
-   "‹ Daftar" kembali ke daftar Folder Reguler. Header:
-   judul "BATCH" + deskripsi "Pilih sekolah, lalu jalankan
-   master." + dropdown working-set + "Hitung:" (dropdown
-   extension yang dihitung, §16.2) + "‹ Daftar" + "☰ Tugas".
-   Di bawahnya dua panel: SOURCE (kiri) dan OUTPUT (kanan).
-   Di bawah panel: indikator manifest + tombol Replace; di
-   bawahnya footer tombol script + Refresh + Clear.
+2. **Treeview (SOURCE/OUTPUT sekolah terpilih).** Header dua
+   baris (rombak 29 Nov 2026, abeng): baris 1 = grip + judul
+   "FORJA" (dinamis "Kaze" saat Sakuga) + "‹ Daftar" (kembali
+   ke daftar Folder Reguler) + "☰ Tugas"; baris 2 = pemilih
+   sekolah — dropdown direktori (working set = sekolah yang
+   sudah dipilih dari Folder Reguler, max 20, terbaru dulu;
+   ganti dropdown = ganti sekolah di treeview) + "Hitung:"
+   (dropdown extension yang dihitung, §16.2). Di bawahnya dua
+   panel: SOURCE (kiri) dan OUTPUT (kanan). Di bawah panel:
+   SATU bar aksi dua baris (§16.6): manifest + BUAT MASTER +
+   Replace + ↻ + × (baris 1), chip script + Stop (baris 2).
 
 **Aturan header 36px (perbaikan 28 Nov 2026, laporan abeng
 15:39 — tombol menggantung ~14px di bawah garis tengah
@@ -1320,10 +1320,11 @@ Kelola… / ☰ Tugas / ⧉ Lepas / ‹ Daftar), IconBtn ↻, grip
 tetap tanpa tinggi baris tetap — daftar pilihan yang terbuka
 mendorong konten ke bawah (bukan overlay).
 
-Responsif (`narrow` bila content-width < 1000px): header
-membungkus ke dua baris (baris 2 = aksi rata kanan di daftar,
-dropdown + aksi di treeview); semua tombol tetap terjangkau di
-1280×800, 960×640, dan 520px (terbukti 28 Nov 2026 — dulu
+Responsif (`narrow` bila content-width < 1000px): header daftar
+membungkus ke dua baris (baris 2 = aksi rata kanan); header
+treeview SELALU dua baris (29 Nov 2026), sempit hanya memendekkan
+teks manifest footer ("✓/✗ Manifest"); semua tombol tetap
+terjangkau di 1280×800, 960×640, dan 520px (terbukti 28 Nov 2026 — dulu
 "+ Tambah Folder" terpotong di 1280px, "Folder Reguler…" /
 "☰ Tugas" tak terjangkau di 520px, footer ↻/× tak terjangkau
 di 960×640 / 1280×790).
@@ -1417,16 +1418,19 @@ nama subfolder baru (`newfolder-*`) tersedia di kedua panel.
 ### 16.4 Dua fase master
 
 Indikator manifest (● merah "Manifest: belum ada" / ● hijau
-"Manifest: ada"). **TIDAK ADA tombol "▶ Fase 1"** (dihapus
-28 Nov 2026, per abeng 28 Nov 13:41 — fase 1 harus jalan
+"Manifest: ada") — di FOOTER baris 1, di samping BUAT MASTER
+(dipindah dari "Baris A" 29 Nov 2026, rombak layout tree; sempit:
+teks pendek "✗/✓ Manifest"). **TIDAK ADA tombol "▶ Fase 1"**
+(dihapus 28 Nov 2026, per abeng 28 Nov 13:41 — fase 1 harus jalan
 otomatis seperti C#). Fase 1 = chip `buat_master` di footer
 (§16.6) — persis tombol footer C# (satu tombol per `.py` di
 Scripts/Master); klik chip = `ExecuteMaster` → `buat_master.py`
 → `has-manifest = true`, template dibuka di Photoshop, edit +
-SAVE. Tombol **"⧉ BUAT MASTER" — DI DALAM panel OUTPUT**
-(baris aksi di bawah tree OUTPUT, di samping tombol ▤
-placeholder Master File Browser yang ditunda) = duplikat
-(`buat_master_duplikat.py`).
+SAVE. Tombol **"⧉ BUAT MASTER" — di FOOTER** (baris 1 bar aksi,
+dipindah dari dalam panel OUTPUT 29 Nov 2026, rombak layout
+tree) = duplikat (`buat_master_duplikat.py`). Tombol ▤
+(placeholder Master File Browser) DIHAPUS dari tree — rumahnya
+nanti di side panel / log panel sesuai rencana awal.
 
 - Bila `has-manifest` false → toast error "Manifest belum ada
   — jalankan script buat_master dulu." dan tidak lanjut.
@@ -1447,33 +1451,42 @@ file ada) sudah dihapus.
 
 ### 16.5 Replace
 
-Tombol "Replace" (secondary): 0 terpilih → toast "Pilih folder
-dulu"; 1 → toast Replace (replace.jsx) tunggal; >1 → toast
-"Multiple Replace: N folder dipasangkan & dikirim sekaligus
-ke Photoshop". Menu konteks "Replace (Auto)" juga memicu
-replace untuk node itu. Multi-select via klik-toggle
-(Shift-click tidak diimplementasi — Slint tidak mengekspos
-modifier key di TouchArea; toggle-click mencapai hasil yang
-sama untuk mockup).
+Tombol "Replace" (secondary) — di FOOTER baris 1, di ujung kanan
+(dipindah dari "Baris A" 29 Nov 2026, rombak layout tree): 0
+terpilih → toast "Pilih folder dulu"; 1 → toast Replace
+(replace.jsx) tunggal; >1 → toast "Multiple Replace: N folder
+dipasangkan & dikirim sekaligus ke Photoshop". Menu konteks
+"Replace (Auto)" juga memicu replace untuk node itu. Multi-select
+via klik-toggle (Shift-click tidak diimplementasi — Slint tidak
+mengekspos modifier key di TouchArea; toggle-click mencapai hasil
+yang sama untuk mockup).
 
-### 16.6 Footer — tombol script bernama
+### 16.6 Footer — satu bar aksi dua baris (rombak 29 Nov 2026)
 
-Footer = chip script dalam `Flickable` horizontal (scroll bila
-chip melebihi lebar; `content-width: chips-row.preferred-width`
-+ `chips-row width: self.preferred-width` — mengikat
-`content-width` ke `width` baris menimbulkan binding loop) +
-tombol Refresh ↻ IconBtn (scan ulang SOURCE & OUTPUT, toast)
-+ tombol Clear × merah IconBtn (kosongkan SEMUA folder →
-kembali ke daftar Folder Reguler; file tetap ada di disk).
+Footer = SATU bar aksi dua baris (Card 98px; rombak layout tree
+29 Nov 2026, abeng — dulu hanya chip script + ↻/×, manifest +
+Replace di "Baris A" sendiri, BUAT MASTER di dalam panel OUTPUT;
+kini semua aksi berkumpul di sini).
+- Baris 1: indikator manifest (● + "Manifest: ada/belum ada";
+  sempit: "✓/✗ Manifest") + tombol ⧉ BUAT MASTER (§16.4, fase 2)
+  ............ tombol Replace (§16.5) + Refresh ↻ IconBtn (scan
+  ulang SOURCE & OUTPUT, toast) + Clear × merah IconBtn (kosongkan
+  SEMUA folder → kembali ke daftar Folder Reguler; file tetap ada
+  di disk).
+- Baris 2: chip script dalam `Flickable` horizontal (scroll bila
+  chip melebihi lebar; `content-width: chips-row.preferred-width`
+  + `chips-row width: self.preferred-width` — mengikat
+  `content-width` ke `width` baris menimbulkan binding loop) +
+  ■ Stop (hanya saat batch jalan).
 Chip: **buat_master, manasik, wisuda, pasfoto, profesi**
 (dari `scripts.json`, font 11px). File berawalan `_` (helper)
 dan `enabled: false` tidak muncul; `buat_master_duplikat.py`
-TIDAK di footer (duplikat) — tombolnya sendiri ada di panel
-OUTPUT (§16.4). ↻/× dipasang tetap di ujung kanan (tanpa
+TIDAK di chip (duplikat) — tombolnya sendiri ada di baris 1
+footer (§16.4). ↻/× dipasang tetap di ujung kanan (tanpa
 spacer `Rectangle { horizontal-stretch: 1; }` sebelumnya —
 spacer telanjang itu menelan/menolkan tombol sesudahnya,
-sehingga ↻/× dan Replace tak terjangkau; gantinya elemen konten
-yang di-stretch atau `alignment: end`).
+sehingga ↻/× dan Replace tak terjangkau; gantinya grup kiri
+berisi konten + `horizontal-stretch`).
 
 Klik tombol script = ExecuteMaster: toast menyatakan proses
 **SEMUA** folder SOURCE (bukan hanya yang terpilih), lalu
@@ -3213,7 +3226,7 @@ WAJIB pakai `<=>` (dua arah) — lihat komentar di `TextField`
 padding vertikal pill-content 2*scale (slot 40*scale). Jangan
 ubah tinggi NavTab. Terukur: tengah pill = tengah kapsul (0px).
 
-**Posisi pill nav (27 Nov 20:04, abeng — koreksi 19:54):** kelompok avatar + gap `nav-gap` 12px*scale + kapsul HOME/BATCH TETAP berdekatan, tapi KESELURUHAN kelompok dipusatkan di bar atas (spacer stretch di depan DAN di belakang kelompok) — BUKAN nempel kiri ("aneh", 20:04) dan bukan kapsul saja di tengah. **Sejajar vertikal (aturan abeng 20:19 — satu garis tengah):** avatar 44px*scale, SAMA tinggi dengan kapsul (dulu 40px — top-aligned di slot 44*scale sehingga tengahnya naik ~3px, terukur pixel). Flyout profil menempel avatar lewat `avatar-btn.absolute-position` (x dan y — bukan hardcode lagi, avatar pindah ke tengah dan tingginya berubah).
+**Posisi pill nav (27 Nov 20:04, abeng — koreksi 19:54):** kelompok avatar + gap `nav-gap` 12px*scale + kapsul HOME/BATCH TETAP berdekatan, tapi KESELURUHAN kelompok dipusatkan di bar atas (spacer stretch di depan DAN di belakang kelompok) — BUKAN nempel kiri ("aneh", 20:04) dan bukan kapsul saja di tengah. **Sejajar vertikal (aturan abeng 20:19 — satu garis tengah):** avatar 44px*scale, SAMA tinggi dengan kapsul (dulu 40px — top-aligned di slot 44*scale sehingga tengahnya naik ~3px, terukur pixel). **Bentuk avatar = bentuk tombol navigasi (abeng 29 Nov 2026):** radius avatar ikut `nav-pill-radius` (master style dashboard — Capsule 999px / Rounded 10px / Flat 4px, Sakuga 6px), dibatasi setengah sisi avatar (`min(nav-pill-radius, 22px*scale)`) supaya tetap bulat di tema capsule — pola yang sama dengan highlight NavTab dan panel flyout nav-expand. Sinkron style dashboard ke SEMUA nav button (termasuk tab Trello yang masih pakai style TrelloNavigation.axaml sendiri) = pekerjaan NANTI, bukan bagian tugas ini. Flyout profil menempel avatar lewat `avatar-btn.absolute-position` (x dan y — bukan hardcode lagi, avatar pindah ke tengah dan tingginya berubah).
 
 **Flyout profil (redesain 27 Nov 19:04):** posisi TETAP menempel avatar (`x` dan `y` dari `avatar-btn.absolute-position` + jarak 8px*scale di bawah avatar). Isi:
 header (avatar 48px + nama + sapaan jam), grup APLIKASI

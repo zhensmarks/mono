@@ -368,7 +368,6 @@ component BatchListActions inherits HorizontalLayout {
     callback reguler-manage();
     callback open-task-manager();
     callback tear-off-center();
-    callback run-automation();
     spacing: 8px * root.scale;
     Btn {
         label: "Pilih Folder";
@@ -381,12 +380,6 @@ component BatchListActions inherits HorizontalLayout {
         variant: "ghost";
         scale: root.scale;
         clicked => { root.reguler-manage(); }
-    }
-    Btn {
-        label: "▶ Otomasi";
-        variant: "ghost";
-        scale: root.scale;
-        clicked => { root.run-automation(); }
     }
     Btn {
         label: "☰ Tugas";
@@ -486,6 +479,11 @@ export component BatchView inherits Rectangle {
     in-out property <[RegulerSchoolRow]> reguler-scan-rows: [];
     in-out property <string> reguler-scan-status: "";
     in-out property <string> reguler-filter: "";
+    // Baris Daftar yang ditandai klik satu kali (-1 = tidak ada).
+    // Dobel-klik = tandai (masuk working set) + buka treeview
+    // (29 Nov 2026, abeng — ala MC: pilih dari Folder Reguler,
+    // proses dari treeview).
+    in-out property <int> reguler-selected-idx: -1;
     in-out property <[string]> reguler-months: ["Semua bulan"];
     in-out property <int> reguler-month-idx: 0;
     // Footer: tombol script dari scripts.json (atau default 5).
@@ -519,7 +517,6 @@ export component BatchView inherits Rectangle {
     callback batch-confirm-new-folder(string, string);
     callback batch-cancel-new-folder();
     callback batch-run-script(string);
-    callback batch-automation-run();
     callback batch-copy-master();
     callback batch-stop();
     callback batch-replace-auto();
@@ -568,12 +565,20 @@ export component BatchView inherits Rectangle {
                 padding-bottom: Design.space-xl;
                 spacing: Design.space-md;
 
-                // Header responsif (pola SettingRow: menumpuk saat
-                // sempit). Lebar: satu baris (judul + deskripsi +
-                // Folder Reguler + aksi). Sempit: dua baris (baris 1 =
-                // judul + deskripsi + dropdown; baris 2 = aksi rata
-                // kanan). Deskripsi elide + stretch supaya tidak
-                // mendorong tombol keluar (defect 28 Nov 2026).
+                // Header treeview — DUA BARIS (rombak 29 Nov 2026,
+                // abeng: tata ulang supaya rapi; SOURCE + OUTPUT tetap
+                // inti tampilan).
+                // Baris 1: grip + judul + aksi (‹ Daftar, ☰ Tugas).
+                // Baris 2: pemilih sekolah — dropdown working set
+                // (ala "Direktori :" master_creator: sekolah yang
+                // sudah dibuka dari Folder Reguler, dobel-klik Daftar
+                // menambahkannya) + Hitung. Dropdown stretch supaya
+                // nama sekolah panjang terbaca utuh.
+                // Deskripsi lama ("Pilih sekolah, lalu jalankan
+                // master.") dihapus — label "Sekolah:" + dropdown
+                // sudah menjelaskan alurnya. Satu struktur untuk
+                // lebar & sempit (dulu dua varian menumpuk) — baris 1
+                // muat di 520px (grip + judul + 2 tombol ≈ 300px).
                 // TANPA height tetap: ComboBox di baris ini harus bisa
                 // tumbuh saat terbuka (preferred-height) dan mendorong
                 // tree ke bawah — height tetap 36px membuat daftarnya
@@ -581,15 +586,13 @@ export component BatchView inherits Rectangle {
                 // kartu SOURCE/OUTPUT (defect 28 Nov 2026).
                 VerticalLayout {
                     spacing: 8px * root.ui-scale;
-                    // Header treeview — SEMUA kontrol 36px, skala 1
-                    // (28 Nov 2026, aturan presisi abeng 27 Nov 16:30):
+                    // Baris 1 — SEMUA kontrol 36px, skala 1 (28 Nov
+                    // 2026, aturan presisi abeng 27 Nov 16:30):
                     // header = baris kontrol padat seperti tree (tidak
-                    // ikut ui-scale). Dulu Btn/IconBtn/grip/title
-                    // memakai ui-scale (36px*1.755≈63px di 1280×800)
-                    // sementara TextField/ComboBox tetap 36px — teks
-                    // tombol menggantung ~14px di bawah garis tengah
-                    // field. Kini tiap anak 36px + konten dipusatkan
-                    // vertikal, jadi garis tengahnya sejajar.
+                    // ikut ui-scale). Judul di-stretch (punya isi, bukan
+                    // spacer kosong — spacer Rectangle kosong membuat
+                    // tombol kanan hilang, defect 28 Nov 2026) supaya
+                    // aksi selalu di ujung kanan.
                     HorizontalLayout {
                         spacing: 8px;
                         BatchTearGrip {
@@ -605,64 +608,42 @@ export component BatchView inherits Rectangle {
                             letter-spacing: 1px;
                             height: 36px;
                             vertical-alignment: center;
+                            horizontal-stretch: 1;
                         }
+                        BatchTreeActions {
+                            scale: 1;
+                            back-to-list() => { root.batch-back-to-list(); }
+                            open-task-manager() => { root.batch-open-task-manager(); }
+                        }
+                    }
+                    // Baris 2 — pemilih sekolah + Hitung.
+                    HorizontalLayout {
+                        spacing: 8px;
                         Text {
-                            text: "Pilih sekolah, lalu jalankan master.";
+                            text: "Sekolah:";
                             font-size: 12px;
                             color: Design.text-muted;
                             height: 36px;
                             vertical-alignment: center;
-                            horizontal-stretch: 1;
-                            overflow: elide;
                         }
-                        // Working set (ala "Direktori :" master_creator):
-                        // sekolah yang sudah dibuka dari Folder Reguler —
-                        // ganti dropdown = ganti sekolah di treeview.
-                        if !root.narrow : ComboBox {
-                            width: 240px;
+                        ComboBox {
                             model: root.batch-working-set-names;
                             current-index <=> root.batch-working-set-idx;
                             selected(index) => { root.batch-working-set-picked(index); }
+                            horizontal-stretch: 1;
                         }
-                        // Hitung (28 Nov 2026): ekstensi yang dihitung
-                        // untuk angka file di kanan nama folder.
-                        if !root.narrow : Text {
+                        Text {
                             text: "Hitung:";
                             font-size: 12px;
                             color: Design.text-muted;
                             height: 36px;
                             vertical-alignment: center;
                         }
-                        if !root.narrow : ComboBox {
-                            width: 110px;
-                            model: root.file-count-exts;
-                            current-index <=> root.batch-file-count-ext-idx;
-                            selected(index) => { root.batch-file-count-ext-picked(index); }
-                        }
-                        if !root.narrow : BatchTreeActions {
-                            scale: 1;
-                            back-to-list() => { root.batch-back-to-list(); }
-                            open-task-manager() => { root.batch-open-task-manager(); }
-                        }
-                    }
-                    if root.narrow : HorizontalLayout {
-                        spacing: 8px;
-                        ComboBox {
-                            model: root.batch-working-set-names;
-                            current-index <=> root.batch-working-set-idx;
-                            selected(index) => { root.batch-working-set-picked(index); }
-                            horizontal-stretch: 1;
-                        }
                         ComboBox {
                             width: 110px;
                             model: root.file-count-exts;
                             current-index <=> root.batch-file-count-ext-idx;
                             selected(index) => { root.batch-file-count-ext-picked(index); }
-                        }
-                        BatchTreeActions {
-                            scale: 1;
-                            back-to-list() => { root.batch-back-to-list(); }
-                            open-task-manager() => { root.batch-open-task-manager(); }
                         }
                     }
                 }
@@ -974,141 +955,132 @@ export component BatchView inherits Rectangle {
                                     close-menu => { root.batch-close-ctx(); }
                                 }
                             }
-                            // Baris aksi OUTPUT: BUAT MASTER (fase 2) +
-                            // tombol dokumen (▤, placeholder — Master
-                            // File Browser DITUNDA, bertahap, lokasinya
-                            // di side panel / log panel navigasi button).
-                            // Di DALAM panel OUTPUT (dokumen §3.5/§9).
-                            HorizontalLayout {
-                                height: 36px * root.ui-scale;
-                                spacing: 8px * root.ui-scale;
-                                Rectangle { horizontal-stretch: 1; }
-                                Btn {
-                                    label: "⧉ BUAT MASTER";
-                                    variant: "secondary";
-                                    scale: root.ui-scale;
-                                    enabled: !root.batch-running;
-                                    clicked => { root.batch-copy-master(); }
-                                }
-                                IconBtn {
-                                    glyph: "▤";
-                                    variant: "secondary";
-                                    scale: root.ui-scale;
-                                    size: 36px;
-                                    clicked => { root.show-toast("Master File Browser akan hadir di side panel (bertahap)."); }
-                                }
-                            }
                         }
                     }
                 }
 
-                // Baris A: indikator manifest + Replace. Tombol
-                // "▶ Fase 1" DIHAPUS 28 Nov 2026 (persis C#: tidak ada
-                // tombol Fase 1 — chip "buat_master" di footer yang
-                // menjalankan Fase 1). Manifest: dot hijau = ada
-                // (buat_master sudah jalan), merah = belum ada
-                // (BUAT MASTER akan error).
-                HorizontalLayout {
-                    height: 36px * root.ui-scale;
-                    spacing: 8px * root.ui-scale;
-                    HorizontalLayout {
-                        spacing: 6px * root.ui-scale;
-                        // Ambil sisa lebar (pola SettingRow) supaya
-                        // Replace selalu di ujung kanan — spacer
-                        // Rectangle kosong di sini yang membuat tombol
-                        // kanan hilang (28 Nov 2026).
-                        horizontal-stretch: 1;
-                        Text {
-                            text: "●";
-                            font-size: 10px * root.ui-scale;
-                            color: root.has-manifest ? Design.status-success : Design.status-danger;
-                            vertical-alignment: center;
-                        }
-                        Text {
-                            text: root.has-manifest ? "Manifest: ada" : "Manifest: belum ada";
-                            font-size: 12px * root.ui-scale;
-                            color: Design.text-secondary;
-                            vertical-alignment: center;
-                        }
-                    }
-                    Btn {
-                        label: "Replace";
-                        variant: "secondary";
-                        scale: root.ui-scale;
-                        // Nonaktif bila tidak ada yang dipilih — Replace
-                        // (Auto) butuh seleksi folder (28 Nov 2026: klik
-                        // tanpa seleksi hanya toast "Pilih folder dulu"
-                        // yang mudah terlewat, dikira tombol mati).
-                        enabled: root.batch-sel-count > 0;
-                        clicked => { root.batch-replace-auto(); }
-                    }
-                }
-
-                // Footer (dokumen §3.5): TOMBOL SCRIPT MASTER BERNAMA
-                // — satu tombol per file .py di Scripts/Master/
-                // (nama/urutan dari scripts.json; file "_" dan
-                // enabled:false tidak tampil). Klik = ExecuteMaster:
-                // proses SEMUA folder SOURCE, OUTPUT terisi, log
-                // "[SUCCESS] Batch Selesai.". Kanan: refresh (re-scan
-                // SOURCE & OUTPUT) + clear merah (kosongkan daftar).
-                // Chip di Flickable horizontal (scroll bila sempit);
+                // Footer (dokumen §3.5 + §16.6): SATU BAR AKSI dua
+                // baris (rombak 29 Nov 2026, abeng — tata ulang;
+                // dulu manifest + Replace di "Baris A" sendiri dan
+                // BUAT MASTER di dalam panel OUTPUT, kini semua aksi
+                // berkumpul di sini supaya alurnya satu garis).
+                // Baris 1: indikator manifest + ⧉ BUAT MASTER (fase 2,
+                // butuh manifest) ............ Replace + ↻ + ×.
+                // Baris 2: chip script master (Fase 1 = buat_master,
+                // + script lain dari scripts.json) + ■ Stop (saat
+                // jalan). ▤ (placeholder Master File Browser) DIHAPUS
+                // dari tree — rumahnya nanti di side panel / log panel
+                // sesuai rencana awal (bukan di footer tree).
                 // ↻ + × SELALU di ujung kanan — JANGAN pakai spacer
                 // Rectangle kosong sebelum keduanya (spacer itu yang
                 // membuat keduanya hilang di 1280/960/520px,
-                // 28 Nov 2026); Flickable-lah yang stretch.
+                // 28 Nov 2026); grup kiri-lah yang stretch (pola
+                // Baris A lama: grup berisi konten + stretch).
                 Card {
-                    height: 56px * root.ui-scale;
-                    HorizontalLayout {
+                    height: 98px * root.ui-scale;
+                    VerticalLayout {
                         x: 0;
                         y: 10px * root.ui-scale;
                         width: 100%;
-                        height: 36px * root.ui-scale;
-                        padding-left: Design.space-sm * root.ui-scale;
-                        padding-right: Design.space-sm * root.ui-scale;
                         spacing: 6px * root.ui-scale;
-                        chips-flick := Flickable {
-                            horizontal-stretch: 1;
-                            // Lebar konten = lebar baris chip (bukan
-                            // lebar Flickable): chip di luar lebar
-                            // tampil jadi scroll, bukan terpotong.
-                            // width eksplisit di chips-row memutus
-                            // binding loop (content-width <- row.width
-                            // <- content-width).
-                            content-width: chips-row.preferred-width;
-                            chips-row := HorizontalLayout {
-                                width: self.preferred-width;
+                        HorizontalLayout {
+                            height: 36px * root.ui-scale;
+                            padding-left: Design.space-sm * root.ui-scale;
+                            padding-right: Design.space-sm * root.ui-scale;
+                            spacing: 6px * root.ui-scale;
+                            HorizontalLayout {
+                                horizontal-stretch: 1;
                                 spacing: 6px * root.ui-scale;
-                                for s in root.batch-scripts:
-                                    Btn {
-                                        label: s;
-                                        variant: "secondary";
-                                        scale: root.ui-scale;
-                                        small: true;
-                                        enabled: !root.batch-running;
-                                        clicked => { root.batch-run-script(s); }
-                                    }
+                                Text {
+                                    text: "●";
+                                    font-size: 10px * root.ui-scale;
+                                    color: root.has-manifest ? Design.status-success : Design.status-danger;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    // Sempit: teks pendek (✓/✗) supaya
+                                    // baris 1 tetap muat di 520px.
+                                    text: root.narrow ? (root.has-manifest ? "✓ Manifest" : "✗ Manifest") : (root.has-manifest ? "Manifest: ada" : "Manifest: belum ada");
+                                    font-size: 12px * root.ui-scale;
+                                    color: Design.text-secondary;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            // BUAT MASTER di LUAR grup stretch (langsung
+                            // anak baris, pola Replace lama): Btn di
+                            // dalam grup stretch ikut melebar (350px —
+                            // lebar preferred-nya tak terhitung karena
+                            // layout dalam Btn width: 100%). Di luar
+                            // grup, lebarnya preferred normal.
+                            Btn {
+                                label: "⧉ BUAT MASTER";
+                                variant: "secondary";
+                                scale: root.ui-scale;
+                                enabled: !root.batch-running;
+                                clicked => { root.batch-copy-master(); }
+                            }
+                            Btn {
+                                label: "Replace";
+                                variant: "secondary";
+                                scale: root.ui-scale;
+                                // Nonaktif bila tidak ada yang dipilih —
+                                // Replace (Auto) butuh seleksi folder
+                                // (28 Nov 2026: klik tanpa seleksi hanya
+                                // toast "Pilih folder dulu" yang mudah
+                                // terlewat, dikira tombol mati).
+                                enabled: root.batch-sel-count > 0;
+                                clicked => { root.batch-replace-auto(); }
+                            }
+                            IconBtn {
+                                glyph: "↻";
+                                variant: "ghost";
+                                scale: root.ui-scale;
+                                size: 36px;
+                                clicked => { root.batch-refresh(); }
+                            }
+                            IconBtn {
+                                glyph: "×";
+                                variant: "danger";
+                                scale: root.ui-scale;
+                                size: 36px;
+                                clicked => { root.batch-clear(); }
                             }
                         }
-                        if root.batch-running : Btn {
-                            label: "■ Stop";
-                            variant: "danger";
-                            scale: root.ui-scale;
-                            small: true;
-                            clicked => { root.batch-stop(); }
-                        }
-                        IconBtn {
-                            glyph: "↻";
-                            variant: "ghost";
-                            scale: root.ui-scale;
-                            size: 36px;
-                            clicked => { root.batch-refresh(); }
-                        }
-                        IconBtn {
-                            glyph: "×";
-                            variant: "danger";
-                            scale: root.ui-scale;
-                            size: 36px;
-                            clicked => { root.batch-clear(); }
+                        HorizontalLayout {
+                            height: 36px * root.ui-scale;
+                            padding-left: Design.space-sm * root.ui-scale;
+                            padding-right: Design.space-sm * root.ui-scale;
+                            spacing: 6px * root.ui-scale;
+                            chips-flick := Flickable {
+                                horizontal-stretch: 1;
+                                // Lebar konten = lebar baris chip (bukan
+                                // lebar Flickable): chip di luar lebar
+                                // tampil jadi scroll, bukan terpotong.
+                                // width eksplisit di chips-row memutus
+                                // binding loop (content-width <- row.width
+                                // <- content-width).
+                                content-width: chips-row.preferred-width;
+                                chips-row := HorizontalLayout {
+                                    width: self.preferred-width;
+                                    spacing: 6px * root.ui-scale;
+                                    for s in root.batch-scripts:
+                                        Btn {
+                                            label: s;
+                                            variant: "secondary";
+                                            scale: root.ui-scale;
+                                            small: true;
+                                            enabled: !root.batch-running;
+                                            clicked => { root.batch-run-script(s); }
+                                        }
+                                }
+                            }
+                            if root.batch-running : Btn {
+                                label: "■ Stop";
+                                variant: "danger";
+                                scale: root.ui-scale;
+                                small: true;
+                                clicked => { root.batch-stop(); }
+                            }
                         }
                     }
                 }
@@ -1155,28 +1127,27 @@ export component BatchView inherits Rectangle {
                             TextField {
                                 placeholder: "Cari nama sekolah…";
                                 text: root.reguler-filter;
-                                edited(text) => { root.reguler-filter = text; root.batch-reguler-filter-changed(text); }
+                                edited(text) => { root.reguler-filter = text; root.reguler-selected-idx = -1; root.batch-reguler-filter-changed(text); }
                                 horizontal-stretch: 1;
                             }
                             ComboBox {
                                 width: root.narrow ? 140px : 160px;
                                 model: root.reguler-months;
                                 current-index <=> root.reguler-month-idx;
-                                selected(index) => { root.batch-reguler-month-picked(index); }
+                                selected(index) => { root.reguler-selected-idx = -1; root.batch-reguler-month-picked(index); }
                             }
                             IconBtn {
                                 glyph: "↻";
                                 variant: "ghost";
                                 scale: 1;
                                 size: 36px;
-                                clicked => { root.batch-reguler-refresh(); }
+                                clicked => { root.reguler-selected-idx = -1; root.batch-reguler-refresh(); }
                             }
                             if !root.narrow : BatchListActions {
                                 scale: 1;
                                 show-tear-off: root.show-tear-off;
                                 pick-folder() => { root.batch-pick-folder(); }
                                 reguler-manage() => { root.batch-reguler-manage(); }
-                                run-automation() => { root.batch-automation-run(); }
                                 open-task-manager() => { root.batch-open-task-manager(); }
                                 tear-off-center() => { root.batch-tear-off-center(); }
                             }
@@ -1189,7 +1160,6 @@ export component BatchView inherits Rectangle {
                                 show-tear-off: root.show-tear-off;
                                 pick-folder() => { root.batch-pick-folder(); }
                                 reguler-manage() => { root.batch-reguler-manage(); }
-                                run-automation() => { root.batch-automation-run(); }
                                 open-task-manager() => { root.batch-open-task-manager(); }
                                 tear-off-center() => { root.batch-tear-off-center(); }
                             }
@@ -1213,10 +1183,13 @@ export component BatchView inherits Rectangle {
                     // bukan jiplak Qt). Kolom JPG + Jenis dihapus
                     // 29 Nov 2026 (abeng: "aneh banget"); kolom Kode +
                     // PSD dihapus 29 Nov 2026 (abeng: cukup 3 kolom
-                    // saja). Klik satu kali pada baris = pilih sekolah
-                    // + buka treeview (sama seperti sebelumnya).
-                    // Filter cari + dropdown bulan tetap jalan
-                    // (memfilter reguler-scan-rows di Rust).
+                    // saja). Klik satu kali pada baris = tandai baris
+                    // (highlight); DOBEL-KLIK = pilih sekolah (masuk
+                    // working set → dropdown treeview) + buka treeview
+                    // (29 Nov 2026, abeng — proses dipilih dari tree,
+                    // bukan dari Daftar). Filter cari + dropdown bulan
+                    // tetap jalan (memfilter reguler-scan-rows di Rust)
+                    // dan mereset tanda baris.
                     // TINGGI BARIS eksplisit 30px (defect 28 Nov 2026:
                     // tanpa height eksplisit Slint 1.19 membagi ruang
                     // ekstra ke semua baris). BUNGKUS: Flickable di
@@ -1282,13 +1255,14 @@ export component BatchView inherits Rectangle {
                                         spacing: 0px;
                                         for r[idx] in root.reguler-scan-rows : Rectangle {
                                             height: 30px;
-                                            background: list-row-touch.has-hover ? Design.bg-hover : transparent;
+                                            background: root.reguler-selected-idx == idx ? Design.accent-subtle : (list-row-touch.has-hover ? Design.bg-hover : transparent);
                                             border-radius: Design.radius-sm;
                                             list-row-touch := TouchArea {
                                                 width: parent.width;
                                                 height: parent.height;
                                                 mouse-cursor: pointer;
-                                                clicked => { root.batch-list-open-school(idx); }
+                                                clicked => { root.reguler-selected-idx = idx; }
+                                                double-clicked => { root.batch-list-open-school(idx); }
                                             }
                                             HorizontalLayout {
                                                 x: 0; y: 0; width: 100%; height: 100%;

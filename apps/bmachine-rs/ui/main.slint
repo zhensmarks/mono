@@ -1415,7 +1415,6 @@ export component AppWindow inherits Window {
     callback batch-confirm-new-folder(string, string);
     callback batch-cancel-new-folder();
     callback batch-run-script(string);
-    callback batch-automation-run();
     callback batch-copy-master();
     callback batch-stop();
     callback batch-replace-auto();
@@ -1636,7 +1635,14 @@ export component AppWindow inherits Window {
                 background: root.show-flyout ? Design.bg-hover : Design.card-bg;
                 border-color: Design.separator;
                 border-width: 1px;
-                border-radius: 22px * root.ui-scale;
+                // Bentuk avatar = bentuk tombol navigasi (abeng
+                // 29 Nov 2026): ikut `nav-pill-radius` (master style
+                // dashboard — Capsule 999px / Rounded 10px / Flat 4px,
+                // Sakuga 6px), dibatasi setengah sisi avatar (22px)
+                // supaya tetap bulat di tema capsule — pola yang sama
+                // dengan highlight NavTab (design.slint) dan panel
+                // flyout nav-expand (main.slint:3636).
+                border-radius: min(Design.nav-pill-radius, 22px * root.ui-scale);
                 account-touch := TouchArea {
                     mouse-cursor: pointer;
                     clicked => { root.show-flyout = !root.show-flyout; }
@@ -2578,7 +2584,6 @@ export component AppWindow inherits Window {
                 batch-confirm-new-folder(name, panel) => { root.batch-confirm-new-folder(name, panel); }
                 batch-cancel-new-folder() => { root.batch-cancel-new-folder(); }
                 batch-run-script(name) => { root.batch-run-script(name); }
-                batch-automation-run() => { root.batch-automation-run(); }
                 batch-copy-master() => { root.batch-copy-master(); }
                 batch-stop() => { root.batch-stop(); }
                 batch-replace-auto() => { root.batch-replace-auto(); }

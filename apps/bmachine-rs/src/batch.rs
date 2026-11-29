@@ -86,14 +86,16 @@ pub fn is_month_folder(name: &str) -> bool {
 /// - Cari folder bulan di atas path (maks 5 level ke atas, regex
 ///   `^\d{2}\s+\w+\s+\d{4}$`); `relative` = path relatif dari folder
 ///   bulan itu.
-/// - Kasus khusus `PILIHAN`: output diarahkan ke parent folder
-///   (folder proyeknya), bukan ke folder `PILIHAN` itu sendiri.
+/// - Kasus khusus `PILIHAN` (termasuk typo seperti PILIHIN/PLIHIN,
+///   via `is_pilihan_name` — abeng 29 Nov 2026): output diarahkan ke
+///   parent folder (folder proyeknya), bukan ke folder `PILIHAN` itu
+///   sendiri.
 /// - Kalau tidak ketemu folder bulan: fallback = nama folder saja.
 /// - `OutputPath = LocalOutput + relative`.
 pub fn predict_output_path(local_output: &Path, source_path: &Path) -> PathBuf {
     // Efektif: PILIHAN → parent-nya.
     let effective = match source_path.file_name().and_then(|n| n.to_str()) {
-        Some(n) if n.eq_ignore_ascii_case("pilihan") => {
+        Some(n) if is_pilihan_name(n) => {
             source_path.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| source_path.to_path_buf())
         }
         _ => source_path.to_path_buf(),
@@ -925,6 +927,9 @@ pub fn scan_reguler_month(
             up == "DOC"
                 || up.starts_with("MENTAHAN")
                 || up.starts_with("PILIHAN")
+                // Typo PILIHAN ("PILIHIN", "PLIHIN") juga menandai
+                // sekolah (abeng 29 Nov 2026).
+                || is_pilihan_name(&up)
         });
         if !child_dirs.is_empty() && !has_files && !has_school_child {
             for (sekolah, spath) in child_dirs {
@@ -1108,35 +1113,83 @@ pub fn reguler_merge_rows(
 /// Semua kegagalan (basename/listdir) ditangkap → None/lanjut.
 /// (Rust PathBuf dari read_dir join sudah ternormalisasi —
 /// setara normpath; tidak ada trailing-slash.)
+///
+/// PENYIMPANGAN dari MC (abeng 29 Nov 2026, WAJIB): pencocokan nama
+/// memakai `is_pilihan_name` — jarak Levenshtein ≤ 2 ke "PILIHAN",
+/// bukan exact "PILIHAN". Folder pick_root di lapangan sering typo
+/// ("PILIHIN", "PLIHIN"). Langkah 3+4 digabung jadi satu scan yang
+/// memilih kandidat TERBAIK (jarak terkecil; seri → nama terkecil,
+/// deterministik) — exact "PILIHAN" (jarak 0) selalu menang bila ada.
+/// Berlaku untuk tampilan SOURCE di tree DAN pemicu proses (keduanya
+/// lewat fungsi ini).
 pub fn resolve_pilihan_dir(school: &Path) -> Option<PathBuf> {
     // 1. Bukan dir → missing.
     if !school.is_dir() {
         return None;
     }
-    // 2. Folder itu sendiri sudah PILIHAN.
+    // 2. Folder itu sendiri sudah PILIHAN (termasuk typo).
     if let Some(base) = school.file_name().and_then(|n| n.to_str()) {
-        if base.trim().to_ascii_uppercase() == "PILIHAN" {
+        if is_pilihan_name(base) {
             return Some(school.to_path_buf());
         }
     }
-    // 3. Subfolder persis "PILIHAN" (huruf besar).
-    let cand = school.join("PILIHAN");
-    if cand.is_dir() {
-        return Some(cand);
-    }
-    // 4. Scan anak-anak: varian huruf apa pun.
+    // 3+4. Scan anak-anak: kandidat terbaik (jarak terkecil ke
+    // "PILIHAN"; seri → nama terkecil supaya deterministik).
+    let mut best: Option<(usize, String, PathBuf)> = None;
     if let Ok(rd) = std::fs::read_dir(school) {
         for e in rd.flatten() {
+            if !e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+                continue;
+            }
             let name = e.file_name().to_string_lossy().into_owned();
-            if name.trim().to_ascii_uppercase() == "PILIHAN"
-                && e.file_type().map(|t| t.is_dir()).unwrap_or(false)
-            {
-                return Some(e.path());
+            let d = pilihan_distance(&name);
+            if d > 2 {
+                continue;
+            }
+            let replace = match &best {
+                None => true,
+                Some((bd, bn, _)) => d < *bd || (d == *bd && name < *bn),
+            };
+            if replace {
+                best = Some((d, name, e.path()));
             }
         }
     }
     // 5. Tidak ada.
-    None
+    best.map(|(_, _, p)| p)
+}
+
+/// Jarak Levenshtein (edit distance) antara dua string pendek.
+fn levenshtein(a: &str, b: &str) -> usize {
+    let a: Vec<char> = a.chars().collect();
+    let b: Vec<char> = b.chars().collect();
+    let mut prev: Vec<usize> = (0..=b.len()).collect();
+    let mut cur = vec![0usize; b.len() + 1];
+    for (i, ca) in a.iter().enumerate() {
+        cur[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let cost = if ca == cb { 0 } else { 1 };
+            cur[j + 1] = (prev[j + 1] + 1).min(cur[j] + 1).min(prev[j] + cost);
+        }
+        std::mem::swap(&mut prev, &mut cur);
+    }
+    prev[b.len()]
+}
+
+/// Jarak nama folder (trim + huruf besar) ke "PILIHAN".
+fn pilihan_distance(name: &str) -> usize {
+    levenshtein(&name.trim().to_ascii_uppercase(), "PILIHAN")
+}
+
+/// Apakah nama folder ini varian (termasuk typo) dari "PILIHAN"?
+/// Cocok bila jarak Levenshtein ≤ 2 — mencakup "PILIHAN", "Pilihan",
+/// "PILIHIN", "PLIHIN", "PILIH", "PILIHAN2"; menolak "DOC",
+/// "MENTAHAN", "PILOT", "PILIHAN SEKOLAH" (jarak > 2).
+/// (Abeng 29 Nov 2026: folder pick_root di lapangan sering typo —
+/// resolve harus robust, bukan exact "PILIHAN" saja. Penyimpangan
+/// dari MC yang disengaja, seperti underscore pemisah nomor.)
+pub fn is_pilihan_name(name: &str) -> bool {
+    pilihan_distance(name) <= 2
 }
 
 /// Subdirektori (bukan file tersembunyi) satu folder, urut natural.
@@ -1309,42 +1362,6 @@ pub fn filter_reguler_rows(rows: &[RegulerRow], query: &str, month: &str) -> Vec
         })
         .cloned()
         .collect()
-}
-
-// ---------------------------------------------------------------------------
-// Otomasi ala Master Creator — pilih baris yang diproses berurutan.
-// Aturan MC (`scan_targets`, diadaptasi ke model baris Daftar):
-// - Per bulan (urut natural): bila ada baris bernomor → HANYA yang
-//   bernomor, urut nomor naik; folder tak bernomor dibuang (MC:
-//   `others` tidak dipakai bila ada yang bernomor).
-// - Bila tak ada yang bernomor di bulan itu → semua baris bulan itu
-//   (= kelas-kelas dari root, fallback MC: root sendiri jadi satu
-//   target), urut natural nama sekolah.
-// Baris dari bulan berbeda tidak dicampur: bulan diproses satu-satu.
-// ---------------------------------------------------------------------------
-
-/// Pilih baris untuk otomasi dari baris yang sedang tampil (sudah
-/// difilter bulan + cari). Urutan = urutan proses otomasi.
-pub fn select_automation_rows(rows: &[RegulerRow]) -> Vec<RegulerRow> {
-    // Kelompokkan per bulan (urut natural), pertahankan urutan bulan.
-    let mut months: Vec<String> = rows.iter().map(|r| r.bulan.clone()).collect();
-    months.sort_by(|a, b| natural_cmp(a, b));
-    months.dedup();
-    let mut out: Vec<RegulerRow> = Vec::new();
-    for bulan in months {
-        let mut group: Vec<&RegulerRow> =
-            rows.iter().filter(|r| r.bulan == bulan).collect();
-        let mut numbered: Vec<&RegulerRow> =
-            group.iter().copied().filter(|r| r.number.is_some()).collect();
-        if !numbered.is_empty() {
-            numbered.sort_by_key(|r| r.number.unwrap_or(0));
-            out.extend(numbered.into_iter().cloned());
-        } else {
-            group.sort_by(|a, b| natural_cmp(&a.sekolah, &b.sekolah));
-            out.extend(group.into_iter().cloned());
-        }
-    }
-    out
 }
 
 // ---------------------------------------------------------------------------
@@ -1698,8 +1715,12 @@ impl BatchState {
             let p = &self.roots[0].source_path;
             // Sumber hasil resolusi PILIHAN: header menampilkan nama
             // sekolah (parent), bukan "PILIHAN" — user memilih sekolah,
-            // isi tree-nya memang dari folder PILIHAN.
-            if p.file_name().map(|n| n.eq_ignore_ascii_case("pilihan")).unwrap_or(false) {
+            // isi tree-nya memang dari folder PILIHAN. Berlaku juga
+            // untuk typo ("PILIHIN", "PLIHIN") — abeng 29 Nov 2026.
+            if p.file_name()
+                .map(|n| is_pilihan_name(&n.to_string_lossy()))
+                .unwrap_or(false)
+            {
                 return p
                     .parent()
                     .and_then(|par| par.file_name())
@@ -1776,6 +1797,15 @@ mod tests {
             predict_output_path(local, src),
             PathBuf::from("/tmp/OUT/28_SDN BANTAR KAMBING 03")
         );
+        // Typo pick_root (abeng 29 Nov 2026) ikut dipetakan ke parent.
+        for typo in ["PILIHIN", "PLIHIN", "Pilihan"] {
+            let src = Path::new("/data/11 NOVEMBER 2026/28_SDN BANTAR KAMBING 03").join(typo);
+            assert_eq!(
+                predict_output_path(local, &src),
+                PathBuf::from("/tmp/OUT/28_SDN BANTAR KAMBING 03"),
+                "typo {typo} harus dipetakan ke folder sekolah"
+            );
+        }
     }
 
     #[test]
@@ -2153,37 +2183,6 @@ mod tests {
     }
 
     #[test]
-    fn select_automation_rows_mc_rule() {
-        // Aturan MC: per bulan, bernomor dulu (urut nomor); bila tak
-        // ada yang bernomor → semua baris = kelas root.
-        let mk = |bulan: &str, sekolah: &str, number: Option<u32>| RegulerRow {
-            bulan: bulan.to_string(),
-            marketing: String::new(),
-            sekolah: sekolah.to_string(),
-            path: format!("/tmp/{}/{}", bulan, sekolah),
-            counts: FileCounts::default(),
-            number,
-            kind: "UNKNOWN".to_string(),
-            note_codes: String::new(),
-            best_psd: String::new(),
-        };
-        let rows = vec![
-            mk("05 November 2026", "26_TK A", None),
-            mk("05 November 2026", "3. WISUDA C", Some(3)),
-            mk("05 November 2026", "1. PAS FOTO B", Some(1)),
-            mk("06 Desember 2026", "SDN X", None),
-            mk("06 Desember 2026", "SDN Y", None),
-        ];
-        let picked = select_automation_rows(&rows);
-        let names: Vec<&str> = picked.iter().map(|r| r.sekolah.as_str()).collect();
-        // Bulan 1: hanya bernomor, urut nomor. Bulan 2: semua (tak ada nomor).
-        assert_eq!(
-            names,
-            vec!["1. PAS FOTO B", "3. WISUDA C", "SDN X", "SDN Y"]
-        );
-    }
-
-    #[test]
     fn reguler_cache_diff_and_merge_only_touched_month() {
         let root = tmpdir("cache-diff");
         let m1 = root.join("02 AGUSTUS 2026");
@@ -2274,6 +2273,47 @@ mod tests {
     }
 
     #[test]
+    fn resolve_pilihan_dir_accepts_pilihan_typos() {
+        // Abeng 29 Nov 2026 (WAJIB): folder pick_root sering typo —
+        // "PILIHIN", "PLIHIN", dst. — resolve harus robust (fuzzy).
+        assert!(is_pilihan_name("PILIHAN"));
+        assert!(is_pilihan_name("Pilihan"));
+        assert!(is_pilihan_name("pilihan"));
+        assert!(is_pilihan_name("PILIHIN"));
+        assert!(is_pilihan_name("PLIHIN"));
+        assert!(is_pilihan_name("PILIH"));
+        assert!(is_pilihan_name("PILIHAN2"));
+        assert!(is_pilihan_name("PILHAN"));
+        assert!(!is_pilihan_name("DOC"));
+        assert!(!is_pilihan_name("MENTAHAN"));
+        assert!(!is_pilihan_name("PILOT"));
+        assert!(!is_pilihan_name("PILIHAN SEKOLAH"));
+        assert!(!is_pilihan_name(""));
+
+        let root = tmpdir("pilihan-typo");
+        // Typo sebagai subfolder.
+        let s1 = root.join("SDN-T1");
+        fs::create_dir_all(s1.join("PILIHIN")).unwrap();
+        assert_eq!(resolve_pilihan_dir(&s1).unwrap(), s1.join("PILIHIN"));
+        let s2 = root.join("SDN-T2");
+        fs::create_dir_all(s2.join("PLIHIN")).unwrap();
+        assert_eq!(resolve_pilihan_dir(&s2).unwrap(), s2.join("PLIHIN"));
+        // Folder itu sendiri typo -> kembalikan apa adanya.
+        let s3 = root.join("PILIHIN");
+        fs::create_dir_all(&s3).unwrap();
+        assert_eq!(resolve_pilihan_dir(&s3).unwrap(), s3);
+        // Exact menang atas typo bila keduanya ada.
+        let s4 = root.join("SDN-T4");
+        fs::create_dir_all(s4.join("PILIHIN")).unwrap();
+        fs::create_dir_all(s4.join("PILIHAN")).unwrap();
+        assert_eq!(resolve_pilihan_dir(&s4).unwrap(), s4.join("PILIHAN"));
+        // Bukan varian PILIHAN -> tetap None.
+        let s5 = root.join("SDN-T5");
+        fs::create_dir_all(s5.join("PILOT")).unwrap();
+        assert!(resolve_pilihan_dir(&s5).is_none());
+    }
+
+    #[test]
     fn header_source_name_shows_school_for_pilihan_source() {
         let mut st = BatchState::default();
         st.local_output = "/tmp/out".to_string();
@@ -2281,6 +2321,9 @@ mod tests {
         assert_eq!(st.header_source_name(), "SDN-A");
         st.add_folder(Path::new("/data/28 NOVEMBER 2026/SDN-B"));
         assert_eq!(st.header_source_name(), "SDN-B");
+        // Typo PILIHIN tetap tampil nama sekolah (abeng 29 Nov 2026).
+        st.add_folder(Path::new("/data/28 NOVEMBER 2026/SDN-C/PILIHIN"));
+        assert_eq!(st.header_source_name(), "SDN-C");
     }
 
     #[test]

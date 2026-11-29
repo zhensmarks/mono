@@ -1989,7 +1989,6 @@ export component BatchWindow inherits Window {
     callback batch-confirm-new-folder(string, string);
     callback batch-cancel-new-folder();
     callback batch-run-script(string);
-    callback batch-automation-run();
     callback batch-copy-master();
     callback batch-stop();
     callback batch-replace-auto();
@@ -2171,7 +2170,6 @@ export component BatchWindow inherits Window {
                 batch-confirm-new-folder(name, panel) => { root.batch-confirm-new-folder(name, panel); }
                 batch-cancel-new-folder() => { root.batch-cancel-new-folder(); }
                 batch-run-script(name) => { root.batch-run-script(name); }
-                batch-automation-run() => { root.batch-automation-run(); }
                 batch-copy-master() => { root.batch-copy-master(); }
                 batch-stop() => { root.batch-stop(); }
                 batch-replace-auto() => { root.batch-replace-auto(); }

@@ -331,37 +331,6 @@ impl BatchRunRoot {
             master3,
         }
     }
-
-    pub fn with_script(mut self, script_file: String) -> Self {
-        self.script_file = Some(script_file);
-        self
-    }
-}
-
-/// Pilih skrip otomasi untuk satu folder sekolah ala Master Creator:
-/// jenis folder → nama skrip (`kind_script_file`), hanya bila file
-/// skrip itu ADA di `Scripts/Master/`; bila skrip jenisnya tidak ada
-/// → fallback `buat_master.py` bila ada; bila itu pun tidak ada →
-/// None (item dilewati dengan peringatan oleh pemanggil).
-pub fn resolve_automation_script(
-    kind: crate::mc_scan::McKind,
-    folder_name: &str,
-    scripts_dir: &std::path::Path,
-) -> Option<String> {
-    // `scan_master_scripts` menerima folder Scripts (ia sendiri yang
-    // menambahkan "Master") — jangan join "Master" di sini.
-    let entries = scan_master_scripts(scripts_dir);
-    let available: Vec<String> = entries.iter().map(|e| e.filename.clone()).collect();
-    let picked = crate::mc_scan::kind_script_file(kind, folder_name, &available);
-    let master_dir = scripts_dir.join("Master");
-    if master_dir.join(&picked).is_file() {
-        return Some(picked);
-    }
-    // Skrip jenis tidak ada → fallback buat_master.py bila ada.
-    if picked != "buat_master.py" && master_dir.join("buat_master.py").is_file() {
-        return Some("buat_master.py".to_string());
-    }
-    None
 }
 
 /// Jalankan script untuk SEMUA root berurutan (C# `ExecuteMaster`).
@@ -563,35 +532,6 @@ mod tests {
         let list = scan_master_scripts(&d);
         let names: Vec<&str> = list.iter().map(|e| e.display.as_str()).collect();
         assert_eq!(names, vec!["pasfoto", "wisuda"]);
-    }
-
-    #[test]
-    fn resolve_automation_script_picks_kind_script() {
-        // Regresi 29 Nov 2026 (temuan verifikasi GUI batch2-03):
-        // `resolve_automation_script` sempat memanggil
-        // `scan_master_scripts(&scripts_dir.join("Master"))`, padahal
-        // fungsi itu sendiri yang menambahkan "Master" — hasilnya
-        // daftar kosong dan semua otomasi jatuh ke buat_master.py.
-        use crate::mc_scan::McKind;
-        let d = tmpdir("resolve-script");
-        let m = d.join("Master");
-        write_file(&m.join("wisuda.py"), "# stub\n");
-        write_file(&m.join("buat_master.py"), "# stub\n");
-        assert_eq!(
-            resolve_automation_script(McKind::Wisuda, "2. WISUDA SDN X", &d),
-            Some("wisuda.py".to_string())
-        );
-        // Skrip jenis tidak ada → fallback buat_master.py.
-        assert_eq!(
-            resolve_automation_script(McKind::Profesi, "SDN PROFESI", &d),
-            Some("buat_master.py".to_string())
-        );
-        // Tidak ada satu pun → None (item dilewati).
-        let empty = tmpdir("resolve-script-empty");
-        assert_eq!(
-            resolve_automation_script(McKind::Wisuda, "2. WISUDA SDN X", &empty),
-            None
-        );
     }
 
     #[test]

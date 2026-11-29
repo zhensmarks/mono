@@ -7,19 +7,16 @@
 //! yang disengaja (dicatat di PERUBAHAN.md):
 //! - Regex ditulis tangan (tanpa crate regex — build offline).
 //!   `PL(A)?K(A|E)?T` dicocokkan manual.
-//! - Sort kelas memakai `natural_cmp` (batch.rs); lambda sort MC tidak
-//!   terekstrak utuh dari bytecode.
-//! - `scan_targets` diadaptasi ke baris Daftar via
-//!   `batch::select_automation_rows` (MC membuang folder tak bernomor
-//!   bila ada yang bernomor; bila tak ada yang bernomor, MC memproses
-//!   root sebagai satu target yang kelas-kelasnya = subfolder sekolah).
+//! - Mesin otomasi (`scan_targets`, deteksi kategori/folder/kelas
+//!   utama, `kind_script_file`) DIHAPUS 29 Nov 2026 bersama tombol
+//!   ▶ Otomasi — alur baru: dobel-klik Daftar → dropdown tree →
+//!   proses dari tree. Yang tersisa dari studi MC: parse nomor,
+//!   deteksi jenis, NOTE, dan PSD (dipakai baris Daftar).
 //! - **Pemisah nomor prefix + underscore `_`** (abeng, 29 Nov 2026,
 //!   "ubah saja"): MC hanya kenal `.` `,` `)` — port ini menerima
 //!   `_` juga, supaya folder gaya abeng "26_TK..." ikut bernomor.
 
 use std::path::{Path, PathBuf};
-
-use crate::batch::natural_cmp;
 
 // ---------------------------------------------------------------------------
 // 1. Parse nomor prefix — MC `_automation_parse_prefix_number`
@@ -103,24 +100,6 @@ impl McKind {
         }
     }
 
-    /// Kebalikan `label` — baca kembali label yang tersimpan di cache
-    /// (baris fallback / cache lama). Label tak dikenal → Unknown.
-    pub fn from_label(s: &str) -> McKind {
-        match s.to_ascii_uppercase().as_str() {
-            "SPORTY" => McKind::Sporty,
-            "NON_REG" => McKind::NonReg,
-            "BERSAMA" => McKind::Bersama,
-            "WISUDA" => McKind::Wisuda,
-            "PROFESI" => McKind::Profesi,
-            "FREE_SEKOLAH" => McKind::FreeSekolah,
-            "PAS_FOTO" => McKind::PasFoto,
-            "PLAKAT" => McKind::Plakat,
-            "MENDALI" => McKind::Mendali,
-            "BOX_PENSIL" => McKind::BoxPensil,
-            "HANGING" => McKind::Hanging,
-            _ => McKind::Unknown,
-        }
-    }
 }
 
 fn contains_any(up: &str, keys: &[&str]) -> bool {
@@ -204,203 +183,6 @@ pub fn detect_kind(folder_name: &str) -> McKind {
         return McKind::Hanging;
     }
     McKind::Unknown
-}
-
-// ---------------------------------------------------------------------------
-// 3. Scan target — MC `_automation_scan_targets` (PERSIS).
-//    Direktori saja; bernomor diurutkan naik; bila TIDAK ADA yang
-//    bernomor → satu target = root itu sendiri. Folder tak bernomor
-//    DIBUANG bila ada yang bernomor (MC: `others` tidak dipakai).
-// ---------------------------------------------------------------------------
-
-#[derive(Debug, Clone)]
-pub struct ScanTarget {
-    pub name: String,
-    pub path: PathBuf,
-    pub number: Option<u32>,
-    pub kind: McKind,
-}
-
-pub fn scan_targets(root_dir: &Path) -> Vec<ScanTarget> {
-    if !root_dir.is_dir() {
-        return Vec::new();
-    }
-    let mut subfolders: Vec<String> = Vec::new();
-    if let Ok(rd) = std::fs::read_dir(root_dir) {
-        for e in rd.flatten() {
-            let name = e.file_name().to_string_lossy().into_owned();
-            if e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
-                subfolders.push(name);
-            }
-        }
-    }
-    let mut numbered: Vec<(u32, String)> = Vec::new();
-    for f in subfolders {
-        if let Some(n) = parse_prefix_number(&f) {
-            numbered.push((n, f));
-        }
-        // MC: tak bernomor → `others` (tidak dipakai di `ordered`).
-    }
-    if !numbered.is_empty() {
-        numbered.sort_by_key(|(n, _)| *n);
-        return numbered
-            .into_iter()
-            .map(|(n, f)| {
-                let kind = detect_kind(&f);
-                ScanTarget { path: root_dir.join(&f), name: f, number: Some(n), kind }
-            })
-            .collect();
-    }
-    // Fallback MC: root sendiri jadi satu target.
-    let name = root_dir
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| root_dir.to_string_lossy().into_owned());
-    let kind = detect_kind(&name);
-    vec![ScanTarget { name, path: root_dir.to_path_buf(), number: None, kind }]
-}
-
-// ---------------------------------------------------------------------------
-// 4. Kategori utama + folder utama + kelas — MC
-//    `_automation_detect_primary_category` /
-//    `_automation_detect_primary_folder` /
-//    `_automation_detect_primary_classes` (PERSIS).
-// ---------------------------------------------------------------------------
-
-/// Kategori utama dari daftar target (nama target pertama yang cocok):
-/// "MANASIK" | "WISUDA" | "PROFESI" | "" (SPORTY → PROFESI, seperti MC).
-pub fn detect_primary_category(targets: &[ScanTarget]) -> &'static str {
-    for t in targets {
-        let up = t.name.to_ascii_uppercase();
-        if up.contains("MANASIK") || up.contains("MSK") {
-            return "MANASIK";
-        }
-        if up.contains("WISUDA") || up.contains("WISHUDA") || up.contains("WSD") {
-            return "WISUDA";
-        }
-        if up.contains("PROFESI") || up.contains("OB PROFESI") || up.trim() == "OB" {
-            return "PROFESI";
-        }
-        if up.contains("SPORTY") || up.contains("SPOTRY") {
-            return "PROFESI";
-        }
-    }
-    ""
-}
-
-/// Folder utama: target pertama yang jenisnya WISUDA/PROFESI/SPORTY;
-/// bila tidak ada → target pertama; bila daftar kosong → None.
-pub fn detect_primary_folder(targets: &[ScanTarget]) -> Option<usize> {
-    for (i, t) in targets.iter().enumerate() {
-        if matches!(t.kind, McKind::Wisuda | McKind::Profesi | McKind::Sporty) {
-            return Some(i);
-        }
-    }
-    if targets.is_empty() {
-        None
-    } else {
-        Some(0)
-    }
-}
-
-/// Apakah nama subfolder "seperti kelas" (MC `is_class_like_name`):
-/// mengandung KELAS/KLS/KELOMPOK/KLP/GROUP/GRUP/ROMBEL.
-pub fn is_class_like_name(name: &str) -> bool {
-    let u = name.trim().to_ascii_uppercase();
-    if u.is_empty() {
-        return false;
-    }
-    ["KELAS", "KLS", "KELOMPOK", "KLP", "GROUP", "GRUP", "ROMBEL"]
-        .iter()
-        .any(|k| u.contains(k))
-}
-
-/// Apakah subfolder diabaikan sebagai kelas (MC `is_ignored`): kosong,
-/// diawali '.' / '#', bernama NOTE/NOTES, atau mengandung
-/// MASTER/PSD/TEMPLATE/BAHAN/HASIL/OUTPUT/EXPORT.
-pub fn is_ignored_name(name: &str) -> bool {
-    let u = name.trim().to_ascii_uppercase();
-    if u.is_empty() {
-        return true;
-    }
-    if u.starts_with('.') || u.starts_with('#') {
-        return true;
-    }
-    if u == "NOTE" || u == "NOTES" {
-        return true;
-    }
-    ["MASTER", "PSD", "TEMPLATE", "BAHAN", "HASIL", "OUTPUT", "EXPORT"]
-        .iter()
-        .any(|k| u.contains(k))
-}
-
-/// Deteksi subfolder kelas dari folder utama (MC PERSIS):
-/// - PROFESI + ada kelas → hanya yang "seperti kelas", urut natural;
-///   bila tidak ada yang seperti kelas → [].
-/// - Satu-satunya subfolder bernama FOTO/PHOTO/JPG/JPEG/PNG → [].
-/// - Selain itu → semua subfolder tak-diabaikan, urut natural.
-pub fn detect_primary_classes(primary_folder_path: &Path, category: &str) -> Vec<String> {
-    if !primary_folder_path.is_dir() {
-        return Vec::new();
-    }
-    let mut subdirs: Vec<String> = Vec::new();
-    if let Ok(rd) = std::fs::read_dir(primary_folder_path) {
-        for e in rd.flatten() {
-            let name = e.file_name().to_string_lossy().into_owned();
-            if e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
-                subdirs.push(name);
-            }
-        }
-    }
-    let mut kelas: Vec<String> =
-        subdirs.into_iter().filter(|d| !is_ignored_name(d)).collect();
-    let primary_cat = category.trim().to_ascii_uppercase();
-    if primary_cat == "PROFESI" && !kelas.is_empty() {
-        let kelas_like: Vec<String> =
-            kelas.into_iter().filter(|d| is_class_like_name(d)).collect();
-        if !kelas_like.is_empty() {
-            let mut v = kelas_like;
-            v.sort_by(|a, b| natural_cmp(a, b));
-            return v;
-        }
-        return Vec::new();
-    }
-    if kelas.len() == 1 {
-        let only = kelas[0].trim().to_ascii_uppercase();
-        if matches!(only.as_str(), "FOTO" | "PHOTO" | "JPG" | "JPEG" | "PNG") {
-            return Vec::new();
-        }
-    }
-    kelas.sort_by(|a, b| natural_cmp(a, b));
-    kelas
-}
-
-/// Ringkasan satu set target: kategori + folder utama + kelas-kelas.
-#[derive(Debug, Clone, Default)]
-pub struct ScanSummary {
-    pub category: String,
-    pub primary_name: String,
-    pub primary_path: String,
-    pub classes: Vec<String>,
-}
-
-pub fn summarize_targets(targets: &[ScanTarget]) -> ScanSummary {
-    let category = detect_primary_category(targets);
-    let (primary_name, primary_path) = match detect_primary_folder(targets) {
-        Some(i) => (targets[i].name.clone(), targets[i].path.clone()),
-        None => (String::new(), PathBuf::new()),
-    };
-    let classes = if primary_path.as_os_str().is_empty() {
-        Vec::new()
-    } else {
-        detect_primary_classes(&primary_path, category)
-    };
-    ScanSummary {
-        category: category.to_string(),
-        primary_name,
-        primary_path: primary_path.to_string_lossy().into_owned(),
-        classes,
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -759,44 +541,6 @@ pub fn must_contain_for_kind(kind: McKind) -> Vec<&'static str> {
 }
 
 // ---------------------------------------------------------------------------
-// 8. Dispatch script per jenis (keputusan port — MC punya alur copy
-//    per jenis di dalam aplikasinya; di BMachine tiap jenis = satu
-//    script `Scripts/Master/*.py`, fallback `buat_master.py` yang
-//    generik/auto-detect). Hanya script yang ADA di `available` yang
-//    dipilih; bila tidak ada yang cocok → "buat_master.py".
-// ---------------------------------------------------------------------------
-
-/// Pilih script master untuk satu folder sekolah, dari nama + jenisnya.
-/// `available` = nama file script hasil `scan_master_scripts`.
-pub fn kind_script_file(kind: McKind, folder_name: &str, available: &[String]) -> String {
-    let up = folder_name.to_ascii_uppercase();
-    let mut candidates: Vec<&str> = Vec::new();
-    // MANASIK/MSK di nama → manasik.py (MC: manasik alurnya sendiri,
-    // walau jenisnya terdeteksi WISUDA).
-    if up.contains("MANASIK") || up.contains("MSK") {
-        candidates.push("manasik.py");
-    }
-    match kind {
-        McKind::Wisuda => candidates.push("wisuda.py"),
-        McKind::Profesi | McKind::Sporty => candidates.push("profesi.py"),
-        McKind::PasFoto => candidates.push("pasfoto.py"),
-        McKind::Plakat => candidates.push("plakat.py"),
-        McKind::Mendali => candidates.push("mendali.py"),
-        McKind::BoxPensil => candidates.push("box_pensil.py"),
-        McKind::Hanging => candidates.push("hanging.py"),
-        McKind::Bersama => candidates.push("bersama.py"),
-        _ => {}
-    }
-    candidates.push("buat_master.py");
-    for c in candidates {
-        if available.iter().any(|a| a.eq_ignore_ascii_case(c)) {
-            return c.to_string();
-        }
-    }
-    "buat_master.py".to_string()
-}
-
-// ---------------------------------------------------------------------------
 // Unit tests — perilaku dicocokkan ke bytecode + regex MC yang asli.
 // ---------------------------------------------------------------------------
 
@@ -877,87 +621,6 @@ mod tests {
     }
 
     #[test]
-    fn scan_targets_numbered_sorted_others_dropped() {
-        let d = tmpdir("targets");
-        fs::create_dir(d.join("3. WISUDA")).unwrap();
-        fs::create_dir(d.join("1. PAS FOTO")).unwrap();
-        fs::create_dir(d.join("10. PROFESI")).unwrap();
-        fs::create_dir(d.join("26_TK PUTRA AMANAH")).unwrap();
-        fs::create_dir(d.join("LAINNYA")).unwrap();
-        fs::write(d.join("file.txt"), b"x").unwrap();
-        let t = scan_targets(&d);
-        let names: Vec<&str> = t.iter().map(|x| x.name.as_str()).collect();
-        // "26_TK..." kini ikut bernomor (underscore = pemisah, abeng 29 Nov 2026).
-        assert_eq!(
-            names,
-            vec!["1. PAS FOTO", "3. WISUDA", "10. PROFESI", "26_TK PUTRA AMANAH"]
-        );
-        assert_eq!(t[0].number, Some(1));
-        assert_eq!(t[1].kind, McKind::Wisuda);
-        assert_eq!(t[2].kind, McKind::Profesi);
-        assert_eq!(t[3].number, Some(26));
-    }
-
-    #[test]
-    fn scan_targets_no_numbered_falls_back_to_root() {
-        let d = tmpdir("targets2");
-        fs::create_dir(d.join("TK PUTRA AMANAH")).unwrap();
-        fs::create_dir(d.join("SDN X")).unwrap();
-        let t = scan_targets(&d);
-        assert_eq!(t.len(), 1);
-        assert_eq!(t[0].path, d);
-        assert_eq!(t[0].number, None);
-    }
-
-    #[test]
-    fn scan_targets_missing_dir_empty() {
-        assert!(scan_targets(Path::new("/tidak/ada/jalan/ini")).is_empty());
-    }
-
-    #[test]
-    fn primary_category_and_folder() {
-        let d = tmpdir("primary");
-        let mk = |name: &str| ScanTarget {
-            name: name.to_string(),
-            path: d.join(name),
-            number: parse_prefix_number(name),
-            kind: detect_kind(name),
-        };
-        let t = vec![mk("1. PAS FOTO"), mk("2. WISUDA")];
-        assert_eq!(detect_primary_category(&t), "WISUDA");
-        assert_eq!(detect_primary_folder(&t), Some(1));
-        let t2 = vec![mk("1. PAS FOTO"), mk("2. KELAS 1")];
-        assert_eq!(detect_primary_category(&t2), "");
-        assert_eq!(detect_primary_folder(&t2), Some(0));
-        let t3 = vec![mk("MANASIK 2026")];
-        assert_eq!(detect_primary_category(&t3), "MANASIK");
-        let t4 = vec![mk("SPORTY DAY")];
-        assert_eq!(detect_primary_category(&t4), "PROFESI");
-        assert!(detect_primary_folder(&[]).is_none());
-    }
-
-    #[test]
-    fn primary_classes_profesi_filters_class_like() {
-        let d = tmpdir("classes");
-        for n in ["KELAS 1", "KELAS 2", "FOTO", "MASTER", "NOTE", ".hidden"] {
-            fs::create_dir(d.join(n)).unwrap();
-        }
-        fs::write(d.join("file.txt"), b"x").unwrap();
-        let c = detect_primary_classes(&d, "PROFESI");
-        assert_eq!(c, vec!["KELAS 1", "KELAS 2"]);
-        // Bukan PROFESI: semua tak-diabaikan.
-        let c2 = detect_primary_classes(&d, "WISUDA");
-        assert_eq!(c2, vec!["FOTO", "KELAS 1", "KELAS 2"]);
-    }
-
-    #[test]
-    fn primary_classes_single_foto_returns_empty() {
-        let d = tmpdir("classes2");
-        fs::create_dir(d.join("FOTO")).unwrap();
-        assert!(detect_primary_classes(&d, "WISUDA").is_empty());
-    }
-
-    #[test]
     fn collect_note_text_mc_rules() {
         let d = tmpdir("notes");
         write_file(&d.join("NOTE.txt"), "TIPE 12\nWSD 3");
@@ -1022,40 +685,4 @@ mod tests {
         assert_eq!(num3_str(1234), "1234");
     }
 
-    #[test]
-    fn kind_script_dispatch_prefers_existing() {
-        let avail = vec![
-            "buat_master.py".to_string(),
-            "wisuda.py".to_string(),
-            "manasik.py".to_string(),
-            "profesi.py".to_string(),
-        ];
-        assert_eq!(
-            kind_script_file(McKind::Wisuda, "2. WISUDA", &avail),
-            "wisuda.py"
-        );
-        assert_eq!(
-            kind_script_file(McKind::Wisuda, "MANASIK 2026", &avail),
-            "manasik.py"
-        );
-        assert_eq!(
-            kind_script_file(McKind::Sporty, "SPORTY DAY", &avail),
-            "profesi.py"
-        );
-        assert_eq!(
-            kind_script_file(McKind::Plakat, "PLAKAT 5", &avail),
-            "buat_master.py"
-        );
-        assert_eq!(
-            kind_script_file(McKind::Unknown, "26_TK PUTRA AMANAH", &avail),
-            "buat_master.py"
-        );
-        // Bila buat_master pun tidak ada → tetap buat_master (validasi
-        // di batch_start_run yang memberi pesan jujur).
-        let empty: Vec<String> = vec![];
-        assert_eq!(
-            kind_script_file(McKind::Wisuda, "2. WISUDA", &empty),
-            "buat_master.py"
-        );
-    }
 }
