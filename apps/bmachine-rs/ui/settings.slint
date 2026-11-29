@@ -73,13 +73,15 @@ component GroupRow inherits Rectangle {
 // Label kategori kecil di sidebar Settings (11px/700, text-muted,
 // huruf kapital) — mengelompokkan 7 grup ke 4 kategori (abeng,
 // 28 Nov 07:05) supaya tidak dempet dan tetap rapi saat kustomisasi
-// makin banyak. Hilang total (tinggi 0) saat rail ciut atau saat
-// tidak ada item kategori yang lolos filter search.
+// makin banyak. Hilang VISUALNYA saat rail ciut (visible false),
+// TAPI ruang 16px tetap dicadangkan supaya item nav di bawahnya
+// TIDAK naik (abeng, 29 Nov 17:27); hilang total (tinggi 0) hanya
+// saat tidak ada item kategori yang lolos filter search.
 component SidebarCategoryLabel inherits Rectangle {
     in property <string> label;
     in property <bool> shown: true;
     in property <bool> collapsed: false;
-    height: shown && !collapsed ? 16px : 0px;
+    height: shown ? 16px : 0px;
     visible: shown && !collapsed;
     Text {
         text: label;
@@ -1264,25 +1266,31 @@ export component SettingsView inherits Rectangle {
                     padding: Design.space-md;
                     spacing: 2px;
                     // Judul panel (18px/800, pola gambar referensi).
-                    // Disembunyikan saat sidebar ciut (tinggi 0 +
-                    // visible false — visible saja tetap makan ruang).
+                    // Disembunyikan saat sidebar ciut TAPI ruangnya
+                    // tetap dicadangkan (tinggi 30px dipertahankan,
+                    // visible:false di Slint tetap makan ruang) supaya
+                    // daftar nav di bawah TIDAK naik (abeng, 29 Nov
+                    // 17:27: saat collapse isi tetap di tempat).
                     Text {
                         text: "SETTINGS";
                         font-size: Design.font-h2;
                         font-weight: 800;
                         color: Design.text-primary;
                         vertical-alignment: center;
-                        height: root.sidebar-collapsed ? 0px : 30px;
+                        height: 30px;
                         visible: !root.sidebar-collapsed;
                     }
                     // Search bar: glyph ⌕ + TextInput + placeholder.
                     // TextField tidak dipakai di sini — input-nya butuh
                     // glyph di dalam bar, dan TextInput-nya TextField
                     // mulai di x:10 (akan tertutup glyph).
-                    // Disembunyikan saat sidebar ciut (filter tetap
-                    // jalan kalau query sudah terisi).
+                    // Disembunyikan saat sidebar ciut TAPI ruangnya
+                    // tetap dicadangkan (tinggi 36px dipertahankan,
+                    // visible:false tetap makan ruang) supaya daftar
+                    // nav di bawah TIDAK naik (abeng, 29 Nov 17:27).
+                    // Filter tetap jalan kalau query sudah terisi.
                     search-box := Rectangle {
-                        height: root.sidebar-collapsed ? 0px : 36px;
+                        height: 36px;
                         visible: !root.sidebar-collapsed;
                         background: Design.bg-input;
                         border-color: search-input.has-focus ? Design.border-focus : Design.border-default;
@@ -1324,7 +1332,10 @@ export component SettingsView inherits Rectangle {
                             visible: root.search-q == "" && !search-input.has-focus;
                         }
                     }
-                    Rectangle { height: root.sidebar-collapsed ? 0px : 8px; }
+                    // Spacer 8px — tinggi SELALU dicadangkan (juga
+                    // saat ciut) supaya daftar nav tidak naik
+                    // (abeng, 29 Nov 17:27).
+                    Rectangle { height: 8px; }
                     // Daftar grup di-scroll (Flickable) — 10 grup + 5
                     // kategori tidak muat di tinggi window default 640px
                     // (About + tombol Ciutkan terpotong); judul, search,

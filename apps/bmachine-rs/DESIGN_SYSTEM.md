@@ -1898,8 +1898,12 @@ konten tiap grup duduk dalam panel rounded (`card-bg`, border
 `settings-rounded-content-ref.jpg`. Sidebar bisa diciutkan jadi
 rail ikon 56px (dari 180px) via tombol "← Ciutkan" / "→" di bawah
 sidebar (ref `settings-collapse-ref.jpg`); judul + search
-disembunyikan saat ciut, label grup hilang (`if`, bukan
-`visible:false`), ikon terpusat, grup tetap bisa dipilih dari rail;
+disembunyikan saat ciut TAPI ruangnya tetap dicadangkan (tinggi
+30+36+8px dipertahankan, `visible:false` tetap makan ruang di
+Slint) supaya daftar nav TIDAK naik — posisi Y item nav sama
+persis saat terbuka maupun ciut (abeng, 29 Nov 17:27); label grup
+hilang (`if`, bukan `visible:false`), ikon terpusat, grup tetap
+bisa dipilih dari rail;
 nama grup tetap terlihat dari heading konten ("General" / "Paths"
 ditambahkan — grup lain sudah punya heading). Pilihan tersimpan di
 DB `Settings.SidebarCollapsed` (Bool, default false), live tanpa
@@ -1915,8 +1919,10 @@ SKRIP & FILE (Script Manager, Paths), INFO (About) —
 label kategori kecil (11px/700, `text-muted`, huruf kapital) +
 garis separator tipis antar kategori (ruang 17px: 8px jarak + 1px
 garis + 8px jarak); label + separator ikut sembunyi bila kategori
-kosong (filter search). Di rail ciut label hilang, garis separator
-tetap tampil sebagai pemisah ikon. Sidebar POLOS tanpa panel
+kosong (filter search). Di rail ciut label hilang visualnya tapi
+ruang 16px-nya tetap dicadangkan supaya item nav di bawahnya
+tidak naik (abeng, 29 Nov 17:27), garis separator tetap tampil
+sebagai pemisah ikon. Sidebar POLOS tanpa panel
 sendiri di semua mode chrome — HANYA konten yang dapat panel
 rounded (build 4f0696f salah memberi sidebar kartu rounded sendiri
 sehingga tampil dua panel berdampingan; diperbaiki 28 Nov).
