@@ -7562,6 +7562,11 @@ fn main() -> Result<(), slint::PlatformError> {
     // — TAPI harus setelah window tampil (lihat timer di bawah:
     // set_maximized sebelum show tidak diteruskan WM). LogPanel
     // dipulihkan jalur Dashboard.* yang sudah ada (di bawah).
+    // Geometri tersimpan (untuk splash — lihat di bawah): ukuran +
+    // posisi yang harus dipulihkan sesudah splash selesai. None =
+    // tidak ada kunci valid di DB (fallback 960x640 + posisi OS).
+    let mut saved_win_size: Option<(u32, u32)> = None;
+    let mut saved_win_pos: Option<(i32, i32)> = None;
     let restore_maximized = if let Some(db_arc) = &db {
         if let Ok(g) = db_arc.lock() {
             let w = g.get("Configs.Window.Width").unwrap_or_default();
@@ -7571,10 +7576,12 @@ fn main() -> Result<(), slint::PlatformError> {
             // tidak diterapkan.
             if let Some((cw, ch)) = parse_saved_window_size(&w, &h) {
                 ui.window().set_size(slint::PhysicalSize::new(cw, ch));
+                saved_win_size = Some((cw, ch));
                 let x = g.get("Configs.Window.X").unwrap_or_default();
                 let y = g.get("Configs.Window.Y").unwrap_or_default();
                 if let Some((px, py)) = parse_saved_window_pos(&x, &y) {
                     ui.window().set_position(slint::PhysicalPosition::new(px, py));
+                    saved_win_pos = Some((px, py));
                 }
             }
             g.get("Configs.Window.State").as_deref() == Some("Maximized")
@@ -7584,6 +7591,27 @@ fn main() -> Result<(), slint::PlatformError> {
     } else {
         false
     };
+
+    // Splash SELALU di tengah desktop (keputusan abeng 29 Nov 17:38)
+    // — bukan di posisi tersimpan seperti sebelumnya (terbukti RDP:
+    // splash 960x640 muncul di (78, 78) padahal tengah layar 1280x800
+    // adalah (160, 80)). Posisi + ukuran tersimpan diterapkan lagi
+    // saat splash selesai (thread bootstrapper di bawah). --no-splash:
+    // langsung main di posisi tersimpan, tanpa lewat tengah. Bila
+    // ukuran layar tidak terbaca (fail safe), window tetap di posisi
+    // restore / default OS.
+    if !no_splash {
+        if let Some((sw, sh)) = fullscreen::screen_size() {
+            let size = ui.window().size();
+            let (cx, cy) = fullscreen::centered_window_pos(
+                sw,
+                sh,
+                size.width as i32,
+                size.height as i32,
+            );
+            ui.window().set_position(slint::PhysicalPosition::new(cx, cy));
+        }
+    }
 
     // Configs.Window: Maximized diterapkan ~2,5 detik setelah start
     // — window utama baru tampil setelah splash/bootstrapper (~2
@@ -15253,6 +15281,18 @@ fn main() -> Result<(), slint::PlatformError> {
                 let ui_weak = ui_handle.clone();
                 move || {
                     if let Some(ui) = ui_weak.upgrade() {
+                        // Splash selesai: window kembali ke posisi +
+                        // ukuran terakhir tersimpan (keputusan abeng
+                        // 29 Nov 17:38). Tanpa kunci tersimpan, window
+                        // tetap di tengah (fallback yang wajar — tidak
+                        // ada posisi lama untuk dikembalikan).
+                        if let Some((w, h)) = saved_win_size {
+                            ui.window().set_size(slint::PhysicalSize::new(w, h));
+                        }
+                        if let Some((x, y)) = saved_win_pos {
+                            ui.window()
+                                .set_position(slint::PhysicalPosition::new(x, y));
+                        }
                         ui.set_app_stage(slint::SharedString::from("main"));
                     }
                 }

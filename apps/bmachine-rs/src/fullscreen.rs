@@ -188,6 +188,37 @@ pub fn foreground_screen_state() -> ScreenState {
     }
 }
 
+/// Ukuran layar UTAMA (physical px) atau None bila tidak bisa dibaca
+/// (tidak ada display / koneksi X gagal / GetSystemMetrics gagal).
+/// Windows: GetSystemMetrics(SM_CXSCREEN/SM_CYSCREEN); Linux: x11rb
+/// root screen. Dipakai splash screen supaya selalu tampil di tengah
+/// desktop (keputusan abeng 29 Nov 17:38) — Slint 1.19 tidak
+/// menyediakan ukuran layar. Fail safe: None → pemanggil tidak
+/// memindahkan window (posisi restore / default OS dipertahankan).
+pub fn screen_size() -> Option<(i32, i32)> {
+    #[cfg(target_os = "windows")]
+    {
+        imp::screen_size()
+    }
+    #[cfg(target_os = "linux")]
+    {
+        imp::screen_size()
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    {
+        None
+    }
+}
+
+/// Posisi window (physical px) supaya window berukuran (ww, wh)
+/// tampil DI TENGAH layar (sw, sh). Fungsi murni — di-unit-test.
+/// Clamp >= 0: window yang lebih besar dari layar menempel di
+/// (0, 0) supaya titlebar tetap terjangkau (pola yang sama seperti
+/// `center_over_main` di main.rs).
+pub fn centered_window_pos(sw: i32, sh: i32, ww: i32, wh: i32) -> (i32, i32) {
+    (((sw - ww) / 2).max(0), ((sh - wh) / 2).max(0))
+}
+
 #[cfg(target_os = "windows")]
 mod imp {
     use super::{classify_rect, ScreenState};
@@ -225,6 +256,18 @@ mod imp {
                 return None;
             }
             Some((p.x, p.y))
+        }
+    }
+
+    /// Ukuran layar utama (physical px) — GetSystemMetrics.
+    pub fn screen_size() -> Option<(i32, i32)> {
+        unsafe {
+            let sw = GetSystemMetrics(SM_CXSCREEN);
+            let sh = GetSystemMetrics(SM_CYSCREEN);
+            if sw <= 0 || sh <= 0 {
+                return None;
+            }
+            Some((sw, sh))
         }
     }
 
@@ -280,6 +323,22 @@ mod imp {
         let root = conn.setup().roots[screen_num].root;
         let reply = conn.query_pointer(root).ok()?.reply().ok()?;
         Some((reply.root_x as i32, reply.root_y as i32))
+    }
+
+    /// Ukuran layar utama (physical px) — root screen X11.
+    pub fn screen_size() -> Option<(i32, i32)> {
+        let Ok((conn, screen_num)) = RustConnection::connect(None) else {
+            return None;
+        };
+        let screen = &conn.setup().roots[screen_num];
+        let (sw, sh) = (
+            screen.width_in_pixels as i32,
+            screen.height_in_pixels as i32,
+        );
+        if sw <= 0 || sh <= 0 {
+            return None;
+        }
+        Some((sw, sh))
     }
 
     pub fn foreground_screen_state() -> ScreenState {
@@ -524,5 +583,20 @@ mod tests {
         assert!(!is_at_top(11, CURSOR_TOP_ZONE_PX));
         assert!(!is_at_top(100, CURSOR_TOP_ZONE_PX));
         assert!(!is_at_top(-1, CURSOR_TOP_ZONE_PX));
+    }
+
+    #[test]
+    fn centered_window_pos_splash() {
+        // Bukti RDP 29 Nov 2026: splash 960x640 di layar 1280x800
+        // harus di (160, 80) — bukan di posisi tersimpan (78, 78).
+        assert_eq!(centered_window_pos(1280, 800, 960, 640), (160, 80));
+        // Window pas seukuran layar → (0, 0).
+        assert_eq!(centered_window_pos(1280, 800, 1280, 800), (0, 0));
+        // Window lebih besar dari layar → clamp (0, 0), titlebar
+        // tetap terjangkau.
+        assert_eq!(centered_window_pos(1280, 800, 1400, 900), (0, 0));
+        // Ukuran lain: pembulatan ke bawah (bagi dua bilangan ganjil).
+        assert_eq!(centered_window_pos(1920, 1080, 960, 640), (480, 220));
+        assert_eq!(centered_window_pos(1366, 768, 960, 640), (203, 64));
     }
 }
