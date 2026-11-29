@@ -8310,6 +8310,9 @@ fn main() -> Result<(), slint::PlatformError> {
                         ui.set_app_avatar_image(img);
                         ui.set_app_avatar_set(true);
                     }
+                    // Migrasi salinan lama yang kebesaran (sebelum ada
+                    // downscale): kecilkan di tempat, best-effort.
+                    avatar::shrink_stored_avatar_if_needed(&path);
                 }
             }
             if let Some(v) = db_guard.get("Paths.LocalOutput") {
@@ -9916,7 +9919,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
                 platform::PickResult::Picked(path) => {
                     let path = std::path::PathBuf::from(path);
-                    let Some(ext) = avatar::avatar_ext(&path) else {
+                    if avatar::avatar_ext(&path).is_none() {
                         ui.set_toast(slint::SharedString::from(
                             "Pilih file gambar JPG atau PNG",
                         ));
@@ -9944,19 +9947,17 @@ fn main() -> Result<(), slint::PlatformError> {
                         ));
                         return;
                     };
-                    let dest = avatar::avatar_copy_path(&app_dir, ext);
-                    // Jangan salin file ke dirinya sendiri (fs::copy
-                    // akan mengosongkan file bila src == dst).
-                    let same_file = dest.exists()
-                        && std::fs::canonicalize(&path).ok()
-                            == std::fs::canonicalize(&dest).ok();
-                    if !same_file {
-                        if std::fs::copy(&path, &dest).is_err() {
-                            ui.set_toast(slint::SharedString::from(
-                                "Gagal menyalin gambar ke folder data",
-                            ));
-                            return;
-                        }
+                    // DOWNSCALE (abeng, 29 Nov 2026, 19:08): gambar
+                    // di-downscale dulu (maks 256px) lalu disimpan
+                    // SELALU sebagai avatar.png di folder data — foto
+                    // puluhan MB tidak ikut besar di folder data.
+                    // `save_avatar_downscaled` baca-dulu-baru-tulis,
+                    // jadi aman walau user memilih salinan avatar
+                    // yang sudah ada (src == dest).
+                    let dest = avatar::avatar_copy_path(&app_dir, "png");
+                    if let Err(msg) = avatar::save_avatar_downscaled(&path, &dest) {
+                        ui.set_toast(slint::SharedString::from(msg));
+                        return;
                     }
                     // Bersihkan salinan lama berekstensi lain (bila
                     // ekstensi berubah) — dest sendiri dipertahankan.

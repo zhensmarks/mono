@@ -16,12 +16,23 @@
 //!
 //! Decode memakai crate `image` (fitur `png` + `jpeg`, pola yang sama
 //! dengan `petdex::decode_sheet`) lalu dibungkus jadi `slint::Image`
-//! lewat `from_rgba8`. Gambar besar TIDAK di-downscale saat salin
-//! (disalin apa adanya; Slint me-scale saat render) — dilaporkan jujur
-//! di PERUBAHAN.md.
+//! lewat `from_rgba8`.
+//!
+//! DOWNSCALE (abeng, 29 Nov 2026, 19:08 — "waduh kalo gambar belum di
+//! downscale bahaya dong"): gambar BESAR di-downscale dulu sebelum
+//! disalin — sisi terpanjang maks 256px, jaga rasio aspek, jangan
+//! pernah perbesar gambar kecil. Avatar paling besar tampil 88px
+//! (flyout Blob), jadi 256px sudah lebih dari cukup dan salinannya
+//! jadi puluhan KB, bukan puluhan MB. Salinan lama yang kebesaran
+//! (dari sebelum downscale) dikecilkan juga saat dimuat
+//! (`shrink_stored_avatar_if_needed`).
 
 use std::fs;
 use std::path::{Path, PathBuf};
+
+/// Sisi terpanjang maksimum avatar tersimpan (px). Avatar paling
+/// besar tampil 88px (flyout Blob) — 256px memberi ~3x headroom.
+pub const AVATAR_MAX_DIM: u32 = 256;
 
 /// Nilai DB `User.Avatar` yang sudah diparse.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -93,25 +104,103 @@ pub fn remove_other_avatar_copies(app_dir: &Path, keep: &Path) {
     }
 }
 
-/// Decode bytes gambar (PNG/JPEG) jadi `slint::Image`.
-/// `None` bila bytes bukan gambar valid / rusak / kosong.
-pub fn decode_avatar_bytes(bytes: &[u8]) -> Option<slint::Image> {
+/// Dimensi setelah downscale: sisi terpanjang maks `AVATAR_MAX_DIM`,
+/// rasio aspek dijaga, gambar kecil TIDAK PERNAH diperbesar.
+pub fn downscaled_dimensions(width: u32, height: u32) -> (u32, u32) {
+    let longest = width.max(height);
+    if longest <= AVATAR_MAX_DIM || longest == 0 {
+        (width, height)
+    } else {
+        let scale = AVATAR_MAX_DIM as f64 / longest as f64;
+        (
+            ((width as f64 * scale).round() as u32).max(1),
+            ((height as f64 * scale).round() as u32).max(1),
+        )
+    }
+}
+
+/// Downscale gambar ke maks 256px sisi terpanjang (Lanczos3, jaga
+/// rasio aspek, jangan perbesar). Gambar kecil dikembalikan apa adanya.
+pub fn downscale_avatar(img: image::DynamicImage) -> image::RgbaImage {
+    let (w, h) = (img.width(), img.height());
+    let (nw, nh) = downscaled_dimensions(w, h);
+    let rgba = img.to_rgba8();
+    if (nw, nh) == (w, h) {
+        rgba
+    } else {
+        image::imageops::resize(&rgba, nw, nh, image::imageops::FilterType::Lanczos3)
+    }
+}
+
+/// Decode bytes gambar (PNG/JPEG) jadi RGBA yang SUDAH di-downscale
+/// (maks 256px). `None` bila bytes bukan gambar valid / rusak / kosong.
+pub fn decode_avatar_rgba(bytes: &[u8]) -> Option<image::RgbaImage> {
     if bytes.is_empty() {
         return None;
     }
     let img = image::load_from_memory(bytes).ok()?;
-    let rgba = img.to_rgba8();
-    let (w, h) = (rgba.width(), rgba.height());
+    let (w, h) = (img.width(), img.height());
     if w == 0 || h == 0 {
         return None;
     }
+    Some(downscale_avatar(img))
+}
+
+/// Decode bytes gambar (PNG/JPEG) jadi `slint::Image`.
+/// `None` bila bytes bukan gambar valid / rusak / kosong.
+pub fn decode_avatar_bytes(bytes: &[u8]) -> Option<slint::Image> {
+    let rgba = decode_avatar_rgba(bytes)?;
+    let (w, h) = (rgba.width(), rgba.height());
     Some(slint::Image::from_rgba8(
-        slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
-            rgba.as_raw(),
-            w,
-            h,
-        ),
+        slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(rgba.as_raw(), w, h),
     ))
+}
+
+/// Simpan gambar sumber sebagai avatar di `dest` — SELALU sebagai
+/// PNG yang sudah di-downscale (maks 256px). Baca dulu seluruh bytes
+/// baru tulis, jadi aman walau `src == dest` (user memilih salinan
+/// avatar yang sudah ada). File asli user tidak pernah ditulis —
+/// `dest` selalu di folder data aplikasi.
+pub fn save_avatar_downscaled(src: &Path, dest: &Path) -> Result<(), String> {
+    let bytes = fs::read(src).map_err(|e| format!("Tidak bisa membaca file gambar: {e}"))?;
+    let rgba = decode_avatar_rgba(&bytes)
+        .ok_or_else(|| "File gambar tidak bisa dibaca atau rusak".to_string())?;
+    let img = image::DynamicImage::ImageRgba8(rgba);
+    img.save_with_format(dest, image::ImageFormat::Png)
+        .map_err(|e| format!("Gagal menyimpan gambar ke folder data: {e}"))?;
+    Ok(())
+}
+
+/// Bila file avatar tersimpan masih lebih besar dari 256px (salinan
+/// LAMA dari sebelum ada downscale), tulis ulang versi kecilnya di
+/// tempat yang sama — format dipertahankan (PNG tetap PNG, JPG tetap
+/// JPG). Best-effort: gagal / sudah kecil → `false`, tanpa error.
+/// Dipanggil saat startup, supaya pengguna lama otomatis ikut hemat
+/// tanpa perlu ganti gambar ulang.
+pub fn shrink_stored_avatar_if_needed(path: &Path) -> bool {
+    let Ok(bytes) = fs::read(path) else {
+        return false;
+    };
+    let Ok(img) = image::load_from_memory(&bytes) else {
+        return false;
+    };
+    if img.width() <= AVATAR_MAX_DIM && img.height() <= AVATAR_MAX_DIM {
+        return false;
+    }
+    let small = downscale_avatar(img);
+    let format = match path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "jpg" | "jpeg" => image::ImageFormat::Jpeg,
+        _ => image::ImageFormat::Png,
+    };
+    image::DynamicImage::ImageRgba8(small)
+        .save_with_format(path, format)
+        .is_ok()
 }
 
 /// Muat + decode file gambar dari path. `None` bila file tidak ada,
@@ -216,6 +305,125 @@ mod avatar_tests {
         assert!(!dir.join("avatar.jpg").exists());
         assert!(!dir.join("avatar.png").exists());
         assert!(keep.exists(), "file asli user TIDAK boleh dihapus");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Gambar tes besar 4000x3000 (pola kotak-kotak, dikode PNG).
+    fn big_test_png() -> Vec<u8> {
+        let mut img = image::RgbImage::new(4000, 3000);
+        for (x, y, p) in img.enumerate_pixels_mut() {
+            let v = (((x / 100) + (y / 100)) % 2 * 255) as u8;
+            *p = image::Rgb([v, 255 - v, 128]);
+        }
+        let mut buf = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgb8(img)
+            .write_to(&mut buf, image::ImageFormat::Png)
+            .expect("encode PNG tes");
+        buf.into_inner()
+    }
+
+    #[test]
+    fn downscaled_dimensions_keeps_aspect_and_never_upscales() {
+        assert_eq!(downscaled_dimensions(4000, 3000), (256, 192));
+        assert_eq!(downscaled_dimensions(3000, 4000), (192, 256));
+        assert_eq!(downscaled_dimensions(256, 256), (256, 256));
+        assert_eq!(downscaled_dimensions(100, 100), (100, 100));
+        assert_eq!(downscaled_dimensions(50, 200), (50, 200));
+        assert_eq!(downscaled_dimensions(512, 100), (256, 50));
+    }
+
+    #[test]
+    fn decode_downscales_big_image_in_memory() {
+        let bytes = big_test_png();
+        let rgba = decode_avatar_rgba(&bytes).expect("PNG 4000x3000 harus bisa di-decode");
+        assert_eq!((rgba.width(), rgba.height()), (256, 192));
+        let img = decode_avatar_bytes(&bytes).expect("decode ke Slint");
+        assert_eq!(img.size().width, 256);
+        assert_eq!(img.size().height, 192);
+    }
+
+    #[test]
+    fn decode_keeps_small_image_unchanged() {
+        let bytes = include_bytes!("../assets/icon/chameleon_128.png");
+        let rgba = decode_avatar_rgba(bytes).expect("PNG 128 harus bisa di-decode");
+        assert_eq!((rgba.width(), rgba.height()), (128, 128));
+    }
+
+    #[test]
+    fn save_downscaled_writes_small_png() {
+        let dir = std::env::temp_dir().join("bmachine-avatar-test-save");
+        let _ = fs::create_dir_all(&dir);
+        let src = dir.join("foto-besar.png");
+        let bytes = big_test_png();
+        fs::write(&src, &bytes).expect("tulis sumber tes");
+        let dest = dir.join("avatar.png");
+        save_avatar_downscaled(&src, &dest).expect("simpan downscale");
+        let saved = fs::read(&dest).expect("baca hasil");
+        let img = image::load_from_memory(&saved).expect("hasil harus gambar valid");
+        assert_eq!((img.width(), img.height()), (256, 192));
+        assert!(
+            saved.len() < bytes.len(),
+            "hasil {} byte harus lebih kecil dari sumber {} byte",
+            saved.len(),
+            bytes.len()
+        );
+        assert!(
+            saved.len() < 500_000,
+            "hasil 256x192 harus puluhan–ratusan KB, bukan MB (dapat {} byte)",
+            saved.len()
+        );
+        // File asli tidak tersentuh.
+        assert_eq!(fs::read(&src).unwrap().len(), bytes.len());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn save_downscaled_same_file_is_safe() {
+        // User memilih salinan avatar yang sudah ada (src == dest):
+        // baca-dulu-baru-tulis, file tidak boleh kosong.
+        let dir = std::env::temp_dir().join("bmachine-avatar-test-same");
+        let _ = fs::create_dir_all(&dir);
+        let dest = dir.join("avatar.png");
+        fs::write(&dest, big_test_png()).expect("tulis sumber tes");
+        save_avatar_downscaled(&dest, &dest).expect("simpan ke dirinya sendiri");
+        let img = image::load_from_memory(&fs::read(&dest).unwrap()).expect("hasil valid");
+        assert_eq!((img.width(), img.height()), (256, 192));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn save_downscaled_rejects_garbage() {
+        let dir = std::env::temp_dir().join("bmachine-avatar-test-garbage");
+        let _ = fs::create_dir_all(&dir);
+        let src = dir.join("rusak.png");
+        fs::write(&src, b"ini bukan gambar").unwrap();
+        assert!(save_avatar_downscaled(&src, &dir.join("avatar.png")).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn shrink_rewrites_oversized_and_ignores_small() {
+        let dir = std::env::temp_dir().join("bmachine-avatar-test-shrink");
+        let _ = fs::create_dir_all(&dir);
+        // Salinan lama kebesaran (sebelum downscale).
+        let big = dir.join("avatar.png");
+        fs::write(&big, big_test_png()).unwrap();
+        assert!(shrink_stored_avatar_if_needed(&big), "harus dikecilkan");
+        let img = image::load_from_memory(&fs::read(&big).unwrap()).unwrap();
+        assert_eq!((img.width(), img.height()), (256, 192));
+        // Panggilan kedua: sudah kecil → no-op.
+        assert!(!shrink_stored_avatar_if_needed(&big));
+        // File kecil tidak disentuh.
+        let small = dir.join("avatar-kecil.png");
+        let small_bytes = include_bytes!("../assets/icon/chameleon_128.png");
+        fs::write(&small, small_bytes).unwrap();
+        assert!(!shrink_stored_avatar_if_needed(&small));
+        assert_eq!(fs::read(&small).unwrap(), small_bytes);
+        // File hilang / rusak → false, tanpa panic.
+        assert!(!shrink_stored_avatar_if_needed(&dir.join("tidak-ada.png")));
+        let bad = dir.join("rusak.png");
+        fs::write(&bad, b"bukan gambar").unwrap();
+        assert!(!shrink_stored_avatar_if_needed(&bad));
         let _ = fs::remove_dir_all(&dir);
     }
 }
