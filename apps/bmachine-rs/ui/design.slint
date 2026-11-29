@@ -1065,8 +1065,14 @@ export component NavTab inherits Rectangle {
 
     height: 40px * scale;
     // Rounded active highlight is a capsule nested inside the capsule nav host.
+    // Sakuga (29 Nov 2026, abeng 11:20): highlight terpilih HARUS
+    // se-bentuk kapsul luar — kapsul luar Sakuga 6px (nav-pill-radius)
+    // tapi highlight selalu pill 999px = oval di dalam kotak, terlihat
+    // aneh. Ikuti nav-pill-radius (pola main.slint:3636): default 999px
+    // tetap pill, Sakuga 6px = sudut tajam konsisten. BUKAN fitur
+    // pengaturan rounded user (itu untuk nanti).
     background: selected ? Design.nav-selected-bg : (touch.has-hover ? Design.bg-hover : transparent);
-    border-radius: Design.radius-pill;
+    border-radius: min(Design.nav-pill-radius, Design.radius-pill);
 
     animate background { duration: Design.anim-normal; easing: ease-out; }
 

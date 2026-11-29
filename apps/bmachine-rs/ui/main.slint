@@ -2837,6 +2837,7 @@ export component AppWindow inherits Window {
         radial-segments <=> root.app-radial-segments;
         radial-settings-changed() => { root.radial-settings-changed(); }
         toggle-style <=> root.app-toggle-style-user;
+        toggle-style-effective <=> root.app-toggle-style;
         toggle-settings-changed() => { root.toggle-settings-changed(); }
         icon-pack <=> root.app-icon-pack;
         icon-pack-settings-changed() => { root.icon-pack-settings-changed(); }
@@ -3744,16 +3745,22 @@ export component AppWindow inherits Window {
         }
     }
     // ===== Toast (umpan balik aksi, hilang sendiri 2,5 detik) =====
+    // Sakuga (29 Nov 2026, abeng 11:17): notifikasi/toast punya style
+    // Sakuga sendiri — bukan sekadar token generik: bg tint pink
+    // (accent-subtle), border pink 2px, sudut tajam (radius-sm).
+    // Tema lain tetap seperti dulu (surface-elevated, border 1px,
+    // radius-md). Window terlepas tidak punya toast sendiri (teruskan
+    // ke AppWindow), jadi satu tempat ini menutup semua toast.
     Rectangle {
         visible: root.toast != "";
         x: (root.width - min(480px, root.width - 32px)) / 2;
         y: root.height - 56px;
         width: min(480px, root.width - 32px);
         height: 36px;
-        background: Design.surface-elevated;
+        background: (root.app-theme-preset == "sakuga" || root.app-theme-preset == "sakuga-light") ? Design.accent-subtle : Design.surface-elevated;
         border-color: Design.accent;
-        border-width: 1px;
-        border-radius: Design.radius-md;
+        border-width: (root.app-theme-preset == "sakuga" || root.app-theme-preset == "sakuga-light") ? 2px : 1px;
+        border-radius: (root.app-theme-preset == "sakuga" || root.app-theme-preset == "sakuga-light") ? Design.radius-sm : Design.radius-md;
         clip: true;
 
         HorizontalLayout {

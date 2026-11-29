@@ -798,6 +798,12 @@ export component SettingsView inherits Rectangle {
     // Gaya toggle on/off ("classic" | "pill" | "outline") —
     // terikat dua arah ke AppWindow; berlaku ke semua Toggle.
     in-out property <string> toggle-style: "classic";
+    // Gaya toggle EFEKTIF (diturunkan apply_appearance: "sakuga"
+    // saat preset Sakuga aktif, = toggle-style bila bukan) —
+    // dipakai Toggle ASLI di halaman ini supaya setelan user tidak
+    // menimpa Sakuga (tema terkunci, abeng 29 Nov 11:20). Picker +
+    // preview tetap pakai toggle-style (pilihan user).
+    in property <string> toggle-style-effective: "classic";
     callback toggle-settings-changed();
     // Paket ikon ("lucide" | "tabler" | "phosphor" | "heroicons" |
     // "feather" | "material") — terikat dua arah ke AppWindow;
@@ -1352,13 +1358,22 @@ export component SettingsView inherits Rectangle {
                                     horizontal-stretch: 1;
                                     selected: root.color-mode == "light";
                                     clicked => {
-                                        root.color-mode = "light";
-                                        if (root.bg-hex == "#121212" || root.bg-hex == "#191919" || root.bg-hex == "#000000" || root.bg-hex == "#1E1E2E") {
-                                            root.bg-hex = "#F5F5F5"; root.bg-hex-good = "#F5F5F5"; root.bg-color = #F5F5F5;
-                                            root.fg-hex = "#111111"; root.fg-hex-good = "#111111"; root.fg-color = #111111;
+                                        // Sakuga terkunci (audit 29 Nov 2026): ganti mode
+                                        // terang/gelap = pindah varian Sakuga, bukan
+                                        // swap hex generik — supaya bg/fg tersimpan
+                                        // ikut palet Sakuga Light (#FDFDFB/#14141A),
+                                        // bukan nyangkut di tinta gelap #0E0E13.
+                                        if (root.theme-preset == "sakuga") {
+                                            root.apply-theme-preset("sakuga-light");
+                                        } else {
+                                            root.color-mode = "light";
+                                            if (root.bg-hex == "#121212" || root.bg-hex == "#191919" || root.bg-hex == "#000000" || root.bg-hex == "#1E1E2E") {
+                                                root.bg-hex = "#F5F5F5"; root.bg-hex-good = "#F5F5F5"; root.bg-color = #F5F5F5;
+                                                root.fg-hex = "#111111"; root.fg-hex-good = "#111111"; root.fg-color = #111111;
+                                            }
+                                            root.appearance-changed();
+                                            root.toast("Tema Terang diterapkan");
                                         }
-                                        root.appearance-changed();
-                                        root.toast("Tema Terang diterapkan");
                                     }
                                 }
                                 ColorModeCard {
@@ -1366,13 +1381,20 @@ export component SettingsView inherits Rectangle {
                                     horizontal-stretch: 1;
                                     selected: root.color-mode == "dark";
                                     clicked => {
-                                        root.color-mode = "dark";
-                                        if (root.bg-hex == "#F5F5F5" || root.bg-hex == "#FFFFFF") {
-                                            root.bg-hex = "#121212"; root.bg-hex-good = "#121212"; root.bg-color = #121212;
-                                            root.fg-hex = "#FFFFFF"; root.fg-hex-good = "#FFFFFF"; root.fg-color = #FFFFFF;
+                                        // Sakuga terkunci (audit 29 Nov 2026): lihat
+                                        // kartu Terang di atas — pindah varian, bukan
+                                        // swap hex generik.
+                                        if (root.theme-preset == "sakuga-light") {
+                                            root.apply-theme-preset("sakuga");
+                                        } else {
+                                            root.color-mode = "dark";
+                                            if (root.bg-hex == "#F5F5F5" || root.bg-hex == "#FFFFFF") {
+                                                root.bg-hex = "#121212"; root.bg-hex-good = "#121212"; root.bg-color = #121212;
+                                                root.fg-hex = "#FFFFFF"; root.fg-hex-good = "#FFFFFF"; root.fg-color = #FFFFFF;
+                                            }
+                                            root.appearance-changed();
+                                            root.toast("Tema Gelap diterapkan");
                                         }
-                                        root.appearance-changed();
-                                        root.toast("Tema Gelap diterapkan");
                                     }
                                 }
                                 ColorModeCard {
@@ -3247,7 +3269,7 @@ export component SettingsView inherits Rectangle {
                             desc: "Tampilkan animasi saat aplikasi dibuka";
                             stacked: root.stacked;
                             Toggle {
-                                toggle-style: root.toggle-style;
+                                toggle-style: root.toggle-style-effective;
                                 checked: root.anim-startup;
                                 toggled(checked) => { root.anim-startup = checked; root.toast(checked ? "Disimpan: Animasi startup nyala" : "Disimpan: Animasi startup mati"); }
                             }
@@ -3563,7 +3585,7 @@ export component SettingsView inherits Rectangle {
                             desc: "Tampilkan notch hidup di atas layar — matikan untuk menyembunyikan pill / maskot";
                             stacked: root.stacked;
                             Toggle {
-                                toggle-style: root.toggle-style;
+                                toggle-style: root.toggle-style-effective;
                                 checked: root.dynamic-bar-visible;
                                 toggled(checked) => {
                                     if (checked) { root.open-dynamic-bar(); root.toast("Dynamic Island nyala"); }
@@ -3581,7 +3603,7 @@ export component SettingsView inherits Rectangle {
                             desc: "Notch mengecil jadi garis tipis saat ada window maksimal, dan hilang total saat fullscreen (video / game) — seperti layzee; matikan untuk selalu tampil";
                             stacked: root.stacked;
                             Toggle {
-                                toggle-style: root.toggle-style;
+                                toggle-style: root.toggle-style-effective;
                                 checked: root.notch-auto-hide;
                                 toggled(checked) => {
                                     root.notch-auto-hide = checked;
@@ -3630,7 +3652,7 @@ export component SettingsView inherits Rectangle {
                             desc: "Matikan animasi morph/fade island Notch (mode Notch saja) — semua durasi jadi instan";
                             stacked: root.stacked;
                             Toggle {
-                                toggle-style: root.toggle-style;
+                                toggle-style: root.toggle-style-effective;
                                 checked: root.notch-reduce-motion;
                                 toggled(checked) => { root.notch-reduce-motion = checked; root.notch-settings-changed(); root.toast(checked ? "Kurangi gerakan: nyala" : "Kurangi gerakan: mati"); }
                             }
@@ -3757,7 +3779,7 @@ export component SettingsView inherits Rectangle {
                             desc: "Maskot bicara saat ada kartu baru masuk atau poin bertambah (Windows SAPI — offline, gratis; di Linux tidak ada suara)";
                             stacked: root.stacked;
                             Toggle {
-                                toggle-style: root.toggle-style;
+                                toggle-style: root.toggle-style-effective;
                                 checked: root.notch-voice-enabled;
                                 toggled(checked) => { root.notch-voice-enabled = checked; root.notch-settings-changed(); root.toast(checked ? "Suara maskot nyala" : "Suara maskot mati"); }
                             }
