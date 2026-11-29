@@ -1,3 +1,17 @@
+## 2026-11-29 — Dex — Daftar Forja: cukup 3 kolom Bulan | Marketing | Sekolah (hapus Kode + PSD)
+
+- Diubah (`ui/batch.slint` saja, tidak ada perubahan Rust):
+  - Kolom **Kode** (header 72px + sel `r.note-codes`) dan **PSD** (header 140px + sel `r.best-psd`) DIHAPUS dari tabel Daftar — termasuk kondisi `if !root.narrow` yang membungkus keduanya (sudah tidak relevan: kolom tidak ada lagi di lebar apa pun). Tabel kini: Bulan 116px | Marketing 68px | Sekolah stretch. Kolom Sekolah menyerap ruang yang terbebas.
+  - Komentar di atas tabel diperbarui (tidak lagi menyebut Kode/PSD; dicatat riwayat hapus JPG/Jenis 29 Nov + Kode/PSD 29 Nov).
+  - Field model `note-codes`/`best-psd` tetap ada di Rust (dipakai logika otomasi/scan) — hanya kolom tampilannya yang dihapus. Properti `narrow` tetap dipakai bagian lain (treeview, aksi) — tidak disentuh.
+- Alasan: abeng 29 Nov 12:01 — di Forja cukup bulan, marketing dan sekolah saja. Lanjutan commit `b25f561` (hapus JPG + Jenis). Go-ahead edit + build + push diberikan abeng 29 Nov 11:17 ("ya lanjut saja").
+- Terverifikasi: `cargo build --offline` exit 0; `cargo test --offline` **252 passed, 0 failed, 1 ignored**. GUI Xvfb :98, APPDATA `~/workspace/rust-gui-contoh/appdata-batch5` (salinan appdata-batch4-sakuga + seed `Batch.FolderReguler` ke `batchfix-fixture/reguler`), screenshot `batch5-*`:
+  - `batch5-02-forja.png` (sempit): tabel hanya Bulan | Marketing | Sekolah — 3 baris (12_PAUD TERPADU NUR INDAH, SDN-A, SDN-B), tanpa Kode/PSD.
+  - `batch5-03-wide.png` (jendela 1200px): tetap 3 kolom — Kode/PSD tidak muncul lagi di lebar apa pun (sebelumnya muncul saat lebar).
+  - `batch5-04-row-open.png` (tes ala customer — dobel-klik baris): treeview terbuka (SDN-B, SOURCE b1.jpg, OUTPUT pending, tombol BUAT MASTER + chip skrip), app hidup, tidak crash.
+- Masih terbuka: redesign flow Forja ala Master Creator (abeng 29 Nov 12:04–12:05 — hapus tombol ▶ Otomasi dari Daftar, dropdown direktori, tombol proses di treeview, pilih aksi setelah pilih folder) — dikerjakan SETELAH tugas ini, satu agent per repo.
+- Catatan: VM reset 29 Nov ~12:30 menghapus /tmp — fixture dipakai dari `~/workspace/rust-gui-contoh/batchfix-fixture` (tahan reset); Xvfb :98 + xdotool/xclip sudah ada (tidak perlu pulihkan).
+
 ## 2026-11-29 — Dex — Audit Sakuga: nav highlight 6px, toast Sakuga, toggle terkunci, kartu Terang/Gelap pindah varian
 
 - Diubah:

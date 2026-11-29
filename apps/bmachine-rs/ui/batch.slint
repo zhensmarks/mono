@@ -1209,15 +1209,14 @@ export component BatchView inherits Rectangle {
 
                     // Daftar sekolah sebagai TABEL ala Master Creator
                     // (29 Nov 2026, abeng — MC: QTableWidget kolom
-                    // Bulan | Marketing | Sekolah; versi BMachine
-                    // tambah Kode | PSD, gaya visual BMachine,
-                    // bukan jiplak Qt). (Kolom JPG + Jenis dihapus
-                    // 29 Nov 2026 — abeng: "aneh banget".) Klik satu
-                    // kali pada baris = pilih sekolah + buka treeview
-                    // (sama seperti sebelumnya). Filter cari + dropdown bulan
-                    // tetap jalan (memfilter reguler-scan-rows di Rust).
-                    // Kolom Kode + PSD disembunyikan saat sempit
-                    // (narrow) supaya tabel tetap rapi di 520px.
+                    // Bulan | Marketing | Sekolah; gaya visual BMachine,
+                    // bukan jiplak Qt). Kolom JPG + Jenis dihapus
+                    // 29 Nov 2026 (abeng: "aneh banget"); kolom Kode +
+                    // PSD dihapus 29 Nov 2026 (abeng: cukup 3 kolom
+                    // saja). Klik satu kali pada baris = pilih sekolah
+                    // + buka treeview (sama seperti sebelumnya).
+                    // Filter cari + dropdown bulan tetap jalan
+                    // (memfilter reguler-scan-rows di Rust).
                     // TINGGI BARIS eksplisit 30px (defect 28 Nov 2026:
                     // tanpa height eksplisit Slint 1.19 membagi ruang
                     // ekstra ke semua baris). BUNGKUS: Flickable di
@@ -1259,26 +1258,6 @@ export component BatchView inherits Rectangle {
                                     Text {
                                         text: "Sekolah";
                                         horizontal-stretch: 1;
-                                        height: 100%;
-                                        font-size: 11px * root.ui-scale;
-                                        font-weight: 700;
-                                        color: Design.text-muted;
-                                        vertical-alignment: center;
-                                        overflow: elide;
-                                    }
-                                    if !root.narrow : Text {
-                                        text: "Kode";
-                                        width: 72px;
-                                        height: 100%;
-                                        font-size: 11px * root.ui-scale;
-                                        font-weight: 700;
-                                        color: Design.text-muted;
-                                        vertical-alignment: center;
-                                        overflow: elide;
-                                    }
-                                    if !root.narrow : Text {
-                                        text: "PSD";
-                                        width: 140px;
                                         height: 100%;
                                         font-size: 11px * root.ui-scale;
                                         font-weight: 700;
@@ -1341,24 +1320,6 @@ export component BatchView inherits Rectangle {
                                                     font-size: 13px * root.ui-scale;
                                                     font-weight: 700;
                                                     color: Design.text-primary;
-                                                    vertical-alignment: center;
-                                                    overflow: elide;
-                                                }
-                                                if !root.narrow : Text {
-                                                    text: r.note-codes != "" ? r.note-codes : "–";
-                                                    width: 72px;
-                                                    height: 100%;
-                                                    font-size: 12px * root.ui-scale;
-                                                    color: Design.text-secondary;
-                                                    vertical-alignment: center;
-                                                    overflow: elide;
-                                                }
-                                                if !root.narrow : Text {
-                                                    text: r.best-psd != "" ? r.best-psd : "–";
-                                                    width: 140px;
-                                                    height: 100%;
-                                                    font-size: 12px * root.ui-scale;
-                                                    color: Design.text-muted;
                                                     vertical-alignment: center;
                                                     overflow: elide;
                                                 }
