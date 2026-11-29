@@ -319,16 +319,19 @@ fn shortcut_label(config: &RadialShortcutConfig) -> String {
 }
 
 fn is_modifier_key(key: Key) -> bool {
-    matches!(
-        key,
+    match key {
         Key::ShiftLeft
-            | Key::ShiftRight
-            | Key::ControlLeft
-            | Key::ControlRight
-            | Key::Alt
-            | Key::MetaLeft
-            | Key::MetaRight
-    )
+        | Key::ShiftRight
+        | Key::ControlLeft
+        | Key::ControlRight
+        | Key::Alt
+        | Key::MetaLeft
+        | Key::MetaRight => true,
+        // Windows: VK generik (lihat modifier_mask_for_key).
+        #[cfg(target_os = "windows")]
+        Key::Unknown(16) | Key::Unknown(17) | Key::Unknown(18) => true,
+        _ => false,
+    }
 }
 
 fn modifier_mask_for_key(key: Key) -> u8 {
@@ -337,8 +340,83 @@ fn modifier_mask_for_key(key: Key) -> u8 {
         Key::ControlLeft | Key::ControlRight => 2,
         Key::Alt => 1,
         Key::MetaLeft | Key::MetaRight => 8,
+        // Windows: rdev 0.5.3 (`windows/keycodes.rs`) hanya memetakan
+        // VK 160/161 (ShiftLeft/ShiftRight) — VK generik 16 (VK_SHIFT),
+        // 17 (VK_CONTROL), 18 (VK_MENU) jadi `Key::Unknown(vk)`.
+        // Low-level hook Windows/RDP bisa mengantarkan VK generik ini,
+        // jadi tanpa lengan ini Shift "tidak terlihat" walau ditahan.
+        // Di Linux, Unknown(16) adalah keycode evdev lain (KEY_Q) —
+        // lengan ini sengaja HANYA Windows.
+        #[cfg(target_os = "windows")]
+        Key::Unknown(16) => 4,
+        #[cfg(target_os = "windows")]
+        Key::Unknown(17) => 2,
+        #[cfg(target_os = "windows")]
+        Key::Unknown(18) => 1,
         _ => 0,
     }
+}
+
+/// Mask modifier LIVE dari keyboard fisik saat ini (Windows saja).
+///
+/// Akar bug hotkey radial di Windows (29 Nov 2026): hook rdev TIDAK
+/// selalu mengantarkan event Shift ke callback — `KeyPress(ShiftLeft)`
+/// bisa hilang total (log `BMACHINE_DEBUG_HOOK` di PC: 0 event Shift,
+/// padahal Ctrl/mouse tercatat normal), dan state `modifiers` yang
+/// dilacak dari event bisa MACET di 4 (press tercatat, release hilang).
+/// Akibatnya `ButtonPress(Middle)` tercatat `mods=0` walau Shift
+/// ditahan, trigger tidak cocok, dan roda radial tidak pernah terbuka
+/// — padahal app C# membuka rodanya dengan hotkey yang sama di PC
+/// yang sama. `GetAsyncKeyState` membaca state fisik keyboard SAAT
+/// INI, jadi keputusan trigger tidak lagi bergantung pada event Shift
+/// yang (tidak) sampai. Dipakai lewat `effective_modifier_mask`.
+#[cfg(target_os = "windows")]
+fn live_modifier_mask() -> u8 {
+    unsafe extern "system" {
+        fn GetAsyncKeyState(v_key: i32) -> i16;
+    }
+    // VK_SHIFT=0x10, VK_CONTROL=0x11, VK_MENU=0x12, VK_LWIN=0x5B,
+    // VK_RWIN=0x5C. Return negatif (bit 0x8000) = tombol sedang ditekan.
+    let mut mask = 0u8;
+    unsafe {
+        if GetAsyncKeyState(0x10) < 0 {
+            mask |= 4;
+        }
+        if GetAsyncKeyState(0x11) < 0 {
+            mask |= 2;
+        }
+        if GetAsyncKeyState(0x12) < 0 {
+            mask |= 1;
+        }
+        if GetAsyncKeyState(0x5B) < 0 || GetAsyncKeyState(0x5C) < 0 {
+            mask |= 8;
+        }
+    }
+    mask
+}
+
+/// State modifier live dari OS, bila platform menyediakannya.
+#[cfg(target_os = "windows")]
+fn live_modifier_mask_opt() -> Option<u8> {
+    Some(live_modifier_mask())
+}
+
+/// Di luar Windows tidak ada pembacaan live — pakai state terlacak.
+#[cfg(not(target_os = "windows"))]
+fn live_modifier_mask_opt() -> Option<u8> {
+    None
+}
+
+/// Pilih mask modifier efektif untuk pencocokan trigger.
+///
+/// `live` = mask LIVE dari OS (Some di Windows, None di platform lain).
+/// State live MENANG atas state terlacak: state terlacak bisa kosong
+/// (press Shift terlewat → trigger gagal walau Shift ditahan) atau
+/// macet (release terlewat → Shift "nyangkut" → Middle tanpa Shift
+/// malah trigger). Bila OS tidak menyediakan state live, jatuh kembali
+/// ke state terlacak (perilaku lama).
+fn effective_modifier_mask(tracked: u8, live: Option<u8>) -> u8 {
+    live.unwrap_or(tracked)
 }
 
 fn cursor_screen_position() -> Option<(i32, i32)> {
@@ -4351,6 +4429,58 @@ mod radial_shortcut_tests {
         assert!(!shortcut_matches(&cfg, None, Some(Button::Middle), 12));
         assert!(!shortcut_matches(&cfg, None, Some(Button::Left), 4));
         assert!(!shortcut_matches(&cfg, Some(Key::Quote), None, 4));
+    }
+
+    #[test]
+    fn effective_mask_live_state_wins_over_tracked() {
+        // Bug hotkey Windows 29 Nov 2026: state modifier terlacak bisa
+        // kosong (press Shift terlewat → trigger gagal walau Shift
+        // ditahan) atau macet (release terlewat → Shift "nyangkut").
+        // State live dari OS menang atas state terlacak.
+        assert_eq!(effective_modifier_mask(0, Some(4)), 4);
+        assert_eq!(effective_modifier_mask(4, Some(0)), 0);
+        assert_eq!(effective_modifier_mask(4, None), 4);
+        assert_eq!(effective_modifier_mask(0, None), 0);
+        assert_eq!(effective_modifier_mask(2, Some(6)), 6);
+    }
+
+    #[test]
+    fn mouse_trigger_follows_effective_mods() {
+        // Skenario persis bug di PC: Shift ditahan + Middle ditekan,
+        // tapi state terlacak 0 → tanpa state live, trigger gagal.
+        let cfg = RadialShortcutConfig {
+            Type: 0,
+            MouseButton: 2,
+            Key: 0,
+            Modifiers: 4,
+        };
+        let live = effective_modifier_mask(0, Some(4));
+        assert!(shortcut_matches(&cfg, None, Some(Button::Middle), live));
+        // Kebalikannya: state terlacak macet di 4 padahal Shift sudah
+        // dilepas → Middle tanpa Shift TIDAK boleh trigger.
+        let stuck_cleared = effective_modifier_mask(4, Some(0));
+        assert!(!shortcut_matches(&cfg, None, Some(Button::Middle), stuck_cleared));
+    }
+
+    #[test]
+    #[cfg(target_os = "windows")]
+    fn unknown_generic_vk_counts_as_modifier_on_windows() {
+        // rdev 0.5.3 tidak memetakan VK generik 16/17/18 → Unknown.
+        assert_eq!(modifier_mask_for_key(Key::Unknown(16)), 4);
+        assert_eq!(modifier_mask_for_key(Key::Unknown(17)), 2);
+        assert_eq!(modifier_mask_for_key(Key::Unknown(18)), 1);
+        assert!(is_modifier_key(Key::Unknown(16)));
+        assert!(is_modifier_key(Key::Unknown(17)));
+        assert!(is_modifier_key(Key::Unknown(18)));
+    }
+
+    #[test]
+    #[cfg(not(target_os = "windows"))]
+    fn unknown_16_is_not_shift_off_windows() {
+        // Di Linux, Unknown(16) adalah keycode evdev lain (KEY_Q) —
+        // JANGAN diperlakukan sebagai Shift.
+        assert_eq!(modifier_mask_for_key(Key::Unknown(16)), 0);
+        assert!(!is_modifier_key(Key::Unknown(16)));
     }
 }
 
@@ -17888,6 +18018,20 @@ fn main() -> Result<(), slint::PlatformError> {
         let active = Arc::clone(&hook_active);
         let _ = rdev::listen(move |event: Event| {
             let mut mods = modifiers.get();
+            // Windows: sinkronkan ulang dari state modifier LIVE di tiap
+            // event yang memakai `mods` (tombol/klik) — state terlacak
+            // dari event bisa kosong (press Shift terlewat → trigger
+            // gagal walau Shift ditahan) atau macet (release terlewat →
+            // Shift "nyangkut"). MouseMove/Wheel tidak memakai `mods`,
+            // jadi dilewati supaya tidak memanggil GetAsyncKeyState di
+            // tiap gerakan mouse.
+            if !matches!(
+                event.event_type,
+                EventType::MouseMove { .. } | EventType::Wheel { .. }
+            ) {
+                mods = effective_modifier_mask(mods, live_modifier_mask_opt());
+                modifiers.set(mods);
+            }
             if hook_debug {
                 eprintln!("[hook] {:?} mods={}", event.event_type, mods);
             }
