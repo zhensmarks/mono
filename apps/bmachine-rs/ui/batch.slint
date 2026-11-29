@@ -48,6 +48,54 @@ export struct RegulerSchoolRow {
     number: int,
 }
 
+// Chip script footer — SATU komponen (abeng 29 Nov 13:06:
+// tombol script nantinya jadi IKON; sementara teks + scroll
+// horizontal ala Master Creator). `glyph` kosong = tampil teks
+// (sekarang); bila nanti diisi (mis. pemetaan nama script →
+// ikon), tampil ikon saja — footer + pemanggil tidak perlu
+// dirombak, cukup isi `glyph` per script.
+// Kedua anak diposisikan menumpuk (bukan di layout): hanya yang
+// terlihat yang tampil — `visible: false` saja tidak cukup di
+// layout (elemen tak terlihat tetap makan tempat); lebar diatur
+// binding di bawah, bukan dari layout.
+component BatchScriptChip inherits Rectangle {
+    in property <string> script-name: "";
+    in property <string> glyph: "";
+    in property <bool> enabled: true;
+    in property <float> scale: 1;
+    // Chip terpilih (default "AUTO") — highlight supaya user tahu
+    // script mana yang dipakai (abeng 29 Nov 13:28); klik chip =
+    // pilih + jalankan script itu.
+    in property <bool> selected: false;
+    callback run-script(string);
+
+    width: root.glyph == "" ? chip-btn.preferred-width : 36px * root.scale;
+    height: 36px * root.scale;
+
+    chip-btn := Btn {
+        label: root.script-name;
+        variant: root.selected ? "accent" : "secondary";
+        scale: root.scale;
+        small: true;
+        enabled: root.enabled;
+        visible: root.glyph == "";
+        clicked => { root.run-script(root.script-name); }
+    }
+    chip-icon := IconBtn {
+        glyph: root.glyph;
+        // IconBtn belum mengenal "accent" (jatuh ke secondary) —
+        // highlight ikon mengikuti saat ikon diisi nanti.
+        variant: root.selected ? "accent" : "secondary";
+        scale: root.scale;
+        size: 36px;
+        visible: root.glyph != "";
+        // IconBtn tidak punya `enabled` — jaga klik + redup manual
+        // (cabang ini dorman sampai `glyph` diisi nanti).
+        opacity: root.enabled ? 1 : 0.4;
+        clicked => { if (root.enabled) { root.run-script(root.script-name); } }
+    }
+}
+
 component BatchTreeRow inherits Rectangle {
     in property <string> row-id: "";
     in property <string> row-name: "";
@@ -314,50 +362,6 @@ component BatchCtxMenu inherits Card {
     }
 }
 
-// Grip tear-off (dipakai header treeview SAJA sejak 29 Nov 2026 —
-// grip header daftar dihapus karena dobel dengan tombol "Lepas"):
-// seret melewati 48px ke arah mana pun -> BATCH lepas jadi window OS;
-// tutup window itu -> kembali ke dashboard (§16.10).
-component BatchTearGrip inherits TouchArea {
-    in property <float> scale: 1;
-    in property <bool> show: true;
-    callback tear-off(length, length);
-    width: 22px;
-    // Tinggi 36px TETAP — sama seperti semua kontrol header BATCH
-    // (aturan presisi 27 Nov 2026; dulu 32px*scale sehingga grip
-    // menggantung di baris header yang di-scale ui-scale).
-    height: 36px;
-    visible: root.show;
-    mouse-cursor: grab;
-    property <length> grip-start-x: 0px;
-    property <length> grip-start-y: 0px;
-    property <bool> grip-dragging: false;
-    pointer-event(ev) => {
-        if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
-            self.grip-start-x = self.mouse-x;
-            self.grip-start-y = self.mouse-y;
-            self.grip-dragging = true;
-        } else if (ev.kind == PointerEventKind.up) {
-            self.grip-dragging = false;
-        } else if (ev.kind == PointerEventKind.move && self.grip-dragging) {
-            if (self.mouse-x - self.grip-start-x > 48px || self.grip-start-x - self.mouse-x > 48px || self.mouse-y - self.grip-start-y > 48px || self.grip-start-y - self.mouse-y > 48px) {
-                self.grip-dragging = false;
-                root.tear-off(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
-            }
-        }
-    }
-    Text {
-        text: "⋮⋮";
-        font-size: 14px * root.scale;
-        font-weight: 800;
-        color: Design.text-muted;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        width: 100%;
-        height: 100%;
-    }
-}
-
 // Aksi header tampilan DAFTAR Folder Reguler — dipakai dua kali
 // (baris 1 saat lebar, baris 2 saat sempit); satu definisi supaya
 // label + callback tidak dobel dan tidak drift (28 Nov 2026).
@@ -402,8 +406,10 @@ component BatchListActions inherits HorizontalLayout {
 // bukan tombol kembali umum).
 component BatchTreeActions inherits HorizontalLayout {
     in property <float> scale: 1;
+    in property <bool> show-tear-off: true;
     callback back-to-list();
     callback open-task-manager();
+    callback tear-off-center();
     spacing: 8px * root.scale;
     Btn {
         label: "‹ Daftar";
@@ -416,6 +422,17 @@ component BatchTreeActions inherits HorizontalLayout {
         variant: "ghost";
         scale: root.scale;
         clicked => { root.open-task-manager(); }
+    }
+    // "⧉ Lepas" = tear-off via tombol (29 Nov 13:06 — grip ⋮⋮
+    // header tree dihapus; tear-off tetap ada lewat tombol ini,
+    // pola Daftar: grip Daftar dihapus 29 Nov 2026 karena dobel
+    // dengan Lepas). Sembunyi bila sudah terlepas.
+    Btn {
+        label: "⧉ Lepas";
+        variant: "ghost";
+        scale: root.scale;
+        visible: root.show-tear-off;
+        clicked => { root.tear-off-center(); }
     }
 }
 
@@ -439,7 +456,8 @@ export component BatchView inherits Rectangle {
     in-out property <[BatchRow]> out-rows: [];
     in-out property <string> src-name: "";
     in-out property <string> selected-output: "";
-    // Folder output belum ada di disk -> chip "(pending)" oranye.
+    // Folder output belum ada di disk -> teks "(pending)" oranye
+    // di dalam card OUTPUT yang kosong (bukan di header).
     in-out property <bool> batch-out-pending: true;
     // Dua fase master: Fase 1 = script "buat_master" di footer
     // (buat_master.py membuat manifest — persis C#: tombol ikon
@@ -486,8 +504,12 @@ export component BatchView inherits Rectangle {
     in-out property <int> reguler-selected-idx: -1;
     in-out property <[string]> reguler-months: ["Semua bulan"];
     in-out property <int> reguler-month-idx: 0;
-    // Footer: tombol script dari scripts.json (atau default 5).
-    in-out property <[string]> batch-scripts: ["buat_master", "manasik", "wisuda", "pasfoto", "profesi"];
+    // Footer: tombol script dari scripts.json (atau default 5);
+    // "AUTO" = buat_master.py (dispatcher), selalu chip pertama.
+    in-out property <[string]> batch-scripts: ["AUTO", "manasik", "wisuda", "pasfoto", "profesi"];
+    // Chip script terpilih (default AUTO = dispatcher buat_master.py,
+    // abeng 29 Nov 13:28); klik chip = pilih + jalankan script itu.
+    in-out property <string> batch-selected-script: "AUTO";
     in-out property <bool> batch-running: false;
     // SOURCE kosong = belum ada folder (daftar Folder Reguler tampil);
     // OUTPUT kosong = tree output belum ada (teks "Output akan
@@ -567,8 +589,11 @@ export component BatchView inherits Rectangle {
 
                 // Header treeview — DUA BARIS (rombak 29 Nov 2026,
                 // abeng: tata ulang supaya rapi; SOURCE + OUTPUT tetap
-                // inti tampilan).
-                // Baris 1: grip + judul + aksi (‹ Daftar, ☰ Tugas).
+                // inti tampilan; polish 29 Nov 13:06: grip ⋮⋮ +
+                // judul "Kaze" DIHAPUS dari baris 1 — nav sudah
+                // menunjukkan modul aktif).
+                // Baris 1: HANYA aksi, rata kanan (‹ Daftar, ☰ Tugas,
+                // ⧉ Lepas = tear-off via tombol, pola Daftar).
                 // Baris 2: pemilih sekolah — dropdown working set
                 // (ala "Direktori :" master_creator: sekolah yang
                 // sudah dibuka dari Folder Reguler, dobel-klik Daftar
@@ -577,46 +602,22 @@ export component BatchView inherits Rectangle {
                 // Deskripsi lama ("Pilih sekolah, lalu jalankan
                 // master.") dihapus — label "Sekolah:" + dropdown
                 // sudah menjelaskan alurnya. Satu struktur untuk
-                // lebar & sempit (dulu dua varian menumpuk) — baris 1
-                // muat di 520px (grip + judul + 2 tombol ≈ 300px).
+                // lebar & sempit (dulu dua varian menumpuk).
                 // TANPA height tetap: ComboBox di baris ini harus bisa
                 // tumbuh saat terbuka (preferred-height) dan mendorong
                 // tree ke bawah — height tetap 36px membuat daftarnya
                 // meluber menumpuk tree di bawah dan klik item ditelan
                 // kartu SOURCE/OUTPUT (defect 28 Nov 2026).
+                // Header treeview — SATU BARIS (abeng 29 Nov 13:25):
+                // [Sekolah: dropdown] [Hitung] [‹ Daftar] [☰ Tugas]
+                // [⧉ Lepas]; dulu 2 baris (grip ⋮⋮ + "Kaze" di baris 1,
+                // pemilih sekolah di baris 2). Semua kontrol 36px
+                // supaya enak diklik/dibaca; dropdown Sekolah tetap
+                // stretch supaya nama panjang terbaca utuh. Sempit
+                // (narrow): aksi turun ke baris 2 rata kanan (pola
+                // header Daftar) supaya tidak ada kontrol yang hilang.
                 VerticalLayout {
                     spacing: 8px * root.ui-scale;
-                    // Baris 1 — SEMUA kontrol 36px, skala 1 (28 Nov
-                    // 2026, aturan presisi abeng 27 Nov 16:30):
-                    // header = baris kontrol padat seperti tree (tidak
-                    // ikut ui-scale). Judul di-stretch (punya isi, bukan
-                    // spacer kosong — spacer Rectangle kosong membuat
-                    // tombol kanan hilang, defect 28 Nov 2026) supaya
-                    // aksi selalu di ujung kanan.
-                    HorizontalLayout {
-                        spacing: 8px;
-                        BatchTearGrip {
-                            scale: 1;
-                            show: root.show-tear-off;
-                            tear-off(x, y) => { root.batch-tear-off(x, y); }
-                        }
-                        Text {
-                            text: Design.forja-name;
-                            font-size: 14px;
-                            font-weight: 800;
-                            color: Design.text-primary;
-                            letter-spacing: 1px;
-                            height: 36px;
-                            vertical-alignment: center;
-                            horizontal-stretch: 1;
-                        }
-                        BatchTreeActions {
-                            scale: 1;
-                            back-to-list() => { root.batch-back-to-list(); }
-                            open-task-manager() => { root.batch-open-task-manager(); }
-                        }
-                    }
-                    // Baris 2 — pemilih sekolah + Hitung.
                     HorizontalLayout {
                         spacing: 8px;
                         Text {
@@ -645,6 +646,24 @@ export component BatchView inherits Rectangle {
                             current-index <=> root.batch-file-count-ext-idx;
                             selected(index) => { root.batch-file-count-ext-picked(index); }
                         }
+                        if !root.narrow : BatchTreeActions {
+                            scale: 1;
+                            show-tear-off: root.show-tear-off;
+                            back-to-list() => { root.batch-back-to-list(); }
+                            open-task-manager() => { root.batch-open-task-manager(); }
+                            tear-off-center() => { root.batch-tear-off-center(); }
+                        }
+                    }
+                    if root.narrow : HorizontalLayout {
+                        alignment: end;
+                        spacing: 8px;
+                        BatchTreeActions {
+                            scale: 1;
+                            show-tear-off: root.show-tear-off;
+                            back-to-list() => { root.batch-back-to-list(); }
+                            open-task-manager() => { root.batch-open-task-manager(); }
+                            tear-off-center() => { root.batch-tear-off-center(); }
+                        }
                     }
                 }
 
@@ -670,11 +689,18 @@ export component BatchView inherits Rectangle {
                             // NAMA SEKOLAH PENUH di baris 2 (wrap, bukan
                             // elide — 28 Nov 2026: "26_TK PUTRA AMANAH
                             // (SU…" terpotong di header; abeng melarang
-                            // ada yang terpotong).
+                            // ada yang terpotong). RINGKAS (abeng 29 Nov
+                            // 13:20): font nama 11px, baris label 18px,
+                            // tanpa jarak antar-baris — header kembali
+                            // kecil seperti dulu; nama panjang tetap
+                            // wrap, tidak dipotong. "(pending)" DIHAPUS
+                            // dari header (abeng 13:21 — pending hanya
+                            // untuk OUTPUT, dibaca dari isi card OUTPUT
+                            // yang kosong).
                             VerticalLayout {
-                                spacing: 2px * root.ui-scale;
+                                spacing: 0px;
                                 HorizontalLayout {
-                                    height: 24px * root.ui-scale;
+                                    height: 18px * root.ui-scale;
                                     spacing: 8px * root.ui-scale;
                                     Text {
                                         text: "SOURCE";
@@ -682,13 +708,6 @@ export component BatchView inherits Rectangle {
                                         font-weight: 800;
                                         color: Design.text-muted;
                                         letter-spacing: 1px * root.ui-scale;
-                                        vertical-alignment: center;
-                                    }
-                                    Text {
-                                        text: root.batch-out-pending ? "(pending)" : "";
-                                        font-size: 11px * root.ui-scale;
-                                        font-weight: 700;
-                                        color: Design.cat-revision;
                                         vertical-alignment: center;
                                     }
                                     Text {
@@ -701,7 +720,7 @@ export component BatchView inherits Rectangle {
                                 }
                                 Text {
                                     text: root.src-name;
-                                    font-size: 12px * root.ui-scale;
+                                    font-size: 11px * root.ui-scale;
                                     font-weight: 700;
                                     color: Design.text-primary;
                                     vertical-alignment: center;
@@ -810,20 +829,27 @@ export component BatchView inherits Rectangle {
 
                     // Panel OUTPUT: tree SENDIRI dari folder output di
                     // disk (bukan cermin live SOURCE). "(pending)" bila
-                    // folder belum ada; terisi setelah script jalan.
+                    // folder belum ada — dibaca dari ISI card yang
+                    // kosong (abeng 29 Nov 13:21), bukan dari header;
+                    // terisi setelah script jalan.
                     out-card := Card {
                         width: (root.content-width - 52px) / 2;
                         VerticalLayout {
                             padding: Design.space-md;
                             spacing: Design.space-sm;
 
-                            // Header OUTPUT: label + status di baris 1,
-                            // NAMA OUTPUT PENUH di baris 2 (wrap, bukan
+                            // Header OUTPUT: label di baris 1, NAMA
+                            // OUTPUT PENUH di baris 2 (wrap, bukan
                             // elide — sama seperti SOURCE, 28 Nov 2026).
+                            // RINGKAS (abeng 29 Nov 13:20): font nama
+                            // 11px, baris label 18px, tanpa jarak
+                            // antar-baris. "(pending)" DIHAPUS dari
+                            // header (abeng 13:21 — pindah ke dalam
+                            // card kosong di bawah).
                             VerticalLayout {
-                                spacing: 2px * root.ui-scale;
+                                spacing: 0px;
                                 HorizontalLayout {
-                                    height: 24px * root.ui-scale;
+                                    height: 18px * root.ui-scale;
                                     spacing: 8px * root.ui-scale;
                                     Text {
                                         text: "OUTPUT";
@@ -833,17 +859,10 @@ export component BatchView inherits Rectangle {
                                         letter-spacing: 1px * root.ui-scale;
                                         vertical-alignment: center;
                                     }
-                                    Text {
-                                        text: root.batch-out-pending ? "(pending)" : "";
-                                        font-size: 11px * root.ui-scale;
-                                        font-weight: 700;
-                                        color: Design.cat-revision;
-                                        vertical-alignment: center;
-                                    }
                                 }
                                 Text {
                                     text: root.selected-output;
-                                    font-size: 12px * root.ui-scale;
+                                    font-size: 11px * root.ui-scale;
                                     font-weight: 700;
                                     color: Design.text-primary;
                                     vertical-alignment: center;
@@ -894,15 +913,31 @@ export component BatchView inherits Rectangle {
                             Rectangle {
                                 vertical-stretch: 1;
                                 clip: true;
-                                // Teks kosong (tengah).
-                                Text {
+                                // Teks kosong (tengah) + status pending
+                                // DI DALAM card (abeng 29 Nov 13:21:
+                                // "(pending)" hanya untuk OUTPUT dan
+                                // JANGAN di header — dibaca dari isi
+                                // card yang kosong; muncul hanya bila
+                                // folder output belum ada di disk).
+                                VerticalLayout {
                                     x: 0; y: 0; width: 100%; height: 100%;
                                     visible: root.out-empty;
-                                    text: "Output akan muncul di sini.";
-                                    font-size: 12px * root.ui-scale;
-                                    color: Design.text-muted;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
+                                    alignment: center;
+                                    spacing: 4px * root.ui-scale;
+                                    Text {
+                                        text: "(pending)";
+                                        font-size: 12px * root.ui-scale;
+                                        font-weight: 700;
+                                        color: Design.cat-revision;
+                                        horizontal-alignment: center;
+                                        visible: root.batch-out-pending;
+                                    }
+                                    Text {
+                                        text: "Output akan muncul di sini.";
+                                        font-size: 12px * root.ui-scale;
+                                        color: Design.text-muted;
+                                        horizontal-alignment: center;
+                                    }
                                 }
                                 Flickable {
                                     x: 0; y: 0; width: 100%; height: 100%;
@@ -959,128 +994,123 @@ export component BatchView inherits Rectangle {
                     }
                 }
 
-                // Footer (dokumen §3.5 + §16.6): SATU BAR AKSI dua
-                // baris (rombak 29 Nov 2026, abeng — tata ulang;
-                // dulu manifest + Replace di "Baris A" sendiri dan
-                // BUAT MASTER di dalam panel OUTPUT, kini semua aksi
-                // berkumpul di sini supaya alurnya satu garis).
-                // Baris 1: indikator manifest + ⧉ BUAT MASTER (fase 2,
-                // butuh manifest) ............ Replace + ↻ + ×.
-                // Baris 2: chip script master (Fase 1 = buat_master,
-                // + script lain dari scripts.json) + ■ Stop (saat
-                // jalan). ▤ (placeholder Master File Browser) DIHAPUS
-                // dari tree — rumahnya nanti di side panel / log panel
-                // sesuai rencana awal (bukan di footer tree).
+                // Footer (dokumen §3.5 + §16.6): SATU BARIS
+                // (polish 29 Nov 2026, abeng 13:06 — dulu SATU BAR
+                // AKSI dua baris: manifest + BUAT MASTER + Replace +
+                // ↻ + × di baris 1, chip script + Stop di baris 2;
+                // kini semua dalam SATU baris supaya tidak
+                // acak-acakan). Urutan: indikator Master (status
+                // manifest: sudah/belum dibuat — label "Manifest"
+                // diganti "Master" 29 Nov 13:19, kata Manifest
+                // terlalu teknis buat user; logika `has-manifest`
+                // + file manifest JSON TIDAK berubah) + ⧉ BUAT
+                // MASTER (fase 2, butuh manifest) + Replace + strip
+                // chip script (Flickable horizontal, scroll ala
+                // Master Creator — chip di luar lebar tampil jadi
+                // scroll, bukan terpotong/menumpuk) + ■ Stop (saat
+                // jalan) + ↻ + ×. ▤ (placeholder Master File
+                // Browser) DIHAPUS dari tree — rumahnya nanti di
+                // side panel / log panel sesuai rencana awal (bukan
+                // di footer tree).
                 // ↻ + × SELALU di ujung kanan — JANGAN pakai spacer
                 // Rectangle kosong sebelum keduanya (spacer itu yang
                 // membuat keduanya hilang di 1280/960/520px,
-                // 28 Nov 2026); grup kiri-lah yang stretch (pola
-                // Baris A lama: grup berisi konten + stretch).
+                // 28 Nov 2026); yang stretch adalah strip chip
+                // (Flickable), bukan grup kosong.
                 Card {
-                    height: 98px * root.ui-scale;
-                    VerticalLayout {
+                    height: 56px * root.ui-scale;
+                    HorizontalLayout {
                         x: 0;
                         y: 10px * root.ui-scale;
                         width: 100%;
+                        height: 36px * root.ui-scale;
+                        padding-left: Design.space-sm * root.ui-scale;
+                        padding-right: Design.space-sm * root.ui-scale;
                         spacing: 6px * root.ui-scale;
                         HorizontalLayout {
-                            height: 36px * root.ui-scale;
-                            padding-left: Design.space-sm * root.ui-scale;
-                            padding-right: Design.space-sm * root.ui-scale;
                             spacing: 6px * root.ui-scale;
-                            HorizontalLayout {
-                                horizontal-stretch: 1;
-                                spacing: 6px * root.ui-scale;
-                                Text {
-                                    text: "●";
-                                    font-size: 10px * root.ui-scale;
-                                    color: root.has-manifest ? Design.status-success : Design.status-danger;
-                                    vertical-alignment: center;
-                                }
-                                Text {
-                                    // Sempit: teks pendek (✓/✗) supaya
-                                    // baris 1 tetap muat di 520px.
-                                    text: root.narrow ? (root.has-manifest ? "✓ Manifest" : "✗ Manifest") : (root.has-manifest ? "Manifest: ada" : "Manifest: belum ada");
-                                    font-size: 12px * root.ui-scale;
-                                    color: Design.text-secondary;
-                                    vertical-alignment: center;
-                                }
+                            Text {
+                                text: "●";
+                                font-size: 10px * root.ui-scale;
+                                color: root.has-manifest ? Design.status-success : Design.status-danger;
+                                vertical-alignment: center;
                             }
-                            // BUAT MASTER di LUAR grup stretch (langsung
-                            // anak baris, pola Replace lama): Btn di
-                            // dalam grup stretch ikut melebar (350px —
-                            // lebar preferred-nya tak terhitung karena
-                            // layout dalam Btn width: 100%). Di luar
-                            // grup, lebarnya preferred normal.
-                            Btn {
-                                label: "⧉ BUAT MASTER";
-                                variant: "secondary";
-                                scale: root.ui-scale;
-                                enabled: !root.batch-running;
-                                clicked => { root.batch-copy-master(); }
-                            }
-                            Btn {
-                                label: "Replace";
-                                variant: "secondary";
-                                scale: root.ui-scale;
-                                // Nonaktif bila tidak ada yang dipilih —
-                                // Replace (Auto) butuh seleksi folder
-                                // (28 Nov 2026: klik tanpa seleksi hanya
-                                // toast "Pilih folder dulu" yang mudah
-                                // terlewat, dikira tombol mati).
-                                enabled: root.batch-sel-count > 0;
-                                clicked => { root.batch-replace-auto(); }
-                            }
-                            IconBtn {
-                                glyph: "↻";
-                                variant: "ghost";
-                                scale: root.ui-scale;
-                                size: 36px;
-                                clicked => { root.batch-refresh(); }
-                            }
-                            IconBtn {
-                                glyph: "×";
-                                variant: "danger";
-                                scale: root.ui-scale;
-                                size: 36px;
-                                clicked => { root.batch-clear(); }
+                            Text {
+                                // Sempit: teks pendek (✓/✗) supaya
+                                // baris tetap muat di 520px.
+                                text: root.narrow ? (root.has-manifest ? "✓ Master" : "✗ Master") : (root.has-manifest ? "Master: sudah dibuat" : "Master: belum dibuat");
+                                font-size: 12px * root.ui-scale;
+                                color: Design.text-secondary;
+                                vertical-alignment: center;
                             }
                         }
-                        HorizontalLayout {
-                            height: 36px * root.ui-scale;
-                            padding-left: Design.space-sm * root.ui-scale;
-                            padding-right: Design.space-sm * root.ui-scale;
-                            spacing: 6px * root.ui-scale;
-                            chips-flick := Flickable {
-                                horizontal-stretch: 1;
-                                // Lebar konten = lebar baris chip (bukan
-                                // lebar Flickable): chip di luar lebar
-                                // tampil jadi scroll, bukan terpotong.
-                                // width eksplisit di chips-row memutus
-                                // binding loop (content-width <- row.width
-                                // <- content-width).
-                                content-width: chips-row.preferred-width;
-                                chips-row := HorizontalLayout {
-                                    width: self.preferred-width;
-                                    spacing: 6px * root.ui-scale;
-                                    for s in root.batch-scripts:
-                                        Btn {
-                                            label: s;
-                                            variant: "secondary";
-                                            scale: root.ui-scale;
-                                            small: true;
-                                            enabled: !root.batch-running;
-                                            clicked => { root.batch-run-script(s); }
-                                        }
-                                }
+                        // BUAT MASTER langsung anak baris (pola
+                        // Replace lama): Btn di dalam grup stretch
+                        // ikut melebar (350px — lebar preferred-nya
+                        // tak terhitung karena layout dalam Btn
+                        // width: 100%). Di luar grup, lebarnya
+                        // preferred normal.
+                        Btn {
+                            label: "⧉ BUAT MASTER";
+                            variant: "secondary";
+                            scale: root.ui-scale;
+                            enabled: !root.batch-running;
+                            clicked => { root.batch-copy-master(); }
+                        }
+                        Btn {
+                            label: "Replace";
+                            variant: "secondary";
+                            scale: root.ui-scale;
+                            // Nonaktif bila tidak ada yang dipilih —
+                            // Replace (Auto) butuh seleksi folder
+                            // (28 Nov 2026: klik tanpa seleksi hanya
+                            // toast "Pilih folder dulu" yang mudah
+                            // terlewat, dikira tombol mati).
+                            enabled: root.batch-sel-count > 0;
+                            clicked => { root.batch-replace-auto(); }
+                        }
+                        chips-flick := Flickable {
+                            horizontal-stretch: 1;
+                            // Lebar konten = lebar baris chip (bukan
+                            // lebar Flickable): chip di luar lebar
+                            // tampil jadi scroll, bukan terpotong.
+                            // width eksplisit di chips-row memutus
+                            // binding loop (content-width <- row.width
+                            // <- content-width).
+                            content-width: chips-row.preferred-width;
+                            chips-row := HorizontalLayout {
+                                width: self.preferred-width;
+                                spacing: 6px * root.ui-scale;
+                                for s in root.batch-scripts:
+                                    BatchScriptChip {
+                                        script-name: s;
+                                        scale: root.ui-scale;
+                                        enabled: !root.batch-running;
+                                        selected: root.batch-selected-script == s;
+                                        run-script(name) => { root.batch-selected-script = name; root.batch-run-script(name); }
+                                    }
                             }
-                            if root.batch-running : Btn {
-                                label: "■ Stop";
-                                variant: "danger";
-                                scale: root.ui-scale;
-                                small: true;
-                                clicked => { root.batch-stop(); }
-                            }
+                        }
+                        if root.batch-running : Btn {
+                            label: "■ Stop";
+                            variant: "danger";
+                            scale: root.ui-scale;
+                            small: true;
+                            clicked => { root.batch-stop(); }
+                        }
+                        IconBtn {
+                            glyph: "↻";
+                            variant: "ghost";
+                            scale: root.ui-scale;
+                            size: 36px;
+                            clicked => { root.batch-refresh(); }
+                        }
+                        IconBtn {
+                            glyph: "×";
+                            variant: "danger";
+                            scale: root.ui-scale;
+                            size: 36px;
+                            clicked => { root.batch-clear(); }
                         }
                     }
                 }

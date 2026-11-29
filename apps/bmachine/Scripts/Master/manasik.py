@@ -185,6 +185,12 @@ oLink.Save
                 else:
                     print(f"  - Shortcut ke OKE BASE sudah ada, dilewati.")
 
+                # Cleanup manifest (abeng 29 Nov 13:37): path manifest
+                # sekolah ini disisipkan ke snap.bat; snap.bat
+                # menghapusnya SETELAH semua pengiriman sukses
+                # (dengan guard di batch). Mode direct = tanpa
+                # manifest -> snap.bat tidak hapus apa pun.
+                _manifest = globals().get("MANIFEST_PATH") or ""
                 bat_file_path = os.path.join(final_output_folder, "snap.bat")
                 if not os.path.exists(bat_file_path):
                     bat_content = f"""@echo off
@@ -193,6 +199,11 @@ for /F %%a in ('echo prompt $E ^| cmd') do set "ESC=%%a"
 chcp 65001 >nul
 title SNAP PORTAL
 color 0F
+
+:: Manifest sekolah ini (disisipkan Python saat generate; kosong =
+:: mode direct tanpa manifest). Dihapus SETELAH semua pengiriman
+:: sukses, dengan guard (blok cleanup di akhir file).
+set "MANIFEST_PATH={_manifest}"
 
 echo.
 for %%I in ("%~dp0.") do set "PARENT_DIR_NAME=%%~nxI"
@@ -287,6 +298,43 @@ if exist "%SPINNER%" del "%SPINNER%"
 if exist "%TEMP%\\stop_spin" del "%TEMP%\\stop_spin"
 
 echo !ESC![96m  === SEMUA PENGIRIMAN SUKSES ===!ESC![0m
+
+:: --- Cleanup manifest (29 Nov 2026, abeng) ---
+:: Hapus manifest sekolah ini SETELAH semua pengiriman sukses.
+:: Guard (jangan hapus path sembarangan):
+::  (a) file harus ADA; (b) nama harus manifest_<12-hex>.json
+::      (dicek: awalan "manifest_", akhiran ".json", panjang 26);
+::      (c) folder induk harus "_bm_copy_edit"; (d) kalau path
+::      kosong / tidak cocok: LAPORKAN (echo), jangan hapus.
+:: Kalau hapus gagal: laporkan, jangan gagalkan snap.bat.
+if not defined MANIFEST_PATH (
+    echo !ESC![93m  [i] Cleanup manifest dilewati: tidak ada manifest tercatat (mode direct).!ESC![0m
+) else if not exist "%MANIFEST_PATH%" (
+    echo !ESC![93m  [!] PERINGATAN: Manifest tidak ditemukan, tidak dihapus: "%MANIFEST_PATH%"!ESC![0m
+) else (
+    for %%F in ("%MANIFEST_PATH%") do set "MF_NAME=%%~nxF" & set "MF_DIR=%%~dpF"
+    set "MF_PARENT=!MF_DIR:~0,-1!"
+    for %%P in ("!MF_PARENT!") do set "MF_PARENTNAME=%%~nxP"
+    if /i not "!MF_PARENTNAME!"=="_bm_copy_edit" (
+        echo !ESC![91m  [!] PERINGATAN: Manifest TIDAK dihapus - folder induk bukan _bm_copy_edit: "%MANIFEST_PATH%"!ESC![0m
+    ) else if /i not "!MF_NAME:~0,9!"=="manifest_" (
+        echo !ESC![91m  [!] PERINGATAN: Manifest TIDAK dihapus - nama tidak diawali manifest_: "!MF_NAME!"!ESC![0m
+    ) else if /i not "!MF_NAME:~-5!"==".json" (
+        echo !ESC![91m  [!] PERINGATAN: Manifest TIDAK dihapus - bukan file .json: "!MF_NAME!"!ESC![0m
+    ) else if "!MF_NAME:~25,1!"=="" (
+        echo !ESC![91m  [!] PERINGATAN: Manifest TIDAK dihapus - nama terlalu pendek: "!MF_NAME!"!ESC![0m
+    ) else if not "!MF_NAME:~26,1!"=="" (
+        echo !ESC![91m  [!] PERINGATAN: Manifest TIDAK dihapus - nama terlalu panjang: "!MF_NAME!"!ESC![0m
+    ) else (
+        del "%MANIFEST_PATH%" 2>nul
+        if exist "%MANIFEST_PATH%" (
+            echo !ESC![91m  [!] PERINGATAN: Gagal menghapus manifest (mungkin terkunci): "%MANIFEST_PATH%"!ESC![0m
+        ) else (
+            echo !ESC![92m  [OK] Manifest dihapus: "%MANIFEST_PATH%"!ESC![0m
+        )
+    )
+)
+
 timeout /t 2 >nul
 del "%~f0"
 """

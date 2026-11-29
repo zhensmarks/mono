@@ -1962,7 +1962,8 @@ export component BatchWindow inherits Window {
     in-out property <string> reguler-filter: "";
     in-out property <[string]> reguler-months: ["Semua bulan"];
     in-out property <int> reguler-month-idx: 0;
-    in-out property <[string]> batch-scripts: ["buat_master", "manasik", "wisuda", "pasfoto", "profesi"];
+    in-out property <[string]> batch-scripts: ["AUTO", "manasik", "wisuda", "pasfoto", "profesi"];
+    in-out property <string> batch-selected-script: "AUTO";
     in-out property <bool> batch-running: false;
 
     callback close-window();
@@ -2152,6 +2153,7 @@ export component BatchWindow inherits Window {
                 reguler-months <=> root.reguler-months;
                 reguler-month-idx <=> root.reguler-month-idx;
                 batch-scripts <=> root.batch-scripts;
+                batch-selected-script <=> root.batch-selected-script;
                 batch-running <=> root.batch-running;
                 batch-pick-folder() => { root.batch-pick-folder(); }
                 batch-add-folder(path) => { root.batch-add-folder(path); }

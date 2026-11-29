@@ -220,7 +220,7 @@ pub struct BatchRoot {
     /// ditampilkan sebagai baris bila hanya ada 1 root, §4.4).
     pub source_root: BatchNode,
     /// Tree OUTPUT — `None` = folder output belum ada di disk
-    /// ("(pending)", chip oranye).
+    /// ("(pending)", teks oranye di dalam card kosong).
     pub output_root: Option<BatchNode>,
 }
 

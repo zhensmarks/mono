@@ -495,8 +495,8 @@ baris (36px) bila bersebelahan dengan Btn. Font glyph 16px
 Komponen `Chip` (`ui/design.slint`). Label kecil: tinggi 18px,
 latar `bg-hover`, border warna label (properti `accent`), radius
 4, font 10px weight 600 warna aksen. Lebar diatur pemakai.
-Dipakai untuk chip "(pending)" di header BATCH (oranye) dan
-indikator lain.
+Dipakai untuk teks "(pending)" di dalam card OUTPUT yang kosong
+(oranye) dan indikator lain.
 
 ### 9.3 HSeparator
 
@@ -541,8 +541,8 @@ tombol saat ditekan scale 0.97. Tidak ada scale / rotate lain.
 
 Setiap aksi menampilkan toast (teks singkat di bawah layar).
 Toast hilang sendiri setelah 2,5 detik (Timer di AppWindow).
-Toast dipakai untuk: konfirmasi aksi, error (mis. "Manifest
-belum ada — jalankan Fase 1 dulu"), dan penjelasan tombol yang
+Toast dipakai untuk: konfirmasi aksi, error (mis. "Master
+belum dibuat — jalankan script buat_master dulu"), dan penjelasan tombol yang
 belum dibangun. Jangan diam saat user mengklik sesuatu.
 
 ### 10.5 Menu konteks
@@ -1295,17 +1295,20 @@ AppWindow embedded + BatchWindow terlepas):
    pindah ke Kelola. Klik satu kali baris sekolah = pilih
    sekolah itu dan pindah ke treeview. Rapi di 520px (satu
    kolom, nama kebaca penuh, tidak ada kolom kepotong).
-2. **Treeview (SOURCE/OUTPUT sekolah terpilih).** Header dua
-   baris (rombak 29 Nov 2026, abeng): baris 1 = grip + judul
-   "FORJA" (dinamis "Kaze" saat Sakuga) + "‹ Daftar" (kembali
-   ke daftar Folder Reguler) + "☰ Tugas"; baris 2 = pemilih
-   sekolah — dropdown direktori (working set = sekolah yang
-   sudah dipilih dari Folder Reguler, max 20, terbaru dulu;
-   ganti dropdown = ganti sekolah di treeview) + "Hitung:"
-   (dropdown extension yang dihitung, §16.2). Di bawahnya dua
-   panel: SOURCE (kiri) dan OUTPUT (kanan). Di bawah panel:
-   SATU bar aksi dua baris (§16.6): manifest + BUAT MASTER +
-   Replace + ↻ + × (baris 1), chip script + Stop (baris 2).
+2. **Treeview (SOURCE/OUTPUT sekolah terpilih).** Header SATU
+   baris (29 Nov 13:25, abeng — dulu dua baris: baris 1 HANYA
+   aksi rata kanan, baris 2 pemilih sekolah; grip ⋮⋮ + judul
+   "Kaze" sudah DIHAPUS dari baris 1, 29 Nov 13:06 — nav sudah
+   menunjukkan modul aktif): [Sekolah: dropdown direktori
+   (working set = sekolah yang sudah dipilih dari Folder
+   Reguler, max 20, terbaru dulu; ganti dropdown = ganti
+   sekolah di treeview)] [Hitung: dropdown extension yang
+   dihitung, §16.2] [‹ Daftar (kembali ke daftar Folder
+   Reguler)] [☰ Tugas] [⧉ Lepas (tear-off via tombol, pola
+   Daftar)]. Di bawahnya dua panel: SOURCE (kiri) dan OUTPUT
+   (kanan). Di bawah panel: footer SATU BARIS (§16.6):
+   Master + BUAT MASTER + Replace + strip chip script (scroll)
+   + Stop + ↻ + ×.
 
 **Aturan header 36px (perbaikan 28 Nov 2026, laporan abeng
 15:39 — tombol menggantung ~14px di bawah garis tengah
@@ -1313,8 +1316,9 @@ field):** SEMUA kontrol header daftar + treeview tingginya
 36px, `scale: 1` (tidak ikut ui-scale), teks/glyph terpusat
 vertikal — TextField cari, ComboBox bulan, ComboBox
 working-set, ComboBox "Hitung:", Btn teks (Pilih Folder /
-Kelola… / ☰ Tugas / ⧉ Lepas / ‹ Daftar), IconBtn ↻, grip
-⋮⋮, judul "BATCH". Diukur dari pixel di 1280×800, 960×640,
+Kelola… / ☰ Tugas / ⧉ Lepas / ‹ Daftar), IconBtn ↻.
+(Grip ⋮⋮ + judul header sudah dihapus — Daftar 29 Nov 2026,
+tree 29 Nov 13:06.) Diukur dari pixel di 1280×800, 960×640,
 520px: field tepat 36px, garis tengah semua kontrol sejajar
 (Δ ≤ 3px, sisa variasi bentuk glyph, mis. ⧉/g). ComboBox
 tetap tanpa tinggi baris tetap — daftar pilihan yang terbuka
@@ -1322,12 +1326,14 @@ mendorong konten ke bawah (bukan overlay).
 
 Responsif (`narrow` bila content-width < 1000px): header daftar
 membungkus ke dua baris (baris 2 = aksi rata kanan); header
-treeview SELALU dua baris (29 Nov 2026), sempit hanya memendekkan
-teks manifest footer ("✓/✗ Manifest"); semua tombol tetap
-terjangkau di 1280×800, 960×640, dan 520px (terbukti 28 Nov 2026 — dulu
-"+ Tambah Folder" terpotong di 1280px, "Folder Reguler…" /
-"☰ Tugas" tak terjangkau di 520px, footer ↻/× tak terjangkau
-di 960×640 / 1280×790).
+treeview juga membungkus ke dua baris (baris 2 = aksi ‹ Daftar /
+☰ Tugas / ⧉ Lepas rata kanan, pola header Daftar — 29 Nov
+13:25); sempit hanya memendekkan teks indikator Master footer
+("✓/✗ Master"); semua tombol tetap terjangkau di 1280×800,
+960×640, dan 520px (terbukti 28 Nov 2026 — dulu "+ Tambah
+Folder" terpotong di 1280px, "Folder Reguler…" / "☰ Tugas" tak
+terjangkau di 520px, footer ↻/× tak terjangkau di 960×640 /
+1280×790).
 
 Tinggi baris daftar = `preferred-height` VL dalam (eksplisit).
 Tanpa ini, Flickable meregangkan VL konten ke tinggi viewport
@@ -1345,10 +1351,12 @@ SOURCE menampilkan **TREE isi folder sekolah yang dipilih**,
 bukan daftar master. Level-1 = subfolder bernomor di dalam
 folder sekolah ("1. PAS FOTO" / "2. FOTO10RP_FREE SEKOLAH_GRAIS" /
 "3. SOUVENIR_FREE ID CARD" / "4. SOUVENIR_FREE KARTU PELAJA" —
-dataset A, folder "27_SDN RANCAIYUH I"). Header: "SOURCE
-27_SDN RANCAIYUH I" + chip "(pending)" oranye (tampil selama
-belum ada output yang cocok; hilang setelah BUAT MASTER
-berhasil) + counter "N dipilih".
+dataset A, folder "27_SDN RANCAIYUH I"). Header RINGKAS (abeng
+29 Nov 13:20 — font nama 11px, baris label 18px, tanpa jarak
+antar-baris): "SOURCE 27_SDN RANCAIYUH I" + counter "N dipilih"
+(nama panjang tetap wrap, tidak dipotong). "(pending)" TIDAK
+lagi di header (abeng 29 Nov 13:21 — pending hanya untuk OUTPUT,
+tampil di dalam card OUTPUT yang kosong).
 
 - Baris folder 36px, baris anak 26px, font 12px — TIDAK ikut
   ui-scale (tree padat seperti C#).
@@ -1378,6 +1386,13 @@ berhasil) + counter "N dipilih".
   path output baris itu. Delete dari disk — ini koreksi atas
   analisis lama yang salah bilang delete hanya menghapus
   dari daftar; Clear yang hanya mengosongkan daftar.
+- **NANTI (abeng 29 Nov 13:07/13:09):** tombol ⋯ di tiap baris
+  tree nantinya diganti ANGKA isi file folder itu (jpg / PNG /
+  psd sesuai ekstensi "Hitung:" yang dipilih) — ⋯ sekarang
+  placeholder sementara; `row-file-count` di `BatchTreeRow`
+  sudah menampilkan jumlah file rekursif per folder untuk
+  ekstensi terpilih. Jangan hapus ⋯ sekarang, jangan ubah
+  jadi angka sekarang.
 - **"+ Tambah Folder" MENGGANTI seluruh SOURCE** (per
   `AddFolders()`): beralih antara dua dataset contoh — A
   "27_SDN RANCAIYUH I" ↔ B "28_SDN BANTAR KAMBING 03"
@@ -1395,11 +1410,13 @@ State (AppWindow): `src-name`, `src-folders` [string],
 
 OUTPUT punya **tree sendiri** (`out-folders` + `out-kids-0..3`,
 expand state `expanded-out` — TIDAK dibagi dengan SOURCE).
-Header: "OUTPUT 27_SDN RANCAIYUH I" + chip "(pending)" oranye
-(tampil selama folder output belum ada di disk; hilang setelah
-BUAT MASTER berhasil). Isi: teks "Output akan muncul di sini."
-selama output belum siap; setelah BUAT MASTER berhasil, tree
-OUTPUT terisi (disalin dari struktur SOURCE saat itu).
+Header RINGKAS (abeng 29 Nov 13:20, sama seperti SOURCE):
+"OUTPUT 27_SDN RANCAIYUH I" (tanpa "(pending)" di header —
+abeng 29 Nov 13:21). Isi: teks "(pending)" oranye + "Output akan
+muncul di sini." selama output belum siap (pending = folder
+output belum ada di disk; hilang setelah BUAT MASTER berhasil);
+setelah BUAT MASTER berhasil, tree OUTPUT terisi (disalin dari
+struktur SOURCE saat itu).
 Dikosongkan kembali saat Clear. Klik panel = pilih folder
 output.
 
@@ -1417,13 +1434,18 @@ nama subfolder baru (`newfolder-*`) tersedia di kedua panel.
 
 ### 16.4 Dua fase master
 
-Indikator manifest (● merah "Manifest: belum ada" / ● hijau
-"Manifest: ada") — di FOOTER baris 1, di samping BUAT MASTER
+Indikator Master (● merah "Master: belum dibuat" / ● hijau
+"Master: sudah dibuat") — di FOOTER satu baris, di samping BUAT MASTER
 (dipindah dari "Baris A" 29 Nov 2026, rombak layout tree; sempit:
-teks pendek "✗/✓ Manifest"). **TIDAK ADA tombol "▶ Fase 1"**
+teks pendek "✗/✓ Master"). Label "Manifest" diganti "Master"
+29 Nov 13:19 (abeng — kata Manifest terlalu teknis buat user);
+logika `has-manifest` + file manifest JSON TIDAK berubah. **TIDAK ADA tombol "▶ Fase 1"**
 (dihapus 28 Nov 2026, per abeng 28 Nov 13:41 — fase 1 harus jalan
-otomatis seperti C#). Fase 1 = chip `buat_master` di footer
-(§16.6) — persis tombol footer C# (satu tombol per `.py` di
+otomatis seperti C#). Fase 1 = chip `AUTO` di footer (§16.6) —
+`buat_master.py` sebagai dispatcher (29 Nov 13:28, abeng:
+default = AUTO, app deteksi jenis/kode folder lalu panggil
+script yang cocok; klik chip script tertentu = paksa script
+itu) — persis tombol footer C# (satu tombol per `.py` di
 Scripts/Master); klik chip = `ExecuteMaster` → `buat_master.py`
 → `has-manifest = true`, template dibuka di Photoshop, edit +
 SAVE. Tombol **"⧉ BUAT MASTER" — di FOOTER** (baris 1 bar aksi,
@@ -1432,7 +1454,7 @@ tree) = duplikat (`buat_master_duplikat.py`). Tombol ▤
 (placeholder Master File Browser) DIHAPUS dari tree — rumahnya
 nanti di side panel / log panel sesuai rencana awal.
 
-- Bila `has-manifest` false → toast error "Manifest belum ada
+- Bila `has-manifest` false → toast error "Master belum dibuat
   — jalankan script buat_master dulu." dan tidak lanjut.
 - Bila true → isi tree OUTPUT + set gate output-ready.
 - Fase 2 sengaja manual ("agar tidak otomatis jadi kita tau
@@ -1461,37 +1483,47 @@ via klik-toggle (Shift-click tidak diimplementasi — Slint tidak
 mengekspos modifier key di TouchArea; toggle-click mencapai hasil
 yang sama untuk mockup).
 
-### 16.6 Footer — satu bar aksi dua baris (rombak 29 Nov 2026)
+### 16.6 Footer — SATU BARIS (polish 29 Nov 2026)
 
-Footer = SATU bar aksi dua baris (Card 98px; rombak layout tree
-29 Nov 2026, abeng — dulu hanya chip script + ↻/×, manifest +
-Replace di "Baris A" sendiri, BUAT MASTER di dalam panel OUTPUT;
-kini semua aksi berkumpul di sini).
-- Baris 1: indikator manifest (● + "Manifest: ada/belum ada";
-  sempit: "✓/✗ Manifest") + tombol ⧉ BUAT MASTER (§16.4, fase 2)
-  ............ tombol Replace (§16.5) + Refresh ↻ IconBtn (scan
-  ulang SOURCE & OUTPUT, toast) + Clear × merah IconBtn (kosongkan
-  SEMUA folder → kembali ke daftar Folder Reguler; file tetap ada
-  di disk).
-- Baris 2: chip script dalam `Flickable` horizontal (scroll bila
-  chip melebihi lebar; `content-width: chips-row.preferred-width`
-  + `chips-row width: self.preferred-width` — mengikat
-  `content-width` ke `width` baris menimbulkan binding loop) +
-  ■ Stop (hanya saat batch jalan).
-Chip: **buat_master, manasik, wisuda, pasfoto, profesi**
-(dari `scripts.json`, font 11px). File berawalan `_` (helper)
+Footer = SATU baris (Card 56px; polish 29 Nov 2026, abeng
+13:06 — dulu SATU bar aksi dua baris: manifest + BUAT MASTER +
+Replace + ↻ + × di baris 1, chip script + Stop di baris 2;
+kini semua dalam satu baris supaya tidak acak-acakan).
+Urutan: indikator Master (● + "Master: sudah dibuat/belum dibuat";
+sempit: "✓/✗ Master") + tombol ⧉ BUAT MASTER (§16.4, fase 2)
++ tombol Replace (§16.5) + strip chip script (scroll horizontal
+ala Master Creator) + ■ Stop (hanya saat batch jalan) + Refresh
+↻ IconBtn (scan ulang SOURCE & OUTPUT, toast) + Clear × merah
+IconBtn (kosongkan SEMUA folder → kembali ke daftar Folder
+Reguler; file tetap ada di disk).
+Strip chip: `Flickable` horizontal (scroll bila chip melebihi
+lebar; `content-width: chips-row.preferred-width` +
+`chips-row width: self.preferred-width` — mengikat
+`content-width` ke `width` baris menimbulkan binding loop).
+Chip: **AUTO, manasik, wisuda, pasfoto, profesi** (dari
+`scripts.json` + scan `Scripts/Master/*.py`, font 11px) —
+**AUTO** = `buat_master.py` (dispatcher, selalu chip pertama
+dan terpilih default, 29 Nov 13:28, abeng — highlight accent
+saat terpilih, `batch-selected-script`; klik chip = pilih +
+jalankan script itu; klik AUTO = jalankan dispatcher seperti
+biasa; Task Monitor + alur duplikat tetap jalan di mode AUTO).
+Satu komponen `BatchScriptChip` (label teks sekarang; properti
+`glyph` kosong = teks, bila nanti diisi tampil ikon — abeng
+13:06: tombol script nantinya jadi ikon; footer tidak perlu
+dirombak saat itu). File berawalan `_` (helper),
+`master_codes.py` (library aturan impor-saja — 29 Nov 13:28)
 dan `enabled: false` tidak muncul; `buat_master_duplikat.py`
-TIDAK di chip (duplikat) — tombolnya sendiri ada di baris 1
-footer (§16.4). ↻/× dipasang tetap di ujung kanan (tanpa
-spacer `Rectangle { horizontal-stretch: 1; }` sebelumnya —
-spacer telanjang itu menelan/menolkan tombol sesudahnya,
-sehingga ↻/× dan Replace tak terjangkau; gantinya grup kiri
-berisi konten + `horizontal-stretch`).
+TIDAK di chip (duplikat) — tombolnya sendiri ada di footer
+(§16.4). ↻/× dipasang tetap di ujung kanan (tanpa spacer
+`Rectangle { horizontal-stretch: 1; }` sebelumnya — spacer
+telanjang itu menelan/menolkan tombol sesudahnya, sehingga ↻/×
+dan Replace tak terjangkau; yang stretch adalah strip chip
+`Flickable`).
 
 Klik tombol script = ExecuteMaster: toast menyatakan proses
 **SEMUA** folder SOURCE (bukan hanya yang terpilih), lalu
 OUTPUT terisi + toast "[SUCCESS] Batch Selesai.". Chip
-`buat_master` = Fase 1 (§16.4) — tidak ada tombol Fase 1
+`AUTO` = Fase 1 (§16.4) — tidak ada tombol Fase 1
 terpisah.
 
 **Kesenjangan vs ALUR §10 (terbuka):** urutan scripts.json

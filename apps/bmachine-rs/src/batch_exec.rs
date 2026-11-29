@@ -432,10 +432,21 @@ pub struct BatchScriptEntry {
     pub filename: String,
 }
 
+/// Helper impor-saja (di-import script lain, BUKAN script aksi yang
+/// bisa di-run): tidak punya "Name" di scripts.json dan tidak diawali
+/// "_" — tanpa daftar ini mereka bocor jadi chip (master_codes.py,
+/// abeng 29 Nov 2026). Jangan hapus filenya — hanya sembunyikan
+/// dari chip.
+const IMPORT_ONLY_HELPERS: &[&str] = &["master_codes.py"];
+
 /// Scan `Scripts/Master/*.py` ala C# `LoadScriptsAsync`: lewati `_*.py`
-/// (helper) dan `buat_master_duplikat.py` (tombol sendiri di panel
-/// OUTPUT); nama + urutan dari `scripts.json` bila ada (alias Name /
-/// Order), kalau tidak nama file tanpa ekstensi, order 9999.
+/// (helper), `master_codes.py` (library aturan impor-saja) dan
+/// `buat_master_duplikat.py` (tombol sendiri di panel OUTPUT); nama +
+/// urutan dari `scripts.json` bila ada (alias Name / Order), kalau
+/// tidak nama file tanpa ekstensi, order 9999. `buat_master.py` =
+/// dispatcher AUTO: tampil sebagai chip "AUTO" pertama dan terpilih
+/// default (abeng 29 Nov 13:28 — dispatcher melihat semua "pintu"
+/// lalu memanggil script yang cocok).
 pub fn scan_master_scripts(scripts_dir: &std::path::Path) -> Vec<BatchScriptEntry> {
     let mut aliases: std::collections::HashMap<String, (String, i64)> =
         std::collections::HashMap::new();
@@ -465,12 +476,26 @@ pub fn scan_master_scripts(scripts_dir: &std::path::Path) -> Vec<BatchScriptEntr
             if fname.eq_ignore_ascii_case("buat_master_duplikat.py") {
                 continue;
             }
+            if IMPORT_ONLY_HELPERS
+                .iter()
+                .any(|h| fname.eq_ignore_ascii_case(h))
+            {
+                continue;
+            }
             if !e.file_type().map(|t| t.is_file()).unwrap_or(false) {
                 continue;
             }
-            let (display, order) = match aliases.get(&fname) {
-                Some((n, o)) if !n.is_empty() => (n.clone(), *o),
-                _ => (fname.trim_end_matches(".py").to_string(), 9999),
+            // Dispatcher AUTO: buat_master.py tampil sebagai chip
+            // "AUTO" pertama (order i64::MIN — selalu di depan apa
+            // pun Order di scripts.json). Klik AUTO = jalankan
+            // buat_master.py seperti biasa.
+            let (display, order) = if fname.eq_ignore_ascii_case("buat_master.py") {
+                ("AUTO".to_string(), i64::MIN)
+            } else {
+                match aliases.get(&fname) {
+                    Some((n, o)) if !n.is_empty() => (n.clone(), *o),
+                    _ => (fname.trim_end_matches(".py").to_string(), 9999),
+                }
             };
             entries.push((BatchScriptEntry { display, filename: fname }, order));
         }
@@ -511,6 +536,7 @@ mod tests {
         write_file(&m.join("manasik.py"), "# stub\n");
         write_file(&m.join("buat_master_duplikat.py"), "# stub\n");
         write_file(&m.join("_photoshop_utils.py"), "# helper\n");
+        write_file(&m.join("master_codes.py"), "# library aturan impor-saja\n");
         write_file(&m.join("tambahan_flat.py"), "# stub\n");
         write_file(
             &d.join("scripts.json"),
@@ -518,8 +544,11 @@ mod tests {
         );
         let list = scan_master_scripts(&d);
         let names: Vec<&str> = list.iter().map(|e| e.display.as_str()).collect();
-        assert_eq!(names, vec!["MANASIK", "BUAT MASTER", "tambahan_flat"]);
-        assert_eq!(list[0].filename, "manasik.py");
+        // AUTO = buat_master.py (dispatcher), selalu chip pertama;
+        // master_codes.py (library impor-saja) disembunyikan.
+        assert_eq!(names, vec!["AUTO", "MANASIK", "tambahan_flat"]);
+        assert_eq!(list[0].filename, "buat_master.py");
+        assert_eq!(list[1].filename, "manasik.py");
         assert_eq!(list[2].filename, "tambahan_flat.py");
     }
 

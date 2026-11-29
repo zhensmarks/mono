@@ -5978,7 +5978,7 @@ fn batch_task_followup_ui(
         let has_manifest = st.lock().unwrap().has_manifest;
         if !has_manifest {
             ui.set_toast(slint::SharedString::from(
-                "Manifest belum ada — jalankan script buat_master dulu.",
+                "Master belum dibuat — jalankan script buat_master dulu.",
             ));
             return;
         }
@@ -10453,7 +10453,7 @@ fn main() -> Result<(), slint::PlatformError> {
             let has_manifest = st.lock().unwrap().has_manifest;
             if !has_manifest {
                 ui.set_toast(slint::SharedString::from(
-                    "Manifest belum ada — jalankan script buat_master dulu.",
+                    "Master belum dibuat — jalankan script buat_master dulu.",
                 ));
                 return;
             }
