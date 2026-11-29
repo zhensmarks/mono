@@ -241,7 +241,7 @@ mod imp {
     }
 
     #[link(name = "user32")]
-    extern "C" {
+    unsafe extern "C" {
         fn GetForegroundWindow() -> *mut c_void;
         fn GetWindowRect(hwnd: *mut c_void, rect: *mut Rect) -> i32;
         fn GetSystemMetrics(index: i32) -> i32;

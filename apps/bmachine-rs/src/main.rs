@@ -10747,44 +10747,62 @@ fn main() -> Result<(), slint::PlatformError> {
                     ),
                     _ => platform::pick_folder("Pilih Folder"),
                 };
-                // Hanya Picked yang diisi ke field; batal/gagal dialog
-                // diam saja di jalur browse-path ini.
-                if let platform::PickResult::Picked(path) = picked {
-                    let _ = ui_w.upgrade_in_event_loop(move |ui| {
-                        let p = slint::SharedString::from(&path);
-                        match kind.as_str() {
-                            "creds" => ui.set_google_creds_path(p.clone()),
-                            "local" => ui.set_app_path_local(p.clone()),
-                            "okebase" => ui.set_app_path_okebase(p.clone()),
-                            "photoshop" => ui.set_app_path_photoshop(p.clone()),
-                            "pasfoto" => ui.set_app_path_pasfoto(p.clone()),
-                            "manasik" => ui.set_app_path_manasik(p.clone()),
-                            "wisuda" => ui.set_app_path_wisuda(p.clone()),
-                            "profesi" => ui.set_app_path_profesi(p.clone()),
-                            "explorer" => ui.set_ex_set_path(p.clone()),
-                            _ => {}
-                        }
-                        if let Some(ref db_mutex) = db_c {
-                            if let Ok(mut g) = db_mutex.lock() {
-                                let key = match kind.as_str() {
-                                    "creds" => Some("Google.CredsPath"),
-                                    "local" => Some("Paths.LocalOutput"),
-                                    "okebase" => Some("Paths.OkeBase"),
-                                    "photoshop" => Some("Paths.Photoshop"),
-                                    "pasfoto" => Some("Paths.PasFoto"),
-                                    "manasik" => Some("Paths.Manasik"),
-                                    "wisuda" => Some("Paths.Wisuda"),
-                                    "profesi" => Some("Paths.Profesi"),
-                                    "explorer" => Some("Configs.Explorer.DefaultPath"),
-                                    _ => None,
-                                };
-                                if let Some(k) = key {
-                                    let _ = g.set(k, &path, "String");
+                // Picked -> isi field + simpan DB; Cancelled -> diam;
+                // Unavailable -> toast jujur (29 Nov 2026: gagal dialog
+                // JANGAN PERNAH diam-diam lagi — sebelumnya BROWSE
+                // Settings mati total tanpa toast di PC Windows).
+                match picked {
+                    platform::PickResult::Picked(path) => {
+                        let _ = ui_w.upgrade_in_event_loop(move |ui| {
+                            let p = slint::SharedString::from(&path);
+                            match kind.as_str() {
+                                "creds" => ui.set_google_creds_path(p.clone()),
+                                "local" => ui.set_app_path_local(p.clone()),
+                                "okebase" => ui.set_app_path_okebase(p.clone()),
+                                "photoshop" => ui.set_app_path_photoshop(p.clone()),
+                                "pasfoto" => ui.set_app_path_pasfoto(p.clone()),
+                                "manasik" => ui.set_app_path_manasik(p.clone()),
+                                "wisuda" => ui.set_app_path_wisuda(p.clone()),
+                                "profesi" => ui.set_app_path_profesi(p.clone()),
+                                "explorer" => ui.set_ex_set_path(p.clone()),
+                                _ => {}
+                            }
+                            if let Some(ref db_mutex) = db_c {
+                                if let Ok(mut g) = db_mutex.lock() {
+                                    let key = match kind.as_str() {
+                                        "creds" => Some("Google.CredsPath"),
+                                        "local" => Some("Paths.LocalOutput"),
+                                        "okebase" => Some("Paths.OkeBase"),
+                                        "photoshop" => Some("Paths.Photoshop"),
+                                        "pasfoto" => Some("Paths.PasFoto"),
+                                        "manasik" => Some("Paths.Manasik"),
+                                        "wisuda" => Some("Paths.Wisuda"),
+                                        "profesi" => Some("Paths.Profesi"),
+                                        "explorer" => Some("Configs.Explorer.DefaultPath"),
+                                        _ => None,
+                                    };
+                                    if let Some(k) = key {
+                                        let _ = g.set(k, &path, "String");
+                                    }
                                 }
                             }
-                        }
-                        ui.set_toast(slint::SharedString::from(format!("Dipilih: {}", path)));
-                    });
+                            ui.set_toast(slint::SharedString::from(format!("Dipilih: {}", path)));
+                        });
+                    }
+                    platform::PickResult::Cancelled => {}
+                    platform::PickResult::Unavailable(e) => {
+                        let what = if kind == "creds" || kind == "photoshop" {
+                            "file"
+                        } else {
+                            "folder"
+                        };
+                        let _ = ui_w.upgrade_in_event_loop(move |ui| {
+                            ui.set_toast(slint::SharedString::from(format!(
+                                "Pemilih {} tidak tersedia: {}",
+                                what, e
+                            )));
+                        });
+                    }
                 }
             });
         });

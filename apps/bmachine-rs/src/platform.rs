@@ -43,126 +43,32 @@ pub fn pick_folder(title: &str) -> PickResult {
     #[cfg(target_os = "windows")]
     {
         // Dialog MODERN IFileDialog (gaya File Explorer: address bar,
-        // Quick Access, search) — 29 Nov 2026, abeng: "ganti lah harus
-        // modern". FolderBrowserDialog lama (gaya Windows XP, tree-view
-        // doang) diganti; pick_file TIDAK diubah — OpenFileDialog SUDAH
-        // dialog modern (IFileDialog di balik WinForms sejak Vista).
-        // Pendekatan: PowerShell + Add-Type C# P/Invoke IFileDialog.
-        // Tanpa crate baru (build offline, windows-sys tidak ada di
-        // registry lokal); FFI COM langsung dari Rust butuh vtable
-        // manual — P/Invoke C# lebih andal. Kode C# terverifikasi
-        // kompilasi bersih (csc .NET 8, 29 Nov 2026) — tapi dialognya
-        // sendiri TIDAK bisa diverifikasi visual di Linux; verifikasi
-        // visual di PC Windows asli masih diperlukan.
-        // C# di bawah TIDAK boleh mengandung petik tunggal (') karena
-        // dibungkus string PowerShell single-quoted, dan tidak boleh
-        // mengandung `"#` karena raw string Rust.
-        const CS: &str = r#"using System;
-using System.Runtime.InteropServices;
-public static class ModernFolderPicker
-{
-    private const uint FOS_PICKFOLDERS = 0x00000020;
-    private const uint FOS_FORCEFILESYSTEM = 0x00000040;
-    private const uint FOS_PATHMUSTEXIST = 0x00000800;
-    private const uint SIGDN_FILESYSPATH = 0x80058000;
-    private const int ERROR_CANCELLED = unchecked((int)0x800704C7);
-    [ComImport]
-    [Guid("DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7")]
-    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IFileOpenDialog
-    {
-        [PreserveSig]
-        int Show(IntPtr parent);
-        void SetFileTypes(uint cFileTypes, IntPtr rgFilterSpec);
-        void SetFileTypeIndex(uint iFileType);
-        void GetFileTypeIndex(out uint piFileType);
-        void Advise(IntPtr pfde, out uint pdwCookie);
-        void Unadvise(uint dwCookie);
-        void SetOptions(uint fos);
-        void GetOptions(out uint pfos);
-        void SetDefaultFolder(IShellItem psi);
-        void SetFolder(IShellItem psi);
-        void GetFolder(out IShellItem ppsi);
-        void GetCurrentSelection(out IShellItem ppsi);
-        void SetFileName([MarshalAs(UnmanagedType.LPWStr)] string pszName);
-        void GetFileName([MarshalAs(UnmanagedType.LPWStr)] out string pszName);
-        void SetTitle([MarshalAs(UnmanagedType.LPWStr)] string pszTitle);
-        void SetOkButtonLabel([MarshalAs(UnmanagedType.LPWStr)] string pszText);
-        void SetFileNameLabel([MarshalAs(UnmanagedType.LPWStr)] string pszLabel);
-        void GetResult(out IShellItem ppsi);
-        void AddPlace(IShellItem psi, int fdap);
-        void SetDefaultExtension([MarshalAs(UnmanagedType.LPWStr)] string pszDefaultExtension);
-        void Close(int hr);
-        void SetClientGuid(ref Guid guid);
-        void ClearClientData();
-        void SetFilter(IntPtr pFilter);
-    }
-    [ComImport]
-    [Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE")]
-    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IShellItem
-    {
-        void BindToHandler(IntPtr pbc, ref Guid bhid, ref Guid riid, out IntPtr ppv);
-        void GetParent(out IShellItem ppsi);
-        void GetDisplayName(uint sigdnName, [MarshalAs(UnmanagedType.LPWStr)] out string ppszName);
-        void GetAttributes(uint sfgaoMask, out uint psfgaoAttribs);
-        void Compare(IShellItem psi, uint hint, out int piOrder);
-    }
-    public static string Pick(string title)
-    {
-        IFileOpenDialog dlg = (IFileOpenDialog)Activator.CreateInstance(
-            Type.GetTypeFromCLSID(new Guid("DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7")));
-        dlg.SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
-        if (!string.IsNullOrEmpty(title))
-        {
-            dlg.SetTitle(title);
-        }
-        int hr = dlg.Show(IntPtr.Zero);
-        if (hr == ERROR_CANCELLED)
-        {
-            return null;
-        }
-        if (hr != 0)
-        {
-            Marshal.ThrowExceptionForHR(hr);
-        }
-        IShellItem item;
-        dlg.GetResult(out item);
-        string path;
-        item.GetDisplayName(SIGDN_FILESYSPATH, out path);
-        return path;
-    }
-}"#;
-        let script = format!(
-            "Add-Type -TypeDefinition '{}' -Language CSharp; $p = [ModernFolderPicker]::Pick('{}'); if ($p -ne $null) {{ Write-Output $p }}",
-            CS,
-            title.replace('\'', "''")
-        );
-        let out = match Command::new("powershell")
-            .args(["-NoProfile", "-STA", "-Command", &script])
-            .output()
-        {
-            Ok(o) => o,
-            Err(e) => {
-                return PickResult::Unavailable(format!(
-                    "Gagal menjalankan dialog pilih folder: {}",
-                    e
-                ))
-            }
-        };
-        if !out.status.success() {
-            return PickResult::Unavailable(format!(
-                "Dialog pilih folder gagal (PowerShell exit {}): {}",
-                out.status.code().unwrap_or(-1),
-                String::from_utf8_lossy(&out.stderr).trim()
-            ));
-        }
-        let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        if s.is_empty() {
-            PickResult::Cancelled
-        } else {
-            PickResult::Picked(s)
-        }
+        // Quick Access, search) — DIPANGGIL LANGSUNG dari Rust via COM
+        // (crate `windows`), TANPA PowerShell + Add-Type C#.
+        //
+        // KENAPA DIGANTI (29 Nov 2026, terbukti di PC asli via RDP):
+        // pendekatan lama (d417cbc: PowerShell `-STA` + Add-Type P/Invoke
+        // IFileOpenDialog) gagal `E_NOINTERFACE (0x80004002)` di PC abeng
+        // — toast "No such interface supported", dialog TIDAK PERNAH
+        // terbuka (2x reproduktif, Forja PILIH FOLDER). Penyebab pastinya
+        // tidak bisa dibuktikan dari Linux (thread/apartment PowerShell
+        // tidak terlihat dari sini); yang pasti, rantai PowerShell +
+        // kompilasi C# runtime + interop .NET itu rapuh dan tidak perlu:
+        // aplikasi C# sendiri memanggil IFileDialog langsung via COM.
+        // Pendekatan baru memakai API yang SAMA PERSIS (IFileOpenDialog +
+        // FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST,
+        // Cancelled = HRESULT 0x800704C7, hasil via
+        // GetDisplayName(SIGDN_FILESYSPATH)) tapi tanpa perantara —
+        // CoInitializeEx(STA) + CoCreateInstance + binding `windows`
+        // crate (0.62, sudah transitif di Cargo.lock).
+        // Dialog jalan di thread STA KHUSUS yang dibuat di sini (bukan
+        // thread pemanggil): pemanggil ada yang dari UI thread Slint
+        // (export/import DB) dan ada yang dari worker thread — keduanya
+        // tidak dijamin STA; thread baru selalu bersih, jadi
+        // CoInitializeEx(STA) tidak pernah kena RPC_E_CHANGED_MODE.
+        // pick_file TIDAK diubah (WinForms OpenFileDialog, belum ada
+        // bukti rusak di PC).
+        win_folder::pick_folder_native(title)
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -189,6 +95,185 @@ public static class ModernFolderPicker
         PickResult::Unavailable(
             "Pemilih folder butuh zenity atau kdialog (tidak terpasang).".to_string(),
         )
+    }
+}
+
+
+/// Nama HRESULT yang umum + nilai hex, untuk pesan error dialog yang
+/// jujur (bukan angka mentah). Dipakai jalur Windows (`win_folder` di
+/// bawah); di Linux tidak dipakai — `dead_code` diizinkan supaya tetap
+/// bisa dites di sini (`tests::hresult_desc_known_codes`).
+#[allow(dead_code)]
+fn hresult_desc(code: i32) -> String {
+    let name = match code as u32 {
+        0x8000_4002 => "E_NOINTERFACE (No such interface supported)",
+        0x8001_0106 => "RPC_E_CHANGED_MODE (thread sudah COM MTA)",
+        0x8004_01F0 => "CO_E_NOTINITIALIZED (COM belum diinisialisasi)",
+        0x8007_000E => "E_OUTOFMEMORY",
+        0x8007_0057 => "E_INVALIDARG",
+        0x8000_4005 => "E_FAIL",
+        0x8007_04C7 => "ERROR_CANCELLED (user batal)",
+        0x8007_0002 => "ERROR_FILE_NOT_FOUND",
+        _ => "",
+    };
+    if name.is_empty() {
+        format!("HRESULT 0x{:08X}", code as u32)
+    } else {
+        format!("{} (0x{:08X})", name, code as u32)
+    }
+}
+
+/// Dialog pilih folder modern Windows via COM native (IFileDialog).
+///
+/// Dipakai `pick_folder` — lihat komentar di sana untuk kenapa PowerShell
+/// + Add-Type diganti. Semua `unsafe` terkumpul di sini supaya pemanggil
+/// tetap aman; hasil dikembalikan sebagai `PickResult` (bukan panic).
+#[cfg(target_os = "windows")]
+mod win_folder {
+    use super::PickResult;
+    use std::sync::mpsc;
+
+    /// HRESULT user menekan Cancel / menutup dialog (bukan error).
+    const HRESULT_CANCELLED: i32 = 0x8007_04C7u32 as i32;
+
+    /// Jalankan dialog di thread STA khusus; pemanggil diblokir sampai
+    /// dialog ditutup (sama seperti pendekatan PowerShell lama yang
+    /// `.output()`-nya juga blocking). Thread dibuat di sini supaya
+    /// apartment selalu STA bersih, apa pun thread pemanggilnya.
+    pub fn pick_folder_native(title: &str) -> PickResult {
+        let title = title.to_string();
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let r = pick_folder_sta(&title);
+            let _ = tx.send(r);
+        });
+        match rx.recv() {
+            Ok(r) => r,
+            Err(_) => PickResult::Unavailable(
+                "Thread dialog folder mati sebelum selesai.".to_string(),
+            ),
+        }
+    }
+
+    /// Satu kali jalan dialog di thread STA ini. `CoInitializeEx(STA)`
+    /// + `CoUninitialize` dijaga RAII (`ComSta`) supaya selalu beres
+    /// walau ada early-return.
+    fn pick_folder_sta(title: &str) -> PickResult {
+        use windows::Win32::Foundation::S_OK;
+        use windows::Win32::System::Com::{
+            CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize,
+            CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
+        };
+        use windows::Win32::UI::Shell::{
+            FileOpenDialog, FOS_FORCEFILESYSTEM, FOS_PATHMUSTEXIST, FOS_PICKFOLDERS,
+            IFileOpenDialog, SIGDN_FILESYSPATH,
+        };
+        use windows::core::HSTRING;
+
+        struct ComSta(bool);
+        impl Drop for ComSta {
+            fn drop(&mut self) {
+                if self.0 {
+                    unsafe { CoUninitialize() };
+                }
+            }
+        }
+
+        unsafe {
+            let hr = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            if hr.is_err() {
+                return PickResult::Unavailable(format!(
+                    "Dialog folder gagal: COM tidak bisa diinisialisasi (STA): {}",
+                    super::hresult_desc(hr.0)
+                ));
+            }
+            // S_FALSE = thread sudah STA (tidak mungkin di thread baru,
+            // tapi ditangani: jalan terus, tanpa CoUninitialize).
+            let _com = ComSta(hr == S_OK);
+
+            let dlg: IFileOpenDialog = match CoCreateInstance(
+                &FileOpenDialog,
+                None,
+                CLSCTX_INPROC_SERVER,
+            ) {
+                Ok(d) => d,
+                Err(e) => {
+                    return PickResult::Unavailable(format!(
+                        "Dialog folder gagal: IFileDialog tidak bisa dibuat: {}",
+                        super::hresult_desc(e.code().0)
+                    ));
+                }
+            };
+            if let Err(e) =
+                dlg.SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST)
+            {
+                return PickResult::Unavailable(format!(
+                    "Dialog folder gagal: SetOptions: {}",
+                    super::hresult_desc(e.code().0)
+                ));
+            }
+            if !title.is_empty() {
+                if let Err(e) = dlg.SetTitle(&HSTRING::from(title)) {
+                    return PickResult::Unavailable(format!(
+                        "Dialog folder gagal: SetTitle: {}",
+                        super::hresult_desc(e.code().0)
+                    ));
+                }
+            }
+            // Show(None) = tanpa parent window (top-level sendiri).
+            // Err di sini HARUS dibedakan: Cancelled = user batal (diam),
+            // HRESULT lain = error beneran (toast).
+            if let Err(e) = dlg.Show(None) {
+                if e.code().0 == HRESULT_CANCELLED {
+                    return PickResult::Cancelled;
+                }
+                return PickResult::Unavailable(format!(
+                    "Dialog folder gagal: Show: {}",
+                    super::hresult_desc(e.code().0)
+                ));
+            }
+            let item = match dlg.GetResult() {
+                Ok(i) => i,
+                Err(e) => {
+                    return PickResult::Unavailable(format!(
+                        "Dialog folder gagal: GetResult: {}",
+                        super::hresult_desc(e.code().0)
+                    ));
+                }
+            };
+            let raw = match item.GetDisplayName(SIGDN_FILESYSPATH) {
+                Ok(p) => p,
+                Err(e) => {
+                    return PickResult::Unavailable(format!(
+                        "Dialog folder gagal: GetDisplayName: {}",
+                        super::hresult_desc(e.code().0)
+                    ));
+                }
+            };
+            // PWSTR dari GetDisplayName dialokasikan CoTaskMem — salin
+            // ke String dulu, lalu bebaskan (jangan bocor per klik).
+            let path = pwstr_to_string(&raw);
+            CoTaskMemFree(Some(raw.0 as *const std::ffi::c_void));
+            if path.is_empty() {
+                PickResult::Cancelled
+            } else {
+                PickResult::Picked(path)
+            }
+        }
+    }
+
+    /// PWSTR null-terminated → String (lossy bila bukan UTF-16 valid).
+    /// PWSTR kosong/null → string kosong (pemanggil anggap Cancelled).
+    unsafe fn pwstr_to_string(p: &windows::core::PWSTR) -> String {
+        if p.is_null() {
+            return String::new();
+        }
+        let mut len = 0usize;
+        while *p.0.add(len) != 0 {
+            len += 1;
+        }
+        let slice = std::slice::from_raw_parts(p.0, len);
+        String::from_utf16_lossy(slice)
     }
 }
 
@@ -597,6 +682,22 @@ mod tests {
         assert_eq!(globs, "*.pdf *.doc");
     }
 
+    #[test]
+    fn hresult_desc_known_codes() {
+        assert_eq!(
+            hresult_desc(0x8000_4002u32 as i32),
+            "E_NOINTERFACE (No such interface supported) (0x80004002)"
+        );
+        assert_eq!(
+            hresult_desc(0x8007_04C7u32 as i32),
+            "ERROR_CANCELLED (user batal) (0x800704C7)"
+        );
+        assert_eq!(
+            hresult_desc(0x8001_0106u32 as i32),
+            "RPC_E_CHANGED_MODE (thread sudah COM MTA) (0x80010106)"
+        );
+        assert_eq!(hresult_desc(0x1234_5678u32 as i32), "HRESULT 0x12345678");
+    }
     #[test]
     fn win_filter_parts_empty() {
         let (label, globs) = win_filter_parts("");

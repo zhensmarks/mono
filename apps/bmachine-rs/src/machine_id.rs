@@ -77,6 +77,7 @@ fn linux_machine_id() -> Option<MachineId> {
 #[cfg(target_os = "windows")]
 mod win {
     use std::ffi::c_void;
+    use std::os::windows::ffi::OsStrExt;
 
     pub type Hkey = *mut c_void;
 
