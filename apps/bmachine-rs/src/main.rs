@@ -8345,15 +8345,61 @@ fn main() -> Result<(), slint::PlatformError> {
             // = `custom:<path>` (konvensi C#). File hilang / rusak →
             // diam-diam kembali ke default (ikon generik / huruf awal),
             // jangan crash saat startup.
+            // STARTUP CEPAT (abeng, 29 Nov 2026, 19:50 — "kalo bikin
+            // lambat akali ya"): rencana diputuskan dari header saja
+            // (tanpa decode). Salinan kecil → muat sinkron seperti dulu
+            // (cepat). Salinan kebesaran → window tampil dulu dengan
+            // avatar default; decode + tulis ulang jalan di thread
+            // background, gambar dipasang lewat `invoke_from_event_loop`
+            // begitu siap. Pilihan yang diambil: default dulu, bukan
+            // menahan window — layar hitam ~2 menit jauh lebih
+            // mengganggu daripada avatar yang muncul menyusul.
             if let Some(v) = db_guard.get("User.Avatar") {
                 if let avatar::AvatarValue::Custom(path) = avatar::parse_avatar_value(&v) {
-                    if let Some(img) = avatar::load_avatar_image(&path) {
-                        ui.set_app_avatar_image(img);
-                        ui.set_app_avatar_set(true);
+                    match avatar::startup_avatar_plan(&path) {
+                        avatar::StartupAvatar::Missing => {}
+                        avatar::StartupAvatar::Small => {
+                            if let Some(img) = avatar::load_avatar_image(&path) {
+                                ui.set_app_avatar_image(img);
+                                ui.set_app_avatar_set(true);
+                            }
+                        }
+                        avatar::StartupAvatar::Oversized => {
+                            let ui_weak = ui.as_weak();
+                            let path_clone = path.clone();
+                            std::thread::spawn(move || {
+                                let before =
+                                    avatar::avatar_file_fingerprint(&path_clone);
+                                let Some((rgba, format)) =
+                                    avatar::load_oversized_avatar_for_startup(&path_clone)
+                                else {
+                                    // Hilang / rusak di tengah jalan →
+                                    // diam, tetap avatar default.
+                                    return;
+                                };
+                                // File berubah sejak dibaca (user sempat
+                                // ganti gambar) → jangan timpa hasil baru
+                                // dan jangan pasang gambar lama.
+                                if avatar::avatar_file_fingerprint(&path_clone) != before {
+                                    return;
+                                }
+                                // Tulis ulang versi kecil di tempat
+                                // (format dipertahankan) — satu decode
+                                // dipakai tampil + tulis, tanpa decode kedua.
+                                let _ = avatar::save_avatar_rgba_with_format(
+                                    &rgba, &path_clone, format,
+                                );
+                                // `slint::Image` tidak `Send` — bangun di
+                                // UI thread dari RGBA (Vec<u8>, `Send`).
+                                let _ = slint::invoke_from_event_loop(move || {
+                                    if let Some(ui) = ui_weak.upgrade() {
+                                        ui.set_app_avatar_image(avatar::rgba_to_image(&rgba));
+                                        ui.set_app_avatar_set(true);
+                                    }
+                                });
+                            });
+                        }
                     }
-                    // Migrasi salinan lama yang kebesaran (sebelum ada
-                    // downscale): kecilkan di tempat, best-effort.
-                    avatar::shrink_stored_avatar_if_needed(&path);
                 }
             }
             if let Some(v) = db_guard.get("Paths.LocalOutput") {
@@ -9980,12 +10026,21 @@ fn main() -> Result<(), slint::PlatformError> {
                         ));
                         return;
                     };
-                    let Some(img) = avatar::load_avatar_image(&path) else {
+                    // BATAS MAKSIMAL (abeng, 29 Nov 2026, 19:52): tolak
+                    // foto > 20 MB / sisi > 12000px SEBELUM decode berat.
+                    if let Err(msg) = avatar::check_avatar_size_limits(&path) {
+                        ui.set_toast(slint::SharedString::from(msg));
+                        return;
+                    }
+                    // SATU decode untuk tampil + simpan (dulu decode dua
+                    // kali: `load_avatar_image` lalu `save_avatar_downscaled`).
+                    let Some(rgba) = avatar::load_avatar_rgba(&path) else {
                         ui.set_toast(slint::SharedString::from(
                             "File gambar tidak bisa dibaca atau rusak",
                         ));
                         return;
                     };
+                    let img = avatar::rgba_to_image(&rgba);
                     let Some(ref db_mutex) = db_clone else {
                         ui.set_toast(slint::SharedString::from(
                             "Database tidak tersedia — gambar tidak disimpan",
@@ -10006,11 +10061,12 @@ fn main() -> Result<(), slint::PlatformError> {
                     // di-downscale dulu (maks 256px) lalu disimpan
                     // SELALU sebagai avatar.png di folder data — foto
                     // puluhan MB tidak ikut besar di folder data.
-                    // `save_avatar_downscaled` baca-dulu-baru-tulis,
-                    // jadi aman walau user memilih salinan avatar
-                    // yang sudah ada (src == dest).
+                    // Simpan dari RGBA hasil decode di atas (bukan
+                    // baca + decode kedua seperti dulu); aman walau
+                    // user memilih salinan avatar yang sudah ada
+                    // (src == dest) karena RGBA sudah di memori.
                     let dest = avatar::avatar_copy_path(&app_dir, "png");
-                    if let Err(msg) = avatar::save_avatar_downscaled(&path, &dest) {
+                    if let Err(msg) = avatar::save_avatar_rgba(&rgba, &dest) {
                         ui.set_toast(slint::SharedString::from(msg));
                         return;
                     }
