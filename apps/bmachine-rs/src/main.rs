@@ -7429,6 +7429,47 @@ fn ex_bad_name(name: &str) -> bool {
     name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
 }
 
+/// Tampilkan dialog update (dipakai cek manual + auto-check startup):
+/// isi versi/ukuran/catatan, tandai ada pembaruan, buka dialog UPDATE.
+fn show_update_available(ui: &AppWindow, info: &local_update::UpdateInfo, status: &str) {
+    ui.set_update_latest_version(slint::SharedString::from(format!(
+        "v{}",
+        info.latest_version
+    )));
+    // Item "Ada pembaruan vX" muncul di flyout profil.
+    ui.set_has_pending_update(true);
+    ui.set_update_size_text(slint::SharedString::from(if info.size_bytes > 0 {
+        format!("{:.1} MB", info.size_bytes as f64 / 1_048_576.0)
+    } else {
+        "—".to_string()
+    }));
+    let notes = info.all_notes();
+    if !notes.is_empty() {
+        let decorated: Vec<String> = notes
+            .iter()
+            .map(|n| {
+                if n.starts_with("-------") {
+                    n.clone()
+                } else {
+                    format!("• {}", n)
+                }
+            })
+            .collect();
+        ui.set_update_notes(slint::SharedString::from(decorated.join("\n")));
+    }
+    ui.set_app_update_status(slint::SharedString::from(status));
+    ui.set_dialog_open(slint::SharedString::from("UPDATE"));
+}
+
+/// Folder instalasi aplikasi (folder exe yang sedang jalan) — dipakai
+/// penerapan update LAN (salin per-file ke sini).
+fn install_dir() -> std::path::PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(|p| p.to_path_buf()))
+        .unwrap_or_else(|| std::path::PathBuf::from("."))
+}
+
 fn main() -> Result<(), slint::PlatformError> {
     let ui = AppWindow::new()?;
 
@@ -8336,6 +8377,15 @@ fn main() -> Result<(), slint::PlatformError> {
             if let Some(v) = db_guard.get("Paths.Profesi") {
                 ui.set_app_path_profesi(slint::SharedString::from(v));
             }
+            // Pembaruan (29 Nov 2026): folder LAN + auto-check.
+            // Default auto-check true bila belum pernah disimpan.
+            if let Some(v) = db_guard.get("Update.Folder") {
+                ui.set_app_update_folder(slint::SharedString::from(v));
+            }
+            if let Some(v) = db_guard.get("Update.AutoCheck") {
+                let on = !(v.eq_ignore_ascii_case("false") || v == "0");
+                ui.set_app_update_auto_check(on);
+            }
             if let Some(v) = db_guard.get("Trello.IsConnected") {
                 // C# menulis "True" (kapital) — bandingkan tak peka
                 // huruf; sebelumnya "True" dibaca false (28 Nov 2026).
@@ -8399,6 +8449,11 @@ fn main() -> Result<(), slint::PlatformError> {
     // Versi aplikasi untuk footer flyout (C# AppVersion =
     // assembly ToString(2) = "15.15").
     ui.set_app_version(slint::SharedString::from(APP_VERSION));
+    // Versi port Rust (Cargo.toml) untuk About + updater — yang
+    // dibandingkan dengan tag rilis `bmachine-v*` (bukan "15.15").
+    ui.set_port_version(slint::SharedString::from(
+        local_update::CURRENT_VERSION,
+    ));
     // Versi lengkap untuk splash (C# SplashViewModel.VersionText).
     ui.set_splash_version(slint::SharedString::from(format!(
         "VERSION {}",
@@ -10044,6 +10099,36 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
                 ui.set_toast(slint::SharedString::from(
                     "Path folder disimpan ke database",
+                ));
+            }
+        });
+    }
+    {
+        // Pembaruan (29 Nov 2026): folder LAN + auto-check.
+        let ui_weak = ui.as_weak();
+        let db_clone = db.clone();
+        ui.on_save_update_settings(move || {
+            if let Some(ui) = ui_weak.upgrade() {
+                if let Some(ref db_mutex) = db_clone {
+                    if let Ok(mut db_guard) = db_mutex.lock() {
+                        let _ = db_guard.set(
+                            "Update.Folder",
+                            ui.get_app_update_folder().as_str(),
+                            "String",
+                        );
+                        let _ = db_guard.set(
+                            "Update.AutoCheck",
+                            if ui.get_app_update_auto_check() {
+                                "true"
+                            } else {
+                                "false"
+                            },
+                            "String",
+                        );
+                    }
+                }
+                ui.set_toast(slint::SharedString::from(
+                    "Pengaturan pembaruan disimpan ke database",
                 ));
             }
         });
@@ -15119,51 +15204,124 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
-    // ---- FASE 5: UPDATE SYSTEM (LAN & Manifest) ----
+    // ---- UPDATE SYSTEM (GitHub `bmachine-v*` utama, folder LAN cadangan) ----
+    // Info update terakhir disimpan di sini supaya on_apply_update bisa
+    // memasangnya (cek dan pasang adalah dua langkah terpisah).
+    let last_update: std::sync::Arc<std::sync::Mutex<Option<local_update::UpdateInfo>>> =
+        std::sync::Arc::new(std::sync::Mutex::new(None));
     {
         let ui_weak = ui.as_weak();
+        let last_update = std::sync::Arc::clone(&last_update);
         ui.on_check_update(move || {
-            let ui = ui_weak.upgrade().unwrap();
-            let (info, status) = LocalUpdateService::check(None);
-            if info.is_update_available {
-                ui.set_update_latest_version(slint::SharedString::from(format!(
-                    "v{}",
-                    info.latest_version
-                )));
-                // Item "Ada pembaruan vX" muncul di flyout profil.
-                ui.set_has_pending_update(true);
-                ui.set_update_size_text(slint::SharedString::from(if info.size_bytes > 0 {
-                    format!("{:.1} MB", info.size_bytes as f64 / 1_048_576.0)
-                } else {
-                    "147 MB".to_string()
-                }));
-                if !info.notes.is_empty() {
-                    ui.set_update_notes(slint::SharedString::from(info.notes.join("\n")));
-                }
-                ui.set_dialog_open(slint::SharedString::from("UPDATE"));
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            let folder = ui.get_app_update_folder().to_string();
+            let folder_opt = if folder.trim().is_empty() {
+                None
             } else {
-                ui.set_toast(slint::SharedString::from(status));
-            }
+                Some(folder)
+            };
+            ui.set_app_update_status(slint::SharedString::from("Memeriksa update..."));
+            let ui_weak = ui_weak.clone();
+            // Clone Arc di dalam callback (bukan di luar): callback Slint
+            // itu FnMut — Arc yang dipindah ke thread sekali akan hilang
+            // untuk klik berikutnya.
+            let last_update = std::sync::Arc::clone(&last_update);
+            std::thread::spawn(move || {
+                // Cek jaringan bisa makan waktu — jangan blokir UI.
+                let (info, status) = LocalUpdateService::check(folder_opt.as_deref());
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(ui) = ui_weak.upgrade() {
+                        if info.is_update_available {
+                            *last_update.lock().unwrap() = Some(info.clone());
+                            show_update_available(&ui, &info, &status);
+                        } else {
+                            ui.set_app_update_status(slint::SharedString::from(status.clone()));
+                            ui.set_toast(slint::SharedString::from(status));
+                        }
+                    }
+                });
+            });
         });
     }
 
     {
         let ui_weak = ui.as_weak();
+        let db_c = db.clone();
+        let last_update = std::sync::Arc::clone(&last_update);
         ui.on_apply_update(move || {
-            let ui = ui_weak.upgrade().unwrap();
-            ui.set_toast(slint::SharedString::from(
-                "Pembaruan disiapkan (restart diperlukan)...",
-            ));
+            let info = last_update.lock().unwrap().clone();
+            let Some(info) = info else {
+                if let Some(ui) = ui_weak.upgrade() {
+                    ui.set_toast(slint::SharedString::from(
+                        "Belum ada info update — periksa update dulu.",
+                    ));
+                }
+                return;
+            };
+            let ui_weak = ui_weak.clone();
+            // Clone di dalam callback (FnMut): yang dipindah ke thread
+            // sekali akan hilang untuk klik berikutnya.
+            let db_c = db_c.clone();
+            std::thread::spawn(move || {
+                // Unduhan installer bisa besar — jangan blokir UI.
+                let result = LocalUpdateService::apply(&info, &install_dir());
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(ui) = ui_weak.upgrade() {
+                        ui.set_toast(slint::SharedString::from(result.message.clone()));
+                        if result.ok && result.restart_required {
+                            // Simpan posisi window dulu (process::exit
+                            // melewatkan on_close_requested), lalu tutup
+                            // supaya installer/helper bisa memasang update.
+                            save_window_state_to_db(&db_c, &ui);
+                            std::process::exit(0);
+                        }
+                    }
+                });
+            });
         });
     }
 
     {
         let ui_weak = ui.as_weak();
         ui.on_dismiss_update(move || {
-            let ui = ui_weak.upgrade().unwrap();
-            ui.set_toast(slint::SharedString::from(
-                "Pembaruan ditunda (disimpan ke database).",
-            ));
+            if let Some(ui) = ui_weak.upgrade() {
+                ui.set_toast(slint::SharedString::from(
+                    "Pembaruan ditunda — bisa diperiksa lagi di Settings → Tentang.",
+                ));
+            }
+        });
+    }
+
+    // ---- Auto-check update saat startup (bila aktif di Settings) ----
+    // Sekali saat aplikasi dibuka (+8 detik, di thread latar): hanya
+    // membuka dialog bila memang ada versi baru; gagal jaringan = diam.
+    {
+        let ui_weak = ui.as_weak();
+        let folder = ui.get_app_update_folder().to_string();
+        let auto = ui.get_app_update_auto_check();
+        let last_update = std::sync::Arc::clone(&last_update);
+        std::thread::spawn(move || {
+            if !auto {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_secs(8));
+            let folder_opt = if folder.trim().is_empty() {
+                None
+            } else {
+                Some(folder.as_str())
+            };
+            let (info, status) = LocalUpdateService::check(folder_opt);
+            if !info.is_update_available {
+                return;
+            }
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(ui) = ui_weak.upgrade() {
+                    *last_update.lock().unwrap() = Some(info.clone());
+                    show_update_available(&ui, &info, &status);
+                }
+            });
         });
     }
 

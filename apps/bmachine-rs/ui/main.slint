@@ -645,6 +645,7 @@ export component AppWindow inherits Window {
     callback change-avatar();
     callback remove-avatar();
     callback save-paths-settings();
+    callback save-update-settings();
     callback save-explorer-settings();
     callback browse-path(string);
     callback fix-ps-warning();
@@ -905,6 +906,13 @@ export component AppWindow inherits Window {
     in-out property <string> app-path-manasik: "";
     in-out property <string> app-path-wisuda: "";
     in-out property <string> app-path-profesi: "";
+
+    // Pembaruan (installer + auto-update, 29 Nov 2026): versi port Rust
+    // dari Cargo.toml + pengaturan sumber update (GitHub utama, LAN cadangan).
+    in-out property <string> port-version: "";
+    in-out property <string> app-update-folder: "";
+    in-out property <bool> app-update-auto-check: true;
+    in-out property <string> app-update-status: "";
 
     // Log Panel (sidebar kanan): lebar log-panel-width saat terbuka
     // (default 288px ≈ nilai nyata abeng 287.6 di DB; MinWidth 180
@@ -3004,6 +3012,11 @@ export component AppWindow inherits Window {
         path-manasik <=> root.app-path-manasik;
         path-wisuda <=> root.app-path-wisuda;
         path-profesi <=> root.app-path-profesi;
+        port-version <=> root.port-version;
+        update-folder <=> root.app-update-folder;
+        update-auto-check <=> root.app-update-auto-check;
+        update-status <=> root.app-update-status;
+        save-update-settings() => { root.save-update-settings(); }
         trello-api-key <=> root.trello-api-key;
         trello-token <=> root.trello-token;
         trello-base-url <=> root.trello-base-url;
@@ -4069,6 +4082,7 @@ export component AppWindow inherits Window {
     if root.dialog-open == "UPDATE" : UpdateDialog {
         x: 0; y: 0; width: 100%; height: 100%;
         latest-version: root.update-latest-version;
+        current-version: "v" + root.port-version;
         size-text: root.update-size-text;
         notes: root.update-notes;
         applied => {

@@ -2040,7 +2040,18 @@ tetap memakan ruang) — perbaikannya butuh `height: 0` kondisional.
   Photoshop sekali); di Linux/macOS klik menampilkan toast jujur
   Windows-only. Slint tidak punya tooltip — fungsinya dijelaskan di
   `desc` baris itu.
-- **About**: versi + info aplikasi.
+- **About**: versi + info aplikasi. Menampilkan "v" + versi port dari
+  `Cargo.toml` (mis. v0.2.0) + "Port Rust/Slint" + asal C#. **Pembaruan
+  (29 Nov 2026):** field "Folder update (LAN)" (TextField, lebar
+  eksplisit 360px saat tidak menumpuk — tanpa ini field menciut 0px dan
+  tak terlihat), toggle "Periksa update otomatis" (default aktif, simpan
+  langsung ke DB), teks status, tombol PERIKSA UPDATE + SIMPAN. Cek:
+  rilis GitHub `zhensmarks/mono` tag `bmachine-v*` dulu, fallback folder
+  LAN (`manifest.json`) bila GitHub tidak menawarkan update / tidak
+  terjangkau; dialog "PEMBARUAN TERSEDIA" bila ada versi baru. Kunci DB:
+  `Update.Folder`, `Update.AutoCheck`. Updater HANYA menulis exe +
+  skrip Python inti — Action JSX / radial menu / `scripts.json` / DB
+  user tidak pernah di-overwrite (aturan abeng 29 Nov 10:00).
 
 Setiap perubahan field menampilkan toast "Disimpan: …"
 (mockup — belum tersimpan ke DB).

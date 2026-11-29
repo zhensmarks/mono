@@ -815,6 +815,8 @@ export component SettingsView inherits Rectangle {
     callback toast(string);
     callback back();
     callback check-update();
+    // Simpan pengaturan pembaruan (folder LAN + auto-check) ke database.
+    callback save-update-settings();
     callback appearance-changed();
     callback reset-appearance();
     // Tema preset (id, mis. "spider") diterapkan Rust — satu palet
@@ -1212,6 +1214,18 @@ export component SettingsView inherits Rectangle {
     in-out property <string> path-manasik: "";
     in-out property <string> path-wisuda: "";
     in-out property <string> path-profesi: "";
+
+    // --- Pembaruan (installer + auto-update, 29 Nov 2026) ---
+    // Versi port Rust dari Cargo.toml (mis. "0.2.0") — BUKAN versi tampilan
+    // C# ("15.15"); yang dibandingkan updater adalah versi ini.
+    in-out property <string> port-version: "";
+    // Folder update LAN (opsional; kosong = hanya GitHub). DB `Update.Folder`.
+    in-out property <string> update-folder: "";
+    // Periksa otomatis saat aplikasi dibuka (butuh jaringan untuk GitHub).
+    // DB `Update.AutoCheck` ("true"/"false"); default true.
+    in-out property <bool> update-auto-check: true;
+    // Status hasil cek terakhir (diisi Rust).
+    in-out property <string> update-status: "";
 
     // Warna preview (dihitung dari pilihan di atas).
     property <color> pv-bg: root.color-mode == "light" ? #F2F2F2 : root.bg-color;
@@ -4979,13 +4993,15 @@ export component SettingsView inherits Rectangle {
                                     color: Design.text-primary;
                                 }
                                 Text {
-                                    text: "v6.5.0";
+                                    // Versi port Rust (Cargo.toml) — yang
+                                    // dibandingkan updater (bukan "15.15").
+                                    text: "v" + root.port-version;
                                     font-size: Design.font-body;
                                     font-weight: 700;
                                     color: Design.text-primary;
                                 }
                                 Text {
-                                    text: "Port Rust/Slint (mockup interaktif)";
+                                    text: "Port Rust/Slint";
                                     font-size: Design.font-body;
                                     color: Design.text-secondary;
                                     wrap: word-wrap;
@@ -4996,11 +5012,60 @@ export component SettingsView inherits Rectangle {
                                     color: Design.text-muted;
                                     wrap: word-wrap;
                                 }
+                                // --- Pembaruan (29 Nov 2026) ---
+                                // Sumber: rilis GitHub zhensmarks/mono tag
+                                // `bmachine-v*` (utama); folder LAN (cadangan).
+                                SettingRow {
+                                    title: "Folder update (LAN)";
+                                    desc: "Folder jaringan berisi manifest.json — cadangan bila GitHub tidak terjangkau. Kosong = hanya GitHub.";
+                                    stacked: root.stacked;
+                                    TextField {
+                                        // Lebar eksplisit WAJIB (pola baris lain):
+                                        // tanpa ini field menciut 0px saat
+                                        // tidak menumpuk dan jadi tak terlihat.
+                                        width: root.stacked ? parent.width : 360px;
+                                        text: root.update-folder;
+                                        placeholder: "\\\\server\\folder-update (opsional)";
+                                        edited(text) => { root.update-folder = text; }
+                                        accepted(text) => { root.save-update-settings(); }
+                                    }
+                                }
+                                SettingRow {
+                                    title: "Periksa update otomatis";
+                                    desc: "Periksa rilis GitHub saat aplikasi dibuka (butuh jaringan).";
+                                    stacked: root.stacked;
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        Toggle {
+                                            toggle-style: root.toggle-style-effective;
+                                            checked <=> root.update-auto-check;
+                                            toggled(checked) => { root.update-auto-check = checked; root.save-update-settings(); }
+                                        }
+                                        Text {
+                                            text: root.update-auto-check ? "AKTIF" : "MATI";
+                                            font-size: Design.font-caption;
+                                            color: Design.text-muted;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+                                Text {
+                                    text: root.update-status;
+                                    font-size: Design.font-caption;
+                                    color: Design.text-muted;
+                                    wrap: word-wrap;
+                                    visible: root.update-status != "";
+                                }
                                 HorizontalLayout {
                                     Btn {
                                         label: "PERIKSA UPDATE";
                                         variant: "secondary";
                                         clicked => { root.check-update(); }
+                                    }
+                                    Btn {
+                                        label: "SIMPAN";
+                                        variant: "secondary";
+                                        clicked => { root.save-update-settings(); }
                                     }
                                     Rectangle { horizontal-stretch: 1; }
                                 }
