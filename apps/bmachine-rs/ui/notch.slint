@@ -1,16 +1,29 @@
 // Notch Island — Dynamic Island ala Aksara Studio (v0.6.1).
 // Port dari NOTCH-SPEC.md (reverse-engineering Aksara Studio).
-// HANYA aktif saat mode Dynamic Island = "notch" (Aksara).
-// Mode "pill" dan "pet" tidak memakai komponen ini sama sekali.
+// SATU island untuk SEMUA mode Dynamic Island (abeng 29 Nov 08:04
+// — "semua fiturnya sama", hanya BENTUK yang beda):
+//   "notch" = NotchFrame shoulder Aksara (y=0 flush),
+//   "pill"  = pill bulat lama (150×32, mengambang 10px),
+//   "pet"   = maskot blob (84×84, mata+mulut / sprite PetDex).
+// Panel (Music/Lyrics/Focus/Water/Shelf/Todo — MURNI Aksara),
+// hover Aksara, notice, glow, mata, WaveBars, timing — SAMA di
+// semua mode. Yang beda hanya bentuk compact + frame panel.
+// (abeng 29 Nov 08:15, binding: island HARUS murni Aksara dulu;
+// konten BMachine — chip counts, volume, notifikasi,
+// "Buka Dashboard" — DIHAPUS dari panel island di semua mode.
+// Integrasi BMachine ke island = FASE NANTI, saat semua kerjaan
+// sudah benar-benar beres dan layak pakai. Dashboard utama
+// (jendela besar) tetap menampilkan counts seperti biasa.)
 //
 // Geometri NotchFrame (shoulder): r(h)/s(h) dari spek §2, dihitung
 // di Slint sebagai properti float; bentuk digambar lewat Path
 // (commands SVG) supaya mengikuti lebar/tinggi yang sedang
-// dianimasikan (morph 260ms, ReferenceEase).
+// dianimasikan (morph 260ms, ReferenceEase). Mode pill/pet tidak
+// punya shoulder (ns=0) — latarnya Rectangle border-radius.
 // States (IslandMode, spek §3): closed / resting / music / lyrics /
-// focus / water / shelf / todo / headphones / charging / notice
-// (notice = playback notice 2,2 dtk). Pages (nav panah/dot):
-// music → focus → water → shelf → todo (wrap).
+// focus / water / shelf / todo / headphones / charging /
+// notice (notice = playback notice 2,2 dtk). Pages (nav panah/dot):
+// music → focus → water → shelf → todo (wrap, kembali ke music).
 // Batasan (catat di PERUBAHAN.md, bukan diam-diam dilewat):
 // - Media session (SMTC) tidak ada di port Rust offline → panel
 //   Music/Lyrics menampilkan "tidak ada media"; playback notice
@@ -23,8 +36,22 @@
 //   klik buka, unpin, clear.
 // - Trigger Headphones/Charging (WinRT/MediaDevice + AC poll)
 //   tidak ada → notice UI + test hook saja.
+// - Panel island mengikuti warna pill (latar hitam default),
+//   BUKAN tema — panel pill lama dulu mengikuti tema; kini panel
+//   SAMA di semua mode (pill-color), supaya fitur benar-benar sama.
+// - Wajah compact (mata/mood/sprite PetDex) dipertahankan sebagai
+//   identitas BENTUK, bukan konten panel — panelnya murni Aksara;
+//   kalau abeng mau wajah juga murni Aksara (mata tetap 8.4×12.4
+//   + kedip saja di semua mode), itu perubahan kecil berikutnya.
+// - Hover = timing Aksara (60/650/80/280 ms) + model tepi-atas
+//   layzee (auto-hide: island sembunyi saat fullscreen/tidak
+//   dipakai, muncul lagi saat kursor ke tepi atas) — kombinasi,
+//   bukan salah satu: Aksara memberi angka timing terukur dari
+//   source, layzee memberi perilaku edge-reveal yang tidak ada
+//   di Aksara (island Aksara selalu terlihat). Pilihan + alasan
+//   lengkap di PERUBAHAN.md.
 
-import { Design } from "design.slint";
+import { Design, SvgIcon } from "design.slint";
 
 // --- WaveBars (spek §10): 5 bar equalizer ---
 // playing: phase 0→2π / 1,1 dtk loop, h = 3+(sin(φ+i·1.65)+1)·(7|5.5).
@@ -95,6 +122,110 @@ export component NotchEyes inherits Rectangle {
     }
 }
 
+// --- Mata maskot BMachine (dipindah dari windows.slint — dipakai
+// compact pill/pet; dulu hanya di pill/pet lama, kini di island
+// yang sama). Gaya "nusa" | "baymax" | "bulat", warna diturunkan
+// dari warna pill (pill gelap → mata terang, pill terang → mata
+// gelap; pupil = warna pill itu sendiri).
+export component MascotEye inherits Rectangle {
+    in property <length> eye-w: 14px;
+    in property <length> eye-h: 18px;
+    in property <length> pupil-dx: 0px;
+    in property <length> pupil-dy: 0px;
+    in property <bool> eye-closed: false;
+    in property <string> eye-style: "nusa";
+    in property <color> ink: #ffffff;
+    in property <color> pupil-color: #000000;
+
+    // "bulat" = lingkaran: diameter = sisi terpanjang mata.
+    property <length> dot-w: root.eye-style == "bulat" ? max(root.eye-w, root.eye-h) : root.eye-w;
+    property <length> dot-h: root.eye-style == "bulat" ? max(root.eye-w, root.eye-h) : root.eye-h;
+
+    width: root.eye-w + 10px;
+    height: 34px;
+
+    // Glow di belakang mata — hanya gaya Nusa. Warna = tinta mata
+    // (diturunkan dari warna pill).
+    if root.eye-style == "nusa" : Rectangle {
+        width: root.eye-w + 8px;
+        height: root.eye-h + 8px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: 12px;
+        background: root.ink;
+        opacity: 0.14;
+    }
+    // Bola mata. Warna = tinta mata supaya tetap kontras dengan
+    // warna pill yang dipilih user.
+    Rectangle {
+        width: root.dot-w;
+        height: root.dot-h;
+        x: (parent.width - self.width) / 2 + (root.eye-style == "baymax" ? root.pupil-dx : 0px);
+        y: (parent.height - self.height) / 2 + (root.eye-style == "baymax" ? root.pupil-dy : 0px);
+        border-radius: root.dot-w / 2;
+        background: root.ink;
+        // Pupil — warna pill: hilang saat mata terpejam/tidur;
+        // gaya Baymax tidak punya pupil.
+        if !root.eye-closed && root.eye-style != "baymax" : Rectangle {
+            width: 7px;
+            height: 9px;
+            x: (parent.width - self.width) / 2 + root.pupil-dx;
+            y: (parent.height - self.height) / 2 + root.pupil-dy;
+            border-radius: 4px;
+            background: root.pupil-color;
+        }
+    }
+}
+
+// Sepasang mata maskot — dua MascotEye + garis penghubung gaya
+// Baymax (hanya bila eye-style == "baymax"): garis putih dari
+// tengah mata kiri ke tengah mata kanan, di belakang mata.
+export component MascotEyes inherits Rectangle {
+    in property <length> eye-w: 14px;
+    in property <length> eye-h: 18px;
+    in property <length> pupil-dx: 0px;
+    in property <length> pupil-dy: 0px;
+    in property <bool> eye-closed: false;
+    in property <string> eye-style: "nusa";
+    in property <length> gap: 12px;
+    in property <color> ink: #ffffff;
+    in property <color> pupil-color: #000000;
+
+    width: 2 * (root.eye-w + 10px) + root.gap;
+    height: 34px;
+
+    if root.eye-style == "baymax" : Rectangle {
+        x: (root.eye-w + 10px) / 2;
+        y: (parent.height - 2px) / 2;
+        width: (root.eye-w + 10px) + root.gap;
+        height: 2px;
+        background: root.ink;
+    }
+    HorizontalLayout {
+        spacing: root.gap;
+        MascotEye {
+            eye-w: root.eye-w;
+            eye-h: root.eye-h;
+            pupil-dx: root.pupil-dx;
+            pupil-dy: root.pupil-dy;
+            eye-closed: root.eye-closed;
+            eye-style: root.eye-style;
+            ink: root.ink;
+            pupil-color: root.pupil-color;
+        }
+        MascotEye {
+            eye-w: root.eye-w;
+            eye-h: root.eye-h;
+            pupil-dx: root.pupil-dx;
+            pupil-dy: root.pupil-dy;
+            eye-closed: root.eye-closed;
+            eye-style: root.eye-style;
+            ink: root.ink;
+            pupil-color: root.pupil-color;
+        }
+    }
+}
+
 // ============================================================
 // NotchIsland — island Aksara penuh (mode "notch" saja).
 // Ukuran (spek §2.1, body W×H / shoulder): Compact 150×30/10,
@@ -145,11 +276,39 @@ export component NotchIsland inherits Rectangle {
     in property <string> device-notice-title: "";
     in property <string> device-notice-sub: "";
     in property <string> device-notice-value: "";
+    // --- Tutup paksa dari Rust (auto-hide: panel ditutup dulu
+    // sebelum window disembunyikan) — naikkan counter → collapse.
+    in property <int> close-trigger: 0;
+    // --- Bentuk island: "notch" (Aksara) | "pill" | "pet" ---
+    // Hanya BENTUK yang beda (abeng 29 Nov 08:04 — fitur sama).
+    in property <string> island-shape: "notch";
+    // --- Wajah maskot BMachine (compact pill/pet) ---
+    // mood = effective-mood window induk (idle/happy/surprised/
+    // running/waiting/failed/review/sleepy); sleeping/blinking
+    // dari timer window induk (45 dtk / 3,4 dtk). Tinta mata
+    // (Rec.601, threshold 128) TERPISAH dari ink Aksara di bawah.
+    in property <string> mood: "idle";
+    in property <bool> mood-sleeping: false;
+    in property <bool> mood-blinking: false;
+    in property <string> eye-style: "nusa";
+    in property <color> mood-ink: #ffffff;
+    // --- Sprite PetDex (compact pet) — diisi window induk ---
+    in property <image> pet-sprite;
+    in property <bool> pet-sprite-active: false;
+    in property <int> pet-frame-col: 0;
+    in property <int> pet-frame-row: 0;
+    in property <length> pet-frame-w: 77px;
+    in property <length> pet-frame-h: 84px;
+    in property <int> pet-sheet-cols: 8;
+    in property <int> pet-sheet-rows: 9;
+    in property <float> pet-sprite-opacity: 1;
 
     // --- Callback ke Rust ---
     callback island-size-changed();      // lebar/tinggi target berubah (morph-follow)
-    callback open-dashboard();
+    callback island-expanded-changed(bool); // panel buka/tutup (sinkron `expanded` window)
     callback close-panel();
+    callback move-window(length, length); // drag pet (dx, dy logis)
+    callback save-position();            // drag pet selesai
     callback focus-start-pause();
     callback focus-set-mode(string);     // "focus" | "break"
     callback focus-reset();
@@ -175,7 +334,8 @@ export component NotchIsland inherits Rectangle {
     in-out property <bool> pinned: false;
     // Lebar compact dinamis (§2.1): default 150, timer fokus
     // jalan → 225, lirik ticker → clamp (disederhanakan: 320).
-    property <length> compact-body-w: root.focus-running ? 225px : (root.island-mode == "lyrics" || root.last-page == "lyrics" ? 320px : 150px);
+    // Pet selalu 84 (blob) — tidak melebar.
+    property <length> compact-body-w: root.island-shape == "pet" ? 84px : (root.focus-running ? 225px : (root.island-mode == "lyrics" || root.last-page == "lyrics" ? 320px : 150px));
 
     // --- Ukuran island (body + shoulder) ---
     property <bool> is-compact: root.island-mode == "closed" || root.island-mode == "resting";
@@ -187,12 +347,17 @@ export component NotchIsland inherits Rectangle {
     property <bool> is-panel: root.island-mode == "music" || root.island-mode == "focus" || root.island-mode == "water" || root.island-mode == "shelf" || root.island-mode == "todo";
     property <bool> is-lyrics: root.island-mode == "lyrics";
     property <bool> is-notice: root.island-mode == "headphones" || root.island-mode == "charging" || root.island-mode == "notice";
+    // Compact: pet selalu 84×84 (blob); pill 150×32 (atau 225
+    // timer fokus / 320 lirik); notch 150×30 (idem). Panel:
+    // Aksara 420×140, Lyrics 520×140, notice 320/310×60.
     property <length> body-w: root.is-compact ? root.compact-body-w : (root.is-lyrics ? 520px : (root.is-notice ? (root.island-mode == "notice" ? 320px : 310px) : 420px));
-    property <length> body-h: root.is-compact ? 30px : (root.is-notice ? 60px : 140px);
-    // Geometri NotchFrame (§2): r(h), s(h) — float (px).
+    property <length> body-h: root.is-compact ? (root.island-shape == "pet" ? 84px : (root.island-shape == "pill" ? 32px : 30px)) : (root.is-notice ? 60px : 140px);
+    // Geometri NotchFrame (§2): r(h), s(h) — float (px). Hanya
+    // bentuk "notch" yang punya shoulder; pill/pet ns=0 (latar
+    // Rectangle border-radius, bukan Path shoulder).
     property <float> ih: root.body-h / 1px;
     property <float> nr: root.ih <= 60 ? clamp(14 + (root.ih - 30) / 6, 8, 32) : clamp(19 + (root.ih - 60) * 13 / 80, 8, 32);
-    property <float> ns: root.ih <= 60 ? clamp(10 + (root.ih - 30) * 0.1, 7, 22) : clamp(13 + (root.ih - 60) * 9 / 80, 7, 22);
+    property <float> ns: root.island-shape == "notch" ? (root.ih <= 60 ? clamp(10 + (root.ih - 30) * 0.1, 7, 22) : clamp(13 + (root.ih - 60) * 9 / 80, 7, 22)) : 0;
     property <length> frame-w: root.body-w + 2 * (root.ns * 1px);
     property <length> frame-h: root.body-h;
     // Ukuran island (dipakai window induk untuk width/height).
@@ -200,6 +365,13 @@ export component NotchIsland inherits Rectangle {
     in-out property <length> island-h: root.frame-h;
     changed island-w => { root.island-size-changed(); }
     changed island-h => { root.island-size-changed(); }
+    // Expanded = panel/notice terbuka (bukan compact) — dipakai
+    // window induk untuk `expanded` (pet tidak boleh wander
+    // saat panel terbuka).
+    // `changed` pada properti turunan sendiri ini jalan (beda dari
+    // `changed has-hover` pada TouchArea anak yang tidak menembak).
+    property <bool> island-expanded: !root.is-compact;
+    changed island-expanded => { root.island-expanded-changed(root.island-expanded); }
 
     // --- Tinta (ink) Aksara (§4): luminance 0.2126R+0.7152G+0.0722B
     // > 155 → hitam, else putih. Beda dari Rec.601 pill (128) —
@@ -207,6 +379,26 @@ export component NotchIsland inherits Rectangle {
     property <bool> ink-dark: (0.2126 * root.pill-color.red + 0.7152 * root.pill-color.green + 0.0722 * root.pill-color.blue) > 155;
     property <color> ink: root.ink-dark ? #000000 : #ffffff;
     property <color> ink-dim: root.ink-dark ? #333333 : #cccccc;
+
+    // --- Wajah maskot BMachine (compact pill/pet) ---
+    // Ukuran mata/mulut per mood — rumus SAMA dengan window induk
+    // dulu (windows.slint): running fokus (agak sipit), waiting
+    // waspada (melebar), failed sayu (setengah tertutup), review
+    // memperhatikan (besar). Pet 84px: mata lebih besar + mulut.
+    property <length> mood-eye-w: root.mood == "surprised" ? 22px : (root.mood == "waiting" ? (root.island-shape == "pet" ? 20px : 18px) : (root.island-shape == "pet" ? 20px : 14px));
+    property <length> mood-eye-h: root.mood-sleeping || root.mood-blinking ? 2px : (root.mood == "happy" ? (root.island-shape == "pet" ? 8px : 12px) : (root.mood == "surprised" ? (root.island-shape == "pet" ? 30px : 22px) : (root.mood == "failed" ? 6px : (root.mood == "review" ? (root.island-shape == "pet" ? 28px : 20px) : (root.mood == "running" ? (root.island-shape == "pet" ? 16px : 14px) : (root.mood == "waiting" ? (root.island-shape == "pet" ? 20px : 16px) : (root.island-shape == "pet" ? 24px : 18px)))))));
+    animate mood-eye-h { duration: 250ms; easing: ease-in-out; }
+    animate mood-eye-w { duration: 250ms; easing: ease-in-out; }
+    property <bool> mood-eye-closed: root.mood-sleeping || root.mood-blinking || root.mood == "happy" || root.mood == "sleepy";
+    // Mulut blob (hanya pet): idle garis tipis, happy senyum
+    // lebar, surprised "o" kecil, sleepy sangat tipis, running
+    // datar, waiting "o" harap, failed kecil datar, review pendek.
+    property <length> mouth-w: root.mood == "happy" ? 22px : (root.mood == "surprised" ? 10px : (root.mood == "sleepy" ? 8px : (root.mood == "waiting" ? 9px : (root.mood == "failed" ? 8px : (root.mood == "running" ? 10px : (root.mood == "review" ? 12px : 14px))))));
+    property <length> mouth-h: root.mood == "happy" ? 11px : (root.mood == "surprised" ? 13px : (root.mood == "sleepy" ? 2px : (root.mood == "waiting" ? 9px : (root.mood == "failed" ? 2px : (root.mood == "running" ? 2px : (root.mood == "review" ? 4px : 3px))))));
+    property <length> mouth-r: root.mood == "surprised" ? 6px : (root.mood == "waiting" ? 4px : 5px);
+    // Pupil mengikuti kursor (hanya saat compact + hover).
+    property <length> pupil-dx: root.is-compact && island-touch.has-hover ? clamp((island-touch.mouse-x - (root.ns * 1px + root.body-w / 2)) / 60px, -1, 1) * 3px : 0px;
+    property <length> pupil-dy: root.is-compact && island-touch.has-hover ? clamp((island-touch.mouse-y - root.body-h / 2) / 40px, -1, 1) * 2px : 0px;
 
     // --- Properti turunan halaman (di root supaya bisa diakses
     // `root.` dari elemen anak) ---
@@ -384,6 +576,19 @@ export component NotchIsland inherits Rectangle {
     in-out property <int> todo-editor-index: -2;
     // Teks editor tugas.
     in-out property <string> todo-editor-text: "";
+    // State drag pet (hanya bentuk "pet" yang bisa di-drag).
+    // just-dragged: drag baru selesai — `clicked` yang menyusul
+    // (sinkron setelah pointer-up) harus diabaikan supaya drag
+    // tidak ikut membuka panel.
+    in-out property <length> drag-press-x: 0px;
+    in-out property <length> drag-press-y: 0px;
+    in-out property <bool> drag-pressed: false;
+    in-out property <bool> drag-dragging: false;
+    in-out property <bool> just-dragged: false;
+    just-dragged-timer := Timer {
+        interval: 50ms;
+        triggered => { just-dragged-timer.stop(); root.just-dragged = false; }
+    }
 
     // --- Fungsi state ---
     function open-page(page: string) {
@@ -480,7 +685,14 @@ export component NotchIsland inherits Rectangle {
     changed device-notice-trigger => {
         if (root.active) { root.show-device-notice(root.device-notice-kind); }
     }
-    // Navigasi pages (panah/dot, wrap): music→focus→water→shelf→todo.
+    // Tutup paksa dari Rust (auto-hide): collapse panel bila terbuka.
+    // collapse() no-op bila sudah closed; resting tidak diganggu
+    // (compact, tidak ada panel yang membeku).
+    changed close-trigger => {
+        if (root.active) { root.collapse(); }
+    }
+    // Navigasi pages (panah/dot, wrap): music→focus→water→shelf→
+    // todo→music. Urutan Aksara dipertahankan.
     function nav-next() {
         if (root.last-page == "music") { root.open-page("focus"); }
         else if (root.last-page == "focus") { root.open-page("water"); }
@@ -508,7 +720,8 @@ export component NotchIsland inherits Rectangle {
         if (index == 1) { return "focus"; }
         if (index == 2) { return "water"; }
         if (index == 3) { return "shelf"; }
-        return "todo";
+        if (index == 4) { return "todo"; }
+        return "music";
     }
     function fmt-time(total-secs: int) -> string {
         // m:ss, detik di-ceiling (spek §4). Slint `/` int
@@ -517,20 +730,30 @@ export component NotchIsland inherits Rectangle {
         return Math.floor(total-secs / 60) + ":" + (Math.mod(total-secs, 60) < 10 ? "0" : "") + Math.mod(total-secs, 60);
     }
 
-    // --- Bentuk NotchFrame (Path shoulder, spek §2) ---
+    // --- Bentuk island ---
+    // Notch: Path shoulder (spek §2). Pill/Pet: Rectangle
+    // border-radius (compact: pill 16px / pet 42px; panel 16px) —
+    // radius dianimasikan mengikuti morph supaya transisi
+    // compact↔panel mulus.
     // Perintah SVG (searah jarum jam dari kiri-atas):
     // M 0 0 → Q(s,0)(s,s) → L(s,h−r) → Q(s,h)(s+r,h) →
     // L(w−s−r,h) → Q(w−s,h)(w−s,h−r) → L(w−s,s) →
     // Q(w−s,0)(w,0) → Z.
     property <float> iw: root.frame-w / 1px;
     property <string> notch-commands: "M 0 0 Q " + root.ns + " 0 " + root.ns + " " + root.ns + " L " + root.ns + " " + (root.ih - root.nr) + " Q " + root.ns + " " + root.ih + " " + (root.ns + root.nr) + " " + root.ih + " L " + (root.iw - root.ns - root.nr) + " " + root.ih + " Q " + (root.iw - root.ns) + " " + root.ih + " " + (root.iw - root.ns) + " " + (root.ih - root.nr) + " L " + (root.iw - root.ns) + " " + root.ns + " Q " + (root.iw - root.ns) + " 0 " + root.iw + " 0 Z";
-    Path {
+    if root.island-shape == "notch" : Path {
         width: root.frame-w; height: root.frame-h;
         viewbox-x: 0; viewbox-y: 0;
         viewbox-width: root.iw; viewbox-height: root.ih;
         fill: root.pill-color;
         stroke: transparent;
         commands: root.notch-commands;
+    }
+    if root.island-shape != "notch" : Rectangle {
+        width: root.frame-w; height: root.frame-h;
+        background: root.pill-color;
+        border-radius: root.is-compact ? (root.island-shape == "pet" ? 42px : 16px) : 16px;
+        animate border-radius { duration: root.d-morph; easing: cubic-bezier(0.34, 1.32, 0.5, 1.0); }
     }
     // Ambient glow (§7.1): strip bawah di dalam body (inset
     // shoulder kiri/kanan, sudut bawah radius r) — gradient
@@ -539,73 +762,145 @@ export component NotchIsland inherits Rectangle {
     Rectangle {
         x: root.ns * 1px; width: root.body-w;
         y: root.frame-h * 0.15; height: root.frame-h * 0.85;
-        border-radius: root.nr * 1px;
+        border-radius: root.island-shape == "notch" ? root.nr * 1px : 16px;
         opacity: root.glow-opacity * root.glow-breath;
         background: @linear-gradient(180deg, transparent, root.glow-color);
     }
 
-    // --- Konten compact (150×30 body, spek §4) ---
+    // --- Konten compact ---
     // `visible` + opacity (bukan `if`) supaya fade-out 130ms
     // terlihat saat expand. Konten ikut `compact-content`
     // (dicatat sebelum island-mode berubah).
+    // Notch: compact Aksara (150×30 body, spek §4) — baterai +
+    // jam + wave; mata saat Resting; chip timer fokus (225);
+    // ticker lirik (320). Pill: mata maskot (mood) di tengah
+    // pill 150×32. Pet: sprite PetDex atau wajah blob 84×84.
     Rectangle {
         visible: root.compact-visible;
         opacity: root.compact-opacity;
         x: root.ns * 1px; y: 0;
-        width: root.body-w; height: 30px;
-        // Mode Closed: baterai + jam + wave. Mode Resting: mata.
-        // Timer fokus jalan → chip timer (body 225). Lirik →
-        // ticker (body 320).
-        if root.compact-content == "resting" : NotchEyes {
-            x: (parent.width - self.width) / 2; y: 9px;
-            blinking: root.blinking;
-            reduce-motion: root.reduce-motion;
-        }
-        if root.compact-content == "closed" && root.focus-running : HorizontalLayout {
-            x: 36px; y: 6px; spacing: 4px;
-            Text { text: "◷"; font-size: 15px; color: #ffa45b; }
-            Text { text: root.fmt-time(root.focus-remaining); font-size: 13px; font-weight: 600; color: #ffd1a8; }
-        }
-        if root.compact-content == "closed" && !root.focus-running && root.last-page == "lyrics" : Text {
-            x: 38px; y: 0; width: parent.width - 38px; height: 30px;
-            text: "♪ Menunggu lirik berikutnya";
-            font-size: 13px; font-weight: 600; color: root.ink;
-            vertical-alignment: center;
-        }
-        if root.compact-content == "closed" && !root.focus-running && root.last-page != "lyrics" : Rectangle {
-            width: 100%; height: 100%;
-            // Ikon baterai (12.5, 7.5) 15×15, #33E07A.
-            Rectangle {
-                x: 12.5px; y: 7.5px; width: 15px; height: 15px;
-                background: transparent;
-                border-color: #33e07a; border-width: 1.5px; border-radius: 3px;
+        width: root.body-w; height: root.body-h;
+        if root.island-shape == "notch" : Rectangle {
+            width: 100%; height: 30px;
+            // Mode Closed: baterai + jam + wave. Mode Resting: mata.
+            // Timer fokus jalan → chip timer (body 225). Lirik →
+            // ticker (body 320).
+            if root.compact-content == "resting" : NotchEyes {
+                x: (parent.width - self.width) / 2; y: 9px;
+                blinking: root.blinking;
+                reduce-motion: root.reduce-motion;
+            }
+            if root.compact-content == "closed" && root.focus-running : HorizontalLayout {
+                x: 36px; y: 6px; spacing: 4px;
+                Text { text: "◷"; font-size: 15px; color: #ffa45b; }
+                Text { text: root.fmt-time(root.focus-remaining); font-size: 13px; font-weight: 600; color: #ffd1a8; }
+            }
+            if root.compact-content == "closed" && !root.focus-running && root.last-page == "lyrics" : Text {
+                x: 38px; y: 0; width: parent.width - 38px; height: 30px;
+                text: "♪ Menunggu lirik berikutnya";
+                font-size: 13px; font-weight: 600; color: root.ink;
+                vertical-alignment: center;
+            }
+            if root.compact-content == "closed" && !root.focus-running && root.last-page != "lyrics" : Rectangle {
+                width: 100%; height: 100%;
+                // Ikon baterai (12.5, 7.5) 15×15, #33E07A.
                 Rectangle {
-                    x: 2px; y: 2px;
-                    width: root.battery-pct >= 0 ? (11px * root.battery-pct / 100) : 8px;
-                    height: 11px;
-                    background: #33e07a; border-radius: 1px;
+                    x: 12.5px; y: 7.5px; width: 15px; height: 15px;
+                    background: transparent;
+                    border-color: #33e07a; border-width: 1.5px; border-radius: 3px;
+                    Rectangle {
+                        x: 2px; y: 2px;
+                        width: root.battery-pct >= 0 ? (11px * root.battery-pct / 100) : 8px;
+                        height: 11px;
+                        background: #33e07a; border-radius: 1px;
+                    }
+                }
+                // Jam HH:mm (42.5, 3) 65 lebar, 16px Bold, tengah.
+                Text {
+                    x: 42.5px; y: 3px; width: 65px; height: 24px;
+                    text: root.clock-text;
+                    font-size: 16px; font-weight: 700; color: root.ink;
+                    horizontal-alignment: center; vertical-alignment: center;
+                }
+                // Equalizer compact (body−29, 8) 20×14.
+                NotchWaveBars {
+                    x: parent.width - 29px; y: 8px;
+                    playing: root.playing;
+                    reduce-motion: root.reduce-motion;
+                    ink: root.ink;
                 }
             }
-            // Jam HH:mm (42.5, 3) 65 lebar, 16px Bold, tengah.
-            Text {
-                x: 42.5px; y: 3px; width: 65px; height: 24px;
-                text: root.clock-text;
-                font-size: 16px; font-weight: 700; color: root.ink;
-                horizontal-alignment: center; vertical-alignment: center;
+        }
+        // Pill: mata maskot (mood) di tengah pill.
+        if root.island-shape == "pill" : VerticalLayout {
+            width: 100%; height: 100%;
+            alignment: center;
+            HorizontalLayout {
+                alignment: center;
+                MascotEyes {
+                    eye-w: root.mood-eye-w;
+                    eye-h: root.mood-eye-h;
+                    pupil-dx: root.pupil-dx;
+                    pupil-dy: root.pupil-dy;
+                    eye-closed: root.mood-eye-closed;
+                    eye-style: root.eye-style;
+                    ink: root.mood-ink;
+                    pupil-color: root.pill-color;
+                    gap: 12px;
+                }
             }
-            // Equalizer compact (body−29, 8) 20×14.
-            NotchWaveBars {
-                x: parent.width - 29px; y: 8px;
-                playing: root.playing;
-                reduce-motion: root.reduce-motion;
-                ink: root.ink;
+        }
+        // Pet: sprite PetDex (bila aktif) atau wajah blob.
+        if root.island-shape == "pet" : Rectangle {
+            width: 100%; height: 100%;
+            clip: true;
+            if root.pet-sprite-active : Image {
+                source: root.pet-sprite;
+                width: root.pet-frame-w * root.pet-sheet-cols;
+                height: root.pet-frame-h * root.pet-sheet-rows;
+                x: -root.pet-frame-col * root.pet-frame-w;
+                y: -root.pet-frame-row * root.pet-frame-h;
+                opacity: root.pet-sprite-opacity;
+            }
+            if !root.pet-sprite-active : VerticalLayout {
+                width: 100%; height: 100%;
+                alignment: center; spacing: 7px;
+                HorizontalLayout {
+                    alignment: center;
+                    MascotEyes {
+                        eye-w: root.mood-eye-w;
+                        eye-h: root.mood-eye-h;
+                        pupil-dx: root.pupil-dx;
+                        pupil-dy: root.pupil-dy;
+                        eye-closed: root.mood-eye-closed;
+                        eye-style: root.eye-style;
+                        ink: root.mood-ink;
+                        pupil-color: root.pill-color;
+                        gap: 14px;
+                    }
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: root.mouth-w;
+                        height: root.mouth-h;
+                        border-radius: root.mouth-r;
+                        background: root.mood-ink;
+                        animate width { duration: 250ms; easing: ease-in-out; }
+                        animate height { duration: 250ms; easing: ease-in-out; }
+                        animate border-radius { duration: 250ms; easing: ease-in-out; }
+                    }
+                }
             }
         }
     }
 
-    // --- Area sentuh seluruh island (hover + klik) ---
+    // --- Area sentuh seluruh island (hover + klik + drag pet) ---
     // Hover 60ms → buka last-page; klik → buka last-page;
     // klik kanan → tutup panel; keluar → tutup 650ms.
+    // Drag (hanya bentuk "pet", >5px): geser window; saat lepas,
+    // simpan posisi — `clicked` yang menyusul diabaikan via
+    // just-dragged supaya drag tidak ikut membuka panel.
     // (Hit-test click-through di luar shape TIDAK diimplementasi
     // — window persis seukuran island, jadi area di luar island
     // memang tidak tertutup window; lihat PERUBAHAN.md.)
@@ -613,6 +908,7 @@ export component NotchIsland inherits Rectangle {
         x: 0; y: 0; width: 100%; height: 100%;
         mouse-cursor: pointer;
         clicked => {
+            if (root.just-dragged) { return; }
             if (root.island-mode == "notice" || root.island-mode == "headphones" || root.island-mode == "charging") {
                 // Klik notice → buka panel Music.
                 notice-timer.stop();
@@ -621,11 +917,37 @@ export component NotchIsland inherits Rectangle {
             } else if (root.is-compact) {
                 root.open-page(root.last-page);
             } else {
-                root.open-dashboard();
+                // Panel sudah terbuka → klik menutup (toggle).
+                // Dulu: buka dashboard utama (konten BMachine —
+                // dihapus 29 Nov 08:15, island murni Aksara).
+                root.collapse();
             }
         }
         pointer-event(ev) => {
-            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                root.drag-press-x = self.mouse-x;
+                root.drag-press-y = self.mouse-y;
+                root.drag-pressed = true;
+                root.drag-dragging = false;
+            } else if (ev.kind == PointerEventKind.up && ev.button == PointerEventButton.left) {
+                if (root.drag-dragging) {
+                    root.save-position();
+                    root.just-dragged = true;
+                    just-dragged-timer.restart();
+                }
+                root.drag-pressed = false;
+                root.drag-dragging = false;
+            } else if (ev.kind == PointerEventKind.cancel) {
+                root.drag-pressed = false;
+                root.drag-dragging = false;
+            } else if (ev.kind == PointerEventKind.move && root.drag-pressed && root.island-shape == "pet") {
+                if (abs(self.mouse-x - root.drag-press-x) > 5px || abs(self.mouse-y - root.drag-press-y) > 5px) {
+                    root.drag-dragging = true;
+                }
+                if (root.drag-dragging) {
+                    root.move-window(self.mouse-x - root.drag-press-x, self.mouse-y - root.drag-press-y);
+                }
+            } else if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
                 if (!root.is-compact) {
                     root.collapse();
                 } else {
@@ -645,7 +967,7 @@ export component NotchIsland inherits Rectangle {
         visible: root.panel-visible;
         opacity: root.panel-opacity;
         x: root.ns * 1px; y: root.panel-offset-y;
-        width: root.body-w; height: 140px;
+        width: root.body-w; height: root.body-h;
         // Header (35px, spek §9): judul halaman (15,9) 15px
         // SemiBold; klaster tengah (baterai, chip timer, tanggal,
         // jam); wave (386,11). Header disembunyikan di Lyrics.
@@ -687,24 +1009,24 @@ export component NotchIsland inherits Rectangle {
                 ink: root.ink;
             }
         }
-        // Tombol Prev/Next (22×22, y=59). Prev disembunyikan di
-        // Music/Lyrics; Next disembunyikan di Lyrics.
+        // Tombol Prev/Next (22×22, tengah vertikal panel). Prev
+        // disembunyikan di Music/Lyrics; Next disembunyikan di Lyrics.
         if root.panel-content != "music" && root.panel-content != "lyrics" : Rectangle {
-            x: 11px; y: 59px; width: 22px; height: 22px;
+            x: 11px; y: (root.body-h - 22px) / 2; width: 22px; height: 22px;
             background: #474747; border-radius: 11px;
             Text { text: "‹"; font-size: 14px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
             TouchArea { width: 100%; height: 100%; clicked => { root.nav-prev(); } }
         }
         if root.panel-content != "lyrics" : Rectangle {
-            x: root.body-w - 36px; y: 59px; width: 22px; height: 22px;
+            x: root.body-w - 36px; y: (root.body-h - 22px) / 2; width: 22px; height: 22px;
             background: #474747; border-radius: 11px;
             Text { text: "›"; font-size: 14px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
             TouchArea { width: 100%; height: 100%; clicked => { root.nav-next(); } }
         }
-        // Dots halaman (bawah, y=129, 5 dot; aktif 15 lebar putih).
+        // Dots halaman (bawah, 5 dot; aktif 15 lebar putih).
         // Disembunyikan di Lyrics.
         if root.panel-content != "lyrics" : HorizontalLayout {
-            y: 129px; width: 100%; height: 8px;
+            y: root.body-h - 11px; width: 100%; height: 8px;
             spacing: 4.5px; alignment: center;
             for i in 5 : Rectangle {
                 width: root.page-index(root.last-page) == i ? 15px : 3.6px;

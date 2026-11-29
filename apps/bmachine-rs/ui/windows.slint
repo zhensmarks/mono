@@ -1602,189 +1602,24 @@ export component CommentWindow inherits Window {
 // 28 Nov 19:37) di semua tema; panel mengembang mengikuti token
 // Design aktif (sync_design_to_bar). Mata/mulut diturunkan dari
 // luminance warna pill supaya selalu kontras.
-// Satu mata maskot. Gaya mata (eye-style) — "nusa" (oval putih
-// bercahaya + pupil hitam, bawaan), "baymax" (titik bundar tanpa
-// pupil — titiknya sendiri yang bergeser mengikuti kursor),
-// "bulat" (lingkaran putih besar + pupil, tanpa glow). Ukuran
-// mata (eye-w/eye-h) tetap dari mood window (idle/happy/
-// surprised/tidur/kedip) supaya semua animasi yang sudah ada
-// tetap jalan di semua gaya.
-component MascotEye inherits Rectangle {
-    in property <length> eye-w: 14px;
-    in property <length> eye-h: 18px;
-    in property <length> pupil-dx: 0px;
-    in property <length> pupil-dy: 0px;
-    in property <bool> eye-closed: false;
-    in property <string> eye-style: "nusa";
-    // Warna mata + pupil diturunkan dari warna pill (kustom, default
-    // hitam — abeng 28 Nov 19:37): pill gelap → mata terang, pill
-    // terang → mata gelap; pupil = warna pill itu sendiri.
-    in property <color> ink: Design.text-primary;
-    in property <color> pupil-color: Design.surface-elevated;
-
-    // "bulat" = lingkaran: diameter = sisi terpanjang mata.
-    property <length> dot-w: root.eye-style == "bulat" ? max(root.eye-w, root.eye-h) : root.eye-w;
-    property <length> dot-h: root.eye-style == "bulat" ? max(root.eye-w, root.eye-h) : root.eye-h;
-
-    width: root.eye-w + 10px;
-    height: 34px;
-
-    // Glow di belakang mata — hanya gaya Nusa. Warna = tinta mata
-    // (diturunkan dari warna pill).
-    if root.eye-style == "nusa" : Rectangle {
-        width: root.eye-w + 8px;
-        height: root.eye-h + 8px;
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-        border-radius: 12px;
-        background: root.ink;
-        opacity: 0.14;
-    }
-    // Bola mata. Warna = tinta mata supaya tetap kontras dengan
-    // warna pill yang dipilih user.
-    Rectangle {
-        width: root.dot-w;
-        height: root.dot-h;
-        x: (parent.width - self.width) / 2 + (root.eye-style == "baymax" ? root.pupil-dx : 0px);
-        y: (parent.height - self.height) / 2 + (root.eye-style == "baymax" ? root.pupil-dy : 0px);
-        border-radius: root.dot-w / 2;
-        background: root.ink;
-        // Pupil — warna pill: hilang saat mata terpejam/tidur;
-        // gaya Baymax tidak punya pupil.
-        if !root.eye-closed && root.eye-style != "baymax" : Rectangle {
-            width: 7px;
-            height: 9px;
-            x: (parent.width - self.width) / 2 + root.pupil-dx;
-            y: (parent.height - self.height) / 2 + root.pupil-dy;
-            border-radius: 4px;
-            background: root.pupil-color;
-        }
-    }
-}
-
-// Sepasang mata maskot — dua MascotEye + garis penghubung gaya
-// Baymax (hanya bila eye-style == "baymax"): garis putih dari
-// tengah mata kiri ke tengah mata kanan, di belakang mata.
-// (Di GIF referensi titik + garisnya hitam di atas latar terang;
-// di atas pill hitam BMachine warnanya dibalik jadi putih supaya
-// terbaca — lihat DESIGN_SYSTEM.md §21.)
-component MascotEyes inherits Rectangle {
-    in property <length> eye-w: 14px;
-    in property <length> eye-h: 18px;
-    in property <length> pupil-dx: 0px;
-    in property <length> pupil-dy: 0px;
-    in property <bool> eye-closed: false;
-    in property <string> eye-style: "nusa";
-    in property <length> gap: 12px;
-    // Diteruskan ke tiap MascotEye (warna diturunkan dari pill).
-    in property <color> ink: Design.text-primary;
-    in property <color> pupil-color: Design.surface-elevated;
-
-    width: 2 * (root.eye-w + 10px) + root.gap;
-    height: 34px;
-
-    if root.eye-style == "baymax" : Rectangle {
-        x: (root.eye-w + 10px) / 2;
-        y: (parent.height - 2px) / 2;
-        width: (root.eye-w + 10px) + root.gap;
-        height: 2px;
-        background: root.ink;
-    }
-    HorizontalLayout {
-        spacing: root.gap;
-        MascotEye {
-            eye-w: root.eye-w;
-            eye-h: root.eye-h;
-            pupil-dx: root.pupil-dx;
-            pupil-dy: root.pupil-dy;
-            eye-closed: root.eye-closed;
-            eye-style: root.eye-style;
-            ink: root.ink;
-            pupil-color: root.pupil-color;
-        }
-        MascotEye {
-            eye-w: root.eye-w;
-            eye-h: root.eye-h;
-            pupil-dx: root.pupil-dx;
-            pupil-dy: root.pupil-dy;
-            eye-closed: root.eye-closed;
-            eye-style: root.eye-style;
-            ink: root.ink;
-            pupil-color: root.pupil-color;
-        }
-    }
-}
-
-// Slider volume OS di panel mengembang (ala overlay volume
-// Nusa). Nilai 0..1; drag/klik di track langsung mengubahnya.
-// `changed` dipanggil tiap gerakan — Rust men-debounce ke OS.
-component VolumeSlider inherits Rectangle {
-    in-out property <float> value: 0.5;
-    in property <bool> enabled: true;
-    callback changed(float);
-
-    property <bool> pressed: false;
-    height: 28px;
-
-    // Track.
-    Rectangle {
-        width: 100%;
-        height: 6px;
-        y: (parent.height - self.height) / 2;
-        border-radius: 3px;
-        background: Design.separator;
-    }
-    // Fill (level saat ini).
-    Rectangle {
-        width: parent.width * root.value;
-        height: 6px;
-        y: (parent.height - self.height) / 2;
-        border-radius: 3px;
-        background: root.enabled ? Design.accent : Design.text-muted;
-    }
-    // Thumb.
-    Rectangle {
-        width: 14px;
-        height: 14px;
-        x: clamp(parent.width * root.value - 7px, 0px, parent.width - 14px);
-        y: (parent.height - self.height) / 2;
-        border-radius: 7px;
-        background: #ffffff;
-        border-color: root.enabled ? Design.accent : Design.text-muted;
-        border-width: 1px;
-    }
-    slider-touch := TouchArea {
-        width: 100%;
-        height: 100%;
-        mouse-cursor: pointer;
-        enabled: root.enabled;
-        pointer-event(ev) => {
-            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
-                root.pressed = true;
-                root.value = clamp(self.mouse-x / self.width, 0, 1);
-                root.changed(root.value);
-            } else if (ev.kind == PointerEventKind.up) {
-                root.pressed = false;
-            } else if (ev.kind == PointerEventKind.cancel) {
-                root.pressed = false;
-            } else if (ev.kind == PointerEventKind.move && root.pressed) {
-                root.value = clamp(self.mouse-x / self.width, 0, 1);
-                root.changed(root.value);
-            }
-        }
-    }
-}
+// MascotEye / MascotEyes PINDAH ke ui/notch.slint
+// (dipakai NotchIsland — compact pill/pet). VolumeSlider
+// DIHAPUS 29 Nov 08:15 (volume keluar dari island — binding
+// abeng: island murni Aksara). Dulu di sini untuk pill/pet
+// lama; kini island yang sama.
 
 export component DynamicBarWindow inherits Window {
     title: "BMachine — Dynamic Bar";
-    // Mode "notch" (Aksara): ukuran mengikuti island (compact
-    // 170×30 / panel 464×140 / lyrics 564×140 / notice 336×60),
-    // dianimasikan 260ms ReferenceEase (morph Aksara, spek §6).
-    // Mode "pill"/"pet": ukuran lama, tanpa animasi (0ms).
-    width: root.bar-mode == "notch" ? notch-island.island-w : (root.expanded ? 560px : (root.bar-mode == "pet" ? 84px : 150px));
-    height: root.bar-display == "line" ? 4px : (root.bar-mode == "notch" ? notch-island.island-h : (root.expanded ? root.expanded-height : root.pill-h));
-    animate width { duration: root.bar-mode == "notch" ? 260ms : 0ms; easing: cubic-bezier(0.34, 1.32, 0.5, 1.0); }
-    animate height { duration: root.bar-mode == "notch" ? 260ms : 0ms; easing: cubic-bezier(0.34, 1.32, 0.5, 1.0); }
+    // SATU island untuk semua mode (abeng 29 Nov 08:04 — fitur
+    // sama, hanya bentuk beda): ukuran window mengikuti island
+    // (compact 170×30 notch / 150×32 pill / 84×84 pet; panel
+    // 464×140 / lyrics 564×140 / notice 336×60), dianimasikan 260ms ReferenceEase (morph Aksara,
+    // spek §6) di SEMUA mode — pill/pet dulu 0ms (instan), kini
+    // morph seperti Notch.
+    width: root.bar-display == "line" ? root.pill-w : notch-island.island-w;
+    height: root.bar-display == "line" ? 4px : notch-island.island-h;
+    animate width { duration: 260ms; easing: cubic-bezier(0.34, 1.32, 0.5, 1.0); }
+    animate height { duration: 260ms; easing: cubic-bezier(0.34, 1.32, 0.5, 1.0); }
     background: transparent;
     no-frame: true;
     always-on-top: true;
@@ -1793,26 +1628,12 @@ export component DynamicBarWindow inherits Window {
     callback close-window();
     callback move-window(length, length);
     callback save-position();
-    callback open-category(string);
-    callback open-notification(int);
-    callback open-dashboard();
     callback expanded-changed(bool);
-    callback volume-changed(float);
-    callback volume-mute-clicked();
     // Island Notch berubah ukuran target (morph-follow Rust:
     // recenter tiap 16ms selama ~320ms supaya tetap di tengah
     // saat lebar dianimasikan).
     callback island-size-changed();
 
-    in-out property <string> stat-editing: "0";
-    in-out property <string> stat-revision: "0";
-    in-out property <string> stat-late: "0";
-    in-out property <string> stat-points: "0";
-    in-out property <int> notif-count: 0;
-    in-out property <[string]> notif-titles: [];
-    in-out property <[string]> notif-subs: [];
-    in-out property <[string]> notif-kinds: [];
-    in-out property <[string]> notif-cats: [];
     in-out property <bool> expanded: false;
     // Mode Dynamic Island (3 tampilan, abeng 29 Nov 2026):
     // "pill" (pill lama, default — mengambang, y = margin atas
@@ -1892,13 +1713,14 @@ export component DynamicBarWindow inherits Window {
     callback notch-shelf-unpin(int);
     callback notch-shelf-clear();
     // True saat mouse di dalam window (dipakai Rust: pet tidak
-    // wander saat sedang di-hover).
-    in-out property <bool> pet-hovering: false;
-    // Volume OS (panel mengembang; Windows: Core Audio,
-    // Linux: pactl/wpctl; bila tidak ada → slider nonaktif).
-    in-out property <float> volume-f: 0.5;
-    in-out property <bool> volume-muted: false;
-    in-out property <bool> volume-available: true;
+    // wander saat sedang di-hover). Diisi dari `notch-pointer-
+    // inside` (posisi kursor nyata dari Rust, tick 250ms) —
+    // dulu dari `hover-hold` bar-touch lama yang sudah dihapus.
+    in-out property <bool> pet-hovering: root.notch-pointer-inside;
+    // Tutup paksa island dari Rust (auto-hide): naikkan counter
+    // → NotchIsland collapse. Menggantikan `set_expanded(false)`
+    // Rust yang dulu menutup panel pill lama.
+    in-out property <int> bar-close-trigger: 0;
     // Mood maskot (diisi Rust dari event terakhir; "idle" bila
     // tidak ada): "idle" | "happy" | "surprised" | "running" |
     // "waiting" | "failed" | "review". Tidur dan sapa dihitung
@@ -1923,56 +1745,23 @@ export component DynamicBarWindow inherits Window {
     // di main.rs).
     in-out property <float> pet-sprite-opacity: 1;
 
-    // Tinggi pill dan panel mengembang.
-    property <length> pill-h: root.bar-mode == "pet" ? 84px : 32px;
+    // Lebar garis tipis auto-hide ("line") = lebar pill/pet.
     property <length> pill-w: root.bar-mode == "pet" ? 84px : 150px;
-    // Panel: padding 8 + baris chip 40 + baris volume 36 + baris
-    // notifikasi maks 5 × 40 (atau 40 bila kosong) + footer 36
-    // + padding 8.
-    property <length> panel-h: 128px + max(1, min(root.notif-titles.length, 5)) * 40px;
-    property <length> expanded-height: root.pill-h + 8px + root.panel-h;
 
     // --- Maskot: mata ---
+    // Kedip/tidur/sapa dihitung di sini (timer window), wajahnya
+    // dirender NotchIsland (mood-*) — ukuran mata/mulut + pupil
+    // pindah ke notch.slint (dulu di sini untuk pill lama).
     property <bool> blinking: false;
     property <bool> sleeping: false;
     property <bool> greeting: false;
-    // Penghitung hover: tiap TouchArea di window ini menambah 1
-    // saat di-hover, kurang 1 saat ditinggal. Panel hanya
-    // menutup bila penghitung 0 (mouse benar-benar di luar
-    // window) — supaya panel tidak menutup saat mouse pindah
-    // dari notch ke chip/baris di dalam panel.
-    property <int> hover-hold: 0;
-    changed hover-hold => { root.pet-hovering = root.hover-hold > 0; }
 
     // Mood efektif maskot (bahasa ekspresi blob, ref
     // pet-ref-1.jpg): tidur → sleepy; sapa saat kembali →
     // happy; selebihnya mood dari Rust (idle/happy/surprised).
-    // Semua transisi mata + mulut di-interpolasi (SYARAT
-    // TEGAS abeng: gerakan pet harus smooth, jangan lompat).
+    // Semua transisi mata + mulut di-interpolasi di NotchIsland
+    // (SYARAT TEGAS abeng: gerakan pet harus smooth, jangan lompat).
     property <string> effective-mood: root.sleeping ? "sleepy" : (root.greeting ? "happy" : root.pet-mood);
-    // Mata per mood (notch 32px hanya mata; pet 84px mata +
-    // mulut): running fokus (mata agak sipit), waiting waspada
-    // (mata melebar), failed sayu (mata setengah tertutup),
-    // review memperhatikan (mata besar) — masing-masing beda
-    // dari idle/happy/surprised.
-    property <length> eye-w: root.effective-mood == "surprised" ? 22px : (root.effective-mood == "waiting" ? (root.bar-mode == "pet" ? 20px : 18px) : (root.bar-mode == "pet" ? 20px : 14px));
-    property <length> eye-h: root.sleeping || root.blinking ? 2px : (root.effective-mood == "happy" ? (root.bar-mode == "pet" ? 8px : 12px) : (root.effective-mood == "surprised" ? (root.bar-mode == "pet" ? 30px : 22px) : (root.effective-mood == "failed" ? 6px : (root.effective-mood == "review" ? (root.bar-mode == "pet" ? 28px : 20px) : (root.effective-mood == "running" ? (root.bar-mode == "pet" ? 16px : 14px) : (root.effective-mood == "waiting" ? (root.bar-mode == "pet" ? 20px : 16px) : (root.bar-mode == "pet" ? 24px : 18px)))))));
-    animate eye-h { duration: 250ms; easing: ease-in-out; }
-    animate eye-w { duration: 250ms; easing: ease-in-out; }
-    // Mulut blob (hanya mode pet — pill notch 32px terlalu
-    // pendek): idle garis tipis, happy senyum lebar,
-    // surprised "o" kecil, sleepy garis sangat tipis,
-    // running garis datar, waiting "o" harap, failed garis
-    // kecil datar, review garis pendek.
-    property <length> mouth-w: root.effective-mood == "happy" ? 22px : (root.effective-mood == "surprised" ? 10px : (root.effective-mood == "sleepy" ? 8px : (root.effective-mood == "waiting" ? 9px : (root.effective-mood == "failed" ? 8px : (root.effective-mood == "running" ? 10px : (root.effective-mood == "review" ? 12px : 14px))))));
-    property <length> mouth-h: root.effective-mood == "happy" ? 11px : (root.effective-mood == "surprised" ? 13px : (root.effective-mood == "sleepy" ? 2px : (root.effective-mood == "waiting" ? 9px : (root.effective-mood == "failed" ? 2px : (root.effective-mood == "running" ? 2px : (root.effective-mood == "review" ? 4px : 3px))))));
-    property <length> mouth-r: root.effective-mood == "surprised" ? 6px : (root.effective-mood == "waiting" ? 4px : 5px);
-    // Pusat pill (untuk arah pupil) — berubah saat mengembang:
-    // notch mengembang = pill 150px di tengah window 560px.
-    property <length> pill-cx: root.expanded ? (root.bar-mode == "pet" ? 50px : 280px) : (root.bar-mode == "pet" ? 42px : 75px);
-    property <length> pill-cy: root.bar-mode == "pet" ? 42px : 16px;
-    property <length> pupil-dx: root.hover-hold > 0 ? clamp((bar-touch.mouse-x - root.pill-cx) / 60px, -1, 1) * 3px : 0px;
-    property <length> pupil-dy: root.hover-hold > 0 ? clamp((bar-touch.mouse-y - root.pill-cy) / 40px, -1, 1) * 2px : 0px;
 
     // Kedip tiap ~3,4 detik (tutup 140ms).
     blink-timer := Timer {
@@ -1998,88 +1787,35 @@ export component DynamicBarWindow inherits Window {
         interval: 1600ms;
         triggered => { root.greeting = false; }
     }
-    // Jeda tutup: panel menutup 400ms setelah mouse keluar.
-    close-timer := Timer {
-        interval: 400ms;
-        triggered => {
-            if (root.hover-hold <= 0) {
-                root.expanded = false;
-            }
+    // Kursor masuk window → bangun + sapa + ulang timer tidur.
+    // (Dulu di `changed has-hover` bar-touch lama; kini dari
+    // `notch-pointer-inside` Rust — akurat untuk semua mode.)
+    changed notch-pointer-inside => {
+        if (root.notch-pointer-inside) {
+            root.sleeping = false;
+            root.greeting = true;
+            greet-timer.restart();
+            sleep-timer.restart();
         }
     }
 
     changed expanded => { root.expanded-changed(root.expanded); }
 
-    // State drag bersama — hanya mode pet yang bisa di-drag
-    // (notch diam di atas-tengah seperti Nusa).
-    property <length> drag-press-x: 0px;
-    property <length> drag-press-y: 0px;
-    property <bool> drag-pressed: false;
-    property <bool> drag-dragging: false;
+    // (Bar-touch lama — hover instan + klik + drag — DIHAPUS:
+    // NotchIsland kini menangani hover Aksara, klik, dan drag
+    // pet untuk SEMUA mode. Tidak ada lagi TouchArea di bawah
+    // island yang bisa menelan klik/hover.)
 
-    // Latar sentuh seluruh window (paling bawah): hover →
-    // mengembang; klik area kosong → buka dashboard; klik
-    // kanan → tutup bar. Mode garis (auto-hide): dinonaktifkan
-    // — garis tidak boleh mengembang / menelan klik, klik
-    // menembus ke aplikasi di bawahnya.
-    bar-touch := TouchArea {
-        x: 0; y: 0; width: 100%; height: 100%;
-        enabled: root.bar-display != "line" && root.bar-mode != "notch";
-        mouse-cursor: pointer;
-        changed has-hover => {
-            if (self.has-hover) {
-                root.hover-hold += 1;
-                root.expanded = true;
-                root.sleeping = false;
-                root.greeting = true;
-                greet-timer.restart();
-                sleep-timer.restart();
-            } else {
-                root.hover-hold -= 1;
-                if (root.hover-hold <= 0) {
-                    root.hover-hold = 0;
-                    close-timer.restart();
-                }
-            }
-        }
-        pointer-event(ev) => {
-            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
-                root.drag-press-x = self.mouse-x;
-                root.drag-press-y = self.mouse-y;
-                root.drag-pressed = true;
-                root.drag-dragging = false;
-            } else if (ev.kind == PointerEventKind.up && ev.button == PointerEventButton.left) {
-                if (root.drag-dragging) {
-                    root.save-position();
-                } else {
-                    root.open-dashboard();
-                }
-                root.drag-pressed = false;
-                root.drag-dragging = false;
-            } else if (ev.kind == PointerEventKind.cancel) {
-                root.drag-pressed = false;
-                root.drag-dragging = false;
-            } else if (ev.kind == PointerEventKind.move && root.drag-pressed && root.bar-mode == "pet") {
-                if (abs(self.mouse-x - root.drag-press-x) > 5px || abs(self.mouse-y - root.drag-press-y) > 5px) {
-                    root.drag-dragging = true;
-                }
-                if (root.drag-dragging) {
-                    root.move-window(self.mouse-x - root.drag-press-x, self.mouse-y - root.drag-press-y);
-                }
-            } else if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
-                root.close-window();
-            }
-        }
-    }
-
-    // --- Island Notch ala Aksara (mode "notch" saja) ---
+    // --- Island — SATU untuk semua mode (abeng 29 Nov 08:04) ---
     // Mengisi seluruh window (ukuran window mengikuti island).
-    // Disembunyikan saat auto-hide garis (window 4px) — garis
-    // tipis di VerticalLayout yang tampil.
+    // Bentuk ikut `bar-mode` (notch/pill/pet); panel, hover,
+    // notice, dan fitur SAMA di semua mode. Disembunyikan saat
+    // auto-hide garis (window 4px) — garis tipis di bawah tampil.
     notch-island := NotchIsland {
         x: 0; y: 0; width: 100%; height: 100%;
-        visible: root.bar-mode == "notch" && root.bar-display != "line";
-        active: root.bar-mode == "notch" && root.bar-display != "line";
+        visible: root.bar-display != "line";
+        active: root.bar-display != "line";
+        island-shape: root.bar-mode;
         pill-color: root.pill-color;
         glow-color: root.notch-glow-color;
         reduce-motion: root.notch-reduce-motion;
@@ -2115,8 +1851,24 @@ export component DynamicBarWindow inherits Window {
         device-notice-title: root.notch-device-title;
         device-notice-sub: root.notch-device-sub;
         device-notice-value: root.notch-device-value;
+        close-trigger: root.bar-close-trigger;
+        // Wajah maskot (compact pill/pet).
+        mood: root.effective-mood;
+        mood-sleeping: root.sleeping;
+        mood-blinking: root.blinking;
+        eye-style: root.eye-style;
+        mood-ink: root.pill-ink;
+        pet-sprite: root.pet-sprite;
+        pet-sprite-active: root.pet-sprite-active;
+        pet-frame-col: root.pet-frame-col;
+        pet-frame-row: root.pet-frame-row;
+        pet-frame-w: root.pet-frame-w;
+        pet-frame-h: root.pet-frame-h;
+        pet-sheet-cols: root.pet-sheet-cols;
+        pet-sheet-rows: root.pet-sheet-rows;
+        pet-sprite-opacity: root.pet-sprite-opacity;
         island-size-changed => { root.island-size-changed(); }
-        open-dashboard => { root.open-dashboard(); }
+        island-expanded-changed(exp) => { root.expanded = exp; }
         close-panel => { root.close-window(); }
         focus-start-pause => { root.notch-focus-start-pause(); }
         focus-set-mode(mode) => { root.notch-focus-set-mode(mode); }
@@ -2131,664 +1883,23 @@ export component DynamicBarWindow inherits Window {
         shelf-open(i) => { root.notch-shelf-open(i); }
         shelf-unpin(i) => { root.notch-shelf-unpin(i); }
         shelf-clear => { root.notch-shelf-clear(); }
+        move-window(dx, dy) => { root.move-window(dx, dy); }
+        save-position => { root.save-position(); }
     }
 
-    VerticalLayout {
-        padding: 0;
-        spacing: 8px;
-
-        // Garis tipis auto-hide (window lain maksimal, mis.
-        // browser — ref layzee, abeng 28 Nov 11:59): seberkas
-        // garis selebar pill di tengah atas, tidak nutupin
-        // tombol close tab; hover tidak mengembang (bar-touch
-        // dinonaktifkan di mode ini). Warna separator supaya
-        // kelihatan di wallpaper apa pun (bukan hitam mentah).
-        if root.bar-display == "line" : Rectangle {
-            width: root.pill-w;
-            height: 4px;
-            background: Design.separator;
-            border-radius: 2px;
-        }
-
-        // ----- Pill notch / badan pet (warna kustom) -----
-        // Latar = warna pill pilihan user (default hitam) + border
-        // 1px separator supaya pill kelihatan di wallpaper apa pun;
-        // mata/mulut = tinta yang diturunkan dari luminance warna
-        // pill. Dulu latar mengikuti tema (surface-elevated, commit
-        // 321210e) — diganti kustom atas permintaan abeng 28 Nov
-        // 19:37 ("mending diberi customisasi warna saja, defaultnya
-        // hitam saja"). Panel mengembang di bawah TETAP mengikuti
-        // tema — hanya pill yang dikustom.
-        // Pet PetDex aktif (mode pet): latar hitam blob hilang —
-        // sprite-nya sendiri yang menentukan bentuk (latar sheet
-        // transparan, seperti PetDex Desktop).
-        Rectangle {
-            visible: root.bar-display != "line" && root.bar-mode != "notch";
-            width: root.pill-w;
-            x: root.expanded ? (root.bar-mode == "pet" ? 8px : (parent.width - root.pill-w) / 2) : 0px;
-            height: root.pill-h;
-            background: (root.pet-sprite-active && root.bar-mode == "pet") ? transparent : root.pill-color;
-            border-color: root.notif-count > 0 ? Design.accent : Design.separator;
-            border-width: (root.pet-sprite-active && root.bar-mode == "pet") ? 0px : 1px;
-            border-radius: root.bar-mode == "pet" ? 42px : 16px;
-
-            // Sprite PetDex — atlas utuh di dalam clip 84×84,
-            // digeser per frame (kolom/baris dari Rust). Satu
-            // frame tampil setinggi pill; lebar ikut rasio frame.
-            if root.pet-sprite-active && root.bar-mode == "pet" : Rectangle {
-                width: 100%;
-                height: 100%;
-                clip: true;
-                Image {
-                    source: root.pet-sprite;
-                    width: root.pet-frame-w * root.pet-sheet-cols;
-                    height: root.pet-frame-h * root.pet-sheet-rows;
-                    x: -root.pet-frame-col * root.pet-frame-w;
-                    y: -root.pet-frame-row * root.pet-frame-h;
-                    opacity: root.pet-sprite-opacity;
-                    animate opacity { duration: 200ms; easing: ease-in-out; }
-                }
-            }
-
-            // Wajah maskot blob (hanya bila tidak ada sprite
-            // PetDex aktif): mata + mulut mengikuti warna pill
-            // (tinta diturunkan dari luminance), di tengah pill.
-            // Mode notch hanya mata (pill 32px); mode pet mata + mulut.
-            if !root.pet-sprite-active : VerticalLayout {
-                width: 100%;
-                y: (parent.height - self.height) / 2;
-                alignment: center;
-                spacing: root.bar-mode == "pet" ? 7px : 0px;
-                HorizontalLayout {
-                    alignment: center;
-                    MascotEyes {
-                        eye-w: root.eye-w;
-                        eye-h: root.eye-h;
-                        pupil-dx: root.pupil-dx;
-                        pupil-dy: root.pupil-dy;
-                        eye-closed: root.sleeping || root.blinking || root.effective-mood == "happy" || root.effective-mood == "sleepy";
-                        eye-style: root.eye-style;
-                        ink: root.pill-ink;
-                        pupil-color: root.pill-color;
-                        gap: root.bar-mode == "pet" ? 14px : 12px;
-                    }
-                }
-                // Mulut — bentuk berubah per mood, morfing
-                // dianimasikan (smooth, bukan lompat). Dibungkus
-                // HorizontalLayout supaya selalu di tengah
-                // (anak VerticalLayout dengan lebar eksplisit
-                // akan menempel kiri bila tidak dibungkus).
-                if root.bar-mode == "pet" : HorizontalLayout {
-                    alignment: center;
-                    Rectangle {
-                        width: root.mouth-w;
-                        height: root.mouth-h;
-                        border-radius: root.mouth-r;
-                        background: root.pill-ink;
-                        animate width { duration: 250ms; easing: ease-in-out; }
-                        animate height { duration: 250ms; easing: ease-in-out; }
-                        animate border-radius { duration: 250ms; easing: ease-in-out; }
-                    }
-                }
-            }
-
-            // Titik aksen di ujung kanan bila ada notifikasi
-            // belum dibaca (hanya mode notch — pet memakai
-            // border aksen).
-            if root.notif-count > 0 && root.bar-mode == "notch" : Rectangle {
-                x: parent.width - 18px;
-                y: (parent.height - self.height) / 2;
-                width: 8px;
-                height: 8px;
-                border-radius: 4px;
-                background: Design.accent;
-            }
-        }
-
-        // ----- Panel mengembang (hanya saat hover; bukan mode notch) -----
-        if root.expanded && root.bar-mode != "notch" : Rectangle {
-            height: root.panel-h;
-            background: Design.surface-elevated;
-            border-color: Design.separator;
-            border-width: 1px;
-            border-radius: Design.radius-md;
-            clip: true;
-
-            VerticalLayout {
-                padding: 8px;
-                spacing: 0;
-
-                // Baris 4 chip angka (status widget dashboard).
-                HorizontalLayout {
-                    height: 40px;
-                    spacing: 4px;
-
-                    // Chip EDITING
-                    Rectangle {
-                        height: 30px;
-                        y: (parent.height - self.height) / 2;
-                        border-radius: Design.radius-sm;
-                        background: chip-ed-touch.has-hover ? Design.bg-hover : transparent;
-                        chip-ed-touch := TouchArea {
-                            mouse-cursor: pointer;
-                            changed has-hover => {
-                                if (self.has-hover) { root.hover-hold += 1; } else { root.hover-hold -= 1; if (root.hover-hold < 0) { root.hover-hold = 0; } }
-                            }
-                            pointer-event(ev) => {
-                                if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
-                                    root.drag-press-x = self.mouse-x;
-                                    root.drag-press-y = self.mouse-y;
-                                    root.drag-pressed = true;
-                                    root.drag-dragging = false;
-                                } else if (ev.kind == PointerEventKind.up && ev.button == PointerEventButton.left) {
-                                    if (root.drag-dragging) {
-                                        root.save-position();
-                                    } else {
-                                        root.open-category("EDITING");
-                                    }
-                                    root.drag-pressed = false;
-                                    root.drag-dragging = false;
-                                } else if (ev.kind == PointerEventKind.cancel) {
-                                    root.drag-pressed = false;
-                                    root.drag-dragging = false;
-                                } else if (ev.kind == PointerEventKind.move && root.drag-pressed && root.bar-mode == "pet") {
-                                    if (abs(self.mouse-x - root.drag-press-x) > 5px || abs(self.mouse-y - root.drag-press-y) > 5px) {
-                                        root.drag-dragging = true;
-                                    }
-                                    if (root.drag-dragging) {
-                                        root.move-window(self.mouse-x - root.drag-press-x, self.mouse-y - root.drag-press-y);
-                                    }
-                                } else if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
-                                    root.close-window();
-                                }
-                            }
-                        }
-                        HorizontalLayout {
-                            padding-left: 8px;
-                            padding-right: 8px;
-                            spacing: 6px;
-                            Rectangle {
-                                width: 8px; height: 8px;
-                                y: (parent.height - self.height) / 2;
-                                border-radius: 4px;
-                                background: Design.cat-editing;
-                            }
-                            Text {
-                                text: "EDITING";
-                                font-size: 10px;
-                                font-weight: 700;
-                                color: Design.text-muted;
-                                vertical-alignment: center;
-                            }
-                            Text {
-                                text: root.stat-editing;
-                                font-size: 14px;
-                                font-weight: 800;
-                                color: Design.text-primary;
-                                vertical-alignment: center;
-                            }
-                        }
-                    }
-
-                    // Chip REVISION
-                    Rectangle {
-                        height: 30px;
-                        y: (parent.height - self.height) / 2;
-                        border-radius: Design.radius-sm;
-                        background: chip-rev-touch.has-hover ? Design.bg-hover : transparent;
-                        chip-rev-touch := TouchArea {
-                            mouse-cursor: pointer;
-                            changed has-hover => {
-                                if (self.has-hover) { root.hover-hold += 1; } else { root.hover-hold -= 1; if (root.hover-hold < 0) { root.hover-hold = 0; } }
-                            }
-                            pointer-event(ev) => {
-                                if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
-                                    root.drag-press-x = self.mouse-x;
-                                    root.drag-press-y = self.mouse-y;
-                                    root.drag-pressed = true;
-                                    root.drag-dragging = false;
-                                } else if (ev.kind == PointerEventKind.up && ev.button == PointerEventButton.left) {
-                                    if (root.drag-dragging) {
-                                        root.save-position();
-                                    } else {
-                                        root.open-category("REVISION");
-                                    }
-                                    root.drag-pressed = false;
-                                    root.drag-dragging = false;
-                                } else if (ev.kind == PointerEventKind.cancel) {
-                                    root.drag-pressed = false;
-                                    root.drag-dragging = false;
-                                } else if (ev.kind == PointerEventKind.move && root.drag-pressed && root.bar-mode == "pet") {
-                                    if (abs(self.mouse-x - root.drag-press-x) > 5px || abs(self.mouse-y - root.drag-press-y) > 5px) {
-                                        root.drag-dragging = true;
-                                    }
-                                    if (root.drag-dragging) {
-                                        root.move-window(self.mouse-x - root.drag-press-x, self.mouse-y - root.drag-press-y);
-                                    }
-                                } else if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
-                                    root.close-window();
-                                }
-                            }
-                        }
-                        HorizontalLayout {
-                            padding-left: 8px;
-                            padding-right: 8px;
-                            spacing: 6px;
-                            Rectangle {
-                                width: 8px; height: 8px;
-                                y: (parent.height - self.height) / 2;
-                                border-radius: 4px;
-                                background: Design.cat-revision;
-                            }
-                            Text {
-                                text: "REVISION";
-                                font-size: 10px;
-                                font-weight: 700;
-                                color: Design.text-muted;
-                                vertical-alignment: center;
-                            }
-                            Text {
-                                text: root.stat-revision;
-                                font-size: 14px;
-                                font-weight: 800;
-                                color: Design.text-primary;
-                                vertical-alignment: center;
-                            }
-                        }
-                    }
-
-                    // Chip LATE
-                    Rectangle {
-                        height: 30px;
-                        y: (parent.height - self.height) / 2;
-                        border-radius: Design.radius-sm;
-                        background: chip-late-touch.has-hover ? Design.bg-hover : transparent;
-                        chip-late-touch := TouchArea {
-                            mouse-cursor: pointer;
-                            changed has-hover => {
-                                if (self.has-hover) { root.hover-hold += 1; } else { root.hover-hold -= 1; if (root.hover-hold < 0) { root.hover-hold = 0; } }
-                            }
-                            pointer-event(ev) => {
-                                if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
-                                    root.drag-press-x = self.mouse-x;
-                                    root.drag-press-y = self.mouse-y;
-                                    root.drag-pressed = true;
-                                    root.drag-dragging = false;
-                                } else if (ev.kind == PointerEventKind.up && ev.button == PointerEventButton.left) {
-                                    if (root.drag-dragging) {
-                                        root.save-position();
-                                    } else {
-                                        root.open-category("LATE");
-                                    }
-                                    root.drag-pressed = false;
-                                    root.drag-dragging = false;
-                                } else if (ev.kind == PointerEventKind.cancel) {
-                                    root.drag-pressed = false;
-                                    root.drag-dragging = false;
-                                } else if (ev.kind == PointerEventKind.move && root.drag-pressed && root.bar-mode == "pet") {
-                                    if (abs(self.mouse-x - root.drag-press-x) > 5px || abs(self.mouse-y - root.drag-press-y) > 5px) {
-                                        root.drag-dragging = true;
-                                    }
-                                    if (root.drag-dragging) {
-                                        root.move-window(self.mouse-x - root.drag-press-x, self.mouse-y - root.drag-press-y);
-                                    }
-                                } else if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
-                                    root.close-window();
-                                }
-                            }
-                        }
-                        HorizontalLayout {
-                            padding-left: 8px;
-                            padding-right: 8px;
-                            spacing: 6px;
-                            Rectangle {
-                                width: 8px; height: 8px;
-                                y: (parent.height - self.height) / 2;
-                                border-radius: 4px;
-                                background: Design.cat-late;
-                            }
-                            Text {
-                                text: "LATE";
-                                font-size: 10px;
-                                font-weight: 700;
-                                color: Design.text-muted;
-                                vertical-alignment: center;
-                            }
-                            Text {
-                                text: root.stat-late;
-                                font-size: 14px;
-                                font-weight: 800;
-                                color: Design.text-primary;
-                                vertical-alignment: center;
-                            }
-                        }
-                    }
-
-                    // Chip POINTS
-                    Rectangle {
-                        height: 30px;
-                        y: (parent.height - self.height) / 2;
-                        border-radius: Design.radius-sm;
-                        background: chip-pts-touch.has-hover ? Design.bg-hover : transparent;
-                        chip-pts-touch := TouchArea {
-                            mouse-cursor: pointer;
-                            changed has-hover => {
-                                if (self.has-hover) { root.hover-hold += 1; } else { root.hover-hold -= 1; if (root.hover-hold < 0) { root.hover-hold = 0; } }
-                            }
-                            pointer-event(ev) => {
-                                if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
-                                    root.drag-press-x = self.mouse-x;
-                                    root.drag-press-y = self.mouse-y;
-                                    root.drag-pressed = true;
-                                    root.drag-dragging = false;
-                                } else if (ev.kind == PointerEventKind.up && ev.button == PointerEventButton.left) {
-                                    if (root.drag-dragging) {
-                                        root.save-position();
-                                    } else {
-                                        root.open-category("POINTS");
-                                    }
-                                    root.drag-pressed = false;
-                                    root.drag-dragging = false;
-                                } else if (ev.kind == PointerEventKind.cancel) {
-                                    root.drag-pressed = false;
-                                    root.drag-dragging = false;
-                                } else if (ev.kind == PointerEventKind.move && root.drag-pressed && root.bar-mode == "pet") {
-                                    if (abs(self.mouse-x - root.drag-press-x) > 5px || abs(self.mouse-y - root.drag-press-y) > 5px) {
-                                        root.drag-dragging = true;
-                                    }
-                                    if (root.drag-dragging) {
-                                        root.move-window(self.mouse-x - root.drag-press-x, self.mouse-y - root.drag-press-y);
-                                    }
-                                } else if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
-                                    root.close-window();
-                                }
-                            }
-                        }
-                        HorizontalLayout {
-                            padding-left: 8px;
-                            padding-right: 8px;
-                            spacing: 6px;
-                            Rectangle {
-                                width: 8px; height: 8px;
-                                y: (parent.height - self.height) / 2;
-                                border-radius: 4px;
-                                background: Design.cat-points;
-                            }
-                            Text {
-                                text: "POINTS";
-                                font-size: 10px;
-                                font-weight: 700;
-                                color: Design.text-muted;
-                                vertical-alignment: center;
-                            }
-                            Text {
-                                text: root.stat-points;
-                                font-size: 14px;
-                                font-weight: 800;
-                                color: Design.text-primary;
-                                vertical-alignment: center;
-                            }
-                        }
-                    }
-
-                    Rectangle { horizontal-stretch: 1; }
-
-                    // Lonceng notifikasi + badge jumlah (klik =
-                    // tutup panel manual).
-                    Rectangle {
-                        width: 32px;
-                        height: 32px;
-                        y: (parent.height - self.height) / 2;
-                        border-radius: 16px;
-                        background: bell-touch.has-hover ? Design.bg-hover : transparent;
-                        bell-touch := TouchArea {
-                            mouse-cursor: pointer;
-                            changed has-hover => {
-                                if (self.has-hover) { root.hover-hold += 1; } else { root.hover-hold -= 1; if (root.hover-hold < 0) { root.hover-hold = 0; } }
-                            }
-                            pointer-event(ev) => {
-                                if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
-                                    root.drag-press-x = self.mouse-x;
-                                    root.drag-press-y = self.mouse-y;
-                                    root.drag-pressed = true;
-                                    root.drag-dragging = false;
-                                } else if (ev.kind == PointerEventKind.up && ev.button == PointerEventButton.left) {
-                                    if (root.drag-dragging) {
-                                        root.save-position();
-                                    } else {
-                                        root.expanded = !root.expanded;
-                                    }
-                                    root.drag-pressed = false;
-                                    root.drag-dragging = false;
-                                } else if (ev.kind == PointerEventKind.cancel) {
-                                    root.drag-pressed = false;
-                                    root.drag-dragging = false;
-                                } else if (ev.kind == PointerEventKind.move && root.drag-pressed && root.bar-mode == "pet") {
-                                    if (abs(self.mouse-x - root.drag-press-x) > 5px || abs(self.mouse-y - root.drag-press-y) > 5px) {
-                                        root.drag-dragging = true;
-                                    }
-                                    if (root.drag-dragging) {
-                                        root.move-window(self.mouse-x - root.drag-press-x, self.mouse-y - root.drag-press-y);
-                                    }
-                                } else if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
-                                    root.close-window();
-                                }
-                            }
-                        }
-                        VerticalLayout {
-                            alignment: center;
-                            SvgIcon {
-                                name: "bell";
-                                size: 16px;
-                                icon-color: root.notif-count > 0 ? Design.accent : Design.text-secondary;
-                            }
-                        }
-                        if root.notif-count > 0 : Rectangle {
-                            x: 18px;
-                            y: -2px;
-                            width: 16px;
-                            height: 16px;
-                            border-radius: 8px;
-                            background: Design.status-danger;
-                            Text {
-                                text: root.notif-count > 9 ? "9+" : "" + root.notif-count;
-                                font-size: 9px;
-                                font-weight: 800;
-                                color: #ffffff;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                                width: 100%;
-                                height: 100%;
-                            }
-                        }
-                    }
-                }
-
-                // Baris volume OS (ala overlay volume Nusa) —
-                // ganti shortcut radial volume yang dibatalkan
-                // 27 Nov 20:41. Slider + persen + bisukan.
-                HorizontalLayout {
-                    height: 36px;
-                    spacing: 8px;
-                    vol-icon-touch := TouchArea {
-                        width: 28px;
-                        mouse-cursor: pointer;
-                        enabled: root.volume-available;
-                        changed has-hover => {
-                            if (self.has-hover) { root.hover-hold += 1; } else { root.hover-hold -= 1; if (root.hover-hold < 0) { root.hover-hold = 0; } }
-                        }
-                        clicked => { root.volume-mute-clicked(); }
-                        VerticalLayout {
-                            alignment: center;
-                            SvgIcon {
-                                name: root.volume-muted ? "volume-x" : "volume";
-                                size: 16px;
-                                icon-color: root.volume-available ? Design.text-primary : Design.text-muted;
-                            }
-                        }
-                    }
-                    VolumeSlider {
-                        horizontal-stretch: 1;
-                        value <=> root.volume-f;
-                        enabled: root.volume-available && !root.volume-muted;
-                        changed(v) => { root.volume-changed(v); }
-                    }
-                    Text {
-                        width: 44px;
-                        text: !root.volume-available ? "—" : (root.volume-muted ? "Bisukan" : "" + Math.round(root.volume-f * 100) + "%");
-                        font-size: 12px;
-                        font-weight: 700;
-                        color: root.volume-available ? Design.text-primary : Design.text-muted;
-                        vertical-alignment: center;
-                        horizontal-alignment: right;
-                    }
-                }
-
-                if root.notif-titles.length == 0 : Rectangle {
-                    height: 40px;
-                    Text {
-                        text: "Belum ada notifikasi — kartu baru & poin bertambah muncul di sini";
-                        font-size: 12px;
-                        color: Design.text-muted;
-                        vertical-alignment: center;
-                        horizontal-alignment: center;
-                        width: 100%;
-                        height: 100%;
-                    }
-                }
-
-                for title[idx] in root.notif-titles : Rectangle {
-                    height: 40px;
-                    border-radius: Design.radius-sm;
-                    background: row-touch.has-hover ? Design.bg-hover : transparent;
-                    row-touch := TouchArea {
-                        mouse-cursor: pointer;
-                        changed has-hover => {
-                            if (self.has-hover) { root.hover-hold += 1; } else { root.hover-hold -= 1; if (root.hover-hold < 0) { root.hover-hold = 0; } }
-                        }
-                        pointer-event(ev) => {
-                            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
-                                root.drag-press-x = self.mouse-x;
-                                root.drag-press-y = self.mouse-y;
-                                root.drag-pressed = true;
-                                root.drag-dragging = false;
-                            } else if (ev.kind == PointerEventKind.up && ev.button == PointerEventButton.left) {
-                                if (root.drag-dragging) {
-                                    root.save-position();
-                                } else {
-                                    root.open-notification(idx);
-                                }
-                                root.drag-pressed = false;
-                                root.drag-dragging = false;
-                            } else if (ev.kind == PointerEventKind.cancel) {
-                                root.drag-pressed = false;
-                                root.drag-dragging = false;
-                            } else if (ev.kind == PointerEventKind.move && root.drag-pressed && root.bar-mode == "pet") {
-                                if (abs(self.mouse-x - root.drag-press-x) > 5px || abs(self.mouse-y - root.drag-press-y) > 5px) {
-                                    root.drag-dragging = true;
-                                }
-                                if (root.drag-dragging) {
-                                    root.move-window(self.mouse-x - root.drag-press-x, self.mouse-y - root.drag-press-y);
-                                }
-                            } else if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
-                                root.close-window();
-                            }
-                        }
-                    }
-                    HorizontalLayout {
-                        padding-left: 10px;
-                        padding-right: 10px;
-                        spacing: 8px;
-                        Rectangle {
-                            width: 8px; height: 8px;
-                            y: (parent.height - self.height) / 2;
-                            border-radius: 4px;
-                            background: root.notif-cats[idx] == "EDITING" ? Design.cat-editing : root.notif-cats[idx] == "REVISION" ? Design.cat-revision : root.notif-cats[idx] == "LATE" ? Design.cat-late : root.notif-cats[idx] == "POINTS" ? Design.cat-points : Design.accent;
-                        }
-                        VerticalLayout {
-                            alignment: center;
-                            spacing: 1px;
-                            horizontal-stretch: 1;
-                            Text {
-                                text: title;
-                                font-size: 13px;
-                                font-weight: 700;
-                                color: Design.text-primary;
-                                overflow: elide;
-                            }
-                            Text {
-                                text: root.notif-subs[idx];
-                                font-size: 11px;
-                                color: Design.text-secondary;
-                                overflow: elide;
-                            }
-                        }
-                    }
-                }
-
-                // Footer: buka dashboard utama.
-                Rectangle {
-                    height: 36px;
-                    border-radius: Design.radius-sm;
-                    background: dash-touch.has-hover ? Design.bg-hover : transparent;
-                    dash-touch := TouchArea {
-                        mouse-cursor: pointer;
-                        changed has-hover => {
-                            if (self.has-hover) { root.hover-hold += 1; } else { root.hover-hold -= 1; if (root.hover-hold < 0) { root.hover-hold = 0; } }
-                        }
-                        pointer-event(ev) => {
-                            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
-                                root.drag-press-x = self.mouse-x;
-                                root.drag-press-y = self.mouse-y;
-                                root.drag-pressed = true;
-                                root.drag-dragging = false;
-                            } else if (ev.kind == PointerEventKind.up && ev.button == PointerEventButton.left) {
-                                if (root.drag-dragging) {
-                                    root.save-position();
-                                } else {
-                                    root.open-dashboard();
-                                }
-                                root.drag-pressed = false;
-                                root.drag-dragging = false;
-                            } else if (ev.kind == PointerEventKind.cancel) {
-                                root.drag-pressed = false;
-                                root.drag-dragging = false;
-                            } else if (ev.kind == PointerEventKind.move && root.drag-pressed && root.bar-mode == "pet") {
-                                if (abs(self.mouse-x - root.drag-press-x) > 5px || abs(self.mouse-y - root.drag-press-y) > 5px) {
-                                    root.drag-dragging = true;
-                                }
-                                if (root.drag-dragging) {
-                                    root.move-window(self.mouse-x - root.drag-press-x, self.mouse-y - root.drag-press-y);
-                                }
-                            } else if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
-                                root.close-window();
-                            }
-                        }
-                    }
-                    HorizontalLayout {
-                        padding-left: 10px;
-                        padding-right: 10px;
-                        spacing: 8px;
-                        VerticalLayout {
-                            alignment: center;
-                            SvgIcon {
-                                name: "layers";
-                                size: 14px;
-                                icon-color: Design.accent;
-                            }
-                        }
-                        Text {
-                            text: "Buka Dashboard";
-                            font-size: 13px;
-                            font-weight: 700;
-                            color: Design.accent;
-                            vertical-alignment: center;
-                            horizontal-stretch: 1;
-                        }
-                    }
-                }
-            }
-        }
+    // Garis tipis auto-hide (window lain maksimal, mis. browser —
+    // ref layzee, abeng 28 Nov 11:59): seberkas garis selebar pill
+    // di tengah atas, tidak nutupin tombol close tab; hover tidak
+    // mengembang (tidak ada TouchArea di mode ini). Warna separator
+    // supaya kelihatan di wallpaper apa pun (bukan hitam mentah).
+    // (Pill + panel lama DIHAPUS — NotchIsland kini merender
+    // compact + panel untuk SEMUA mode; hanya garis ini tersisa.)
+    if root.bar-display == "line" : Rectangle {
+        x: (parent.width - self.width) / 2;
+        width: root.pill-w;
+        height: 4px;
+        background: Design.separator;
+        border-radius: 2px;
     }
 }
 

@@ -24,7 +24,6 @@ mod spreadsheet_guard;
 mod theme;
 mod trello_api;
 mod voice;
-mod volume;
 
 use db::DatabaseService;
 #[allow(unused_imports)]
@@ -881,34 +880,6 @@ fn update_gauge_ratios(ui: &AppWindow) {
     ui.set_gauge_arc_points(slint::SharedString::from(gauge_arc_commands(ratio(p))));
 }
 
-/// Dorong daftar notifikasi ke window bar (wholesale replace —
-/// Slint tidak bisa append array). Hanya 5 terbaru yang ditampilkan
-/// (panel mengembang maks 5 baris); `notif-count` tetap total.
-fn push_notifs_to_bar(w: &DynamicBarWindow, notifs: &[BarNotification]) {
-    let shown: &[BarNotification] = if notifs.len() > 5 { &notifs[..5] } else { notifs };
-    let titles: Vec<slint::SharedString> = shown
-        .iter()
-        .map(|n| slint::SharedString::from(n.title.as_str()))
-        .collect();
-    let subs: Vec<slint::SharedString> = shown
-        .iter()
-        .map(|n| slint::SharedString::from(n.sub.as_str()))
-        .collect();
-    let kinds: Vec<slint::SharedString> = shown
-        .iter()
-        .map(|n| slint::SharedString::from(n.kind.as_str()))
-        .collect();
-    let cats: Vec<slint::SharedString> = shown
-        .iter()
-        .map(|n| slint::SharedString::from(n.category.as_str()))
-        .collect();
-    w.set_notif_titles(slint::ModelRc::new(slint::VecModel::from(titles)));
-    w.set_notif_subs(slint::ModelRc::new(slint::VecModel::from(subs)));
-    w.set_notif_kinds(slint::ModelRc::new(slint::VecModel::from(kinds)));
-    w.set_notif_cats(slint::ModelRc::new(slint::VecModel::from(cats)));
-    w.set_notif_count(notifs.len() as i32);
-}
-
 /// Baca posisi tersimpan Dynamic Bar (logis x/y) dari DB; None
 /// bila belum ada / tidak valid.
 fn read_bar_position(db: &Option<Arc<Mutex<DatabaseService>>>) -> Option<(i32, i32)> {
@@ -999,59 +970,6 @@ fn save_bar_position(win: &slint::Window, db: &Option<Arc<Mutex<DatabaseService>
     let y = (pos.y as f32 / scale) as i32;
     let _ = guard.set("DynamicBar.X", &x.to_string(), "Int");
     let _ = guard.set("DynamicBar.Y", &y.to_string(), "Int");
-}
-
-/// Buka window utama ke tampilan yang sesuai dengan kategori bar:
-/// EDITING/REVISION/LATE → daftar Trello embedded kategori itu
-/// (sama seperti klik badan widget di dashboard); POINTS →
-/// Leaderboard. Window utama di-show (naik ke depan).
-fn open_main_category(ui: &AppWindow, cat: &str) {
-    ui.window().show();
-    ui.set_current_tab(slint::SharedString::from("HOME"));
-    match cat {
-        "POINTS" => {
-            ui.set_list_category(slint::SharedString::from(""));
-            ui.set_selected_card(slint::SharedString::from(""));
-            ui.set_overlay_view(slint::SharedString::from("LEADERBOARD"));
-            ui.set_toast(slint::SharedString::from("Leaderboard — poin editor"));
-        }
-        "EDITING" | "REVISION" | "LATE" => {
-            let (titles, subs, due) = match cat {
-                "EDITING" => (
-                    ui.get_editing_titles(),
-                    ui.get_editing_subs(),
-                    ui.get_editing_due(),
-                ),
-                "REVISION" => (
-                    ui.get_revision_titles(),
-                    ui.get_revision_subs(),
-                    ui.get_revision_due(),
-                ),
-                _ => (ui.get_late_titles(), ui.get_late_subs(), ui.get_late_due()),
-            };
-            ui.set_list_titles(titles);
-            ui.set_list_subs(subs);
-            ui.set_list_due(due);
-            ui.set_selected_card(slint::SharedString::from(""));
-            ui.set_overlay_view(slint::SharedString::from(""));
-            ui.set_list_category(slint::SharedString::from(cat));
-            let label = match cat {
-                "EDITING" => "EDITING",
-                "REVISION" => "REVISION",
-                _ => "LATE",
-            };
-            let count = match cat {
-                "EDITING" => ui.get_stat_editing(),
-                "REVISION" => ui.get_stat_revision(),
-                _ => ui.get_stat_late(),
-            };
-            ui.set_toast(slint::SharedString::from(format!(
-                "Daftar {} — {} kartu",
-                label, count
-            )));
-        }
-        _ => {}
-    }
 }
 
 /// Nilai default grid spreadsheet — KOSONG (27 Nov 2026, keputusan
@@ -2719,9 +2637,7 @@ fn open_dynamic_bar_window(
             // ulang secara horizontal bila mode notch. Mode pet:
             // panel 560×~420 mengembang dari posisi pet — tahan
             // di dalam window utama supaya tidak keluar layar,
-            // lalu kembalikan pet saat mengecil lagi. Kedua mode:
-            // panel mengembang menampilkan kontrol volume —
-            // segarkan nilainya dari OS saat mengembang.
+            // lalu kembalikan pet saat mengecil lagi.
             let w_weak_exp = w.as_weak();
             let ui_weak_exp = ui_weak.clone();
             let pet_pos_exp = pet_pos_before_expand.clone();
@@ -2732,14 +2648,14 @@ fn open_dynamic_bar_window(
                 let Some(ui) = ui_weak_exp.upgrade() else {
                     return;
                 };
-                if expanded {
-                    refresh_bar_volume(&w);
-                }
-                // Notch maupun Pill sama-sama menempel di tengah atas
-                // layar (recenter saat mengembang/mengecil); pet
-                // bebas (free-floating) — jangan recenter.
+                // Notch/Pill: recenter ditangani morph-follow
+                // (island-size-changed → recenter_notch_live tiap
+                // 16ms selama morph) — jangan recenter di sini
+                // dengan lebar hardcode (dulu 560/150, kini island
+                // 170–564px tergantung halaman). Pet bebas
+                // (free-floating) — jangan recenter, tapi tahan
+                // panel di dalam layar saat mengembang.
                 if ui.get_app_notch_mode().as_str() != "pet" {
-                    recenter_notch(&w, &ui, expanded);
                     return;
                 }
                 if expanded {
@@ -2747,13 +2663,12 @@ fn open_dynamic_bar_window(
                     *pet_pos_exp.borrow_mut() = Some((pos.x, pos.y));
                     let win = ui.window();
                     let scale = win.scale_factor();
-                    // Lebar panel 560px; tinggi maks 420px (5
-                    // notifikasi + baris volume) — clamp
-                    // konservatif supaya panel tidak pernah keluar
-                    // LAYAR (dulu: window utama — diubah 27 Nov
-                    // 2026, pet melayang di atas semua window).
-                    let pw = (560f32 * scale) as i32;
-                    let ph = (420f32 * scale) as i32;
+                    // Panel pet maks 520×260 (Lyrics 520 lebar,
+                    // Dashboard 260 tinggi) — clamp konservatif
+                    // supaya panel tidak pernah keluar LAYAR (dulu
+                    // 560×420 untuk panel pill lama).
+                    let pw = (520f32 * scale) as i32;
+                    let ph = (260f32 * scale) as i32;
                     let (bx0, by0, bx1, by1) = match screen_size() {
                         Some((sw, sh)) => (0, 0, sw, sh),
                         None => {
@@ -2778,68 +2693,6 @@ fn open_dynamic_bar_window(
                         .set_position(slint::PhysicalPosition::new(px, py));
                 }
             });
-            // Klik angka widget → window utama ke tampilan terkait.
-            let ui_weak_cat = ui_weak.clone();
-            w.on_open_category(move |cat| {
-                if let Some(ui) = ui_weak_cat.upgrade() {
-                    open_main_category(&ui, cat.as_str());
-                }
-            });
-            // Klik notifikasi → tampilan terkait (kartu → daftar
-            // kategorinya; poin → Leaderboard).
-            let ui_weak_notif = ui_weak.clone();
-            let store_notif = bar_store.clone();
-            w.on_open_notification(move |idx| {
-                let cat = {
-                    let Ok(st) = store_notif.lock() else {
-                        return;
-                    };
-                    match st.notifications.get(idx as usize) {
-                        Some(n) => {
-                            if n.kind == "points" {
-                                "POINTS".to_string()
-                            } else {
-                                n.category.clone()
-                            }
-                        }
-                        None => return,
-                    }
-                };
-                if let Some(ui) = ui_weak_notif.upgrade() {
-                    open_main_category(&ui, cat.as_str());
-                }
-            });
-            // Footer "Buka Dashboard" → window utama, dashboard.
-            let ui_weak_dash = ui_weak.clone();
-            w.on_open_dashboard(move || {
-                if let Some(ui) = ui_weak_dash.upgrade() {
-                    let _ = ui.window().show();
-                    ui.set_current_tab(slint::SharedString::from("HOME"));
-                    ui.set_list_category(slint::SharedString::from(""));
-                    ui.set_selected_card(slint::SharedString::from(""));
-                    ui.set_overlay_view(slint::SharedString::from(""));
-                }
-            });
-            // Volume OS dari panel mengembang (slider + bisukan).
-            // Slider di-debounce sisi Rust (volume::set_volume)
-            // supaya drag tidak membanjiri OS dengan subprocess.
-            let w_weak_vol = w.as_weak();
-            w.on_volume_changed(move |f| {
-                let pct = (f.clamp(0.0, 1.0) * 100.0).round() as u8;
-                volume::set_volume(pct);
-                if let Some(w) = w_weak_vol.upgrade() {
-                    w.set_volume_f(f.clamp(0.0, 1.0));
-                }
-            });
-            let w_weak_mute = w.as_weak();
-            w.on_volume_mute_clicked(move || {
-                let Some(w) = w_weak_mute.upgrade() else {
-                    return;
-                };
-                let muted = !w.get_volume_muted();
-                volume::set_muted(muted);
-                w.set_volume_muted(muted);
-            });
             // ---- Island Notch (Aksara) — morph-follow + aksi ----
             // Morph-follow (§6): lebar window dianimasikan Slint
             // 260ms (ReferenceEase); x harus mengikuti lebar yang
@@ -2856,6 +2709,17 @@ fn open_dynamic_bar_window(
                 let stop_cell = morph_stop_cell.clone();
                 let w_weak_island = w.as_weak();
                 w.on_island_size_changed(move || {
+                    // Pet bebas (free-floating): JANGAN recenter —
+                    // panel mengembang dari posisi pet (di-clamp
+                    // on_expanded_changed), bukan ditarik ke tengah
+                    // layar. Notch/Pill: recenter tiap 16ms.
+                    if let Some(w) = w_weak_island.upgrade() {
+                        if w.get_bar_mode().as_str() == "pet" {
+                            return;
+                        }
+                    } else {
+                        return;
+                    }
                     // Hentikan follow lama (bila ada), mulai baru.
                     *follow_cell.borrow_mut() = None;
                     *stop_cell.borrow_mut() = None;
@@ -3189,18 +3053,10 @@ fn open_dynamic_bar_window(
             w.window()
                 .set_position(slint::PhysicalPosition::new(cx, cy));
         }
-        // Isi angka dari AppWindow (sumber yang sama dengan widget
-        // dashboard) + notifikasi dari store. Tema disalin eksplisit
-        // (tiap window OS punya instance Design sendiri).
+        // Tema disalin eksplisit (tiap window OS punya instance
+        // Design sendiri).
         if let Some(ui) = ui_weak.upgrade() {
             theme::sync_design_to_bar(&ui, w);
-            w.set_stat_editing(ui.get_stat_editing());
-            w.set_stat_revision(ui.get_stat_revision());
-            w.set_stat_late(ui.get_stat_late());
-            w.set_stat_points(ui.get_stat_points());
-        }
-        if let Ok(st) = bar_store.lock() {
-            push_notifs_to_bar(w, &st.notifications);
         }
         // Island Notch (Aksara): ReduceMotion + warna glow dari
         // AppWindow/DB, lalu dorong state island (jam, Focus,
@@ -3229,9 +3085,6 @@ fn open_dynamic_bar_window(
             let rt = pet_runtime.borrow();
             apply_pet_to_bar(w, &rt, mode == "pet");
         }
-        // Segarkan volume OS saat bar dibuka (panel mengembang
-        // menampilkan nilai sebenarnya, bukan tebakan).
-        refresh_bar_volume(w);
         // Hide + show = naik ke depan (Slint tidak punya Activate).
         let _ = w.hide();
         let _ = w.show();
@@ -3285,28 +3138,6 @@ fn open_dynamic_bar_window(
     }
 }
 
-/// Segarkan kontrol volume panel mengembang dari OS (Windows:
-/// Core Audio; Linux: pactl/wpctl). Berjalan di thread sendiri
-/// supaya subprocess (~0,1–0,5 detik) tidak memblokir UI; bila
-/// OS tidak menyediakan kontrol volume, slider dinonaktifkan
-/// (volume-available=false), bukan error.
-fn refresh_bar_volume(w: &DynamicBarWindow) {
-    let w_weak = w.as_weak();
-    std::thread::spawn(move || {
-        let vol = volume::get_volume();
-        let _ = w_weak.upgrade_in_event_loop(move |w| match vol {
-            Some(v) => {
-                w.set_volume_available(true);
-                w.set_volume_f(v.level as f32 / 100.0);
-                w.set_volume_muted(v.muted);
-            }
-            None => {
-                w.set_volume_available(false);
-            }
-        });
-    });
-}
-
 /// Ukuran layar (physical px) via `rdev::display_size()` —
 /// SUDAH ada sebagai dependensi (dipakai hotkey global), jadi tanpa
 /// crate baru dan build offline tetap jalan.
@@ -3358,34 +3189,14 @@ mod screen_center_tests {
     }
 }
 
-/// Pusatkan notch secara horizontal di TENGAH LAYAR (bukan window
-/// utama — keputusan abeng 27 Nov 22:44: notch nempel di tengah
-/// atas monitor ala Nusa/macOS, melayang di atas semua window).
-/// Dipakai saat notch mengembang/mengecil (lebar window berubah
-/// 150 <-> 560 sementara tepi kiri OS diam — tanpa ini, notch
-/// yang mengembang bergeser ke kanan). `y` tidak disentuh.
-/// Fallback: tengah window utama bila ukuran layar tak terbaca.
-fn recenter_notch(w: &DynamicBarWindow, ui: &AppWindow, expanded: bool) {
-    let scale = w.window().scale_factor();
-    let bw = ((if expanded { 560f32 } else { 150f32 }) * scale) as i32;
-    let cx = match screen_size() {
-        Some((sw, _)) => centered_x(sw, bw),
-        None => {
-            let win = ui.window();
-            let pos = win.position();
-            let size = win.size();
-            (pos.x + (size.width as i32 - bw) / 2).max(0)
-        }
-    };
-    let cur = w.window().position();
-    w.window()
-        .set_position(slint::PhysicalPosition::new(cx, cur.y));
-}
-
 /// Pusatkan window bar ke tengah layar berdasarkan LEBAR SAAT INI
 /// (dipakai morph-follow Notch: lebar window sedang dianimasikan
 /// Slint 260ms, jadi x harus mengikuti lebar yang sedang berjalan,
 /// bukan lebar target — kalau tidak island tumbuh ke kanan).
+/// (Dulu ada `recenter_notch` dengan lebar hardcode 560/150 —
+/// dihapus 29 Nov 2026 saat island disatukan: lebar island kini
+/// 84–564px tergantung mode + halaman, jadi hanya lebar saat ini
+/// yang benar.)
 fn recenter_notch_live(w: &DynamicBarWindow) {
     let size = w.window().size();
     let bw = size.width as i32;
@@ -15835,13 +15646,6 @@ fn main() -> Result<(), slint::PlatformError> {
                 // handler di atas (jaring pengaman; handler sudah
                 // menyinkronkan langsung saat tema diklik).
                 theme::sync_design_to_bar(&ui, w);
-                w.set_stat_editing(ui.get_stat_editing());
-                w.set_stat_revision(ui.get_stat_revision());
-                w.set_stat_late(ui.get_stat_late());
-                w.set_stat_points(ui.get_stat_points());
-                if let Ok(st) = bar_store_timer.lock() {
-                    push_notifs_to_bar(w, &st.notifications);
-                }
                 // Mood maskot dari event terakhir (kartu baru →
                 // kaget, poin naik → senang); kedaluwarsa → idle.
                 // Tidur/sapa dihitung sisi Slint (effective-mood).
@@ -15916,9 +15720,13 @@ fn main() -> Result<(), slint::PlatformError> {
                     fullscreen::BarDisplay::Hidden => {
                         if !autohidden.get() {
                             // Panel yang sedang mengembang ditutup
-                            // dulu supaya tidak membeku terbuka saat
-                            // bar muncul lagi.
-                            w.set_expanded(false);
+                            // dulu (via close-trigger → island
+                            // collapse) supaya tidak membeku terbuka
+                            // saat bar muncul lagi. Dulu
+                            // `set_expanded(false)` untuk panel pill
+                            // lama; kini island yang menutup panel.
+                            let cur = w.get_bar_close_trigger();
+                            w.set_bar_close_trigger(cur + 1);
                             let _ = w.hide();
                             autohidden.set(true);
                         }
@@ -15931,7 +15739,7 @@ fn main() -> Result<(), slint::PlatformError> {
                             // Notch maupun Pill menempel di tengah
                             // atas layar; pet bebas (tidak recenter).
                             if ui.get_app_notch_mode() != "pet" {
-                                recenter_notch(w, &ui, false);
+                                recenter_notch_live(w);
                             }
                         }
                         if want != last_display.get() {
