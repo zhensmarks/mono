@@ -35,11 +35,8 @@ x11rb = "0.13"
 [build-dependencies]
 slint-build = "1"
 
-# Icon exe Windows (bunglon, 29 Nov 2026): winres meng-embed
-# assets/icon/chameleon.ico ke exe hasil build Windows. Hanya
-# target Windows — build Linux tidak memakai crate ini (build.rs
-# juga di-gate cfg windows), tapi crate tetap harus ada di
-# Cargo.lock + cache supaya `cargo build --offline` di Linux
-# tetap resolve.
-[target.'cfg(windows)'.build-dependencies]
-winres = "0.1"
+# Icon exe Windows (bunglon, 29 Nov 2026): build.rs memanggil windres
+# LANGSUNG (tanpa crate) — crate winres 0.1.12 dihapus ronde 2 karena
+# selalu menambahkan `-I<CARGO_MANIFEST_DIR>` yang pecah di path
+# berspasi (`D:\#DATA ABENG\...`) saat windres Windows memanggil
+# preprocessor. Lihat header `build.rs` untuk bukti + alur lengkap.
