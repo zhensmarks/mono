@@ -20,6 +20,7 @@ mod notch_geom;
 mod notch_state;
 mod panel_extra;
 mod petdex;
+mod photoshop;
 mod platform;
 mod process_log;
 mod radial_geom;
@@ -10173,6 +10174,18 @@ fn main() -> Result<(), slint::PlatformError> {
                     });
                 }
             });
+        });
+    }
+    // Fix PS Warning — tombol petir di baris "Photoshop Path" (Settings → PATHS),
+    // port C# `PathSettingsViewModel.FixPhotoshopWarning` (abeng 29 Nov 18:58).
+    // File PSUserConfig.txt kecil — jalan sinkron di UI thread, tanpa thread.
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_fix_ps_warning(move || {
+            let msg = crate::photoshop::fix_ps_warning();
+            if let Some(ui) = ui_weak.upgrade() {
+                ui.set_toast(slint::SharedString::from(msg));
+            }
         });
     }
     {

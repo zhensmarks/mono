@@ -843,6 +843,7 @@ export component SettingsView inherits Rectangle {
     callback batch-count-exts-changed();
     callback save-paths-settings();
     callback browse-path(string);
+    callback fix-ps-warning();
     callback test-trello();
     callback notch-settings-changed();
     callback test-notch-voice();
@@ -3793,7 +3794,7 @@ export component SettingsView inherits Rectangle {
                         }
                         SettingRow {
                             title: "Photoshop Path";
-                            desc: "Executable Photoshop (untuk JSX & COM)";
+                            desc: "Executable Photoshop (untuk JSX & COM). Tombol petir mematikan peringatan script Photoshop (PSUserConfig.txt).";
                             stacked: root.stacked;
                             HorizontalLayout {
                                 spacing: 8px;
@@ -3809,6 +3810,39 @@ export component SettingsView inherits Rectangle {
                                     label: "BROWSE";
                                     variant: "secondary";
                                     clicked => { root.browse-path("photoshop"); }
+                                }
+                                // Tombol petir — port C# `FixPhotoshopWarningCommand`
+                                // (IconBolt, class "Warn", abeng 29 Nov 18:58).
+                                // Slint tidak punya tooltip (lihat modul.slint),
+                                // jadi fungsinya dijelaskan di `desc` baris ini.
+                                // Ikon petir warna status-warning (#f59e0b, token
+                                // Design) — gema class "Warn" di C#.
+                                ps-bolt := Rectangle {
+                                    width: 36px;
+                                    height: 36px;
+                                    border-radius: Design.radius-sm;
+                                    border-width: 1px;
+                                    border-color: Design.btn-secondary-border;
+                                    background: ps-bolt-touch.pressed ? Design.btn-secondary-bg-pressed : ps-bolt-touch.has-hover ? Design.btn-secondary-bg-hover : Design.btn-secondary-bg;
+                                    ps-bolt-touch := TouchArea {
+                                        width: 100%;
+                                        height: 100%;
+                                        mouse-cursor: pointer;
+                                        clicked => { root.fix-ps-warning(); }
+                                    }
+                                    HorizontalLayout {
+                                        width: 100%;
+                                        height: 100%;
+                                        alignment: center;
+                                        VerticalLayout {
+                                            alignment: center;
+                                            SvgIcon {
+                                                name: "zap";
+                                                size: 16px;
+                                                icon-color: Design.status-warning;
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }

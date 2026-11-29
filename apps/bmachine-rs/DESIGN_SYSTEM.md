@@ -2032,7 +2032,14 @@ tetap memakan ruang) — perbaikannya butuh `height: 0` kondisional.
   hidden files, Show file extensions, Content zoom (75–200%).
 - **Paths**: Local Output (`D:\#GAWENA`), OKE BASE, Photoshop
   Path, Master Pas Foto / Manasik / Wisuda / Profesi
-  (`D:\#DATA ABENG\MASTER\…`).
+  (`D:\#DATA ABENG\MASTER\…`). Baris Photoshop Path punya tombol
+  petir di samping BROWSE (port C# `FixPhotoshopWarningCommand`,
+  29 Nov 2026): menulis `WarnRunningScripts 0` ke `PSUserConfig.txt`
+  di tiap folder `Adobe Photoshop * Settings` supaya Photoshop tidak
+  lagi menampilkan peringatan script saat JSX dijalankan (perlu restart
+  Photoshop sekali); di Linux/macOS klik menampilkan toast jujur
+  Windows-only. Slint tidak punya tooltip — fungsinya dijelaskan di
+  `desc` baris itu.
 - **About**: versi + info aplikasi.
 
 Setiap perubahan field menampilkan toast "Disimpan: …"

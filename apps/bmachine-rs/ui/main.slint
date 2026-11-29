@@ -647,6 +647,7 @@ export component AppWindow inherits Window {
     callback save-paths-settings();
     callback save-explorer-settings();
     callback browse-path(string);
+    callback fix-ps-warning();
     callback test-trello();
     callback open-url(string);
     callback refresh-trello();
@@ -3047,6 +3048,7 @@ export component AppWindow inherits Window {
         import-database() => { root.import-database(); }
         save-paths-settings() => { root.save-paths-settings(); }
         browse-path(k) => { root.browse-path(k); }
+        fix-ps-warning() => { root.fix-ps-warning(); }
         test-trello() => { root.test-trello(); }
         open-url(u) => { root.open-url(u); }
         back() => { root.overlay-view = ""; }
