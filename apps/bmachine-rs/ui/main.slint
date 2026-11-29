@@ -1363,6 +1363,9 @@ export component AppWindow inherits Window {
     // sendiri); Fase 2 (BUAT MASTER = buat_master_duplikat.py)
     // BUTUH manifest dan tetap manual (tombol Lanjutkan).
     in-out property <bool> has-manifest: false;
+    // snap.bat sekolah aktif ada di folder output (tombol KIRIM di
+    // footer tree — abeng 29 Nov 2026, 13:52).
+    in-out property <bool> batch-has-snap: false;
     // Jumlah node terpilih (tampil di header SOURCE: "N dipilih").
     in-out property <int> batch-sel-count: 0;
     // Context menu BATCH (dibuka dari ⋯ / klik kanan; ditutup setelah
@@ -1418,6 +1421,7 @@ export component AppWindow inherits Window {
     callback batch-cancel-new-folder();
     callback batch-run-script(string);
     callback batch-copy-master();
+    callback batch-run-snap();
     callback batch-stop();
     callback batch-replace-auto();
     callback batch-refresh();
@@ -2548,6 +2552,7 @@ export component AppWindow inherits Window {
                 selected-output <=> root.selected-output;
                 batch-out-pending <=> root.batch-out-pending;
                 has-manifest <=> root.has-manifest;
+                batch-has-snap <=> root.batch-has-snap;
                 batch-sel-count <=> root.batch-sel-count;
                 ctx-node <=> root.ctx-node;
                 ctx-node-id <=> root.ctx-node-id;
@@ -2588,6 +2593,7 @@ export component AppWindow inherits Window {
                 batch-cancel-new-folder() => { root.batch-cancel-new-folder(); }
                 batch-run-script(name) => { root.batch-run-script(name); }
                 batch-copy-master() => { root.batch-copy-master(); }
+                batch-run-snap() => { root.batch-run-snap(); }
                 batch-stop() => { root.batch-stop(); }
                 batch-replace-auto() => { root.batch-replace-auto(); }
                 batch-refresh() => { root.batch-refresh(); }

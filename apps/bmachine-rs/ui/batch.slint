@@ -465,6 +465,10 @@ export component BatchView inherits Rectangle {
     // sendiri); Fase 2 (BUAT MASTER = buat_master_duplikat.py)
     // BUTUH manifest dan tetap manual (tombol Lanjutkan).
     in-out property <bool> has-manifest: false;
+    // snap.bat sekolah aktif ada di folder output (diisi Rust dari
+    // disk tiap push — tombol KIRIM hanya aktif bila true; abeng
+    // 29 Nov 2026, 13:52).
+    in-out property <bool> batch-has-snap: false;
     // Jumlah node terpilih (tampil di header SOURCE: "N dipilih").
     in-out property <int> batch-sel-count: 0;
     // Context menu BATCH (dibuka dari ⋯ / klik kanan; ditutup setelah
@@ -540,6 +544,9 @@ export component BatchView inherits Rectangle {
     callback batch-cancel-new-folder();
     callback batch-run-script(string);
     callback batch-copy-master();
+    // KIRIM = jalankan snap.bat sekolah aktif (SNAP PORTAL, kirim
+    // output ke OKE BASE — abeng 29 Nov 2026, 13:52).
+    callback batch-run-snap();
     callback batch-stop();
     callback batch-replace-auto();
     callback batch-refresh();
@@ -1056,6 +1063,21 @@ export component BatchView inherits Rectangle {
                             scale: root.ui-scale;
                             enabled: !root.batch-running;
                             clicked => { root.batch-copy-master(); }
+                        }
+                        // KIRIM = jalankan snap.bat sekolah aktif
+                        // (SNAP PORTAL — kirim folder output ke OKE
+                        // BASE; abeng 29 Nov 2026, 13:52). Hanya aktif
+                        // bila snap.bat ada di folder output (tombol
+                        // nonaktif + toast bila diklik tanpa file —
+                        // handler Rust memverifikasi ulang). Label CAPS
+                        // mengikuti aturan teks app 29 Nov 13:54
+                        // (semua tombol capslock).
+                        Btn {
+                            label: "→ KIRIM";
+                            variant: "secondary";
+                            scale: root.ui-scale;
+                            enabled: root.batch-has-snap && !root.batch-running;
+                            clicked => { root.batch-run-snap(); }
                         }
                         Btn {
                             label: "Replace";

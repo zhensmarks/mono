@@ -1,3 +1,25 @@
+## 2026-11-29 — Dex — Tombol jalankan snap.bat di tree Forja: "→ KIRIM" di footer (safety sekolah AKTIF)
+
+- Diubah (tombol snap.bat, abeng 29 Nov 13:52 + **steer safety 13:58**): footer tree Forja kini punya tombol **"→ KIRIM"** (label caps sesuai aturan capslock 13:54 — tombol = CAPS; posisi: setelah ⧉ BUAT MASTER, sebelum Replace) yang menjalankan `snap.bat` ("SNAP PORTAL") sekolah yang sedang dipilih di dropdown.
+  - **Safety kritis (abeng 13:58 — snap.bat mengirim folder ke OKE BASE, salah sekolah = salah kirim):** path TIDAK pernah di-cache. `BatchState::snap_bat_path()` (`src/batch.rs`) membaca `roots` yang sedang aktif + `is_file()` di disk; `roots` selalu berisi tepat SATU root = sekolah aktif (`add_folder_named` mengganti seluruh vec); setiap ganti dropdown (`on_batch_working_set_picked` → `load_school_as_source` → `add_folder_named` + `push_batch_to_ui`) menghitung ulang `batch-has-snap` dari disk; handler klik (`on_batch_run_snap`, `src/main.rs`) membaca ulang `snap_bat_path()` dari state saat itu juga dan verifikasi file ada sebelum jalan — kalau tidak ada, toast "snap.bat belum ada — buat master dulu." (bukan crash, bukan path basi).
+  - **Aktif/nonaktif:** tombol hanya aktif (`enabled: root.batch-has-snap && !root.batch-running`) bila `snap.bat` ada di folder output sekolah AKTIF (`predict_output_path(local_output, source_path)` + `snap.bat`); belum ada output/master → nonaktif (klik dalam keadaan nonaktif = no-op, terbukti di GUI).
+  - **Peluncuran:** Windows — `cmd /C call <snap.bat>` dengan `current_dir` = folder output sekolah itu (supaya `for /d %%D in (*)` di snap.bat mengiterasi folder yang benar; `call` menjaga path berisi spasi/`&`/kurung); console tampil sehingga user melihat progress SNAP PORTAL + pause saat error. Linux — tombol tetap bisa diklik saat aktif tapi hanya toast "snap.bat hanya bisa dijalankan di Windows." (file .bat tidak bisa jalan di Linux; bukan crash, bukan error misterius).
+  - **Tear-off:** properti `batch-has-snap` + callback `batch-run-snap` di-`<=>` ke AppWindow dan BatchWindow (`ui/batch.slint`, `ui/main.slint`, `ui/windows.slint`); `sync_batch_window` menyalin state ke window terlepas; `BatchWindow.on_batch_run_snap` diteruskan ke `invoke_batch_run_snap()` — tombol ada dan ikut state di window terlepas.
+  - **Tes unit baru:** `snap_bat_path_only_when_file_exists` (`src/batch.rs`) — None tanpa root / tanpa file; Some setelah `snap.bat` dibuat di output yang diprediksi; None lagi setelah dihapus.
+  - **Dokumen:** `DESIGN_SYSTEM.md` §16.6 (deskripsi tombol KIRIM).
+- Alasan: permintaan abeng 13:52 (shortcut/tombol jalankan snap.bat di tree) + steer safety 13:58 (WAJIB sekolah AKTIF). Go-ahead edit + build + push abeng 29 Nov 11:17 ("ya lanjut saja"). Isi snap.bat dan script Python TIDAK diubah (tugas ini Rust saja).
+- Terverifikasi: `cargo build --offline` exit 0 (54 warnings pre-existing); `cargo test --offline` **245 passed, 0 failed, 1 ignored** (baru: `snap_bat_path_only_when_file_exists ... ok`). GUI Xvfb :98, APPDATA `~/workspace/rust-gui-contoh/appdata-batch8` (salinan appdata-batch5 + `Paths.LocalOutput`/`Paths.OkeBase` diarahkan ke fixture `batchfix-fixture/out|oke`), screenshot `batch8-01` s.d. `batch8-13`:
+  - `batch8-03-tree-sdn-a` (+ zoom footer `batch8-03-footer-zoom`) — SDN-A (ada `out/SDN-A/snap.bat`): OUTPUT tree menampilkan `snap.bat`; **→ KIRIM putih terang = AKTIF** (secerah BUAT MASTER; kontras dengan Replace yang redup/nonaktif).
+  - `batch8-04-tree-sdn-b` (+ zoom `batch8-04-footer-zoom`) — SDN-B (tanpa output, OUTPUT "(pending)"): **→ KIRIM redup = NONAKTIF**; `✗ Master`.
+  - `batch8-05-dropdown` + `batch8-06-tree-sdn-a-again` — **ganti sekolah lewat dropdown header** (SDN-B → SDN-A): KIRIM ikut berubah nonaktif → aktif; SOURCE/OUTPUT ikut sekolah baru; toast "Folder Reguler: SDN-A".
+  - `batch8-07-kirim-click-linux` — klik KIRIM saat SDN-A aktif di Linux: toast **"snap.bat hanya bisa dijalankan di Windows."**, app tetap jalan, tidak crash.
+  - `batch8-09-dropdown2` + `batch8-10-kirim-disabled-click` — ganti dropdown balik SDN-A → SDN-B: KIRIM aktif → nonaktif; klik tombol yang nonaktif = no-op (tanpa toast, tanpa crash).
+  - `batch8-11-narrow-520` (520px) — header membungkus 2 baris; footer satu baris, KIRIM tetap terjangkau.
+  - `batch8-12-tearoff` — window terlepas "Forja — SDN-B": KIRIM ada + nonaktif (state tersinkron); `batch8-13-back-embedded` — tutup window terlepas → tree kembali embedded.
+- Masih terbuka / batasan JUJUR:
+  - **Eksekusi snap.bat di Windows asli BELUM dites** — Linux hanya membuktikan tombol + deteksi file + toast; jalur `cmd /C call` + `current_dir` perlu tes di PC Windows abeng (console tampil, progress SNAP PORTAL terlihat, pause saat error).
+  - Catatan dari pengujian: popup dropdown "Sekolah" menaruh sekolah yang sedang aktif di urutan PERTAMA, lalu sisanya (bukan urutan Daftar murni) — perilaku dropdown yang sudah ada, bukan bagian tugas ini.
+
 ## 2026-11-29 — Dex — Polish tree Forja batch7: header SATU baris, chip AUTO default, master_codes disembunyikan + cleanup manifest di snap.bat
 
 - Diubah (polish tree, abeng 29 Nov 13:06–13:28):

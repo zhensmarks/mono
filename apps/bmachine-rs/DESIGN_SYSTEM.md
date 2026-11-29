@@ -1491,11 +1491,24 @@ Replace + ↻ + × di baris 1, chip script + Stop di baris 2;
 kini semua dalam satu baris supaya tidak acak-acakan).
 Urutan: indikator Master (● + "Master: sudah dibuat/belum dibuat";
 sempit: "✓/✗ Master") + tombol ⧉ BUAT MASTER (§16.4, fase 2)
-+ tombol Replace (§16.5) + strip chip script (scroll horizontal
++ tombol → KIRIM (jalankan snap.bat sekolah aktif — SNAP PORTAL,
+kirim folder output ke OKE BASE; abeng 29 Nov 13:52) +
+tombol Replace (§16.5) + strip chip script (scroll horizontal
 ala Master Creator) + ■ Stop (hanya saat batch jalan) + Refresh
 ↻ IconBtn (scan ulang SOURCE & OUTPUT, toast) + Clear × merah
 IconBtn (kosongkan SEMUA folder → kembali ke daftar Folder
 Reguler; file tetap ada di disk).
+KIRIM hanya aktif bila `<output>/snap.bat` ada di disk
+(`BatchState::snap_bat_path`, dicek tiap push ke UI; handler Rust
+memverifikasi ulang sebelum menjalankan). Windows: `cmd /C call`
++ `current_dir` folder output — console TAMPIL (user melihat
+progres SNAP PORTAL + pause saat error); `call` menjaga path
+ber-spasi / ber-karakter khusus (&, kurung) tetap utuh, dan
+`current_dir` menjaga `for /d %%D in (*)` di snap.bat mengiterasi
+folder output yang benar. Linux: file .bat tidak bisa jalan —
+klik menampilkan toast penjelasan ("snap.bat hanya bisa dijalankan
+di Windows"), bukan crash; eksekusi .bat di Windows asli belum
+dites (butuh PC).
 Strip chip: `Flickable` horizontal (scroll bila chip melebihi
 lebar; `content-width: chips-row.preferred-width` +
 `chips-row width: self.preferred-width` — mengikat

@@ -1943,6 +1943,7 @@ export component BatchWindow inherits Window {
     in-out property <string> selected-output: "";
     in-out property <bool> batch-out-pending: true;
     in-out property <bool> has-manifest: false;
+    in-out property <bool> batch-has-snap: false;
     in-out property <int> batch-sel-count: 0;
     in-out property <string> ctx-node: "";
     in-out property <string> ctx-node-id: "";
@@ -1991,6 +1992,7 @@ export component BatchWindow inherits Window {
     callback batch-cancel-new-folder();
     callback batch-run-script(string);
     callback batch-copy-master();
+    callback batch-run-snap();
     callback batch-stop();
     callback batch-replace-auto();
     callback batch-refresh();
@@ -2133,6 +2135,7 @@ export component BatchWindow inherits Window {
                 selected-output <=> root.selected-output;
                 batch-out-pending <=> root.batch-out-pending;
                 has-manifest <=> root.has-manifest;
+                batch-has-snap <=> root.batch-has-snap;
                 batch-sel-count <=> root.batch-sel-count;
                 ctx-node <=> root.ctx-node;
                 ctx-node-id <=> root.ctx-node-id;
@@ -2173,6 +2176,7 @@ export component BatchWindow inherits Window {
                 batch-cancel-new-folder() => { root.batch-cancel-new-folder(); }
                 batch-run-script(name) => { root.batch-run-script(name); }
                 batch-copy-master() => { root.batch-copy-master(); }
+                batch-run-snap() => { root.batch-run-snap(); }
                 batch-stop() => { root.batch-stop(); }
                 batch-replace-auto() => { root.batch-replace-auto(); }
                 batch-refresh() => { root.batch-refresh(); }

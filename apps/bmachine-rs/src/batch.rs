@@ -1694,6 +1694,21 @@ impl BatchState {
         self.roots.is_empty()
     }
 
+    /// Path snap.bat sekolah aktif (`<output>/snap.bat`), bila file-nya
+    /// ada di disk. snap.bat (SNAP PORTAL) dibuat script tipe saat buat
+    /// master — kirim folder output ke OKE BASE. Dipakai tombol KIRIM
+    /// di footer tree (abeng 29 Nov 2026, 13:52): tombol hanya aktif
+    /// bila file ini ada; handler Rust memverifikasi ulang sebelum
+    /// menjalankan (fail safe — file hilang di tengah jalan -> toast).
+    pub fn snap_bat_path(&self) -> Option<PathBuf> {
+        let p = self.roots.first()?.output_path.join("snap.bat");
+        if p.is_file() {
+            Some(p)
+        } else {
+            None
+        }
+    }
+
     pub fn src_rows(&self) -> Vec<FlatRow> {
         let sel: HashSet<String> = self.selection.ids.iter().cloned().collect();
         let mut rows = flatten_source(&self.roots, &sel);
@@ -2462,6 +2477,30 @@ mod tests {
         fs::write(&mp, "{}").unwrap();
         st.add_folder_named(&pilihan, "SDN-A");
         assert!(st.has_manifest);
+    }
+
+    #[test]
+    fn snap_bat_path_only_when_file_exists() {
+        // Tombol KIRIM (abeng 29 Nov 2026, 13:52): aktif hanya bila
+        // <output>/snap.bat ada di disk.
+        let d = tmpdir("snap");
+        let pilihan = d.join("28 November 2026").join("SDN-A").join("PILIHAN");
+        fs::create_dir_all(&pilihan).unwrap();
+        let mut st = BatchState::default();
+        st.local_output = d.join("out").to_string_lossy().into_owned();
+        // Tanpa root -> None; dengan root tapi tanpa snap.bat -> None.
+        assert!(st.snap_bat_path().is_none());
+        st.add_folder_named(&pilihan, "SDN-A");
+        assert!(st.snap_bat_path().is_none());
+        // snap.bat dibuat script tipe di folder output sekolah
+        // (predict_output_path: PILIHAN -> parent SDN-A).
+        let out = d.join("out").join("SDN-A");
+        fs::create_dir_all(&out).unwrap();
+        fs::write(out.join("snap.bat"), "@echo off\r\n").unwrap();
+        assert_eq!(st.snap_bat_path(), Some(out.join("snap.bat")));
+        // File dihapus lagi -> kembali None (fail safe).
+        fs::remove_file(out.join("snap.bat")).unwrap();
+        assert!(st.snap_bat_path().is_none());
     }
 
     #[test]

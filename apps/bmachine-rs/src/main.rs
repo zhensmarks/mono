@@ -4352,6 +4352,7 @@ fn push_batch_to_ui_inner(ui: &AppWindow, st: &batch::BatchState) {
     ui.set_batch_out_pending(st.any_output_pending());
     ui.set_batch_sel_count(st.selection.ids.len() as i32);
     ui.set_has_manifest(st.has_manifest);
+    ui.set_batch_has_snap(st.snap_bat_path().is_some());
     // Working set (dropdown di atas treeview): nama sekolah/folder
     // yang sudah dibuka; indeks = posisi SOURCE aktif di dalamnya
     // (-1 = SOURCE bukan dari working set).
@@ -4402,6 +4403,7 @@ fn sync_batch_window(w: &BatchWindow, ui: &AppWindow) {
     w.set_batch_out_pending(ui.get_batch_out_pending());
     w.set_batch_sel_count(ui.get_batch_sel_count());
     w.set_has_manifest(ui.get_has_manifest());
+    w.set_batch_has_snap(ui.get_batch_has_snap());
     w.set_batch_working_set_names(ui.get_batch_working_set_names());
     w.set_batch_working_set_idx(ui.get_batch_working_set_idx());
     w.set_batch_file_count_ext_idx(ui.get_batch_file_count_ext_idx());
@@ -5266,6 +5268,12 @@ fn ensure_batch_window(
         w.on_batch_copy_master(move || {
             if let Some(ui) = ui_weak.upgrade() {
                 ui.invoke_batch_copy_master();
+            }
+        });
+        let ui_weak = ui.as_weak();
+        w.on_batch_run_snap(move || {
+            if let Some(ui) = ui_weak.upgrade() {
+                ui.invoke_batch_run_snap();
             }
         });
         let ui_weak = ui.as_weak();
@@ -10469,6 +10477,56 @@ fn main() -> Result<(), slint::PlatformError> {
                 &batch_c,
             ) {
                 ui.set_toast(slint::SharedString::from(msg));
+            }
+        });
+    }
+    {
+        // -- KIRIM snap.bat (29 Nov 2026, abeng 13:52): jalankan SNAP
+        // PORTAL sekolah aktif — kirim folder output ke OKE BASE.
+        // Tombol hanya aktif bila snap.bat ada; handler tetap
+        // memverifikasi ulang dari disk (fail safe: file hilang di
+        // tengah jalan -> toast, bukan crash). Windows: `cmd /C call`
+        // + current_dir folder output — console TAMPIL supaya user
+        // melihat progres SNAP PORTAL + pause saat error; `call`
+        // menjaga path ber-spasi / ber-karakter khusus (&, kurung)
+        // tetap utuh, dan current_dir menjaga `for /d %%D in (*)`
+        // di snap.bat mengiterasi folder output yang benar (bukan
+        // cwd aplikasi). Linux: file .bat tidak bisa jalan -> toast
+        // penjelasan, bukan crash / error misterius.
+        let ui_weak = ui.as_weak();
+        let st = batch_state.clone();
+        ui.on_batch_run_snap(move || {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            let Some(snap) = st.lock().unwrap().snap_bat_path() else {
+                ui.set_toast(slint::SharedString::from(
+                    "snap.bat belum ada — buat master dulu.",
+                ));
+                return;
+            };
+            #[cfg(target_os = "windows")]
+            {
+                let parent = snap.parent().map(|p| p.to_path_buf());
+                let mut cmd = std::process::Command::new("cmd");
+                cmd.arg("/C")
+                    .arg("call")
+                    .arg(snap.as_os_str());
+                if let Some(dir) = parent {
+                    cmd.current_dir(dir);
+                }
+                if let Err(e) = cmd.spawn() {
+                    ui.set_toast(slint::SharedString::from(format!(
+                        "Gagal menjalankan snap.bat: {e}"
+                    )));
+                }
+            }
+            #[cfg(not(target_os = "windows"))]
+            {
+                let _ = snap;
+                ui.set_toast(slint::SharedString::from(
+                    "snap.bat hanya bisa dijalankan di Windows.",
+                ));
             }
         });
     }
