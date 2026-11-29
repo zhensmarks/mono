@@ -60,9 +60,10 @@ export component RadialMenuWindow inherits Window {
     in-out property <[string]> outer-labels: [];
     in-out property <[string]> outer-icons: [];
     in-out property <[string]> outer-scripts: [];
-    in-out property <[length]> outer-x: [];
-    in-out property <[length]> outer-y: [];
-    in-out property <[length]> outer-width: [];
+    in-out property <[string]> outer-wedge-cmds: [];
+    in-out property <[length]> outer-text-x: [];
+    in-out property <[length]> outer-text-y: [];
+    in-out property <[float]> outer-text-rot: [];
     in-out property <float> outer-parent-angle: 0.0;
     // Gaya + geometri ring radial (lihat ui/radial.slint) — didorong
     // Rust saat radial dibuka / pengaturan berubah.
@@ -93,9 +94,10 @@ export component RadialMenuWindow inherits Window {
         outer-labels: root.outer-labels;
         outer-icons: root.outer-icons;
         outer-scripts: root.outer-scripts;
-        outer-x: root.outer-x;
-        outer-y: root.outer-y;
-        outer-width: root.outer-width;
+        outer-wedge-cmds: root.outer-wedge-cmds;
+        outer-text-x: root.outer-text-x;
+        outer-text-y: root.outer-text-y;
+        outer-text-rot: root.outer-text-rot;
         outer-parent-angle: root.outer-parent-angle;
         radial-style: root.radial-style;
         sector-count: root.sector-count;

@@ -54,6 +54,125 @@ fn fmt(v: f64) -> String {
     }
 }
 
+fn fmt_num(v: f64) -> String {
+    // Radius utuh ("152", bukan "152.00") — samakan gaya perintah
+    // Path yang sudah ada ("A 100 100").
+    if v.fract() == 0.0 {
+        format!("{v:.0}")
+    } else {
+        fmt(v)
+    }
+}
+
+/// Perintah SVG busur anular (wedge) yang berpusat di sudut
+/// `center_deg` (0° = Utara, searah jarum jam) dengan bentang
+/// `sweep_deg`, jari-jari dalam `r_in` dan luar `r_out` (koordinat
+/// kanvas 320×320, pusat 160,160). Generalisasi `wedge_path` untuk
+/// cincin LUAR submenu (R 104..152, ala C# PieWedge InnerRadius
+/// 104 / OuterRadius 152): cincin utama = kasus khusus center =
+/// i*step, sweep = step, r 44..100 (koordinat pelat 100,100).
+/// sweep >= 360°: cincin penuh (dua busur 180° — busur 360° dari
+/// satu titik ke titik yang sama tidak valid di SVG).
+pub fn annular_wedge_path(center_deg: f64, sweep_deg: f64, r_in: f64, r_out: f64) -> String {
+    if sweep_deg >= 360.0 {
+        return format!(
+            "M 160 {} A {} {} 0 1 1 160 {} A {} {} 0 1 1 160 {} L 160 {} A {} {} 0 1 0 160 {} A {} {} 0 1 0 160 {} Z",
+            fmt(160.0 - r_out),
+            fmt_num(r_out),
+            fmt_num(r_out),
+            fmt(160.0 + r_out),
+            fmt_num(r_out),
+            fmt_num(r_out),
+            fmt(160.0 - r_out),
+            fmt(160.0 - r_in),
+            fmt_num(r_in),
+            fmt_num(r_in),
+            fmt(160.0 + r_in),
+            fmt_num(r_in),
+            fmt_num(r_in),
+            fmt(160.0 - r_in)
+        );
+    }
+    let a0 = center_deg - sweep_deg / 2.0;
+    let a1 = center_deg + sweep_deg / 2.0;
+    let (ox0, oy0) = point_on_circle(160.0, 160.0, r_out, a0);
+    let (ox1, oy1) = point_on_circle(160.0, 160.0, r_out, a1);
+    let (ix1, iy1) = point_on_circle(160.0, 160.0, r_in, a1);
+    let (ix0, iy0) = point_on_circle(160.0, 160.0, r_in, a0);
+    let large = if sweep_deg > 180.0 { 1 } else { 0 };
+    format!(
+        "M {} {} A {} {} 0 {} 1 {} {} L {} {} A {} {} 0 {} 0 {} {} Z",
+        fmt(ox0),
+        fmt(oy0),
+        fmt_num(r_out),
+        fmt_num(r_out),
+        large,
+        fmt(ox1),
+        fmt(oy1),
+        fmt(ix1),
+        fmt(iy1),
+        fmt_num(r_in),
+        fmt_num(r_in),
+        large,
+        fmt(ix0),
+        fmt(iy0)
+    )
+}
+
+/// Sudut tampil item luar ke-`i` dari `n` (simetris 45° di sekitar
+/// sudut induk, ala C# `BuildOuterSubmenu`).
+pub fn outer_item_angle(parent_angle: f64, n: usize, i: usize) -> f64 {
+    (parent_angle - 45.0 * (n as f64 - 1.0) / 2.0 + i as f64 * 45.0).rem_euclid(360.0)
+}
+
+/// Sudut rotasi teks tangensial ala C# `PlaceOuterItem`: teks
+/// mengikuti lengkungan tapi tidak pernah terbalik (dibatasi
+/// [-90°, 90°] — bawah (180°) jadi 0°, tetap tegak).
+pub fn outer_text_rotation(angle_deg: f64) -> f64 {
+    let mut rot = angle_deg.rem_euclid(360.0);
+    if rot > 180.0 {
+        rot -= 360.0;
+    }
+    if rot > 90.0 {
+        rot -= 180.0;
+    } else if rot < -90.0 {
+        rot += 180.0;
+    }
+    rot
+}
+
+/// Semua geometri cincin luar submenu untuk `n` item di sekitar
+/// sudut induk `parent_angle`: perintah wedge (R 104..152, bentang
+/// 45°) + posisi kiri-atas kontainer teks 96×28 (pusat di R=128)
+/// + rotasi tangensial teks. Siap didorong ke Slint.
+pub struct OuterSubmenuGeometry {
+    pub wedge_cmds: Vec<String>,
+    pub text_x: Vec<f64>,
+    pub text_y: Vec<f64>,
+    pub text_rot: Vec<f64>,
+}
+
+pub fn outer_submenu_geometry(parent_angle: f64, n: usize) -> OuterSubmenuGeometry {
+    let mut wedge_cmds = Vec::with_capacity(n);
+    let mut text_x = Vec::with_capacity(n);
+    let mut text_y = Vec::with_capacity(n);
+    let mut text_rot = Vec::with_capacity(n);
+    for i in 0..n {
+        let ang = outer_item_angle(parent_angle, n, i);
+        wedge_cmds.push(annular_wedge_path(ang, 45.0, 104.0, 152.0));
+        let (cx, cy) = point_on_circle(160.0, 160.0, 128.0, ang);
+        text_x.push(cx - 48.0);
+        text_y.push(cy - 14.0);
+        text_rot.push(outer_text_rotation(ang));
+    }
+    OuterSubmenuGeometry {
+        wedge_cmds,
+        text_x,
+        text_y,
+        text_rot,
+    }
+}
+
 /// Perintah SVG busur anular (wedge) sektor `i` dari `n`
 /// (koordinat lokal pelat 200×200, pusat 100,100, R 44..100).
 /// Sama persis dengan 8 wedge hardcode di `ui/radial.slint` untuk n=8.
@@ -290,5 +409,92 @@ mod tests {
         assert_eq!(sector_index(135.0, 4), 2);
         assert_eq!(sector_index(225.0, 4), 3);
         assert_eq!(sector_index(315.0, 4), 0);
+    }
+
+    #[test]
+    fn outer_wedge_north_matches_csharp_radii() {
+        // Wedge Utara (pusat 0°, bentang 45°, R 104..152): titik
+        // luar di ±22.5° dari Utara, titik dalam di R=104.
+        // cos 22.5° = 0.9239, sin 22.5° = 0.3827.
+        assert_eq!(
+            annular_wedge_path(0.0, 45.0, 104.0, 152.0),
+            "M 101.83 19.57 A 152 152 0 0 1 218.17 19.57 L 199.80 63.92 A 104 104 0 0 0 120.20 63.92 Z"
+        );
+        // Wedge valid: diawali M, 2 busur, diakhiri Z; semua titik
+        // di dalam kanvas 320×320.
+        for &(c, s) in &[(0.0, 45.0), (90.0, 45.0), (180.0, 45.0), (270.0, 45.0), (45.0, 45.0)] {
+            let cmd = annular_wedge_path(c, s, 104.0, 152.0);
+            assert!(cmd.starts_with("M "), "{cmd}");
+            assert!(cmd.ends_with(" Z"), "{cmd}");
+            assert_eq!(cmd.matches('A').count(), 2, "{cmd}");
+        }
+        // Cincin penuh (sweep 360°): 4 busur 180°.
+        let full = annular_wedge_path(0.0, 360.0, 104.0, 152.0);
+        assert_eq!(full.matches('A').count(), 4, "{full}");
+        assert!(full.ends_with(" Z"), "{full}");
+    }
+
+    #[test]
+    fn outer_text_rotation_keeps_text_upright() {
+        // Sama persis dengan C# PlaceOuterItem.
+        assert_eq!(outer_text_rotation(0.0), 0.0);
+        assert_eq!(outer_text_rotation(45.0), 45.0);
+        assert_eq!(outer_text_rotation(90.0), 90.0);
+        assert_eq!(outer_text_rotation(135.0), -45.0);
+        assert_eq!(outer_text_rotation(180.0), 0.0);
+        assert_eq!(outer_text_rotation(225.0), 45.0);
+        assert_eq!(outer_text_rotation(270.0), -90.0);
+        assert_eq!(outer_text_rotation(315.0), -45.0);
+        assert_eq!(outer_text_rotation(337.5), -22.5);
+    }
+
+    #[test]
+    fn outer_item_angles_symmetric_around_parent() {
+        // TOOLBOX di 90° (Timur), 5 anggota: 0/45/90/135/180.
+        let angs: Vec<f64> = (0..5).map(|i| outer_item_angle(90.0, 5, i)).collect();
+        assert_eq!(angs, vec![0.0, 45.0, 90.0, 135.0, 180.0]);
+        // SEND-LOGO di 0° (Utara), 2 tab: 337.5 / 22.5.
+        assert_eq!(outer_item_angle(0.0, 2, 0), 337.5);
+        assert_eq!(outer_item_angle(0.0, 2, 1), 22.5);
+        // 1 item = tepat di sudut induk.
+        assert_eq!(outer_item_angle(90.0, 1, 0), 90.0);
+    }
+
+    #[test]
+    fn outer_submenu_geometry_toolbox_five_wedges() {
+        // TOOLBOX di 90°, 5 anggota: 5 wedge + 5 posisi teks +
+        // 5 rotasi; item tengah (idx 2) di Timur persis.
+        let g = outer_submenu_geometry(90.0, 5);
+        assert_eq!(g.wedge_cmds.len(), 5);
+        assert_eq!(g.text_x.len(), 5);
+        assert_eq!(g.text_y.len(), 5);
+        assert_eq!(g.text_rot.len(), 5);
+        // Teks item Timur: pusat (288, 160) → kontainer 96×28
+        // kiri-atas (240, 146), rotasi 90° (tegak mengikuti busur).
+        assert!((g.text_x[2] - 240.0).abs() < 0.01, "x={}", g.text_x[2]);
+        assert!((g.text_y[2] - 146.0).abs() < 0.01, "y={}", g.text_y[2]);
+        assert_eq!(g.text_rot[2], 90.0);
+        // Teks item Utara: pusat (160, 32) → (112, 18), rotasi 0°.
+        assert!((g.text_x[0] - 112.0).abs() < 0.01, "x={}", g.text_x[0]);
+        assert!((g.text_y[0] - 18.0).abs() < 0.01, "y={}", g.text_y[0]);
+        assert_eq!(g.text_rot[0], 0.0);
+        // Kontainer teks 96×28 dirotasi tangensial: kotak yang
+        // terotasi harus tetap di dalam kanvas 320×320 (kotak boleh
+        // menjorok melewati tepi wedge — C# pun ClipToBounds=False —
+        // tapi tidak boleh terpotong kanvas). Setengah-bentang
+        // kotak terotasi: ex = |48·cos θ| + |14·sin θ|,
+        // ey = |48·sin θ| + |14·cos θ|.
+        for i in 0..5 {
+            let rot = g.text_rot[i].to_radians();
+            let ex = 48.0 * rot.cos().abs() + 14.0 * rot.sin().abs();
+            let ey = 48.0 * rot.sin().abs() + 14.0 * rot.cos().abs();
+            let cx = g.text_x[i] + 48.0;
+            let cy = g.text_y[i] + 14.0;
+            assert!(cx - ex >= 0.0 && cx + ex <= 320.0, "i={i} x");
+            assert!(cy - ey >= 0.0 && cy + ey <= 320.0, "i={i} y");
+        }
+        // n=0: geometri kosong (submenu tanpa item tidak dirender).
+        let empty = outer_submenu_geometry(90.0, 0);
+        assert!(empty.wedge_cmds.is_empty());
     }
 }

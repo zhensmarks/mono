@@ -2453,13 +2453,20 @@ fn create_radial_window(
                 }
             }
         }
-        let (xs, ys, ws) = outer_petal_positions(parent_angle, &labels);
+        let g = radial_geom::outer_submenu_geometry(parent_angle, labels.len());
         w.set_outer_labels(shared_str_model(labels));
         w.set_outer_icons(shared_str_model(icons));
         w.set_outer_scripts(shared_str_model(scripts));
-        w.set_outer_x(length_model(xs));
-        w.set_outer_y(length_model(ys));
-        w.set_outer_width(length_model(ws));
+        w.set_outer_wedge_cmds(shared_str_model(g.wedge_cmds));
+        w.set_outer_text_x(length_model(
+            g.text_x.into_iter().map(|v| v as f32).collect(),
+        ));
+        w.set_outer_text_y(length_model(
+            g.text_y.into_iter().map(|v| v as f32).collect(),
+        ));
+        w.set_outer_text_rot(float_model(
+            g.text_rot.into_iter().map(|v| v as f32).collect(),
+        ));
         w.set_outer_parent_angle(parent_angle as f32);
     });
     Some(w)
@@ -4536,37 +4543,6 @@ fn after_radial_slots_changed(
             }
         }
     }
-}
-
-/// Posisi petal submenu luar (kanvas 320×320): item i berpusat di
-/// parent - 45*(n-1)/2 + i*45 (ala C# BuildOuterSubmenu), R=128;
-/// lebar dari panjang label, dijepit ke dalam kanvas.
-fn outer_petal_positions(parent_angle: f64, labels: &[String]) -> (Vec<f32>, Vec<f32>, Vec<f32>) {
-    let n = labels.len();
-    let mut xs = Vec::with_capacity(n);
-    let mut ys = Vec::with_capacity(n);
-    let mut ws = Vec::with_capacity(n);
-    for (i, label) in labels.iter().enumerate() {
-        let ang = parent_angle - 45.0 * (n as f64 - 1.0) / 2.0 + i as f64 * 45.0;
-        let (cx, cy) = radial_geom::point_on_circle(160.0, 160.0, 128.0, ang);
-        let mut w = (42.0 + 7.0 * label.chars().count() as f64).clamp(84.0, 150.0);
-        // Petal di Timur (90°) / Barat (270°): pil horizontal menimpa
-        // tombol sektor induk (pusat R=72, r=18 → tepi 250px) bila
-        // terlalu lebar — teks "IMAGE SIZE" tertutup tombol jadi
-        // "GE SIZE" (29 Nov 2026). Batasi lebar ke 88px agar teks
-        // (mulai x+26: padding 8 + ikon 13 + spasi 5) bersih dari
-        // tombol; nama lengkap tetap tampil di hub saat di-hover.
-        let ang_norm = ang.rem_euclid(360.0);
-        if (ang_norm - 90.0).abs() < 22.5 || (ang_norm - 270.0).abs() < 22.5 {
-            w = w.min(88.0);
-        }
-        let x = (cx - w / 2.0).clamp(4.0, 316.0 - w);
-        let y = (cy - 15.0).clamp(4.0, 316.0 - 30.0);
-        xs.push(x as f32);
-        ys.push(y as f32);
-        ws.push(w as f32);
-    }
-    (xs, ys, ws)
 }
 
 /// Buka ReportBugDialog di tengah window utama. Kirim laporan =
@@ -19954,21 +19930,5 @@ mod tests {
         ];
         let err = compute_live_save(&st, &live, &merged, 1).expect_err("harus diblokir");
         assert!(err.contains("6CCC002"), "pesan: {}", err);
-    }
-
-    #[test]
-    fn outer_petal_east_caps_width_so_label_clears_sector_button() {
-        // TOOLBOX di 90° (Timur), 5 anggota → petal tengah (idx 2)
-        // di 90°: lebar dibatasi 88px agar teks (x+26) bersih dari
-        // tombol sektor induk (tepi kanan 250px). Petal lain utuh.
-        let labels: Vec<String> = ["C-REDAKSI", "FOOTNOTE", "IMAGE SIZE", "NOMORSATSET", "SELEKSI ALAM"]
-            .iter()
-            .map(|s| s.to_string())
-            .collect();
-        let (xs, _ys, ws) = outer_petal_positions(90.0, &labels);
-        assert_eq!(ws[2], 88.0, "petal Timur harus dibatasi 88px");
-        // teks mulai x+26 (padding 8 + ikon 13 + spasi 5) ≥ 254.
-        assert!(xs[2] + 26.0 >= 254.0, "teks Timur harus bersih dari tombol: x={}", xs[2]);
-        assert!(ws[0] > 88.0, "petal Utara tidak dibatasi");
     }
 }

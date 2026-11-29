@@ -2891,8 +2891,13 @@ cincin penuh (kasus khusus n=1 di `radial_geom.rs`: wedge/arc dua
 busur 180°, tanpa divider). Submenu luar generik: grup (anggota
 `_tb_*.jsx` / JSX pilihan user) maupun submenu DOC (tab 1..N) —
 Rust mendorong label/ikon/skrip/posisi petal lewat `open-submenu`;
-petal tersebar 45°-an simetris di sekitar sudut tampil slot induk
-(ala C# `BuildOuterSubmenu`), dijepit ke kanvas 320×320. Klik
+petal dirender sebagai annular wedge cincin luar R 104..152
+(path SVG dari `radial_geom.rs`, ala C# `BuildOuterSubmenu` —
+PieWedge InnerRadius 104, OuterRadius 152), tersebar 45°-an
+simetris di sekitar sudut tampil slot induk; label dirotasi
+mengikuti busur (TextRotation C#), kotak teks boleh menjorok
+melewati tepi wedge (ClipToBounds=False di C#) tapi tidak boleh
+terpotong kanvas 320×320. Klik
 sektor TOOLBOX tetap membuka ToolboxWindow langsung (perilaku lama);
 klik grup lain membuka submenu; induk grup tidak dieksekusi (C#).
 Eksekusi kirim ID slot ke Rust (`on_execute_script`): slot aksi

@@ -73,48 +73,86 @@ component RadialMenuButton inherits Rectangle {
     }
 }
 
-// Petal / Wedge busur luar untuk submenu (R=104..152px)
-component SubmenuPetal inherits Rectangle {
+// Wedge busur luar untuk submenu (R=104..152px, ala C# PieWedge
+// InnerRadius 104 / OuterRadius 152 + teks dirotasi tangensial).
+// Dua lapis seperti C# (5b "Cincin LUAR"): lapis wedge (dasar +
+// hover) + lapis teks. Kontainer teks 96×28 (C# 60×28 — port
+// memakai 96 supaya label anggota grup tetap terbaca utuh),
+// pusat di R=128, rotasi tangensial (tidak pernah terbalik).
+// Tanpa TouchArea sendiri: hover/seleksi lewat `update-pointer`
+// (poll kursor global 16ms, 50635b0) + `wheel-touch` — klik di
+// mana pun di kanvas sampai ke roda.
+component OuterWedge inherits Rectangle {
+    in property <string> wedge-cmd;
     in property <string> label;
     in property <string> icon-name;
+    in property <length> text-x;
+    in property <length> text-y;
+    in property <float> text-rot;
     in property <bool> hovered;
-    callback clicked();
+    in property <bool> sakuga: false;
 
-    height: 30px;
-    border-radius: 6px;
-    background: root.hovered ? Design.accent : Design.surface-elevated;
-    border-color: root.hovered ? Design.accent : Design.separator;
-    border-width: 1px;
+    width: 320px;
+    height: 320px;
 
-    animate background { duration: Design.anim-fast; }
-
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+    // Lapisan 1: wedge dasar (C#: CardBackground + border 0.5
+    // opacity 0.15); Sakuga: pelat tinta seperti cincin utama.
+    Path {
+        width: 100%; height: 100%;
+        viewbox-x: 0; viewbox-y: 0; viewbox-width: 320; viewbox-height: 320;
+        fill: root.sakuga ? Design.app-bg : Design.card-bg;
+        stroke: Design.text-primary.with-alpha(0.15);
+        stroke-width: 0.5px;
+        commands: root.wedge-cmd;
+    }
+    // Lapisan 2: wedge hover (C#: AccentBlue opacity 0.75;
+    // Sakuga: pink SOLID seperti wedge utama).
+    Path {
+        width: 100%; height: 100%;
+        viewbox-x: 0; viewbox-y: 0; viewbox-width: 320; viewbox-height: 320;
+        fill: Design.accent;
+        opacity: root.hovered ? (root.sakuga ? 1.0 : 0.75) : 0.0;
+        commands: root.wedge-cmd;
+        animate opacity { duration: Design.anim-fast; }
     }
 
-    HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 8px;
-        spacing: 5px;
+    // Lapisan 3: teks dirotasi tangensial (C#: kontainer 60x28,
+    // RenderTransformOrigin 50%,50% — ikon 12px bila ada, lalu
+    // nama; port: satu label 10px bold supaya tetap terbaca).
+    // Slint 1.19: `rotation-angle` hanya ada di Image/Text;
+    // Rectangle pakai `transform-rotation` + `transform-origin`
+    // (preseden: ghost drag Trello di windows.slint).
+    Rectangle {
+        x: root.text-x;
+        y: root.text-y;
+        width: 96px;
+        height: 28px;
+        transform-rotation: root.text-rot * 1deg;
+        transform-origin: { x: 48px, y: 14px };
 
-        if root.icon-name != "" : VerticalLayout {
+        VerticalLayout {
             alignment: center;
-            SvgIcon {
-                name: root.icon-name;
-                size: 13px;
-                icon-color: root.hovered ? Design.app-bg : Design.text-primary;
-            }
-        }
+            spacing: 1px;
 
-        Text {
-            text: root.label;
-            font-size: 10px;
-            font-weight: 700;
-            color: root.hovered ? Design.app-bg : Design.text-primary;
-            vertical-alignment: center;
-            horizontal-stretch: 1;
-            overflow: elide;
+            if root.icon-name != "" : HorizontalLayout {
+                alignment: center;
+                SvgIcon {
+                    name: root.icon-name;
+                    size: 12px;
+                    icon-color: root.hovered ? Design.app-bg : Design.text-primary;
+                }
+            }
+
+            Text {
+                text: root.label;
+                font-size: 10px;
+                font-weight: 700;
+                color: root.hovered ? Design.app-bg : Design.text-primary;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                overflow: elide;
+                max-width: 90px;
+            }
         }
     }
 }
@@ -185,15 +223,17 @@ export component RadialMenuView inherits Rectangle {
     // Submenu aktif: "" | id slot grup/submenu (mis. "toolbox",
     // "send-logo"). Item luar didorong Rust (open-submenu):
     // label / ikon / skrip (path JSX anggota grup, atau
-    // "send-logo - Tab N" untuk tab DOC) + posisi petal.
+    // "send-logo - Tab N" untuk tab DOC) + perintah wedge
+    // (R 104..152, bentang 45°) + posisi/rotasi teks.
     in-out property <string> active-submenu: "";
     in-out property <int> hovered-outer-idx: -1;
     in-out property <[string]> outer-labels: [];
     in-out property <[string]> outer-icons: [];
     in-out property <[string]> outer-scripts: [];
-    in-out property <[length]> outer-x: [];
-    in-out property <[length]> outer-y: [];
-    in-out property <[length]> outer-width: [];
+    in-out property <[string]> outer-wedge-cmds: [];
+    in-out property <[length]> outer-text-x: [];
+    in-out property <[length]> outer-text-y: [];
+    in-out property <[float]> outer-text-rot: [];
     // Sudut tampil slot induk submenu (derajat, 0° = Utara) —
     // dipakai update-pointer memetakan sudut ke petal luar.
     in-out property <float> outer-parent-angle: 0.0;
@@ -520,23 +560,26 @@ export component RadialMenuView inherits Rectangle {
             }
         }
 
-        // 2b. Cincin Luar Submenu Petals (R_in=104px, R_out=152px) —
-        //    satu loop generik untuk grup (anggota _tb_*.jsx / JSX
-        //    pilihan user) maupun submenu DOC (tab 1..N); posisi +
-        //    label didorong Rust lewat open-submenu. DIGAMBAR SETELAH
-        //    pelat utama (29 Nov 2026): sebelumnya di atas pelat,
-        //    label petal yang menimpa pelat (mis. IMAGE SIZE di Timur)
-        //    tertutup pelat — "IMA" hilang, tinggal "GE SIZE".
+        // 2b. Cincin Luar Submenu — annular wedge R_in=104px,
+        //    R_out=152px (ala C# PieWedge 5b "Cincin LUAR"), satu
+        //    wedge mandiri per item (grup _tb_*.jsx / JSX pilihan
+        //    user maupun submenu DOC tab 1..N); perintah wedge +
+        //    posisi/rotasi teks didorong Rust lewat open-submenu.
+        //    DIGAMBAR SETELAH pelat utama (29 Nov 2026): sebelumnya
+        //    di atas pelat, label petal yang menimpa pelat (mis.
+        //    IMAGE SIZE di Timur) tertutup pelat — "IMA" hilang,
+        //    tinggal "GE SIZE".
         if root.active-submenu != "" : Rectangle {
             width: 100%; height: 100%;
-            for i in root.outer-labels.length : SubmenuPetal {
-                x: root.outer-x[i];
-                y: root.outer-y[i];
-                width: root.outer-width[i];
+            for i in root.outer-labels.length : OuterWedge {
+                wedge-cmd: root.outer-wedge-cmds[i];
                 label: root.outer-labels[i];
                 icon-name: root.outer-icons[i];
+                text-x: root.outer-text-x[i];
+                text-y: root.outer-text-y[i];
+                text-rot: root.outer-text-rot[i];
                 hovered: root.hovered-outer-idx == i;
-                clicked => { root.hovered-outer-idx = i; root.execute-current(); }
+                sakuga: root.radial-style == "sakuga";
             }
         }
 
