@@ -1,3 +1,25 @@
+## 2026-11-29 — Dex — Winres ronde 3: link resource.o LANGSUNG, archive tidak pernah ditarik linker (icon bunglon)
+
+- Diubah (ronde 2 `eaeb311` TIDAK memperbaiki PC — build PC sukses tanpa satu baris winres di log, tapi exe tetap icon generik biru "A" di 2 path; cache tersingkir):
+  - **`build.rs` — `embed_windows_icon()`:** jalur archive DIBUANG total — tidak ada lagi `ar.exe` → `libresource.a` + `cargo:rustc-link-lib=static=resource`. Sesudah windres sukses, .o diverifikasi ada + tidak kosong, lalu di-link LANGSUNG via `cargo:rustc-link-arg=<staging>/resource.o` + penanda sukses yang SELALU terlihat di log build: `cargo:warning=winres OK: resource.o <size> byte di-link langsung (<path>) — verifikasi exe dengan objdump -h, harus ada section .rsrc`.
+  - **`build.rs` — `resource_link_arg()` (baru, murni):** membentuk direktif `cargo:rustc-link-arg=<path>`; diuji unit test (menolak `link-lib`/`libresource`).
+  - Harness baru `~/workspace/winres-repro-check/test_r3.rs` (7 tes): tes murni ronde 2 dipertahankan (rc, windres_args tanpa -I, staging tolak TEMP berspasi / pakai TEMP normal, windres MinGW → resource.o punya .rsrc) + 2 tes baru — `resource_link_arg_link_langsung_bukan_archive` dan tes regresi `link_langsung_exe_punya_rsrc_link_archive_tidak`.
+- Alasan / bukti akar masalah — TERBUKTI dengan eksperimen MinGW di VM (bukan tebakan), cocok persis dengan bukti objdump PC Dex:
+  - PC: `resource.o` staging ADA .rsrc (0x2c0c8 = 180.680 byte); `libresource.a` di OUT_DIR ADA 180.728 byte; exe 748.133.619 byte TIDAK PUNYA .rsrc sama sekali.
+  - Eksperimen (windres+ar+gcc MinGW 2.41.90, icon bunglon asli — ukuran SAMA PERSIS dengan PC: resource.o 180.596 byte, libresource.a 180.728 byte): `nm resource.o` tidak menunjukkan SATU PUN simbol global (hanya simbol section `.rsrc`) — GNU ld hanya menarik member archive bila mendefinisikan simbol yang me-resolve undefined symbol, jadi member resource-only TIDAK PERNAH ditarik.
+  - Bukti link: `main.c -L. -lresource` (persis yang dilakukan `rustc-link-lib=static=resource`) → exe 118.783 byte TANPA .rsrc; `main.c resource.o` langsung → exe 299.537 byte DENGAN .rsrc 0x2c0c8; kontrol `-Wl,--whole-archive -lresource` → .rsrc ADA (member archive memang berisi resource-nya — yang rusak hanya mekanisme penarikannya). Target Rust `x86_64-pc-windows-gnu` tidak terpasang di VM (offline) — eksperimen gcc adalah pemanggilan linker yang sama seperti yang dilakukan rustc via driver `cc` (`-lresource`).
+  - Kegagalan diam-diam ronde 2 ikut diperbaiki: sukses kini SELALU mencetak `cargo:warning=winres OK: ...` (log ronde 2 bersih total tanpa satu baris winres — tidak boleh terulang).
+- Terverifikasi:
+  - Harness `~/workspace/winres-repro-check/test_r3.rs`: **7/7 lolos** (`rustc --test test_r3.rs -o test_r3 && ./test_r3 --test-threads=1`).
+  - `cargo build --offline -j 1` exit 0 (1m 26s; 65 warning — sama seperti baseline, tidak ada warning baru); `cargo test --offline -j 1` **330 passed, 0 failed, 1 ignored** (main) + **3 passed** (installer_rules) = 333 lolos, sama dengan baseline pasca-radial-fix (tidak ada tes baru di crate — perubahan hanya build.rs).
+  - Sintaks jalur Windows terverifikasi lewat build Linux (fungsi tidak di-gate cfg — pola ronde sebelumnya) + harness di atas.
+- Masih terbuka / batasan JUJUR — **verifikasi AKHIR icon bunglon di Explorer/taskbar Windows TIDAK bisa dilakukan dari VM Linux — Dex harus rebuild di PC abeng via RDP.** Langkah verifikasi (untuk Dex):
+  1. Pull + rebuild (commit ini) di PC.
+  2. Log build **HARUS** memuat baris `winres OK: resource.o 180596 byte di-link langsung (...)` — bila baris ini tidak ada, build script tidak jalan / windres gagal (baca warning `winres gagal` + diag di log).
+  3. `objdump -h target\debug\bmachine-slint-demo.exe` — HARUS ada section `.rsrc` (ukuran 0x2c0c8).
+  4. Cek icon exe di Explorer (tampilan besar) + taskbar saat app jalan — HARUS bunglon, bukan "A" biru. Uji di path segar (salin exe ke folder baru) untuk menyingkirkan cache icon.
+  5. Bila masih gagal, log kini berisi penanda sukses/gagal yang jelas + `resource.o` tetap ada di `%TEMP%\bmachine-winres\` untuk reproduksi manual (`windres.exe resource.rc resource.o`).
+
 ## 2026-11-29 — Dex — Roda radial tidak tampil di Windows: eager create + paksa ke depan + log diagnosa (BMACHINE_DEBUG_RADIAL=1)
 
 - Diubah (bug full test RDP 29 Nov malam — trigger hotkey SUDAH jalan pasca-6e3fd6c, `ButtonPress(Middle) mods=4`, tapi roda port tidak pernah terlihat; C# membuka rodanya dengan hotkey yang sama):

@@ -37,10 +37,28 @@ fn main() {
 // PERBAIKAN (terbukti manual di PC 29 Nov 2026, exit=0, .res 180.090
 // byte): tulis .rc + salin icon ke direktori staging TANPA SPASI
 // (`<TEMP>/bmachine-winres`), panggil `windres` langsung TANPA flag
-// -I (semua path di .rc sudah absolut), arsipkan .o jadi
-// `libresource.a` di OUT_DIR, lalu link sebagai static lib —
-// mereplikasi persis alur GNU crate winres (`compile_with_toolkit_gnu`),
-// hanya saja tanpa -I dan tanpa path berspasi di mana pun.
+// -I (semua path di .rc sudah absolut), lalu LINK resource.o LANGSUNG
+// sebagai input linker (`cargo:rustc-link-arg`) — BUKAN lewat archive.
+//
+// RONDE 3 (29 Nov 2026): ronde 2 mengarsipkan .o jadi `libresource.a`
+// di OUT_DIR + `cargo:rustc-link-lib=static=resource` (persis alur
+// crate winres) — TAPI exe hasil build PC tetap TIDAK punya section
+// .rsrc sama sekali (objdump Dex: resource.o ADA .rsrc 0x2c0c8 =
+// 180.680 byte; libresource.a ADA 180.728 byte; exe 748.133.619 byte
+// TIDAK ADA .rsrc). Penyebabnya TERBUKTI dengan eksperimen MinGW
+// (windres+ar+gcc 2.41.90, icon bunglon asli): `nm resource.o` tidak
+// menunjukkan SATU PUN simbol global (hanya simbol section `.rsrc`)
+// — jadi GNU ld TIDAK PERNAH menarik member archive itu (archive
+// member hanya ditarik bila mendefinisikan simbol yang dibutuhkan
+// untuk me-resolve undefined symbol). Buktinya: link `main.c -L.
+// -lresource` → exe 118.783 byte TANPA .rsrc; link `main.c
+// resource.o` langsung → exe 299.537 byte DENGAN .rsrc 0x2c0c8;
+// kontrol `--whole-archive -lresource` → .rsrc ADA (member archive
+// memang berisi resource-nya). Jadi jalur archive tidak pernah bisa
+// jalan untuk file .o hanya-resource — yang benar adalah link .o
+// langsung. Sukses build script kini SELALU dicetak sebagai
+// `cargo:warning=winres OK: ...` supaya kegagalan diam-diam (log
+// ronde 2 bersih total tanpa satu baris winres) tidak terulang.
 //
 // Fungsi-fungsi di bawah ini SENGAJA tidak di-gate cfg(windows)
 // (kecuali `embed_windows_icon` yang dipanggil dari main yang
@@ -108,6 +126,20 @@ fn windres_args(rc: &std::path::Path, obj: &std::path::Path) -> Vec<String> {
         rc.to_string_lossy().into_owned(),
         obj.to_string_lossy().into_owned(),
     ]
+}
+
+/// Direktif cargo untuk me-link resource.o LANGSUNG sebagai input
+/// linker (ronde 3, 29 Nov 2026). JANGAN ganti dengan
+/// `rustc-link-lib=static=resource` + archive: file .o hanya-resource
+/// tidak mendefinisikan simbol apa pun, jadi GNU ld tidak pernah
+/// menarik member-nya dari `libresource.a` (terbukti eksperimen MinGW:
+/// link lewat `-lresource` → exe TANPA .rsrc; link .o langsung → exe
+/// DENGAN .rsrc 0x2c0c8). Path .o selalu di staging tanpa spasi
+/// (lihat `pick_staging_dir`), jadi aman dipakai sebagai link-arg
+/// tanpa quoting. Fungsi murni supaya bisa diuji unit test.
+#[allow(dead_code)]
+fn resource_link_arg(obj: &std::path::Path) -> String {
+    format!("cargo:rustc-link-arg={}", obj.display())
 }
 
 /// Pilih direktori staging TANPA SPASI untuk .rc + salinan icon.
@@ -201,44 +233,28 @@ fn embed_windows_icon() {
             return;
         }
     }
-    // Arsipkan .o jadi libresource.a di OUT_DIR (persis seperti crate
-    // winres), lalu beri tahu cargo untuk me-link-nya sebagai static lib.
-    let out_dir = std::env::var("OUT_DIR").unwrap_or_default();
-    let lib = format!("{out_dir}/libresource.a");
-    match std::process::Command::new("ar.exe")
-        .arg("rsc")
-        .arg(&lib)
-        .arg(&obj)
-        .output()
-    {
-        Ok(o) if o.status.success() => {
-            println!("cargo:rustc-link-search=native={out_dir}");
-            println!("cargo:rustc-link-lib=static=resource");
-            if !std::path::Path::new(&lib).is_file() {
-                println!(
-                    "cargo:warning=winres: ar OK tapi {lib} tidak ditemukan — icon mungkin tetap tidak ke-embed"
-                );
-            }
-        }
-        Ok(o) => {
-            // Fallback: link .o langsung tanpa ar (path .o tanpa spasi
-            // karena di staging — aman untuk link-arg).
-            println!(
-                "cargo:warning=winres: ar.exe gagal ({}); fallback link resource.o langsung",
-                String::from_utf8_lossy(&o.stderr)
-                    .lines()
-                    .next()
-                    .unwrap_or("(tanpa pesan)")
-            );
-            println!("cargo:rustc-link-arg={}", obj.display());
-        }
-        Err(e) => {
-            println!(
-                "cargo:warning=winres: ar.exe tidak bisa dijalankan ({e}); fallback link resource.o langsung"
-            );
-            println!("cargo:rustc-link-arg={}", obj.display());
-        }
+    // Link resource.o LANGSUNG sebagai input linker (ronde 3, 29 Nov
+    // 2026 — lihat header modul): JANGAN lewat archive `libresource.a`
+    // + `cargo:rustc-link-lib=static=resource` lagi — jalur itu
+    // terbukti tidak pernah menarik member archive-nya (file .o
+    // hanya-resource tidak mendefinisikan simbol). Verifikasi .o ada +
+    // tidak kosong dulu, lalu emit link-arg + penanda sukses yang
+    // SELALU terlihat di log build (`cargo:warning=winres OK: ...`) —
+    // kegagalan diam-diam ronde 2 (log bersih tanpa satu baris winres)
+    // tidak boleh terulang.
+    let obj_size = std::fs::metadata(&obj).map(|m| m.len()).unwrap_or(0);
+    if obj_size == 0 {
+        println!(
+            "cargo:warning=winres gagal: resource.o kosong/tidak ditemukan ({}) — icon tidak di-embed",
+            obj.display()
+        );
+        return;
     }
+    println!("{}", resource_link_arg(&obj));
+    println!(
+        "cargo:warning=winres OK: resource.o {obj_size} byte di-link langsung ({}) — verifikasi exe dengan objdump -h, harus ada section .rsrc",
+        obj.display()
+    );
 }
 
 /// Versi paket (major, minor, patch) dari env cargo untuk build script.
