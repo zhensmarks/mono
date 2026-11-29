@@ -2136,8 +2136,17 @@ live tanpa restart, pakai komponen `SettingRow` horizontal §17.4.
   (pindah dari General; `accepted` kini benar-benar menyimpan
   via `save-general-settings()` — dulu hanya toast, simpan
   sebenarnya lewat tombol Simpan General) + tombol Simpan
-  sendiri. Avatar = huruf pertama nama user (tidak ada foto
-  profil di port).
+  sendiri. Avatar kustom (abeng, 29 Nov 2026): tombol
+  "GANTI GAMBAR" (picker OS JPG/PNG) + "HAPUS GAMBAR" di kartu
+  preview — file disalin ke folder data aplikasi
+  (`<APPDATA>/BMachine/avatar.<ext>`), path salinan disimpan di
+  DB `User.Avatar` = `custom:<path>` (konvensi C#); berlaku
+  langsung tanpa tombol SIMPAN. Gambar tampil bulat di nav
+  (ikut `nav-pill-radius`), flyout blob 88px, dan flyout
+  profile-fill 48px; tanpa gambar → ikon generik / huruf
+  pertama nama seperti sebelumnya. File bukan gambar / rusak →
+  toast, tidak crash. Gambar besar tidak di-downscale saat
+  salin (disalin apa adanya; Slint me-scale saat render).
 - **Dynamic Island** (kategori FITUR, ikon "layers"): seksi
   Behavior (on/off Dynamic Island — Toggle terikat
   `dynamic-bar-visible` ↔ `app-dynamic-bar-visible`, on/off

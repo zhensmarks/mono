@@ -830,6 +830,10 @@ export component SettingsView inherits Rectangle {
     callback license-activate(string);
     callback copy-machine-id();
     callback save-general-settings();
+    // Gambar profil kustom (abeng, 29 Nov 2026): picker + hapus —
+    // ditangani Rust (main.rs on_change_avatar / on_remove_avatar).
+    callback change-avatar();
+    callback remove-avatar();
     callback export-database();
     callback import-database();
     // Jenis file yang dihitung saat Hitung = "Semua" (kombinasi —
@@ -1182,6 +1186,10 @@ export component SettingsView inherits Rectangle {
     in-out property <string> user-name: "USER";
     // Huruf pertama nama user (avatar) — terikat dua arah ke AppWindow.
     in-out property <string> user-initial: "U";
+    // Gambar profil kustom (abeng, 29 Nov 2026) — terikat dua arah ke
+    // AppWindow; diisi Rust dari DB `User.Avatar` (`custom:<path>`).
+    in-out property <image> avatar-image;
+    in-out property <bool> avatar-set: false;
     in-out property <string> lang: "Indonesia";
     in-out property <bool> anim-startup: true;
     in-out property <string> anim-speed: "Normal";
@@ -4812,12 +4820,21 @@ export component SettingsView inherits Rectangle {
                                         border-color: Design.separator;
                                         border-width: 1px;
                                         border-radius: 22px;
+                                        clip: true;
+                                        Image {
+                                            width: 100%;
+                                            height: 100%;
+                                            source: root.avatar-image;
+                                            image-fit: cover;
+                                            visible: root.avatar-set;
+                                        }
                                         SvgIcon {
                                             x: (parent.width - self.width) / 2;
                                             y: (parent.height - self.height) / 2;
                                             name: "user";
                                             size: 18px;
                                             icon-color: Design.text-secondary;
+                                            visible: !root.avatar-set;
                                         }
                                     }
                                     VerticalLayout {
@@ -4830,11 +4847,28 @@ export component SettingsView inherits Rectangle {
                                             color: Design.text-primary;
                                         }
                                         Text {
-                                            text: "Avatar memakai huruf pertama dari nama user";
+                                            text: root.avatar-set ? "Gambar profil kustom — tersimpan di folder data aplikasi" : "Avatar memakai huruf pertama dari nama user";
                                             font-size: Design.font-caption;
                                             color: Design.text-muted;
                                             wrap: word-wrap;
                                         }
+                                    }
+                                }
+                                // Ganti / hapus gambar profil (abeng,
+                                // 29 Nov 2026): berlaku langsung, tidak
+                                // menunggu tombol SIMPAN di bawah.
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Btn {
+                                        label: "GANTI GAMBAR";
+                                        variant: "primary";
+                                        clicked => { root.change-avatar(); }
+                                    }
+                                    Btn {
+                                        label: "HAPUS GAMBAR";
+                                        variant: "secondary";
+                                        enabled: root.avatar-set;
+                                        clicked => { root.remove-avatar(); }
                                     }
                                 }
                             }

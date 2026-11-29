@@ -19,7 +19,8 @@ ring = "0.17"
 flate2 = "1"
 base64 = "0.22"
 # Decode spritesheet PetDex (WebP/PNG) — decode_sheet di petdex.rs.
-image = { version = "0.25", default-features = false, features = ["webp", "png"] }
+# JPEG juga dipakai avatar profil (src/avatar.rs).
+image = { version = "0.25", default-features = false, features = ["webp", "png", "jpeg"] }
 rdev = "0.5.3"
 chrono = "0.4"
 # Process group sendiri untuk Stop BATCH (setsid di batch_exec.rs).

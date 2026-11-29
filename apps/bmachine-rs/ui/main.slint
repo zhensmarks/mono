@@ -642,6 +642,8 @@ export component AppWindow inherits Window {
     callback license-activate(string);
     callback copy-machine-id();
     callback save-general-settings();
+    callback change-avatar();
+    callback remove-avatar();
     callback save-paths-settings();
     callback save-explorer-settings();
     callback browse-path(string);
@@ -883,6 +885,11 @@ export component AppWindow inherits Window {
     in-out property <bool> app-pet-install-busy: false;
     in-out property <string> app-user-name: "USER";
     in-out property <string> app-user-initial: "U";
+    // Gambar profil kustom (abeng, 29 Nov 2026): diisi Rust dari DB
+    // `User.Avatar` (`custom:<path>`). Bila kosong/false → ikon
+    // generik / huruf pertama nama seperti sebelumnya.
+    in-out property <image> app-avatar-image;
+    in-out property <bool> app-avatar-set: false;
     in-out property <string> app-lang: "Indonesia";
     in-out property <bool> app-anim-startup: true;
     in-out property <string> app-anim-speed: "Normal";
@@ -1711,9 +1718,20 @@ export component AppWindow inherits Window {
                 // dengan highlight NavTab (design.slint) dan panel
                 // flyout nav-expand (main.slint:3636).
                 border-radius: min(Design.nav-pill-radius, 22px * root.ui-scale);
+                // Gambar profil kustom menutupi seluruh tombol
+                // (cover — foto persegi panjang di-crop tengah);
+                // clip memotongnya mengikuti border-radius.
+                clip: true;
                 account-touch := TouchArea {
                     mouse-cursor: pointer;
                     clicked => { root.show-flyout = !root.show-flyout; }
+                }
+                Image {
+                    width: 100%;
+                    height: 100%;
+                    source: root.app-avatar-image;
+                    image-fit: cover;
+                    visible: root.app-avatar-set;
                 }
                 SvgIcon {
                     x: (parent.width - self.width) / 2;
@@ -1721,6 +1739,7 @@ export component AppWindow inherits Window {
                     name: "user";
                     size: 18px * root.ui-scale;
                     icon-color: root.show-flyout ? Design.accent : Design.text-secondary;
+                    visible: !root.app-avatar-set;
                 }
             }
 
@@ -2895,6 +2914,8 @@ export component AppWindow inherits Window {
         chrome-button-position <=> root.app-chrome-button-position;
         user-name <=> root.app-user-name;
         user-initial <=> root.app-user-initial;
+        avatar-image <=> root.app-avatar-image;
+        avatar-set <=> root.app-avatar-set;
         lang <=> root.app-lang;
         anim-startup <=> root.app-anim-startup;
         anim-speed <=> root.app-anim-speed;
@@ -3019,6 +3040,8 @@ export component AppWindow inherits Window {
         apply-user-theme(id) => { root.apply-user-theme(id); }
         delete-user-theme(id) => { root.delete-user-theme(id); }
         save-general-settings() => { root.save-general-settings(); }
+        change-avatar() => { root.change-avatar(); }
+        remove-avatar() => { root.remove-avatar(); }
         batch-count-exts-changed() => { root.batch-count-exts-changed(); }
         export-database() => { root.export-database(); }
         import-database() => { root.import-database(); }
@@ -3673,6 +3696,14 @@ export component AppWindow inherits Window {
                     height: 88px;
                     background: Design.accent;
                     border-radius: 44px;
+                    clip: true;
+                    Image {
+                        width: 100%;
+                        height: 100%;
+                        source: root.app-avatar-image;
+                        image-fit: cover;
+                        visible: root.app-avatar-set;
+                    }
                     Text {
                         text: root.app-user-initial;
                         font-size: 34px;
@@ -3680,6 +3711,7 @@ export component AppWindow inherits Window {
                         color: #ffffff;
                         horizontal-alignment: center;
                         vertical-alignment: center;
+                        visible: !root.app-avatar-set;
                     }
                 }
                 VerticalLayout {
@@ -3816,6 +3848,14 @@ export component AppWindow inherits Window {
                         height: 48px;
                         background: #ffffff;
                         border-radius: 24px;
+                        clip: true;
+                        Image {
+                            width: 100%;
+                            height: 100%;
+                            source: root.app-avatar-image;
+                            image-fit: cover;
+                            visible: root.app-avatar-set;
+                        }
                         Text {
                             text: root.app-user-initial;
                             font-size: 20px;
@@ -3823,6 +3863,7 @@ export component AppWindow inherits Window {
                             color: Design.accent;
                             horizontal-alignment: center;
                             vertical-alignment: center;
+                            visible: !root.app-avatar-set;
                         }
                     }
                     VerticalLayout {

@@ -1,5 +1,6 @@
 slint::include_modules!();
 
+mod avatar;
 mod batch;
 mod batch_exec;
 mod credman;
@@ -8298,6 +8299,18 @@ fn main() -> Result<(), slint::PlatformError> {
                     .unwrap_or_else(|| "U".to_string());
                 ui.set_app_user_initial(slint::SharedString::from(initial));
             }
+            // Gambar profil kustom (abeng, 29 Nov 2026): DB `User.Avatar`
+            // = `custom:<path>` (konvensi C#). File hilang / rusak →
+            // diam-diam kembali ke default (ikon generik / huruf awal),
+            // jangan crash saat startup.
+            if let Some(v) = db_guard.get("User.Avatar") {
+                if let avatar::AvatarValue::Custom(path) = avatar::parse_avatar_value(&v) {
+                    if let Some(img) = avatar::load_avatar_image(&path) {
+                        ui.set_app_avatar_image(img);
+                        ui.set_app_avatar_set(true);
+                    }
+                }
+            }
             if let Some(v) = db_guard.get("Paths.LocalOutput") {
                 ui.set_app_path_local(slint::SharedString::from(v));
             }
@@ -9877,6 +9890,110 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
                 ui.set_toast(slint::SharedString::from("Pengaturan General disimpan"));
             }
+        });
+    }
+    // Gambar profil kustom (abeng, 29 Nov 2026): "Ganti Gambar" di
+    // Settings → Profile. File dipilih lewat picker OS, divalidasi
+    // (harus JPG/PNG yang bisa di-decode), DISALIN ke folder data
+    // aplikasi (satu folder dengan BMachine.db), path salinan
+    // disimpan di DB `User.Avatar` = `custom:<path>` (konvensi C#).
+    // Berlaku langsung — tidak menunggu tombol SIMPAN.
+    {
+        let ui_weak = ui.as_weak();
+        let db_clone = db.clone();
+        ui.on_change_avatar(move || {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            match platform::pick_file(
+                "Pilih gambar profil",
+                "Gambar (*.jpg;*.jpeg;*.png)|*.jpg;*.jpeg;*.png",
+            ) {
+                platform::PickResult::Cancelled => {}
+                platform::PickResult::Unavailable(msg) => {
+                    ui.set_toast(slint::SharedString::from(msg));
+                }
+                platform::PickResult::Picked(path) => {
+                    let path = std::path::PathBuf::from(path);
+                    let Some(ext) = avatar::avatar_ext(&path) else {
+                        ui.set_toast(slint::SharedString::from(
+                            "Pilih file gambar JPG atau PNG",
+                        ));
+                        return;
+                    };
+                    let Some(img) = avatar::load_avatar_image(&path) else {
+                        ui.set_toast(slint::SharedString::from(
+                            "File gambar tidak bisa dibaca atau rusak",
+                        ));
+                        return;
+                    };
+                    let Some(ref db_mutex) = db_clone else {
+                        ui.set_toast(slint::SharedString::from(
+                            "Database tidak tersedia — gambar tidak disimpan",
+                        ));
+                        return;
+                    };
+                    let Ok(mut db_guard) = db_mutex.lock() else {
+                        return;
+                    };
+                    let Some(app_dir) = db_guard.database_path.parent().map(|p| p.to_path_buf())
+                    else {
+                        ui.set_toast(slint::SharedString::from(
+                            "Folder data tidak ditemukan — gambar tidak disimpan",
+                        ));
+                        return;
+                    };
+                    let dest = avatar::avatar_copy_path(&app_dir, ext);
+                    // Jangan salin file ke dirinya sendiri (fs::copy
+                    // akan mengosongkan file bila src == dst).
+                    let same_file = dest.exists()
+                        && std::fs::canonicalize(&path).ok()
+                            == std::fs::canonicalize(&dest).ok();
+                    if !same_file {
+                        if std::fs::copy(&path, &dest).is_err() {
+                            ui.set_toast(slint::SharedString::from(
+                                "Gagal menyalin gambar ke folder data",
+                            ));
+                            return;
+                        }
+                    }
+                    // Bersihkan salinan lama berekstensi lain (bila
+                    // ekstensi berubah) — dest sendiri dipertahankan.
+                    avatar::remove_other_avatar_copies(&app_dir, &dest);
+                    let _ = db_guard.set(
+                        "User.Avatar",
+                        &format!("custom:{}", dest.display()),
+                        "String",
+                    );
+                    ui.set_app_avatar_image(img);
+                    ui.set_app_avatar_set(true);
+                    ui.set_toast(slint::SharedString::from("Gambar profil diganti"));
+                }
+            }
+        });
+    }
+    // "Hapus Gambar": kembali ke default (ikon generik / huruf awal),
+    // DB `User.Avatar` = "default", salinan avatar di folder data
+    // dihapus. File asli user TIDAK pernah disentuh.
+    {
+        let ui_weak = ui.as_weak();
+        let db_clone = db.clone();
+        ui.on_remove_avatar(move || {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            if let Some(ref db_mutex) = db_clone {
+                if let Ok(mut db_guard) = db_mutex.lock() {
+                    let _ = db_guard.set("User.Avatar", "default", "String");
+                    if let Some(dir) = db_guard.database_path.parent().map(|p| p.to_path_buf())
+                    {
+                        avatar::remove_old_avatar_copies(&dir);
+                    }
+                }
+            }
+            ui.set_app_avatar_set(false);
+            ui.set_app_avatar_image(slint::Image::default());
+            ui.set_toast(slint::SharedString::from("Gambar profil dihapus"));
         });
     }
     {
