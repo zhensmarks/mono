@@ -451,6 +451,89 @@ fn radial_window_origin(cursor: (i32, i32), scale: f32) -> (i32, i32) {
     (cursor.0 - half, cursor.1 - half)
 }
 
+/// Gated debug logging jalur tampil radial (29 Nov 2026):
+/// `BMACHINE_DEBUG_RADIAL=1` mencetak tiap langkah open/show roda
+/// ke stderr — dipakai memverifikasi di PC Windows, karena roda
+/// tidak pernah tampil walau trigger hotkey-nya jalan (build
+/// 6e3fd6c): log ini yang membedakan "callback tidak jalan" /
+/// "`new()` gagal" / "`show()` gagal" / "window tampil tapi
+/// tertutup roda C#" / "window tampil tapi tidak ter-render".
+/// Pola sama dengan `BMACHINE_DEBUG_HOOK`.
+fn radial_debug_enabled() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var("BMACHINE_DEBUG_RADIAL").is_ok())
+}
+
+fn radial_debug_log(msg: &str) {
+    if radial_debug_enabled() {
+        eprintln!("[radial] {msg}");
+    }
+}
+
+/// Windows saja: paksa window radial ke PALING ATAS tanpa mencuri
+/// fokus (`SetWindowPos(HWND_TOPMOST, SWP_NOACTIVATE)`).
+///
+/// Kenapa (29 Nov 2026): app C# membuka rodanya dengan hotkey YANG
+/// SAMA, di cursor YANG SAMA, dengan piringan 200px yang SAMA —
+/// bila roda C# tampil belakangan / di atas, roda port tertutup 100%
+/// dan tampak "tidak pernah tampil" walau `show()` berhasil. Slint
+/// `show()` tidak menjamin urutan z di antara dua window topmost
+/// (dan pola hide+show di codebase ini pun hanya "naik ke depan"
+/// terhadap window biasa), jadi tegaskan eksplisit lewat Win32.
+/// HWND dicari lewat judul window (`ui/windows.slint`: "BMachine
+/// Radial Menu") dengan FFI user32 mentah — pola yang sama seperti
+/// `GetCursorPos`/`GetAsyncKeyState` di file ini (tanpa crate baru).
+/// Mengembalikan true bila SetWindowPos berhasil.
+#[cfg(target_os = "windows")]
+fn force_radial_to_front() -> bool {
+    use std::ffi::c_void;
+    unsafe extern "system" {
+        fn FindWindowW(class_name: *const u16, window_name: *const u16) -> *mut c_void;
+        fn SetWindowPos(
+            hwnd: *mut c_void,
+            hwnd_insert_after: *mut c_void,
+            x: i32,
+            y: i32,
+            cx: i32,
+            cy: i32,
+            flags: u32,
+        ) -> i32;
+    }
+    const HWND_TOPMOST: *mut c_void = -1isize as *mut c_void;
+    const SWP_NOSIZE: u32 = 0x0001;
+    const SWP_NOMOVE: u32 = 0x0002;
+    const SWP_NOACTIVATE: u32 = 0x0010;
+    const SWP_SHOWWINDOW: u32 = 0x0040;
+    // Judul harus sama dengan `title` RadialMenuWindow di
+    // ui/windows.slint.
+    let mut title: Vec<u16> = "BMachine Radial Menu".encode_utf16().collect();
+    title.push(0);
+    let hwnd = unsafe { FindWindowW(std::ptr::null(), title.as_ptr()) };
+    if hwnd.is_null() {
+        radial_debug_log("to-front: FindWindowW tidak menemukan window radial");
+        return false;
+    }
+    let ok = unsafe {
+        SetWindowPos(
+            hwnd,
+            HWND_TOPMOST,
+            0,
+            0,
+            0,
+            0,
+            SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+        )
+    } != 0;
+    radial_debug_log(&format!("to-front: SetWindowPos(HWND_TOPMOST) = {ok}"));
+    ok
+}
+
+/// Di luar Windows tidak ada window C# yang menyaingi — no-op.
+#[cfg(not(target_os = "windows"))]
+fn force_radial_to_front() -> bool {
+    false
+}
+
 /// Format angka dengan pemisah ribuan titik (1.280 — C#
 /// FormattedPoints / FormattedTotalPoints).
 fn format_id_number(n: i64) -> String {
@@ -2171,6 +2254,195 @@ fn apply_live_points(
             let _ = g.set("Cache.GSheet.Points", &p, "String");
         }
     }
+}
+
+/// Buat window radial OS + daftarkan semua handler-nya (tutup,
+/// eksekusi slot, toast, buka toolbox, pindah halaman, submenu).
+/// Dipakai dua kali: SEKALI saat startup (eager — window dibuat
+/// tersembunyi supaya `show()` saat hotkey ditekan langsung bekerja
+/// pada native window yang sudah ada, tanpa menunggu pembuatan
+/// tertunda di `about_to_wait` berikutnya — jeda itulah yang memberi
+/// roda C# kesempatan tampil duluan dan menutupi roda port), dan
+/// sebagai fallback lazy di `on_open_radial_at_cursor` bila eager
+/// gagal. Mengembalikan None bila `RadialMenuWindow::new()` gagal
+/// (pemanggil mencatatnya lewat `radial_debug_log`).
+fn create_radial_window(
+    radial_vis: &std::rc::Rc<std::cell::Cell<bool>>,
+    ui_weak: &slint::Weak<AppWindow>,
+    db_open: &Option<std::sync::Arc<std::sync::Mutex<DatabaseService>>>,
+    radial_page_open: &std::rc::Rc<std::cell::Cell<i32>>,
+    toolbox_cell: &std::rc::Rc<std::cell::RefCell<Option<ToolboxWindow>>>,
+    toolbox_visible_radial: &std::rc::Rc<std::cell::Cell<bool>>,
+) -> Option<RadialMenuWindow> {
+    let w = RadialMenuWindow::new().ok()?;
+    let w_weak = w.as_weak();
+    let vis_close = radial_vis.clone();
+    let ui_weak_close = ui_weak.clone();
+    w.on_close_window(move || {
+        radial_debug_log("close-window (back/klik-kanan/backdrop) — hide");
+        // back() dari roda (klik-kanan / tengah / backdrop):
+        // tutup saja, JANGAN release-execute.
+        vis_close.set(false);
+        if let Some(w) = w_weak.upgrade() {
+            let _ = w.hide();
+        }
+        if let Some(ui) = ui_weak_close.upgrade() {
+            ui.set_radial_open(false);
+        }
+    });
+    // Eksekusi slot: kirim ID slot (roda) / path JSX
+    // (petal grup) / "send-logo - Tab N" (tab DOC).
+    // Slot aksi dengan JSX yang filenya tidak ada →
+    // "file tidak ditemukan" (tidak crash); slot tanpa
+    // JSX → jalankan by nama (toast lama).
+    let ui_weak_exec = ui_weak.clone();
+    let db_exec = db_open.clone();
+    w.on_execute_script(move |name| {
+        let Some(ui) = ui_weak_exec.upgrade() else {
+            return;
+        };
+        let slots = radial_slots::load_slots(&db_exec);
+        let dir = batch_scripts_dir(&db_exec);
+        // 1. ID slot roda.
+        if let Some(slot) = slots.iter().find(|s| s.id.as_str() == name.as_str()) {
+            if slot.kind == "aksi" && !slot.jsx.trim().is_empty() {
+                let p = radial_slots::resolve_jsx_path(&dir, &slot.jsx);
+                if !p.is_file() {
+                    ui.set_toast(slint::SharedString::from(format!(
+                        "file tidak ditemukan: {}",
+                        slot.jsx
+                    )));
+                    return;
+                }
+            }
+            ui.set_toast(slint::SharedString::from(format!(
+                "[Photoshop] Menjalankan: {}",
+                slot.label
+            )));
+            return;
+        }
+        // 2. Path JSX (petal anggota grup).
+        if name.ends_with(".jsx") || name.contains('/') || name.contains('\\') {
+            let p = radial_slots::resolve_jsx_path(&dir, &name);
+            if !p.is_file() {
+                ui.set_toast(slint::SharedString::from(format!(
+                    "file tidak ditemukan: {}",
+                    name
+                )));
+                return;
+            }
+            ui.set_toast(slint::SharedString::from(format!(
+                "[Photoshop] Menjalankan: {}",
+                radial_slots::member_display_label(&name)
+            )));
+            return;
+        }
+        // 3. Legacy (tab DOC "send-logo - Tab N" dll.).
+        ui.set_toast(slint::SharedString::from(format!(
+            "[Photoshop] Menjalankan: {}",
+            name
+        )));
+    });
+    let ui_weak_toast = ui_weak.clone();
+    w.on_toast(move |msg| {
+        if let Some(ui) = ui_weak_toast.upgrade() {
+            ui.set_toast(msg);
+        }
+    });
+    let radial_weak_tb = w.as_weak();
+    let vis_tb = radial_vis.clone();
+    let ui_weak_tb = ui_weak.clone();
+    let tb_cell_inner = toolbox_cell.clone();
+    let tb_vis_inner = toolbox_visible_radial.clone();
+    w.on_open_toolbox(move |tab| {
+        // Radial ditutup (tanpa eksekusi), Toolbox dibuka.
+        vis_tb.set(false);
+        if let Some(rw) = radial_weak_tb.upgrade() {
+            let _ = rw.hide();
+        }
+        if let Some(ui) = ui_weak_tb.upgrade() {
+            ui.set_radial_open(false);
+        }
+        open_toolbox_window(&tb_cell_inner, &tb_vis_inner, &ui_weak_tb, tab.to_string());
+    });
+    // Pindah halaman (More/Back): dorong ulang slot +
+    // geometri ring halaman baru.
+    let w_weak_page = w.as_weak();
+    let radial_page_cb = radial_page_open.clone();
+    let ui_weak_page = ui_weak.clone();
+    let db_page = db_open.clone();
+    w.on_page_changed(move |page| {
+        radial_page_cb.set(page);
+        let Some(w) = w_weak_page.upgrade() else {
+            return;
+        };
+        let Some(ui) = ui_weak_page.upgrade() else {
+            return;
+        };
+        let slots = radial_slots::load_slots(&db_page);
+        push_radial_page(
+            &w,
+            &slots,
+            page.clamp(0, 1) as u8,
+            &valid_radial_style(&ui.get_app_radial_style()),
+        );
+    });
+    // Submenu dibuka (dwell / klik): dorong item luar
+    // (anggota grup / tab DOC) + posisi petal.
+    let w_weak_sub = w.as_weak();
+    let radial_page_sub = radial_page_open.clone();
+    let ui_weak_sub = ui_weak.clone();
+    let db_sub = db_open.clone();
+    w.on_open_submenu(move |id| {
+        let Some(w) = w_weak_sub.upgrade() else {
+            return;
+        };
+        let slots = radial_slots::load_slots(&db_sub);
+        let page = radial_page_sub.get().clamp(0, 1) as u8;
+        let vis = radial_slots::visible_page_slots(&slots, page);
+        // Sudut tampil slot induk = sektornya di roda.
+        let parent_angle = vis
+            .iter()
+            .position(|s| s.id.as_str() == id.as_str())
+            .map(|i| i as f64 * 360.0 / vis.len().max(1) as f64)
+            .unwrap_or(0.0);
+        let mut labels: Vec<String> = vec![];
+        let mut icons: Vec<String> = vec![];
+        let mut scripts: Vec<String> = vec![];
+        if let Some(slot) = slots.iter().find(|s| s.id.as_str() == id.as_str()) {
+            if slot.kind == "grup" {
+                if slot.members.is_empty() {
+                    if let Some(ui) = ui_weak_sub.upgrade() {
+                        ui.set_toast(slint::SharedString::from(format!(
+                            "Grup {} kosong — tambah anggota di Settings → Radial Menu",
+                            slot.label
+                        )));
+                    }
+                }
+                for m in &slot.members {
+                    labels.push(radial_slots::member_display_label(m));
+                    icons.push(radial_slots::member_icon(m).to_string());
+                    scripts.push(m.clone());
+                }
+            } else if slot.kind == "submenu" {
+                let tabs = w.get_doc_tab_count().max(1);
+                for t in 0..tabs {
+                    labels.push(format!("DOC Tab {}", t + 1));
+                    icons.push("file-text".to_string());
+                    scripts.push(format!("{} - Tab {}", id, t + 1));
+                }
+            }
+        }
+        let (xs, ys, ws) = outer_petal_positions(parent_angle, &labels);
+        w.set_outer_labels(shared_str_model(labels));
+        w.set_outer_icons(shared_str_model(icons));
+        w.set_outer_scripts(shared_str_model(scripts));
+        w.set_outer_x(length_model(xs));
+        w.set_outer_y(length_model(ys));
+        w.set_outer_width(length_model(ws));
+        w.set_outer_parent_angle(parent_angle as f32);
+    });
+    Some(w)
 }
 
 /// Buka (atau buka-ulang) ToolboxWindow di tengah window utama.
@@ -4481,6 +4753,44 @@ mod radial_shortcut_tests {
         // JANGAN diperlakukan sebagai Shift.
         assert_eq!(modifier_mask_for_key(Key::Unknown(16)), 0);
         assert!(!is_modifier_key(Key::Unknown(16)));
+    }
+}
+
+#[cfg(test)]
+mod radial_window_tests {
+    use super::*;
+
+    #[test]
+    fn radial_origin_centers_320_window_on_cursor() {
+        // C# App.axaml.cs: screenPos - w*scaling/2, w = 320.
+        // Layar PC abeng 1280x800, cursor tengah (640,400), scale 1.0
+        // → origin (480,240): window 320x320 tepat di tengah cursor.
+        assert_eq!(radial_window_origin((640, 400), 1.0), (480, 240));
+        // Cursor di pojok kiri-atas: origin boleh negatif (window
+        // menempel sebagian di luar layar — Slint/Win32 men-clamp
+        // saat tampil; rumus sendiri tidak memotong).
+        assert_eq!(radial_window_origin((0, 0), 1.0), (-160, -160));
+        // Cursor di pojok kanan-bawah layar 1280x800.
+        assert_eq!(radial_window_origin((1280, 800), 1.0), (1120, 640));
+    }
+
+    #[test]
+    fn radial_origin_scales_with_dpi_factor() {
+        // Scale 1.25 (display 125%): setengah = 200px.
+        assert_eq!(radial_window_origin((640, 400), 1.25), (440, 200));
+        // Scale 1.5: setengah = 240px.
+        assert_eq!(radial_window_origin((640, 400), 1.5), (400, 160));
+        // Scale 2.0: setengah = 320px — window 640px fisik, origin
+        // tetap di tengah cursor (bukan di luar layar untuk cursor
+        // tengah).
+        assert_eq!(radial_window_origin((640, 400), 2.0), (320, 80));
+    }
+
+    #[test]
+    fn radial_to_front_is_noop_off_windows() {
+        // Di luar Windows tidak ada roda C# yang menyaingi — helper
+        // harus no-op (false) dan tidak panic.
+        assert!(!force_radial_to_front());
     }
 }
 
@@ -7839,9 +8149,12 @@ fn main() -> Result<(), slint::PlatformError> {
     // tema berubah.
     let bar_win_cell: std::rc::Rc<std::cell::RefCell<Option<DynamicBarWindow>>> =
         std::rc::Rc::new(std::cell::RefCell::new(None));
-    // Window radial — dibuat awal juga (alasan sama seperti bar:
-    // handler tema harus bisa menyinkronkan aksen ke radial yang
-    // sedang tampil; window-nya sendiri baru dibuat saat dibuka).
+    // Window radial — dibuat EAGER saat startup (tersembunyi, 29 Nov
+    // 2026; lihat blok eager di bawah): handler tema harus bisa
+    // menyinkronkan aksen ke radial yang sedang tampil, dan `show()`
+    // saat hotkey ditekan harus bekerja pada native window yang sudah
+    // ada (bukan menunggu pembuatan tertunda — jeda itu memberi roda
+    // C# kesempatan tampil duluan dan menutupi roda port).
     let radial_win_cell: std::rc::Rc<std::cell::RefCell<Option<RadialMenuWindow>>> =
         std::rc::Rc::new(std::cell::RefCell::new(None));
     // Window sekunder ber-chrome (Spreadsheet / CardList / Toolbox) —
@@ -14165,179 +14478,26 @@ fn main() -> Result<(), slint::PlatformError> {
         let ui_weak = ui.as_weak();
         let db_open = db.clone();
         ui.on_open_radial_at_cursor(move || {
+            radial_debug_log("open-radial-at-cursor: watcher radial-open=true");
             let mut opt = radial_cell.borrow_mut();
             if opt.is_none() {
-                if let Ok(w) = RadialMenuWindow::new() {
-                    let w_weak = w.as_weak();
-                    let vis_close = radial_vis.clone();
-                    let ui_weak_close = ui_weak.clone();
-                    w.on_close_window(move || {
-                        // back() dari roda (klik-kanan / tengah / backdrop):
-                        // tutup saja, JANGAN release-execute.
-                        vis_close.set(false);
-                        if let Some(w) = w_weak.upgrade() {
-                            let _ = w.hide();
-                        }
-                        if let Some(ui) = ui_weak_close.upgrade() {
-                            ui.set_radial_open(false);
-                        }
-                    });
-                    // Eksekusi slot: kirim ID slot (roda) / path JSX
-                    // (petal grup) / "send-logo - Tab N" (tab DOC).
-                    // Slot aksi dengan JSX yang filenya tidak ada →
-                    // "file tidak ditemukan" (tidak crash); slot tanpa
-                    // JSX → jalankan by nama (toast lama).
-                    let ui_weak_exec = ui_weak.clone();
-                    let db_exec = db_open.clone();
-                    w.on_execute_script(move |name| {
-                        let Some(ui) = ui_weak_exec.upgrade() else {
-                            return;
-                        };
-                        let slots = radial_slots::load_slots(&db_exec);
-                        let dir = batch_scripts_dir(&db_exec);
-                        // 1. ID slot roda.
-                        if let Some(slot) = slots.iter().find(|s| s.id.as_str() == name.as_str()) {
-                            if slot.kind == "aksi" && !slot.jsx.trim().is_empty() {
-                                let p = radial_slots::resolve_jsx_path(&dir, &slot.jsx);
-                                if !p.is_file() {
-                                    ui.set_toast(slint::SharedString::from(format!(
-                                        "file tidak ditemukan: {}",
-                                        slot.jsx
-                                    )));
-                                    return;
-                                }
-                            }
-                            ui.set_toast(slint::SharedString::from(format!(
-                                "[Photoshop] Menjalankan: {}",
-                                slot.label
-                            )));
-                            return;
-                        }
-                        // 2. Path JSX (petal anggota grup).
-                        if name.ends_with(".jsx")
-                            || name.contains('/')
-                            || name.contains('\\')
-                        {
-                            let p = radial_slots::resolve_jsx_path(&dir, &name);
-                            if !p.is_file() {
-                                ui.set_toast(slint::SharedString::from(format!(
-                                    "file tidak ditemukan: {}",
-                                    name
-                                )));
-                                return;
-                            }
-                            ui.set_toast(slint::SharedString::from(format!(
-                                "[Photoshop] Menjalankan: {}",
-                                radial_slots::member_display_label(&name)
-                            )));
-                            return;
-                        }
-                        // 3. Legacy (tab DOC "send-logo - Tab N" dll.).
-                        ui.set_toast(slint::SharedString::from(format!(
-                            "[Photoshop] Menjalankan: {}",
-                            name
-                        )));
-                    });
-                    let ui_weak_toast = ui_weak.clone();
-                    w.on_toast(move |msg| {
-                        if let Some(ui) = ui_weak_toast.upgrade() {
-                            ui.set_toast(msg);
-                        }
-                    });
-                    let radial_weak_tb = w.as_weak();
-                    let vis_tb = radial_vis.clone();
-                    let ui_weak_tb = ui_weak.clone();
-                    let tb_cell_inner = toolbox_cell.clone();
-                    let tb_vis_inner = toolbox_visible_radial.clone();
-                    w.on_open_toolbox(move |tab| {
-                        // Radial ditutup (tanpa eksekusi), Toolbox dibuka.
-                        vis_tb.set(false);
-                        if let Some(rw) = radial_weak_tb.upgrade() {
-                            let _ = rw.hide();
-                        }
-                        if let Some(ui) = ui_weak_tb.upgrade() {
-                            ui.set_radial_open(false);
-                        }
-                        open_toolbox_window(&tb_cell_inner, &tb_vis_inner, &ui_weak_tb, tab.to_string());
-                    });
-                    // Pindah halaman (More/Back): dorong ulang slot +
-                    // geometri ring halaman baru.
-                    let w_weak_page = w.as_weak();
-                    let radial_page_cb = radial_page_open.clone();
-                    let ui_weak_page = ui_weak.clone();
-                    let db_page = db_open.clone();
-                    w.on_page_changed(move |page| {
-                        radial_page_cb.set(page);
-                        let Some(w) = w_weak_page.upgrade() else {
-                            return;
-                        };
-                        let Some(ui) = ui_weak_page.upgrade() else {
-                            return;
-                        };
-                        let slots = radial_slots::load_slots(&db_page);
-                        push_radial_page(
-                            &w,
-                            &slots,
-                            page.clamp(0, 1) as u8,
-                            &valid_radial_style(&ui.get_app_radial_style()),
-                        );
-                    });
-                    // Submenu dibuka (dwell / klik): dorong item luar
-                    // (anggota grup / tab DOC) + posisi petal.
-                    let w_weak_sub = w.as_weak();
-                    let radial_page_sub = radial_page_open.clone();
-                    let ui_weak_sub = ui_weak.clone();
-                    let db_sub = db_open.clone();
-                    w.on_open_submenu(move |id| {
-                        let Some(w) = w_weak_sub.upgrade() else {
-                            return;
-                        };
-                        let slots = radial_slots::load_slots(&db_sub);
-                        let page = radial_page_sub.get().clamp(0, 1) as u8;
-                        let vis = radial_slots::visible_page_slots(&slots, page);
-                        // Sudut tampil slot induk = sektornya di roda.
-                        let parent_angle = vis
-                            .iter()
-                            .position(|s| s.id.as_str() == id.as_str())
-                            .map(|i| i as f64 * 360.0 / vis.len().max(1) as f64)
-                            .unwrap_or(0.0);
-                        let mut labels: Vec<String> = vec![];
-                        let mut icons: Vec<String> = vec![];
-                        let mut scripts: Vec<String> = vec![];
-                        if let Some(slot) = slots.iter().find(|s| s.id.as_str() == id.as_str()) {
-                            if slot.kind == "grup" {
-                                if slot.members.is_empty() {
-                                    if let Some(ui) = ui_weak_sub.upgrade() {
-                                        ui.set_toast(slint::SharedString::from(format!(
-                                            "Grup {} kosong — tambah anggota di Settings → Radial Menu",
-                                            slot.label
-                                        )));
-                                    }
-                                }
-                                for m in &slot.members {
-                                    labels.push(radial_slots::member_display_label(m));
-                                    icons.push(radial_slots::member_icon(m).to_string());
-                                    scripts.push(m.clone());
-                                }
-                            } else if slot.kind == "submenu" {
-                                let tabs = w.get_doc_tab_count().max(1);
-                                for t in 0..tabs {
-                                    labels.push(format!("DOC Tab {}", t + 1));
-                                    icons.push("file-text".to_string());
-                                    scripts.push(format!("{} - Tab {}", id, t + 1));
-                                }
-                            }
-                        }
-                        let (xs, ys, ws) = outer_petal_positions(parent_angle, &labels);
-                        w.set_outer_labels(shared_str_model(labels));
-                        w.set_outer_icons(shared_str_model(icons));
-                        w.set_outer_scripts(shared_str_model(scripts));
-                        w.set_outer_x(length_model(xs));
-                        w.set_outer_y(length_model(ys));
-                        w.set_outer_width(length_model(ws));
-                        w.set_outer_parent_angle(parent_angle as f32);
-                    });
-                    *opt = Some(w);
+                radial_debug_log("window belum ada (eager gagal) — buat lazy");
+                match create_radial_window(
+                    &radial_vis,
+                    &ui_weak,
+                    &db_open,
+                    &radial_page_open,
+                    &toolbox_cell,
+                    &toolbox_visible_radial,
+                ) {
+                    Some(w) => {
+                        radial_debug_log("lazy create: RadialMenuWindow::new() ok");
+                        *opt = Some(w);
+                    }
+                    None => {
+                        radial_debug_log("lazy create: RadialMenuWindow::new() GAGAL — roda tidak bisa dibuka");
+                        return;
+                    }
                 }
             }
             if let Some(w) = opt.as_ref() {
@@ -14345,17 +14505,28 @@ fn main() -> Result<(), slint::PlatformError> {
                     // Halaman pertama yang punya slot terlihat; bila
                     // dua-duanya kosong, roda tidak dibuka.
                     let slots = radial_slots::load_slots(&db_open);
-                    let page: u8 = if !radial_slots::visible_page_slots(&slots, 0).is_empty()
-                    {
+                    let p0 = radial_slots::visible_page_slots(&slots, 0).len();
+                    let p1 = radial_slots::visible_page_slots(&slots, 1).len();
+                    radial_debug_log(&format!(
+                        "slots: total={} page0={} page1={}",
+                        slots.len(),
+                        p0,
+                        p1
+                    ));
+                    let page: u8 = if p0 > 0 {
                         0
-                    } else if !radial_slots::visible_page_slots(&slots, 1).is_empty() {
+                    } else if p1 > 0 {
                         1
                     } else {
+                        radial_debug_log(
+                            "slots kosong di kedua halaman — toast Radial kosong",
+                        );
                         ui.set_toast(slint::SharedString::from(
                             "Radial kosong — tambah slot di Settings → Radial Menu",
                         ));
                         return;
                     };
+                    radial_debug_log(&format!("page dipilih: {page}"));
                     radial_page_open.set(page as i32);
                     w.set_doc_tab_count(ui.get_radial_doc_tab_count());
                     w.set_start_page(page as i32);
@@ -14373,11 +14544,45 @@ fn main() -> Result<(), slint::PlatformError> {
                     if let Some(cursor) = cursor_screen_position() {
                         let scale = ui.window().scale_factor();
                         let (ox, oy) = radial_window_origin(cursor, scale);
+                        radial_debug_log(&format!(
+                            "cursor={cursor:?} scale={scale} origin=({ox},{oy})"
+                        ));
                         w.window()
                             .set_position(slint::PhysicalPosition::new(ox, oy));
+                    } else {
+                        radial_debug_log(
+                            "cursor_screen_position() = None — posisi default",
+                        );
                     }
-                    let _ = w.show();
+                    // `show()` yang gagal DULU dibuang diam-diam
+                    // (`let _ =`): catat hasilnya — ini titik yang
+                    // membedakan "window tidak pernah dibuat" dari
+                    // "window dibuat tapi tidak terlihat" di log PC.
+                    match w.show() {
+                        Ok(()) => radial_debug_log("show() ok"),
+                        Err(e) => {
+                            radial_debug_log(&format!("show() GAGAL: {e}"));
+                            return;
+                        }
+                    }
+                    // Windows: paksa ke paling atas (roda C# menyaingi
+                    // hotkey + posisi + ukuran yang sama — lihat
+                    // force_radial_to_front).
+                    let _ = force_radial_to_front();
+                    // Baca-balik keadaan window (bukti untuk log PC:
+                    // visible + ukuran + posisi nyata sesudah show).
+                    let win = w.window();
+                    radial_debug_log(&format!(
+                        "after show: visible={} size={}x{} pos=({},{})",
+                        win.is_visible(),
+                        win.size().width,
+                        win.size().height,
+                        win.position().x,
+                        win.position().y
+                    ));
                     radial_vis.set(true);
+                } else {
+                    radial_debug_log("ui_weak sudah mati — batal buka roda");
                 }
             }
         });
@@ -14388,6 +14593,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let radial_vis = radial_visible.clone();
         ui.on_close_radial_window(move || {
             // Trigger dilepas: release-to-execute, lalu tutup.
+            radial_debug_log("close-radial-window: radial-open=false");
             if radial_vis.get() {
                 radial_vis.set(false);
                 if let Some(w) = radial_cell.borrow().as_ref() {
@@ -14396,6 +14602,45 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
             }
         });
+    }
+
+    // Window radial dibuat EAGER di sini (tersembunyi, 29 Nov 2026):
+    // dulu window baru dibuat lazy di `on_open_radial_at_cursor` —
+    // native window-nya belum ada saat `show()` dipanggil, jadi Slint
+    // hanya menyimpan `visible=true` di atribut dan window baru
+    // dibuat di `about_to_wait` BERIKUTNYA (deferred). Jeda itu
+    // memberi roda C# (hotkey sama, cursor sama, ukuran sama)
+    // kesempatan tampil duluan dan menutupi roda port sepenuhnya.
+    // Dengan eager, `show()` saat hotkey ditekan bekerja pada native
+    // window yang sudah ada (sinkron + langsung naik ke depan lewat
+    // force_radial_to_front di bawah). Gagal di sini tidak fatal:
+    // `on_open_radial_at_cursor` tetap mencoba buat lazy.
+    // (Catatan: window tetap reuse hide→show seperti sebelumnya —
+    // pola recreate-per-open window lain TIDAK dipakai di sini karena
+    // radial dibuka-tutup berkali-kali per sesi dan pembuatan ulang
+    // tiap buka justru mengembalikan jeda deferred itu.)
+    {
+        let mut opt = radial_win_cell.borrow_mut();
+        if opt.is_none() {
+            match create_radial_window(
+                &radial_visible,
+                &ui.as_weak(),
+                &db,
+                &radial_page,
+                &toolbox_win_cell,
+                &toolbox_visible,
+            ) {
+                Some(w) => {
+                    radial_debug_log("eager create: RadialMenuWindow::new() ok (hidden)");
+                    *opt = Some(w);
+                }
+                None => {
+                    radial_debug_log(
+                        "eager create: RadialMenuWindow::new() GAGAL — fallback lazy saat dibuka",
+                    );
+                }
+            }
+        }
     }
 
     // Gaya radial berubah di Settings: simpan ke DB; bila window
@@ -18134,8 +18379,14 @@ fn main() -> Result<(), slint::PlatformError> {
             while let Ok(event) = hook_rx.try_recv() {
                 if let Some(ui) = ui_weak.upgrade() {
                     match event {
-                        RadialHookEvent::TriggerDown => ui.set_radial_open(true),
-                        RadialHookEvent::TriggerUp => ui.set_radial_open(false),
+                        RadialHookEvent::TriggerDown => {
+                            radial_debug_log("timer: TriggerDown → set_radial_open(true)");
+                            ui.set_radial_open(true);
+                        }
+                        RadialHookEvent::TriggerUp => {
+                            radial_debug_log("timer: TriggerUp → set_radial_open(false)");
+                            ui.set_radial_open(false);
+                        }
                         RadialHookEvent::Recorded(cfg) => {
                             if let Ok(mut current) = shortcut_for_ui.lock() {
                                 *current = cfg;

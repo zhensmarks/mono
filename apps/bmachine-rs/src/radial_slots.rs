@@ -684,4 +684,18 @@ mod tests {
         assert_eq!(slot_at(&slots, 0, 90).unwrap().id, "toolbox");
         assert_eq!(slot_at(&slots, 0, 135).unwrap().id, "crop-center");
     }
+
+    #[test]
+    fn load_slots_without_db_returns_seed_never_empty() {
+        // Bug radial Windows 29 Nov 2026: dicurigai slot kosong di
+        // Windows (→ toast "Radial kosong" / roda tidak dibuka).
+        // TERBUKTI BUKAN: load_slots TIDAK PERNAH mengembalikan
+        // kosong — DB hilang / terkunci / JSON rusak → seed default
+        // 16 slot (8+8), bukan vec kosong. Tes ini mengunci perilaku
+        // itu supaya regresi ketahuan langsung.
+        let slots = load_slots(&None);
+        assert_eq!(slots.len(), 16);
+        assert_eq!(visible_page_slots(&slots, 0).len(), 8);
+        assert_eq!(visible_page_slots(&slots, 1).len(), 8);
+    }
 }
