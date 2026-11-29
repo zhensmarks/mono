@@ -8,8 +8,10 @@
 //! menjalankan script JSX (save, replace, dll.). Tombol ini mematikan
 //! peringatan itu dengan menulis `WarnRunningScripts 0` ke `PSUserConfig.txt`
 //! di tiap folder settings Photoshop
-//! (`%APPDATA%\Adobe\Adobe Photoshop * Settings`); Photoshop perlu direstart
-//! sekali supaya berlaku.
+//! (`%APPDATA%\Adobe\Adobe Photoshop * Settings` — di layout asli folder ini
+//! BERSARANG satu level lebih dalam: `Adobe\Adobe Photoshop 2020\Adobe
+//! Photoshop 2020 Settings`; lihat `find_photoshop_settings_folders`);
+//! Photoshop perlu direstart sekali supaya berlaku.
 //!
 //! Pesan hasil di Windows SAMA PERSIS seperti C# (bahasa Inggris).
 //! Di Linux/macOS fitur ini tidak bermakna — klik tombol menampilkan toast
@@ -66,11 +68,34 @@ pub fn write_warn_running_scripts(config_file: &Path) -> std::io::Result<()> {
     }
 }
 
-/// Cari folder `Adobe Photoshop * Settings` langsung di bawah `adobe_dir`
-/// (cermin C# `Directory.GetDirectories(adobeDir, "Adobe Photoshop * Settings",
-/// TopDirectoryOnly)` — hanya folder, bukan file; `*` boleh kosong).
-/// Contoh cocok: "Adobe Photoshop 2024 Settings", "Adobe Photoshop 2025 Settings".
-/// Tidak cocok: "Adobe Photoshop Settings" (tanpa tahun), "Adobe Bridge 2024 Settings".
+/// Nama folder settings Photoshop: diawali `Adobe Photoshop ` dan diakhiri
+/// ` Settings` (cermin pola C# `"Adobe Photoshop * Settings"` — `*` boleh
+/// kosong). Contoh cocok: "Adobe Photoshop 2024 Settings".
+/// Tidak cocok: "Adobe Photoshop Settings" (tanpa tahun),
+/// "Adobe Bridge 2024 Settings".
+fn is_settings_folder_name(name: &str) -> bool {
+    let Some(rest) = name.strip_prefix("Adobe Photoshop ") else {
+        return false;
+    };
+    rest.strip_suffix(" Settings").is_some()
+}
+
+/// Cari folder `Adobe Photoshop * Settings` di bawah `adobe_dir`.
+///
+/// DIVERGENSI SENGAJA DARI C# — C# hanya mencari langsung di bawah folder
+/// Adobe (`Directory.GetDirectories(adobeDir, "Adobe Photoshop * Settings",
+/// TopDirectoryOnly)`), padahal layout Photoshop asli BERSARANG:
+/// `%APPDATA%\Adobe\Adobe Photoshop 2020\Adobe Photoshop 2020 Settings`
+/// (terbukti di PC abeng 29 Nov 2026: top-level `%APPDATA%\Adobe` tidak
+/// punya satu pun folder Settings, Settings 2020 + 2021 ada satu level
+/// lebih dalam). Akibatnya tombol petir C# — dan port yang menirunya —
+/// selalu gagal dengan "Photoshop settings folder not found".
+///
+/// Karena itu port ini mencari di DUA level:
+/// 1. langsung di bawah `adobe_dir` (layout flat — fallback, tetap jalan);
+/// 2. satu level lebih dalam, di tiap folder `Adobe Photoshop *`
+///    (layout bersarang yang asli).
+/// Hasil di-sort + dedup. Hanya folder, bukan file.
 pub fn find_photoshop_settings_folders(adobe_dir: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
     let Ok(entries) = fs::read_dir(adobe_dir) else {
@@ -84,14 +109,34 @@ pub fn find_photoshop_settings_folders(adobe_dir: &Path) -> Vec<PathBuf> {
             continue;
         }
         let name = entry.file_name().to_string_lossy().into_owned();
-        let Some(rest) = name.strip_prefix("Adobe Photoshop ") else {
+        if is_settings_folder_name(&name) {
+            out.push(entry.path());
+            continue;
+        }
+        // Layout bersarang: "Adobe Photoshop 2020" berisi
+        // "Adobe Photoshop 2020 Settings" — hanya cari di dalam folder
+        // yang namanya diawali "Adobe Photoshop ", bukan di folder lain.
+        if !name.starts_with("Adobe Photoshop ") {
+            continue;
+        }
+        let Ok(nested) = fs::read_dir(entry.path()) else {
             continue;
         };
-        if rest.strip_suffix(" Settings").is_some() {
-            out.push(entry.path());
+        for nested_entry in nested.flatten() {
+            let Ok(nft) = nested_entry.file_type() else {
+                continue;
+            };
+            if !nft.is_dir() {
+                continue;
+            }
+            let nested_name = nested_entry.file_name().to_string_lossy().into_owned();
+            if is_settings_folder_name(&nested_name) {
+                out.push(nested_entry.path());
+            }
         }
     }
     out.sort();
+    out.dedup();
     out
 }
 
@@ -278,6 +323,78 @@ mod tests {
         fs::create_dir_all(ps.join("PSUserConfig.txt")).unwrap();
         let msg = silence_photoshop_warnings(&dir);
         assert!(msg.starts_with("Error: "), "pesan: {}", msg);
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn silence_nested_layout_like_real_pc() {
+        // Tiruan persis fixture di APPDATA tes PC (Dex, 29 Nov 2026):
+        // layout BERSARANG — Settings 2020 berisi PSUserConfig.txt lama,
+        // Settings 2021 kosong (belum ada file).
+        let dir = fresh_dir("nested");
+        let adobe = dir.join("Adobe");
+        let ps2020 = adobe
+            .join("Adobe Photoshop 2020")
+            .join("Adobe Photoshop 2020 Settings");
+        let ps2021 = adobe
+            .join("Adobe Photoshop 2021")
+            .join("Adobe Photoshop 2021 Settings");
+        for d in [&ps2020, &ps2021] {
+            fs::create_dir_all(d).unwrap();
+        }
+        fs::write(
+            ps2020.join("PSUserConfig.txt"),
+            "WarnRunningScripts 1\nSomeOtherSetting 5\n",
+        )
+        .unwrap();
+        let msg = silence_photoshop_warnings(&dir);
+        assert_eq!(
+            msg,
+            "Done! Updated 2 settings folder(s). Restart Photoshop to apply."
+        );
+        // Baris lama diganti, baris lain utuh.
+        assert_eq!(
+            fs::read_to_string(ps2020.join("PSUserConfig.txt")).unwrap(),
+            "WarnRunningScripts 0\nSomeOtherSetting 5\n"
+        );
+        // Folder kosong tetap dihitung + file dibuat.
+        assert_eq!(
+            fs::read_to_string(ps2021.join("PSUserConfig.txt")).unwrap(),
+            "WarnRunningScripts 0\n"
+        );
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn find_mixed_flat_nested_sorted_and_unique() {
+        let dir = fresh_dir("mixed");
+        let adobe = dir.join("Adobe");
+        // Flat (level 0) + bersarang (level 1) untuk versi yang sama +
+        // bersarang untuk versi lain + yang tidak cocok di kedua level.
+        let flat = adobe.join("Adobe Photoshop 2020 Settings");
+        let nested2020 = adobe
+            .join("Adobe Photoshop 2020")
+            .join("Adobe Photoshop 2020 Settings");
+        let nested2022 = adobe
+            .join("Adobe Photoshop 2022")
+            .join("Adobe Photoshop 2022 Settings");
+        let bad_nested = adobe
+            .join("Adobe Photoshop 2023")
+            .join("Adobe Bridge 2023 Settings");
+        let bad_parent = adobe
+            .join("Other Folder")
+            .join("Adobe Photoshop 2024 Settings");
+        for d in [&flat, &nested2020, &nested2022, &bad_nested, &bad_parent] {
+            fs::create_dir_all(d).unwrap();
+        }
+        // File biasa bernama Settings — bukan folder, harus diabaikan.
+        fs::write(adobe.join("Adobe Photoshop 2021 Settings"), "bukan folder").unwrap();
+        let found = find_photoshop_settings_folders(&adobe);
+        // Ketiga folder yang cocok, terurut (urut PathBuf per komponen —
+        // "Adobe Photoshop 2020" < "Adobe Photoshop 2020 Settings"),
+        // tanpa duplikat; yang tidak cocok (Bridge, parent bukan
+        // "Adobe Photoshop *", file) tidak ada.
+        assert_eq!(found, vec![nested2020, flat, nested2022]);
         cleanup(&dir);
     }
 
