@@ -11,6 +11,7 @@ mod fullscreen;
 mod icons;
 mod local_update;
 mod markdown;
+mod mc_scan;
 mod notch_geom;
 mod notch_state;
 mod panel_extra;
@@ -4615,15 +4616,18 @@ struct RegulerScanState {
 /// Jalankan scan satu direktori reguler di thread latar (supaya UI
 /// tidak lag — master_creator: _RegularScanWorker). Hasil dikirim
 /// lewat channel; timer 250ms membacanya.
+/// `master_dirs` = folder lib master PSD (induk template master)
+/// untuk `best_psd` tiap baris (ala Master Creator).
 fn spawn_reguler_scan(
     dir: &str,
     rx_holder: &Arc<Mutex<Option<std::sync::mpsc::Receiver<(String, Vec<batch::RegulerRow>)>>>>,
+    master_dirs: Vec<std::path::PathBuf>,
 ) {
     let (tx, rx) = std::sync::mpsc::channel::<(String, Vec<batch::RegulerRow>)>();
     *rx_holder.lock().unwrap() = Some(rx);
     let dir_owned = dir.to_string();
     std::thread::spawn(move || {
-        let rows = batch::scan_reguler(std::path::Path::new(&dir_owned));
+        let rows = batch::scan_reguler(std::path::Path::new(&dir_owned), &master_dirs);
         let _ = tx.send((dir_owned, rows));
     });
 }
@@ -4679,10 +4683,11 @@ fn spawn_reguler_incremental(
         let root = std::path::Path::new(&dir);
         let new_fps = batch::reguler_month_fingerprints(root);
         let (mut changed, removed) = batch::reguler_cache_diff(&cache, &new_fps);
-        // Migrasi cache lama (sebelum hitungan file, counts_v == 0):
-        // baris cache tidak punya hitungan — pindai ulang SEMUA bulan
-        // sekali supaya angka terisi, lalu cache tersimpan counts_v = 1.
-        if cache.counts_v == 0 {
+        // Migrasi cache lama (sebelum hitungan file, counts_v == 0,
+        // atau sebelum analisis MC, counts_v == 1): baris cache
+        // tidak punya hitungan / field MC — pindai ulang SEMUA bulan
+        // sekali supaya terisi, lalu cache tersimpan counts_v = 2.
+        if cache.counts_v < 2 {
             changed = new_fps.iter().map(|fp| fp.name.clone()).collect();
         }
         if changed.is_empty() && removed.is_empty() {
@@ -4699,8 +4704,14 @@ fn spawn_reguler_incremental(
             sc.scanning = true;
         }
         let mut fresh: Vec<batch::RegulerRow> = Vec::new();
+        let master_dirs = master_lib_dirs(&db);
         for bulan in &changed {
-            fresh.extend(batch::scan_reguler_month(root, bulan, &root.join(bulan)));
+            fresh.extend(batch::scan_reguler_month(
+                root,
+                bulan,
+                &root.join(bulan),
+                &master_dirs,
+            ));
         }
         let old_rows = cache.rows.clone();
         let rows = batch::reguler_merge_rows(&old_rows, &changed, &removed, fresh);
@@ -4715,7 +4726,7 @@ fn spawn_reguler_incremental(
             scanned_at: batch::now_unix(),
             months: new_fps,
             rows: rows.clone(),
-            counts_v: 1,
+            counts_v: 2,
         };
         save_reguler_cache(&db, &new_cache);
         let toast = if n_added > 0 && n_removed > 0 {
@@ -4840,6 +4851,13 @@ fn reguler_display_rows(
             sekolah: e.name.clone(),
             path: e.path.clone(),
             counts: batch::FileCounts::default(),
+            // Baris fallback (working set, tanpa scan): analisis MC
+            // dihitung dari nama saja — nomor + jenis tetap berguna
+            // untuk subline + otomasi; NOTE/PSD tidak dicari di sini.
+            number: crate::mc_scan::parse_prefix_number(&e.name),
+            kind: crate::mc_scan::detect_kind(&e.name).label().to_string(),
+            note_codes: String::new(),
+            best_psd: String::new(),
         })
         .collect();
     // Dedup per nama sekolah (28 Nov 2026): satu sekolah bisa punya
@@ -4914,6 +4932,19 @@ fn push_reguler_to_ui_inner(
             } else {
                 r.counts.get(&st.file_count_ext) as i32
             },
+            // Analisis MC: jenis + kode NOTE + basename PSD master
+            // (path lengkap disimpan di cache, tampil cukup namanya);
+            // number -1 = tidak ada nomor prefix.
+            kind: slint::SharedString::from(r.kind.as_str()),
+            note_codes: slint::SharedString::from(r.note_codes.as_str()),
+            best_psd: slint::SharedString::from(
+                std::path::Path::new(&r.best_psd)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+                    .as_str(),
+            ),
+            number: r.number.map(|n| n as i32).unwrap_or(-1),
         })
         .collect();
     let row_count = rows.len();
@@ -5303,6 +5334,12 @@ fn ensure_batch_window(
         w.on_batch_run_script(move |a| {
             if let Some(ui) = ui_weak.upgrade() {
                 ui.invoke_batch_run_script(a);
+            }
+        });
+        let ui_weak = ui.as_weak();
+        w.on_batch_automation_run(move || {
+            if let Some(ui) = ui_weak.upgrade() {
+                ui.invoke_batch_automation_run();
             }
         });
         let ui_weak = ui.as_weak();
@@ -6200,13 +6237,17 @@ fn batch_start_run(
         if s.roots.is_empty() {
             return Err("Pilih folder sumber dulu.".to_string());
         }
-        let roots: Vec<(String, String)> = s
+        let (master, master2, master3) = batch_master_paths(db, script_file);
+        let roots: Vec<batch_exec::BatchRunRoot> = s
             .roots
             .iter()
             .map(|r| {
-                (
+                batch_exec::BatchRunRoot::new(
                     r.source_path.to_string_lossy().into_owned(),
                     r.output_path.to_string_lossy().into_owned(),
+                    master.clone(),
+                    master2.clone(),
+                    master3.clone(),
                 )
             })
             .collect();
@@ -6280,11 +6321,11 @@ fn batch_start_run(
         }
         let labels: Vec<String> = roots
             .iter()
-            .map(|(src, _)| {
-                std::path::Path::new(src)
+            .map(|r| {
+                std::path::Path::new(&r.src)
                     .file_name()
                     .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| src.clone())
+                    .unwrap_or_else(|| r.src.clone())
             })
             .collect();
         let title = if labels.len() == 1 {
@@ -6319,9 +6360,204 @@ fn batch_start_run(
         wrapper,
         script_file.to_string(),
         roots,
-        master,
-        master2,
-        master3,
+        output_base,
+        okebase,
+        user_name,
+    );
+    ui.set_batch_running(true);
+    sync_batch_to_open_window(batch_win, ui);
+    Ok(())
+}
+
+/// Folder-folder lib master PSD (induk dari tiap path template master
+/// yang terkonfigurasi) — dipakai scan Reguler untuk `best_psd`
+/// (ala Master Creator `find_best_psd_by_number`). Path template
+/// yang kosong / tidak ada filenya dilewati; duplikat dibuang.
+fn master_lib_dirs(db: &Option<Arc<Mutex<DatabaseService>>>) -> Vec<std::path::PathBuf> {
+    let keys = [
+        ("Paths.Wisuda", "Configs.Master.Wisuda10RP"),
+        ("Paths.Wisuda8R", "Configs.Master.Wisuda8R"),
+        ("Paths.Manasik", "Configs.Master.Manasik10RP"),
+        ("Paths.Manasik8R", "Configs.Master.Manasik8R"),
+        ("Paths.Profesi", "Configs.Master.Profesi"),
+        ("Paths.Sporty", "Configs.Master.Sporty"),
+        ("Paths.Profesi8R", "Configs.Master.Profesi8R"),
+        ("Paths.PasFoto", "Configs.Master.PasFoto"),
+    ];
+    let mut dirs: Vec<std::path::PathBuf> = Vec::new();
+    for (port_key, csharp_key) in keys {
+        let p = batch_db_get(db, port_key, csharp_key);
+        if p.trim().is_empty() {
+            continue;
+        }
+        let pb = std::path::PathBuf::from(&p);
+        let Some(parent) = pb.parent().map(|x| x.to_path_buf()) else {
+            continue;
+        };
+        if !dirs.contains(&parent) {
+            dirs.push(parent);
+        }
+    }
+    dirs
+}
+
+/// Otomasi BATCH ala Master Creator (`start_automation_auto`):
+/// ambil baris Daftar yang sedang tampil → pilih urutan proses
+/// (`select_automation_rows`: bernomor dulu, urut nomor) → tiap
+/// baris jadi satu root run dengan skrip dari jenisnya
+/// (`resolve_automation_script`) + master dari skrip itu. Baris
+/// yang skripnya tidak ketemu / masternya belum diset DILEWATI
+/// dengan peringatan di log (bukan gagal total — MC juga
+/// melewati item yang tidak bisa diproses). Output = LocalOutput
+/// ('pending'); Task Manager menampilkan progress per item.
+/// Mengembalikan Err(toast) bila tidak ada satu pun baris yang
+/// bisa diproses.
+#[allow(clippy::too_many_arguments)]
+fn batch_start_automation(
+    ui: &AppWindow,
+    handle: &Arc<batch_exec::BatchRunHandle>,
+    db: &Option<Arc<Mutex<DatabaseService>>>,
+    st: &Arc<Mutex<batch::BatchState>>,
+    pl: &Arc<Mutex<ProcessLogService>>,
+    task_cell: &std::rc::Rc<std::cell::RefCell<Option<TaskManagerWindow>>>,
+    task_visible: &std::rc::Rc<std::cell::Cell<bool>>,
+    scan: &Arc<Mutex<RegulerScanState>>,
+    batch_win: &BatchWinCell,
+) -> Result<(), String> {
+    if handle.is_running() {
+        return Err("Proses sedang berjalan — tekan Stop dulu.".to_string());
+    }
+    let (rows, output_base, okebase) = {
+        let s = st.lock().unwrap();
+        let sc = scan.lock().unwrap();
+        let (displayed, _fallback) = reguler_display_rows(&s, &sc);
+        let picked = batch::select_automation_rows(&displayed);
+        (picked, s.local_output.clone(), s.oke_base.clone())
+    };
+    if rows.is_empty() {
+        return Err("Tidak ada sekolah di Daftar untuk diotomasi.".to_string());
+    }
+    if output_base.trim().is_empty() {
+        return Err("Output Base belum diset di Settings > Paths.".to_string());
+    }
+    let scripts_dir = batch_scripts_dir(db);
+    let wrapper = scripts_dir.join("batch_wrapper.py");
+    if !wrapper.is_file() {
+        return Err(format!(
+            "batch_wrapper.py tidak ditemukan di {} — atur ScriptsPath di Settings.",
+            scripts_dir.display()
+        ));
+    }
+    let mut roots: Vec<batch_exec::BatchRunRoot> = Vec::new();
+    // Nama sekolah yang BENAR-BENAR jalan (bukan semua yang dipilih):
+    // fase Task Manager harus sama persis dengan roots — sekolah yang
+    // dilewati (skrip/master tidak ada) TIDAK boleh tampil sebagai
+    // fase, apalagi tercetak ✓ (temuan verifikasi GUI batch2-06).
+    let mut run_labels: Vec<String> = Vec::new();
+    let mut skipped: Vec<String> = Vec::new();
+    for row in &rows {
+        let kind = crate::mc_scan::McKind::from_label(&row.kind);
+        let Some(script) =
+            batch_exec::resolve_automation_script(kind, &row.sekolah, &scripts_dir)
+        else {
+            skipped.push(format!(
+                "{} — skrip '{}' tidak ada di Scripts/Master",
+                row.sekolah,
+                crate::mc_scan::kind_script_file(
+                    kind,
+                    &row.sekolah,
+                    &batch_exec::scan_master_scripts(&scripts_dir)
+                        .iter()
+                        .map(|e| e.filename.clone())
+                        .collect::<Vec<_>>()
+                )
+            ));
+            continue;
+        };
+        let (master, master2, master3) = batch_master_paths(db, &script);
+        let is_buat_master = script.to_ascii_lowercase().contains("buat_master");
+        if master.trim().is_empty() && !is_buat_master {
+            skipped.push(format!(
+                "{} — Master Template untuk '{}' belum diset di Settings > Paths",
+                row.sekolah, script
+            ));
+            continue;
+        }
+        // Sumber = folder sekolah; PILIHAN di-resolve seperti jalur
+        // cepat Daftar (resolve_pilihan_dir) supaya wrapper menerima
+        // folder foto yang benar.
+        let src_path = std::path::PathBuf::from(&row.path);
+        let src = batch::resolve_pilihan_dir(&src_path)
+            .unwrap_or(src_path)
+            .to_string_lossy()
+            .into_owned();
+        roots.push(
+            batch_exec::BatchRunRoot::new(
+                src,
+                output_base.clone(),
+                master,
+                master2,
+                master3,
+            )
+            .with_script(script),
+        );
+        run_labels.push(row.sekolah.clone());
+    }
+    {
+        let mut lg = pl.lock().unwrap();
+        for s in &skipped {
+            lg.add_log(format!("[PERINGATAN] Lewati otomasi: {}", s));
+        }
+        lg.add_log(format!(
+            "[INFO] Otomasi ala Master Creator: {} dari {} sekolah diproses berurutan.",
+            roots.len(),
+            rows.len()
+        ));
+    }
+    push_log_lines(ui, pl);
+    if roots.is_empty() {
+        return Err(format!(
+            "Tidak ada sekolah yang bisa diotomasi ({} dilewati — lihat log).",
+            skipped.len()
+        ));
+    }
+    // Task Manager: satu tugas per run otomasi, fasenya = tiap sekolah
+    // yang benar-benar diproses (run_labels, bukan semua baris pilih).
+    {
+        let mut s = st.lock().unwrap();
+        let labels: Vec<String> = run_labels.clone();
+        let title = format!("Otomasi — {} sekolah", roots.len());
+        let id = format!(
+            "otomasi-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis())
+                .unwrap_or(0)
+        );
+        let label_refs: Vec<&str> = labels.iter().map(|l| l.as_str()).collect();
+        let mut task = batch::BatchTask::new(&id, &title, &label_refs);
+        task.state = batch::TaskState::Running;
+        if let Some(first) = task.phases.first_mut() {
+            first.state = batch::PhaseState::Running;
+        }
+        s.push_task(task);
+        push_tasks_to_ui(ui, &s);
+        push_tasks_to_panel(task_cell, &s);
+    }
+    open_task_manager_window(ui, task_cell, task_visible, st, handle, db, pl, batch_win);
+    let user_name = {
+        let n = batch_db_get(db, "User.Name", "User.Name");
+        if n.trim().is_empty() {
+            "USER".to_string()
+        } else {
+            n
+        }
+    };
+    batch_exec::start_batch_run(
+        Arc::clone(handle),
+        wrapper,
+        "buat_master.py".to_string(),
+        roots,
         output_base,
         okebase,
         user_name,
@@ -7460,7 +7696,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     sc.dir = dir.clone();
                     sc.scanning = true;
                 }
-                spawn_reguler_scan(&dir, &reguler_scan_rx);
+                spawn_reguler_scan(&dir, &reguler_scan_rx, master_lib_dirs(&db));
             }
         }
     }
@@ -10034,7 +10270,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     sc.all.clear();
                     sc.scanning = true;
                 }
-                spawn_reguler_scan(&dir, &rxh);
+                spawn_reguler_scan(&dir, &rxh, master_lib_dirs(&db_c));
                 let run_active = handle.is_running();
                 push_reguler_to_ui(&ui, &st.lock().unwrap(), &scan.lock().unwrap(), run_active, &batch_c);
             }
@@ -10212,6 +10448,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let scan = reguler_scan_state.clone();
         let rxh = reguler_scan_rx.clone();
         let handle = batch_run_handle.clone();
+        let db_c = db.clone();
         ui.on_batch_reguler_refresh(move || {
             let Some(ui) = ui_weak.upgrade() else {
                 return;
@@ -10225,7 +10462,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 let mut sc = scan.lock().unwrap();
                 sc.scanning = true;
             }
-            spawn_reguler_scan(&dir, &rxh);
+            spawn_reguler_scan(&dir, &rxh, master_lib_dirs(&db_c));
             let run_active = handle.is_running();
             push_reguler_to_ui(&ui, &st.lock().unwrap(), &scan.lock().unwrap(), run_active, &batch_c);
         });
@@ -10275,6 +10512,30 @@ fn main() -> Result<(), slint::PlatformError> {
                 &ui, &handle, &db_c, &st, &pl, &task_cell, &task_visible, &filename, &batch_c,
             ) {
                 eprintln!("[batch] run-script '{}' gagal: {}", name, msg);
+                ui.set_toast(slint::SharedString::from(msg));
+            }
+        });
+    }
+    {
+        // -- ▶ Otomasi (ala Master Creator): proses baris Daftar
+        // berurutan, skrip dipilih dari jenis tiap sekolah. --
+        let ui_weak = ui.as_weak();
+        let batch_c = batch_win_cell.clone();
+        let handle = batch_run_handle.clone();
+        let st = batch_state.clone();
+        let db_c = db.clone();
+        let pl = proc_log.clone();
+        let scan = reguler_scan_state.clone();
+        let task_cell = task_win.clone();
+        let task_visible = task_win_visible.clone();
+        ui.on_batch_automation_run(move || {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            if let Err(msg) = batch_start_automation(
+                &ui, &handle, &db_c, &st, &pl, &task_cell, &task_visible, &scan, &batch_c,
+            ) {
+                eprintln!("[batch] otomasi gagal: {}", msg);
                 ui.set_toast(slint::SharedString::from(msg));
             }
         });
@@ -16758,7 +17019,7 @@ fn main() -> Result<(), slint::PlatformError> {
                         scanned_at: batch::now_unix(),
                         months: batch::reguler_month_fingerprints(std::path::Path::new(&dir)),
                         rows,
-                        counts_v: 1,
+                        counts_v: 2,
                     };
                     eprintln!(
                         "[reguler-scan] {}: scan penuh selesai, {} baris, {} bulan — cache disimpan",

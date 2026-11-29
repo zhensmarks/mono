@@ -298,18 +298,83 @@ fn run_one_root(
     }
 }
 
+/// Satu root sumber untuk satu run BATCH: folder sumber + folder
+/// keluaran + skrip + template master yang dipakai root itu.
+/// Skrip & master bisa berbeda per root (otomasi ala Master Creator
+/// memilih skrip dari jenis folder: wisuda.py / profesi.py / ...).
+#[derive(Debug, Clone)]
+pub struct BatchRunRoot {
+    pub src: String,
+    pub out: String,
+    /// Skrip khusus root ini (mis. "wisuda.py"); None = pakai
+    /// `target` (skrip default run ini, mis. "buat_master.py").
+    pub script_file: Option<String>,
+    pub master: String,
+    pub master2: String,
+    pub master3: String,
+}
+
+impl BatchRunRoot {
+    pub fn new(
+        src: String,
+        out: String,
+        master: String,
+        master2: String,
+        master3: String,
+    ) -> Self {
+        BatchRunRoot {
+            src,
+            out,
+            script_file: None,
+            master,
+            master2,
+            master3,
+        }
+    }
+
+    pub fn with_script(mut self, script_file: String) -> Self {
+        self.script_file = Some(script_file);
+        self
+    }
+}
+
+/// Pilih skrip otomasi untuk satu folder sekolah ala Master Creator:
+/// jenis folder → nama skrip (`kind_script_file`), hanya bila file
+/// skrip itu ADA di `Scripts/Master/`; bila skrip jenisnya tidak ada
+/// → fallback `buat_master.py` bila ada; bila itu pun tidak ada →
+/// None (item dilewati dengan peringatan oleh pemanggil).
+pub fn resolve_automation_script(
+    kind: crate::mc_scan::McKind,
+    folder_name: &str,
+    scripts_dir: &std::path::Path,
+) -> Option<String> {
+    // `scan_master_scripts` menerima folder Scripts (ia sendiri yang
+    // menambahkan "Master") — jangan join "Master" di sini.
+    let entries = scan_master_scripts(scripts_dir);
+    let available: Vec<String> = entries.iter().map(|e| e.filename.clone()).collect();
+    let picked = crate::mc_scan::kind_script_file(kind, folder_name, &available);
+    let master_dir = scripts_dir.join("Master");
+    if master_dir.join(&picked).is_file() {
+        return Some(picked);
+    }
+    // Skrip jenis tidak ada → fallback buat_master.py bila ada.
+    if picked != "buat_master.py" && master_dir.join("buat_master.py").is_file() {
+        return Some("buat_master.py".to_string());
+    }
+    None
+}
+
 /// Jalankan script untuk SEMUA root berurutan (C# `ExecuteMaster`).
 /// Dipanggil sekali dari thread worker baru; mengirim event ke channel
-/// yang dibaca timer UI. `roots`: (source_path, output_path) per root.
+/// yang dibaca timer UI. Tiap root memakai skrip + master-nya sendiri
+/// (`BatchRunRoot`); `target` = skrip default bila root tidak punya
+/// skrip sendiri.
 #[allow(clippy::too_many_arguments)]
 pub fn start_batch_run(
     handle: Arc<BatchRunHandle>,
     wrapper: std::path::PathBuf,
     target: String,
-    roots: Vec<(String, String)>,
-    master: String,
-    master2: String,
-    master3: String,
+    roots: Vec<BatchRunRoot>,
     output_base: String,
     okebase: String,
     user_name: String,
@@ -326,24 +391,32 @@ pub fn start_batch_run(
             "[INFO] Memulai Batch Master: {}",
             target
         )));
-        for (src, _out) in &roots {
+        for root in &roots {
             if handle.stop_requested.load(Ordering::SeqCst) {
                 let _ = tx.send(BatchExecMsg::Stopped);
                 handle.running.store(false, Ordering::SeqCst);
                 return;
             }
+            // Skrip per root (otomasi MC) — `handle.script_file`
+            // ikut berubah supaya deteksi `has-manifest` saat sukses
+            // memakai skrip root yang sedang jalan.
+            let script = root
+                .script_file
+                .clone()
+                .unwrap_or_else(|| target.clone());
+            *handle.script_file.lock().unwrap() = script.clone();
             let _ = tx.send(BatchExecMsg::Line(format!(
-                "[INFO] Memproses: {}...",
-                src
+                "[INFO] Memproses: {} ({} )...",
+                root.src, script
             )));
             let code = run_one_root(
                 python,
                 &wrapper,
-                &target,
-                src,
-                &master,
-                &master2,
-                &master3,
+                &script,
+                &root.src,
+                &root.master,
+                &root.master2,
+                &root.master3,
                 &output_base,
                 &okebase,
                 &user_name,
@@ -361,7 +434,7 @@ pub fn start_batch_run(
                         handle.failed.store(true, Ordering::SeqCst);
                     }
                     let _ = tx.send(BatchExecMsg::RootDone {
-                        root: src.clone(),
+                        root: root.src.clone(),
                         code: c,
                     });
                 }
@@ -369,7 +442,7 @@ pub fn start_batch_run(
                     handle.failed.store(true, Ordering::SeqCst);
                     let _ = tx.send(BatchExecMsg::Error(format!(
                         "Gagal menjalankan wrapper untuk {}",
-                        src
+                        root.src
                     )));
                 }
             }
@@ -490,6 +563,35 @@ mod tests {
         let list = scan_master_scripts(&d);
         let names: Vec<&str> = list.iter().map(|e| e.display.as_str()).collect();
         assert_eq!(names, vec!["pasfoto", "wisuda"]);
+    }
+
+    #[test]
+    fn resolve_automation_script_picks_kind_script() {
+        // Regresi 29 Nov 2026 (temuan verifikasi GUI batch2-03):
+        // `resolve_automation_script` sempat memanggil
+        // `scan_master_scripts(&scripts_dir.join("Master"))`, padahal
+        // fungsi itu sendiri yang menambahkan "Master" — hasilnya
+        // daftar kosong dan semua otomasi jatuh ke buat_master.py.
+        use crate::mc_scan::McKind;
+        let d = tmpdir("resolve-script");
+        let m = d.join("Master");
+        write_file(&m.join("wisuda.py"), "# stub\n");
+        write_file(&m.join("buat_master.py"), "# stub\n");
+        assert_eq!(
+            resolve_automation_script(McKind::Wisuda, "2. WISUDA SDN X", &d),
+            Some("wisuda.py".to_string())
+        );
+        // Skrip jenis tidak ada → fallback buat_master.py.
+        assert_eq!(
+            resolve_automation_script(McKind::Profesi, "SDN PROFESI", &d),
+            Some("buat_master.py".to_string())
+        );
+        // Tidak ada satu pun → None (item dilewati).
+        let empty = tmpdir("resolve-script-empty");
+        assert_eq!(
+            resolve_automation_script(McKind::Wisuda, "2. WISUDA SDN X", &empty),
+            None
+        );
     }
 
     #[test]

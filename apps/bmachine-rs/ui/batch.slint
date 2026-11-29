@@ -40,6 +40,11 @@ export struct RegulerDirRow {
 }
 
 // Satu baris sekolah hasil scan Folder Reguler (tahap 4).
+// Field MC (29 Nov 2026, scan ala Master Creator): kind = label
+// jenis (WISUDA/PROFESI/.../UNKNOWN, "" = cache lama), number =
+// nomor prefix (-1 = tidak ada, MC hanya kenal "26."/"26)"/"26,"),
+// note-codes = kode dari NOTE ("TIPE 12, WSD 3"), best-psd =
+// basename PSD master paling cocok ("" = tidak ada).
 export struct RegulerSchoolRow {
     bulan: string,
     marketing: string,
@@ -48,6 +53,10 @@ export struct RegulerSchoolRow {
     // Jumlah file rekursif di folder sekolah untuk ekstensi yang
     // dipilih; -1 = belum dihitung (cache lama) / jangan tampilkan.
     file-count: int,
+    kind: string,
+    note-codes: string,
+    best-psd: string,
+    number: int,
 }
 
 component BatchTreeRow inherits Rectangle {
@@ -369,6 +378,7 @@ component BatchListActions inherits HorizontalLayout {
     callback reguler-manage();
     callback open-task-manager();
     callback tear-off-center();
+    callback run-automation();
     spacing: 8px * root.scale;
     Btn {
         label: "Pilih Folder";
@@ -381,6 +391,12 @@ component BatchListActions inherits HorizontalLayout {
         variant: "ghost";
         scale: root.scale;
         clicked => { root.reguler-manage(); }
+    }
+    Btn {
+        label: "▶ Otomasi";
+        variant: "ghost";
+        scale: root.scale;
+        clicked => { root.run-automation(); }
     }
     Btn {
         label: "☰ Tugas";
@@ -517,6 +533,7 @@ export component BatchView inherits Rectangle {
     callback batch-confirm-new-folder(string, string);
     callback batch-cancel-new-folder();
     callback batch-run-script(string);
+    callback batch-automation-run();
     callback batch-copy-master();
     callback batch-stop();
     callback batch-replace-auto();
@@ -1190,6 +1207,7 @@ export component BatchView inherits Rectangle {
                                 show-tear-off: root.show-tear-off;
                                 pick-folder() => { root.batch-pick-folder(); }
                                 reguler-manage() => { root.batch-reguler-manage(); }
+                                run-automation() => { root.batch-automation-run(); }
                                 open-task-manager() => { root.batch-open-task-manager(); }
                                 tear-off-center() => { root.batch-tear-off-center(); }
                             }
@@ -1202,6 +1220,7 @@ export component BatchView inherits Rectangle {
                                 show-tear-off: root.show-tear-off;
                                 pick-folder() => { root.batch-pick-folder(); }
                                 reguler-manage() => { root.batch-reguler-manage(); }
+                                run-automation() => { root.batch-automation-run(); }
                                 open-task-manager() => { root.batch-open-task-manager(); }
                                 tear-off-center() => { root.batch-tear-off-center(); }
                             }
@@ -1276,8 +1295,9 @@ export component BatchView inherits Rectangle {
                                         // Baris 2: bulan · marketing · N <ekstensi>
                                         // (angka dari cache scan; -1 = belum
                                         // dihitung → tidak tampil, layout satu
-                                        // kolom tetap utuh).
-                                        text: r.bulan + (r.marketing != "" ? " · " + r.marketing : "") + (r.file-count >= 0 ? " · " + r.file-count + " " + root.batch-file-count-ext-label : "");
+                                        // kolom tetap utuh) · JENIS (MC) · kode
+                                        // NOTE · PSD master paling cocok.
+                                        text: r.bulan + (r.marketing != "" ? " · " + r.marketing : "") + (r.file-count >= 0 ? " · " + r.file-count + " " + root.batch-file-count-ext-label : "") + (r.kind != "" && r.kind != "UNKNOWN" ? " · " + r.kind : "") + (r.note-codes != "" ? " · " + r.note-codes : "") + (r.best-psd != "" ? " · PSD: " + r.best-psd : "");
                                         font-size: 11px * root.ui-scale;
                                         color: Design.text-muted;
                                         overflow: elide;

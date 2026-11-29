@@ -706,6 +706,23 @@ pub struct RegulerRow {
     /// dibaca; hitungannya 0 sampai scan ulang berikutnya.
     #[serde(default)]
     pub counts: FileCounts,
+    /// Nomor prefix ala Master Creator (`parse_prefix_number`):
+    /// "26. TK..." → 26; "26_TK..." → None (regex MC hanya kenal
+    /// "26." / "26)" / "26,"). `#[serde(default)]` = cache lama.
+    #[serde(default)]
+    pub number: Option<u32>,
+    /// Jenis ala Master Creator (`detect_kind`): WISUDA / PROFESI /
+    /// PAS_FOTO / ... / UNKNOWN. "" = cache lama (belum dianalisis).
+    #[serde(default)]
+    pub kind: String,
+    /// Kode dari NOTE sekolah (TIPE/WSD/MSK/bersama), format tampil
+    /// ("TIPE 12, WSD 3") — "" bila tidak ada kode.
+    #[serde(default)]
+    pub note_codes: String,
+    /// PSD master paling cocok untuk nomor sekolah ini (path lengkap)
+    /// — "" bila tidak ada yang cocok / tidak ada lib master.
+    #[serde(default)]
+    pub best_psd: String,
 }
 
 // ---------------------------------------------------------------------------
@@ -819,10 +836,13 @@ pub fn marketing_from_note(folder: &Path) -> String {
 /// Scan folder root untuk tabel Folder Reguler: tiap folder bulan
 /// (pola `DD BULAN YYYY`) → tiap subfolder = satu baris sekolah.
 /// Jalan di thread latar (pemanggil) supaya UI tidak lag.
-pub fn scan_reguler(root: &Path) -> Vec<RegulerRow> {
+/// `master_dirs` = folder-folder lib master PSD (induk dari path
+/// template master yang terkonfigurasi) — untuk `best_psd` tiap
+/// baris; kosong = best_psd selalu "".
+pub fn scan_reguler(root: &Path, master_dirs: &[PathBuf]) -> Vec<RegulerRow> {
     let mut rows = Vec::new();
     for (bulan, mpath) in month_folders_sorted(root) {
-        rows.extend(scan_reguler_month(root, &bulan, &mpath));
+        rows.extend(scan_reguler_month(root, &bulan, &mpath, master_dirs));
     }
     rows
 }
@@ -851,7 +871,14 @@ fn month_folders_sorted(root: &Path) -> Vec<(String, PathBuf)> {
 /// Pindai SATU folder bulan → baris-baris sekolah di bulan itu.
 /// Dipakai scan penuh (scan_reguler) dan refresh inkremental
 /// (hanya bulan yang mtime-nya berubah yang dipindai ulang).
-pub fn scan_reguler_month(_root: &Path, bulan: &str, mpath: &Path) -> Vec<RegulerRow> {
+/// Tiap baris diperkaya analisis ala Master Creator (nomor, jenis,
+/// kode NOTE, PSD master paling cocok) — lihat `enrich_reguler_row`.
+pub fn scan_reguler_month(
+    _root: &Path,
+    bulan: &str,
+    mpath: &Path,
+    master_dirs: &[PathBuf],
+) -> Vec<RegulerRow> {
     let mut rows = Vec::new();
     let Ok(sd) = std::fs::read_dir(mpath) else {
         return rows;
@@ -883,42 +910,71 @@ pub fn scan_reguler_month(_root: &Path, bulan: &str, mpath: &Path) -> Vec<Regule
                 })
             })
             .unwrap_or(false);
-        // Sekolah dikenali juga dari anak PILIHAN-nya: kategori (mis.
-        // "1. PAS FOTO") berisi sekolah, bukan PILIHAN langsung — jadi
-        // folder yang punya anak bernama PILIHAN adalah sekolah, walau
-        // tidak punya file langsung (tanpa NOTE.txt). Tanpa ini,
-        // sekolah semacam itu salah dibaca sebagai kategori dan
-        // namanya jadi "PILIHAN" (temuan verifikasi 28 Nov 2026:
-        // SDN-B yang hanya berisi folder PILIHAN).
-        let has_pilihan_child = child_dirs
-            .iter()
-            .any(|(n, _)| n.eq_ignore_ascii_case("pilihan"));
-        if !child_dirs.is_empty() && !has_files && !has_pilihan_child {
+        // Sekolah dikenali juga dari anak isi-sekolahnya: kategori
+        // (mis. "1. PAS FOTO") berisi sekolah, bukan DOC/MENTAHAN/
+        // PILIHAN langsung — jadi folder yang punya anak bernama
+        // DOC / MENTAHAN* / PILIHAN* adalah sekolah, walau tidak
+        // punya file langsung (tanpa NOTE.txt). Tanpa ini, sekolah
+        // semacam itu salah dibaca sebagai kategori dan namanya jadi
+        // "DOC"/"PILIHAN" (temuan verifikasi 28 Nov 2026: SDN-B
+        // yang hanya berisi folder PILIHAN; 29 Nov 2026: sekolah
+        // tes yang hanya berisi DOC).
+        let has_school_child = child_dirs.iter().any(|(n, _)| {
+            let up = n.to_ascii_uppercase();
+            up == "DOC"
+                || up.starts_with("MENTAHAN")
+                || up.starts_with("PILIHAN")
+        });
+        if !child_dirs.is_empty() && !has_files && !has_school_child {
             for (sekolah, spath) in child_dirs {
-                let marketing = marketing_from_note(&spath);
-                rows.push(RegulerRow {
-                    bulan: bulan.to_string(),
-                    marketing,
-                    sekolah,
-                    path: spath.to_string_lossy().into_owned(),
-                    // Hitungan file rekursif (angka di kanan nama):
-                    // dihitung di sini — di thread scan latar — lalu
-                    // disimpan di cache, supaya UI tinggal membaca.
-                    counts: count_files_recursive(&spath),
-                });
+                rows.push(enrich_reguler_row(bulan, &sekolah, &spath, master_dirs));
             }
         } else {
-            let marketing = marketing_from_note(&path);
-            rows.push(RegulerRow {
-                bulan: bulan.to_string(),
-                marketing,
-                sekolah: name,
-                path: path.to_string_lossy().into_owned(),
-                counts: count_files_recursive(&path),
-            });
+            rows.push(enrich_reguler_row(bulan, &name, &path, master_dirs));
         }
     }
     rows
+}
+
+/// Bangun satu baris sekolah + analisis ala Master Creator:
+/// nomor prefix, jenis dari nama, kode dari NOTE, PSD master.
+/// Hitungan file rekursif dihitung di sini (thread scan latar).
+fn enrich_reguler_row(
+    bulan: &str,
+    sekolah: &str,
+    spath: &Path,
+    master_dirs: &[PathBuf],
+) -> RegulerRow {
+    let marketing = marketing_from_note(spath);
+    let number = crate::mc_scan::parse_prefix_number(sekolah);
+    let kind = crate::mc_scan::detect_kind(sekolah);
+    let note_blob = crate::mc_scan::collect_note_text(spath);
+    let note_codes = crate::mc_scan::format_note_codes(
+        &crate::mc_scan::extract_note_codes(&note_blob),
+    );
+    // PSD master: hanya bila ada nomor (MC butuh `num3`) + ada lib.
+    let best_psd = match number {
+        Some(n) if !master_dirs.is_empty() => {
+            let must = crate::mc_scan::must_contain_for_kind(kind);
+            crate::mc_scan::find_best_psd_in_dirs(
+                master_dirs,
+                &crate::mc_scan::num3_str(n),
+                &must,
+            )
+        }
+        _ => String::new(),
+    };
+    RegulerRow {
+        bulan: bulan.to_string(),
+        marketing,
+        sekolah: sekolah.to_string(),
+        path: spath.to_string_lossy().into_owned(),
+        counts: count_files_recursive(spath),
+        number,
+        kind: kind.label().to_string(),
+        note_codes,
+        best_psd,
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1237,8 +1293,8 @@ pub fn reguler_months(rows: &[RegulerRow]) -> Vec<String> {
     months
 }
 
-/// Filter baris scan: teks cari (nama sekolah, tak peka huruf besar) +
-/// bulan ("" = semua bulan).
+/// Filter baris scan: teks cari (nama sekolah / jenis / kode NOTE,
+/// tak peka huruf besar) + bulan ("" = semua bulan).
 pub fn filter_reguler_rows(rows: &[RegulerRow], query: &str, month: &str) -> Vec<RegulerRow> {
     let q = query.trim().to_ascii_lowercase();
     rows.iter()
@@ -1246,10 +1302,48 @@ pub fn filter_reguler_rows(rows: &[RegulerRow], query: &str, month: &str) -> Vec
             (month.is_empty() || r.bulan == month)
                 && (q.is_empty()
                     || r.sekolah.to_ascii_lowercase().contains(&q)
-                    || r.marketing.to_ascii_lowercase().contains(&q))
+                    || r.marketing.to_ascii_lowercase().contains(&q)
+                    || r.kind.to_ascii_lowercase().contains(&q)
+                    || r.note_codes.to_ascii_lowercase().contains(&q))
         })
         .cloned()
         .collect()
+}
+
+// ---------------------------------------------------------------------------
+// Otomasi ala Master Creator — pilih baris yang diproses berurutan.
+// Aturan MC (`scan_targets`, diadaptasi ke model baris Daftar):
+// - Per bulan (urut natural): bila ada baris bernomor → HANYA yang
+//   bernomor, urut nomor naik; folder tak bernomor dibuang (MC:
+//   `others` tidak dipakai bila ada yang bernomor).
+// - Bila tak ada yang bernomor di bulan itu → semua baris bulan itu
+//   (= kelas-kelas dari root, fallback MC: root sendiri jadi satu
+//   target), urut natural nama sekolah.
+// Baris dari bulan berbeda tidak dicampur: bulan diproses satu-satu.
+// ---------------------------------------------------------------------------
+
+/// Pilih baris untuk otomasi dari baris yang sedang tampil (sudah
+/// difilter bulan + cari). Urutan = urutan proses otomasi.
+pub fn select_automation_rows(rows: &[RegulerRow]) -> Vec<RegulerRow> {
+    // Kelompokkan per bulan (urut natural), pertahankan urutan bulan.
+    let mut months: Vec<String> = rows.iter().map(|r| r.bulan.clone()).collect();
+    months.sort_by(|a, b| natural_cmp(a, b));
+    months.dedup();
+    let mut out: Vec<RegulerRow> = Vec::new();
+    for bulan in months {
+        let mut group: Vec<&RegulerRow> =
+            rows.iter().filter(|r| r.bulan == bulan).collect();
+        let mut numbered: Vec<&RegulerRow> =
+            group.iter().copied().filter(|r| r.number.is_some()).collect();
+        if !numbered.is_empty() {
+            numbered.sort_by_key(|r| r.number.unwrap_or(0));
+            out.extend(numbered.into_iter().cloned());
+        } else {
+            group.sort_by(|a, b| natural_cmp(&a.sekolah, &b.sekolah));
+            out.extend(group.into_iter().cloned());
+        }
+    }
+    out
 }
 
 // ---------------------------------------------------------------------------
@@ -1864,7 +1958,7 @@ mod tests {
         fs::write(s.join("NOTE.txt"), "MARKETING: AMEL\nlain-lain\n").unwrap();
         fs::create_dir(m.join("28_SDN BANTAR KAMBING 03")).unwrap();
         fs::create_dir(d.join("bukan bulan")).unwrap();
-        let rows = scan_reguler(&d);
+        let rows = scan_reguler(&d, &[]);
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].bulan, "02 AGUSTUS 2025");
         assert_eq!(rows[0].sekolah, "27_SDN RANCAIYUH I");
@@ -1925,7 +2019,7 @@ mod tests {
         assert_eq!(old.len(), 2);
         assert!(!old[0].locked);
         // Filter: cari sekolah + bulan.
-        let rows = scan_reguler(&d);
+        let rows = scan_reguler(&d, &[]);
         assert_eq!(rows.len(), 1);
         assert_eq!(filter_reguler_rows(&rows, "rancaiyuh", "").len(), 1);
         assert_eq!(filter_reguler_rows(&rows, "bantar", "").len(), 0);
@@ -1955,7 +2049,7 @@ mod tests {
         let school_c = d.join("08 Agustus 2026").join("SDN Langsung");
         fs::create_dir_all(&school_c).unwrap();
         fs::write(school_c.join("foto.jpg"), b"x").unwrap();
-        let rows = scan_reguler(&d);
+        let rows = scan_reguler(&d, &[]);
         assert_eq!(rows.len(), 3);
         let names: Vec<&str> = rows.iter().map(|r| r.sekolah.as_str()).collect();
         assert!(names.contains(&"SDN Kedung Waringin 3"));
@@ -1972,6 +2066,85 @@ mod tests {
     }
 
     #[test]
+    fn reguler_rows_enriched_mc_scan() {
+        // Pengayaan ala Master Creator saat scan: nomor, jenis, kode
+        // NOTE, PSD master paling cocok.
+        let d = tmpdir("reguler-mc-enrich");
+        let m = d.join("05 November 2026");
+        // Sekolah bernomor + jenis WISUDA + NOTE berisi TIPE.
+        let wis = m.join("2. WISUDA SDN X");
+        fs::create_dir_all(&wis).unwrap();
+        fs::write(wis.join("foto.jpg"), b"x").unwrap();
+        fs::write(wis.join("NOTE.txt"), "TIPE 12\nMARKETING: AMEL\n").unwrap();
+        // Sekolah underscore (gaya nyata abeng): nomor None, kind UNKNOWN.
+        let sus = m.join("26_TK PUTRA AMANAH (SUSULAN)");
+        fs::create_dir_all(sus.join("DOC")).unwrap();
+        fs::write(sus.join("DOC").join("a.jpg"), b"x").unwrap();
+        // Lib master: PSD WISUDA-002 di subfolder.
+        let lib = d.join("MASTERLIB");
+        fs::create_dir_all(lib.join("WISUDA")).unwrap();
+        fs::write(lib.join("WISUDA").join("WISUDA-002.psd"), b"x").unwrap();
+        fs::write(lib.join("WISUDA").join("WISUDA-026.psd"), b"x").unwrap();
+        let rows = scan_reguler(&d, &[lib.clone()]);
+        assert_eq!(rows.len(), 2);
+        let w = rows.iter().find(|r| r.sekolah == "2. WISUDA SDN X").unwrap();
+        assert_eq!(w.number, Some(2));
+        assert_eq!(w.kind, "WISUDA");
+        assert_eq!(w.note_codes, "TIPE 12");
+        assert_eq!(w.marketing, "AMEL");
+        assert!(
+            w.best_psd.ends_with("WISUDA-002.psd"),
+            "best_psd={}",
+            w.best_psd
+        );
+        let s = rows.iter().find(|r| r.sekolah == "26_TK PUTRA AMANAH (SUSULAN)").unwrap();
+        assert_eq!(s.number, None);
+        assert_eq!(s.kind, "UNKNOWN");
+        assert_eq!(s.note_codes, "");
+        assert_eq!(s.best_psd, "");
+        // Tanpa lib master → best_psd selalu kosong.
+        let rows2 = scan_reguler(&d, &[]);
+        let w2 = rows2.iter().find(|r| r.sekolah == "2. WISUDA SDN X").unwrap();
+        assert_eq!(w2.best_psd, "");
+        assert_eq!(w2.number, Some(2));
+        assert_eq!(w2.kind, "WISUDA");
+        // Filter ikut mencocokkan jenis + kode NOTE.
+        assert_eq!(filter_reguler_rows(&rows, "wisuda", "").len(), 1);
+        assert_eq!(filter_reguler_rows(&rows, "tipe 12", "").len(), 1);
+    }
+
+    #[test]
+    fn select_automation_rows_mc_rule() {
+        // Aturan MC: per bulan, bernomor dulu (urut nomor); bila tak
+        // ada yang bernomor → semua baris = kelas root.
+        let mk = |bulan: &str, sekolah: &str, number: Option<u32>| RegulerRow {
+            bulan: bulan.to_string(),
+            marketing: String::new(),
+            sekolah: sekolah.to_string(),
+            path: format!("/tmp/{}/{}", bulan, sekolah),
+            counts: FileCounts::default(),
+            number,
+            kind: "UNKNOWN".to_string(),
+            note_codes: String::new(),
+            best_psd: String::new(),
+        };
+        let rows = vec![
+            mk("05 November 2026", "26_TK A", None),
+            mk("05 November 2026", "3. WISUDA C", Some(3)),
+            mk("05 November 2026", "1. PAS FOTO B", Some(1)),
+            mk("06 Desember 2026", "SDN X", None),
+            mk("06 Desember 2026", "SDN Y", None),
+        ];
+        let picked = select_automation_rows(&rows);
+        let names: Vec<&str> = picked.iter().map(|r| r.sekolah.as_str()).collect();
+        // Bulan 1: hanya bernomor, urut nomor. Bulan 2: semua (tak ada nomor).
+        assert_eq!(
+            names,
+            vec!["1. PAS FOTO B", "3. WISUDA C", "SDN X", "SDN Y"]
+        );
+    }
+
+    #[test]
     fn reguler_cache_diff_and_merge_only_touched_month() {
         let root = tmpdir("cache-diff");
         let m1 = root.join("02 AGUSTUS 2026");
@@ -1980,7 +2153,7 @@ mod tests {
         fs::create_dir_all(m2.join("SDN-B")).unwrap();
         fs::write(m1.join("SDN-A").join("foto.jpg"), b"x").unwrap();
         fs::write(m2.join("SDN-B").join("foto.jpg"), b"x").unwrap();
-        let rows = scan_reguler(&root);
+        let rows = scan_reguler(&root, &[]);
         assert_eq!(rows.len(), 2);
         let fps = reguler_month_fingerprints(&root);
         assert_eq!(fps.len(), 2);
@@ -2004,7 +2177,7 @@ mod tests {
         assert_eq!(changed2, vec!["03 SEPTEMBER 2026".to_string()]);
         assert!(removed2.is_empty());
         // Merge: baris bulan 1 dipertahankan, bulan 2 diganti hasil baru.
-        let fresh = scan_reguler_month(&root, "03 SEPTEMBER 2026", &m2);
+        let fresh = scan_reguler_month(&root, "03 SEPTEMBER 2026", &m2, &[]);
         assert_eq!(fresh.len(), 2);
         let merged = reguler_merge_rows(&rows, &changed2, &removed2, fresh);
         assert_eq!(merged.len(), 3);
@@ -2206,7 +2379,7 @@ mod tests {
         fs::write(pilihan.join("f1.jpg"), b"x").unwrap();
         fs::write(pilihan.join("f2.jpg"), b"x").unwrap();
         fs::write(pilihan.join("f3.png"), b"x").unwrap();
-        let rows = scan_reguler(&d);
+        let rows = scan_reguler(&d, &[]);
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].counts.jpg, 2);
         assert_eq!(rows[0].counts.png, 1);
@@ -2232,7 +2405,7 @@ mod tests {
             .join("PILIHAN");
         fs::create_dir_all(&pilihan).unwrap();
         fs::write(pilihan.join("b1.jpg"), b"x").unwrap();
-        let rows = scan_reguler(&d);
+        let rows = scan_reguler(&d, &[]);
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].sekolah, "SDN-B");
         assert_eq!(rows[0].counts.jpg, 1);
