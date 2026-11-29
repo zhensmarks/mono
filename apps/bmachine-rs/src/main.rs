@@ -451,6 +451,22 @@ fn radial_window_origin(cursor: (i32, i32), scale: f32) -> (i32, i32) {
     (cursor.0 - half, cursor.1 - half)
 }
 
+/// Posisi kursor (physical px) → koordinat lokal kanvas roda 320x320
+/// (logical px, untuk `update-pointer` Slint). Dipakai poll hover
+/// radial (30 Nov 2026): `cursor` dari `cursor_screen_position()`
+/// (GetCursorPos di Windows, posisi hook rdev di Linux — keduanya
+/// hidup walau mouse di-capture/grab), `origin` dari
+/// `window().position()` roda saat ini. Di luar roda (>156px dari
+/// pusat) hasilnya di luar 0..320 — `update-pointer` sendiri yang
+/// membersihkan hover di deadzone luar.
+fn radial_local_coords(cursor: (i32, i32), origin: (i32, i32), scale: f32) -> (f32, f32) {
+    let s = if scale > 0.0 { scale } else { 1.0 };
+    (
+        (cursor.0 - origin.0) as f32 / s,
+        (cursor.1 - origin.1) as f32 / s,
+    )
+}
+
 /// Gated debug logging jalur tampil radial (29 Nov 2026):
 /// `BMACHINE_DEBUG_RADIAL=1` mencetak tiap langkah open/show roda
 /// ke stderr — dipakai memverifikasi di PC Windows, karena roda
@@ -2394,6 +2410,10 @@ fn create_radial_window(
     let ui_weak_sub = ui_weak.clone();
     let db_sub = db_open.clone();
     w.on_open_submenu(move |id| {
+        // Log hover (BMACHINE_DEBUG_RADIAL=1): membuktikan
+        // update-pointer jalan — di PC, baris ini yang membedakan
+        // "hover state ter-update" dari "release mengeksekusi".
+        radial_debug_log(&format!("open-submenu (hover): {id}"));
         let Some(w) = w_weak_sub.upgrade() else {
             return;
         };
@@ -4784,6 +4804,26 @@ mod radial_window_tests {
         // tetap di tengah cursor (bukan di luar layar untuk cursor
         // tengah).
         assert_eq!(radial_window_origin((640, 400), 2.0), (320, 80));
+    }
+
+    #[test]
+    fn radial_local_coords_maps_cursor_to_wheel_canvas() {
+        // Poll hover (30 Nov 2026): kursor di tengah roda → (160,160).
+        assert_eq!(radial_local_coords((640, 400), (480, 240), 1.0), (160.0, 160.0));
+        // Sektor timur (wrench, 65px dari pusat) → (225,160).
+        assert_eq!(radial_local_coords((705, 400), (480, 240), 1.0), (225.0, 160.0));
+        // Sektor utara (45px ke atas, masih dalam band) → (160,115).
+        assert_eq!(radial_local_coords((640, 355), (480, 240), 1.0), (160.0, 115.0));
+        // Scale 2.0: window 640px fisik, origin (320,80) — kursor
+        // tengah tetap (160,160) logis.
+        assert_eq!(radial_local_coords((640, 400), (320, 80), 2.0), (160.0, 160.0));
+        // Scale 1.25: origin (440,200), kursor tengah → (160,160).
+        assert_eq!(radial_local_coords((640, 400), (440, 200), 1.25), (160.0, 160.0));
+        // Di luar roda (300px dari pusat) → di luar 0..320, dan
+        // update-pointer yang membersihkan hover di deadzone luar.
+        assert_eq!(radial_local_coords((940, 400), (480, 240), 1.0), (460.0, 160.0));
+        // Scale 0 / negatif → fallback 1.0 (tidak boleh bagi-nol).
+        assert_eq!(radial_local_coords((640, 400), (480, 240), 0.0), (160.0, 160.0));
     }
 
     #[test]
@@ -18389,6 +18429,16 @@ fn main() -> Result<(), slint::PlatformError> {
     // event hook tidak pernah sampai ke UI. Itu penyebab hotkey
     // global tidak pernah membuka radial (ditemukan 27 Nov 2026).
     // Binding ini hidup sampai main() selesai (setelah ui.run()).
+    // Poll hover radial (30 Nov 2026): roda terbuka tapi hover
+    // Slint mati saat trigger ditahan — winit Windows men-capture
+    // mouse ke window penerima WM_MBUTTONDOWN (SetCapture) dan X11
+    // meng-grab pointer ke window itu selama tombol ditahan, jadi
+    // pointer-move tidak pernah sampai ke window radial. Poll ini
+    // mendorong posisi kursor GLOBAL ke roda tiap tick (paritas C#),
+    // hanya bila posisi berubah sejak tick sebelumnya.
+    let radial_cell_poll = radial_win_cell.clone();
+    let radial_last_cursor: std::rc::Rc<std::cell::Cell<Option<(i32, i32)>>> =
+        std::rc::Rc::new(std::cell::Cell::new(None));
     let _hook_timer = slint::Timer::default();
     _hook_timer.start(
         slint::TimerMode::Repeated,
@@ -18438,6 +18488,33 @@ fn main() -> Result<(), slint::PlatformError> {
             if let Some(ui) = ui_weak.upgrade() {
                 if !ui.get_radial_open() && hook_active_timer.load(Ordering::SeqCst) {
                     hook_active_timer.store(false, Ordering::SeqCst);
+                }
+            }
+            // Poll hover radial dari kursor global (lihat atas): roda
+            // terbuka + posisi berubah → dorong ke update-pointer.
+            // Dijalankan SETELAH kuras channel supaya tick yang sama
+            // dengan TriggerUp tidak menimpa release-execute (yang
+            // membaca hovered-sector dari tick sebelumnya — posisi
+            // kursor praktis sama dalam 16ms).
+            if let Some(ui) = ui_weak.upgrade() {
+                if ui.get_radial_open() {
+                    if let Some(w) = radial_cell_poll.borrow().as_ref() {
+                        if w.window().is_visible() {
+                            if let Some(cursor) = cursor_screen_position() {
+                                if radial_last_cursor.get() != Some(cursor) {
+                                    radial_last_cursor.set(Some(cursor));
+                                    let pos = w.window().position();
+                                    let scale = w.window().scale_factor();
+                                    let (lx, ly) = radial_local_coords(
+                                        cursor,
+                                        (pos.x, pos.y),
+                                        scale,
+                                    );
+                                    w.invoke_update_pointer_at(lx, ly);
+                                }
+                            }
+                        }
+                    }
                 }
             }
         },

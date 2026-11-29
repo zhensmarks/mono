@@ -28,6 +28,14 @@ export component RadialMenuWindow inherits Window {
     callback toast(string);
     callback reset-wheel();
     callback release-execute();
+    // Hover dari posisi kursor global (Rust, 30 Nov 2026): winit
+    // men-capture mouse ke window yang menerima tombol-tengah
+    // (SetCapture di WM_MBUTTONDOWN), jadi pointer-move Slint TIDAK
+    // pernah sampai ke roda selama trigger ditahan — hover/seleksi
+    // mati di Windows. Rust mem-poll posisi kursor global tiap 16ms
+    // dan mendorongnya ke sini (paritas C#: sektor dihitung dari
+    // posisi kursor hook, bukan dari event pointer window).
+    callback update-pointer-at(length, length);
     callback open-toolbox(string);
     callback page-changed(int);
     callback open-submenu(string);
@@ -106,6 +114,7 @@ export component RadialMenuWindow inherits Window {
 
     reset-wheel() => { wheel.reset(); }
     release-execute() => { wheel.release-execute(); }
+    update-pointer-at(mx, my) => { wheel.update-pointer(mx, my); }
 }
 
 // ============================================================
