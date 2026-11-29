@@ -447,6 +447,7 @@ export component NotchIsland inherits Rectangle {
         running: root.active && root.island-mode == "resting" && !root.reduce-motion;
         triggered => {
             root.blinking = true;
+            blink-off.running = true;
             blink-off.restart();
         }
     }
@@ -495,6 +496,17 @@ export component NotchIsland inherits Rectangle {
     in-out property <bool> compact-visible: true;
     in-out property <float> compact-opacity: 1;
     animate compact-opacity { duration: 130ms; easing: ease-in-out; }
+    // ATURAN TIMER one-shot (bug pill 30 Nov 2026): `restart()`
+    // saja TIDAK cukup — ia hanya me-restart timer Rust, tapi
+    // properti Slint `running` tetap false (di-set false oleh
+    // `triggered` via `stop()`). `update_timers()` yang di-trigger
+    // perubahan `running` timer lain lalu memanggil Rust `stop()`
+    // dan membunuh timer yang baru di-restart sebelum sempat
+    // menembak. Jadi tiap meng-arm timer one-shot HARUS
+    // `X.running = true;` dulu (baru `restart()` bila countdown
+    // harus di-reset) supaya `update_timers()` setuju timer itu
+    // jalan. Berlaku untuk compact-hide, panel-hide, morph-guard,
+    // notice, device-notice, blink-off, just-dragged.
     // One-shot (Slint Timer mengulang selama running — HARUS
     // stop() di triggered, kalau tidak ia menembak tiap 130ms
     // dan compact-visible dipaksa false selamanya).
@@ -596,6 +608,7 @@ export component NotchIsland inherits Rectangle {
         // dan tidak sedang morphing.
         if (root.island-mode == page && !root.morphing) { return; }
         root.morphing = true;
+        morph-guard-timer.running = true;
         morph-guard-timer.restart();
         // Catat konten compact lama (untuk fade-out) + konten
         // panel baru SEBELUM island-mode berubah.
@@ -604,6 +617,7 @@ export component NotchIsland inherits Rectangle {
         // Urutan expand (§6): compact fade-out 130ms (lalu
         // disembunyikan), panel slide Y+5→0 + fade 0.65→1.
         root.compact-opacity = 0;
+        compact-hide-timer.running = true;
         compact-hide-timer.restart();
         root.panel-visible = true;
         root.panel-opacity = 1;
@@ -617,12 +631,14 @@ export component NotchIsland inherits Rectangle {
         if (root.island-mode == "closed" && !root.morphing) { return; }
         if (root.island-mode == "resting") { return; }
         root.morphing = true;
+        morph-guard-timer.running = true;
         morph-guard-timer.restart();
         // Urutan collapse (§6): panel fade-out 160ms (lalu
         // disembunyikan; panel-content tetap halaman lama selama
         // fade), compact muncul kembali (fade-in 130ms).
         root.panel-opacity = 0.65;
         root.panel-offset-y = 5px;
+        panel-hide-timer.running = true;
         panel-hide-timer.restart();
         root.compact-content = "closed";
         root.compact-visible = true;
@@ -660,10 +676,13 @@ export component NotchIsland inherits Rectangle {
         root.compact-content = root.island-mode;
         root.panel-content = root.island-mode;
         root.compact-opacity = 0;
+        compact-hide-timer.running = true;
         compact-hide-timer.restart();
         root.panel-opacity = 0.65;
+        panel-hide-timer.running = true;
         panel-hide-timer.restart();
         root.island-mode = "notice";
+        notice-timer.running = true;
         notice-timer.restart();
     }
     function show-device-notice(kind: string) {
@@ -672,10 +691,13 @@ export component NotchIsland inherits Rectangle {
         root.compact-content = root.island-mode;
         root.panel-content = root.island-mode;
         root.compact-opacity = 0;
+        compact-hide-timer.running = true;
         compact-hide-timer.restart();
         root.panel-opacity = 0.65;
+        panel-hide-timer.running = true;
         panel-hide-timer.restart();
         root.island-mode = kind;
+        device-notice-timer.running = true;
         device-notice-timer.restart();
     }
     // Trigger dari Rust (naikkan counter).
@@ -933,6 +955,7 @@ export component NotchIsland inherits Rectangle {
                 if (root.drag-dragging) {
                     root.save-position();
                     root.just-dragged = true;
+                    just-dragged-timer.running = true;
                     just-dragged-timer.restart();
                 }
                 root.drag-pressed = false;
