@@ -2800,6 +2800,33 @@ kemungkinan artefak operasi X eksternal (windowraise/
 windowmove xdotool), bukan alur user normal; (4) 9–12
 segmen menunggu slot radial bisa diedit user.
 
+**Latar transparan (29 Nov 2026, abeng: "background dari radial
+yang membuatnya jadi kotak itu transparan di windows ya").**
+C# `RadialMenuWindow.axaml`: Window `Background="Transparent"` +
+root Border transparan — TIDAK ADA dim backdrop; di luar roda
+200px langsung tembus ke desktop. Port dulu punya Rectangle
+`Design.overlay-solid` (#000000, opacity 0.65) selebar window
+320×320 di `ui/radial.slint` — di Windows (DWM compositor) itu
+tampil sebagai KOTAK gelap 320×320; di Xvfb tanpa compositor
+tampil kotak hitam juga (catatan lama "artefak Xvfb" hanya
+separuh benar — dim-nya nyata, artefaknya hanya warnanya).
+Perbaikan: dim DIHAPUS total (ikuti C#); `RadialMenuWindow`
+sudah `background: transparent` (`ui/windows.slint`), jadi area
+luar roda transparan. Klik di luar roda tetap menutup radial
+(`back-touch` invisible + `wheel-touch`: klik di zona mati
+>156px / <44px → `execute-current` → `back()`; handler
+keduanya TIDAK diubah). `ToolboxWindow` tidak kena: itu window
+biasa 1024×730 dengan `win-bg` solid (sesuai C#); submenu
+petal ada di dalam window radial yang sama, bukan window
+terpisah. Terverifikasi Linux dengan compositor `xcompmgr` di
+Xvfb :98: screenshot `batch12-03` — sudut-sudut window radial
+menampilkan dashboard di bawahnya (piksel (490,250) dll.:
+(26,26,26) = card dashboard, bukan (0,0,0)); hub tengah
+tidak berubah ((226,226,226)). Tanpa compositor, area
+transparan tetap tampil hitam di Xvfb — itu batas alat tes,
+bukan bug. Masih terbuka: verifikasi akhir di Windows asli
+(Dex via RDP di PC abeng).
+
 ### 19.7b Radial Menu — Editor Slot (29 Nov 2026)
 
 Slot radial pindah dari hardcode (`ui/radial.slint` `p1-ids` dkk.

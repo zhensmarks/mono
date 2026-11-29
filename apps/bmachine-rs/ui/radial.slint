@@ -431,14 +431,21 @@ export component RadialMenuView inherits Rectangle {
         }
     }
 
-    // Dim latar belakang semi-transparan
-    Rectangle {
-        x: 0; y: 0; width: 100%; height: 100%;
-        background: Design.overlay-solid;
-        opacity: 0.65;
-    }
+    // TIDAK ADA dim latar belakang di sini (29 Nov 2026, abeng:
+    // "background dari radial yang membuatnya jadi kotak itu
+    // transparan di windows ya"). C# RadialMenuWindow.axaml:
+    // Window Background="Transparent" + root Border transparan —
+    // di luar roda 200px langsung tembus ke desktop, tanpa lapisan
+    // gelap selebar window. Dulu ada Rectangle overlay-solid
+    // #000000 opacity 0.65 selebar window — di Windows (DWM
+    // compositor) itu tampil sebagai KOTAK gelap 320x320 di atas
+    // desktop; di Xvfb tanpa compositor tampil kotak hitam juga.
+    // Window ini sudah `background: transparent` (ui/windows.slint),
+    // jadi hapus dim = area luar roda transparan. Klik di luar roda
+    // tetap menutup: back-touch di bawah (invisible) + wheel-touch
+    // (klik di zona mati >156px / <44px → execute-current → back).
 
-    // Klik backdrop = tutup
+    // Klik backdrop = tutup (invisible — tanpa visual apa pun)
     back-touch := TouchArea {
         x: 0; y: 0; width: 100%; height: 100%;
         clicked => { root.reset(); root.back(); }
