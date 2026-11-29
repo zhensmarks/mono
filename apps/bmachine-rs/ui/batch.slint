@@ -1152,15 +1152,6 @@ export component BatchView inherits Rectangle {
                         spacing: 8px * root.ui-scale;
                         HorizontalLayout {
                             spacing: 8px;
-                            Text {
-                                text: Design.forja-name;
-                                font-size: 14px;
-                                font-weight: 800;
-                                color: Design.text-primary;
-                                letter-spacing: 1px;
-                                height: 36px;
-                                vertical-alignment: center;
-                            }
                             TextField {
                                 placeholder: "Cari nama sekolah…";
                                 text: root.reguler-filter;
@@ -1219,10 +1210,11 @@ export component BatchView inherits Rectangle {
                     // Daftar sekolah sebagai TABEL ala Master Creator
                     // (29 Nov 2026, abeng — MC: QTableWidget kolom
                     // Bulan | Marketing | Sekolah; versi BMachine
-                    // tambah JPG | Jenis | Kode | PSD, gaya visual
-                    // BMachine, bukan jiplak Qt). Klik satu kali pada
-                    // baris = pilih sekolah + buka treeview (sama
-                    // seperti sebelumya). Filter cari + dropdown bulan
+                    // tambah Kode | PSD, gaya visual BMachine,
+                    // bukan jiplak Qt). (Kolom JPG + Jenis dihapus
+                    // 29 Nov 2026 — abeng: "aneh banget".) Klik satu
+                    // kali pada baris = pilih sekolah + buka treeview
+                    // (sama seperti sebelumnya). Filter cari + dropdown bulan
                     // tetap jalan (memfilter reguler-scan-rows di Rust).
                     // Kolom Kode + PSD disembunyikan saat sempit
                     // (narrow) supaya tabel tetap rapi di 520px.
@@ -1267,27 +1259,6 @@ export component BatchView inherits Rectangle {
                                     Text {
                                         text: "Sekolah";
                                         horizontal-stretch: 1;
-                                        height: 100%;
-                                        font-size: 11px * root.ui-scale;
-                                        font-weight: 700;
-                                        color: Design.text-muted;
-                                        vertical-alignment: center;
-                                        overflow: elide;
-                                    }
-                                    Text {
-                                        text: "JPG";
-                                        width: 52px;
-                                        height: 100%;
-                                        font-size: 11px * root.ui-scale;
-                                        font-weight: 700;
-                                        color: Design.text-muted;
-                                        horizontal-alignment: right;
-                                        vertical-alignment: center;
-                                        overflow: elide;
-                                    }
-                                    Text {
-                                        text: "Jenis";
-                                        width: 80px;
                                         height: 100%;
                                         font-size: 11px * root.ui-scale;
                                         font-weight: 700;
@@ -1370,27 +1341,6 @@ export component BatchView inherits Rectangle {
                                                     font-size: 13px * root.ui-scale;
                                                     font-weight: 700;
                                                     color: Design.text-primary;
-                                                    vertical-alignment: center;
-                                                    overflow: elide;
-                                                }
-                                                Text {
-                                                    // Angka dari cache scan; -1 =
-                                                    // belum dihitung → "–".
-                                                    text: r.file-count >= 0 ? r.file-count + " " + root.batch-file-count-ext-label : "–";
-                                                    width: 52px;
-                                                    height: 100%;
-                                                    font-size: 12px * root.ui-scale;
-                                                    color: Design.text-secondary;
-                                                    horizontal-alignment: right;
-                                                    vertical-alignment: center;
-                                                    overflow: elide;
-                                                }
-                                                Text {
-                                                    text: r.kind != "" && r.kind != "UNKNOWN" ? r.kind : "–";
-                                                    width: 80px;
-                                                    height: 100%;
-                                                    font-size: 12px * root.ui-scale;
-                                                    color: Design.text-secondary;
                                                     vertical-alignment: center;
                                                     overflow: elide;
                                                 }

@@ -1,3 +1,16 @@
+## 2026-11-29 — Dex — Daftar Forja: hapus teks "Kaze" di kiri kotak cari + hapus kolom JPG/Jenis (abeng: "aneh banget")
+
+- Diubah (`ui/batch.slint` saja, tidak ada perubahan Rust):
+  - Teks `Design.forja-name` ("Kaze") di kiri `TextField` "Cari nama sekolah…" DIHAPUS — kotak cari kini `horizontal-stretch: 1` mengisi penuh lebar baris. `Design.forja-name` tetap dipakai di nav, judul window, "Kirim ke …", dan header treeview (`batch.slint:601` — BUKAN yang dimaksud abeng, tidak disentuh).
+  - Kolom **JPG** (header 52px + sel `r.file-count`) dan **Jenis** (header 80px + sel `r.kind`) DIHAPUS dari tabel Daftar. Tabel kini: Bulan 116px | Marketing 68px | Sekolah stretch | Kode 72px | PSD 140px. Kolom Kode + PSD TETAP dengan perilaku `if !root.narrow` (tersembunyi saat sempit). Field model `file-count`/`kind` tetap ada di Rust (dipakai logika otomasi/scan) — hanya kolom tampilannya yang dihapus. Komentar di atas tabel diperbarui (+ typo "sebelumya" → "sebelumnya").
+- Alasan: abeng 29 Nov 11:16, melihat screenshot `batch3-29` — tidak perlu ada teks lagi di kiri textbox pencarian; kolom JPG + Jenis "aneh banget". Go-ahead edit + build + push diberikan abeng 29 Nov 11:17 ("ya lanjut saja") setelah peringatan execution-risk check pada `git pull` agent sebelumnya disampaikan ke abeng.
+- Terverifikasi: `cargo build --offline` exit 0; `cargo test --offline` **252 passed, 0 failed, 1 ignored**. GUI Xvfb :98, APPDATA `/tmp/batch3-appdata`, fixture `/tmp/batch3-fixture`, screenshot `batch4-*`:
+  - `batch4-02-daftar-tabel.png`: kotak cari tanpa teks "Kaze" di kirinya; tabel hanya Bulan | Marketing | Sekolah (sempit, Kode/PSD tersembunyi — perilaku lama).
+  - `batch4-05-daftar-kode-psd.png` (window 1200px, treeview ditutup): tabel **Bulan | Marketing | Sekolah | Kode | PSD** — Kode + PSD tetap muncul saat lebar; PSD "WISUDA-002.p…" / "WISUDA-026.p…" tampil benar.
+  - `batch4-07-dobel-klik-baris.png` (tes seperti user pertama): dobel-klik baris "2. WISUDA SDN X" → treeview SOURCE/OUTPUT terbuka, toast "Folder Reguler: 2. WISUDA SDN X", app hidup, tidak crash.
+  - Ketik "zzz tidak ada" di kotak cari via `xdotool type` TIDAK masuk ke TextField Slint di Xvfb (keterbatasan lingkungan yang sudah diketahui — logika filter teruji unit; bukan regresi perubahan ini).
+- Masih terbuka: verifikasi visual di PC Windows asli (dialog + tampilan tabel di DWM).
+
 ## 2026-11-29 — Dex — Crash window Forja terlepas: dock dikeraskan, jalur tutup OS aman; destroy eksternal masih fatal (keterbatasan Slint 1.19)
 
 - Diubah (`src/main.rs`):
