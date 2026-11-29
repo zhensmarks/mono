@@ -216,7 +216,31 @@ component RadialWheelPreview inherits Rectangle {
     in property <[string]> icons;
     in property <[string]> kinds;
     in property <[bool]> slot-visible;
+    in property <[string]> shorts;
     in property <int> page: 0;
+    // Drag reorder slot (C# SettingsView: tekan slot di roda, geser
+    // 8px → drag; ghost 36px kode singkat, slot asal redup 0.35,
+    // cincin highlight 44px di target terdekat (radius 60px);
+    // lepas di target = tukar (commit), lepas kosong = batal).
+    // Nav (MORE/BACK) tidak bisa di-drag maupun jadi target.
+    callback drag-begin(int);
+    callback drag-preview(int, int);
+    callback drag-commit(int);
+    callback drag-cancel();
+    // State drag (lokal komponen).
+    property <int> drag-press-idx: -1;
+    property <length> drag-press-x: 0px;
+    property <length> drag-press-y: 0px;
+    property <bool> drag-active: false;
+    property <int> drag-source: -1;
+    property <int> drag-target: -1;
+    property <length> drag-x: 0px;
+    property <length> drag-y: 0px;
+    // Temporer hit-test / jarak (tidak boleh deklarasi property di
+    // dalam callback — Slint hanya izinkan property di badan komponen).
+    property <int> tmp-hit: -1;
+    property <float> tmp-dx: 0;
+    property <float> tmp-dy: 0;
     // Posisi 8 tombol 32x32 pada R=72 (pusat 100,100):
     // 0°(84,12) 45°(135,33) 90°(156,84) 135°(135,135)
     // 180°(84,156) 225°(33,135) 270°(12,84) 315°(33,33).
@@ -263,7 +287,7 @@ component RadialWheelPreview inherits Rectangle {
         background: root.kinds[root.page * 8 + pos] == "nav" ? Design.accent-subtle : Design.card-bg;
         border-color: root.icons[root.page * 8 + pos] == "" ? Design.separator : (root.kinds[root.page * 8 + pos] == "submenu" || root.kinds[root.page * 8 + pos] == "grup" ? Design.accent : Design.separator);
         border-width: root.kinds[root.page * 8 + pos] == "submenu" || root.kinds[root.page * 8 + pos] == "grup" ? 1.5px : 1px;
-        opacity: root.icons[root.page * 8 + pos] == "" ? 0.45 : (root.slot-visible[root.page * 8 + pos] ? 1.0 : 0.35);
+        opacity: (root.drag-active && pos == root.drag-source) ? 0.35 : (root.icons[root.page * 8 + pos] == "" ? 0.45 : (root.slot-visible[root.page * 8 + pos] ? 1.0 : 0.35));
         if root.icons[root.page * 8 + pos] != "" : SvgIcon {
             x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
             name: root.icons[root.page * 8 + pos]; size: 16px;
@@ -275,6 +299,113 @@ component RadialWheelPreview inherits Rectangle {
             color: Design.text-muted;
             horizontal-alignment: center; vertical-alignment: center;
             width: 100%; height: 100%;
+        }
+    }
+
+    // Cincin highlight target drop (C# RadialDropHighlight 44px).
+    if root.drag-active && root.drag-target >= 0 : Rectangle {
+        x: root.px[root.drag-target] - 6px;
+        y: root.py[root.drag-target] - 6px;
+        width: 44px; height: 44px; border-radius: 22px;
+        background: Design.accent.with-alpha(0.2);
+        border-color: Design.accent;
+        border-width: 2px;
+    }
+
+    // Ghost drag (C# RadialDragGhost 36px, kode singkat, opacity 0.8).
+    if root.drag-active && root.drag-source >= 0 : Rectangle {
+        x: root.drag-x - 18px;
+        y: root.drag-y - 18px;
+        width: 36px; height: 36px; border-radius: 18px;
+        background: Design.accent;
+        opacity: 0.8;
+        Text {
+            text: root.shorts[root.page * 8 + root.drag-source];
+            font-size: 10px; font-weight: 800;
+            color: white;
+            horizontal-alignment: center; vertical-alignment: center;
+            width: 100%; height: 100%;
+        }
+    }
+
+    // Area sentuh roda: hit-test slot lewat kotak 56x56 di sekitar
+    // tiap tombol (C# radius longgar 60px, supaya celah antar tombol
+    // tidak mati). Slot kosong / nav tidak bisa di-drag.
+    wheel-touch := TouchArea {
+        x: 0; y: 0; width: 100%; height: 100%;
+        mouse-cursor: pointer;
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                // Cari slot di bawah pointer (kotak 56x56, pusat tombol).
+                root.tmp-hit = -1;
+                if (self.mouse-x >= root.px[0] - 12px && self.mouse-x < root.px[0] + 44px && self.mouse-y >= root.py[0] - 12px && self.mouse-y < root.py[0] + 44px) { root.tmp-hit = 0; }
+                else if (self.mouse-x >= root.px[1] - 12px && self.mouse-x < root.px[1] + 44px && self.mouse-y >= root.py[1] - 12px && self.mouse-y < root.py[1] + 44px) { root.tmp-hit = 1; }
+                else if (self.mouse-x >= root.px[2] - 12px && self.mouse-x < root.px[2] + 44px && self.mouse-y >= root.py[2] - 12px && self.mouse-y < root.py[2] + 44px) { root.tmp-hit = 2; }
+                else if (self.mouse-x >= root.px[3] - 12px && self.mouse-x < root.px[3] + 44px && self.mouse-y >= root.py[3] - 12px && self.mouse-y < root.py[3] + 44px) { root.tmp-hit = 3; }
+                else if (self.mouse-x >= root.px[4] - 12px && self.mouse-x < root.px[4] + 44px && self.mouse-y >= root.py[4] - 12px && self.mouse-y < root.py[4] + 44px) { root.tmp-hit = 4; }
+                else if (self.mouse-x >= root.px[5] - 12px && self.mouse-x < root.px[5] + 44px && self.mouse-y >= root.py[5] - 12px && self.mouse-y < root.py[5] + 44px) { root.tmp-hit = 5; }
+                else if (self.mouse-x >= root.px[6] - 12px && self.mouse-x < root.px[6] + 44px && self.mouse-y >= root.py[6] - 12px && self.mouse-y < root.py[6] + 44px) { root.tmp-hit = 6; }
+                else if (self.mouse-x >= root.px[7] - 12px && self.mouse-x < root.px[7] + 44px && self.mouse-y >= root.py[7] - 12px && self.mouse-y < root.py[7] + 44px) { root.tmp-hit = 7; }
+                if (root.tmp-hit >= 0 && root.icons[root.page * 8 + root.tmp-hit] != "" && root.kinds[root.page * 8 + root.tmp-hit] != "nav") {
+                    root.drag-press-idx = root.tmp-hit;
+                    root.drag-press-x = self.mouse-x;
+                    root.drag-press-y = self.mouse-y;
+                } else {
+                    root.drag-press-idx = -1;
+                }
+            } else if (ev.kind == PointerEventKind.move && root.drag-press-idx >= 0) {
+                if (!root.drag-active) {
+                    // Threshold 8px ala C# (jarak Euclidean).
+                    root.tmp-dx = (self.mouse-x - root.drag-press-x) / 1px;
+                    root.tmp-dy = (self.mouse-y - root.drag-press-y) / 1px;
+                    if (root.tmp-dx * root.tmp-dx + root.tmp-dy * root.tmp-dy < 64) { return; }
+                    root.drag-active = true;
+                    root.drag-source = root.drag-press-idx;
+                    root.drag-target = -1;
+                    root.drag-x = self.mouse-x;
+                    root.drag-y = self.mouse-y;
+                    root.drag-begin(root.page * 8 + root.drag-source);
+                } else {
+                    root.drag-x = self.mouse-x;
+                    root.drag-y = self.mouse-y;
+                    // Target = slot terdekat di bawah pointer (kotak
+                    // 56x56 yang sama; kosong/nav bukan target).
+                    root.tmp-hit = -1;
+                    if (self.mouse-x >= root.px[0] - 12px && self.mouse-x < root.px[0] + 44px && self.mouse-y >= root.py[0] - 12px && self.mouse-y < root.py[0] + 44px) { root.tmp-hit = 0; }
+                    else if (self.mouse-x >= root.px[1] - 12px && self.mouse-x < root.px[1] + 44px && self.mouse-y >= root.py[1] - 12px && self.mouse-y < root.py[1] + 44px) { root.tmp-hit = 1; }
+                    else if (self.mouse-x >= root.px[2] - 12px && self.mouse-x < root.px[2] + 44px && self.mouse-y >= root.py[2] - 12px && self.mouse-y < root.py[2] + 44px) { root.tmp-hit = 2; }
+                    else if (self.mouse-x >= root.px[3] - 12px && self.mouse-x < root.px[3] + 44px && self.mouse-y >= root.py[3] - 12px && self.mouse-y < root.py[3] + 44px) { root.tmp-hit = 3; }
+                    else if (self.mouse-x >= root.px[4] - 12px && self.mouse-x < root.px[4] + 44px && self.mouse-y >= root.py[4] - 12px && self.mouse-y < root.py[4] + 44px) { root.tmp-hit = 4; }
+                    else if (self.mouse-x >= root.px[5] - 12px && self.mouse-x < root.px[5] + 44px && self.mouse-y >= root.py[5] - 12px && self.mouse-y < root.py[5] + 44px) { root.tmp-hit = 5; }
+                    else if (self.mouse-x >= root.px[6] - 12px && self.mouse-x < root.px[6] + 44px && self.mouse-y >= root.py[6] - 12px && self.mouse-y < root.py[6] + 44px) { root.tmp-hit = 6; }
+                    else if (self.mouse-x >= root.px[7] - 12px && self.mouse-x < root.px[7] + 44px && self.mouse-y >= root.py[7] - 12px && self.mouse-y < root.py[7] + 44px) { root.tmp-hit = 7; }
+                    if (root.tmp-hit >= 0 && (root.icons[root.page * 8 + root.tmp-hit] == "" || root.kinds[root.page * 8 + root.tmp-hit] == "nav")) { root.tmp-hit = -1; }
+                    if (root.tmp-hit != root.drag-target) {
+                        root.drag-target = root.tmp-hit;
+                        root.drag-preview(root.page * 8 + root.drag-source, root.tmp-hit >= 0 ? root.page * 8 + root.tmp-hit : -1);
+                    }
+                }
+            } else if (ev.kind == PointerEventKind.up && root.drag-press-idx >= 0) {
+                if (root.drag-active) {
+                    if (root.drag-target >= 0) {
+                        root.drag-commit(root.page * 8 + root.drag-target);
+                    } else {
+                        root.drag-cancel();
+                    }
+                }
+                root.drag-active = false;
+                root.drag-source = -1;
+                root.drag-target = -1;
+                root.drag-press-idx = -1;
+            } else if (ev.kind == PointerEventKind.cancel && root.drag-press-idx >= 0) {
+                if (root.drag-active) {
+                    root.drag-cancel();
+                }
+                root.drag-active = false;
+                root.drag-source = -1;
+                root.drag-target = -1;
+                root.drag-press-idx = -1;
+            }
         }
     }
 }
@@ -792,6 +923,12 @@ export component SettingsView inherits Rectangle {
     callback radial-member-move(int, int, int);
     callback radial-template-clear();
     callback radial-template-restore();
+    // Drag reorder slot di roda pratinjau (C# SettingsView:
+    // BeginRadialPreview / PreviewRadialSwap / Commit / Cancel).
+    callback radial-drag-begin(int);
+    callback radial-drag-preview(int, int);
+    callback radial-drag-commit(int);
+    callback radial-drag-cancel();
     // State lokal editor radial (bukan DB): halaman yang ditampilkan
     // + isi field rincian slot terpilih + konfirmasi dua-klik.
     property <int> radial-editor-page: 0;
@@ -4011,14 +4148,15 @@ export component SettingsView inherits Rectangle {
                 }
 
                 // ===== RADIAL MENU =====
-                sv-radial-menu := Flickable {
+                // Roda di LUAR Flickable: Flickable merebut gesture
+                // drag untuk scroll, jadi drag roda tidak pernah sampai
+                // ke wheel-touch (29 Nov 2026). Roda + tab halaman =
+                // header tetap; daftar slot + rincian + gaya + shortcut
+                // di-scroll di Flickable bawahnya.
+                sv-radial-menu := Rectangle {
                     x: 0; y: 0; width: 100%; height: 100%;
                     visible: root.group == "Radial Menu";
                     VerticalLayout {
-                        x: 0; width: content-rect.width;
-                        // Isi rapat di atas (alignment start): tanpa ini,
-                        // konten yang lebih pendek dari viewport
-                        // direnggangkan ke tinggi penuh — lih. DESIGN_SYSTEM §17.4.
                         alignment: start;
                         spacing: Design.space-lg;
                         padding-left: 16px;
@@ -4076,10 +4214,30 @@ export component SettingsView inherits Rectangle {
                                         icons: root.radial-slot-icons;
                                         kinds: root.radial-slot-kinds;
                                         slot-visible: root.radial-slot-visible;
+                                        shorts: root.radial-slot-shorts;
                                         page: root.radial-editor-page;
+                                        drag-begin(idx) => { root.radial-drag-begin(idx); }
+                                        drag-preview(src, tgt) => { root.radial-drag-preview(src, tgt); }
+                                        drag-commit(idx) => { root.radial-drag-commit(idx); }
+                                        drag-cancel() => { root.radial-drag-cancel(); }
                                     }
                                 }
+                            }
+                        }
 
+                        // Daftar slot + rincian + gaya + shortcut:
+                        // di-scroll (roda di atas tetap terlihat).
+                        radial-list-scroll := Flickable {
+                            vertical-stretch: 1;
+                            VerticalLayout {
+                                x: 0; width: content-rect.width - 32px;
+                                alignment: start;
+                                spacing: Design.space-lg;
+
+                                Card {
+                                    VerticalLayout {
+                                        padding: Design.space-lg;
+                                        spacing: Design.space-md;
                                 // Daftar 8 posisi halaman aktif — klik
                                 // baris = pilih slot (rincian di bawah).
                                 for pos in 8 : Rectangle {
@@ -4530,6 +4688,8 @@ export component SettingsView inherits Rectangle {
                                         }
                                     }
                                 }
+                            }
+                        }
                             }
                         }
                     }

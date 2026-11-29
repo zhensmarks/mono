@@ -302,6 +302,55 @@ pub fn slot_at<'a>(slots: &'a [RadialSlot], page: u8, angle: i32) -> Option<&'a 
         .find(|s| s.page == page && s.angle.rem_euclid(360) == angle.rem_euclid(360))
 }
 
+/// Tukar posisi dua slot untuk pratinjau drag (C# `PreviewRadialSwap`:
+/// tukar dalam URUTAN TAMPIL — di port = tukar sudut kedua slot.
+/// `source_idx`/`target_idx` = posisi absolut (halaman*8 + sudut/45).
+/// Target -1 = tidak ada target (pratinjau kembali ke snapshot —
+/// pemanggil yang memulihkan). Target kosong = PINDAH (slot sumber
+/// pindah ke sudut target). Beda halaman = no-op (roda pratinjau
+/// hanya menampilkan satu halaman; C# pindah halaman via dwell nav
+/// 600ms — belum di-port). Slot nav tidak pernah jadi sumber/target
+/// (Slint sudah menyaring; di sini dipertahankan sebagai guard).
+/// Mengembalikan true bila ada perubahan.
+pub fn preview_swap_slots(slots: &mut [RadialSlot], source_idx: i32, target_idx: i32) -> bool {
+    if target_idx < 0 {
+        return false;
+    }
+    let s_page = (source_idx / 8).clamp(0, 1) as u8;
+    let s_angle = (source_idx % 8) * 45;
+    let t_page = (target_idx / 8).clamp(0, 1) as u8;
+    let t_angle = (target_idx % 8) * 45;
+    if s_page != t_page || s_angle == t_angle {
+        return false;
+    }
+    let Some(s_pos) = slots
+        .iter()
+        .position(|s| s.page == s_page && s.angle.rem_euclid(360) == s_angle.rem_euclid(360))
+    else {
+        return false;
+    };
+    if slots[s_pos].is_nav() {
+        return false;
+    }
+    match slots
+        .iter()
+        .position(|s| s.page == t_page && s.angle.rem_euclid(360) == t_angle.rem_euclid(360))
+    {
+        Some(t_pos) => {
+            if slots[t_pos].is_nav() {
+                return false;
+            }
+            slots[t_pos].angle = s_angle;
+            slots[s_pos].angle = t_angle;
+            true
+        }
+        None => {
+            slots[s_pos].angle = t_angle;
+            true
+        }
+    }
+}
+
 /// Sudut kosong pertama di halaman (0..315), `None` bila penuh.
 pub fn first_empty_angle(slots: &[RadialSlot], page: u8) -> Option<i32> {
     (0..8)
@@ -597,5 +646,42 @@ mod tests {
         assert_eq!(valid_short("abcdef"), "ABCD");
         assert_eq!(valid_short(""), "SL");
         assert_eq!(valid_short("lg"), "LG");
+    }
+
+    #[test]
+    fn preview_swap_exchanges_angles() {
+        let mut slots = default_slots();
+        // CROP-CENTER (idx 3, 135°) ↔ TOOLBOX (idx 2, 90°).
+        assert!(preview_swap_slots(&mut slots, 3, 2));
+        assert_eq!(slot_at(&slots, 0, 90).unwrap().id, "crop-center");
+        assert_eq!(slot_at(&slots, 0, 135).unwrap().id, "toolbox");
+        // Tukar balik = kembali ke semula.
+        assert!(preview_swap_slots(&mut slots, 2, 3));
+        assert_eq!(slot_at(&slots, 0, 135).unwrap().id, "crop-center");
+        assert_eq!(slot_at(&slots, 0, 90).unwrap().id, "toolbox");
+    }
+
+    #[test]
+    fn preview_swap_moves_to_empty_angle() {
+        let mut slots = default_slots();
+        slots.retain(|s| s.id != "color-match"); // 225° kosong
+        assert!(preview_swap_slots(&mut slots, 3, 5));
+        assert_eq!(slot_at(&slots, 0, 225).unwrap().id, "crop-center");
+        assert!(slot_at(&slots, 0, 135).is_none());
+    }
+
+    #[test]
+    fn preview_swap_rejects_nav_same_and_cross_page() {
+        let mut slots = default_slots();
+        // Nav (MORE, idx 4) tidak bisa jadi sumber maupun target.
+        assert!(!preview_swap_slots(&mut slots, 4, 2));
+        assert!(!preview_swap_slots(&mut slots, 2, 4));
+        // Sama = no-op; beda halaman = no-op; target -1 = no-op.
+        assert!(!preview_swap_slots(&mut slots, 2, 2));
+        assert!(!preview_swap_slots(&mut slots, 2, 10));
+        assert!(!preview_swap_slots(&mut slots, 2, -1));
+        // Urutan tidak berubah setelah semua penolakan.
+        assert_eq!(slot_at(&slots, 0, 90).unwrap().id, "toolbox");
+        assert_eq!(slot_at(&slots, 0, 135).unwrap().id, "crop-center");
     }
 }

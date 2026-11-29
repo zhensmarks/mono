@@ -4112,6 +4112,33 @@ fn push_radial_page(
 /// bila roda sedang tampil, dorong ulang halaman aktif (live tanpa
 /// restart). Bila halaman aktif jadi kosong, dorongan roda dilewati
 /// (buka berikutnya baca dari DB — tidak pernah tampil sektor kosong).
+/// Dorong slot ke editor + roda yang sedang tampil TANPA menyimpan
+/// ke DB — dipakai pratinjau drag radial (C# `PreviewRadialSwap` +
+/// `UpdateRadialPositions`): urutan tampil berubah live, DB baru
+/// ditulis saat commit (`radial-drag-commit`).
+fn push_radial_preview(
+    ui: &AppWindow,
+    radial_cell: &std::rc::Rc<std::cell::RefCell<Option<RadialMenuWindow>>>,
+    radial_vis: &std::rc::Rc<std::cell::Cell<bool>>,
+    radial_page: &std::rc::Rc<std::cell::Cell<i32>>,
+    slots: &[radial_slots::RadialSlot],
+) {
+    push_radial_editor_arrays(ui, slots);
+    if radial_vis.get() {
+        if let Some(w) = radial_cell.borrow().as_ref() {
+            let page = radial_page.get().clamp(0, 1) as u8;
+            if !radial_slots::visible_page_slots(slots, page).is_empty() {
+                push_radial_page(
+                    w,
+                    slots,
+                    page,
+                    &valid_radial_style(&ui.get_app_radial_style()),
+                );
+            }
+        }
+    }
+}
+
 fn after_radial_slots_changed(
     ui: &AppWindow,
     db: &Option<Arc<Mutex<DatabaseService>>>,
@@ -8611,6 +8638,190 @@ fn main() -> Result<(), slint::PlatformError> {
         ))
     }
 
+    /// Urutan + pos kartu Trello per list (EDITING=0, REVISION=1,
+    /// LATE=2) — sumber kebenaran lokal untuk drag reorder (diisi
+    /// tiap sync berhasil; pratinjau drag mengurutkan ulang ini,
+    /// commit PUT pos ke API; gagal PUT → snapshot dikembalikan).
+    type TrelloCardStore =
+        std::sync::Arc<std::sync::Mutex<[Vec<trello_api::TrelloCardItem>; 3]>>;
+
+    /// State drag kartu Trello (satu drag dalam satu waktu; dipakai
+    /// juga sebagai guard supaya auto-refresh tidak menimpa urutan
+    /// pratinjau / urutan yang menunggu PUT selesai).
+    struct TrelloDragState {
+        active: bool,
+        category: String,
+        snapshot: Vec<trello_api::TrelloCardItem>,
+        dragged_id: String,
+    }
+
+    type TrelloDragShared = std::sync::Arc<std::sync::Mutex<TrelloDragState>>;
+
+    fn trello_cat_index(cat: &str) -> Option<usize> {
+        match cat {
+            "EDITING" => Some(0),
+            "REVISION" => Some(1),
+            "LATE" => Some(2),
+            _ => None,
+        }
+    }
+
+    /// Pindah satu baris model (old → new) lewat pertukaran
+    /// bersebelahan (C# `ObservableCollection.Move` — tanpa downcast
+    /// ke VecModel; `set_row_data` ada di trait `slint::Model`).
+    fn move_model_row<T: Clone>(model: &slint::ModelRc<T>, old: usize, new: usize) {
+        if old == new {
+            return;
+        }
+        let count = model.row_count();
+        if old >= count || new >= count {
+            return;
+        }
+        if old < new {
+            for i in old..new {
+                let (Some(a), Some(b)) = (model.row_data(i), model.row_data(i + 1)) else {
+                    return;
+                };
+                model.set_row_data(i, b);
+                model.set_row_data(i + 1, a);
+            }
+        } else {
+            for i in (new..old).rev() {
+                let (Some(a), Some(b)) = (model.row_data(i), model.row_data(i + 1)) else {
+                    return;
+                };
+                model.set_row_data(i, b);
+                model.set_row_data(i + 1, a);
+            }
+        }
+    }
+
+    /// Terapkan pindah baris ke 11 array kartu sejajar AppWindow
+    /// kategori itu (titles/subs/due/done/desc/ids/api-ids/urls/
+    /// label1/label2/atts).
+    fn move_app_card_models(ui: &AppWindow, cat_idx: usize, old: usize, new: usize) {
+        match cat_idx {
+            0 => {
+                move_model_row(&ui.get_editing_titles(), old, new);
+                move_model_row(&ui.get_editing_subs(), old, new);
+                move_model_row(&ui.get_editing_due(), old, new);
+                move_model_row(&ui.get_editing_done(), old, new);
+                move_model_row(&ui.get_editing_desc(), old, new);
+                move_model_row(&ui.get_editing_ids(), old, new);
+                move_model_row(&ui.get_editing_card_ids(), old, new);
+                move_model_row(&ui.get_editing_urls(), old, new);
+                move_model_row(&ui.get_editing_label1(), old, new);
+                move_model_row(&ui.get_editing_label2(), old, new);
+                move_model_row(&ui.get_editing_atts(), old, new);
+            }
+            1 => {
+                move_model_row(&ui.get_revision_titles(), old, new);
+                move_model_row(&ui.get_revision_subs(), old, new);
+                move_model_row(&ui.get_revision_due(), old, new);
+                move_model_row(&ui.get_revision_done(), old, new);
+                move_model_row(&ui.get_revision_desc(), old, new);
+                move_model_row(&ui.get_revision_ids(), old, new);
+                move_model_row(&ui.get_revision_card_ids(), old, new);
+                move_model_row(&ui.get_revision_urls(), old, new);
+                move_model_row(&ui.get_revision_label1(), old, new);
+                move_model_row(&ui.get_revision_label2(), old, new);
+                move_model_row(&ui.get_revision_atts(), old, new);
+            }
+            _ => {
+                move_model_row(&ui.get_late_titles(), old, new);
+                move_model_row(&ui.get_late_subs(), old, new);
+                move_model_row(&ui.get_late_due(), old, new);
+                move_model_row(&ui.get_late_done(), old, new);
+                move_model_row(&ui.get_late_desc(), old, new);
+                move_model_row(&ui.get_late_ids(), old, new);
+                move_model_row(&ui.get_late_card_ids(), old, new);
+                move_model_row(&ui.get_late_urls(), old, new);
+                move_model_row(&ui.get_late_label1(), old, new);
+                move_model_row(&ui.get_late_label2(), old, new);
+                move_model_row(&ui.get_late_atts(), old, new);
+            }
+        }
+    }
+
+    /// Terapkan pindah baris ke 11 array kartu CardListWindow.
+    fn move_window_card_models(w: &CardListWindow, old: usize, new: usize) {
+        move_model_row(&w.get_card_titles(), old, new);
+        move_model_row(&w.get_card_subs(), old, new);
+        move_model_row(&w.get_card_due(), old, new);
+        move_model_row(&w.get_card_done(), old, new);
+        move_model_row(&w.get_card_desc(), old, new);
+        move_model_row(&w.get_card_ids(), old, new);
+        move_model_row(&w.get_card_api_ids(), old, new);
+        move_model_row(&w.get_card_urls(), old, new);
+        move_model_row(&w.get_card_label1(), old, new);
+        move_model_row(&w.get_card_label2(), old, new);
+        move_model_row(&w.get_card_atts(), old, new);
+    }
+
+    /// `true` bila dua ModelRc menunjuk instance yang sama (window
+    /// menyalin ModelRc AppWindow saat dibuka — bila sama, pindah
+    /// sekali saja cukup; bila refresh sudah mengganti model AppWindow,
+    /// window memegang instance lama dan keduanya harus dipindah).
+    fn models_shared<T>(a: &slint::ModelRc<T>, b: &slint::ModelRc<T>) -> bool {
+        std::ptr::eq(a.as_any(), b.as_any())
+    }
+
+    /// Terapkan pindah baris kartu ke AppWindow + CardListWindow yang
+    /// sedang terbuka (kategori sama). `win` = window yang sedang
+    /// terbuka (None bila tertutup); sengaja `&CardListWindow`, bukan
+    /// Rc cell — supaya bisa dipakai dari thread PUT (Weak upgrade
+    /// di event loop) tanpa melanggar Send.
+    fn apply_card_move(
+        ui: &AppWindow,
+        win: Option<&CardListWindow>,
+        cat_idx: usize,
+        old: usize,
+        new: usize,
+    ) {
+        move_app_card_models(ui, cat_idx, old, new);
+        if let Some(w) = win {
+            let cat = w.get_category();
+            if trello_cat_index(cat.as_str()) != Some(cat_idx) {
+                return;
+            }
+            // Bila window memegang instance model yang sama dengan
+            // AppWindow, pindah sekali (di atas) sudah cukup.
+            let shared = match cat_idx {
+                0 => models_shared(&ui.get_editing_titles(), &w.get_card_titles()),
+                1 => models_shared(&ui.get_revision_titles(), &w.get_card_titles()),
+                _ => models_shared(&ui.get_late_titles(), &w.get_card_titles()),
+            };
+            if !shared {
+                move_window_card_models(w, old, new);
+            }
+        }
+    }
+
+    /// Pulihkan urutan kartu dari snapshot (drag batal / drop tanpa
+    /// pindah / PUT gagal): store = snapshot, model dipindah balik
+    /// dari posisi saat ini ke `orig`.
+    fn restore_trello_drag_snapshot(
+        ui: &AppWindow,
+        win: Option<&CardListWindow>,
+        card_store: &TrelloCardStore,
+        cat_idx: usize,
+        snapshot: Vec<trello_api::TrelloCardItem>,
+        dragged_id: &str,
+        orig: usize,
+    ) {
+        if let Ok(mut store) = card_store.lock() {
+            if let Some(cards) = store.get_mut(cat_idx) {
+                let cur = cards.iter().position(|c| c.id == dragged_id);
+                *cards = snapshot;
+                if let Some(cur) = cur {
+                    if cur != orig {
+                        apply_card_move(ui, win, cat_idx, cur, orig);
+                    }
+                }
+            }
+        }
+    }
+
     fn spawn_trello_sync(
         ui_weak: slint::Weak<AppWindow>,
         k: String,
@@ -8625,6 +8836,8 @@ fn main() -> Result<(), slint::PlatformError> {
         edited_descs: std::sync::Arc<
             std::sync::Mutex<std::collections::HashMap<String, String>>,
         >,
+        card_store: TrelloCardStore,
+        drag_state: TrelloDragShared,
     ) {
         std::thread::spawn(move || {
             let mut synced = 0usize;
@@ -8660,6 +8873,18 @@ fn main() -> Result<(), slint::PlatformError> {
                     if let Ok(cards) = cards_res
                     {
                         synced += cards.len();
+                        // Store urutan + pos (batch13 drag reorder) —
+                        // dilewat bila drag sedang berjalan di list ini
+                        // (jangan timpa urutan pratinjau dengan API).
+                        let dragging_editing = drag_state
+                            .lock()
+                            .map(|d| d.active && d.category == "EDITING")
+                            .unwrap_or(false);
+                        if !dragging_editing {
+                            if let Ok(mut store) = card_store.lock() {
+                                store[0] = cards.clone();
+                            }
+                        }
                         // Dynamic Bar: kartu baru di list ini.
                         if let Ok(mut st) = bar_store.lock() {
                             let fresh = record_list_sync(
@@ -8767,7 +8992,19 @@ fn main() -> Result<(), slint::PlatformError> {
                                     .unwrap_or(0) as i32
                             })
                             .collect();
+                        let drag_guard_editing = drag_state.clone();
                         let _ = ui_weak.upgrade_in_event_loop(move |u| {
+                            // Drag reorder sedang berjalan di list ini:
+                            // jangan timpa urutan pratinjau dengan
+                            // urutan API (refresh berikutnya yang akan
+                            // menyelaraskan).
+                            if drag_guard_editing
+                                .lock()
+                                .map(|d| d.active && d.category == "EDITING")
+                                .unwrap_or(false)
+                            {
+                                return;
+                            }
                             u.set_stat_editing(count.into());
                             u.set_editing_titles(slint::ModelRc::new(slint::VecModel::from(
                                 titles.clone(),
@@ -8811,6 +9048,17 @@ fn main() -> Result<(), slint::PlatformError> {
                     if let Ok(cards) = cards_res
                     {
                         synced += cards.len();
+                        // Store urutan + pos (batch13 drag reorder) —
+                        // dilewat bila drag sedang berjalan di list ini.
+                        let dragging_revision = drag_state
+                            .lock()
+                            .map(|d| d.active && d.category == "REVISION")
+                            .unwrap_or(false);
+                        if !dragging_revision {
+                            if let Ok(mut store) = card_store.lock() {
+                                store[1] = cards.clone();
+                            }
+                        }
                         // Dynamic Bar: kartu baru di list ini.
                         if let Ok(mut st) = bar_store.lock() {
                             let fresh = record_list_sync(
@@ -8901,7 +9149,18 @@ fn main() -> Result<(), slint::PlatformError> {
                                     .unwrap_or(0) as i32
                             })
                             .collect();
+                        let drag_guard_revision = drag_state.clone();
                         let _ = ui_weak.upgrade_in_event_loop(move |u| {
+                            // Drag reorder sedang berjalan di list ini:
+                            // jangan timpa urutan pratinjau dengan
+                            // urutan API.
+                            if drag_guard_revision
+                                .lock()
+                                .map(|d| d.active && d.category == "REVISION")
+                                .unwrap_or(false)
+                            {
+                                return;
+                            }
                             u.set_stat_revision(count.into());
                             u.set_revision_titles(slint::ModelRc::new(slint::VecModel::from(
                                 titles.clone(),
@@ -8945,6 +9204,17 @@ fn main() -> Result<(), slint::PlatformError> {
                     if let Ok(cards) = cards_res
                     {
                         synced += cards.len();
+                        // Store urutan + pos (batch13 drag reorder) —
+                        // dilewat bila drag sedang berjalan di list ini.
+                        let dragging_late = drag_state
+                            .lock()
+                            .map(|d| d.active && d.category == "LATE")
+                            .unwrap_or(false);
+                        if !dragging_late {
+                            if let Ok(mut store) = card_store.lock() {
+                                store[2] = cards.clone();
+                            }
+                        }
                         // Dynamic Bar: kartu baru di list ini.
                         if let Ok(mut st) = bar_store.lock() {
                             let fresh = record_list_sync(
@@ -9035,7 +9305,18 @@ fn main() -> Result<(), slint::PlatformError> {
                                     .unwrap_or(0) as i32
                             })
                             .collect();
+                        let drag_guard_late = drag_state.clone();
                         let _ = ui_weak.upgrade_in_event_loop(move |u| {
+                            // Drag reorder sedang berjalan di list ini:
+                            // jangan timpa urutan pratinjau dengan
+                            // urutan API.
+                            if drag_guard_late
+                                .lock()
+                                .map(|d| d.active && d.category == "LATE")
+                                .unwrap_or(false)
+                            {
+                                return;
+                            }
                             u.set_stat_late(count.into());
                             u.set_late_titles(slint::ModelRc::new(slint::VecModel::from(
                                 titles.clone(),
@@ -9116,6 +9397,21 @@ fn main() -> Result<(), slint::PlatformError> {
     // manual / timer auto-refresh — lihat `TrelloSyncState`).
     let trello_sync_state = std::sync::Arc::new(trello_api::TrelloSyncState::new());
 
+    // Urutan + pos kartu per list + state drag reorder (batch13).
+    let trello_card_store: TrelloCardStore = std::sync::Arc::new(std::sync::Mutex::new([
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+    ]));
+    let trello_drag_state: TrelloDragShared = std::sync::Arc::new(std::sync::Mutex::new(
+        TrelloDragState {
+            active: false,
+            category: String::new(),
+            snapshot: Vec::new(),
+            dragged_id: String::new(),
+        },
+    ));
+
     // Tarik data live bila kredensial & list sudah ada di database
     if !init_trello_key.is_empty() && !init_trello_tok.is_empty() {
         spawn_trello_sync(
@@ -9130,6 +9426,8 @@ fn main() -> Result<(), slint::PlatformError> {
             bar_store.clone(),
             trello_sync_state.clone(),
             edited_descs.clone(),
+            trello_card_store.clone(),
+            trello_drag_state.clone(),
         );
     }
 
@@ -9765,6 +10063,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let db_clone = db.clone();
         let bar_store_test = bar_store.clone();
         let trello_state_test = trello_sync_state.clone();
+        let card_store_test = trello_card_store.clone();
+        let drag_state_test = trello_drag_state.clone();
     // ================= BATCH callbacks (Stage 2 + stub tahap 3/4/5) =================
     {
         // -- Tambah folder: dialog folder (thread, blocking) --
@@ -11233,6 +11533,8 @@ fn main() -> Result<(), slint::PlatformError> {
                 let bar_store_thread = bar_store_test.clone();
                 let trello_state_thread = trello_state_test.clone();
                 let edited_descs_thread = edited_descs_test.clone();
+                let card_store_thread = card_store_test.clone();
+                let drag_state_thread = drag_state_test.clone();
                 std::thread::spawn(move || {
                     match trello_api::TrelloApiService::verify_connection(&base_url, &k, &t) {
                         Ok(member) => {
@@ -11260,7 +11562,7 @@ fn main() -> Result<(), slint::PlatformError> {
                                     name
                                 )));
                             });
-                            spawn_trello_sync(ui_w, k, t, base_url, el, rl, ll, false, bar_store_thread, trello_state_thread, edited_descs_thread);
+                            spawn_trello_sync(ui_w, k, t, base_url, el, rl, ll, false, bar_store_thread, trello_state_thread, edited_descs_thread, card_store_thread, drag_state_thread);
                         }
                         Err(e) => {
                             let _ = ui_w.upgrade_in_event_loop(move |u| {
@@ -11431,6 +11733,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let bar_store_refresh = bar_store.clone();
         let trello_state_refresh = trello_sync_state.clone();
         let edited_descs_refresh = edited_descs.clone();
+        let card_store_refresh = trello_card_store.clone();
+        let drag_state_refresh = trello_drag_state.clone();
         ui.on_refresh_trello(move || {
             if let Some(ui) = ui_weak.upgrade() {
                 spawn_trello_sync(
@@ -11445,6 +11749,8 @@ fn main() -> Result<(), slint::PlatformError> {
                     bar_store_refresh.clone(),
                     trello_state_refresh.clone(),
                     edited_descs_refresh.clone(),
+                    card_store_refresh.clone(),
+                    drag_state_refresh.clone(),
                 );
             }
         });
@@ -12281,6 +12587,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let comment_src = comment_source.clone();
         let edited_descs_cw = edited_descs.clone();
         let db_cw = db.clone();
+        let card_store_cw = trello_card_store.clone();
+        let drag_state_cw = trello_drag_state.clone();
         let ui_weak = ui.as_weak();
         ui.on_open_new_card_window(move |cat| {
             let cat_str = cat.as_str().to_string();
@@ -12335,6 +12643,348 @@ fn main() -> Result<(), slint::PlatformError> {
                             }
                         }
                     });
+                    // Drag reorder kartu (batch13, C# EditingCardListView):
+                    // begin = snapshot urutan sebelum drag (JANGAN
+                    // normalisasi); preview = pulihkan snapshot, hitung
+                    // indeks baru ala C# (MoveCardToDropTarget), pindah
+                    // di store + model, kembalikan indeks baru ke Slint
+                    // (placeholder/ghost/garis drop); drop = PUT pos ke
+                    // API di thread, gagal → pulihkan snapshot + toast;
+                    // cancel/Esc = pulihkan snapshot.
+                    {
+                        let card_store_begin = card_store_cw.clone();
+                        let drag_state_begin = drag_state_cw.clone();
+                        w.on_card_drag_begin(move |cat, idx| {
+                            let Some(cat_idx) = trello_cat_index(cat.as_str()) else {
+                                return;
+                            };
+                            let Ok(store) = card_store_begin.lock() else {
+                                return;
+                            };
+                            let Some(cards) = store.get(cat_idx) else {
+                                return;
+                            };
+                            let Some(card) = cards.get(idx.max(0) as usize) else {
+                                return;
+                            };
+                            if let Ok(mut d) = drag_state_begin.lock() {
+                                d.active = true;
+                                d.category = cat.to_string();
+                                d.snapshot = cards.clone();
+                                d.dragged_id = card.id.clone();
+                            }
+                        });
+                    }
+                    {
+                        let card_store_preview = card_store_cw.clone();
+                        let drag_state_preview = drag_state_cw.clone();
+                        let ui_weak_preview = ui_weak.clone();
+                        let card_cell_preview = card_cell.clone();
+                        w.on_card_drag_preview(move |cat, orig, target, before| {
+                            let Some(cat_idx) = trello_cat_index(cat.as_str()) else {
+                                return orig;
+                            };
+                            let orig = orig.max(0) as usize;
+                            let target = target.max(0) as usize;
+                            let Ok(d) = drag_state_preview.lock() else {
+                                return orig as i32;
+                            };
+                            let snapshot = d.snapshot.clone();
+                            let dragged_id = d.dragged_id.clone();
+                            drop(d);
+                            if snapshot.is_empty() {
+                                // Begin tidak pernah jalan (store kosong
+                                // saat drag mulai) — jangan sentuh store.
+                                return orig as i32;
+                            }
+                            let Some(new_index) = trello_api::drag_new_index(
+                                orig,
+                                target,
+                                before,
+                                snapshot.len(),
+                            ) else {
+                                // Tidak ada perpindahan → kembalikan
+                                // ke snapshot (pratinjau sempat geser).
+                                if let Some(ui) = ui_weak_preview.upgrade() {
+                                    let win = card_cell_preview.borrow();
+                                    restore_trello_drag_snapshot(
+                                        &ui,
+                                        win.as_ref(),
+                                        &card_store_preview,
+                                        cat_idx,
+                                        snapshot,
+                                        &dragged_id,
+                                        orig,
+                                    );
+                                }
+                                return orig as i32;
+                            };
+                            // Pindah di store (dari snapshot) + model.
+                            if let Ok(mut store) = card_store_preview.lock() {
+                                if let Some(cards) = store.get_mut(cat_idx) {
+                                    let mut moved = snapshot.clone();
+                                    let item = moved.remove(orig);
+                                    moved.insert(new_index, item);
+                                    let cur =
+                                        cards.iter().position(|c| c.id == dragged_id);
+                                    *cards = moved;
+                                    if let Some(cur) = cur {
+                                        if cur != new_index {
+                                            if let Some(ui) = ui_weak_preview.upgrade() {
+                                                let win = card_cell_preview.borrow();
+                                                apply_card_move(
+                                                    &ui,
+                                                    win.as_ref(),
+                                                    cat_idx,
+                                                    cur,
+                                                    new_index,
+                                                );
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            new_index as i32
+                        });
+                    }
+                    {
+                        let card_store_drop = card_store_cw.clone();
+                        let drag_state_drop = drag_state_cw.clone();
+                        let ui_weak_drop = ui_weak.clone();
+                        let card_cell_drop = card_cell.clone();
+                        let w_weak_drop = w.as_weak();
+                        w.on_card_drag_drop(move |cat, orig, target, before| {
+                            let Some(cat_idx) = trello_cat_index(cat.as_str()) else {
+                                return;
+                            };
+                            let orig = orig.max(0) as usize;
+                            let target = target.max(0) as usize;
+                            let Ok(d) = drag_state_drop.lock() else {
+                                return;
+                            };
+                            let snapshot = d.snapshot.clone();
+                            let dragged_id = d.dragged_id.clone();
+                            drop(d);
+                            if snapshot.is_empty() {
+                                // Begin tidak pernah jalan — jangan sentuh
+                                // store; bersihkan state saja.
+                                if let Ok(mut d) = drag_state_drop.lock() {
+                                    d.active = false;
+                                }
+                                return;
+                            }
+                            let Some(new_index) = trello_api::drag_new_index(
+                                orig,
+                                target,
+                                before,
+                                snapshot.len(),
+                            ) else {
+                                // Tidak pindah → pulihkan snapshot.
+                                if let Some(ui) = ui_weak_drop.upgrade() {
+                                    let win = card_cell_drop.borrow();
+                                    restore_trello_drag_snapshot(
+                                        &ui,
+                                        win.as_ref(),
+                                        &card_store_drop,
+                                        cat_idx,
+                                        snapshot,
+                                        &dragged_id,
+                                        orig,
+                                    );
+                                }
+                                if let Ok(mut d) = drag_state_drop.lock() {
+                                    d.active = false;
+                                    d.snapshot.clear();
+                                    d.dragged_id.clear();
+                                }
+                                return;
+                            };
+                            // Pindah di store + model, hitung pos baru
+                            // dari tetangga SETELAH pindah (C#).
+                            let mut moved = snapshot.clone();
+                            let item = moved.remove(orig);
+                            moved.insert(new_index, item);
+                            let prev = if new_index == 0 {
+                                None
+                            } else {
+                                moved.get(new_index - 1).and_then(|c| c.pos)
+                            };
+                            let next =
+                                moved.get(new_index + 1).and_then(|c| c.pos);
+                            let new_pos = trello_api::compute_new_pos(prev, next);
+                            let card_id = moved[new_index].id.clone();
+                            moved[new_index].pos = Some(new_pos);
+                            if let Ok(mut store) = card_store_drop.lock() {
+                                if let Some(cards) = store.get_mut(cat_idx) {
+                                    let cur =
+                                        cards.iter().position(|c| c.id == dragged_id);
+                                    *cards = moved;
+                                    if let Some(cur) = cur {
+                                        if cur != new_index {
+                                            if let Some(ui) = ui_weak_drop.upgrade() {
+                                                let win = card_cell_drop.borrow();
+                                                apply_card_move(
+                                                    &ui,
+                                                    win.as_ref(),
+                                                    cat_idx,
+                                                    cur,
+                                                    new_index,
+                                                );
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            // PUT pos ke API di thread (jangan blokir
+                            // UI). Drag tetap "aktif" sampai PUT selesai
+                            // supaya auto-refresh tidak menimpa urutan
+                            // baru; gagal → pulihkan snapshot + toast.
+                            let Some(ui) = ui_weak_drop.upgrade() else {
+                                return;
+                            };
+                            let base_url = ui.get_trello_base_url().to_string();
+                            let api_key = ui.get_trello_api_key().to_string();
+                            let token = ui.get_trello_token().to_string();
+                            let card_store_put = card_store_drop.clone();
+                            let drag_state_put = drag_state_drop.clone();
+                            let ui_weak_put = ui_weak_drop.clone();
+                            let w_weak_put = w_weak_drop.clone();
+                            std::thread::spawn(move || {
+                                let res =
+                                    trello_api::TrelloApiService::update_card_pos(
+                                        &base_url, &api_key, &token, &card_id, new_pos,
+                                    );
+                                match res {
+                                    Ok(()) => {
+                                        if let Ok(mut d) = drag_state_put.lock() {
+                                            d.active = false;
+                                            d.snapshot.clear();
+                                            d.dragged_id.clear();
+                                        }
+                                    }
+                                    Err(e) => {
+                                        eprintln!(
+                                            "[trello] simpan pos gagal: {}",
+                                            e
+                                        );
+                                        // Kembalikan snapshot ke store
+                                        // dulu (sumber kebenaran), lalu
+                                        // model + toast di event loop.
+                                        let mut restored = false;
+                                        if let Ok(mut store) = card_store_put.lock()
+                                        {
+                                            if let Some(cards) =
+                                                store.get_mut(cat_idx)
+                                            {
+                                                let cur = cards
+                                                    .iter()
+                                                    .position(|c| c.id == dragged_id);
+                                                *cards = snapshot;
+                                                restored = cur.is_some();
+                                                if let Some(cur) = cur {
+                                                    if cur != orig {
+                                                        let _ = ui_weak_put
+                                                            .upgrade_in_event_loop(
+                                                                move |ui| {
+                                                                    // Weak window (Send) di-upgrade
+                                                                    // di event loop — Rc cell
+                                                                    // tidak bisa ke thread.
+                                                                    let win =
+                                                                        w_weak_put.upgrade();
+                                                                    apply_card_move(
+                                                                        &ui,
+                                                                        win.as_ref(),
+                                                                        cat_idx,
+                                                                        cur,
+                                                                        orig,
+                                                                    );
+                                                                    ui.set_toast(
+                                                                        slint::SharedString::from(
+                                                                            "Gagal menyimpan posisi kartu ke Trello — urutan dikembalikan",
+                                                                        ),
+                                                                    );
+                                                                },
+                                                            );
+                                                    } else {
+                                                        let _ = ui_weak_put
+                                                            .upgrade_in_event_loop(
+                                                                move |ui| {
+                                                                    ui.set_toast(
+                                                                        slint::SharedString::from(
+                                                                            "Gagal menyimpan posisi kartu ke Trello — urutan dikembalikan",
+                                                                        ),
+                                                                    );
+                                                                },
+                                                            );
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        if !restored {
+                                            let _ = ui_weak_put
+                                                .upgrade_in_event_loop(move |ui| {
+                                                    ui.set_toast(
+                                                        slint::SharedString::from(
+                                                            "Gagal menyimpan posisi kartu ke Trello — urutan dikembalikan",
+                                                        ),
+                                                    );
+                                                });
+                                        }
+                                        if let Ok(mut d) = drag_state_put.lock() {
+                                            d.active = false;
+                                            d.snapshot.clear();
+                                            d.dragged_id.clear();
+                                        }
+                                    }
+                                }
+                            });
+                        });
+                    }
+                    {
+                        let card_store_cancel = card_store_cw.clone();
+                        let drag_state_cancel = drag_state_cw.clone();
+                        let ui_weak_cancel = ui_weak.clone();
+                        let card_cell_cancel = card_cell.clone();
+                        w.on_card_drag_cancel(move |cat| {
+                            let Some(cat_idx) = trello_cat_index(cat.as_str()) else {
+                                return;
+                            };
+                            let Ok(d) = drag_state_cancel.lock() else {
+                                return;
+                            };
+                            let snapshot = d.snapshot.clone();
+                            let dragged_id = d.dragged_id.clone();
+                            let orig = d
+                                .snapshot
+                                .iter()
+                                .position(|c| c.id == d.dragged_id)
+                                .unwrap_or(0);
+                            drop(d);
+                            if snapshot.is_empty() {
+                                if let Ok(mut d) = drag_state_cancel.lock() {
+                                    d.active = false;
+                                }
+                                return;
+                            }
+                            if let Some(ui) = ui_weak_cancel.upgrade() {
+                                let win = card_cell_cancel.borrow();
+                                restore_trello_drag_snapshot(
+                                    &ui,
+                                    win.as_ref(),
+                                    &card_store_cancel,
+                                    cat_idx,
+                                    snapshot,
+                                    &dragged_id,
+                                    orig,
+                                );
+                            }
+                            if let Ok(mut d) = drag_state_cancel.lock() {
+                                d.active = false;
+                                d.snapshot.clear();
+                                d.dragged_id.clear();
+                            }
+                        });
+                    }
                     {
                         let ui_weak_save = ui_weak.clone();
                         let edited_descs_save = edited_descs_cw.clone();
@@ -13497,6 +14147,103 @@ fn main() -> Result<(), slint::PlatformError> {
                 new_idx,
             );
         });
+
+        // ---- Drag reorder slot di roda pratinjau (C# SettingsView +
+        // SettingsViewModel: BeginRadialPreview / PreviewRadialSwap /
+        // CommitRadialPreview / CancelRadialPreview) ----
+        // Snapshot diambil SEKALI saat drag mulai (JANGAN dinormalisasi
+        // — C# menegaskan normalisasi saat mulai membuat roda terlihat
+        // "mengurut sendiri"). Preview = pulihkan snapshot lalu tukar
+        // (idempotent, aman dipanggil tiap ganti target). Commit =
+        // simpan pratinjau ke DB. Cancel = pulihkan snapshot (tanpa
+        // simpan). Pindah halaman saat drag (dwell nav 600ms di C#)
+        // belum di-port — target hanya sehalaman.
+        let drag_state: std::rc::Rc<
+            std::cell::RefCell<(
+                Option<Vec<radial_slots::RadialSlot>>,
+                Vec<radial_slots::RadialSlot>,
+            )>,
+        > = std::rc::Rc::new(std::cell::RefCell::new((None, Vec::new())));
+        {
+            let drag_begin_state = drag_state.clone();
+            let db_begin = db_ed.clone();
+            ui.on_radial_drag_begin(move |_source_idx| {
+                let slots = radial_slots::load_slots(&db_begin);
+                let mut st = drag_begin_state.borrow_mut();
+                st.0 = Some(slots.clone());
+                st.1 = slots;
+            });
+        }
+        {
+            let drag_prev_state = drag_state.clone();
+            let ui_weak_prev = ui_weak.clone();
+            let radial_cell_prev = radial_cell_ed.clone();
+            let radial_vis_prev = radial_vis_ed.clone();
+            let radial_page_prev = radial_page_ed.clone();
+            ui.on_radial_drag_preview(move |source_idx, target_idx| {
+                let Some(ui) = ui_weak_prev.upgrade() else { return };
+                let mut st = drag_prev_state.borrow_mut();
+                let Some(snapshot) = st.0.clone() else { return };
+                let mut preview = snapshot;
+                radial_slots::preview_swap_slots(&mut preview, source_idx, target_idx);
+                st.1 = preview.clone();
+                drop(st);
+                push_radial_preview(
+                    &ui,
+                    &radial_cell_prev,
+                    &radial_vis_prev,
+                    &radial_page_prev,
+                    &preview,
+                );
+            });
+        }
+        {
+            let drag_commit_state = drag_state.clone();
+            let db_commit = db_ed.clone();
+            let ui_weak_commit = ui_weak.clone();
+            let radial_cell_commit = radial_cell_ed.clone();
+            let radial_vis_commit = radial_vis_ed.clone();
+            let radial_page_commit = radial_page_ed.clone();
+            ui.on_radial_drag_commit(move |new_idx| {
+                let Some(ui) = ui_weak_commit.upgrade() else { return };
+                let mut st = drag_commit_state.borrow_mut();
+                let Some(snapshot) = st.0.take() else { return };
+                let preview = if st.1.is_empty() { snapshot } else { st.1.clone() };
+                st.1 = Vec::new();
+                drop(st);
+                ui.set_app_radial_sel_idx(new_idx);
+                after_radial_slots_changed(
+                    &ui,
+                    &db_commit,
+                    &radial_cell_commit,
+                    &radial_vis_commit,
+                    &radial_page_commit,
+                    &preview,
+                    new_idx,
+                );
+            });
+        }
+        {
+            let drag_cancel_state = drag_state.clone();
+            let ui_weak_cancel = ui_weak.clone();
+            let radial_cell_cancel = radial_cell_ed.clone();
+            let radial_vis_cancel = radial_vis_ed.clone();
+            let radial_page_cancel = radial_page_ed.clone();
+            ui.on_radial_drag_cancel(move || {
+                let Some(ui) = ui_weak_cancel.upgrade() else { return };
+                let mut st = drag_cancel_state.borrow_mut();
+                let Some(snapshot) = st.0.take() else { return };
+                st.1 = Vec::new();
+                drop(st);
+                push_radial_preview(
+                    &ui,
+                    &radial_cell_cancel,
+                    &radial_vis_cancel,
+                    &radial_page_cancel,
+                    &snapshot,
+                );
+            });
+        }
 
         // Simpan rincian slot (nama/kode/ikon/jenis/terlihat/jsx).
         let ui_weak_sv = ui_weak.clone();
@@ -15269,6 +16016,46 @@ fn main() -> Result<(), slint::PlatformError> {
                 drop(list);
                 repush_panel_extra(&ui, &master_c, &docs_c, &view_c);
             }
+        });
+    }
+    // Drag-and-drop reorder Tambahan Master (C#
+    // `MoveAdditionalMasterPathAsync` + `MoveToDropTarget` di
+    // PathSettingsView: newIndex = before ? target : target+1;
+    // old < new → new-1). Indeks dari Slint = indeks TAMPILAN.
+    {
+        let ui_weak = ui.as_weak();
+        let db_c = db.clone();
+        let master_c = panel_master.clone();
+        let docs_c = panel_docs.clone();
+        let view_c = panel_master_view.clone();
+        ui.on_am_drag_drop(move |drag_view_idx, target_view_idx, before| {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let (old_real, target_real) = {
+                let map = view_c.lock().unwrap();
+                let Some(&o) = map.get(drag_view_idx as usize) else { return };
+                let Some(&t) = map.get(target_view_idx as usize) else { return };
+                (o, t)
+            };
+            if old_real == target_real {
+                return;
+            }
+            let mut list = master_c.lock().unwrap();
+            let len = list.len();
+            if old_real >= len || target_real >= len {
+                return;
+            }
+            let mut new_index = if before { target_real } else { target_real + 1 };
+            if old_real < new_index {
+                new_index -= 1;
+            }
+            if old_real == new_index || new_index >= len {
+                return;
+            }
+            let item = list.remove(old_real);
+            list.insert(new_index, item);
+            persist_additional_master(&db_c, &list);
+            drop(list);
+            repush_panel_extra(&ui, &master_c, &docs_c, &view_c);
         });
     }
     {
@@ -17167,6 +17954,8 @@ fn main() -> Result<(), slint::PlatformError> {
             let state = trello_sync_state.clone();
             let bar_store_timer = bar_store.clone();
             let edited_descs_timer = edited_descs.clone();
+            let card_store_timer = trello_card_store.clone();
+            let drag_state_timer = trello_drag_state.clone();
             move || {
                 let Some(ui) = ui_weak.upgrade() else {
                     return;
@@ -17208,6 +17997,8 @@ fn main() -> Result<(), slint::PlatformError> {
                     bar_store_timer.clone(),
                     state.clone(),
                     edited_descs_timer.clone(),
+                    card_store_timer.clone(),
+                    drag_state_timer.clone(),
                 );
             }
         },

@@ -38,6 +38,10 @@ pub struct TrelloCardItem {
     pub short_url: Option<String>,
     pub labels: Option<Vec<TrelloLabel>>,
     pub badges: Option<TrelloBadges>,
+    /// Posisi kartu di list (Trello `pos`, float — dipakai hitung
+    /// posisi baru saat drag reorder, ala C# `TrelloCard.Pos`).
+    #[serde(default)]
+    pub pos: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -344,7 +348,7 @@ impl TrelloApiService {
             .map_err(|e| e.to_string())?;
 
         let url = format!(
-            "{}?key={}&token={}&fields=name,desc,due,id,shortUrl,labels,badges",
+            "{}?key={}&token={}&fields=name,desc,due,id,shortUrl,labels,badges,pos",
             endpoint(base_url, &format!("/lists/{}/cards", list_id.trim())),
             api_key.trim(),
             token.trim()
@@ -428,6 +432,41 @@ impl TrelloApiService {
         Ok(())
     }
 
+    /// Simpan posisi kartu ke Trello (`PUT /cards/{id}?key=&token=
+    /// &pos=...`, API Trello asli; C# `UpdateCardPosition` di
+    /// `BaseTrelloListViewModel`: hanya `pos`, tanpa `idList` karena
+    /// drag hanya di dalam satu list). Server kantor mungkin tidak
+    /// mengimplementasikan endpoint ini (di luar 5 endpoint spek) —
+    /// pemanggil harus menangani error dengan mengembalikan urutan
+    /// lokal + toast (lihat `trello_drag_drop` di main.rs).
+    pub fn update_card_pos(
+        base_url: &str,
+        api_key: &str,
+        token: &str,
+        card_id: &str,
+        pos: f64,
+    ) -> Result<(), String> {
+        let client = reqwest::blocking::Client::builder()
+            .timeout(std::time::Duration::from_secs(10))
+            .build()
+            .map_err(|e| e.to_string())?;
+        let url = endpoint(base_url, &format!("/cards/{}", card_id.trim()));
+        let pos_str = pos.to_string();
+        let res = client
+            .put(&url)
+            .query(&[
+                ("key", api_key.trim()),
+                ("token", token.trim()),
+                ("pos", pos_str.as_str()),
+            ])
+            .send()
+            .map_err(|e| format!("HTTP request gagal: {}", e))?;
+        if !res.status().is_success() {
+            return Err(format!("Gagal simpan posisi: {}", res.status()));
+        }
+        Ok(())
+    }
+
     /// Muat komentar kartu dari Trello asli (`GET /cards/{id}/actions?
     /// filter=commentCard`). Server kantor mungkin 404 (di luar 5
     /// endpoint spek) — pemanggil menampilkan catatan, bukan error
@@ -459,6 +498,38 @@ impl TrelloApiService {
         let comments: Vec<TrelloComment> =
             res.json().map_err(|e| format!("JSON parse error: {}", e))?;
         Ok(comments)
+    }
+}
+
+/// Hitung indeks baru drag kartu (C# `MoveCardToDropTarget` di
+/// `EditingCardListView`): newIndex = before ? target : target+1;
+/// old < new → new-1. `None` bila tidak ada perpindahan (sama,
+/// atau di luar jangkauan).
+pub fn drag_new_index(old: usize, target: usize, before: bool, len: usize) -> Option<usize> {
+    if len == 0 || old >= len || target >= len {
+        return None;
+    }
+    let mut new_index = if before { target } else { target + 1 };
+    if old < new_index {
+        new_index -= 1;
+    }
+    if old == new_index || new_index >= len {
+        return None;
+    }
+    Some(new_index)
+}
+
+/// Hitung nilai `pos` baru dari tetangga SETELAH kartu dipindah
+/// (C# `MoveCardToDropTarget`: pertama → pos berikut / 2 (atau
+/// 10000 bila sendirian); terakhir → pos sebelumnya + 10000;
+/// tengah → (sebelum + sesudah) / 2). `prev`/`next` = pos tetangga
+/// di urutan baru (`None` bila tidak ada tetangga di sisi itu).
+pub fn compute_new_pos(prev: Option<f64>, next: Option<f64>) -> f64 {
+    match (prev, next) {
+        (None, Some(n)) => n / 2.0,
+        (Some(p), None) => p + 10000.0,
+        (Some(p), Some(n)) => (p + n) / 2.0,
+        (None, None) => 10000.0,
     }
 }
 
@@ -745,6 +816,84 @@ mod tests {
         let req = handle.join().unwrap();
         assert!(
             req.starts_with("GET /api/cards/card-9/actions?key=kunci&token=token&filter=commentCard "),
+            "request line salah: {}",
+            req.lines().next().unwrap_or("")
+        );
+    }
+
+    #[test]
+    fn drag_new_index_follows_csharp_move_math() {
+        // 5 kartu (0..4). Pindah 1 ke sebelum 3 → new 2.
+        assert_eq!(drag_new_index(1, 3, true, 5), Some(2));
+        // Pindah 1 ke sesudah 3 → new 3.
+        assert_eq!(drag_new_index(1, 3, false, 5), Some(3));
+        // Pindah 3 ke sebelum 1 → new 1.
+        assert_eq!(drag_new_index(3, 1, true, 5), Some(1));
+        // Pindah 3 ke sesudah 1 → new 2.
+        assert_eq!(drag_new_index(3, 1, false, 5), Some(2));
+        // Ke posisi sendiri = no-op; di luar jangkauan = no-op.
+        assert_eq!(drag_new_index(2, 2, true, 5), None);
+        assert_eq!(drag_new_index(2, 2, false, 5), None);
+        assert_eq!(drag_new_index(0, 9, true, 5), None);
+        assert_eq!(drag_new_index(9, 0, true, 5), None);
+        assert_eq!(drag_new_index(0, 0, true, 0), None);
+        // Pindah 0 ke sesudah terakhir (4) → new 4.
+        assert_eq!(drag_new_index(0, 4, false, 5), Some(4));
+        // Pindah terakhir (4) ke sebelum pertama (0) → new 0.
+        assert_eq!(drag_new_index(4, 0, true, 5), Some(0));
+    }
+
+    #[test]
+    fn compute_new_pos_follows_csharp_neighbors() {
+        // Tengah: (10000 + 30000) / 2.
+        assert_eq!(compute_new_pos(Some(10000.0), Some(30000.0)), 20000.0);
+        // Pertama: berikut / 2.
+        assert_eq!(compute_new_pos(None, Some(20000.0)), 10000.0);
+        // Terakhir: sebelum + 10000.
+        assert_eq!(compute_new_pos(Some(40000.0), None), 50000.0);
+        // Sendirian: 10000.
+        assert_eq!(compute_new_pos(None, None), 10000.0);
+    }
+
+    #[test]
+    fn update_card_pos_puts_to_custom_base_url() {
+        // PUT /cards/{id}?key=&token=&pos=... ke base custom.
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let base = format!("http://127.0.0.1:{}/api", port);
+
+        let handle = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+                .unwrap();
+            let mut buf = Vec::new();
+            let mut chunk = [0u8; 1024];
+            loop {
+                let n = stream.read(&mut chunk).unwrap();
+                if n == 0 {
+                    break;
+                }
+                buf.extend_from_slice(&chunk[..n]);
+                if buf.windows(4).position(|w| w == b"\r\n\r\n").is_some() {
+                    break;
+                }
+            }
+            let req = String::from_utf8_lossy(&buf).to_string();
+            let resp =
+                b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}";
+            let _ = stream.write_all(resp);
+            req
+        });
+
+        let r = TrelloApiService::update_card_pos(&base, "kunci", "token", "card-9", 25000.0);
+        assert!(r.is_ok(), "update_card_pos gagal: {:?}", r.err());
+        let req = handle.join().unwrap();
+        assert!(
+            req.starts_with("PUT /api/cards/card-9?key=kunci&token=token&pos=25000 "),
             "request line salah: {}",
             req.lines().next().unwrap_or("")
         );

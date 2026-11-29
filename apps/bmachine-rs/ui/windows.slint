@@ -765,6 +765,73 @@ export component CardListWindow inherits Window {
     // panah split button Comment di detail).
     callback open-comment-window();
 
+    // Drag reorder kartu (C# EditingCardListView: tekan kiri lalu
+    // geser 6px → ghost kartu miring mengikuti kursor, garis drop
+    // 5px warna aksen kategori di batas sisip, placeholder gap di
+    // posisi pratinjau, Esc batal, lepas = PUT pos ke API).
+    // Baris 52px + spacing 4px, padding 6px (pitch 56px).
+    callback card-drag-begin(string, int);
+    callback card-drag-preview(string, int, int, bool) -> int;
+    callback card-drag-drop(string, int, int, bool);
+    callback card-drag-cancel(string);
+    callback cancel-drag();
+    property <int> drag-idx: -1;
+    property <bool> drag-active: false;
+    property <length> drag-x: 0px;
+    property <length> drag-y: 0px;
+    property <int> drag-orig-idx: -1;
+    property <int> drag-press-idx: -1;
+    property <length> drag-press-x: 0px;
+    property <length> drag-press-y: 0px;
+    property <int> drag-target-idx: -1;
+    property <bool> drag-target-before: true;
+    // Cegah `clicked` baris ikut jalan setelah drag dilepas
+    // (Slint tetap memancarkan clicked walau pointer bergeser).
+    property <bool> drag-suppress: false;
+    property <bool> click-guard-running: false;
+    // Temporer hitung target drop (tidak boleh deklarasi property
+    // di dalam callback).
+    property <int> tmp-target: -1;
+    property <bool> tmp-before: true;
+    property <length> tmp-list-y: 0px;
+    click-guard := Timer {
+        interval: 150ms;
+        running: root.click-guard-running;
+        triggered => {
+            root.click-guard-running = false;
+            root.drag-suppress = false;
+        }
+    }
+    cancel-drag() => {
+        if (root.drag-active) {
+            root.card-drag-cancel(root.category);
+            root.drag-active = false;
+            root.drag-idx = -1;
+            root.drag-orig-idx = -1;
+            root.drag-press-idx = -1;
+            root.drag-target-idx = -1;
+        }
+    }
+    // Esc saat drag = batal (C# OnCardDragKeyDown); Esc biasa =
+    // kembali dari detail / tutup window (pola klik-kanan).
+    forward-focus: card-keys-scope;
+    card-keys-scope := FocusScope {
+        width: 100%; height: 100%;
+        focus-on-click: false;
+        KeyBinding {
+            keys: @keys(Escape);
+            activated => {
+                if (root.drag-active) {
+                    root.cancel-drag();
+                } else if (root.selected-idx >= 0) {
+                    root.selected-idx = -1;
+                } else {
+                    root.close-window();
+                }
+            }
+        }
+    }
+
     // Data Kartu Trello (kosong — diisi Rust saat sync Trello pertama).
     in-out property <[string]> card-titles: [];
     in-out property <[string]> card-subs: [];
@@ -1022,13 +1089,15 @@ export component CardListWindow inherits Window {
                         for title[idx] in root.card-titles : Rectangle {
                             height: 52px;
                             border-radius: Design.radius-sm;
-                            background: root.selected-idx == idx ? Design.accent-subtle : (row-touch.has-hover ? Design.bg-hover : transparent);
-                            border-color: root.selected-idx == idx ? Design.accent : transparent;
-                            border-width: 1px;
+                            background: (root.drag-active && idx == root.drag-idx) ? transparent : (root.selected-idx == idx ? Design.accent-subtle : (row-touch.has-hover ? Design.bg-hover : transparent));
+                            border-color: (root.drag-active && idx == root.drag-idx) ? Design.accent : (root.selected-idx == idx ? Design.accent : transparent);
+                            border-width: (root.drag-active && idx == root.drag-idx) ? 2px : 1px;
 
                             row-touch := TouchArea {
                                 mouse-cursor: pointer;
-                                clicked => { root.selected-idx = idx; }
+                                clicked => {
+                                    if (!root.drag-suppress) { root.selected-idx = idx; }
+                                }
                                 // Klik kanan di baris = tutup window
                                 // (daftar tidak punya detail terbuka;
                                 // TouchArea men-grab Pressed kanan jadi
@@ -1036,11 +1105,67 @@ export component CardListWindow inherits Window {
                                 pointer-event(ev) => {
                                     if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
                                         root.close-window();
+                                    } else if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                                        // Zona drag: bukan checkbox (36px kiri).
+                                        if (self.mouse-x >= 36px) {
+                                            root.drag-press-idx = idx;
+                                            root.drag-press-x = self.mouse-x;
+                                            root.drag-press-y = self.mouse-y;
+                                        } else {
+                                            root.drag-press-idx = -1;
+                                        }
+                                    } else if (ev.kind == PointerEventKind.move && root.drag-press-idx >= 0) {
+                                        if (!root.drag-active) {
+                                            // Threshold 6px ala C# (salah satu sumbu).
+                                            if (self.mouse-x - root.drag-press-x < 6px && root.drag-press-x - self.mouse-x < 6px && self.mouse-y - root.drag-press-y < 6px && root.drag-press-y - self.mouse-y < 6px) { return; }
+                                            root.drag-active = true;
+                                            root.drag-orig-idx = root.drag-press-idx;
+                                            root.drag-idx = root.drag-press-idx;
+                                            root.drag-target-idx = root.drag-press-idx;
+                                            root.drag-target-before = true;
+                                            root.card-drag-begin(root.category, root.drag-press-idx);
+                                        }
+                                        // list-y = y baris + y pointer (pitch 56px).
+                                        root.drag-x = self.mouse-x;
+                                        root.drag-y = parent.y + self.mouse-y;
+                                        root.tmp-list-y = parent.y + self.mouse-y;
+                                        root.tmp-target = Math.floor((root.tmp-list-y - 6px) / 56px);
+                                        if (root.tmp-target < 0) { root.tmp-target = 0; }
+                                        if (root.tmp-target > root.card-titles.length - 1) { root.tmp-target = root.card-titles.length - 1; }
+                                        root.tmp-before = (root.tmp-list-y - 6px - root.tmp-target * 56px) < 28px;
+                                        if (root.tmp-target != root.drag-target-idx || root.tmp-before != root.drag-target-before) {
+                                            root.drag-target-idx = root.tmp-target;
+                                            root.drag-target-before = root.tmp-before;
+                                            root.drag-idx = root.card-drag-preview(root.category, root.drag-orig-idx, root.tmp-target, root.tmp-before);
+                                        }
+                                    } else if (ev.kind == PointerEventKind.up && root.drag-press-idx >= 0) {
+                                        if (root.drag-active) {
+                                            root.card-drag-drop(root.category, root.drag-orig-idx, root.drag-target-idx, root.drag-target-before);
+                                            root.drag-suppress = true;
+                                            root.click-guard-running = true;
+                                            root.drag-active = false;
+                                            root.drag-idx = -1;
+                                            root.drag-orig-idx = -1;
+                                            root.drag-target-idx = -1;
+                                        }
+                                        root.drag-press-idx = -1;
+                                    } else if (ev.kind == PointerEventKind.cancel && root.drag-press-idx >= 0) {
+                                        if (root.drag-active) {
+                                            root.card-drag-cancel(root.category);
+                                            root.drag-active = false;
+                                            root.drag-idx = -1;
+                                            root.drag-orig-idx = -1;
+                                            root.drag-target-idx = -1;
+                                        }
+                                        root.drag-press-idx = -1;
                                     }
                                 }
                             }
 
-                            HorizontalLayout {
+                            // Placeholder gap saat di-drag (ala Trello web:
+                            // slot asal kosong, kartu lain mengisi ulang) —
+                            // isi disembunyikan, baris 52px tetap jadi gap.
+                            if !(root.drag-active && idx == root.drag-idx) : HorizontalLayout {
                                 padding-left: 10px;
                                 padding-right: 10px;
                                 spacing: 8px;
@@ -1057,8 +1182,10 @@ export component CardListWindow inherits Window {
                                     chk-touch := TouchArea {
                                         mouse-cursor: pointer;
                                         clicked => {
-                                            root.card-done[idx] = !root.card-done[idx];
-                                            root.toggle-done(idx);
+                                            if (!root.drag-suppress) {
+                                                root.card-done[idx] = !root.card-done[idx];
+                                                root.toggle-done(idx);
+                                            }
                                         }
                                         // Klik kanan di checkbox = tutup
                                         // window (sama seperti baris).
@@ -1130,6 +1257,46 @@ export component CardListWindow inherits Window {
                         }
 
                         Rectangle { vertical-stretch: 1; }
+                    }
+
+                    // Ghost kartu yang di-drag (ala Trello web: miring,
+                    // semi-transparan, mengikuti kursor; C# Part_DragGhost
+                    // opacity 0.95 + bayangan) + garis drop 5px warna
+                    // aksen kategori di batas sisip (C# Part_DropLine).
+                    if root.drag-active && root.drag-idx >= 0 : Rectangle {
+                        x: 8px;
+                        y: Math.max(0px, Math.min(root.drag-y - 26px, parent.height - 52px));
+                        width: parent.width - 16px;
+                        height: 52px;
+                        border-radius: Design.radius-sm;
+                        background: Design.surface-elevated;
+                        border-color: root.category-accent;
+                        border-width: 1.5px;
+                        opacity: 0.92;
+                        // Trello web: ghost miring ~3° (Slint 1.19:
+                        // rotation-angle hanya ada di Image/Text;
+                        // Rectangle pakai transform-rotation).
+                        transform-rotation: 3deg;
+                        transform-origin: { x: (parent.width - 16px) / 2, y: 26px };
+                        Text {
+                            text: root.card-titles[root.drag-idx];
+                            font-size: Design.font-body;
+                            font-weight: 700;
+                            color: Design.text-primary;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            x: 10px;
+                            width: parent.width - 20px;
+                            height: 100%;
+                        }
+                    }
+                    if root.drag-active && root.drag-idx >= 0 : Rectangle {
+                        x: 6px;
+                        y: 6px + root.drag-idx * 56px - 2px;
+                        width: parent.width - 12px;
+                        height: 5px;
+                        border-radius: 2.5px;
+                        background: root.category-accent;
                     }
                 }
             }

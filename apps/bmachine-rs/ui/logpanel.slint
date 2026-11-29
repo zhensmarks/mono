@@ -228,6 +228,10 @@ component MasterExtraRow inherits Rectangle {
     in property <string> icon-name;
     in property <bool> can-up;
     in property <bool> can-down;
+    // Indeks baris di daftar TAMPIL (untuk drag); garis drop C#
+    // (MasterPathDropIndicator, 3px biru, atas/bawah baris target).
+    in property <int> row-idx: 0;
+    in property <string> drop-line: "";
     // Mode edit inline (diatur parent): "" | "name" | "path".
     in property <string> edit-kind;
     in-out property <string> edit-text;
@@ -240,12 +244,58 @@ component MasterExtraRow inherits Rectangle {
     callback move-up();
     callback move-down();
     callback delete();
+    // Drag reorder (C# PathSettingsView: tekan kiri lalu geser 6px;
+    // lepas di baris target = pindah ke sana). Zona drag = badan
+    // baris (x 46px..lebar-150px): dot/ikon (kiri) dan tombol (kanan)
+    // dikecualikan; mode edit menonaktifkan drag.
+    callback drag-press(int, length, length);
+    callback drag-move(int, length, length, length);
+    callback drag-release(int);
 
     height: 56px;
     background: row-touch.has-hover ? Design.bg-hover : transparent;
     border-radius: Design.radius-sm;
 
-    row-touch := TouchArea { mouse-cursor: pointer; }
+    // Garis drop C# (3px, aksen biru, di dalam baris target).
+    if root.drop-line == "top" : Rectangle {
+        x: 0; y: 0; width: 100%; height: 3px;
+        background: Design.accent;
+        border-radius: 1.5px;
+    }
+    if root.drop-line == "bottom" : Rectangle {
+        x: 0; y: parent.height - 3px; width: 100%; height: 3px;
+        background: Design.accent;
+        border-radius: 1.5px;
+    }
+
+    // State tekan untuk drag (per baris, direset saat lepas).
+    property <bool> press-armed: false;
+    property <length> press-x: 0px;
+    property <length> press-y: 0px;
+
+    row-touch := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                // Zona drag saja; tombol/dot/ikon + mode edit dikecualikan.
+                if (root.edit-kind == "" && self.mouse-x >= 46px && self.mouse-x <= parent.width - 150px) {
+                    root.press-armed = true;
+                    root.press-x = self.mouse-x;
+                    root.press-y = self.mouse-y;
+                    root.drag-press(root.row-idx, self.mouse-x, self.mouse-y);
+                }
+            } else if (ev.kind == PointerEventKind.move && root.press-armed) {
+                // list-y = y baris di konten + y pointer di baris.
+                root.drag-move(root.row-idx, self.mouse-x, self.mouse-y, root.y + self.mouse-y);
+            } else if (ev.kind == PointerEventKind.up && root.press-armed) {
+                root.press-armed = false;
+                root.drag-release(root.row-idx);
+            } else if (ev.kind == PointerEventKind.cancel) {
+                root.press-armed = false;
+                root.drag-release(root.row-idx);
+            }
+        }
+    }
 
     // Fokus input saat masuk mode edit (pola rename Explorer: focus
     // langsung + timer 50ms karena input baru muncul sering gagal fokus).
@@ -530,6 +580,7 @@ export component LogPanelView inherits Rectangle {
     callback am-cycle-color(int);
     callback am-cycle-icon(int);
     callback am-pick-path(int);
+    callback am-drag-drop(int, int, bool);
     callback doc-add();
     callback doc-open(int);
     callback doc-remove(int);
@@ -537,6 +588,17 @@ export component LogPanelView inherits Rectangle {
     in-out property <int> am-edit-idx: -1;
     in-out property <string> am-edit-kind: "";
     in-out property <string> am-edit-text: "";
+    // State drag reorder Tambahan Master (C# PathSettingsView:
+    // threshold 6px, garis drop di baris target, lepas = pindah).
+    // am-drop-idx = indeks TAMPIL target; am-drop-before = sisip
+    // sebelum target (false = sesudah). Baris 56px + spacing 2px.
+    property <int> am-press-idx: -1;
+    property <length> am-press-x: 0px;
+    property <length> am-press-y: 0px;
+    property <bool> am-drag-active: false;
+    property <int> am-drag-idx: -1;
+    property <int> am-drop-idx: -1;
+    property <bool> am-drop-before: true;
     // Baris dokumen terpilih.
     in-out property <int> doc-sel-idx: -1;
 
@@ -817,6 +879,36 @@ export component LogPanelView inherits Rectangle {
                             icon-name: root.am-icons[i];
                             can-up: i > 0;
                             can-down: i < root.am-names.length - 1;
+                            row-idx: i;
+                            drop-line: (root.am-drag-active && root.am-drop-idx == i) ? (root.am-drop-before ? "top" : "bottom") : "";
+                            drag-press(idx, x, y) => {
+                                root.am-press-idx = idx;
+                                root.am-press-x = x;
+                                root.am-press-y = y;
+                            }
+                            drag-move(idx, x, y, list-y) => {
+                                if (root.am-press-idx < 0 || root.am-names.length == 0) { return; }
+                                if (!root.am-drag-active) {
+                                    // Threshold 6px ala C# (salah satu sumbu).
+                                    if (x - root.am-press-x < 6px && root.am-press-x - x < 6px && y - root.am-press-y < 6px && root.am-press-y - y < 6px) { return; }
+                                    root.am-drag-active = true;
+                                    root.am-drag-idx = root.am-press-idx;
+                                }
+                                // Baris target dari list-y (pitch 58px).
+                                root.am-drop-idx = Math.floor(list-y / 58px);
+                                if (root.am-drop-idx < 0) { root.am-drop-idx = 0; }
+                                if (root.am-drop-idx > root.am-names.length - 1) { root.am-drop-idx = root.am-names.length - 1; }
+                                root.am-drop-before = (list-y - root.am-drop-idx * 58px) < 29px;
+                            }
+                            drag-release(idx) => {
+                                if (root.am-drag-active && root.am-drop-idx >= 0 && root.am-drag-idx >= 0) {
+                                    root.am-drag-drop(root.am-drag-idx, root.am-drop-idx, root.am-drop-before);
+                                }
+                                root.am-drag-active = false;
+                                root.am-drag-idx = -1;
+                                root.am-drop-idx = -1;
+                                root.am-press-idx = -1;
+                            }
                             edit-kind: root.am-edit-idx == i ? root.am-edit-kind : "";
                             edit-text <=> root.am-edit-text;
                             edit-start(kind) => {
