@@ -1271,14 +1271,48 @@ export component SettingsView inherits Rectangle {
                     // visible:false di Slint tetap makan ruang) supaya
                     // daftar nav di bawah TIDAK naik (abeng, 29 Nov
                     // 17:27: saat collapse isi tetap di tempat).
-                    Text {
-                        text: "SETTINGS";
-                        font-size: Design.font-h2;
-                        font-weight: 800;
-                        color: Design.text-primary;
-                        vertical-alignment: center;
+                    // Saat ciut, ruang 30px ini diisi icon gear
+                    // (abeng, 29 Nov 18:33) — klik → sidebar mengembang.
+                    header-row := Rectangle {
                         height: 30px;
-                        visible: !root.sidebar-collapsed;
+                        Text {
+                            text: "SETTINGS";
+                            font-size: Design.font-h2;
+                            font-weight: 800;
+                            color: Design.text-primary;
+                            vertical-alignment: center;
+                            width: 100%;
+                            height: 100%;
+                            visible: !root.sidebar-collapsed;
+                        }
+                        if root.sidebar-collapsed : header-touch := TouchArea {
+                            width: 100%;
+                            height: 100%;
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.sidebar-collapsed = false;
+                                root.sidebar-collapsed-changed();
+                            }
+                            Rectangle {
+                                width: 100%;
+                                height: 100%;
+                                background: header-touch.has-hover ? Design.bg-hover : transparent;
+                                border-radius: Design.radius-sm;
+                                HorizontalLayout {
+                                    width: 100%;
+                                    height: 100%;
+                                    alignment: center;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        SvgIcon {
+                                            name: "settings";
+                                            size: 18px;
+                                            icon-color: Design.text-secondary;
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                     // Search bar: glyph ⌕ + TextInput + placeholder.
                     // TextField tidak dipakai di sini — input-nya butuh
@@ -1289,8 +1323,14 @@ export component SettingsView inherits Rectangle {
                     // visible:false tetap makan ruang) supaya daftar
                     // nav di bawah TIDAK naik (abeng, 29 Nov 17:27).
                     // Filter tetap jalan kalau query sudah terisi.
-                    search-box := Rectangle {
+                    // Saat ciut, ruang 36px ini diisi icon search saja
+                    // (abeng, 29 Nov 18:33) — klik → sidebar mengembang
+                    // + fokus ke kotak search.
+                    search-wrap := Rectangle {
                         height: 36px;
+                        search-box := Rectangle {
+                        width: 100%;
+                        height: 100%;
                         visible: !root.sidebar-collapsed;
                         background: Design.bg-input;
                         border-color: search-input.has-focus ? Design.border-focus : Design.border-default;
@@ -1330,6 +1370,36 @@ export component SettingsView inherits Rectangle {
                             x: 32px;
                             height: 100%;
                             visible: root.search-q == "" && !search-input.has-focus;
+                        }
+                        }
+                        if root.sidebar-collapsed : search-touch := TouchArea {
+                            width: 100%;
+                            height: 100%;
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.sidebar-collapsed = false;
+                                root.sidebar-collapsed-changed();
+                                search-input.focus();
+                            }
+                            Rectangle {
+                                width: 100%;
+                                height: 100%;
+                                background: search-touch.has-hover ? Design.bg-hover : transparent;
+                                border-radius: Design.radius-sm;
+                                HorizontalLayout {
+                                    width: 100%;
+                                    height: 100%;
+                                    alignment: center;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        SvgIcon {
+                                            name: "search";
+                                            size: 16px;
+                                            icon-color: Design.text-secondary;
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                     // Spacer 8px — tinggi SELALU dicadangkan (juga

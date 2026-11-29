@@ -1901,7 +1901,11 @@ sidebar (ref `settings-collapse-ref.jpg`); judul + search
 disembunyikan saat ciut TAPI ruangnya tetap dicadangkan (tinggi
 30+36+8px dipertahankan, `visible:false` tetap makan ruang di
 Slint) supaya daftar nav TIDAK naik — posisi Y item nav sama
-persis saat terbuka maupun ciut (abeng, 29 Nov 17:27); label grup
+persis saat terbuka maupun ciut (abeng, 29 Nov 17:27; terverifikasi
+ΔY = 0px); saat ciut ruang header diisi **icon gear** (klik →
+sidebar mengembang) dan ruang search diisi **icon search saja**
+(klik → sidebar mengembang + fokus ke kotak search, abeng 29 Nov
+18:33); label grup
 hilang (`if`, bukan `visible:false`), ikon terpusat, grup tetap
 bisa dipilih dari rail;
 nama grup tetap terlihat dari heading konten ("General" / "Paths"

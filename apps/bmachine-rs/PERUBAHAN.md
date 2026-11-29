@@ -1,3 +1,19 @@
+## 2026-11-29 — Dex — Collapse sidebar: header jadi icon gear, search jadi icon search
+
+- Diubah (abeng 29 Nov 18:33: "untuk versi collapse nya teks setting ganti jadi icon gear, search bar jadi icon search saja"; "lanjutkan saja trus sampai beres" 16:57; go-ahead edit + build + push 11:17 "ya lanjut saja"):
+  - **`ui/settings.slint` (satu-satunya perubahan kode):** baris judul 30px dibungkus `header-row` — saat terbuka teks "SETTINGS" seperti biasa; saat ciut tampil icon gear 18px terpusat (SvgIcon "settings", pakai icon pack yang sudah ada) dengan TouchArea + hover `bg-hover`, klik → `sidebar-collapsed = false` + `sidebar-collapsed-changed()` (mengembang). Search-box 36px dibungkus `search-wrap` — saat terbuka search bar seperti biasa; saat ciut tampil icon search 16px terpusat dengan TouchArea + hover, klik → mengembang + `search-input.focus()`. Tinggi kedua baris dipertahankan 30/36px di kedua mode, jadi perbaikan b30a65f (nav tidak naik) tidak rusak.
+  - **`DESIGN_SYSTEM.md` (§17.1):** dokumentasi collapse diperbarui — ruang header/search saat ciut diisi icon gear / icon search + perilaku kliknya.
+- Alasan: ruang header/search yang dicadangkan saat ciut (b30a65f) sebelumnya kosong; abeng minta diisi icon yang bisa diklik untuk mengembang.
+- Terverifikasi: `cargo build --offline -j 1` exit 0 (dengan `RUSTUP_TOOLCHAIN=stable-x86_64-unknown-linux-gnu`, 4m 40s); `cargo test --offline -j 1` **272 passed, 0 failed, 1 ignored** (sama seperti sebelum perubahan). GUI Xvfb :98, APPDATA `~/workspace/rust-gui-contoh/appdata-batch16` (fresh), screenshot `batch16-*`, diukur piksel via PIL:
+  - **Terbuka tidak berubah** (`batch16-02`): judul "SETTINGS" + search bar + semua nav seperti batch14-02.
+  - **Ciut (`batch16-03`):** icon gear di y≈53–64 (pusat baris header 30px) + icon search di y≈97 (baris search 36px), rail 56px; **baris GENERAL (terpilih): piksel biru aksen y=155–164 di terbuka MAUPUN ciut — ΔY = 0px**.
+  - **Klik icon search (`batch16-05`):** sidebar mengembang + fokus langsung ke kotak search — ketik "radial" via xdotool langsung masuk tanpa klik tambahan, filter jalan (hanya FITUR / RADIAL MENU tersisa).
+  - **Klik icon gear (`batch16-07`):** sidebar mengembang penuh (judul + search bar + semua nav kembali).
+  - **Restart (`batch16-08`):** state ciut tersimpan di DB — setelah relaunch Settings tetap ciut dengan icon gear + search.
+- Masih terbuka / batasan JUJUR:
+  - Tombol Ciutkan ikut naik saat search filter aktif (perilaku LAMA dari b30a65f, bukan regresi) — tidak disentuh di sini.
+  - Alur Photoshop → save → duplikat di PC Windows asli tidak bisa dites di Linux.
+
 ## 2026-11-29 — Dex — Pasang icon aplikasi (bunglon)
 
 - Diubah (abeng 29 Nov 17:38 "pasang icon juga kita belum memasang icon buildnya" + 18:07 kirim pack bunglon "eh ganti deh"; "lanjutkan saja trus sampai beres" 16:57; go-ahead edit + build + push 11:17 "ya lanjut saja"):
