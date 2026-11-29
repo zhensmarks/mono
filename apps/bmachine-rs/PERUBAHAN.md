@@ -1,3 +1,16 @@
+## 2026-11-29 — Dex — Kembalikan pin toolchain GNU: `rust-toolchain.toml` channel `"stable"` merusak build PC
+
+- Diubah (SATU baris saja + entri ini; kode filedialog / build.rs / lainnya TIDAK disentuh):
+  - **`rust-toolchain.toml`:** channel `"stable"` → kembali `"stable-x86_64-pc-windows-gnu"` (pin yang sama seperti sebelum commit `a50e0df`).
+- Alasan / bukti akar masalah — klaim `a50e0df` ("triple sebagai nama channel — rustup MENOLAK file ini") SALAH, dibuktikan dari 3 sisi:
+  - **Dokumentasi resmi rustup (The Rustup Book, "Toolchains"):** "Standard release channel toolchain names have the following form: `<channel>[-<date>][-<host>]`" dengan `<host> = <target-tuple>` — dan contohnya persis `$ rustup toolchain install stable-x86_64-pc-windows-msvc`. Jadi `stable-x86_64-pc-windows-gnu` ADALAH nama toolchain yang valid; yang terjadi di VM Linux saat `a50e0df` dibuat hanyalah toolchain itu tidak terinstal di VM (dan `--offline` mencegah unduh) — bukan penolakan sintaks.
+  - **Perilaku rustup di VM ini:** toolchain yang terinstal bernama `stable-x86_64-unknown-linux-gnu` — format channel+triple yang sama.
+  - **Bukti PC (Dex, RDP 29 Nov 23:11, build `a50e0df`):** dengan channel `"stable"`, rustup me-resolve ke toolchain default PC yaitu **MSVC** (`rustc --version --verbose` → `host: x86_64-pc-windows-msvc`, 1.97.1) — padahal MSVC Build Tools TIDAK terpasang di PC (tidak ada `link.exe`: log build memuat `= note: program not found`). Akibatnya SEMUA build script gagal: `could not compile proc-macro2 / libm / portable-atomic / icu_properties_data / icu_normalizer_data / num-traits / crc32fast / quote (build script) due to 1 previous error`. Semua build PC sebelumnya (eaeb311, ba156c0, b697511) berjalan dengan toolchain GNU yang dipin nama lama.
+- Terverifikasi:
+  - `cargo check --target x86_64-pc-windows-gnu --offline -j 1` exit 0 (dengan override `RUSTUP_TOOLCHAIN=stable-x86_64-unknown-linux-gnu` seperti biasa di VM — pin file tidak memengaruhi VM karena override).
+  - `cargo build --offline -j 1` exit 0; `cargo test --offline -j 1` 334 lolos (baseline `a50e0df`, tidak ada tes baru).
+- Masih terbuka / batasan JUJUR — **verifikasi AKHIR tetap di PC abeng via RDP (Dex):** pull + `rustc --version --verbose` HARUS menunjukkan `host: x86_64-pc-windows-gnu` (bukan `-msvc`), lalu rebuild sukses dan lanjut verifikasi dialog folder `a50e0df` (Forja PILIH FOLDER + Settings BROWSE).
+
 ## 2026-11-29 — Dex — Dialog pilih folder Windows: COM native ganti PowerShell (E_NOINTERFACE), BROWSE Settings tidak lagi diam
 
 - Diubah (bug full test RDP 29 Nov malam, build eaeb311 — SEMUA jalur pilih folder mati di Windows):
