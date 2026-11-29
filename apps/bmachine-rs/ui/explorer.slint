@@ -518,28 +518,28 @@ component TaskCard inherits Rectangle {
             spacing: 8px;
             alignment: end;
             Btn {
-                label: "Jeda";
+                label: "JEDA";
                 variant: "ghost";
                 small: true;
                 visible: status == "run" || status == "merging";
                 clicked => { root.pause(); }
             }
             Btn {
-                label: "Lanjutkan";
+                label: "LANJUTKAN";
                 variant: "ghost";
                 small: true;
                 visible: status == "paused";
                 clicked => { root.resume(); }
             }
             Btn {
-                label: "Batalkan";
+                label: "BATALKAN";
                 variant: "ghost";
                 small: true;
                 visible: status == "run" || status == "merging" || status == "paused";
                 clicked => { root.cancel(); }
             }
             Btn {
-                label: "Coba lagi";
+                label: "COBA LAGI";
                 variant: "ghost";
                 small: true;
                 visible: status == "failed";
@@ -1799,7 +1799,7 @@ export component ExplorerView inherits Rectangle {
                         visible: !(root.search-open && root.width < 700px);
                     }
                     Btn {
-                        label: "Cari";
+                        label: "CARI";
                         variant: "ghost"; small: true;
                         clicked => { root.open-search(); }
                     }
@@ -1853,33 +1853,33 @@ export component ExplorerView inherits Rectangle {
                         spacing: 6px;
                         padding-left: 8px; padding-right: 8px;
                     Btn {
-                        label: "Detail"; small: true;
+                        label: "DETAIL"; small: true;
                         variant: root.layout == "Vertical" ? "accent" : "secondary";
                         clicked => { root.set-layout("Vertical"); }
                     }
                     Btn {
-                        label: "Daftar"; small: true;
+                        label: "DAFTAR"; small: true;
                         variant: root.layout == "Horizontal" ? "accent" : "secondary";
                         clicked => { root.set-layout("Horizontal"); }
                     }
                     Btn {
-                        label: "Thumb"; small: true;
+                        label: "THUMB"; small: true;
                         variant: root.layout == "Thumbnail" ? "accent" : "secondary";
                         clicked => { root.set-layout("Thumbnail"); }
                     }
                     Btn {
-                        label: "Tiles"; small: true;
+                        label: "TILES"; small: true;
                         variant: root.layout == "Tiles" ? "accent" : "secondary";
                         clicked => { root.set-layout("Tiles"); }
                     }
                     Btn {
-                        label: "Split"; small: true;
+                        label: "SPLIT"; small: true;
                         variant: root.layout == "Split" ? "accent" : "secondary";
                         clicked => { root.set-layout("Split"); }
                     }
                     Rectangle { width: 1px; height: 24px; background: Design.separator; }
                     Btn {
-                        label: "Sort: " + root.ex-sort; small: true;
+                        label: "SORT: " + root.ex-sort; small: true;
                         clicked => { root.cycle-sort(); }
                     }
                     Btn {
@@ -1887,7 +1887,7 @@ export component ExplorerView inherits Rectangle {
                         clicked => { root.toggle-desc(); }
                     }
                     Btn {
-                        label: "Group: " + root.ex-group; small: true;
+                        label: "GROUP: " + root.ex-group; small: true;
                         clicked => { root.cycle-group(); }
                     }
                     Text {
@@ -1898,7 +1898,7 @@ export component ExplorerView inherits Rectangle {
                     }
                     Rectangle { horizontal-stretch: 1; }
                     Btn {
-                        label: "Kirim ke " + Design.forja-name;
+                        label: "KIRIM KE " + Design.forja-name-upper;
                         small: true; variant: "primary";
                         enabled: root.sel-count > 0;
                         clicked => { root.send-selected-to-batch(); }
@@ -1972,7 +1972,7 @@ export component ExplorerView inherits Rectangle {
                         // karena daftar QA memang kosong di DB uji.
                         HSeparator { }
                         Btn {
-                            label: "⚙ Explorer";
+                            label: "⚙ EXPLORER";
                             small: true; variant: "ghost";
                             clicked => { root.open-settings-explorer(); }
                         }
@@ -2002,25 +2002,25 @@ export component ExplorerView inherits Rectangle {
                                     width: 14px;
                                 }
                                 Text {
-                                    text: "Nama";
+                                    text: "NAMA";
                                     font-size: 11px; font-weight: 800; color: Design.text-muted;
                                     vertical-alignment: center;
                                     horizontal-stretch: 1;
                                 }
                                 Text {
-                                    text: "Ukuran";
+                                    text: "UKURAN";
                                     font-size: 11px; font-weight: 800; color: Design.text-muted;
                                     vertical-alignment: center;
                                     width: 70px; horizontal-alignment: right;
                                 }
                                 Text {
-                                    text: "Tanggal";
+                                    text: "TANGGAL";
                                     font-size: 11px; font-weight: 800; color: Design.text-muted;
                                     vertical-alignment: center;
                                     width: 90px;
                                 }
                                 Text {
-                                    text: "Lokasi";
+                                    text: "LOKASI";
                                     font-size: 11px; font-weight: 800; color: Design.text-muted;
                                     vertical-alignment: center;
                                     width: root.searching-results ? 140px : 0px;
@@ -2739,7 +2739,7 @@ export component ExplorerView inherits Rectangle {
                 height: 36px;
                 Rectangle { horizontal-stretch: 1; }
                 Btn {
-                    label: "Bersihkan yang selesai";
+                    label: "BERSIHKAN YANG SELESAI";
                     small: true; variant: "ghost";
                     clicked => { root.tm-clear-done(); }
                 }
@@ -2783,46 +2783,46 @@ export component ExplorerView inherits Rectangle {
             spacing: 0;
             padding: 6px;
             CtxItem {
-                label: "Open";
+                label: "OPEN";
                 clicked => { root.ctx-open = false; root.open-item(root.ctx-name, root.ctx-kind, root.ctx-ext, root.ctx-path); }
             }
             CtxItem {
-                label: "Open in New Tab";
+                label: "OPEN IN NEW TAB";
                 visible: root.ctx-kind == "folder";
                 clicked => { root.open-in-new-tab(root.ctx-path); }
             }
             CtxItem {
-                label: "Pin to Sidebar";
+                label: "PIN TO SIDEBAR";
                 visible: root.ctx-kind == "folder";
                 clicked => { root.ctx-open = false; root.qa-add-req(root.ctx-path); }
             }
             CtxItem {
-                label: "Copy";
+                label: "COPY";
                 clicked => { root.ctx-open = false; root.do-copy(); }
             }
             CtxItem {
-                label: "Cut";
+                label: "CUT";
                 clicked => { root.ctx-open = false; root.do-cut(); }
             }
             CtxItem {
-                label: "Paste";
+                label: "PASTE";
                 disabled: root.cb-count == 0;
                 clicked => { root.ctx-open = false; root.do-paste(); }
             }
             CtxItem {
-                label: "Rename";
+                label: "RENAME";
                 clicked => { root.start-rename(root.ctx-name, root.ctx-ext, root.ctx-base); }
             }
             CtxItem {
-                label: "Duplicate";
+                label: "DUPLICATE";
                 clicked => { root.ctx-open = false; root.do-duplicate(); }
             }
             CtxItem {
-                label: "Delete";
+                label: "DELETE";
                 clicked => { root.ctx-open = false; root.do-delete(); }
             }
             CtxItem {
-                label: "Permanent Delete";
+                label: "PERMANENT DELETE";
                 danger: true;
                 clicked => {
                     root.ctx-open = false;
@@ -2832,16 +2832,16 @@ export component ExplorerView inherits Rectangle {
                 }
             }
             CtxItem {
-                label: "Copy Path";
+                label: "COPY PATH";
                 clicked => { root.ctx-open = false; root.do-copy-path(); }
             }
             CtxItem {
-                label: "Copy Name";
+                label: "COPY NAME";
                 disabled: root.sel-count == 0;
                 clicked => { root.ctx-open = false; root.do-copy-name(); }
             }
             CtxItem {
-                label: "Batch Rename dari Clipboard";
+                label: "BATCH RENAME DARI CLIPBOARD";
                 disabled: root.sel-count == 0;
                 clicked => { root.ctx-open = false; root.do-batch-rename(); }
             }
@@ -2875,24 +2875,24 @@ export component ExplorerView inherits Rectangle {
             spacing: 0;
             padding: 6px;
             CtxItem {
-                label: "New Folder";
+                label: "NEW FOLDER";
                 clicked => { root.do-new-folder(); }
             }
             CtxItem {
-                label: "New File";
+                label: "NEW FILE";
                 clicked => { root.do-new-file(); }
             }
             CtxItem {
-                label: "Paste";
+                label: "PASTE";
                 disabled: root.cb-count == 0;
                 clicked => { root.ctx-open = false; root.do-paste(); }
             }
             CtxItem {
-                label: "Select All";
+                label: "SELECT ALL";
                 clicked => { root.ctx-open = false; root.select-all(); }
             }
             CtxItem {
-                label: "Refresh";
+                label: "REFRESH";
                 clicked => { root.ctx-open = false; root.refresh(); }
             }
             HSeparator { }
@@ -2924,22 +2924,22 @@ export component ExplorerView inherits Rectangle {
             spacing: 0;
             padding: 6px;
             CtxItem {
-                label: "Pin Tab";
+                label: "PIN TAB";
                 visible: !root.tabs-pinned[root.tab-ctx];
                 clicked => { root.pin-tab(root.tab-ctx); }
             }
             CtxItem {
-                label: "Unpin Tab";
+                label: "UNPIN TAB";
                 visible: root.tabs-pinned[root.tab-ctx];
                 clicked => { root.unpin-tab(root.tab-ctx); }
             }
             CtxItem {
-                label: "Change Color";
+                label: "CHANGE COLOR";
                 visible: root.tabs-pinned[root.tab-ctx];
                 clicked => { root.cycle-tab-color(); }
             }
             CtxItem {
-                label: "Rename…";
+                label: "RENAME…";
                 visible: root.tabs-pinned[root.tab-ctx];
                 clicked => {
                     root.dialog-open = true;
@@ -2948,7 +2948,7 @@ export component ExplorerView inherits Rectangle {
                 }
             }
             CtxItem {
-                label: "Close Tab";
+                label: "CLOSE TAB";
                 clicked => { root.close-tab(root.tab-ctx); }
             }
         }
@@ -3037,7 +3037,7 @@ export component ExplorerView inherits Rectangle {
                     height: 36px;
                     Rectangle { horizontal-stretch: 1; }
                     Btn {
-                        label: "Batal";
+                        label: "BATAL";
                         variant: "ghost";
                         clicked => { root.dialog-open = false; }
                     }

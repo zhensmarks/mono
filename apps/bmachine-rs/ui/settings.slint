@@ -515,7 +515,7 @@ component ThemeRow inherits Rectangle {
                     icon-color: Design.accent;
                 }
                 Text {
-                    text: "Premium";
+                    text: "PREMIUM";
                     font-size: 11px;
                     font-weight: 800;
                     color: Design.accent;
@@ -604,7 +604,7 @@ component PetRow inherits Rectangle {
                 mouse-cursor: pointer;
                 clicked => { root.open(); }
                 Text {
-                    text: "Buka";
+                    text: "BUKA";
                     font-size: Design.font-caption;
                     font-weight: 600;
                     color: Design.accent;
@@ -617,7 +617,7 @@ component PetRow inherits Rectangle {
                 mouse-cursor: pointer;
                 clicked => { root.delete(); }
                 Text {
-                    text: "Hapus";
+                    text: "HAPUS";
                     font-size: Design.font-caption;
                     font-weight: 600;
                     color: Design.status-danger;
@@ -737,6 +737,11 @@ export component SettingsView inherits Rectangle {
     callback save-general-settings();
     callback export-database();
     callback import-database();
+    // Jenis file yang dihitung saat Hitung = "Semua" (kombinasi —
+    // sub-text "2 jpg, 5 png", 29 Nov 2026, abeng): checkbox di
+    // General; perubahan disimpan langsung + angka tree dihitung
+    // ulang (Rust, main.rs on_batch_count_exts_changed).
+    callback batch-count-exts-changed();
     callback save-paths-settings();
     callback browse-path(string);
     callback test-trello();
@@ -997,6 +1002,12 @@ export component SettingsView inherits Rectangle {
     in-out property <string> trello-interval: "60";
     // --- General (C# SettingsView.axaml:579-660) ---
     in-out property <string> batch-file-filter: "";
+    // Jenis file yang dihitung saat Hitung = "Semua" (kombinasi —
+    // sub-text "2 jpg, 5 png"; terikat dua arah ke AppWindow,
+    // tersimpan di DB `Settings.Batch.CountExts`; default hanya jpg).
+    in-out property <bool> batch-count-jpg: true;
+    in-out property <bool> batch-count-png: false;
+    in-out property <bool> batch-count-psd: false;
 
     // --- Paths ---
     in-out property <string> path-local: "";
@@ -1072,7 +1083,7 @@ export component SettingsView inherits Rectangle {
                     // Disembunyikan saat sidebar ciut (tinggi 0 +
                     // visible false — visible saja tetap makan ruang).
                     Text {
-                        text: "Settings";
+                        text: "SETTINGS";
                         font-size: Design.font-h2;
                         font-weight: 800;
                         color: Design.text-primary;
@@ -1147,7 +1158,7 @@ export component SettingsView inherits Rectangle {
                             }
                             GroupRow {
                                 icon: "settings";
-                                label: "General";
+                                label: "GENERAL";
                                 selected: root.group == "General";
                                 shown: root.show-general;
                                 collapsed: root.sidebar-collapsed;
@@ -1155,7 +1166,7 @@ export component SettingsView inherits Rectangle {
                             }
                             GroupRow {
                                 icon: "sun";
-                                label: "Appearance";
+                                label: "APPEARANCE";
                                 selected: root.group == "Appearance";
                                 shown: root.show-appearance;
                                 collapsed: root.sidebar-collapsed;
@@ -1170,7 +1181,7 @@ export component SettingsView inherits Rectangle {
                             }
                             GroupRow {
                                 icon: "user";
-                                label: "Profile";
+                                label: "PROFILE";
                                 selected: root.group == "Profile";
                                 shown: root.show-profile;
                                 collapsed: root.sidebar-collapsed;
@@ -1178,7 +1189,7 @@ export component SettingsView inherits Rectangle {
                             }
                             GroupRow {
                                 icon: "grid";
-                                label: "Account";
+                                label: "ACCOUNT";
                                 selected: root.group == "Account";
                                 shown: root.show-account;
                                 collapsed: root.sidebar-collapsed;
@@ -1186,7 +1197,7 @@ export component SettingsView inherits Rectangle {
                             }
                             GroupRow {
                                 icon: "puzzle";
-                                label: "Extensions";
+                                label: "EXTENSIONS";
                                 selected: root.group == "Extensions";
                                 shown: root.show-extensions;
                                 collapsed: root.sidebar-collapsed;
@@ -1201,7 +1212,7 @@ export component SettingsView inherits Rectangle {
                             }
                             GroupRow {
                                 icon: "layers";
-                                label: "Dynamic Island";
+                                label: "DYNAMIC ISLAND";
                                 selected: root.group == "Dynamic Island";
                                 shown: root.show-dynamic-island;
                                 collapsed: root.sidebar-collapsed;
@@ -1209,7 +1220,7 @@ export component SettingsView inherits Rectangle {
                             }
                             GroupRow {
                                 icon: "rotate-cw";
-                                label: "Radial Menu";
+                                label: "RADIAL MENU";
                                 selected: root.group == "Radial Menu";
                                 shown: root.show-radial;
                                 collapsed: root.sidebar-collapsed;
@@ -1224,7 +1235,7 @@ export component SettingsView inherits Rectangle {
                             }
                             GroupRow {
                                 icon: "zap";
-                                label: "Script Manager";
+                                label: "SCRIPT MANAGER";
                                 selected: root.group == "Script Manager";
                                 shown: root.show-scripts;
                                 collapsed: root.sidebar-collapsed;
@@ -1232,7 +1243,7 @@ export component SettingsView inherits Rectangle {
                             }
                             GroupRow {
                                 icon: "folder-open";
-                                label: "Paths";
+                                label: "PATHS";
                                 selected: root.group == "Paths";
                                 shown: root.show-paths;
                                 collapsed: root.sidebar-collapsed;
@@ -1247,7 +1258,7 @@ export component SettingsView inherits Rectangle {
                             }
                             GroupRow {
                                 icon: "info";
-                                label: "About";
+                                label: "ABOUT";
                                 selected: root.group == "About";
                                 shown: root.show-about;
                                 collapsed: root.sidebar-collapsed;
@@ -1288,7 +1299,7 @@ export component SettingsView inherits Rectangle {
                                 }
                             }
                             if !root.sidebar-collapsed : Text {
-                                text: "Ciutkan";
+                                text: "CIUTKAN";
                                 font-size: Design.font-body;
                                 font-weight: 600;
                                 color: Design.text-secondary;
@@ -1337,7 +1348,7 @@ export component SettingsView inherits Rectangle {
                         padding-bottom: Design.space-lg;
 
                         Text {
-                            text: "Visual style";
+                            text: "VISUAL STYLE";
                             font-size: Design.font-h3;
                             font-weight: 800;
                             color: Design.text-primary;
@@ -1638,7 +1649,7 @@ export component SettingsView inherits Rectangle {
                                         }
                                     }
                                     Btn {
-                                        label: "Salin ID";
+                                        label: "SALIN ID";
                                         clicked => { root.copy-machine-id(); }
                                     }
                                 }
@@ -1655,7 +1666,7 @@ export component SettingsView inherits Rectangle {
                                         accepted(text) => { root.license-activate(text); }
                                     }
                                     Btn {
-                                        label: "Aktifkan";
+                                        label: "AKTIFKAN";
                                         variant: "primary";
                                         clicked => { root.license-activate(root.license-code); }
                                     }
@@ -1695,7 +1706,7 @@ export component SettingsView inherits Rectangle {
                                     accepted(text) => { root.save-user-theme(text); }
                                 }
                                 Btn {
-                                    label: "Simpan tema";
+                                    label: "SIMPAN TEMA";
                                     variant: "primary";
                                     clicked => { root.save-user-theme(root.new-user-theme-name); }
                                 }
@@ -1713,19 +1724,19 @@ export component SettingsView inherits Rectangle {
                             HorizontalLayout {
                                 spacing: 6px;
                                 OptionChip {
-                                    label: "Compact";
+                                    label: "COMPACT";
                                     horizontal-stretch: 1;
                                     selected: root.ui-density == "compact";
                                     clicked => { root.ui-density = "compact"; root.appearance-changed(); root.toast("Kepadatan: Compact"); }
                                 }
                                 OptionChip {
-                                    label: "Normal";
+                                    label: "NORMAL";
                                     horizontal-stretch: 1;
                                     selected: root.ui-density == "normal";
                                     clicked => { root.ui-density = "normal"; root.appearance-changed(); root.toast("Kepadatan: Normal"); }
                                 }
                                 OptionChip {
-                                    label: "Comfortable";
+                                    label: "COMFORTABLE";
                                     horizontal-stretch: 1;
                                     selected: root.ui-density == "comfortable";
                                     clicked => { root.ui-density = "comfortable"; root.appearance-changed(); root.toast("Kepadatan: Comfortable"); }
@@ -2036,31 +2047,31 @@ export component SettingsView inherits Rectangle {
                             HorizontalLayout {
                                 spacing: 6px;
                                 OptionChip {
-                                    label: "Solid";
+                                    label: "SOLID";
                                     horizontal-stretch: 1;
                                     selected: root.widget-style == "solid";
                                     clicked => { root.theme-preset = "custom"; root.widget-style = "solid"; root.appearance-changed(); root.toast("Gaya latar widget: Solid"); }
                                 }
                                 OptionChip {
-                                    label: "Gradien";
+                                    label: "GRADIEN";
                                     horizontal-stretch: 1;
                                     selected: root.widget-style == "gradient";
                                     clicked => { root.theme-preset = "custom"; root.widget-style = "gradient"; root.appearance-changed(); root.toast("Gaya latar widget: Gradien"); }
                                 }
                                 OptionChip {
-                                    label: "Kaca";
+                                    label: "KACA";
                                     horizontal-stretch: 1;
                                     selected: root.widget-style == "glass";
                                     clicked => { root.theme-preset = "custom"; root.widget-style = "glass"; root.appearance-changed(); root.toast("Gaya latar widget: Kaca"); }
                                 }
                                 OptionChip {
-                                    label: "Outline";
+                                    label: "OUTLINE";
                                     horizontal-stretch: 1;
                                     selected: root.widget-style == "outline";
                                     clicked => { root.theme-preset = "custom"; root.widget-style = "outline"; root.appearance-changed(); root.toast("Gaya latar widget: Outline"); }
                                 }
                                 OptionChip {
-                                    label: "Gauge";
+                                    label: "GAUGE";
                                     horizontal-stretch: 1;
                                     selected: root.widget-style == "gauge";
                                     clicked => { root.theme-preset = "custom"; root.widget-style = "gauge"; root.appearance-changed(); root.toast("Gaya latar widget: Gauge"); }
@@ -2081,19 +2092,19 @@ export component SettingsView inherits Rectangle {
                             HorizontalLayout {
                                 spacing: 6px;
                                 OptionChip {
-                                    label: "Klasik";
+                                    label: "KLASIK";
                                     horizontal-stretch: 1;
                                     selected: root.toggle-style == "classic";
                                     clicked => { root.toggle-style = "classic"; root.toggle-settings-changed(); root.toast("Gaya toggle: Klasik"); }
                                 }
                                 OptionChip {
-                                    label: "Pill geser";
+                                    label: "PILL GESER";
                                     horizontal-stretch: 1;
                                     selected: root.toggle-style == "pill";
                                     clicked => { root.toggle-style = "pill"; root.toggle-settings-changed(); root.toast("Gaya toggle: Pill geser"); }
                                 }
                                 OptionChip {
-                                    label: "Outline";
+                                    label: "OUTLINE";
                                     horizontal-stretch: 1;
                                     selected: root.toggle-style == "outline";
                                     clicked => { root.toggle-style = "outline"; root.toggle-settings-changed(); root.toast("Gaya toggle: Outline"); }
@@ -2102,7 +2113,7 @@ export component SettingsView inherits Rectangle {
                             HorizontalLayout {
                                 spacing: 24px;
                                 Text {
-                                    text: "Nyala";
+                                    text: "NYALA";
                                     font-size: Design.font-caption;
                                     color: Design.text-muted;
                                     vertical-alignment: center;
@@ -2112,7 +2123,7 @@ export component SettingsView inherits Rectangle {
                                     checked: true;
                                 }
                                 Text {
-                                    text: "Mati";
+                                    text: "MATI";
                                     font-size: Design.font-caption;
                                     color: Design.text-muted;
                                     vertical-alignment: center;
@@ -2193,19 +2204,19 @@ export component SettingsView inherits Rectangle {
                             HorizontalLayout {
                                 spacing: 6px;
                                 OptionChip {
-                                    label: "Sharp";
+                                    label: "SHARP";
                                     horizontal-stretch: 1;
                                     selected: root.corner-style == "sharp";
                                     clicked => { root.corner-style = "sharp"; root.appearance-changed(); root.toast("Corner radius: Sharp"); }
                                 }
                                 OptionChip {
-                                    label: "Default";
+                                    label: "DEFAULT";
                                     horizontal-stretch: 1;
                                     selected: root.corner-style == "default";
                                     clicked => { root.corner-style = "default"; root.appearance-changed(); root.toast("Corner radius: Default"); }
                                 }
                                 OptionChip {
-                                    label: "Rounded";
+                                    label: "ROUNDED";
                                     horizontal-stretch: 1;
                                     selected: root.corner-style == "rounded";
                                     clicked => { root.corner-style = "rounded"; root.appearance-changed(); root.toast("Corner radius: Rounded"); }
@@ -2220,19 +2231,19 @@ export component SettingsView inherits Rectangle {
                             HorizontalLayout {
                                 spacing: 6px;
                                 OptionChip {
-                                    label: "Capsule";
+                                    label: "CAPSULE";
                                     horizontal-stretch: 1;
                                     selected: root.nav-style == "capsule";
                                     clicked => { root.nav-style = "capsule"; root.appearance-changed(); root.toast("Nav style: Capsule"); }
                                 }
                                 OptionChip {
-                                    label: "Rounded";
+                                    label: "ROUNDED";
                                     horizontal-stretch: 1;
                                     selected: root.nav-style == "rounded";
                                     clicked => { root.nav-style = "rounded"; root.appearance-changed(); root.toast("Nav style: Rounded"); }
                                 }
                                 OptionChip {
-                                    label: "Flat";
+                                    label: "FLAT";
                                     horizontal-stretch: 1;
                                     selected: root.nav-style == "flat";
                                     clicked => { root.nav-style = "flat"; root.appearance-changed(); root.toast("Nav style: Flat"); }
@@ -2255,25 +2266,25 @@ export component SettingsView inherits Rectangle {
                             HorizontalLayout {
                                 spacing: 6px;
                                 OptionChip {
-                                    label: "Custom";
+                                    label: "CUSTOM";
                                     horizontal-stretch: 1;
                                     selected: root.chrome == "custom";
                                     clicked => { root.chrome = "custom"; root.appearance-changed(); root.toast("Window chrome: Custom BMachine"); }
                                 }
                                 OptionChip {
-                                    label: "Headless";
+                                    label: "HEADLESS";
                                     horizontal-stretch: 1;
                                     selected: root.chrome == "headless";
                                     clicked => { root.chrome = "headless"; root.appearance-changed(); root.toast("Window chrome: Headless (tanpa title bar)"); }
                                 }
                                 OptionChip {
-                                    label: "Native";
+                                    label: "NATIVE";
                                     horizontal-stretch: 1;
                                     selected: root.chrome == "native";
                                     clicked => { root.chrome = "native"; root.appearance-changed(); root.toast("Window chrome: Native OS"); }
                                 }
                                 OptionChip {
-                                    label: "Wrapped";
+                                    label: "WRAPPED";
                                     horizontal-stretch: 1;
                                     selected: root.chrome == "wrapped";
                                     clicked => { root.chrome = "wrapped"; root.appearance-changed(); root.toast("Window chrome: Wrapped (konten dalam panel)"); }
@@ -2293,13 +2304,13 @@ export component SettingsView inherits Rectangle {
                                 HorizontalLayout {
                                     spacing: 6px;
                                     OptionChip {
-                                        label: "Ikon";
+                                        label: "IKON";
                                         horizontal-stretch: 1;
                                         selected: root.chrome-button-style == "icons";
                                         clicked => { root.chrome-button-style = "icons"; root.appearance-changed(); root.toast("Tombol kontrol: Ikon"); }
                                     }
                                     OptionChip {
-                                        label: "Dots macOS";
+                                        label: "DOTS MACOS";
                                         horizontal-stretch: 1;
                                         selected: root.chrome-button-style == "dots";
                                         clicked => { root.chrome-button-style = "dots"; root.appearance-changed(); root.toast("Tombol kontrol: Dots macOS"); }
@@ -2313,13 +2324,13 @@ export component SettingsView inherits Rectangle {
                                 HorizontalLayout {
                                     spacing: 6px;
                                     OptionChip {
-                                        label: "Kanan";
+                                        label: "KANAN";
                                         horizontal-stretch: 1;
                                         selected: root.chrome-button-position == "right";
                                         clicked => { root.chrome-button-position = "right"; root.appearance-changed(); root.toast("Tombol kontrol: Kanan"); }
                                     }
                                     OptionChip {
-                                        label: "Kiri";
+                                        label: "KIRI";
                                         horizontal-stretch: 1;
                                         selected: root.chrome-button-position == "left";
                                         clicked => { root.chrome-button-position = "left"; root.appearance-changed(); root.toast("Tombol kontrol: Kiri"); }
@@ -2331,7 +2342,7 @@ export component SettingsView inherits Rectangle {
                         HorizontalLayout {
                             spacing: 8px;
                             Btn {
-                                label: "Reset ke Default";
+                                label: "RESET KE DEFAULT";
                                 variant: "danger";
                                 clicked => { root.reset-appearance(); }
                             }
@@ -2342,7 +2353,7 @@ export component SettingsView inherits Rectangle {
                         VerticalLayout {
                             spacing: 6px;
                             Text {
-                                text: "Preview";
+                                text: "PREVIEW";
                                 font-size: Design.font-h3;
                                 font-weight: 800;
                                 color: Design.text-primary;
@@ -2570,7 +2581,7 @@ export component SettingsView inherits Rectangle {
                                             edited(text) => { root.trello-api-key = text; }
                                         }
                                         Btn {
-                                            label: "Get Key";
+                                            label: "GET KEY";
                                             variant: "secondary";
                                             // Hanya untuk Trello asli — Trello kantor
                                             // key-nya dari server kantor sendiri.
@@ -2645,7 +2656,7 @@ export component SettingsView inherits Rectangle {
                                             edited(text) => { root.google-creds-path = text; }
                                         }
                                         Btn {
-                                            label: "Browse";
+                                            label: "BROWSE";
                                             variant: "secondary";
                                             clicked => { root.browse-path("creds"); }
                                         }
@@ -2961,7 +2972,7 @@ export component SettingsView inherits Rectangle {
                         HorizontalLayout {
                             Rectangle { horizontal-stretch: 1; }
                             Btn {
-                                label: "Simpan Pengaturan Akun";
+                                label: "SIMPAN PENGATURAN AKUN";
                                 variant: "primary";
                                 clicked => {
                                     root.save-account-settings();
@@ -3004,7 +3015,7 @@ export component SettingsView inherits Rectangle {
                                     }
                                     Rectangle { horizontal-stretch: 1; }
                                     Btn {
-                                        label: "Add Plugin (.dll)";
+                                        label: "ADD PLUGIN (.DLL)";
                                         variant: "primary";
                                         clicked => { root.toast("Pilih file DLL ekstensi…"); }
                                     }
@@ -3020,7 +3031,7 @@ export component SettingsView inherits Rectangle {
                                         wrap: word-wrap;
                                     }
                                     Btn {
-                                        label: "Add Plugin (.dll)";
+                                        label: "ADD PLUGIN (.DLL)";
                                         variant: "primary";
                                         clicked => { root.toast("Pilih file DLL ekstensi…"); }
                                     }
@@ -3067,12 +3078,12 @@ export component SettingsView inherits Rectangle {
                                         }
                                         Rectangle { horizontal-stretch: 1; }
                                         Btn {
-                                            label: "Disable";
+                                            label: "DISABLE";
                                             variant: "secondary";
                                             clicked => { root.toast("Plugin dinonaktifkan (.disabled)"); }
                                         }
                                         Btn {
-                                            label: "Hapus";
+                                            label: "HAPUS";
                                             variant: "danger";
                                             clicked => { root.toast("Plugin dihapus."); }
                                         }
@@ -3108,12 +3119,12 @@ export component SettingsView inherits Rectangle {
                                         HorizontalLayout {
                                             spacing: 8px;
                                             Btn {
-                                                label: "Disable";
+                                                label: "DISABLE";
                                                 variant: "secondary";
                                                 clicked => { root.toast("Plugin dinonaktifkan (.disabled)"); }
                                             }
                                             Btn {
-                                                label: "Hapus";
+                                                label: "HAPUS";
                                                 variant: "danger";
                                                 clicked => { root.toast("Plugin dihapus."); }
                                             }
@@ -3168,17 +3179,17 @@ export component SettingsView inherits Rectangle {
                                 if !root.stacked : HorizontalLayout {
                                     spacing: 12px;
                                     Btn {
-                                        label: "Buka Folder Scripts/Master";
+                                        label: "BUKA FOLDER SCRIPTS/MASTER";
                                         variant: "secondary";
                                         clicked => { root.toast("Folder Scripts/Master belum dikonfigurasi."); }
                                     }
                                     Btn {
-                                        label: "Buka Folder Scripts/Action";
+                                        label: "BUKA FOLDER SCRIPTS/ACTION";
                                         variant: "secondary";
                                         clicked => { root.toast("Folder Scripts/Action belum dikonfigurasi."); }
                                     }
                                     Btn {
-                                        label: "Reload scripts.json";
+                                        label: "RELOAD SCRIPTS.JSON";
                                         variant: "primary";
                                         clicked => { root.toast("Metadata skrip berhasil direload."); }
                                     }
@@ -3186,17 +3197,17 @@ export component SettingsView inherits Rectangle {
                                 if root.stacked : VerticalLayout {
                                     spacing: 8px;
                                     Btn {
-                                        label: "Buka Folder Scripts/Master";
+                                        label: "BUKA FOLDER SCRIPTS/MASTER";
                                         variant: "secondary";
                                         clicked => { root.toast("Folder Scripts/Master belum dikonfigurasi."); }
                                     }
                                     Btn {
-                                        label: "Buka Folder Scripts/Action";
+                                        label: "BUKA FOLDER SCRIPTS/ACTION";
                                         variant: "secondary";
                                         clicked => { root.toast("Folder Scripts/Action belum dikonfigurasi."); }
                                     }
                                     Btn {
-                                        label: "Reload scripts.json";
+                                        label: "RELOAD SCRIPTS.JSON";
                                         variant: "primary";
                                         clicked => { root.toast("Metadata skrip berhasil direload."); }
                                     }
@@ -3229,7 +3240,7 @@ export component SettingsView inherits Rectangle {
                         // label; gaya judul sama seperti "Visual style"
                         // di Appearance).
                         Text {
-                            text: "General";
+                            text: "GENERAL";
                             font-size: Design.font-h3;
                             font-weight: 800;
                             color: Design.text-primary;
@@ -3264,6 +3275,67 @@ export component SettingsView inherits Rectangle {
                                 }
                             }
                         }
+                        // Jenis file yang dihitung (29 Nov 2026,
+                        // abeng): kombinasi saat "Hitung" = Semua —
+                        // tampil sebagai sub-text di bawah nama folder,
+                        // mis. "2 jpg, 5 png". Disimpan langsung saat
+                        // toggle diubah (live, tanpa tombol Simpan) +
+                        // angka tree dihitung ulang; minimal satu jenis
+                        // harus tercentang (Rust mengembalikan pilihan
+                        // lama bila yang terakhir dicentang habis).
+                        SettingRow {
+                            title: "Jenis file yang dihitung";
+                            desc: "Jenis file yang dihitung saat \"Hitung\" = Semua — tampil sebagai sub-text, mis. 2 jpg, 5 png";
+                            stacked: root.stacked;
+                            HorizontalLayout {
+                                spacing: 16px;
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Toggle {
+                                        toggle-style: root.toggle-style-effective;
+                                        checked <=> root.batch-count-jpg;
+                                        toggled(checked) => { root.batch-count-jpg = checked; root.batch-count-exts-changed(); }
+                                    }
+                                    Text {
+                                        text: "JPG";
+                                        font-size: Design.font-body;
+                                        font-weight: 700;
+                                        color: Design.text-primary;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Toggle {
+                                        toggle-style: root.toggle-style-effective;
+                                        checked <=> root.batch-count-png;
+                                        toggled(checked) => { root.batch-count-png = checked; root.batch-count-exts-changed(); }
+                                    }
+                                    Text {
+                                        text: "PNG";
+                                        font-size: Design.font-body;
+                                        font-weight: 700;
+                                        color: Design.text-primary;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Toggle {
+                                        toggle-style: root.toggle-style-effective;
+                                        checked <=> root.batch-count-psd;
+                                        toggled(checked) => { root.batch-count-psd = checked; root.batch-count-exts-changed(); }
+                                    }
+                                    Text {
+                                        text: "PSD";
+                                        font-size: Design.font-body;
+                                        font-weight: 700;
+                                        color: Design.text-primary;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
                         SettingRow {
                             title: "Animasi startup";
                             desc: "Tampilkan animasi saat aplikasi dibuka";
@@ -3281,19 +3353,19 @@ export component SettingsView inherits Rectangle {
                             HorizontalLayout {
                                 spacing: 6px;
                                 OptionChip {
-                                    label: "Lambat";
+                                    label: "LAMBAT";
                                     horizontal-stretch: 1;
                                     selected: root.anim-speed == "Lambat";
                                     clicked => { root.anim-speed = "Lambat"; root.toast("Disimpan: Animasi Lambat"); }
                                 }
                                 OptionChip {
-                                    label: "Normal";
+                                    label: "NORMAL";
                                     horizontal-stretch: 1;
                                     selected: root.anim-speed == "Normal";
                                     clicked => { root.anim-speed = "Normal"; root.toast("Disimpan: Animasi Normal"); }
                                 }
                                 OptionChip {
-                                    label: "Cepat";
+                                    label: "CEPAT";
                                     horizontal-stretch: 1;
                                     selected: root.anim-speed == "Cepat";
                                     clicked => { root.anim-speed = "Cepat"; root.toast("Disimpan: Animasi Cepat"); }
@@ -3351,12 +3423,12 @@ export component SettingsView inherits Rectangle {
                                 HorizontalLayout {
                                     spacing: 6px;
                                     Btn {
-                                        label: "Export";
+                                        label: "EXPORT";
                                         variant: "secondary";
                                         clicked => { root.export-database(); }
                                     }
                                     Btn {
-                                        label: "Import";
+                                        label: "IMPORT";
                                         variant: "secondary";
                                         clicked => { root.import-database(); }
                                     }
@@ -3367,7 +3439,7 @@ export component SettingsView inherits Rectangle {
                             alignment: end;
                             padding-top: Design.space-md;
                             Btn {
-                                label: "Simpan";
+                                label: "SIMPAN";
                                 variant: "primary";
                                 height-override: 34px;
                                 clicked => {
@@ -3399,7 +3471,7 @@ export component SettingsView inherits Rectangle {
                         // Judul grup (nama grup tetap terlihat saat
                         // sidebar ciut — lihat komentar di grup General).
                         Text {
-                            text: "Paths";
+                            text: "PATHS";
                             font-size: Design.font-h3;
                             font-weight: 800;
                             color: Design.text-primary;
@@ -3419,7 +3491,7 @@ export component SettingsView inherits Rectangle {
                                     accepted(text) => { root.save-paths-settings(); }
                                 }
                                 Btn {
-                                    label: "Browse";
+                                    label: "BROWSE";
                                     variant: "secondary";
                                     clicked => { root.browse-path("local"); }
                                 }
@@ -3440,7 +3512,7 @@ export component SettingsView inherits Rectangle {
                                     accepted(text) => { root.save-paths-settings(); }
                                 }
                                 Btn {
-                                    label: "Browse";
+                                    label: "BROWSE";
                                     variant: "secondary";
                                     clicked => { root.browse-path("okebase"); }
                                 }
@@ -3461,7 +3533,7 @@ export component SettingsView inherits Rectangle {
                                     accepted(text) => { root.save-paths-settings(); }
                                 }
                                 Btn {
-                                    label: "Browse";
+                                    label: "BROWSE";
                                     variant: "secondary";
                                     clicked => { root.browse-path("photoshop"); }
                                 }
@@ -3481,7 +3553,7 @@ export component SettingsView inherits Rectangle {
                                     accepted(text) => { root.save-paths-settings(); }
                                 }
                                 Btn {
-                                    label: "Browse";
+                                    label: "BROWSE";
                                     variant: "secondary";
                                     clicked => { root.browse-path("pasfoto"); }
                                 }
@@ -3501,7 +3573,7 @@ export component SettingsView inherits Rectangle {
                                     accepted(text) => { root.save-paths-settings(); }
                                 }
                                 Btn {
-                                    label: "Browse";
+                                    label: "BROWSE";
                                     variant: "secondary";
                                     clicked => { root.browse-path("manasik"); }
                                 }
@@ -3521,7 +3593,7 @@ export component SettingsView inherits Rectangle {
                                     accepted(text) => { root.save-paths-settings(); }
                                 }
                                 Btn {
-                                    label: "Browse";
+                                    label: "BROWSE";
                                     variant: "secondary";
                                     clicked => { root.browse-path("wisuda"); }
                                 }
@@ -3541,7 +3613,7 @@ export component SettingsView inherits Rectangle {
                                     accepted(text) => { root.save-paths-settings(); }
                                 }
                                 Btn {
-                                    label: "Browse";
+                                    label: "BROWSE";
                                     variant: "secondary";
                                     clicked => { root.browse-path("profesi"); }
                                 }
@@ -3567,14 +3639,14 @@ export component SettingsView inherits Rectangle {
                         padding-bottom: Design.space-lg;
 
                         Text {
-                            text: "Dynamic Island";
+                            text: "DYNAMIC ISLAND";
                             font-size: Design.font-h3;
                             font-weight: 800;
                             color: Design.text-primary;
                         }
 
                         Text {
-                            text: "Behavior";
+                            text: "BEHAVIOR";
                             font-size: Design.font-h3;
                             font-weight: 700;
                             color: Design.text-primary;
@@ -3624,19 +3696,19 @@ export component SettingsView inherits Rectangle {
                             HorizontalLayout {
                                 spacing: 6px;
                                 OptionChip {
-                                    label: "Notch";
+                                    label: "NOTCH";
                                     horizontal-stretch: 1;
                                     selected: root.notch-mode == "notch";
                                     clicked => { root.notch-mode = "notch"; root.notch-settings-changed(); root.toast("Mode notch: Notch (Aksara)"); }
                                 }
                                 OptionChip {
-                                    label: "Pill";
+                                    label: "PILL";
                                     horizontal-stretch: 1;
                                     selected: root.notch-mode == "pill";
                                     clicked => { root.notch-mode = "pill"; root.notch-settings-changed(); root.toast("Mode notch: Pill"); }
                                 }
                                 OptionChip {
-                                    label: "Avatar Pet";
+                                    label: "AVATAR PET";
                                     horizontal-stretch: 1;
                                     selected: root.notch-mode == "pet";
                                     clicked => { root.notch-mode = "pet"; root.notch-settings-changed(); root.toast("Mode notch: Avatar Pet"); }
@@ -3661,7 +3733,7 @@ export component SettingsView inherits Rectangle {
                         
 
                         Text {
-                            text: "Tampilan";
+                            text: "TAMPILAN";
                             font-size: Design.font-h3;
                             font-weight: 700;
                             color: Design.text-primary;
@@ -3681,19 +3753,19 @@ export component SettingsView inherits Rectangle {
                             HorizontalLayout {
                                 spacing: 6px;
                                 OptionChip {
-                                    label: "Nusa";
+                                    label: "NUSA";
                                     horizontal-stretch: 1;
                                     selected: root.notch-eye-style == "nusa";
                                     clicked => { root.notch-eye-style = "nusa"; root.notch-settings-changed(); root.toast("Gaya mata: Nusa"); }
                                 }
                                 OptionChip {
-                                    label: "Baymax";
+                                    label: "BAYMAX";
                                     horizontal-stretch: 1;
                                     selected: root.notch-eye-style == "baymax";
                                     clicked => { root.notch-eye-style = "baymax"; root.notch-settings-changed(); root.toast("Gaya mata: Baymax"); }
                                 }
                                 OptionChip {
-                                    label: "Bulat";
+                                    label: "BULAT";
                                     horizontal-stretch: 1;
                                     selected: root.notch-eye-style == "bulat";
                                     clicked => { root.notch-eye-style = "bulat"; root.notch-settings-changed(); root.toast("Gaya mata: Bulat"); }
@@ -3768,7 +3840,7 @@ export component SettingsView inherits Rectangle {
                         }
 
                         Text {
-                            text: "Suara";
+                            text: "SUARA";
                             font-size: Design.font-h3;
                             font-weight: 700;
                             color: Design.text-primary;
@@ -3818,7 +3890,7 @@ export component SettingsView inherits Rectangle {
                                     }
                                 }
                                 Btn {
-                                    label: "Tes suara";
+                                    label: "TES SUARA";
                                     variant: "secondary";
                                     clicked => { root.test-notch-voice(); }
                                 }
@@ -3826,7 +3898,7 @@ export component SettingsView inherits Rectangle {
                         }
 
                         Text {
-                            text: "Pet";
+                            text: "PET";
                             font-size: Design.font-h3;
                             font-weight: 700;
                             color: Design.text-primary;
@@ -3908,7 +3980,7 @@ export component SettingsView inherits Rectangle {
                         padding-bottom: Design.space-lg;
 
                         Text {
-                            text: "Radial Menu";
+                            text: "RADIAL MENU";
                             font-size: Design.font-h3;
                             font-weight: 800;
                             color: Design.text-primary;
@@ -4017,7 +4089,7 @@ export component SettingsView inherits Rectangle {
                                     HorizontalLayout {
                                         spacing: 6px;
                                         OptionChip {
-                                            label: "Kaca";
+                                            label: "KACA";
                                             horizontal-stretch: 1;
                                             selected: root.radial-style == "glass";
                                             clicked => { root.radial-style = "glass"; root.radial-settings-changed(); root.toast("Gaya radial: Kaca"); }
@@ -4029,7 +4101,7 @@ export component SettingsView inherits Rectangle {
                                             clicked => { root.radial-style = "hud"; root.radial-settings-changed(); root.toast("Gaya radial: HUD"); }
                                         }
                                         OptionChip {
-                                            label: "Flat";
+                                            label: "FLAT";
                                             horizontal-stretch: 1;
                                             selected: root.radial-style == "flat";
                                             clicked => { root.radial-style = "flat"; root.radial-settings-changed(); root.toast("Gaya radial: Flat"); }
@@ -4180,7 +4252,7 @@ export component SettingsView inherits Rectangle {
                         padding-bottom: Design.space-lg;
 
                         Text {
-                            text: "Profile";
+                            text: "PROFILE";
                             font-size: Design.font-h3;
                             font-weight: 800;
                             color: Design.text-primary;
@@ -4259,7 +4331,7 @@ export component SettingsView inherits Rectangle {
                             alignment: end;
                             padding-top: Design.space-md;
                             Btn {
-                                label: "Simpan";
+                                label: "SIMPAN";
                                 variant: "primary";
                                 height-override: 34px;
                                 clicked => {
@@ -4317,7 +4389,7 @@ export component SettingsView inherits Rectangle {
                                 }
                                 HorizontalLayout {
                                     Btn {
-                                        label: "Periksa Update";
+                                        label: "PERIKSA UPDATE";
                                         variant: "secondary";
                                         clicked => { root.check-update(); }
                                     }

@@ -122,7 +122,7 @@ component TaskCard inherits Card {
                 overflow: elide;
             }
             Btn {
-                label: "Lanjutkan";
+                label: "LANJUTKAN";
                 variant: "secondary";
                 scale: 1;
                 small: true;
@@ -140,7 +140,7 @@ component TaskCard inherits Card {
         if cancellable : HorizontalLayout {
             Rectangle { horizontal-stretch: 1; }
             Btn {
-                label: "Batalkan";
+                label: "BATALKAN";
                 variant: "ghost";
                 scale: 1;
                 small: true;
@@ -289,7 +289,7 @@ component FlyoutMenu inherits Rectangle {
         // [C#] Item pembaruan — hanya bila ada update tersedia.
         if root.has-pending-update : FlyoutItem {
             icon-name: "refresh";
-            label: "Ada pembaruan " + root.update-latest-version;
+            label: "ADA PEMBARUAN " + root.update-latest-version;
             label-color: Design.accent;
             clicked => {
                 root.close();
@@ -312,7 +312,7 @@ component FlyoutMenu inherits Rectangle {
         // mengubah apa pun — Toggle sendiri yang mengubah.
         FlyoutItem {
             icon-name: "terminal";
-            label: "Terminal";
+            label: "TERMINAL";
             show-toggle: true;
             toggle-style: root.toggle-style;
             toggle-checked: root.logpanel-visible;
@@ -326,7 +326,7 @@ component FlyoutMenu inherits Rectangle {
         // membukanya lagi.
         FlyoutItem {
             icon-name: "layers";
-            label: "Dynamic Bar";
+            label: "DYNAMIC BAR";
             show-toggle: true;
             toggle-style: root.toggle-style;
             toggle-checked: root.dynamic-bar-visible;
@@ -336,7 +336,7 @@ component FlyoutMenu inherits Rectangle {
         }
         FlyoutItem {
             icon-name: "settings";
-            label: "Settings";
+            label: "SETTINGS";
             hint: "Ctrl+,";
             clicked => {
                 root.close();
@@ -356,7 +356,7 @@ component FlyoutMenu inherits Rectangle {
 
         FlyoutItem {
             icon-name: "info";
-            label: "Laporkan Bug";
+            label: "LAPORKAN BUG";
             clicked => {
                 root.close();
                 root.open-report-bug();
@@ -365,7 +365,7 @@ component FlyoutMenu inherits Rectangle {
         }
         FlyoutItem {
             icon-name: "arrow-right";
-            label: "Log Out";
+            label: "LOG OUT";
             label-color: Design.status-danger;
             clicked => {
                 root.close();
@@ -1385,10 +1385,15 @@ export component AppWindow inherits Window {
     // tampilan awal + popup kelola + dropdown working set treeview.
     in-out property <[string]> batch-working-set-names: [];
     in-out property <int> batch-working-set-idx: -1;
-    // Hitungan file BATCH (28 Nov 2026): indeks ComboBox "Hitung" di
-    // header treeview + label tampilannya ("jpg" / "file").
-    in-out property <int> batch-file-count-ext-idx: 0;
-    in-out property <string> batch-file-count-ext-label: "jpg";
+    // Hitungan file BATCH (28 Nov 2026; 29 Nov 2026: tiap panel
+    // punya Hitung sendiri — SOURCE dan OUTPUT bisa beda jenis).
+    in-out property <int> batch-file-count-ext-src-idx: 0;
+    in-out property <int> batch-file-count-ext-out-idx: 0;
+    // Jenis file yang dihitung saat Hitung = "Semua" (Settings,
+    // kombinasi — sub-text "2 jpg, 5 png"; default hanya jpg).
+    in-out property <bool> batch-count-jpg: true;
+    in-out property <bool> batch-count-png: false;
+    in-out property <bool> batch-count-psd: false;
     // Daftar sekolah hasil scan Folder Reguler (tahap 4).
     in-out property <[RegulerSchoolRow]> reguler-scan-rows: [];
     in-out property <string> reguler-scan-status: "";
@@ -1409,7 +1414,6 @@ export component AppWindow inherits Window {
     callback batch-row-right-down(string, string);
     callback batch-row-right-up(string, string);
     callback batch-toggle-expand(string, string);
-    callback batch-open-ctx(string, string);
     callback batch-close-ctx();
     callback batch-ctx-new-subfolder();
     callback batch-ctx-replace-auto();
@@ -1428,7 +1432,9 @@ export component AppWindow inherits Window {
     callback batch-clear();
     callback batch-list-open-school(int);
     callback batch-working-set-picked(int);
-    callback batch-file-count-ext-picked(int);
+    callback batch-file-count-ext-src-picked(int);
+    callback batch-file-count-ext-out-picked(int);
+    callback batch-count-exts-changed();
     callback batch-back-to-list();
     callback batch-reguler-refresh();
     callback batch-reguler-manage();
@@ -1701,7 +1707,7 @@ export component AppWindow inherits Window {
                         clicked => { root.current-tab = "HOME"; root.show-flyout = false; root.list-category = ""; root.selected-card = ""; root.add-manual-open = false; root.detail-panel = ""; root.detail-added-count = 0; }
                     }
                     NavTab {
-                        label: Design.forja-name;
+                        label: Design.forja-name-upper;
                         selected: root.current-tab == "BATCH";
                         scale: root.ui-scale;
                         icon: "layers";
@@ -2464,7 +2470,7 @@ export component AppWindow inherits Window {
                     VerticalLayout {
                         spacing: 2px;
                         Text {
-                            text: "Add Manual Cards";
+                            text: "ADD MANUAL CARDS";
                             font-size: 16px;
                             font-weight: 600;
                             color: Design.text-primary;
@@ -2522,7 +2528,7 @@ export component AppWindow inherits Window {
 
                 // Tombol Import (C#: Action, Height 38, full width).
                 Btn {
-                    label: "Import Cards";
+                    label: "IMPORT CARDS";
                     variant: "primary";
                     scale: 1.06;
                     horizontal-stretch: 1;
@@ -2565,8 +2571,8 @@ export component AppWindow inherits Window {
                 newfolder-name <=> root.newfolder-name;
                 batch-working-set-names <=> root.batch-working-set-names;
                 batch-working-set-idx <=> root.batch-working-set-idx;
-                batch-file-count-ext-idx <=> root.batch-file-count-ext-idx;
-                batch-file-count-ext-label <=> root.batch-file-count-ext-label;
+                batch-file-count-ext-src-idx <=> root.batch-file-count-ext-src-idx;
+                batch-file-count-ext-out-idx <=> root.batch-file-count-ext-out-idx;
                 reguler-scan-rows <=> root.reguler-scan-rows;
                 reguler-scan-status <=> root.reguler-scan-status;
                 reguler-filter <=> root.reguler-filter;
@@ -2581,7 +2587,6 @@ export component AppWindow inherits Window {
                 batch-row-right-down(panel, id) => { root.batch-row-right-down(panel, id); }
                 batch-row-right-up(panel, id) => { root.batch-row-right-up(panel, id); }
                 batch-toggle-expand(panel, id) => { root.batch-toggle-expand(panel, id); }
-                batch-open-ctx(panel, id) => { root.batch-open-ctx(panel, id); }
                 batch-close-ctx() => { root.batch-close-ctx(); }
                 batch-ctx-new-subfolder() => { root.batch-ctx-new-subfolder(); }
                 batch-ctx-replace-auto() => { root.batch-ctx-replace-auto(); }
@@ -2600,7 +2605,8 @@ export component AppWindow inherits Window {
                 batch-clear() => { root.batch-clear(); }
                 batch-list-open-school(idx) => { root.batch-list-open-school(idx); }
                 batch-working-set-picked(idx) => { root.batch-working-set-picked(idx); }
-                batch-file-count-ext-picked(idx) => { root.batch-file-count-ext-picked(idx); }
+                batch-file-count-ext-src-picked(idx) => { root.batch-file-count-ext-src-picked(idx); }
+                batch-file-count-ext-out-picked(idx) => { root.batch-file-count-ext-out-picked(idx); }
                 batch-back-to-list() => { root.batch-back-to-list(); }
                 batch-reguler-refresh() => { root.batch-reguler-refresh(); }
                 batch-reguler-manage() => { root.batch-reguler-manage(); }
@@ -2638,7 +2644,7 @@ export component AppWindow inherits Window {
                     HorizontalLayout {
                         alignment: center;
                         Btn {
-                            label: "Kembalikan ke Dashboard";
+                            label: "KEMBALIKAN KE DASHBOARD";
                             variant: "secondary";
                             scale: root.ui-scale;
                             clicked => { root.batch-dock(); }
@@ -2827,6 +2833,9 @@ export component AppWindow inherits Window {
         anim-speed <=> root.app-anim-speed;
         trello-interval <=> root.app-trello-interval;
         batch-file-filter <=> root.batch-file-filter;
+        batch-count-jpg <=> root.batch-count-jpg;
+        batch-count-png <=> root.batch-count-png;
+        batch-count-psd <=> root.batch-count-psd;
         trello-connected <=> root.app-trello-connected;
         trello-status <=> root.app-trello-status;
         notch-mode <=> root.app-notch-mode;
@@ -2915,6 +2924,7 @@ export component AppWindow inherits Window {
         apply-user-theme(id) => { root.apply-user-theme(id); }
         delete-user-theme(id) => { root.delete-user-theme(id); }
         save-general-settings() => { root.save-general-settings(); }
+        batch-count-exts-changed() => { root.batch-count-exts-changed(); }
         export-database() => { root.export-database(); }
         import-database() => { root.import-database(); }
         save-paths-settings() => { root.save-paths-settings(); }

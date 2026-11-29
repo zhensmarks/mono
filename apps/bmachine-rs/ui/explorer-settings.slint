@@ -141,7 +141,7 @@ export component ExplorerSettingsView inherits Rectangle {
         spacing: Design.space-md;
 
         Text {
-            text: "Explorer Settings";
+            text: "EXPLORER SETTINGS";
             font-size: Design.font-h2;
             font-weight: 800;
             color: Design.text-primary;
@@ -176,7 +176,7 @@ export component ExplorerSettingsView inherits Rectangle {
                             accepted(text) => { root.save-explorer-settings(); }
                         }
                         Btn {
-                            label: "Browse";
+                            label: "BROWSE";
                             variant: "secondary";
                             clicked => { root.browse-path("explorer"); }
                         }
@@ -210,19 +210,19 @@ export component ExplorerSettingsView inherits Rectangle {
                     HorizontalLayout {
                         spacing: 6px;
                         OptionChip {
-                            label: "Name";
+                            label: "NAME";
                             horizontal-stretch: 1;
                             selected: root.exp-sort == "Name";
                             clicked => { root.exp-sort = "Name"; root.save-explorer-settings(); }
                         }
                         OptionChip {
-                            label: "Date";
+                            label: "DATE";
                             horizontal-stretch: 1;
                             selected: root.exp-sort == "Date";
                             clicked => { root.exp-sort = "Date"; root.save-explorer-settings(); }
                         }
                         OptionChip {
-                            label: "Type";
+                            label: "TYPE";
                             horizontal-stretch: 1;
                             selected: root.exp-sort == "Type";
                             clicked => { root.exp-sort = "Type"; root.save-explorer-settings(); }
@@ -236,19 +236,19 @@ export component ExplorerSettingsView inherits Rectangle {
                     HorizontalLayout {
                         spacing: 6px;
                         OptionChip {
-                            label: "None";
+                            label: "NONE";
                             horizontal-stretch: 1;
                             selected: root.exp-group == "None";
                             clicked => { root.exp-group = "None"; root.save-explorer-settings(); }
                         }
                         OptionChip {
-                            label: "Date";
+                            label: "DATE";
                             horizontal-stretch: 1;
                             selected: root.exp-group == "Date";
                             clicked => { root.exp-group = "Date"; root.save-explorer-settings(); }
                         }
                         OptionChip {
-                            label: "Type";
+                            label: "TYPE";
                             horizontal-stretch: 1;
                             selected: root.exp-group == "Type";
                             clicked => { root.exp-group = "Type"; root.save-explorer-settings(); }

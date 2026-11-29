@@ -26,6 +26,9 @@ export struct BatchRow {
     // Jumlah file rekursif di folder ini untuk ekstensi yang dipilih
     // user; -1 = baris file / jangan tampilkan (28 Nov 2026).
     file-count: int,
+    // Sub-text kombinasi ("2 jpg, 5 png") saat Hitung = "Semua";
+    // "" = tidak ada sub-text (29 Nov 2026, abeng).
+    count-text: string,
 }
 
 // Satu baris sekolah hasil scan Folder Reguler (tahap 4).
@@ -108,15 +111,19 @@ component BatchTreeRow inherits Rectangle {
     // Jumlah file rekursif di folder ini (ekstensi pilihan user);
     // -1 = baris file / belum dihitung → angka disembunyikan.
     in property <int> row-file-count: -1;
+    // Sub-text kombinasi ("2 jpg, 5 png") saat Hitung = "Semua" —
+    // tampil satu baris kecil di BAWAH nama folder; "" = tidak ada.
+    // (29 Nov 2026, abeng: "⋯" diganti angka saja, tanpa titik tiga;
+    // font angka/sub-text harus terlihat jelas.)
+    in property <string> row-count-text: "";
     callback row-clicked(string, string);
     callback row-right-down(string, string);
     callback row-right-up(string, string);
     callback row-toggle-expand(string, string);
-    callback row-more(string, string);
 
-    // Baris folder 36px, baris anak (file) 26px — tree padat C#,
-    // tidak ikut ui-scale.
-    height: row-is-dir ? 36px : 26px;
+    // Baris folder 36px (50px bila ada sub-text kombinasi), baris
+    // anak (file) 26px — tree padat C#, tidak ikut ui-scale.
+    height: row-is-dir ? (root.row-count-text == "" ? 36px : 50px) : 26px;
     background: row-selected ? Design.accent-subtle : (row-touch.has-hover ? Design.bg-hover : transparent);
     border-radius: Design.radius-sm;
 
@@ -158,36 +165,48 @@ component BatchTreeRow inherits Rectangle {
             }
         }
 
-        Text {
-            text: row-name;
-            font-size: 12px;
-            font-weight: row-is-dir ? 700 : 400;
-            color: row-selected ? Design.accent : (row-is-dir ? Design.text-primary : Design.text-secondary);
-            vertical-alignment: center;
+        // Nama + sub-text kombinasi (di bawah nama, bila ada).
+        // Menu konteks tetap dibuka lewat klik kanan (row-right-up);
+        // tombol "⋯" per baris DIHAPUS (abeng 29 Nov 14:01 — angka
+        // saja, tanpa titik tiga).
+        VerticalLayout {
             horizontal-stretch: 1;
-            overflow: elide;
+            alignment: center;
+            spacing: 1px;
+            Text {
+                text: row-name;
+                font-size: 12px;
+                font-weight: row-is-dir ? 700 : 400;
+                color: row-selected ? Design.accent : (row-is-dir ? Design.text-primary : Design.text-secondary);
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            if root.row-is-dir && root.row-count-text != "" : Text {
+                text: root.row-count-text;
+                font-size: 11px;
+                font-weight: 600;
+                color: Design.text-secondary;
+                vertical-alignment: center;
+                overflow: elide;
+            }
         }
 
         // Angka isi file (28 Nov 2026): jumlah file rekursif di
         // folder ini untuk ekstensi yang dipilih user. Hanya baris
-        // folder yang hitungannya diketahui. Lebar 0 bila tidak
-        // tampil — `visible: false` saja tidak cukup, elemen tak
-        // terlihat tetap makan tempat di layout.
+        // folder yang hitungannya > 0 — folder tanpa isi yang
+        // di-sort TIDAK menampilkan angka (abeng 29 Nov 14:01).
+        // Font JELAS (abeng 29 Nov 14:02): 12px, tebal, warna
+        // sekunder (bukan muted samar). Lebar 0 bila tidak tampil —
+        // `visible: false` saja tidak cukup, elemen tak terlihat
+        // tetap makan tempat di layout.
         Text {
             text: root.row-file-count + "";
-            font-size: 11px;
-            color: Design.text-muted;
+            font-size: 12px;
+            font-weight: 700;
+            color: Design.text-secondary;
             horizontal-alignment: right;
             vertical-alignment: center;
-            width: root.row-is-dir && root.row-file-count >= 0 ? 44px : 0px;
-        }
-
-        IconBtn {
-            glyph: "⋯";
-            variant: "ghost";
-            scale: 1;
-            size: 24px;
-            clicked => { root.row-more(panel, row-id); }
+            width: root.row-is-dir && root.row-file-count > 0 ? 44px : 0px;
         }
     }
 }
@@ -237,7 +256,7 @@ component BatchCtxMenu inherits Card {
                 clicked => { root.new-subfolder(); }
             }
             Text {
-                text: "New Subfolder…";
+                text: "NEW SUBFOLDER…";
                 font-size: 12px;
                 color: Design.text-primary;
                 vertical-alignment: center;
@@ -256,7 +275,7 @@ component BatchCtxMenu inherits Card {
                 clicked => { root.replace-auto(); }
             }
             Text {
-                text: "Replace (Auto)";
+                text: "REPLACE (AUTO)";
                 font-size: 12px;
                 color: Design.text-primary;
                 vertical-alignment: center;
@@ -275,7 +294,7 @@ component BatchCtxMenu inherits Card {
                 clicked => { root.replace-manual(); }
             }
             Text {
-                text: "Replace (Manual)";
+                text: "REPLACE (MANUAL)";
                 font-size: 12px;
                 color: Design.text-primary;
                 vertical-alignment: center;
@@ -293,7 +312,7 @@ component BatchCtxMenu inherits Card {
                 clicked => { root.copy-path(); }
             }
             Text {
-                text: "Copy Path";
+                text: "COPY PATH";
                 font-size: 12px;
                 color: Design.text-primary;
                 vertical-alignment: center;
@@ -312,7 +331,7 @@ component BatchCtxMenu inherits Card {
                 clicked => { root.copy-output-path(); }
             }
             Text {
-                text: "Copy Output Path";
+                text: "COPY OUTPUT PATH";
                 font-size: 12px;
                 color: Design.text-primary;
                 vertical-alignment: center;
@@ -330,7 +349,7 @@ component BatchCtxMenu inherits Card {
                 clicked => { root.delete(); }
             }
             Text {
-                text: "Delete";
+                text: "DELETE";
                 font-size: 12px;
                 font-weight: 700;
                 color: Design.status-danger;
@@ -351,7 +370,7 @@ component BatchCtxMenu inherits Card {
                 clicked => { root.close-menu(); }
             }
             Text {
-                text: "✕ Tutup";
+                text: "✕ TUTUP";
                 font-size: 11px;
                 color: Design.text-muted;
                 vertical-alignment: center;
@@ -374,25 +393,25 @@ component BatchListActions inherits HorizontalLayout {
     callback tear-off-center();
     spacing: 8px * root.scale;
     Btn {
-        label: "Pilih Folder";
+        label: "PILIH FOLDER";
         variant: "ghost";
         scale: root.scale;
         clicked => { root.pick-folder(); }
     }
     Btn {
-        label: "Kelola";
+        label: "KELOLA";
         variant: "ghost";
         scale: root.scale;
         clicked => { root.reguler-manage(); }
     }
     Btn {
-        label: "☰ Tugas";
+        label: "☰ TUGAS";
         variant: "ghost";
         scale: root.scale;
         clicked => { root.open-task-manager(); }
     }
     Btn {
-        label: "⧉ Lepas";
+        label: "⧉ LEPAS";
         variant: "ghost";
         scale: root.scale;
         visible: root.show-tear-off;
@@ -412,13 +431,13 @@ component BatchTreeActions inherits HorizontalLayout {
     callback tear-off-center();
     spacing: 8px * root.scale;
     Btn {
-        label: "‹ Daftar";
+        label: "‹ DAFTAR";
         variant: "ghost";
         scale: root.scale;
         clicked => { root.back-to-list(); }
     }
     Btn {
-        label: "☰ Tugas";
+        label: "☰ TUGAS";
         variant: "ghost";
         scale: root.scale;
         clicked => { root.open-task-manager(); }
@@ -428,7 +447,7 @@ component BatchTreeActions inherits HorizontalLayout {
     // pola Daftar: grip Daftar dihapus 29 Nov 2026 karena dobel
     // dengan Lepas). Sembunyi bila sudah terlepas.
     Btn {
-        label: "⧉ Lepas";
+        label: "⧉ LEPAS";
         variant: "ghost";
         scale: root.scale;
         visible: root.show-tear-off;
@@ -490,13 +509,13 @@ export component BatchView inherits Rectangle {
     // (Batch.FolderReguler.Cache) + refresh inkremental per bulan.
     in-out property <[string]> batch-working-set-names: [];
     in-out property <int> batch-working-set-idx: -1;
-    // Hitungan file (28 Nov 2026): ekstensi yang dihitung untuk angka
-    // di kanan nama folder (treeview + daftar Folder Reguler).
-    // Model ComboBox "Hitung" di header treeview; label dipakai
-    // subtext daftar ("128 jpg" / "128 file").
+    // Hitungan file (28 Nov 2026; 29 Nov 2026: tiap panel punya
+    // Hitung sendiri — SOURCE dan OUTPUT bisa beda jenis).
+    // Model ComboBox "Hitung" di header kartu SOURCE / OUTPUT;
+    // "semua" = kombinasi dari Settings (sub-text "2 jpg, 5 png").
     property <[string]> file-count-exts: ["jpg", "png", "psd", "semua"];
-    in-out property <int> batch-file-count-ext-idx: 0;
-    in-out property <string> batch-file-count-ext-label: "jpg";
+    in-out property <int> batch-file-count-ext-src-idx: 0;
+    in-out property <int> batch-file-count-ext-out-idx: 0;
     // Daftar sekolah hasil scan Folder Reguler (tahap 4).
     in-out property <[RegulerSchoolRow]> reguler-scan-rows: [];
     in-out property <string> reguler-scan-status: "";
@@ -532,7 +551,6 @@ export component BatchView inherits Rectangle {
     callback batch-row-right-down(string, string);
     callback batch-row-right-up(string, string);
     callback batch-toggle-expand(string, string);
-    callback batch-open-ctx(string, string);
     callback batch-close-ctx();
     callback batch-ctx-new-subfolder();
     callback batch-ctx-replace-auto();
@@ -553,7 +571,8 @@ export component BatchView inherits Rectangle {
     callback batch-clear();
     callback batch-list-open-school(int);
     callback batch-working-set-picked(int);
-    callback batch-file-count-ext-picked(int);
+    callback batch-file-count-ext-src-picked(int);
+    callback batch-file-count-ext-out-picked(int);
     callback batch-back-to-list();
     callback batch-reguler-refresh();
     callback batch-reguler-manage();
@@ -616,13 +635,14 @@ export component BatchView inherits Rectangle {
                 // meluber menumpuk tree di bawah dan klik item ditelan
                 // kartu SOURCE/OUTPUT (defect 28 Nov 2026).
                 // Header treeview — SATU BARIS (abeng 29 Nov 13:25):
-                // [Sekolah: dropdown] [Hitung] [‹ Daftar] [☰ Tugas]
-                // [⧉ Lepas]; dulu 2 baris (grip ⋮⋮ + "Kaze" di baris 1,
-                // pemilih sekolah di baris 2). Semua kontrol 36px
-                // supaya enak diklik/dibaca; dropdown Sekolah tetap
-                // stretch supaya nama panjang terbaca utuh. Sempit
-                // (narrow): aksi turun ke baris 2 rata kanan (pola
-                // header Daftar) supaya tidak ada kontrol yang hilang.
+                // [Sekolah: dropdown] [‹ Daftar] [☰ Tugas] [⧉ Lepas].
+                // "Hitung" PINDAH ke header kartu SOURCE / OUTPUT
+                // (abeng 29 Nov 14:02 — tiap panel punya Hitung
+                // sendiri). Semua kontrol 36px supaya enak
+                // diklik/dibaca; dropdown Sekolah tetap stretch
+                // supaya nama panjang terbaca utuh. Sempit (narrow):
+                // aksi turun ke baris 2 rata kanan (pola header
+                // Daftar) supaya tidak ada kontrol yang hilang.
                 VerticalLayout {
                     spacing: 8px * root.ui-scale;
                     HorizontalLayout {
@@ -639,19 +659,6 @@ export component BatchView inherits Rectangle {
                             current-index <=> root.batch-working-set-idx;
                             selected(index) => { root.batch-working-set-picked(index); }
                             horizontal-stretch: 1;
-                        }
-                        Text {
-                            text: "Hitung:";
-                            font-size: 12px;
-                            color: Design.text-muted;
-                            height: 36px;
-                            vertical-alignment: center;
-                        }
-                        ComboBox {
-                            width: 110px;
-                            model: root.file-count-exts;
-                            current-index <=> root.batch-file-count-ext-idx;
-                            selected(index) => { root.batch-file-count-ext-picked(index); }
                         }
                         if !root.narrow : BatchTreeActions {
                             scale: 1;
@@ -692,22 +699,32 @@ export component BatchView inherits Rectangle {
                             padding: Design.space-md;
                             spacing: Design.space-sm;
 
-                            // Header SOURCE: label + status di baris 1,
-                            // NAMA SEKOLAH PENUH di baris 2 (wrap, bukan
-                            // elide — 28 Nov 2026: "26_TK PUTRA AMANAH
-                            // (SU…" terpotong di header; abeng melarang
-                            // ada yang terpotong). RINGKAS (abeng 29 Nov
-                            // 13:20): font nama 11px, baris label 18px,
-                            // tanpa jarak antar-baris — header kembali
-                            // kecil seperti dulu; nama panjang tetap
-                            // wrap, tidak dipotong. "(pending)" DIHAPUS
-                            // dari header (abeng 13:21 — pending hanya
-                            // untuk OUTPUT, dibaca dari isi card OUTPUT
-                            // yang kosong).
+                            // Header SOURCE: label di baris 1, "Hitung"
+                            // di barisnya SENDIRI di bawah (bukan
+                            // sebaris), NAMA SEKOLAH PENUH di baris 3
+                            // (wrap, bukan elide — 28 Nov 2026: "26_TK
+                            // PUTRA AMANAH (SU…" terpotong di header;
+                            // abeng melarang ada yang terpotong).
+                            // RINGKAS (abeng 29 Nov 13:20): font nama
+                            // 11px, baris label 18px, tanpa jarak
+                            // antar-baris — header kembali kecil seperti
+                            // dulu; nama panjang tetap wrap, tidak
+                            // dipotong. "(pending)" DIHAPUS dari header
+                            // (abeng 13:21 — pending hanya untuk
+                            // OUTPUT, dibaca dari isi card OUTPUT yang
+                            // kosong). "Hitung" WAJIB baris sendiri
+                            // (29 Nov 2026): ComboBox kustom membuka
+                            // daftarnya INLINE di bawah field; kalau
+                            // sebaris dalam baris height tetap 36px,
+                            // daftarnya meluber menumpuk tree dan klik
+                            // item ditelan baris tree (defect 28 Nov
+                            // 2026, sama seperti popup Kelola dulu).
+                            // Baris Hitung tumbuh saat terbuka dan
+                            // mendorong isi kartu ke bawah.
                             VerticalLayout {
                                 spacing: 0px;
                                 HorizontalLayout {
-                                    height: 18px * root.ui-scale;
+                                    height: 36px * root.ui-scale;
                                     spacing: 8px * root.ui-scale;
                                     Text {
                                         text: "SOURCE";
@@ -723,6 +740,23 @@ export component BatchView inherits Rectangle {
                                         font-weight: 700;
                                         color: Design.accent;
                                         vertical-alignment: center;
+                                    }
+                                }
+                                HorizontalLayout {
+                                    alignment: end;
+                                    spacing: 8px * root.ui-scale;
+                                    Text {
+                                        text: "Hitung:";
+                                        font-size: 11px * root.ui-scale;
+                                        color: Design.text-muted;
+                                        height: 36px * root.ui-scale;
+                                        vertical-alignment: center;
+                                    }
+                                    ComboBox {
+                                        width: 110px;
+                                        model: root.file-count-exts;
+                                        current-index <=> root.batch-file-count-ext-src-idx;
+                                        selected(index) => { root.batch-file-count-ext-src-picked(index); }
                                     }
                                 }
                                 Text {
@@ -795,12 +829,12 @@ export component BatchView inherits Rectangle {
                                                 row-has-kids: row.has-kids;
                                                 row-selected: row.selected;
                                                 row-file-count: row.file-count;
+                                                row-count-text: row.count-text;
                                                 panel: "SOURCE";
                                                 row-clicked(panel, id) => { root.batch-row-clicked(panel, id); }
                                                 row-right-down(panel, id) => { root.batch-row-right-down(panel, id); }
                                                 row-right-up(panel, id) => { root.batch-row-right-up(panel, id); }
                                                 row-toggle-expand(panel, id) => { root.batch-toggle-expand(panel, id); }
-                                                row-more(panel, id) => { root.batch-open-ctx(panel, id); }
                                             }
                                     }
                                 }
@@ -845,18 +879,23 @@ export component BatchView inherits Rectangle {
                             padding: Design.space-md;
                             spacing: Design.space-sm;
 
-                            // Header OUTPUT: label di baris 1, NAMA
-                            // OUTPUT PENUH di baris 2 (wrap, bukan
-                            // elide — sama seperti SOURCE, 28 Nov 2026).
-                            // RINGKAS (abeng 29 Nov 13:20): font nama
-                            // 11px, baris label 18px, tanpa jarak
-                            // antar-baris. "(pending)" DIHAPUS dari
-                            // header (abeng 13:21 — pindah ke dalam
-                            // card kosong di bawah).
+                            // Header OUTPUT: label di baris 1, "Hitung"
+                            // di barisnya SENDIRI di bawah (bukan
+                            // sebaris), NAMA OUTPUT PENUH di baris 3
+                            // (wrap, bukan elide — sama seperti SOURCE,
+                            // 28 Nov 2026). RINGKAS (abeng 29 Nov
+                            // 13:20): font nama 11px, baris label 18px,
+                            // tanpa jarak antar-baris. "(pending)"
+                            // DIHAPUS dari header (abeng 13:21 — pindah
+                            // ke dalam card kosong di bawah). "Hitung"
+                            // WAJIB baris sendiri (29 Nov 2026 — alasan
+                            // sama seperti SOURCE: daftar ComboBox
+                            // INLINE, baris height tetap membuat klik
+                            // item ditelan tree).
                             VerticalLayout {
                                 spacing: 0px;
                                 HorizontalLayout {
-                                    height: 18px * root.ui-scale;
+                                    height: 36px * root.ui-scale;
                                     spacing: 8px * root.ui-scale;
                                     Text {
                                         text: "OUTPUT";
@@ -865,6 +904,23 @@ export component BatchView inherits Rectangle {
                                         color: Design.text-muted;
                                         letter-spacing: 1px * root.ui-scale;
                                         vertical-alignment: center;
+                                    }
+                                }
+                                HorizontalLayout {
+                                    alignment: end;
+                                    spacing: 8px * root.ui-scale;
+                                    Text {
+                                        text: "Hitung:";
+                                        font-size: 11px * root.ui-scale;
+                                        color: Design.text-muted;
+                                        height: 36px * root.ui-scale;
+                                        vertical-alignment: center;
+                                    }
+                                    ComboBox {
+                                        width: 110px;
+                                        model: root.file-count-exts;
+                                        current-index <=> root.batch-file-count-ext-out-idx;
+                                        selected(index) => { root.batch-file-count-ext-out-picked(index); }
                                     }
                                 }
                                 Text {
@@ -963,12 +1019,12 @@ export component BatchView inherits Rectangle {
                                                 row-has-kids: row.has-kids;
                                                 row-selected: row.selected;
                                                 row-file-count: row.file-count;
+                                                row-count-text: row.count-text;
                                                 panel: "OUTPUT";
                                                 row-clicked(panel, id) => { root.batch-row-clicked(panel, id); }
                                                 row-right-down(panel, id) => { root.batch-row-right-down(panel, id); }
                                                 row-right-up(panel, id) => { root.batch-row-right-up(panel, id); }
                                                 row-toggle-expand(panel, id) => { root.batch-toggle-expand(panel, id); }
-                                                row-more(panel, id) => { root.batch-open-ctx(panel, id); }
                                             }
                                     }
                                 }
@@ -1080,7 +1136,7 @@ export component BatchView inherits Rectangle {
                             clicked => { root.batch-run-snap(); }
                         }
                         Btn {
-                            label: "Replace";
+                            label: "REPLACE";
                             variant: "secondary";
                             scale: root.ui-scale;
                             // Nonaktif bila tidak ada yang dipilih —
@@ -1114,7 +1170,7 @@ export component BatchView inherits Rectangle {
                             }
                         }
                         if root.batch-running : Btn {
-                            label: "■ Stop";
+                            label: "■ STOP";
                             variant: "danger";
                             scale: root.ui-scale;
                             small: true;
@@ -1261,7 +1317,7 @@ export component BatchView inherits Rectangle {
                                     padding-right: 8px;
                                     spacing: 8px;
                                     Text {
-                                        text: "Bulan";
+                                        text: "BULAN";
                                         width: 116px;
                                         height: 100%;
                                         font-size: 11px * root.ui-scale;
@@ -1271,7 +1327,7 @@ export component BatchView inherits Rectangle {
                                         overflow: elide;
                                     }
                                     Text {
-                                        text: "Marketing";
+                                        text: "MARKETING";
                                         width: 68px;
                                         height: 100%;
                                         font-size: 11px * root.ui-scale;
@@ -1281,7 +1337,7 @@ export component BatchView inherits Rectangle {
                                         overflow: elide;
                                     }
                                     Text {
-                                        text: "Sekolah";
+                                        text: "SEKOLAH";
                                         horizontal-stretch: 1;
                                         height: 100%;
                                         font-size: 11px * root.ui-scale;

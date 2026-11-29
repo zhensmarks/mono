@@ -12,6 +12,10 @@ export global Design {
     // via sync_design_tokens; berlaku live tanpa restart. Dipakai
     // nav/header/judul window Forja (bukan hardcode "BATCH" lagi).
     in-out property <string> forja-name: "Forja";
+    // Versi CAPSLOCK nama yang sama ("FORJA" / "KAZE") — dipakai
+    // label tombol/nav saja (aturan capslock 29 Nov 2026: nav +
+    // tombol = CAPS); kalimat/judul tetap pakai forja-name biasa.
+    in-out property <string> forja-name-upper: "FORJA";
     // ---------- Warna: tema gelap (sama seperti C# DarkTheme) ----------
     in-out property <color> app-bg: #121212;
     in-out property <color> card-bg: #1A1C20;

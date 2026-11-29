@@ -304,22 +304,22 @@ component DocLogoSlot inherits VerticalLayout {
     HorizontalLayout {
         spacing: 4px;
         DocMiniBtn {
-            label: "Pilih";
+            label: "PILIH";
             horizontal-stretch: 1;
             clicked => { root.pick-logo(root.slot-no); }
         }
         DocMiniBtn {
-            label: "Tempel";
+            label: "TEMPEL";
             horizontal-stretch: 1;
             clicked => { root.paste-logo(root.slot-no); }
         }
         DocMiniBtn {
-            label: "Kirim";
+            label: "KIRIM";
             horizontal-stretch: 1;
             clicked => { root.send-logo(root.slot-no); }
         }
         DocMiniBtn {
-            label: "Hapus";
+            label: "HAPUS";
             horizontal-stretch: 1;
             clicked => { root.clear-logo(root.slot-no); }
         }
@@ -398,12 +398,12 @@ export component DocView inherits Rectangle {
         HorizontalLayout {
             spacing: 6px;
             DocMiniBtn {
-                label: "⚙ Pengaturan Teks";
+                label: "⚙ PENGATURAN TEKS";
                 horizontal-stretch: 1;
                 clicked => { root.doc-open-settings(); }
             }
             DocMiniBtn {
-                label: "⧉ Pop Out";
+                label: "⧉ POP OUT";
                 horizontal-stretch: 1;
                 visible: root.show-tear-off;
                 clicked => { root.doc-pop-out(); }
@@ -417,7 +417,7 @@ export component DocView inherits Rectangle {
                 clicked => { root.doc-toggle-second-logo(); }
             }
             DocMiniBtn {
-                label: "↺ Reset";
+                label: "↺ RESET";
                 horizontal-stretch: 1;
                 clicked => { root.doc-reset(); }
             }
@@ -505,11 +505,11 @@ export component DocView inherits Rectangle {
             }
             Rectangle { horizontal-stretch: 1; }
             DocMiniBtn {
-                label: "Dari PS";
+                label: "DARI PS";
                 clicked => { root.doc-from-ps("name"); }
             }
             DocMiniBtn {
-                label: "Salin";
+                label: "SALIN";
                 clicked => { root.doc-copy-field("name"); }
             }
         }
@@ -542,11 +542,11 @@ export component DocView inherits Rectangle {
             }
             Rectangle { horizontal-stretch: 1; }
             DocMiniBtn {
-                label: "Dari PS";
+                label: "DARI PS";
                 clicked => { root.doc-from-ps("address"); }
             }
             DocMiniBtn {
-                label: "Salin";
+                label: "SALIN";
                 clicked => { root.doc-copy-field("address"); }
             }
         }
@@ -613,7 +613,7 @@ export component DocView inherits Rectangle {
         }
 
         Btn {
-            label: "Sinkronisasi Redaksi";
+            label: "SINKRONISASI REDAKSI";
             variant: "primary";
             small: true;
             clicked => { root.doc-sync(); }
@@ -634,7 +634,7 @@ export component DocView inherits Rectangle {
             }
             Rectangle { horizontal-stretch: 1; }
             DocMiniBtn {
-                label: "+ Tambah";
+                label: "+ TAMBAH";
                 clicked => { root.doc-add(); }
             }
         }

@@ -1149,7 +1149,7 @@ export component NotchIsland inherits Rectangle {
                 Rectangle {
                     width: 86px; height: 28px;
                     background: #202020; border-radius: 16px;
-                    Text { text: "☕ Short Break"; font-size: 12px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+                    Text { text: "☕ SHORT BREAK"; font-size: 12px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
                     TouchArea { width: 100%; height: 100%; clicked => { root.focus-set-mode("break"); } }
                 }
                 Rectangle {
@@ -1161,7 +1161,7 @@ export component NotchIsland inherits Rectangle {
                 Rectangle {
                     width: 85px; height: 28px;
                     background: #202020; border-radius: 16px;
-                    Text { text: "🎯 Focus Time"; font-size: 12px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+                    Text { text: "🎯 FOCUS TIME"; font-size: 12px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
                     TouchArea { width: 100%; height: 100%; clicked => { root.focus-set-mode("focus"); } }
                 }
             }
@@ -1201,13 +1201,13 @@ export component NotchIsland inherits Rectangle {
                 Rectangle {
                     width: 62px; height: 26px;
                     background: #0e4a86; border-radius: 13px;
-                    Text { text: "◒ Drink"; font-size: 12px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+                    Text { text: "◒ DRINK"; font-size: 12px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
                     TouchArea { width: 100%; height: 100%; clicked => { root.water-drink(); } }
                 }
                 Rectangle {
                     width: 82px; height: 26px;
                     background: #202020; border-radius: 13px;
-                    Text { text: "⚙ Settings"; font-size: 12px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+                    Text { text: "⚙ SETTINGS"; font-size: 12px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
                     TouchArea { width: 100%; height: 100%; clicked => { root.water-settings-open = true; } }
                 }
             }
@@ -1235,7 +1235,7 @@ export component NotchIsland inherits Rectangle {
                 border-color: #333333; border-width: 1px;
                 VerticalLayout {
                     padding: 10px; spacing: 6px;
-                    Text { text: "Water Settings"; font-size: 13px; font-weight: 600; color: root.ink; }
+                    Text { text: "WATER SETTINGS"; font-size: 13px; font-weight: 600; color: root.ink; }
                     HorizontalLayout {
                         spacing: 4px;
                         for preset in [1500, 2000, 2500, 3000] : Rectangle {
@@ -1250,7 +1250,7 @@ export component NotchIsland inherits Rectangle {
                     Rectangle {
                         width: 60px; height: 22px;
                         background: #202020; border-radius: 11px;
-                        Text { text: "Tutup"; font-size: 11px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+                        Text { text: "TUTUP"; font-size: 11px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
                         TouchArea { width: 100%; height: 100%; clicked => { root.water-settings-open = false; } }
                     }
                 }
@@ -1316,13 +1316,13 @@ export component NotchIsland inherits Rectangle {
                 Rectangle {
                     width: 62px; height: 16px;
                     background: #202020; border-radius: 8px;
-                    Text { text: "+ Add"; font-size: 9.5px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+                    Text { text: "+ ADD"; font-size: 9.5px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
                     TouchArea { width: 100%; height: 100%; clicked => { root.shelf-add(); } }
                 }
                 if root.shelf-paths.length > 0 : Rectangle {
                     width: 39px; height: 16px;
                     background: transparent;
-                    Text { text: "Clear"; font-size: 9.5px; color: #808080; horizontal-alignment: center; vertical-alignment: center; }
+                    Text { text: "CLEAR"; font-size: 9.5px; color: #808080; horizontal-alignment: center; vertical-alignment: center; }
                     TouchArea { width: 100%; height: 100%; clicked => { root.shelf-clear(); } }
                 }
             }
@@ -1337,7 +1337,7 @@ export component NotchIsland inherits Rectangle {
             }
             Text {
                 x: 44px; y: 69px; width: 154px;
-                text: "Task Done Today";
+                text: "TASK DONE TODAY";
                 font-size: 11.5px; color: #808080;
             }
             HorizontalLayout {
@@ -1345,13 +1345,13 @@ export component NotchIsland inherits Rectangle {
                 Rectangle {
                     width: 69px; height: 28px;
                     background: #202020; border-radius: 14px;
-                    Text { text: "+ Add Task"; font-size: 12px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+                    Text { text: "+ ADD TASK"; font-size: 12px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
                     TouchArea { width: 100%; height: 100%; clicked => { root.todo-editor-index = -1; root.todo-editor-text = ""; } }
                 }
                 Rectangle {
                     width: 68px; height: 28px;
                     background: #202020; border-radius: 14px;
-                    Text { text: "✎ Edit Task"; font-size: 12px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+                    Text { text: "✎ EDIT TASK"; font-size: 12px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
                     TouchArea { width: 100%; height: 100%; clicked => {
                         if (root.todo-texts.length > 0) {
                             root.todo-editor-index = 0;
@@ -1414,7 +1414,7 @@ export component NotchIsland inherits Rectangle {
                         Rectangle {
                             width: 70px; height: 26px;
                             background: #0e4a86; border-radius: 13px;
-                            Text { text: "Simpan"; font-size: 12px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+                            Text { text: "SIMPAN"; font-size: 12px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
                             TouchArea { width: 100%; height: 100%; clicked => {
                                 if (root.todo-editor-text != "") {
                                     if (root.todo-editor-index == -1) { root.todo-add(root.todo-editor-text); }
@@ -1426,13 +1426,13 @@ export component NotchIsland inherits Rectangle {
                         Rectangle {
                             width: 70px; height: 26px;
                             background: #202020; border-radius: 13px;
-                            Text { text: "Batal"; font-size: 12px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+                            Text { text: "BATAL"; font-size: 12px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
                             TouchArea { width: 100%; height: 100%; clicked => { root.todo-editor-index = -2; } }
                         }
                         if root.todo-editor-index >= 0 : Rectangle {
                             width: 70px; height: 26px;
                             background: #401019; border-radius: 13px;
-                            Text { text: "Hapus"; font-size: 12px; color: #ff7b8b; horizontal-alignment: center; vertical-alignment: center; }
+                            Text { text: "HAPUS"; font-size: 12px; color: #ff7b8b; horizontal-alignment: center; vertical-alignment: center; }
                             TouchArea { width: 100%; height: 100%; clicked => { root.todo-delete(root.todo-editor-index); root.todo-editor-index = -2; } }
                         }
                     }

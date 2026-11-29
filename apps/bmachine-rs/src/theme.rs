@@ -593,6 +593,13 @@ pub fn apply_appearance(ui: &AppWindow) -> Result<(), String> {
     } else {
         "Forja"
     }));
+    // Versi CAPSLOCK untuk label tombol/nav (aturan capslock 29 Nov
+    // 2026) — Slint tidak punya pengubah huruf, jadi disimpan terpisah.
+    d.set_forja_name_upper(SharedString::from(if sakuga {
+        "KAZE"
+    } else {
+        "FORJA"
+    }));
 
     // Gaya EFEKTIF (29 Nov 2026, Sakuga menyeluruh): selama preset
     // Sakuga aktif, gaya komponen di-override ke gaya Sakuga —
@@ -949,6 +956,7 @@ pub fn sync_design_tokens(src: &Design, dst: &Design) {
     // Nama fitur dinamis Forja/Kaze (29 Nov 2026) — ikut disalin ke
     // window sekunder supaya judul/header di sana juga berubah live.
     dst.set_forja_name(src.get_forja_name());
+    dst.set_forja_name_upper(src.get_forja_name_upper());
     // Paket ikon (model icon-paths ikut dibagikan).
     sync_icons(src, dst);
 }

@@ -719,7 +719,7 @@ export component LogPanelView inherits Rectangle {
                 HorizontalLayout {
                     spacing: 6px;
                     Btn {
-                        label: "Kirim ke " + Design.forja-name;
+                        label: "KIRIM KE " + Design.forja-name-upper;
                         variant: "secondary";
                         small: true;
                         clicked => {
@@ -731,7 +731,7 @@ export component LogPanelView inherits Rectangle {
                         }
                     }
                     Btn {
-                        label: "Buka Window Baru";
+                        label: "BUKA WINDOW BARU";
                         variant: "secondary";
                         small: true;
                         clicked => { root.open-explorer(root.ex-cur-path); }
@@ -793,7 +793,7 @@ export component LogPanelView inherits Rectangle {
                     }
                     Rectangle { horizontal-stretch: 1; }
                     MiniBtn {
-                        label: "+ Tambah";
+                        label: "+ TAMBAH";
                         clicked => { root.am-add(); }
                     }
                 }
@@ -877,7 +877,7 @@ export component LogPanelView inherits Rectangle {
                     wrap: word-wrap;
                 }
                 Btn {
-                    label: "Kembalikan ke Panel";
+                    label: "KEMBALIKAN KE PANEL";
                     variant: "primary";
                     small: true;
                     clicked => { root.doc-dock(); }

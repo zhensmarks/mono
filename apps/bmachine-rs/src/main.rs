@@ -4317,6 +4317,7 @@ fn batch_rows_model(rows: &[batch::FlatRow]) -> slint::ModelRc<BatchRow> {
                 selected: r.selected,
                 is_root: r.is_root,
                 file_count: r.file_count,
+                count_text: slint::SharedString::from(r.count_text.as_str()),
             })
             .collect::<Vec<_>>(),
     ))
@@ -4371,18 +4372,94 @@ fn push_batch_to_ui_inner(ui: &AppWindow, st: &batch::BatchState) {
         })
         .unwrap_or(-1);
     ui.set_batch_working_set_idx(ws_idx);
-    // Hitungan file (28 Nov 2026): indeks ComboBox "Hitung" di header
-    // treeview + label tampilannya ("jpg" / "png" / "psd" / "file").
-    let ext = batch::valid_file_count_ext(&st.file_count_ext);
-    let ext_idx = match ext {
+    // Hitungan file (28 Nov 2026; 29 Nov 2026: tiap panel punya
+    // Hitung sendiri — SOURCE dan OUTPUT bisa beda jenis): indeks
+    // ComboBox "Hitung" di header kartu SOURCE / OUTPUT.
+    let ext_src = batch::valid_file_count_ext(&st.file_count_ext_src);
+    let ext_out = batch::valid_file_count_ext(&st.file_count_ext_out);
+    ui.set_batch_file_count_ext_src_idx(file_count_ext_idx(ext_src));
+    ui.set_batch_file_count_ext_out_idx(file_count_ext_idx(ext_out));
+    push_tasks_to_ui(ui, st);
+}
+
+/// Indeks ComboBox "Hitung" untuk satu ekstensi ("jpg" 0, "png" 1,
+/// "psd" 2, "all"/Semua 3).
+fn file_count_ext_idx(ext: &str) -> i32 {
+    match ext {
         "png" => 1,
         "psd" => 2,
         "all" => 3,
         _ => 0,
+    }
+}
+
+/// Terapkan pilihan "Hitung" satu panel (SOURCE/OUTPUT — 29 Nov
+/// 2026, abeng: tiap panel punya Hitung sendiri): simpan ke state +
+/// DB, hitung ulang angka treeview dari disk (fill_file_counts di
+/// src_rows/out_rows); angka daftar tinggal ambil keranjang lain
+/// dari cache — tanpa scan ulang.
+#[allow(clippy::too_many_arguments)]
+fn apply_file_count_ext(
+    ui: &AppWindow,
+    st: &Arc<Mutex<batch::BatchState>>,
+    db: &Option<Arc<Mutex<DatabaseService>>>,
+    scan: &Arc<Mutex<RegulerScanState>>,
+    batch_win: &BatchWinCell,
+    run_active: bool,
+    panel_src: bool,
+    idx: i32,
+) {
+    let ext = match idx {
+        1 => "png",
+        2 => "psd",
+        3 => "all",
+        _ => "jpg",
     };
-    ui.set_batch_file_count_ext_idx(ext_idx);
-    ui.set_batch_file_count_ext_label(slint::SharedString::from(batch::file_count_ext_label(ext)));
-    push_tasks_to_ui(ui, st);
+    {
+        let mut s = st.lock().unwrap();
+        if panel_src {
+            s.file_count_ext_src = ext.to_string();
+        } else {
+            s.file_count_ext_out = ext.to_string();
+        }
+    }
+    if let Some(dbm) = db {
+        if let Ok(mut g) = dbm.lock() {
+            let key = if panel_src {
+                "Batch.FileCountExtensionSource"
+            } else {
+                "Batch.FileCountExtensionOutput"
+            };
+            let _ = g.set(key, ext, "String");
+        }
+    }
+    push_batch_to_ui(ui, &st.lock().unwrap(), batch_win);
+    let sc = scan.lock().unwrap();
+    push_reguler_to_ui(ui, &st.lock().unwrap(), &sc, run_active, batch_win);
+}
+
+/// Tulis pilihan jenis file yang dihitung (checkbox Settings) ke
+/// properti AppWindow — dipakai saat dimuat dari DB dan saat
+/// pilihan terakhir dicentang habis (kembalikan pilihan lama).
+fn set_batch_count_bools(ui: &AppWindow, exts: &[String]) {
+    ui.set_batch_count_jpg(exts.iter().any(|e| e == "jpg"));
+    ui.set_batch_count_png(exts.iter().any(|e| e == "png"));
+    ui.set_batch_count_psd(exts.iter().any(|e| e == "psd"));
+}
+
+/// Baca kombinasi jenis file yang dihitung dari checkbox Settings.
+fn batch_count_exts_from_ui(ui: &AppWindow) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    if ui.get_batch_count_jpg() {
+        out.push("jpg".to_string());
+    }
+    if ui.get_batch_count_png() {
+        out.push("png".to_string());
+    }
+    if ui.get_batch_count_psd() {
+        out.push("psd".to_string());
+    }
+    out
 }
 
 /// Salin SELURUH state BATCH dari AppWindow ke BatchWindow terlepas.
@@ -4406,8 +4483,8 @@ fn sync_batch_window(w: &BatchWindow, ui: &AppWindow) {
     w.set_batch_has_snap(ui.get_batch_has_snap());
     w.set_batch_working_set_names(ui.get_batch_working_set_names());
     w.set_batch_working_set_idx(ui.get_batch_working_set_idx());
-    w.set_batch_file_count_ext_idx(ui.get_batch_file_count_ext_idx());
-    w.set_batch_file_count_ext_label(ui.get_batch_file_count_ext_label());
+    w.set_batch_file_count_ext_src_idx(ui.get_batch_file_count_ext_src_idx());
+    w.set_batch_file_count_ext_out_idx(ui.get_batch_file_count_ext_out_idx());
     w.set_newfolder_open(ui.get_newfolder_open());
     w.set_newfolder_panel(ui.get_newfolder_panel());
     w.set_newfolder_parent(ui.get_newfolder_parent());
@@ -4941,14 +5018,15 @@ fn push_reguler_to_ui_inner(
             marketing: slint::SharedString::from(r.marketing.as_str()),
             sekolah: slint::SharedString::from(r.sekolah.as_str()),
             path: slint::SharedString::from(r.path.as_str()),
-            // Angka dari cache scan (keranjang ekstensi pilihan);
-            // cache lama (counts 0 semua) dimigrasikan refresh
-            // inkremental sekali (counts_v) sebelum tampil di sini.
+            // Angka dari cache scan (keranjang ekstensi pilihan
+            // SOURCE — Daftar = sekolah sumber); cache lama (counts 0
+            // semua) dimigrasikan refresh inkremental sekali
+            // (counts_v) sebelum tampil di sini.
             // Baris fallback (working set) belum dihitung → -1.
             file_count: if is_fallback {
                 -1
             } else {
-                r.counts.get(&st.file_count_ext) as i32
+                r.counts.get(&st.file_count_ext_src) as i32
             },
             // Analisis MC: jenis + kode NOTE + basename PSD master
             // (path lengkap disimpan di cache, tampil cukup namanya);
@@ -5376,12 +5454,6 @@ fn ensure_batch_window(
         w.on_batch_toggle_expand(move |a, b| {
             if let Some(ui) = ui_weak.upgrade() {
                 ui.invoke_batch_toggle_expand(a, b);
-            }
-        });
-        let ui_weak = ui.as_weak();
-        w.on_batch_open_ctx(move |a, b| {
-            if let Some(ui) = ui_weak.upgrade() {
-                ui.invoke_batch_open_ctx(a, b);
             }
         });
         let ui_weak = ui.as_weak();
@@ -7451,14 +7523,29 @@ fn main() -> Result<(), slint::PlatformError> {
         let mut st = batch_state.lock().unwrap();
         st.local_output = batch_db_get(&db, "Paths.LocalOutput", "Configs.Master.LocalOutput");
         st.oke_base = batch_db_get(&db, "Paths.OkeBase", "Configs.Master.OkeBase");
-        // Hitungan file (28 Nov 2026): ekstensi yang dihitung untuk
-        // angka di kanan nama folder; default "jpg".
-        st.file_count_ext = batch::valid_file_count_ext(&batch_db_get(
+        // Hitungan file (28 Nov 2026; 29 Nov 2026: tiap panel punya
+        // Hitung sendiri — SOURCE dan OUTPUT bisa beda jenis;
+        // kunci baru dibaca dulu, fallback kunci lama supaya
+        // pilihan abeng yang sudah tersimpan tidak hilang).
+        st.file_count_ext_src = batch::valid_file_count_ext(&batch_db_get(
             &db,
-            "Batch.FileCountExtension",
+            "Batch.FileCountExtensionSource",
             "Batch.FileCountExtension",
         ))
         .to_string();
+        st.file_count_ext_out = batch::valid_file_count_ext(&batch_db_get(
+            &db,
+            "Batch.FileCountExtensionOutput",
+            "Batch.FileCountExtension",
+        ))
+        .to_string();
+        // Kombinasi jenis file yang dihitung saat Hitung = "Semua"
+        // (Settings, sub-text "2 jpg, 5 png"); default ["jpg"].
+        st.count_exts = batch::valid_count_exts(&batch_db_get(
+            &db,
+            "Settings.Batch.CountExts",
+            "Settings.Batch.CountExts",
+        ));
         if let Some(ref dbm) = db {
             if let Ok(g) = dbm.lock() {
                 if let Some(v) = g.get("Batch.FolderReguler") {
@@ -7986,6 +8073,11 @@ fn main() -> Result<(), slint::PlatformError> {
             }
             if let Some(v) = db_guard.get("Settings.Batch.Filter") {
                 ui.set_batch_file_filter(slint::SharedString::from(v));
+            }
+            // Jenis file yang dihitung saat Hitung = "Semua" (Settings,
+            // sub-text "2 jpg, 5 png"; default ["jpg"]).
+            if let Some(v) = db_guard.get("Settings.Batch.CountExts") {
+                set_batch_count_bools(&ui, &batch::valid_count_exts(&v));
             }
             theme::load_theme_from_db(&ui, &db_guard);
             // Lisensi Sakuga (29 Nov 2026): baca ID komputer +
@@ -9224,6 +9316,16 @@ fn main() -> Result<(), slint::PlatformError> {
                             ui.get_batch_file_filter().as_str(),
                             "String",
                         );
+                        // Jenis file yang dihitung (kombinasi, sub-text
+                        // "2 jpg, 5 png") — juga disimpan di sini
+                        // supaya tombol Simpan General ikut
+                        // mempertahankannya (disimpan langsung saat
+                        // toggle diubah; ini hanya pengaman).
+                        let _ = db_guard.set(
+                            "Settings.Batch.CountExts",
+                            &batch::count_exts_string(&batch_count_exts_from_ui(&ui)),
+                            "String",
+                        );
                         // Interval auto-refresh Trello: simpan hasil
                         // clamp (min 30, default 60) + tulis balik ke
                         // properti supaya field menampilkan nilai yang
@@ -9706,49 +9808,6 @@ fn main() -> Result<(), slint::PlatformError> {
             };
             if let Some(ui) = ui_weak.upgrade() {
                 push_batch_to_ui(&ui, &st.lock().unwrap(), &batch_c);
-                ui.set_ctx_node(slint::SharedString::from(name));
-                ui.set_ctx_node_id(slint::SharedString::from(id.to_string()));
-                ui.set_ctx_panel(slint::SharedString::from(panel_s.to_string()));
-                ui.set_ctx_is_dir(is_dir);
-                ui.set_ctx_is_root(is_root);
-                sync_batch_to_open_window(&batch_c, &ui);
-            }
-        });
-    }
-    {
-        // -- Menu konteks dibuka dari tombol ⋯ (tidak mengganggu seleksi). --
-        let ui_weak = ui.as_weak();
-        let batch_c = batch_win_cell.clone();
-        let st = batch_state.clone();
-        let ctx = batch_ctx.clone();
-        ui.on_batch_open_ctx(move |panel_s, id| {
-            let panel = if panel_s == "OUTPUT" {
-                batch::BatchPanel::Output
-            } else {
-                batch::BatchPanel::Source
-            };
-            let (name, is_dir, is_root) = {
-                let s = st.lock().unwrap();
-                match batch::find_node(&s.roots, panel, &id) {
-                    Some(n) => {
-                        let is_root = s
-                            .roots
-                            .iter()
-                            .any(|r| r.source_path == n.path || r.output_path == n.path);
-                        (n.name.clone(), n.is_dir, is_root)
-                    }
-                    None => (id.to_string(), true, false),
-                }
-            };
-            *ctx.lock().unwrap() = BatchCtxTarget {
-                panel: Some(panel),
-                id: id.to_string(),
-                name: name.clone(),
-                is_dir,
-                is_root,
-                newfolder_parent: String::new(),
-            };
-            if let Some(ui) = ui_weak.upgrade() {
                 ui.set_ctx_node(slint::SharedString::from(name));
                 ui.set_ctx_node_id(slint::SharedString::from(id.to_string()));
                 ui.set_ctx_panel(slint::SharedString::from(panel_s.to_string()));
@@ -10290,37 +10349,100 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     {
         // -- Treeview: ganti ekstensi hitungan file ("Hitung" —
-        // jpg/png/psd/semua). Angka treeview dihitung ulang dari
-        // disk (fill_file_counts di src_rows/out_rows); angka daftar
-        // tinggal ambil keranjang lain dari cache — tanpa scan ulang.
+        // jpg/png/psd/semua) PER PANEL (29 Nov 2026, abeng: SOURCE
+        // dan OUTPUT punya Hitung sendiri). Angka treeview dihitung
+        // ulang dari disk; angka daftar tinggal ambil keranjang lain
+        // dari cache — tanpa scan ulang.
         let ui_weak = ui.as_weak();
         let batch_c = batch_win_cell.clone();
         let st = batch_state.clone();
         let db_c = db.clone();
         let scan = reguler_scan_state.clone();
         let handle = batch_run_handle.clone();
-        ui.on_batch_file_count_ext_picked(move |idx| {
+        ui.on_batch_file_count_ext_src_picked(move |idx| {
             let Some(ui) = ui_weak.upgrade() else {
                 return;
             };
-            let ext = match idx {
-                1 => "png",
-                2 => "psd",
-                3 => "all",
-                _ => "jpg",
+            apply_file_count_ext(
+                &ui,
+                &st,
+                &db_c,
+                &scan,
+                &batch_c,
+                handle.is_running(),
+                true,
+                idx,
+            );
+        });
+    }
+    {
+        // -- Treeview: ganti ekstensi hitungan file panel OUTPUT
+        // (lihat blok SOURCE di atas).
+        let ui_weak = ui.as_weak();
+        let batch_c = batch_win_cell.clone();
+        let st = batch_state.clone();
+        let db_c = db.clone();
+        let scan = reguler_scan_state.clone();
+        let handle = batch_run_handle.clone();
+        ui.on_batch_file_count_ext_out_picked(move |idx| {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
             };
+            apply_file_count_ext(
+                &ui,
+                &st,
+                &db_c,
+                &scan,
+                &batch_c,
+                handle.is_running(),
+                false,
+                idx,
+            );
+        });
+    }
+    {
+        // -- Settings: jenis file yang dihitung saat Hitung = "Semua"
+        // (kombinasi, sub-text "2 jpg, 5 png" — 29 Nov 2026, abeng).
+        // Disimpan LANGSUNG + angka treeview dihitung ulang supaya
+        // user langsung melihat sub-text berubah (live, tanpa
+        // restart dan tanpa menunggu tombol Simpan General).
+        // Minimal satu jenis harus tercentang — bila yang terakhir
+        // dicentang habis, kembalikan pilihan lama + toast.
+        let ui_weak = ui.as_weak();
+        let batch_c = batch_win_cell.clone();
+        let st = batch_state.clone();
+        let db_c = db.clone();
+        ui.on_batch_count_exts_changed(move || {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            let picked = batch_count_exts_from_ui(&ui);
+            if picked.is_empty() {
+                let prev = st.lock().unwrap().count_exts.clone();
+                set_batch_count_bools(&ui, &prev);
+                ui.set_toast(slint::SharedString::from(
+                    "Minimal satu jenis file harus dipilih",
+                ));
+                return;
+            }
             {
                 let mut s = st.lock().unwrap();
-                s.file_count_ext = ext.to_string();
+                s.count_exts = picked.clone();
             }
             if let Some(dbm) = &db_c {
                 if let Ok(mut g) = dbm.lock() {
-                    let _ = g.set("Batch.FileCountExtension", ext, "String");
+                    let _ = g.set(
+                        "Settings.Batch.CountExts",
+                        &batch::count_exts_string(&picked),
+                        "String",
+                    );
                 }
             }
             push_batch_to_ui(&ui, &st.lock().unwrap(), &batch_c);
-            let sc = scan.lock().unwrap();
-            push_reguler_to_ui(&ui, &st.lock().unwrap(), &sc, handle.is_running(), &batch_c);
+            ui.set_toast(slint::SharedString::from(format!(
+                "Jenis file yang dihitung: {}",
+                picked.join(", ")
+            )));
         });
     }
     {

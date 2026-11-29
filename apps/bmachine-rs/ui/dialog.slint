@@ -45,7 +45,7 @@ export component ExitConfirmDialog inherits Rectangle {
             Rectangle { height: 4px; }
 
             Text {
-                text: "Sign Out of Session";
+                text: "SIGN OUT OF SESSION";
                 font-size: 18px;
                 font-weight: 700;
                 color: Design.text-primary;
@@ -65,13 +65,13 @@ export component ExitConfirmDialog inherits Rectangle {
             HorizontalLayout {
                 spacing: 10px;
                 Btn {
-                    label: "Sign Out";
+                    label: "SIGN OUT";
                     variant: "danger";
                     horizontal-stretch: 1;
                     clicked => { root.confirmed(); }
                 }
                 Btn {
-                    label: "Cancel";
+                    label: "CANCEL";
                     variant: "secondary";
                     horizontal-stretch: 1;
                     clicked => { root.cancelled(); }
@@ -150,7 +150,7 @@ export component UpdateDialog inherits Rectangle {
             HSeparator { }
 
             Text {
-                text: "Catatan Rilis:";
+                text: "CATATAN RILIS:";
                 font-size: Design.font-caption;
                 font-weight: 600;
                 color: Design.text-primary;
@@ -178,13 +178,13 @@ export component UpdateDialog inherits Rectangle {
             HorizontalLayout {
                 spacing: 10px;
                 Btn {
-                    label: "Perbarui sekarang";
+                    label: "PERBARUI SEKARANG";
                     variant: "primary";
                     horizontal-stretch: 1;
                     clicked => { root.applied(); }
                 }
                 Btn {
-                    label: "Nanti";
+                    label: "NANTI";
                     variant: "ghost";
                     horizontal-stretch: 1;
                     clicked => { root.dismissed(); }

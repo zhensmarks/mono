@@ -285,6 +285,12 @@ pub struct FlatRow {
     /// Jumlah file (rekursif) di folder ini untuk ekstensi yang dipilih
     /// user; -1 = bukan folder / jangan tampilkan angkanya.
     pub file_count: i32,
+    /// Sub-text kombinasi ("2 jpg, 5 png") saat Hitung = "Semua":
+    /// hanya jenis yang hitungannya > 0 yang disebut; "" = tidak ada
+    /// sub-text (mode satu ekstensi, atau semua hitungan 0).
+    /// Diisi `fill_file_counts` bersama `file_count` (29 Nov 2026,
+    /// abeng — sub-text di bawah nama folder, font jelas).
+    pub count_text: String,
 }
 
 fn flatten_node(node: &BatchNode, depth: i32, selected: &HashSet<String>, out: &mut Vec<FlatRow>, is_root: bool) {
@@ -302,6 +308,7 @@ fn flatten_node(node: &BatchNode, depth: i32, selected: &HashSet<String>, out: &
         // Diisi `fill_file_counts` oleh src_rows/out_rows (hitung
         // rekursif per folder yang terlihat); -1 = belum diisi.
         file_count: -1,
+        count_text: String::new(),
     });
     if node.is_dir && node.expanded {
         for c in &node.children {
@@ -310,17 +317,91 @@ fn flatten_node(node: &BatchNode, depth: i32, selected: &HashSet<String>, out: &
     }
 }
 
-/// Isi `file_count` tiap baris folder dari hitungan rekursif di disk
-/// (dipakai `src_rows`/`out_rows`): hanya folder yang terlihat yang
-/// dihitung — sekali per push — supaya angka selalu segar setelah file
-/// berubah (master jalan, refresh, tambah folder) tanpa cache yang
-/// bisa basi. Baris file tetap -1 (tidak tampil).
-pub fn fill_file_counts(rows: &mut [FlatRow], ext: &str) {
+/// Isi `file_count` + `count_text` tiap baris folder dari hitungan
+/// rekursif di disk (dipakai `src_rows`/`out_rows`): hanya folder yang
+/// terlihat yang dihitung — sekali per push — supaya angka selalu
+/// segar setelah file berubah (master jalan, refresh, tambah folder)
+/// tanpa cache yang bisa basi. Baris file tetap -1 (tidak tampil).
+/// - `ext` satu jenis (jpg/png/psd): `file_count` = hitungan jenis
+///   itu, `count_text` = "" (angka biasa di kanan nama).
+/// - `ext` = "all" (Hitung = "Semua"): kombinasi dari Settings
+///   (`combo`, mis. ["jpg", "png"]) — bila 2+ jenis ada isinya,
+///   `file_count` = -1 dan `count_text` = "2 jpg, 5 png" (sub-text di
+///   bawah nama); bila hanya 1 jenis ada isinya, tampil angka biasa
+///   saja; bila semua 0, tidak ada angka maupun sub-text.
+pub fn fill_file_counts(rows: &mut [FlatRow], ext: &str, combo: &[String]) {
     for r in rows.iter_mut() {
         if r.is_dir {
-            r.file_count = count_files_recursive(std::path::Path::new(&r.path)).get(ext) as i32;
+            let counts = count_files_recursive(std::path::Path::new(&r.path));
+            if valid_file_count_ext(ext) == "all" {
+                let parts = combo_count_parts(&counts, combo);
+                if parts.len() == 1 {
+                    r.file_count = parts[0].0 as i32;
+                    r.count_text = String::new();
+                } else if parts.is_empty() {
+                    r.file_count = -1;
+                    r.count_text = String::new();
+                } else {
+                    r.file_count = -1;
+                    r.count_text = parts
+                        .iter()
+                        .map(|(n, e)| format!("{} {}", n, e))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                }
+            } else {
+                r.file_count = counts.get(ext) as i32;
+                r.count_text = String::new();
+            }
         }
     }
+}
+
+/// Bagian-bagian sub-text kombinasi: (hitungan, ekstensi) untuk tiap
+/// jenis di `combo` yang hitungannya > 0, sesuai urutan `combo`.
+/// Jenis yang 0 tidak disebut — "2 jpg, 5 png", bukan "2 jpg, 0 png".
+pub fn combo_count_parts(counts: &FileCounts, combo: &[String]) -> Vec<(u32, String)> {
+    let mut parts: Vec<(u32, String)> = Vec::new();
+    for ext in combo {
+        let n = counts.get(ext.as_str());
+        if n > 0 {
+            parts.push((n, ext.clone()));
+        }
+    }
+    parts
+}
+
+/// Sub-text kombinasi ("2 jpg, 5 png") dari hitungan per keranjang;
+/// "" bila tidak ada jenis yang ada isinya.
+pub fn combo_count_text(counts: &FileCounts, combo: &[String]) -> String {
+    combo_count_parts(counts, combo)
+        .iter()
+        .map(|(n, e)| format!("{} {}", n, e))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Validasi kombinasi jenis file yang dihitung (Settings,
+/// `Settings.Batch.CountExts`, format "jpg,png"): hanya jpg/png/psd,
+/// tanpa duplikat, sesuai urutan yang ditulis user; kosong/rusak →
+/// ["jpg"] (default lama — Hitung = jpg).
+pub fn valid_count_exts(raw: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for part in raw.split(',') {
+        let e = part.trim().to_ascii_lowercase();
+        if (e == "jpg" || e == "png" || e == "psd") && !out.contains(&e) {
+            out.push(e);
+        }
+    }
+    if out.is_empty() {
+        out.push("jpg".to_string());
+    }
+    out
+}
+
+/// Gabung kombinasi jenis file ke format simpan ("jpg,png").
+pub fn count_exts_string(exts: &[String]) -> String {
+    exts.join(",")
 }
 /// Ratakan tree SOURCE yang terlihat (hormat expand).
 /// - 1 root → baris root disembunyikan, isinya jadi baris teratas
@@ -1614,11 +1695,23 @@ pub struct BatchState {
     pub oke_base: String,
     pub selection: BatchSelection,
     pub has_manifest: bool,
-    /// Ekstensi yang dihitung untuk angka file di treeview + daftar
-    /// Folder Reguler (`jpg` | `png` | `psd` | `all`; DB
-    /// `Batch.FileCountExtension`, default `"jpg"`). "" = belum dimuat
-    /// dari DB — `valid_file_count_ext` mengembalikannya ke `"jpg"`.
-    pub file_count_ext: String,
+    /// Ekstensi yang dihitung untuk angka file di treeview SOURCE
+    /// (`jpg` | `png` | `psd` | `all`; DB
+    /// `Batch.FileCountExtensionSource`, fallback
+    /// `Batch.FileCountExtension` lama; default `"jpg"`).
+    /// "" = belum dimuat dari DB — `valid_file_count_ext`
+    /// mengembalikannya ke `"jpg"`. (29 Nov 2026, abeng: tiap panel
+    /// punya Hitung sendiri — SOURCE dan OUTPUT bisa beda jenis.)
+    pub file_count_ext_src: String,
+    /// Sama untuk treeview OUTPUT (DB
+    /// `Batch.FileCountExtensionOutput`, fallback
+    /// `Batch.FileCountExtension` lama).
+    pub file_count_ext_out: String,
+    /// Kombinasi jenis file yang dihitung saat Hitung = "Semua"
+    /// (Settings, DB `Settings.Batch.CountExts`, format "jpg,png";
+    /// default ["jpg"]). Dipakai sub-text "2 jpg, 5 png".
+    /// Disanitasi `valid_count_exts` saat dimuat.
+    pub count_exts: Vec<String>,
     /// Folder Reguler tersimpan (DB `Batch.FolderReguler`, JSON array).
     pub reguler_dirs: Vec<RegulerDir>,
     pub reguler_active: String,
@@ -1712,14 +1805,14 @@ impl BatchState {
     pub fn src_rows(&self) -> Vec<FlatRow> {
         let sel: HashSet<String> = self.selection.ids.iter().cloned().collect();
         let mut rows = flatten_source(&self.roots, &sel);
-        fill_file_counts(&mut rows, &self.file_count_ext);
+        fill_file_counts(&mut rows, &self.file_count_ext_src, &self.count_exts);
         rows
     }
 
     pub fn out_rows(&self) -> Vec<FlatRow> {
         let sel: HashSet<String> = self.selection.ids.iter().cloned().collect();
         let mut rows = flatten_output(&self.roots, &sel);
-        fill_file_counts(&mut rows, &self.file_count_ext);
+        fill_file_counts(&mut rows, &self.file_count_ext_out, &self.count_exts);
         rows
     }
 
@@ -1860,6 +1953,7 @@ mod tests {
                 selected: false,
                 is_root: false,
                 file_count: -1,
+                count_text: String::new(),
             })
             .collect();
         let mut s = BatchSelection::default();
@@ -2595,20 +2689,57 @@ mod tests {
         fs::write(pilihan.join("1. PAS FOTO").join("c.png"), b"x").unwrap();
         let mut st = BatchState::default();
         st.local_output = d.join("out").to_string_lossy().into_owned();
-        st.file_count_ext = "jpg".to_string();
+        st.file_count_ext_src = "jpg".to_string();
         st.add_folder_named(&pilihan, "SDN-A");
         let rows = st.src_rows();
         // Baris folder "1. PAS FOTO": 1 jpg rekursif; baris file: -1.
         let folder = rows.iter().find(|r| r.name == "1. PAS FOTO").unwrap();
         assert_eq!(folder.file_count, 1);
+        assert_eq!(folder.count_text, "");
         // Ganti ekstensi -> angka ikut tanpa scan ulang.
-        st.file_count_ext = "png".to_string();
+        st.file_count_ext_src = "png".to_string();
         let rows = st.src_rows();
         let folder = rows.iter().find(|r| r.name == "1. PAS FOTO").unwrap();
         assert_eq!(folder.file_count, 1);
-        st.file_count_ext = "all".to_string();
+        assert_eq!(folder.count_text, "");
+        // Hitung = "Semua" + kombinasi jpg+png -> sub-text
+        // "1 jpg, 1 png" (angka biasa disembunyikan).
+        st.file_count_ext_src = "all".to_string();
+        st.count_exts = vec!["jpg".to_string(), "png".to_string()];
         let rows = st.src_rows();
         let folder = rows.iter().find(|r| r.name == "1. PAS FOTO").unwrap();
-        assert_eq!(folder.file_count, 2);
+        assert_eq!(folder.file_count, -1);
+        assert_eq!(folder.count_text, "1 jpg, 1 png");
+        // Kombinasi satu jenis saja -> kembali angka biasa.
+        st.count_exts = vec!["jpg".to_string()];
+        let rows = st.src_rows();
+        let folder = rows.iter().find(|r| r.name == "1. PAS FOTO").unwrap();
+        assert_eq!(folder.file_count, 1);
+        assert_eq!(folder.count_text, "");
+        // Folder tanpa isi yang di-sort -> tidak ada angka/sub-text.
+        st.count_exts = vec!["psd".to_string()];
+        let rows = st.src_rows();
+        let folder = rows.iter().find(|r| r.name == "1. PAS FOTO").unwrap();
+        assert_eq!(folder.file_count, -1);
+        assert_eq!(folder.count_text, "");
+    }
+
+    #[test]
+    fn count_exts_validation_and_combo_text() {
+        assert_eq!(valid_count_exts("jpg,png"), vec!["jpg", "png"]);
+        assert_eq!(valid_count_exts("png, jpg, png"), vec!["png", "jpg"]);
+        assert_eq!(valid_count_exts(""), vec!["jpg"]);
+        assert_eq!(valid_count_exts("exe,bmp"), vec!["jpg"]);
+        assert_eq!(valid_count_exts("psd"), vec!["psd"]);
+        assert_eq!(count_exts_string(&["jpg".to_string(), "png".to_string()]), "jpg,png");
+        let counts = FileCounts { all: 8, jpg: 2, png: 5, psd: 1 };
+        // Jenis yang 0 tidak disebut.
+        assert_eq!(
+            combo_count_text(&counts, &["jpg".to_string(), "png".to_string(), "psd".to_string()]),
+            "2 jpg, 5 png, 1 psd"
+        );
+        assert_eq!(combo_count_text(&counts, &["jpg".to_string()]), "2 jpg");
+        let empty = FileCounts::default();
+        assert_eq!(combo_count_text(&empty, &["jpg".to_string(), "png".to_string()]), "");
     }
 }

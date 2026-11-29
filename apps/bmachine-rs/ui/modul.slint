@@ -246,7 +246,7 @@ export component ToolboxView inherits Rectangle {
             height: 36px;
             spacing: Design.space-sm;
             Text {
-                text: "Toolbox";
+                text: "TOOLBOX";
                 font-size: Design.font-h2;
                 font-weight: 800;
                 color: Design.text-primary;
@@ -311,7 +311,7 @@ export component ToolboxView inherits Rectangle {
                             height: 36px;
                             spacing: Design.space-sm;
                             Btn {
-                                label: "Proses Nama";
+                                label: "PROSES NAMA";
                                 variant: "primary";
                                 clicked => {
                                     root.nama-processed = true;
@@ -320,7 +320,7 @@ export component ToolboxView inherits Rectangle {
                                 }
                             }
                             Btn {
-                                label: "Bersihkan";
+                                label: "BERSIHKAN";
                                 variant: "ghost";
                                 clicked => {
                                     root.nama-example = "";
@@ -415,7 +415,7 @@ export component ToolboxView inherits Rectangle {
                                 edited(text) => { root.ganda-master = text; }
                             }
                             Btn {
-                                label: "Pilih";
+                                label: "PILIH";
                                 variant: "secondary";
                                 clicked => {
                                     root.toast("Pilih folder belum tersedia — ketik path manual di kolom.");
@@ -432,7 +432,7 @@ export component ToolboxView inherits Rectangle {
                                 edited(text) => { root.ganda-data = text; }
                             }
                             Btn {
-                                label: "Pilih";
+                                label: "PILIH";
                                 variant: "secondary";
                                 clicked => {
                                     root.toast("Pilih folder belum tersedia — ketik path manual di kolom.");
@@ -514,7 +514,7 @@ export component ToolboxView inherits Rectangle {
                             height: 36px;
                             spacing: Design.space-sm;
                             Btn {
-                                label: "Gandakan Sekarang";
+                                label: "GANDAKAN SEKARANG";
                                 variant: "primary";
                                 clicked => {
                                     if (root.ganda-master == "") {
@@ -531,7 +531,7 @@ export component ToolboxView inherits Rectangle {
                                 }
                             }
                             Btn {
-                                label: "Berhenti";
+                                label: "BERHENTI";
                                 variant: "danger";
                                 clicked => {
                                     if (root.ganda-running) {
@@ -544,7 +544,7 @@ export component ToolboxView inherits Rectangle {
                                 }
                             }
                             Btn {
-                                label: "Bersihkan";
+                                label: "BERSIHKAN";
                                 variant: "ghost";
                                 clicked => {
                                     root.ganda-master = "";
@@ -597,7 +597,7 @@ export component ToolboxView inherits Rectangle {
                                 edited(text) => { root.bucin-master = text; }
                             }
                             Btn {
-                                label: "Pilih";
+                                label: "PILIH";
                                 variant: "secondary";
                                 clicked => {
                                     root.toast("Pilih folder belum tersedia — ketik path manual di kolom.");
@@ -630,7 +630,7 @@ export component ToolboxView inherits Rectangle {
                                 edited(text) => { root.bucin-photo = text; }
                             }
                             Btn {
-                                label: "Pilih";
+                                label: "PILIH";
                                 variant: "secondary";
                                 clicked => {
                                     root.toast("Pilih folder belum tersedia — ketik path manual di kolom.");
@@ -674,7 +674,7 @@ export component ToolboxView inherits Rectangle {
                                 }
                             }
                             Btn {
-                                label: "Clear";
+                                label: "CLEAR";
                                 variant: "ghost";
                                 clicked => {
                                     root.bucin-master = "";
@@ -821,7 +821,7 @@ export component SheetsView inherits Rectangle {
             height: 36px;
             spacing: Design.space-sm;
             Text {
-                text: "Spreadsheet";
+                text: "SPREADSHEET";
                 font-size: Design.font-h2;
                 font-weight: 800;
                 color: Design.text-primary;
@@ -836,7 +836,7 @@ export component SheetsView inherits Rectangle {
             }
             Rectangle { horizontal-stretch: 1; }
             Btn {
-                label: "Buka Window Baru";
+                label: "BUKA WINDOW BARU";
                 variant: "secondary";
                 small: true;
                 clicked => { root.popout-window(); }
@@ -1002,7 +1002,7 @@ export component LeaderboardView inherits Rectangle {
             height: 36px;
             spacing: Design.space-sm;
             Text {
-                text: "Leaderboard";
+                text: "LEADERBOARD";
                 font-size: Design.font-h2;
                 font-weight: 800;
                 color: Design.text-primary;
@@ -1089,7 +1089,7 @@ export component LeaderboardView inherits Rectangle {
                 vertical-alignment: center;
             }
             Text {
-                text: "Pts";
+                text: "PTS";
                 font-size: Design.font-caption;
                 color: Design.text-secondary;
                 vertical-alignment: center;

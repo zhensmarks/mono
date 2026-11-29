@@ -182,7 +182,7 @@ export component ToolboxWindow inherits Window {
                 }
 
                 Text {
-                    text: "BMachine Toolbox";
+                    text: "BMACHINE TOOLBOX";
                     font-size: Design.font-body;
                     font-weight: 800;
                     color: Design.text-primary;
@@ -286,7 +286,7 @@ export component ReportBugDialog inherits Window {
                 spacing: 8px;
 
                 Text {
-                    text: "Laporkan Bug";
+                    text: "LAPORKAN BUG";
                     font-size: 16px;
                     font-weight: 600;
                     color: Design.text-primary;
@@ -334,7 +334,7 @@ export component ReportBugDialog inherits Window {
             }
 
             Text {
-                text: "Ringkasan";
+                text: "RINGKASAN";
                 font-size: 12px;
                 color: Design.text-muted;
                 height: 18px;
@@ -347,7 +347,7 @@ export component ReportBugDialog inherits Window {
             }
 
             Text {
-                text: "Detail";
+                text: "DETAIL";
                 font-size: 12px;
                 color: Design.text-muted;
                 height: 18px;
@@ -380,7 +380,7 @@ export component ReportBugDialog inherits Window {
                     height: 36px;
                     Btn {
                         width: 100%; height: 100%;
-                        label: "Batal";
+                        label: "BATAL";
                         variant: "secondary";
                         clicked => { root.close-window(); }
                     }
@@ -390,7 +390,7 @@ export component ReportBugDialog inherits Window {
                     height: 36px;
                     Btn {
                         width: 100%; height: 100%;
-                        label: "Kirim";
+                        label: "KIRIM";
                         variant: "primary";
                         clicked => {
                             if (root.summary-text == "") {
@@ -577,7 +577,7 @@ export component SpreadsheetWindow inherits Window {
                 }
 
                 Text {
-                    text: "BMachine — Spreadsheet Editor";
+                    text: "BMACHINE — SPREADSHEET EDITOR";
                     font-size: Design.font-body;
                     font-weight: 800;
                     color: Design.text-primary;
@@ -1322,7 +1322,7 @@ export component CommentWindow inherits Window {
                 }
 
                 Text {
-                    text: "Comments";
+                    text: "COMMENTS";
                     font-size: Design.font-body;
                     font-weight: 800;
                     color: Design.text-primary;
@@ -1354,7 +1354,7 @@ export component CommentWindow inherits Window {
                 height: 28px;
                 spacing: 8px;
                 Text {
-                    text: "Comments";
+                    text: "COMMENTS";
                     font-size: 20px;
                     font-weight: 600;
                     color: Design.text-primary;
@@ -1956,8 +1956,8 @@ export component BatchWindow inherits Window {
     in-out property <string> newfolder-name: "";
     in-out property <[string]> batch-working-set-names: [];
     in-out property <int> batch-working-set-idx: -1;
-    in-out property <int> batch-file-count-ext-idx: 0;
-    in-out property <string> batch-file-count-ext-label: "jpg";
+    in-out property <int> batch-file-count-ext-src-idx: 0;
+    in-out property <int> batch-file-count-ext-out-idx: 0;
     in-out property <[RegulerSchoolRow]> reguler-scan-rows: [];
     in-out property <string> reguler-scan-status: "";
     in-out property <string> reguler-filter: "";
@@ -1980,7 +1980,6 @@ export component BatchWindow inherits Window {
     callback batch-row-right-down(string, string);
     callback batch-row-right-up(string, string);
     callback batch-toggle-expand(string, string);
-    callback batch-open-ctx(string, string);
     callback batch-close-ctx();
     callback batch-ctx-new-subfolder();
     callback batch-ctx-replace-auto();
@@ -1999,7 +1998,8 @@ export component BatchWindow inherits Window {
     callback batch-clear();
     callback batch-list-open-school(int);
     callback batch-working-set-picked(int);
-    callback batch-file-count-ext-picked(int);
+    callback batch-file-count-ext-src-picked(int);
+    callback batch-file-count-ext-out-picked(int);
     callback batch-back-to-list();
     callback batch-reguler-refresh();
     callback batch-reguler-manage();
@@ -2148,8 +2148,8 @@ export component BatchWindow inherits Window {
                 newfolder-name <=> root.newfolder-name;
                 batch-working-set-names <=> root.batch-working-set-names;
                 batch-working-set-idx <=> root.batch-working-set-idx;
-                batch-file-count-ext-idx <=> root.batch-file-count-ext-idx;
-                batch-file-count-ext-label <=> root.batch-file-count-ext-label;
+                batch-file-count-ext-src-idx <=> root.batch-file-count-ext-src-idx;
+                batch-file-count-ext-out-idx <=> root.batch-file-count-ext-out-idx;
                 reguler-scan-rows <=> root.reguler-scan-rows;
                 reguler-scan-status <=> root.reguler-scan-status;
                 reguler-filter <=> root.reguler-filter;
@@ -2164,7 +2164,6 @@ export component BatchWindow inherits Window {
                 batch-row-right-down(panel, id) => { root.batch-row-right-down(panel, id); }
                 batch-row-right-up(panel, id) => { root.batch-row-right-up(panel, id); }
                 batch-toggle-expand(panel, id) => { root.batch-toggle-expand(panel, id); }
-                batch-open-ctx(panel, id) => { root.batch-open-ctx(panel, id); }
                 batch-close-ctx() => { root.batch-close-ctx(); }
                 batch-ctx-new-subfolder() => { root.batch-ctx-new-subfolder(); }
                 batch-ctx-replace-auto() => { root.batch-ctx-replace-auto(); }
@@ -2183,7 +2182,8 @@ export component BatchWindow inherits Window {
                 batch-clear() => { root.batch-clear(); }
                 batch-list-open-school(idx) => { root.batch-list-open-school(idx); }
                 batch-working-set-picked(idx) => { root.batch-working-set-picked(idx); }
-                batch-file-count-ext-picked(idx) => { root.batch-file-count-ext-picked(idx); }
+                batch-file-count-ext-src-picked(idx) => { root.batch-file-count-ext-src-picked(idx); }
+                batch-file-count-ext-out-picked(idx) => { root.batch-file-count-ext-out-picked(idx); }
                 batch-back-to-list() => { root.batch-back-to-list(); }
                 batch-reguler-refresh() => { root.batch-reguler-refresh(); }
                 batch-reguler-manage() => { root.batch-reguler-manage(); }
@@ -2493,7 +2493,7 @@ export component DocSettingsWindow inherits Window {
                     spacing: 8px;
 
                     Text {
-                        text: "Pengaturan DOC";
+                        text: "PENGATURAN DOC";
                         font-size: 16px;
                         font-weight: 600;
                         color: Design.text-primary;
@@ -2590,7 +2590,7 @@ export component DocSettingsWindow inherits Window {
                     spacing: 8px;
                     alignment: end;
                     Btn {
-                        label: "Default";
+                        label: "DEFAULT";
                         variant: "ghost";
                         clicked => {
                             root.name-text = "";
@@ -2598,12 +2598,12 @@ export component DocSettingsWindow inherits Window {
                         }
                     }
                     Btn {
-                        label: "Batal";
+                        label: "BATAL";
                         variant: "ghost";
                         clicked => { root.close-window(); }
                     }
                     Btn {
-                        label: "Simpan";
+                        label: "SIMPAN";
                         variant: "primary";
                         clicked => { root.save-settings(root.name-text, root.address-text); }
                     }

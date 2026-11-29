@@ -200,7 +200,7 @@ export component MdToolbar inherits HorizontalLayout {
     Btn { label: "I"; variant: "ghost"; small: true; height-override: 24px; clicked => { root.insert("italic"); } }
     Btn { label: "•"; variant: "ghost"; small: true; height-override: 24px; clicked => { root.insert("bullet"); } }
     Btn { label: "1."; variant: "ghost"; small: true; height-override: 24px; clicked => { root.insert("numbered"); } }
-    Btn { label: "Link"; variant: "ghost"; small: true; height-override: 24px; clicked => { root.insert("link"); } }
+    Btn { label: "LINK"; variant: "ghost"; small: true; height-override: 24px; clicked => { root.insert("link"); } }
     Btn { label: "</>"; variant: "ghost"; small: true; height-override: 24px; clicked => { root.insert("code"); } }
     Btn { label: "@"; variant: "ghost"; small: true; height-override: 24px; clicked => { root.insert("mention"); } }
 }
@@ -641,7 +641,7 @@ export component TrelloDetailPanel inherits Rectangle {
                             clicked => { root.sub-panel = "comments"; }
                         }
                         comment-label := Text {
-                            text: "Comment";
+                            text: "COMMENT";
                             font-size: 12px;
                             font-weight: 600;
                             color: Design.text-primary;
@@ -679,21 +679,21 @@ export component TrelloDetailPanel inherits Rectangle {
                 }
             }
             Btn {
-                label: "Checklist";
+                label: "CHECKLIST";
                 variant: "secondary";
                 scale: 0.89;
                 small: root.is-narrow;
                 clicked => { root.sub-panel = "checklist"; }
             }
             if !root.is-manual : Btn {
-                label: "Move";
+                label: "MOVE";
                 variant: "secondary";
                 scale: 0.89;
                 small: root.is-narrow;
                 clicked => { root.sub-panel = "move"; }
             }
             if root.is-manual : Btn {
-                label: "Unlink";
+                label: "UNLINK";
                 variant: "secondary";
                 scale: 0.89;
                 small: root.is-narrow;
@@ -708,7 +708,7 @@ export component TrelloDetailPanel inherits Rectangle {
         HorizontalLayout {
             height: 18px;
             Text {
-                text: "Description";
+                text: "DESCRIPTION";
                 font-size: 13px;
                 font-weight: 600;
                 color: Design.text-primary;
@@ -723,7 +723,7 @@ export component TrelloDetailPanel inherits Rectangle {
             // Edit deskripsi (Markdown) — tidak untuk kartu manual
             // (deskripsinya = URL, bukan teks).
             if !root.is-manual && !root.desc-editing : Btn {
-                label: "Edit"; variant: "ghost"; small: true; height-override: 24px;
+                label: "EDIT"; variant: "ghost"; small: true; height-override: 24px;
                 clicked => {
                     root.desc-draft = root.description;
                     root.desc-editing = true;
@@ -782,7 +782,7 @@ export component TrelloDetailPanel inherits Rectangle {
                 }
             }
             Text {
-                text: "Pratinjau";
+                text: "PRATINJAU";
                 font-size: 11px;
                 font-weight: 600;
                 color: Design.text-muted;
@@ -808,14 +808,14 @@ export component TrelloDetailPanel inherits Rectangle {
                 height: 32px;
                 spacing: 8px;
                 Btn {
-                    label: "Simpan"; variant: "primary"; height-override: 32px;
+                    label: "SIMPAN"; variant: "primary"; height-override: 32px;
                     clicked => {
                         root.save-description(root.desc-draft);
                         root.desc-editing = false;
                     }
                 }
                 Btn {
-                    label: "Batal"; variant: "ghost"; height-override: 32px;
+                    label: "BATAL"; variant: "ghost"; height-override: 32px;
                     clicked => { root.desc-editing = false; }
                 }
                 Rectangle { horizontal-stretch: 1; }
@@ -911,7 +911,7 @@ export component TrelloDetailPanel inherits Rectangle {
                 height: 28px;
                 spacing: 8px;
                 Text {
-                    text: "Comments";
+                    text: "COMMENTS";
                     font-size: 18px;
                     font-weight: 600;
                     color: Design.text-primary;
@@ -1121,7 +1121,7 @@ export component TrelloDetailPanel inherits Rectangle {
                 height: 28px;
                 spacing: 8px;
                 Text {
-                    text: "Checklists";
+                    text: "CHECKLISTS";
                     font-size: 18px;
                     font-weight: 600;
                     color: Design.text-primary;
@@ -1202,7 +1202,7 @@ export component TrelloDetailPanel inherits Rectangle {
                 }
             }
             Btn {
-                label: "Duplicate Checklist";
+                label: "DUPLICATE CHECKLIST";
                 variant: "primary";
                 width: 100%;
                 clicked => { root.show-toast("Checklist diduplikasi (mockup — Fase 6)"); }
@@ -1230,7 +1230,7 @@ export component TrelloDetailPanel inherits Rectangle {
                 height: 28px;
                 spacing: 8px;
                 Text {
-                    text: "Move Card";
+                    text: "MOVE CARD";
                     font-size: 18px;
                     font-weight: 600;
                     color: Design.text-primary;
@@ -1268,7 +1268,7 @@ export component TrelloDetailPanel inherits Rectangle {
                 text <=> root.move-list;
             }
             Btn {
-                label: "Confirm Move";
+                label: "CONFIRM MOVE";
                 variant: "primary";
                 scale: 1.06;
                 width: 100%;
@@ -1306,7 +1306,7 @@ export component TrelloDetailPanel inherits Rectangle {
                 height: 28px;
                 spacing: 8px;
                 Text {
-                    text: "Attachments";
+                    text: "ATTACHMENTS";
                     font-size: 18px;
                     font-weight: 600;
                     color: Design.text-primary;

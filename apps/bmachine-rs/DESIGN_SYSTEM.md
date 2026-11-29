@@ -86,6 +86,31 @@ tebal — kalau bebas, tampilannya jadi aneh. Karena itu:
 dan 16:13; angka kelas teks dari `DESIGN_SYSTEM.md` C# dan token
 `ui/design.slint`.]
 
+### 1.3 Aturan capslock teks [MENGIKAT — abeng, 29 Nov 13:54]
+
+Sebagian teks app CAPSLOCK semua, sebagian tidak. Aturannya:
+
+- **CAPSLOCK = chrome UI**: tombol navigasi (HOME, FORJA, …), SEMUA
+  tombol (aksi utama, sekunder, dialog, utilitas — BUAT MASTER,
+  REPLACE, BATALKAN, LANJUTKAN, KELOLA, ‹ DAFTAR, ☰ TUGAS, ⧉ LEPAS,
+  SIMPAN, …), chip script (AUTO, PROFESI, MANASIK, …), label
+  panel/kartu (SOURCE, OUTPUT), kategori status (EDITING, REVISION,
+  LATE, POINTS), judul section (GENERAL, PATHS, DYNAMIC ISLAND, …),
+  header kolom tabel (BULAN, MARKETING, SEKOLAH, …), item menu aksi
+  (NEW SUBFOLDER…, REPLACE (AUTO), COPY PATH, DELETE, …).
+- **BUKAN capslock = konten/data + kalimat**: nama sekolah / file /
+  folder (apa adanya), kalimat/pesan ("Master: belum dibuat",
+  "Output akan muncul di sini."), deskripsi/teks bantuan, isi
+  dropdown/input/placeholder, label field form ("Nama Sekolah",
+  "Sekolah:", "Hitung:"), template komentar ("Siap, diperbaiki.").
+- **Nama proper dipertahankan**: nama tema ("BMachine Dark",
+  "Sakuga"), brand icon pack ("Lucide", "Tabler"), nama tool
+  ("MantraNama"), nama slot radial, nama file — casing aslinya.
+- Status "(pending)" tetap huruf kecil (penanda status, bukan judul).
+
+Audit 29 Nov 2026 (commit batch9): ~240 string UI disamakan dengan
+aturan ini di semua layar (bukan hanya tree Forja).
+
 ## 2. Warna
 
 Tema gelap = tema utama (sama seperti `DarkTheme.axaml` C#).
@@ -1302,10 +1327,11 @@ AppWindow embedded + BatchWindow terlepas):
    menunjukkan modul aktif): [Sekolah: dropdown direktori
    (working set = sekolah yang sudah dipilih dari Folder
    Reguler, max 20, terbaru dulu; ganti dropdown = ganti
-   sekolah di treeview)] [Hitung: dropdown extension yang
-   dihitung, §16.2] [‹ Daftar (kembali ke daftar Folder
+   sekolah di treeview)] [‹ Daftar (kembali ke daftar Folder
    Reguler)] [☰ Tugas] [⧉ Lepas (tear-off via tombol, pola
-   Daftar)]. Di bawahnya dua panel: SOURCE (kiri) dan OUTPUT
+   Daftar)]. Dropdown "Hitung" TIDAK lagi di baris ini —
+   tiap panel punya Hitung sendiri di header kartunya
+   (§16.2, abeng 29 Nov 14:02). Di bawahnya dua panel: SOURCE (kiri) dan OUTPUT
    (kanan). Di bawah panel: footer SATU BARIS (§16.6):
    Master + BUAT MASTER + Replace + strip chip script (scroll)
    + Stop + ↻ + ×.
@@ -1360,25 +1386,44 @@ tampil di dalam card OUTPUT yang kosong).
 
 - Baris folder 36px, baris anak 26px, font 12px — TIDAK ikut
   ui-scale (tree padat seperti C#).
-- **Angka isi file (28 Nov 2026, ide abeng 15:45):** tiap
-  baris folder menampilkan jumlah file rekursif di dalamnya,
-  di kanan nama (teks 11px redup, lebar 44px, sebelum tombol
-  ⋯); baris file tidak berangka. Extension yang dihitung
-  diatur user lewat dropdown "Hitung:" di header treeview —
-  jpg / png / psd / semua (default jpg); pilihan disimpan di
-  DB `Batch.FileCountExtension`, berlaku langsung tanpa
-  rescan. Hitungan daftar Folder Reguler ikut dari cache
+- **Angka isi file (28 Nov 2026, ide abeng 15:45; "⋯" DIGANTI
+  ANGKA 29 Nov 14:01, abeng):** tiap baris folder menampilkan
+  jumlah file rekursif di dalamnya, di kanan nama (12px tebal,
+  warna sekunder — harus TERLIHAT JELAS, abeng 14:02); baris
+  file tidak berangka. Folder yang tidak punya isi yang
+  di-sort TIDAK menampilkan angka sama sekali (bukan "0").
+  TOMBOL "⋯" PER BARIS DIHAPUS TOTAL (29 Nov 14:01) — diganti
+  angka saja, bukan "2 ⋯". Extension yang dihitung diatur
+  user lewat dropdown "Hitung:" DI HEADER KARTU TIAP PANEL
+  (29 Nov 14:02, abeng — SOURCE dan OUTPUT punya Hitung
+  sendiri-sendiri, isi kedua panel bisa beda jenis): jpg /
+  png / psd / semua (default jpg); pilihan tiap panel
+  disimpan di DB `Batch.FileCountExtensionSource` /
+  `Batch.FileCountExtensionOutput` (fallback kunci lama
+  `Batch.FileCountExtension`), berlaku langsung tanpa rescan.
+  Hitungan daftar Folder Reguler ikut dari cache
   (`RegulerRow.counts`, `counts_v: 1`) dan tampil di baris 2
   ("· N jpg" / "· N file"); hitungan tree dihitung segar
   tiap push dari disk (`fill_file_counts`) sehingga ikut
-  berubah saat file bertambah/hilang. "semua" = semua file
-  (termasuk NOTE.txt); 0 tetap ditampilkan ("0 png"), bukan
-  disembunyikan.
+  berubah saat file bertambah/hilang. "semua" = KOMBINASI
+  jenis file dari Settings → General → "Jenis file yang
+  dihitung" (toggle JPG/PNG/PSD, disimpan
+  `Settings.Batch.CountExts`, default hanya jpg): bila 2+
+  jenis ada isinya, tampil sebagai SUB-TEXT satu baris kecil
+  di bawah nama folder ("2 jpg, 5 png", 11px/600/sekunder,
+  baris jadi 50px); bila hanya 1 jenis ada isinya, tampil
+  angka biasa; bila semua 0, tidak ada angka maupun sub-text.
+  Baris "Hitung" di header kartu WAJIB baris sendiri (bukan
+  sebaris label) — ComboBox kustom membuka daftar INLINE;
+  baris height tetap membuat daftar meluber menumpuk tree dan
+  klik item ditelan baris tree (defect 28 Nov 2026, terbukti
+  ulang 29 Nov saat Hitung masih sebaris label).
 - Chevron ▸/▾ (klik = expand/collapse, menampilkan 3 file
   contoh dari array `kids-N`, indent dengan ikon ▤).
 - Klik nama = toggle multi-select (maks 3) + highlight
   accent-subtle + toast "Path disalin: …".
-- Tombol ⋯ = menu konteks: New Subfolder… / Replace (Auto) /
+- Menu konteks (klik KANAN baris — tombol "⋯" per baris DIHAPUS
+  29 Nov 14:01, abeng): New Subfolder… / Replace (Auto) /
   Replace (Manual) / Copy Path / **Delete — HAPUS DARI DISK**
   (toast "Dihapus dari disk: <nama>"; menghapus folder
   menomori ulang sisanya). Di panel OUTPUT, menu yang sama
@@ -1386,13 +1431,10 @@ tampil di dalam card OUTPUT yang kosong).
   path output baris itu. Delete dari disk — ini koreksi atas
   analisis lama yang salah bilang delete hanya menghapus
   dari daftar; Clear yang hanya mengosongkan daftar.
-- **NANTI (abeng 29 Nov 13:07/13:09):** tombol ⋯ di tiap baris
-  tree nantinya diganti ANGKA isi file folder itu (jpg / PNG /
-  psd sesuai ekstensi "Hitung:" yang dipilih) — ⋯ sekarang
-  placeholder sementara; `row-file-count` di `BatchTreeRow`
-  sudah menampilkan jumlah file rekursif per folder untuk
-  ekstensi terpilih. Jangan hapus ⋯ sekarang, jangan ubah
-  jadi angka sekarang.
+- **SELESAI 29 Nov 2026 (abeng 14:01):** tombol ⋯ di tiap baris
+  tree SUDAH diganti angka isi file folder itu (sesuai
+  "Hitung:" panelnya) — lihat bullet angka di atas. Menu
+  konteks tetap ada lewat klik kanan.
 - **"+ Tambah Folder" MENGGANTI seluruh SOURCE** (per
   `AddFolders()`): beralih antara dua dataset contoh — A
   "27_SDN RANCAIYUH I" ↔ B "28_SDN BANTAR KAMBING 03"
