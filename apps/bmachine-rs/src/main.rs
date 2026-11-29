@@ -11,6 +11,7 @@ mod fullscreen;
 mod icons;
 mod license;
 mod local_update;
+mod locker;
 mod machine_id;
 mod markdown;
 mod mc_scan;
@@ -4303,6 +4304,17 @@ struct BatchCtxTarget {
     newfolder_parent: String,
 }
 
+/// Target Locker yang menunggu password di dialog (29 Nov 2026):
+/// path + panel + mode ("lock"/"unlock"). Password TIDAK disimpan
+/// di sini — hanya hidup di argumen callback dialog, lalu hilang.
+#[derive(Clone)]
+struct LockerPending {
+    path: String,
+    panel: batch::BatchPanel,
+    is_dir: bool,
+    mode: String,
+}
+
 fn batch_rows_model(rows: &[batch::FlatRow]) -> slint::ModelRc<BatchRow> {
     slint::ModelRc::new(slint::VecModel::from(
         rows.iter()
@@ -4318,6 +4330,7 @@ fn batch_rows_model(rows: &[batch::FlatRow]) -> slint::ModelRc<BatchRow> {
                 is_root: r.is_root,
                 file_count: r.file_count,
                 count_text: slint::SharedString::from(r.count_text.as_str()),
+                locked: r.locked,
             })
             .collect::<Vec<_>>(),
     ))
@@ -4494,6 +4507,12 @@ fn sync_batch_window(w: &BatchWindow, ui: &AppWindow) {
     w.set_ctx_panel(ui.get_ctx_panel());
     w.set_ctx_is_dir(ui.get_ctx_is_dir());
     w.set_ctx_is_root(ui.get_ctx_is_root());
+    w.set_ctx_can_lock(ui.get_ctx_can_lock());
+    w.set_ctx_has_locked(ui.get_ctx_has_locked());
+    w.set_locker_open(ui.get_locker_open());
+    w.set_locker_mode(ui.get_locker_mode());
+    w.set_locker_target_name(ui.get_locker_target_name());
+    w.set_locker_password(ui.get_locker_password());
     w.set_reguler_scan_rows(ui.get_reguler_scan_rows());
     w.set_reguler_scan_status(ui.get_reguler_scan_status());
     w.set_reguler_filter(ui.get_reguler_filter());
@@ -5334,6 +5353,30 @@ fn ensure_batch_window(
         w.on_batch_ctx_delete(move || {
             if let Some(ui) = ui_weak.upgrade() {
                 ui.invoke_batch_ctx_delete();
+            }
+        });
+        let ui_weak = ui.as_weak();
+        w.on_batch_ctx_lock(move || {
+            if let Some(ui) = ui_weak.upgrade() {
+                ui.invoke_batch_ctx_lock();
+            }
+        });
+        let ui_weak = ui.as_weak();
+        w.on_batch_ctx_unlock(move || {
+            if let Some(ui) = ui_weak.upgrade() {
+                ui.invoke_batch_ctx_unlock();
+            }
+        });
+        let ui_weak = ui.as_weak();
+        w.on_batch_locker_confirm(move |password| {
+            if let Some(ui) = ui_weak.upgrade() {
+                ui.invoke_batch_locker_confirm(password);
+            }
+        });
+        let ui_weak = ui.as_weak();
+        w.on_batch_locker_cancel(move || {
+            if let Some(ui) = ui_weak.upgrade() {
+                ui.invoke_batch_locker_cancel();
             }
         });
         let ui_weak = ui.as_weak();
@@ -7519,6 +7562,12 @@ fn main() -> Result<(), slint::PlatformError> {
     // LocalOutput/OkeBase dibaca dari DB (key port dulu, lalu key C#).
     let batch_state = Arc::new(Mutex::new(batch::BatchState::default()));
     let batch_ctx = Arc::new(Mutex::new(BatchCtxTarget::default()));
+    // Target Locker yang menunggu password (dialog BUKA/KUNCI):
+    // diisi saat menu konteks KUNCI/BUKA KUNCI dipilih, dibaca saat
+    // password dikonfirmasi, dikosongkan setelahnya (29 Nov 2026).
+    // Password sendiri TIDAK PERNAH disimpan di sini — hanya path +
+    // panel + mode; password hanya hidup di argumen callback dialog.
+    let locker_pending: Arc<Mutex<Option<LockerPending>>> = Arc::new(Mutex::new(None));
     {
         let mut st = batch_state.lock().unwrap();
         st.local_output = batch_db_get(&db, "Paths.LocalOutput", "Configs.Master.LocalOutput");
@@ -9813,6 +9862,24 @@ fn main() -> Result<(), slint::PlatformError> {
                 ui.set_ctx_panel(slint::SharedString::from(panel_s.to_string()));
                 ui.set_ctx_is_dir(is_dir);
                 ui.set_ctx_is_root(is_root);
+                // Visibilitas menu Locker (29 Nov 2026): KUNCI bila
+                // ada yang bisa dikunci (file bukan .dma / folder
+                // berisi file bukan .dma); BUKA KUNCI bila ada yang
+                // sudah terkunci (file .dma / folder berisi .dma).
+                // Folder campuran menampilkan keduanya.
+                let p = std::path::Path::new(id.as_str());
+                let (can_lock, has_locked) = if p.is_file() {
+                    (!locker::is_dma_file(p), locker::is_dma_file(p))
+                } else if p.is_dir() {
+                    (
+                        locker::has_unlockable_files(p),
+                        locker::has_dma_files(p),
+                    )
+                } else {
+                    (false, false)
+                };
+                ui.set_ctx_can_lock(can_lock);
+                ui.set_ctx_has_locked(has_locked);
                 sync_batch_to_open_window(&batch_c, &ui);
             }
         });
@@ -10018,6 +10085,180 @@ fn main() -> Result<(), slint::PlatformError> {
                 ui.set_ctx_node(slint::SharedString::from(""));
                 push_batch_to_ui(&ui, &st.lock().unwrap(), &batch_c);
                 ui.set_toast(slint::SharedString::from(msg));
+            }
+        });
+    }
+    {
+        // -- Locker: buka dialog password untuk KUNCI (dari menu konteks).
+        // Target disimpan di locker_pending; password TIDAK disimpan —
+        // hanya hidup di argumen callback konfirmasi dialog.
+        let ui_weak = ui.as_weak();
+        let batch_c = batch_win_cell.clone();
+        let ctx = batch_ctx.clone();
+        let pending = locker_pending.clone();
+        ui.on_batch_ctx_lock(move || {
+            let t = ctx.lock().unwrap().clone();
+            let panel = t.panel.unwrap_or(batch::BatchPanel::Source);
+            *pending.lock().unwrap() = Some(LockerPending {
+                path: t.id.clone(),
+                panel,
+                is_dir: t.is_dir,
+                mode: "lock".to_string(),
+            });
+            if let Some(ui) = ui_weak.upgrade() {
+                ui.set_ctx_node(slint::SharedString::from(""));
+                ui.set_locker_mode(slint::SharedString::from("lock"));
+                ui.set_locker_target_name(slint::SharedString::from(t.name));
+                ui.set_locker_password(slint::SharedString::from(""));
+                ui.set_locker_open(true);
+                sync_batch_to_open_window(&batch_c, &ui);
+            }
+        });
+    }
+    {
+        // -- Locker: buka dialog password untuk BUKA KUNCI. --
+        let ui_weak = ui.as_weak();
+        let batch_c = batch_win_cell.clone();
+        let ctx = batch_ctx.clone();
+        let pending = locker_pending.clone();
+        ui.on_batch_ctx_unlock(move || {
+            let t = ctx.lock().unwrap().clone();
+            let panel = t.panel.unwrap_or(batch::BatchPanel::Source);
+            *pending.lock().unwrap() = Some(LockerPending {
+                path: t.id.clone(),
+                panel,
+                is_dir: t.is_dir,
+                mode: "unlock".to_string(),
+            });
+            if let Some(ui) = ui_weak.upgrade() {
+                ui.set_ctx_node(slint::SharedString::from(""));
+                ui.set_locker_mode(slint::SharedString::from("unlock"));
+                ui.set_locker_target_name(slint::SharedString::from(t.name));
+                ui.set_locker_password(slint::SharedString::from(""));
+                ui.set_locker_open(true);
+                sync_batch_to_open_window(&batch_c, &ui);
+            }
+        });
+    }
+    {
+        // -- Locker: password dikonfirmasi → kunci/buka, refresh tree. --
+        let ui_weak = ui.as_weak();
+        let batch_c = batch_win_cell.clone();
+        let st = batch_state.clone();
+        let db_c = db.clone();
+        let pending = locker_pending.clone();
+        ui.on_batch_locker_confirm(move |password| {
+            let password = password.to_string();
+            let p = match pending.lock().unwrap().take() {
+                Some(p) => p,
+                None => return,
+            };
+            let path = std::path::PathBuf::from(&p.path);
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| p.path.clone());
+            let toast: String = if password.is_empty() {
+                "Password tidak boleh kosong.".to_string()
+            } else {
+                let result = if p.mode == "unlock" {
+                    locker::unlock_path(&path, &password)
+                } else {
+                    locker::lock_path(&path, &password)
+                };
+                match result {
+                    Ok(rep) => {
+                        // Muat ulang tree: isi folder berubah di disk.
+                        let mut s = st.lock().unwrap();
+                        let rescan_id = if p.is_dir {
+                            p.path.clone()
+                        } else {
+                            path.parent()
+                                .map(|x| x.to_string_lossy().into_owned())
+                                .unwrap_or_else(|| p.path.clone())
+                        };
+                        batch::rescan_node(&mut s.roots, p.panel, &rescan_id);
+                        // Perbarui flag terkunci Folder Reguler yang
+                        // menaungi path ini + simpan ke DB.
+                        let target_lower = p.path.to_ascii_lowercase();
+                        let mut changed = false;
+                        for d in s.reguler_dirs.iter_mut() {
+                            let dl = d.path.to_ascii_lowercase();
+                            if target_lower == dl
+                                || target_lower.starts_with(&format!("{}\\", dl))
+                                || target_lower.starts_with(&format!("{}/", dl))
+                            {
+                                let locked =
+                                    locker::has_dma_files(std::path::Path::new(&d.path));
+                                if locked != d.locked {
+                                    d.locked = locked;
+                                    changed = true;
+                                }
+                            }
+                        }
+                        if changed {
+                            persist_reguler_dirs(&db_c, &s.reguler_dirs);
+                        }
+                        drop(s);
+                        // Ringkasan hasil untuk toast.
+                        if rep.total() == 0 {
+                            if p.mode == "unlock" {
+                                format!("Tidak ada file .dma di {}", name)
+                            } else {
+                                format!("Tidak ada file yang dikunci di {}", name)
+                            }
+                        } else if rep.failed.is_empty() {
+                            if !p.is_dir && rep.ok == 1 {
+                                if p.mode == "unlock" {
+                                    format!("Dibuka: {} (.dma dihapus)", name)
+                                } else {
+                                    format!(
+                                        "Terkunci: {} → {}.dma (asli dipindah ke Trash)",
+                                        name, name
+                                    )
+                                }
+                            } else if p.mode == "unlock" {
+                                format!("Dibuka: {} file di {} (.dma dihapus)", rep.ok, name)
+                            } else {
+                                format!(
+                                    "Terkunci: {} file di {} (asli dipindah ke Trash)",
+                                    rep.ok, name
+                                )
+                            }
+                        } else {
+                            let (fname, why) = &rep.failed[0];
+                            format!(
+                                "{}: {} berhasil, {} gagal — {}: {}",
+                                if p.mode == "unlock" { "Buka kunci" } else { "Kunci" },
+                                rep.ok,
+                                rep.failed.len(),
+                                fname,
+                                why
+                            )
+                        }
+                    }
+                    Err(e) => e,
+                }
+            };
+            if let Some(ui) = ui_weak.upgrade() {
+                ui.set_locker_open(false);
+                ui.set_locker_password(slint::SharedString::from(""));
+                push_batch_to_ui(&ui, &st.lock().unwrap(), &batch_c);
+                ui.set_toast(slint::SharedString::from(toast));
+            }
+        });
+    }
+    {
+        // -- Locker: batal dialog password (tombol BATAL / Esc). --
+        let ui_weak = ui.as_weak();
+        let batch_c = batch_win_cell.clone();
+        let pending = locker_pending.clone();
+        ui.on_batch_locker_cancel(move || {
+            *pending.lock().unwrap() = None;
+            if let Some(ui) = ui_weak.upgrade() {
+                ui.set_locker_open(false);
+                ui.set_locker_password(slint::SharedString::from(""));
+                sync_batch_to_open_window(&batch_c, &ui);
             }
         });
     }

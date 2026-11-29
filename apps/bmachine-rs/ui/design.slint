@@ -703,8 +703,15 @@ export component Chip inherits Rectangle {
 export component TextField inherits Rectangle {
     in property <string> placeholder;
     in-out property <string> text;
+    // Jenis input (29 Nov 2026, Locker): `text` default; `password`
+    // untuk dialog password (karakter disamarkan). Diteruskan ke
+    // TextInput di dalam.
+    in property <InputType> input-type: InputType.text;
     callback accepted(string);
     callback edited(string);
+    // Fokuskan field (mis. saat dialog password dibuka).
+    // Nama bukan `focus` — itu method bawaan semua elemen Slint.
+    public function focus-field() { input.focus(); }
 
     height: 36px;
     background: Design.bg-input;
@@ -719,6 +726,7 @@ export component TextField inherits Rectangle {
         x: 10px;
         width: parent.width - 20px;
         height: 100%;
+        input-type: root.input-type;
         // Dua arah (<=>), BUKAN satu arah: binding satu arah
         // `text: root.text` PUTUS saat user mengetik (assignment ke
         // properti yang ter-binding memutuskan binding-nya), sehingga

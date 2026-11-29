@@ -291,6 +291,11 @@ pub struct FlatRow {
     /// Diisi `fill_file_counts` bersama `file_count` (29 Nov 2026,
     /// abeng — sub-text di bawah nama folder, font jelas).
     pub count_text: String,
+    /// Terkunci (Locker, 29 Nov 2026): file = namanya berakhiran
+    /// `.dma`; folder = ada file `.dma` di dalamnya (rekursif,
+    /// diisi `fill_file_counts` dari jalan hitung yang sama).
+    /// Tree menampilkan badge "TERKUNCI" untuk baris ini.
+    pub locked: bool,
 }
 
 fn flatten_node(node: &BatchNode, depth: i32, selected: &HashSet<String>, out: &mut Vec<FlatRow>, is_root: bool) {
@@ -309,6 +314,9 @@ fn flatten_node(node: &BatchNode, depth: i32, selected: &HashSet<String>, out: &
         // rekursif per folder yang terlihat); -1 = belum diisi.
         file_count: -1,
         count_text: String::new(),
+        // File: terkunci bila namanya berakhiran `.dma` (Locker).
+        // Folder: diisi `fill_file_counts` (ada `.dma` di dalamnya).
+        locked: !node.is_dir && is_dma_name(&node.name),
     });
     if node.is_dir && node.expanded {
         for c in &node.children {
@@ -333,6 +341,8 @@ pub fn fill_file_counts(rows: &mut [FlatRow], ext: &str, combo: &[String]) {
     for r in rows.iter_mut() {
         if r.is_dir {
             let counts = count_files_recursive(std::path::Path::new(&r.path));
+            // Badge terkunci (Locker): ada file `.dma` di folder ini.
+            r.locked = counts.has_dma;
             if valid_file_count_ext(ext) == "all" {
                 let parts = combo_count_parts(&counts, combo);
                 if parts.len() == 1 {
@@ -825,6 +835,15 @@ pub struct FileCounts {
     pub jpg: u32,
     pub png: u32,
     pub psd: u32,
+    /// Ada file `.dma` (terkunci Locker) di dalam folder — diisi
+    /// jalan hitung yang sama, tanpa jalan disk tambahan (29 Nov 2026).
+    pub has_dma: bool,
+}
+
+/// Apakah nama file berakhiran `.dma` (case-insensitive)? Dipakai
+/// badge terkunci baris file di tree (Locker, 29 Nov 2026).
+pub fn is_dma_name(name: &str) -> bool {
+    name.to_ascii_lowercase().ends_with(".dma")
 }
 
 impl FileCounts {
@@ -892,6 +911,7 @@ pub fn count_files_recursive(dir: &Path) -> FileCounts {
                     "jpg" | "jpeg" => counts.jpg += 1,
                     "png" => counts.png += 1,
                     "psd" => counts.psd += 1,
+                    "dma" => counts.has_dma = true,
                     _ => {}
                 }
             }
@@ -1954,6 +1974,7 @@ mod tests {
                 is_root: false,
                 file_count: -1,
                 count_text: String::new(),
+                locked: false,
             })
             .collect();
         let mut s = BatchSelection::default();
@@ -2732,7 +2753,7 @@ mod tests {
         assert_eq!(valid_count_exts("exe,bmp"), vec!["jpg"]);
         assert_eq!(valid_count_exts("psd"), vec!["psd"]);
         assert_eq!(count_exts_string(&["jpg".to_string(), "png".to_string()]), "jpg,png");
-        let counts = FileCounts { all: 8, jpg: 2, png: 5, psd: 1 };
+        let counts = FileCounts { all: 8, jpg: 2, png: 5, psd: 1, has_dma: false };
         // Jenis yang 0 tidak disebut.
         assert_eq!(
             combo_count_text(&counts, &["jpg".to_string(), "png".to_string(), "psd".to_string()]),

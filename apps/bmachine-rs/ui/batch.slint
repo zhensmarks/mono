@@ -7,6 +7,7 @@
 // (sync_batch_window di src/main.rs) tiap kali state berubah.
 
 import { Design, Card, HSeparator, Btn, IconBtn, TextField, ComboBox } from "design.slint";
+import { LockerPasswordDialog } from "dialog.slint";
 
 // ===== BATCH — baris tree + menu konteks (model beneran, Rust) =====
 // Satu baris tree BATCH (flat row dari src/batch.rs): indentasi dari
@@ -29,6 +30,8 @@ export struct BatchRow {
     // Sub-text kombinasi ("2 jpg, 5 png") saat Hitung = "Semua";
     // "" = tidak ada sub-text (29 Nov 2026, abeng).
     count-text: string,
+    // Terkunci (Locker, 29 Nov 2026): file .dma / folder berisi .dma.
+    locked: bool,
 }
 
 // Satu baris sekolah hasil scan Folder Reguler (tahap 4).
@@ -116,6 +119,9 @@ component BatchTreeRow inherits Rectangle {
     // (29 Nov 2026, abeng: "⋯" diganti angka saja, tanpa titik tiga;
     // font angka/sub-text harus terlihat jelas.)
     in property <string> row-count-text: "";
+    // Terkunci (Locker, 29 Nov 2026): tampil badge "TERKUNCI" di
+    // kanan nama — file .dma / folder berisi file .dma.
+    in property <bool> row-locked: false;
     callback row-clicked(string, string);
     callback row-right-down(string, string);
     callback row-right-up(string, string);
@@ -191,6 +197,25 @@ component BatchTreeRow inherits Rectangle {
             }
         }
 
+        // Badge terkunci (Locker, 29 Nov 2026): di kanan nama,
+        // sebelum angka isi file. Hanya untuk baris terkunci.
+        if root.row-locked : Rectangle {
+            height: 16px;
+            background: Design.accent-subtle;
+            border-radius: 3px;
+            HorizontalLayout {
+                padding-left: 5px;
+                padding-right: 5px;
+                Text {
+                    text: "TERKUNCI";
+                    font-size: 9px;
+                    font-weight: 700;
+                    color: Design.accent;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
         // Angka isi file (28 Nov 2026): jumlah file rekursif di
         // folder ini untuk ekstensi yang dipilih user. Hanya baris
         // folder yang hitungannya > 0 — folder tanpa isi yang
@@ -220,11 +245,19 @@ component BatchCtxMenu inherits Card {
     in property <string> menu-title: "";
     in property <bool> show-replace: false;
     in property <bool> show-copy-output: false;
+    // Locker (29 Nov 2026): KUNCI bila node bisa dikunci (file
+    // bukan .dma / folder berisi file bukan .dma); BUKA KUNCI bila
+    // node sudah terkunci (file .dma / folder berisi .dma).
+    // Folder campuran menampilkan keduanya.
+    in property <bool> show-lock: false;
+    in property <bool> show-unlock: false;
     callback new-subfolder();
     callback replace-auto();
     callback replace-manual();
     callback copy-path();
     callback copy-output-path();
+    callback lock();
+    callback unlock();
     callback delete();
     callback close-menu();
 
@@ -332,6 +365,44 @@ component BatchCtxMenu inherits Card {
             }
             Text {
                 text: "COPY OUTPUT PATH";
+                font-size: 12px;
+                color: Design.text-primary;
+                vertical-alignment: center;
+                x: 10px;
+                height: 100%;
+            }
+        }
+
+        Rectangle {
+            height: root.show-lock ? 32px : 0px;
+            visible: root.show-lock;
+            background: ctx-lock.has-hover ? Design.bg-hover : transparent;
+            border-radius: Design.radius-sm;
+            ctx-lock := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.lock(); }
+            }
+            Text {
+                text: "KUNCI";
+                font-size: 12px;
+                color: Design.text-primary;
+                vertical-alignment: center;
+                x: 10px;
+                height: 100%;
+            }
+        }
+
+        Rectangle {
+            height: root.show-unlock ? 32px : 0px;
+            visible: root.show-unlock;
+            background: ctx-unlock.has-hover ? Design.bg-hover : transparent;
+            border-radius: Design.radius-sm;
+            ctx-unlock := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.unlock(); }
+            }
+            Text {
+                text: "BUKA KUNCI";
                 font-size: 12px;
                 color: Design.text-primary;
                 vertical-alignment: center;
@@ -497,6 +568,16 @@ export component BatchView inherits Rectangle {
     in-out property <string> ctx-panel: "SOURCE";
     in-out property <bool> ctx-is-dir: false;
     in-out property <bool> ctx-is-root: false;
+    // Locker (29 Nov 2026): visibilitas menu KUNCI/BUKA KUNCI +
+    // dialog password. Dialog hidup DI BatchView (bukan AppWindow)
+    // supaya jalan juga saat tree terlepas (BatchWindow) — state
+    // disinkronkan Rust via sync_batch_window seperti ctx-node.
+    in-out property <bool> ctx-can-lock: false;
+    in-out property <bool> ctx-has-locked: false;
+    in-out property <bool> locker-open: false;
+    in-out property <string> locker-mode: "lock"; // "lock" | "unlock"
+    in-out property <string> locker-target-name: "";
+    in-out property <string> locker-password: "";
     // Input inline subfolder baru (C# CancelNewFolderInput di
     // BatchFolderRoot): newfolder-open false = tidak ada input.
     in-out property <bool> newfolder-open: false;
@@ -558,6 +639,10 @@ export component BatchView inherits Rectangle {
     callback batch-ctx-copy-path();
     callback batch-ctx-copy-output-path();
     callback batch-ctx-delete();
+    callback batch-ctx-lock();
+    callback batch-ctx-unlock();
+    callback batch-locker-confirm(string);
+    callback batch-locker-cancel();
     callback batch-confirm-new-folder(string, string);
     callback batch-cancel-new-folder();
     callback batch-run-script(string);
@@ -659,6 +744,13 @@ export component BatchView inherits Rectangle {
                             current-index <=> root.batch-working-set-idx;
                             selected(index) => { root.batch-working-set-picked(index); }
                             horizontal-stretch: 1;
+                            // Tinggi eksplisit = tinggi label "Sekolah:"
+                            // (36px) + tombol aksi (Btn 36px): ketiganya
+                            // satu tinggi → pusat vertikal sama persis
+                            // (perbaikan kesejajaran 29 Nov 2026 — tanpa
+                            // ini ComboBox pakai tinggi preferred-nya
+                            // sendiri dan bisa meleset).
+                            height: 36px;
                         }
                         if !root.narrow : BatchTreeActions {
                             scale: 1;
@@ -745,11 +837,27 @@ export component BatchView inherits Rectangle {
                                 HorizontalLayout {
                                     alignment: end;
                                     spacing: 8px * root.ui-scale;
+                                    // "Hitung:" + ComboBox WAJIB satu
+                                    // tinggi: label 36px (BUKAN 36px *
+                                    // ui-scale) = tinggi natural field
+                                    // ComboBox (36px, terukur). Percobaan
+                                    // pertama (29 Nov 2026): ComboBox
+                                    // diberi height 36px * ui-scale
+                                    // (63px) — field TIDAK ikut membesar,
+                                    // hanya alokasi layout yang membesar
+                                    // dan field tetap 36px di ATAS
+                                    // alokasi → label (pusat 324.5) vs
+                                    // dropdown (pusat 308.5) meleset
+                                    // 16px (batch10-04). Slint
+                                    // men-top-align anak
+                                    // HorizontalLayout, jadi satu-satunya
+                                    // cara sejajar adalah kedua anak
+                                    // SAMA tinggi (36px) → pusat sama.
                                     Text {
                                         text: "Hitung:";
                                         font-size: 11px * root.ui-scale;
                                         color: Design.text-muted;
-                                        height: 36px * root.ui-scale;
+                                        height: 36px;
                                         vertical-alignment: center;
                                     }
                                     ComboBox {
@@ -830,6 +938,7 @@ export component BatchView inherits Rectangle {
                                                 row-selected: row.selected;
                                                 row-file-count: row.file-count;
                                                 row-count-text: row.count-text;
+                                                row-locked: row.locked;
                                                 panel: "SOURCE";
                                                 row-clicked(panel, id) => { root.batch-row-clicked(panel, id); }
                                                 row-right-down(panel, id) => { root.batch-row-right-down(panel, id); }
@@ -856,12 +965,16 @@ export component BatchView inherits Rectangle {
                                     menu-title: root.ctx-node;
                                     show-replace: root.ctx-is-dir;
                                     show-copy-output: false;
+                                    show-lock: root.ctx-can-lock;
+                                    show-unlock: root.ctx-has-locked;
                                     new-subfolder => { root.batch-ctx-new-subfolder(); }
                                     replace-auto => { root.batch-ctx-replace-auto(); }
                                     replace-manual => { root.batch-ctx-replace-manual(); }
                                     copy-path => { root.batch-ctx-copy-path(); }
                                     copy-output-path => { root.batch-ctx-copy-output-path(); }
                                     delete => { root.batch-ctx-delete(); }
+                                    lock => { root.batch-ctx-lock(); }
+                                    unlock => { root.batch-ctx-unlock(); }
                                     close-menu => { root.batch-close-ctx(); }
                                 }
                             }
@@ -909,11 +1022,13 @@ export component BatchView inherits Rectangle {
                                 HorizontalLayout {
                                     alignment: end;
                                     spacing: 8px * root.ui-scale;
+                                    // Sama seperti SOURCE: label 36px =
+                                    // tinggi natural field ComboBox.
                                     Text {
                                         text: "Hitung:";
                                         font-size: 11px * root.ui-scale;
                                         color: Design.text-muted;
-                                        height: 36px * root.ui-scale;
+                                        height: 36px;
                                         vertical-alignment: center;
                                     }
                                     ComboBox {
@@ -1020,6 +1135,7 @@ export component BatchView inherits Rectangle {
                                                 row-selected: row.selected;
                                                 row-file-count: row.file-count;
                                                 row-count-text: row.count-text;
+                                                row-locked: row.locked;
                                                 panel: "OUTPUT";
                                                 row-clicked(panel, id) => { root.batch-row-clicked(panel, id); }
                                                 row-right-down(panel, id) => { root.batch-row-right-down(panel, id); }
@@ -1044,12 +1160,16 @@ export component BatchView inherits Rectangle {
                                     menu-title: root.ctx-node;
                                     show-replace: false;
                                     show-copy-output: true;
+                                    show-lock: root.ctx-can-lock;
+                                    show-unlock: root.ctx-has-locked;
                                     new-subfolder => { root.batch-ctx-new-subfolder(); }
                                     replace-auto => { root.batch-ctx-replace-auto(); }
                                     replace-manual => { root.batch-ctx-replace-manual(); }
                                     copy-path => { root.batch-ctx-copy-path(); }
                                     copy-output-path => { root.batch-ctx-copy-output-path(); }
                                     delete => { root.batch-ctx-delete(); }
+                                    lock => { root.batch-ctx-lock(); }
+                                    unlock => { root.batch-ctx-unlock(); }
                                     close-menu => { root.batch-close-ctx(); }
                                 }
                             }
@@ -1437,5 +1557,21 @@ export component BatchView inherits Rectangle {
                     }
                 }
             }
+
+    // ===== LOCKER: dialog password (29 Nov 2026) =====
+    // Overlay di ATAS seluruh BatchView (menutupi tree + footer)
+    // supaya jalan juga saat terlepas (BatchWindow). State +
+    // konfirmasi diteruskan host ke Rust (batch-locker-confirm
+    // menerima password sebagai argumen — handler TIDAK boleh baca
+    // locker-password dari AppWindow, karena saat terlepas nilainya
+    // hidup di BatchWindow, sama seperti confirm-new-folder).
+    if root.locker-open : LockerPasswordDialog {
+        x: 0; y: 0; width: 100%; height: 100%;
+        mode: root.locker-mode;
+        target-name: root.locker-target-name;
+        password <=> root.locker-password;
+        confirmed(pw) => { root.batch-locker-confirm(pw); }
+        cancelled => { root.batch-locker-cancel(); }
+    }
 
 }

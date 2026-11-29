@@ -1375,6 +1375,14 @@ export component AppWindow inherits Window {
     in-out property <string> ctx-panel: "SOURCE";
     in-out property <bool> ctx-is-dir: false;
     in-out property <bool> ctx-is-root: false;
+    // Locker (29 Nov 2026): visibilitas menu KUNCI/BUKA KUNCI +
+    // dialog password (hidup di BatchView, diteruskan ke sini).
+    in-out property <bool> ctx-can-lock: false;
+    in-out property <bool> ctx-has-locked: false;
+    in-out property <bool> locker-open: false;
+    in-out property <string> locker-mode: "lock";
+    in-out property <string> locker-target-name: "";
+    in-out property <string> locker-password: "";
     // Input inline subfolder baru (C# CancelNewFolderInput di
     // BatchFolderRoot): newfolder-open false = tidak ada input.
     in-out property <bool> newfolder-open: false;
@@ -1421,6 +1429,10 @@ export component AppWindow inherits Window {
     callback batch-ctx-copy-path();
     callback batch-ctx-copy-output-path();
     callback batch-ctx-delete();
+    callback batch-ctx-lock();
+    callback batch-ctx-unlock();
+    callback batch-locker-confirm(string);
+    callback batch-locker-cancel();
     callback batch-confirm-new-folder(string, string);
     callback batch-cancel-new-folder();
     callback batch-run-script(string);
@@ -2565,6 +2577,12 @@ export component AppWindow inherits Window {
                 ctx-panel <=> root.ctx-panel;
                 ctx-is-dir <=> root.ctx-is-dir;
                 ctx-is-root <=> root.ctx-is-root;
+                ctx-can-lock <=> root.ctx-can-lock;
+                ctx-has-locked <=> root.ctx-has-locked;
+                locker-open <=> root.locker-open;
+                locker-mode <=> root.locker-mode;
+                locker-target-name <=> root.locker-target-name;
+                locker-password <=> root.locker-password;
                 newfolder-open <=> root.newfolder-open;
                 newfolder-panel <=> root.newfolder-panel;
                 newfolder-parent <=> root.newfolder-parent;
@@ -2594,6 +2612,10 @@ export component AppWindow inherits Window {
                 batch-ctx-copy-path() => { root.batch-ctx-copy-path(); }
                 batch-ctx-copy-output-path() => { root.batch-ctx-copy-output-path(); }
                 batch-ctx-delete() => { root.batch-ctx-delete(); }
+                batch-ctx-lock() => { root.batch-ctx-lock(); }
+                batch-ctx-unlock() => { root.batch-ctx-unlock(); }
+                batch-locker-confirm(pw) => { root.batch-locker-confirm(pw); }
+                batch-locker-cancel() => { root.batch-locker-cancel(); }
                 batch-confirm-new-folder(name, panel) => { root.batch-confirm-new-folder(name, panel); }
                 batch-cancel-new-folder() => { root.batch-cancel-new-folder(); }
                 batch-run-script(name) => { root.batch-run-script(name); }
