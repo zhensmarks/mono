@@ -11,6 +11,8 @@ mod fullscreen;
 mod icons;
 mod local_update;
 mod markdown;
+mod notch_geom;
+mod notch_state;
 mod panel_extra;
 mod petdex;
 mod platform;
@@ -538,9 +540,203 @@ struct BarState {
     /// window bar; kedaluwarsa → "idle". Tidur/sapa dihitung sisi
     /// Slint (effective-mood).
     pet_mood_until: Option<(String, Instant)>,
+    /// State island Notch (Aksara) — Focus/Water/Todo/Shelf.
+    /// Hidup selama aplikasi jalan (bukan per-window); Water /
+    /// Todo / Shelf dipersist ke DB (kunci Settings.Notch.*).
+    /// Focus ephemeral (tidak dipersist, seperti Aksara).
+    pub focus: notch_state::FocusState,
+    pub water: notch_state::WaterState,
+    pub todo: notch_state::TodoState,
+    pub shelf: notch_state::ShelfState,
 }
 
 type BarStore = Arc<Mutex<BarState>>;
+
+/// Muat state island Notch (Water/Todo/Shelf) dari DB ke BarState.
+/// Dipanggil sekali saat startup (sebelum bar dibuka). Kunci:
+/// - Water: Settings.Notch.WaterGoal/ Serving / ReminderMin /
+///   ReminderOn / WaterToday (JSON {date, ml, hours[24]}).
+/// - Todo: Settings.Notch.TodoList (JSON [{text, done}]).
+/// - Shelf: Settings.Notch.ShelfPaths (JSON [path]).
+/// Nilai hilang/rusak → default (tidak panik).
+fn load_notch_island_from_db(bar_store: &BarStore, db: &Option<Arc<Mutex<DatabaseService>>>) {
+    let Some(db_mutex) = db else {
+        return;
+    };
+    let Ok(guard) = db_mutex.lock() else {
+        return;
+    };
+    let mut st = match bar_store.lock() {
+        Ok(s) => s,
+        Err(_) => return,
+    };
+    // Water — pengaturan.
+    if let Some(v) = guard.get("Settings.Notch.WaterGoal") {
+        if let Ok(n) = v.parse::<i32>() {
+            st.water.goal_ml = n.clamp(250, 10_000);
+        }
+    }
+    if let Some(v) = guard.get("Settings.Notch.WaterServing") {
+        if let Ok(n) = v.parse::<i32>() {
+            st.water.serving_ml = n.clamp(50, 1_000);
+        }
+    }
+    if let Some(v) = guard.get("Settings.Notch.WaterReminderMin") {
+        if let Ok(n) = v.parse::<i32>() {
+            st.water.reminder_min = n.clamp(15, 180);
+        }
+    }
+    if let Some(v) = guard.get("Settings.Notch.WaterReminderOn") {
+        st.water.reminder_on = v != "false" && v != "False" && v != "0";
+    }
+    // Water — total hari ini (JSON).
+    if let Some(v) = guard.get("Settings.Notch.WaterToday") {
+        if let Ok(j) = serde_json::from_str::<serde_json::Value>(&v) {
+            let date = j.get("date").and_then(|d| d.as_str()).unwrap_or("");
+            let today = notch_state::today_ymd();
+            if date == today {
+                if let Some(ml) = j.get("ml").and_then(|m| m.as_i64()) {
+                    st.water.today_ml = ml as i32;
+                }
+                if let Some(hours) = j.get("hours").and_then(|h| h.as_array()) {
+                    for (i, h) in hours.iter().enumerate().take(24) {
+                        if let Some(n) = h.as_i64() {
+                            st.water.hours[i] = n as i32;
+                        }
+                    }
+                }
+                st.water.date = today;
+            }
+        }
+    }
+    // Todo (JSON).
+    if let Some(v) = guard.get("Settings.Notch.TodoList") {
+        if let Ok(items) = serde_json::from_str::<Vec<notch_state::TodoItem>>(&v) {
+            st.todo.items = items;
+        }
+    }
+    // Shelf (JSON).
+    if let Some(v) = guard.get("Settings.Notch.ShelfPaths") {
+        if let Ok(paths) = serde_json::from_str::<Vec<String>>(&v) {
+            st.shelf.paths = paths;
+        }
+    }
+}
+
+/// Simpan Water ke DB (dipanggil tiap Drink + tiap ubah setting).
+fn save_notch_water(db: &Option<Arc<Mutex<DatabaseService>>>, w: &notch_state::WaterState) {
+    let Some(db_mutex) = db else {
+        return;
+    };
+    let Ok(mut guard) = db_mutex.lock() else {
+        return;
+    };
+    let _ = guard.set("Settings.Notch.WaterGoal", &w.goal_ml.to_string(), "Int");
+    let _ = guard.set("Settings.Notch.WaterServing", &w.serving_ml.to_string(), "Int");
+    let _ = guard.set(
+        "Settings.Notch.WaterReminderMin",
+        &w.reminder_min.to_string(),
+        "Int",
+    );
+    let _ = guard.set(
+        "Settings.Notch.WaterReminderOn",
+        if w.reminder_on { "true" } else { "false" },
+        "Bool",
+    );
+    let json = serde_json::json!({
+        "date": w.date,
+        "ml": w.today_ml,
+        "hours": w.hours,
+    });
+    let _ = guard.set("Settings.Notch.WaterToday", &json.to_string(), "String");
+}
+
+/// Simpan Todo ke DB.
+fn save_notch_todo(db: &Option<Arc<Mutex<DatabaseService>>>, t: &notch_state::TodoState) {
+    let Some(db_mutex) = db else {
+        return;
+    };
+    if let Ok(mut guard) = db_mutex.lock() {
+        if let Ok(json) = serde_json::to_string(&t.items) {
+            let _ = guard.set("Settings.Notch.TodoList", &json, "String");
+        }
+    }
+}
+
+/// Simpan Shelf ke DB.
+fn save_notch_shelf(db: &Option<Arc<Mutex<DatabaseService>>>, s: &notch_state::ShelfState) {
+    let Some(db_mutex) = db else {
+        return;
+    };
+    if let Ok(mut guard) = db_mutex.lock() {
+        if let Ok(json) = serde_json::to_string(&s.paths) {
+            let _ = guard.set("Settings.Notch.ShelfPaths", &json, "String");
+        }
+    }
+}
+
+/// Dorong state island Notch ke properti window bar (dipanggil
+/// saat bar dibuka + tiap tick 250ms untuk jam/countdown).
+/// `clock`/`date`/`battery` diisi pemanggil (tick), sisanya dari
+/// BarState.
+fn push_notch_to_bar(
+    w: &DynamicBarWindow,
+    st: &BarState,
+    clock: &str,
+    date: &str,
+    battery: i32,
+) {
+    w.set_notch_clock(slint::SharedString::from(clock));
+    w.set_notch_date(slint::SharedString::from(date));
+    w.set_notch_battery(battery);
+    w.set_notch_focus_remaining(st.focus.remaining_now());
+    w.set_notch_focus_running(st.focus.running);
+    w.set_notch_focus_is_break(st.focus.is_break);
+    w.set_notch_focus_label(slint::SharedString::from(st.focus.label()));
+    w.set_notch_water_today(st.water.today_ml);
+    w.set_notch_water_goal(st.water.goal_ml);
+    w.set_notch_water_serving(st.water.serving_ml);
+    w.set_notch_water_chart(slint::ModelRc::new(slint::VecModel::from(
+        st.water.chart_last10(),
+    )));
+    w.set_notch_water_reminder_min(st.water.reminder_min);
+    w.set_notch_water_reminder_on(st.water.reminder_on);
+    let texts: Vec<slint::SharedString> = st
+        .todo
+        .items
+        .iter()
+        .map(|t| slint::SharedString::from(t.text.as_str()))
+        .collect();
+    let dones: Vec<bool> = st.todo.items.iter().map(|t| t.done).collect();
+    w.set_notch_todo_texts(slint::ModelRc::new(slint::VecModel::from(texts)));
+    w.set_notch_todo_dones(slint::ModelRc::new(slint::VecModel::from(dones)));
+    w.set_notch_todo_done_count(st.todo.done_count() as i32);
+    let paths: Vec<slint::SharedString> = st
+        .shelf
+        .paths
+        .iter()
+        .map(|p| slint::SharedString::from(p.as_str()))
+        .collect();
+    let names: Vec<slint::SharedString> = st
+        .shelf
+        .paths
+        .iter()
+        .map(|p| slint::SharedString::from(notch_state::shelf_name(p).as_str()))
+        .collect();
+    let details: Vec<slint::SharedString> = st
+        .shelf
+        .paths
+        .iter()
+        .map(|p| slint::SharedString::from(notch_state::shelf_detail(p).as_str()))
+        .collect();
+    let is_image: Vec<bool> = st.shelf.paths.iter().map(|p| notch_state::shelf_is_image(p)).collect();
+    let is_folder: Vec<bool> = st.shelf.paths.iter().map(|p| notch_state::shelf_is_folder(p)).collect();
+    w.set_notch_shelf_paths(slint::ModelRc::new(slint::VecModel::from(paths)));
+    w.set_notch_shelf_names(slint::ModelRc::new(slint::VecModel::from(names)));
+    w.set_notch_shelf_details(slint::ModelRc::new(slint::VecModel::from(details)));
+    w.set_notch_shelf_is_image(slint::ModelRc::new(slint::VecModel::from(is_image)));
+    w.set_notch_shelf_is_folder(slint::ModelRc::new(slint::VecModel::from(is_folder)));
+}
 
 /// Set mood maskot (PetDex + blob notch) dengan kedaluwarsa —
 /// kanal yang sama dengan "happy"/"surprised" yang sudah ada
@@ -557,6 +753,17 @@ fn set_pet_mood(bar_store: &BarStore, mood: &str, secs: u64) {
 
 const BAR_MAX_NOTIFICATIONS: usize = 10;
 const BAR_MAX_NEW_PER_SYNC: usize = 3;
+
+/// Jarak tepi atas layar untuk mode Pill (abeng 29 Nov 2026):
+/// pill MENGAMBANG seperti Dynamic Island iPhone — tidak menempel
+/// ke tepi atas, melainkan berjarak segini dari atas layar
+/// (logical px, dikali scale factor saat diposisikan).
+/// Nilai default 10 px (ala iPhone). Ubah konstanta ini saja
+/// bila abeng minta jarak yang lain. HANYA berlaku untuk mode
+/// "pill"; mode "notch" (Aksara) tetap menempel di atas (y=0,
+/// sesuai spek Aksara) dan mode "pet" memakai posisi tersimpan
+/// (default y=60).
+const PILL_TOP_MARGIN_LOGICAL: f32 = 10.0;
 
 /// Catat hasil sync satu list Trello: kartu yang id-nya belum
 /// pernah terlihat menjadi notifikasi. Sync PERTAMA list itu =
@@ -2176,6 +2383,96 @@ fn refresh_pet_lists(ui: &AppWindow, active_slug: &str) {
     ui.set_app_pet_active_index(idx as i32);
 }
 
+/// Mode Dynamic Island ("pill" | "notch" | "pet") — 3 tampilan
+/// (abeng 29 Nov 2026, 06:15):
+/// - "pill"  = pill sekarang (bentuk + perilaku lama: pill 150×32,
+///   mata maskot, warna pill kustom).
+/// - "notch" = Notch ala Aksara (BARU: geometri shoulder NotchFrame
+///   + perilaku penuh Aksara — states, panel per mode, notice, glow).
+/// - "pet"   = Avatar Pet (tidak berubah).
+/// Pemetaan 3 style layzee (abeng 29 Nov 2026, 06:34):
+/// layzee "Dynamic Island" (mengambang) ≈ "pill"; layzee "Notch"
+/// (flush) ≈ "notch"; layzee "Bubble" (maskot) ≈ "pet".
+/// Default = "pill" (dulu default "notch" = pill; nama diganti
+/// 29 Nov 2026 — JANGAN ubah default ke "notch" diam-diam).
+/// Migrasi: nilai "notch" yang tersimpan SEBELUM update ini artinya
+/// pill (dulu "notch" = pill). Karena nilai baru "notch" juga dipakai
+/// untuk Aksara, migrasi dibedakan dengan penanda
+/// `Settings.Notch.ModeMigrated` ("1" = sudah migrasi).
+/// `migrate_notch_mode` mengembalikan (mode_aktif, perlu_tulis_balik).
+/// Nilai DB bisa dikutip JSON (warisan C#) — kupas dulu.
+fn migrate_notch_mode(stored: Option<&str>, migrated: bool) -> (String, bool) {
+    let raw = stored.map(|s| theme::unquote(s)).unwrap_or_default();
+    if migrated {
+        // Format baru: nilai apa adanya (tak dikenal → pill).
+        return match raw.as_str() {
+            "pet" => ("pet".to_string(), false),
+            "notch" => ("notch".to_string(), false),
+            "pill" => ("pill".to_string(), false),
+            _ => ("pill".to_string(), false),
+        };
+    }
+    // Belum migrasi: "notch" lama = pill; sisanya sudah benar.
+    match raw.as_str() {
+        "pet" => ("pet".to_string(), true),
+        "pill" => ("pill".to_string(), true),
+        _ => ("pill".to_string(), true),
+    }
+}
+
+#[cfg(test)]
+mod notch_mode_tests {
+    use super::*;
+
+    #[test]
+    fn migrate_notch_mode_old_notch_becomes_pill() {
+        // Nilai "notch" lama (sebelum update) = pill; perlu tulis balik.
+        assert_eq!(
+            migrate_notch_mode(Some("notch"), false),
+            ("pill".to_string(), true)
+        );
+        assert_eq!(
+            migrate_notch_mode(Some("\"notch\""), false),
+            ("pill".to_string(), true)
+        );
+        // "pet" lama tetap pet (tapi penanda ditulis).
+        assert_eq!(
+            migrate_notch_mode(Some("pet"), false),
+            ("pet".to_string(), true)
+        );
+        // Kosong / tak dikenal → pill (default).
+        assert_eq!(
+            migrate_notch_mode(None, false),
+            ("pill".to_string(), true)
+        );
+        assert_eq!(
+            migrate_notch_mode(Some("kaca"), false),
+            ("pill".to_string(), true)
+        );
+    }
+
+    #[test]
+    fn migrate_notch_mode_new_notch_stays_notch() {
+        // Sesudah migrasi, "notch" = Aksara (tidak ditulis balik).
+        assert_eq!(
+            migrate_notch_mode(Some("notch"), true),
+            ("notch".to_string(), false)
+        );
+        assert_eq!(
+            migrate_notch_mode(Some("pill"), true),
+            ("pill".to_string(), false)
+        );
+        assert_eq!(
+            migrate_notch_mode(Some("pet"), true),
+            ("pet".to_string(), false)
+        );
+        assert_eq!(
+            migrate_notch_mode(None, true),
+            ("pill".to_string(), false)
+        );
+    }
+}
+
 /// Gaya mata maskot yang valid ("nusa" | "baymax" | "bulat") —
 /// nilai tak dikenal (termasuk dari DB lama) → "nusa".
 /// Nilai DB bisa dikutip JSON (warisan C#) — kupas dulu.
@@ -2438,7 +2735,10 @@ fn open_dynamic_bar_window(
                 if expanded {
                     refresh_bar_volume(&w);
                 }
-                if ui.get_app_notch_mode().as_str() == "notch" {
+                // Notch maupun Pill sama-sama menempel di tengah atas
+                // layar (recenter saat mengembang/mengecil); pet
+                // bebas (free-floating) — jangan recenter.
+                if ui.get_app_notch_mode().as_str() != "pet" {
                     recenter_notch(&w, &ui, expanded);
                     return;
                 }
@@ -2540,6 +2840,281 @@ fn open_dynamic_bar_window(
                 volume::set_muted(muted);
                 w.set_volume_muted(muted);
             });
+            // ---- Island Notch (Aksara) — morph-follow + aksi ----
+            // Morph-follow (§6): lebar window dianimasikan Slint
+            // 260ms (ReferenceEase); x harus mengikuti lebar yang
+            // sedang berjalan supaya island tetap di tengah (bukan
+            // tumbuh ke kanan). Timer 16ms selama ~320ms.
+            let morph_follow_cell: std::rc::Rc<
+                std::cell::RefCell<Option<slint::Timer>>,
+            > = std::rc::Rc::new(std::cell::RefCell::new(None));
+            let morph_stop_cell: std::rc::Rc<
+                std::cell::RefCell<Option<slint::Timer>>,
+            > = std::rc::Rc::new(std::cell::RefCell::new(None));
+            {
+                let follow_cell = morph_follow_cell.clone();
+                let stop_cell = morph_stop_cell.clone();
+                let w_weak_island = w.as_weak();
+                w.on_island_size_changed(move || {
+                    // Hentikan follow lama (bila ada), mulai baru.
+                    *follow_cell.borrow_mut() = None;
+                    *stop_cell.borrow_mut() = None;
+                    let timer = slint::Timer::default();
+                    let w_weak_f = w_weak_island.clone();
+                    timer.start(
+                        slint::TimerMode::Repeated,
+                        std::time::Duration::from_millis(16),
+                        move || {
+                            if let Some(w) = w_weak_f.upgrade() {
+                                recenter_notch_live(&w);
+                            }
+                        },
+                    );
+                    *follow_cell.borrow_mut() = Some(timer);
+                    // Berhenti setelah ~320ms (morph 260ms + margin).
+                    let stop_timer = slint::Timer::default();
+                    let follow_cell_s = follow_cell.clone();
+                    stop_timer.start(
+                        slint::TimerMode::SingleShot,
+                        std::time::Duration::from_millis(320),
+                        move || {
+                            *follow_cell_s.borrow_mut() = None;
+                        },
+                    );
+                    *stop_cell.borrow_mut() = Some(stop_timer);
+                    // Recenter langsung (lebar target) juga.
+                    if let Some(w) = w_weak_island.upgrade() {
+                        recenter_notch_live(&w);
+                    }
+                });
+            }
+            // Aksi Focus (Pomodoro).
+            {
+                let store_f = bar_store.clone();
+                let db_f = db.clone();
+                let w_weak_f = w.as_weak();
+                w.on_notch_focus_start_pause(move || {
+                    let mut push = false;
+                    if let Ok(mut st) = store_f.lock() {
+                        st.focus.start_pause();
+                        push = true;
+                    }
+                    if push {
+                        if let Some(w) = w_weak_f.upgrade() {
+                            if let Ok(st) = store_f.lock() {
+                                let (clock, date) = notch_state::clock_and_date();
+                                let battery = notch_state::battery_pct().unwrap_or(-1);
+                                push_notch_to_bar(&w, &st, &clock, &date, battery);
+                            }
+                        }
+                    }
+                    let _ = db_f;
+                });
+                let store_fm = bar_store.clone();
+                let w_weak_fm = w.as_weak();
+                w.on_notch_focus_set_mode(move |mode| {
+                    if let Ok(mut st) = store_fm.lock() {
+                        st.focus.set_mode(mode.as_str());
+                    }
+                    if let Some(w) = w_weak_fm.upgrade() {
+                        if let Ok(st) = store_fm.lock() {
+                            let (clock, date) = notch_state::clock_and_date();
+                            let battery = notch_state::battery_pct().unwrap_or(-1);
+                            push_notch_to_bar(&w, &st, &clock, &date, battery);
+                        }
+                    }
+                });
+                let store_fr = bar_store.clone();
+                let w_weak_fr = w.as_weak();
+                w.on_notch_focus_reset(move || {
+                    if let Ok(mut st) = store_fr.lock() {
+                        st.focus.reset();
+                    }
+                    if let Some(w) = w_weak_fr.upgrade() {
+                        if let Ok(st) = store_fr.lock() {
+                            let (clock, date) = notch_state::clock_and_date();
+                            let battery = notch_state::battery_pct().unwrap_or(-1);
+                            push_notch_to_bar(&w, &st, &clock, &date, battery);
+                        }
+                    }
+                });
+            }
+            // Aksi Water.
+            {
+                let store_w = bar_store.clone();
+                let db_w = db.clone();
+                let w_weak_w = w.as_weak();
+                w.on_notch_water_drink(move || {
+                    if let Ok(mut st) = store_w.lock() {
+                        st.water.drink();
+                        save_notch_water(&db_w, &st.water);
+                    }
+                    if let Some(w) = w_weak_w.upgrade() {
+                        if let Ok(st) = store_w.lock() {
+                            let (clock, date) = notch_state::clock_and_date();
+                            let battery = notch_state::battery_pct().unwrap_or(-1);
+                            push_notch_to_bar(&w, &st, &clock, &date, battery);
+                        }
+                    }
+                });
+                let store_ws = bar_store.clone();
+                let db_ws = db.clone();
+                let w_weak_ws = w.as_weak();
+                w.on_notch_water_save_settings(move |goal, serving, reminder| {
+                    if let Ok(mut st) = store_ws.lock() {
+                        st.water.goal_ml = goal.clamp(250, 10_000);
+                        st.water.serving_ml = serving.clamp(50, 1_000);
+                        st.water.reminder_min = reminder.clamp(15, 180);
+                        save_notch_water(&db_ws, &st.water);
+                    }
+                    if let Some(w) = w_weak_ws.upgrade() {
+                        if let Ok(st) = store_ws.lock() {
+                            let (clock, date) = notch_state::clock_and_date();
+                            let battery = notch_state::battery_pct().unwrap_or(-1);
+                            push_notch_to_bar(&w, &st, &clock, &date, battery);
+                        }
+                    }
+                });
+            }
+            // Aksi Todo.
+            {
+                let store_t = bar_store.clone();
+                let db_t = db.clone();
+                let w_weak_t = w.as_weak();
+                let refresh = move || {
+                    if let Some(w) = w_weak_t.upgrade() {
+                        if let Ok(st) = store_t.lock() {
+                            let (clock, date) = notch_state::clock_and_date();
+                            let battery = notch_state::battery_pct().unwrap_or(-1);
+                            push_notch_to_bar(&w, &st, &clock, &date, battery);
+                        }
+                    }
+                };
+                let store_ta = bar_store.clone();
+                let db_ta = db.clone();
+                let refresh_a = refresh.clone();
+                w.on_notch_todo_add(move |text| {
+                    let text = text.trim().to_string();
+                    if text.is_empty() {
+                        return;
+                    }
+                    if let Ok(mut st) = store_ta.lock() {
+                        st.todo.items.push(notch_state::TodoItem::new(text));
+                        save_notch_todo(&db_ta, &st.todo);
+                    }
+                    refresh_a();
+                });
+                let store_tt = bar_store.clone();
+                let db_tt = db.clone();
+                let refresh_tt = refresh.clone();
+                w.on_notch_todo_toggle(move |idx| {
+                    let idx = idx as usize;
+                    if let Ok(mut st) = store_tt.lock() {
+                        if idx < st.todo.items.len() {
+                            st.todo.items[idx].done = !st.todo.items[idx].done;
+                            save_notch_todo(&db_tt, &st.todo);
+                        }
+                    }
+                    refresh_tt();
+                });
+                let store_te = bar_store.clone();
+                let db_te = db.clone();
+                let refresh_te = refresh.clone();
+                w.on_notch_todo_edit(move |idx, text| {
+                    let idx = idx as usize;
+                    let text = text.trim().to_string();
+                    if text.is_empty() {
+                        return;
+                    }
+                    if let Ok(mut st) = store_te.lock() {
+                        if idx < st.todo.items.len() {
+                            st.todo.items[idx].text = text;
+                            save_notch_todo(&db_te, &st.todo);
+                        }
+                    }
+                    refresh_te();
+                });
+                let store_td = bar_store.clone();
+                let db_td = db.clone();
+                let refresh_td = refresh.clone();
+                w.on_notch_todo_delete(move |idx| {
+                    let idx = idx as usize;
+                    if let Ok(mut st) = store_td.lock() {
+                        if idx < st.todo.items.len() {
+                            st.todo.items.remove(idx);
+                            save_notch_todo(&db_td, &st.todo);
+                        }
+                    }
+                    refresh_td();
+                });
+            }
+            // Aksi Shelf.
+            {
+                let store_s = bar_store.clone();
+                let db_s = db.clone();
+                let w_weak_s = w.as_weak();
+                let refresh_s = move || {
+                    if let Some(w) = w_weak_s.upgrade() {
+                        if let Ok(st) = store_s.lock() {
+                            let (clock, date) = notch_state::clock_and_date();
+                            let battery = notch_state::battery_pct().unwrap_or(-1);
+                            push_notch_to_bar(&w, &st, &clock, &date, battery);
+                        }
+                    }
+                };
+                let store_sa = bar_store.clone();
+                let db_sa = db.clone();
+                let refresh_sa = refresh_s.clone();
+                w.on_notch_shelf_add(move || {
+                    // File picker OS (platform::pick_file: PowerShell
+                    // di Windows, zenity/kdialog di Linux). Folder
+                    // belum bisa dipilih lewat picker (batas).
+                    if let platform::PickResult::Picked(path) =
+                        platform::pick_file("Tambah ke Shelf", "All Files (*.*)|*.*")
+                    {
+                        if let Ok(mut st) = store_sa.lock() {
+                            st.shelf.add(path);
+                            save_notch_shelf(&db_sa, &st.shelf);
+                        }
+                        refresh_sa();
+                    }
+                });
+                let store_so = bar_store.clone();
+                let w_weak_so = w.as_weak();
+                w.on_notch_shelf_open(move |idx| {
+                    let idx = idx as usize;
+                    let path = if let Ok(st) = store_so.lock() {
+                        st.shelf.paths.get(idx).cloned()
+                    } else {
+                        None
+                    };
+                    if let Some(path) = path {
+                        open_shelf_path(&path);
+                    }
+                    let _ = w_weak_so;
+                });
+                let store_su = bar_store.clone();
+                let db_su = db.clone();
+                let refresh_su = refresh_s.clone();
+                w.on_notch_shelf_unpin(move |idx| {
+                    let idx = idx as usize;
+                    if let Ok(mut st) = store_su.lock() {
+                        st.shelf.remove(idx);
+                        save_notch_shelf(&db_su, &st.shelf);
+                    }
+                    refresh_su();
+                });
+                let store_sc = bar_store.clone();
+                let db_sc = db.clone();
+                let refresh_sc = refresh_s.clone();
+                w.on_notch_shelf_clear(move || {
+                    if let Ok(mut st) = store_sc.lock() {
+                        st.shelf.clear();
+                        save_notch_shelf(&db_sc, &st.shelf);
+                    }
+                    refresh_sc();
+                });
+            }
             *opt = Some(w);
         }
     }
@@ -2549,7 +3124,7 @@ fn open_dynamic_bar_window(
         let mode = ui_weak
             .upgrade()
             .map(|ui| ui.get_app_notch_mode().to_string())
-            .unwrap_or_else(|| "notch".to_string());
+            .unwrap_or_else(|| "pill".to_string());
         w.set_bar_mode(slint::SharedString::from(mode.as_str()));
         // Gaya mata dari AppWindow (sumber kebenaran; Settings
         // mengikat ke properti yang sama) — berlaku live ke
@@ -2563,11 +3138,13 @@ fn open_dynamic_bar_window(
             w.set_pill_color(ui.get_app_notch_pill_color());
         }
         // Posisi: mode pet = simpanan dulu (default tengah atas
-        // LAYAR, y=60); mode notch SELALU tengah atas LAYAR, y=0
-        // (menempel tepi atas — keputusan abeng 27 Nov 22:44:
-        // notch/pet melayang di atas semua window, bukan ikut
-        // window utama; posisi simpanan lama dari pill 560px
-        // sengaja diabaikan supaya notch kembali ke tengah).
+        // LAYAR, y=60); mode "notch" (Aksara) SELALU tengah atas
+        // LAYAR, y=0 (menempel tepi atas — sesuai spek Aksara);
+        // mode "pill" tengah atas LAYAR, y=PILL_TOP_MARGIN_LOGICAL
+        // (mengambang seperti Dynamic Island iPhone — keputusan
+        // abeng 29 Nov 2026: pill jangan terlalu nempel ke atas).
+        // Posisi simpanan lama dari pill 560px sengaja diabaikan
+        // supaya notch/pill kembali ke tengah.
         // Fallback bila ukuran layar tak terbaca: tengah window
         // utama (perilaku lama).
         let scale = w.window().scale_factor();
@@ -2603,7 +3180,14 @@ fn open_dynamic_bar_window(
                     (pos.x + (size.width as i32 - bw) / 2).max(0)
                 }
             };
-            w.window().set_position(slint::PhysicalPosition::new(cx, 0));
+            // Pill mengambang (margin atas), Notch menempel (y=0).
+            let cy = if mode == "pill" {
+                (PILL_TOP_MARGIN_LOGICAL * scale) as i32
+            } else {
+                0
+            };
+            w.window()
+                .set_position(slint::PhysicalPosition::new(cx, cy));
         }
         // Isi angka dari AppWindow (sumber yang sama dengan widget
         // dashboard) + notifikasi dari store. Tema disalin eksplisit
@@ -2617,6 +3201,27 @@ fn open_dynamic_bar_window(
         }
         if let Ok(st) = bar_store.lock() {
             push_notifs_to_bar(w, &st.notifications);
+        }
+        // Island Notch (Aksara): ReduceMotion + warna glow dari
+        // AppWindow/DB, lalu dorong state island (jam, Focus,
+        // Water, Todo, Shelf) ke properti window bar.
+        if let Some(ui) = ui_weak.upgrade() {
+            w.set_notch_reduce_motion(ui.get_app_notch_reduce_motion());
+        }
+        if let Some(db_mutex) = db {
+            if let Ok(guard) = db_mutex.lock() {
+                let glow = guard
+                    .get("Settings.Notch.GlowColor")
+                    .and_then(|g| normalize_pill_hex(&g))
+                    .map(|g| valid_pill_color(&g))
+                    .unwrap_or(slint::Color::from_rgb_u8(0x33, 0x88, 0xff));
+                w.set_notch_glow_color(glow);
+            }
+        }
+        if let Ok(st) = bar_store.lock() {
+            let (clock, date) = notch_state::clock_and_date();
+            let battery = notch_state::battery_pct().unwrap_or(-1);
+            push_notch_to_bar(w, &st, &clock, &date, battery);
         }
         // Pet PetDex aktif (mode pet): tampilkan sprite; mode
         // notch / blob → wajah blob biasa.
@@ -2638,6 +3243,44 @@ fn open_dynamic_bar_window(
         }
         if let Some(ui) = ui_weak.upgrade() {
             ui.set_app_dynamic_bar_visible(true);
+        }
+        // Test hook notice (verifikasi Linux; tidak ada SMTC):
+        // BMACHINE_NOTCH_NOTICE_TEST=play → notice playback 2s
+        // setelah bar dibuka; =device → notice device (charging).
+        // Hanya untuk pengujian — tidak dipakai di produksi.
+        if let Ok(kind) = std::env::var("BMACHINE_NOTCH_NOTICE_TEST") {
+            if !kind.is_empty() {
+                let w_weak_hook = w.as_weak();
+                let kind_hook = kind.clone();
+                let hook_timer = slint::Timer::default();
+                hook_timer.start(
+                    slint::TimerMode::SingleShot,
+                    std::time::Duration::from_secs(2),
+                    move || {
+                        let Some(w) = w_weak_hook.upgrade() else {
+                            return;
+                        };
+                        if kind_hook == "device" {
+                            w.set_notch_device_kind(slint::SharedString::from("charging"));
+                            w.set_notch_device_title(slint::SharedString::from("Charging"));
+                            w.set_notch_device_sub(slint::SharedString::from(
+                                "Charger connected",
+                            ));
+                            w.set_notch_device_value(slint::SharedString::from("70%"));
+                            let cur = w.get_notch_device_trigger();
+                            w.set_notch_device_trigger(cur + 1);
+                        } else {
+                            w.set_notch_playback_kind(slint::SharedString::from("play"));
+                            w.set_notch_playback_title(slint::SharedString::from("Paper Sky"));
+                            w.set_notch_playback_player(slint::SharedString::from("Spotify"));
+                            let cur = w.get_notch_playback_trigger();
+                            w.set_notch_playback_trigger(cur + 1);
+                        }
+                    },
+                );
+                // Simpan supaya tidak langsung mati (drop = stop).
+                std::mem::forget(hook_timer);
+            }
         }
     }
 }
@@ -2737,6 +3380,39 @@ fn recenter_notch(w: &DynamicBarWindow, ui: &AppWindow, expanded: bool) {
     let cur = w.window().position();
     w.window()
         .set_position(slint::PhysicalPosition::new(cx, cur.y));
+}
+
+/// Pusatkan window bar ke tengah layar berdasarkan LEBAR SAAT INI
+/// (dipakai morph-follow Notch: lebar window sedang dianimasikan
+/// Slint 260ms, jadi x harus mengikuti lebar yang sedang berjalan,
+/// bukan lebar target — kalau tidak island tumbuh ke kanan).
+fn recenter_notch_live(w: &DynamicBarWindow) {
+    let size = w.window().size();
+    let bw = size.width as i32;
+    let cx = match screen_size() {
+        Some((sw, _)) => centered_x(sw, bw),
+        None => w.window().position().x,
+    };
+    let cur = w.window().position();
+    w.window()
+        .set_position(slint::PhysicalPosition::new(cx, cur.y));
+}
+
+/// Buka path Shelf dengan aplikasi OS (shell execute): file dibuka
+/// aplikasi default, folder dibuka file manager.
+fn open_shelf_path(path: &str) {
+    #[cfg(target_os = "windows")]
+    {
+        let _ = std::process::Command::new("explorer").arg(path).spawn();
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let _ = std::process::Command::new("xdg-open").arg(path).spawn();
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    {
+        let _ = path;
+    }
 }
 
 /// Sembunyikan Dynamic Bar (dari flyout profil / toggle):
@@ -6629,6 +7305,10 @@ fn main() -> Result<(), slint::PlatformError> {
     // bisa mengisi baseline poin + visibilitas tersimpan.
     let bar_store: BarStore = Arc::new(Mutex::new(BarState::default()));
 
+    // Island Notch (Aksara): muat Water/Todo/Shelf dari DB ke
+    // BarState (sekali saat startup; Focus ephemeral).
+    load_notch_island_from_db(&bar_store, &db);
+
     // Explorer nyata (src/explorer.rs): state bersama — folder saat ini,
     // clipboard, undo, tugas file, Quick Access. Dibuat awal supaya
     // callback settings + timer watcher di bawah bisa memakainya.
@@ -7008,7 +7688,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let mut init_late_list = String::new();
 
     if let Some(ref db_mutex) = db {
-        if let Ok(db_guard) = db_mutex.lock() {
+        if let Ok(mut db_guard) = db_mutex.lock() {
             // Kredensial Trello: C# menyimpannya di Windows Credential
             // Manager (bukan DB) — baca vault dulu, fallback DB
             // (credman.rs). Tanpa ini port tidak pernah melihat
@@ -7137,13 +7817,35 @@ fn main() -> Result<(), slint::PlatformError> {
             // nyala, volume 80, suara otomatis = Bahasa Indonesia
             // bila ada voice id-ID di sistem, kalau tidak ada
             // pakai suara default sistem).
-            let mut notch_mode = "notch".to_string();
-            if let Some(v) = db_guard.get("Settings.Notch.Mode") {
-                if v == "pet" {
-                    notch_mode = "pet".to_string();
+            // Tampilan Dynamic Island (default "pill"; abeng
+            // 29 Nov 2026: 3 tampilan — "pill" (pill lama),
+            // "notch" (Notch ala Aksara), "pet" (Avatar Pet).
+            // Nilai "notch" lama = pill → dimigrasi sekali via
+            // penanda Settings.Notch.ModeMigrated).
+            let mode_migrated = db_guard
+                .get("Settings.Notch.ModeMigrated")
+                .map(|v| v == "1")
+                .unwrap_or(false);
+            let (notch_mode, need_mode_write) = migrate_notch_mode(
+                db_guard.get("Settings.Notch.Mode").as_deref(),
+                mode_migrated,
+            );
+            if need_mode_write {
+                if let Err(e) = db_guard.set("Settings.Notch.Mode", &notch_mode, "String") {
+                    eprintln!("gagal migrasi Settings.Notch.Mode: {e}");
+                }
+                if let Err(e) = db_guard.set("Settings.Notch.ModeMigrated", "1", "String") {
+                    eprintln!("gagal tulis Settings.Notch.ModeMigrated: {e}");
                 }
             }
             ui.set_app_notch_mode(slint::SharedString::from(notch_mode.as_str()));
+            // Kurangi gerakan (ReduceMotion, Aksara): semua durasi
+            // animasi island Notch → 1ms. Default false.
+            let reduce_motion = db_guard
+                .get("Settings.Notch.ReduceMotion")
+                .map(|v| v == "true" || v == "True" || v == "1")
+                .unwrap_or(false);
+            ui.set_app_notch_reduce_motion(reduce_motion);
             // Gaya mata maskot (default "nusa"; nilai tak dikenal
             // → "nusa" via valid_eye_style).
             let mut eye_style = "nusa".to_string();
@@ -11542,7 +12244,20 @@ fn main() -> Result<(), slint::PlatformError> {
             });
             if let Some(ref db_mutex) = db_clone {
                 if let Ok(mut guard) = db_mutex.lock() {
+                    // Penanda migrasi mode (29 Nov 2026): nilai yang
+                    // disimpan dari UI ini sudah format baru — "notch"
+                    // artinya Aksara, bukan pill lama.
                     let _ = guard.set("Settings.Notch.Mode", &mode, "String");
+                    let _ = guard.set("Settings.Notch.ModeMigrated", "1", "String");
+                    let _ = guard.set(
+                        "Settings.Notch.ReduceMotion",
+                        if ui.get_app_notch_reduce_motion() {
+                            "true"
+                        } else {
+                            "false"
+                        },
+                        "Bool",
+                    );
                     let _ = guard.set("Settings.Notch.EyeStyle", &eye_style, "String");
                     let _ = guard.set("Settings.Notch.PillColor", &pill_hex, "String");
                     let _ = guard.set(
@@ -11564,9 +12279,10 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
             }
             // Mode baru langsung berlaku: bila bar sedang tampil,
-            // buka-ulang di mode baru (notch kembali ke atas-tengah,
-            // pet ke posisi tersimpan); bila bar tertutup, cukup
-            // simpan — posisi diterapkan saat dibuka lagi.
+            // buka-ulang di mode baru (notch kembali ke atas-tengah
+            // y=0, pill ke atas-tengah y=margin atas, pet ke posisi
+            // tersimpan); bila bar tertutup, cukup simpan — posisi
+            // diterapkan saat dibuka lagi.
             if vis.get() {
                 open_dynamic_bar_window(
                     &cell,
@@ -15179,11 +15895,23 @@ fn main() -> Result<(), slint::PlatformError> {
                     last_display.set(fullscreen::BarDisplay::Full);
                     return;
                 };
-                let want = fullscreen::decide_bar_display(
+                let mut want = fullscreen::decide_bar_display(
                     &ui.get_app_notch_mode(),
                     fullscreen::foreground_screen_state(),
                     ui.get_app_notch_auto_hide(),
                 );
+                // layzee (29 Nov 2026): kursor ke tepi atas layar →
+                // island yang sedang auto-hide (Hidden/ThinLine)
+                // tampil lagi (Full). Dicek tiap tick 500ms; bila
+                // kursor menjauh, tick berikutnya menyembunyikan
+                // lagi (window masih fullscreen/maksimal). Tidak
+                // berlaku bila auto-hide mati (want sudah Full).
+                if want != fullscreen::BarDisplay::Full
+                    && ui.get_app_notch_auto_hide()
+                    && fullscreen::cursor_at_top()
+                {
+                    want = fullscreen::BarDisplay::Full;
+                }
                 match want {
                     fullscreen::BarDisplay::Hidden => {
                         if !autohidden.get() {
@@ -15200,7 +15928,9 @@ fn main() -> Result<(), slint::PlatformError> {
                         if autohidden.get() {
                             let _ = w.show();
                             autohidden.set(false);
-                            if ui.get_app_notch_mode() == "notch" {
+                            // Notch maupun Pill menempel di tengah
+                            // atas layar; pet bebas (tidak recenter).
+                            if ui.get_app_notch_mode() != "pet" {
                                 recenter_notch(w, &ui, false);
                             }
                         }
@@ -15217,6 +15947,70 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         },
     );
+
+    // ---- Island Notch (Aksara): UI tick 250ms (spek §6) ----
+    // Jam + tanggal + baterai + countdown Fokus didorong ke window
+    // bar tiap 250ms (sama seperti tick UI Aksara). Bila Focus
+    // selesai → toast + bunyi (Windows: SystemSounds.Asterisk
+    // via voice; Linux: toast saja).
+    let _notch_tick_timer = slint::Timer::default();
+    {
+        let bar_cell_tick = bar_win_cell.clone();
+        let bar_store_tick = bar_store.clone();
+        let ui_weak_tick = ui.as_weak();
+        _notch_tick_timer.start(
+            slint::TimerMode::Repeated,
+            std::time::Duration::from_millis(250),
+            move || {
+                // Focus: cek deadline (selesai → toast + bunyi).
+                let mut focus_finished = false;
+                if let Ok(mut st) = bar_store_tick.lock() {
+                    st.water.rollover_if_needed();
+                    if st.focus.tick() {
+                        focus_finished = true;
+                    }
+                }
+                if focus_finished {
+                    if let Some(ui) = ui_weak_tick.upgrade() {
+                        ui.set_toast(slint::SharedString::from(
+                            "Focus complete — Your focus session is finished. Time for a break.",
+                        ));
+                    }
+                    #[cfg(target_os = "windows")]
+                    {
+                        voice::speak_event("Focus complete.");
+                    }
+                }
+                // Dorong jam + Focus + Water + Todo + Shelf ke bar.
+                let cell = bar_cell_tick.borrow();
+                if let Some(w) = cell.as_ref() {
+                    if let Ok(st) = bar_store_tick.lock() {
+                        let (clock, date) = notch_state::clock_and_date();
+                        let battery = notch_state::battery_pct().unwrap_or(-1);
+                        push_notch_to_bar(w, &st, &clock, &date, battery);
+                    }
+                    // Pointer-inside (leave-timer Notch): apakah
+                    // kursor di dalam batas window bar? (koordinat
+                    // fisik; Slint has-hover tidak bisa dipakai —
+                    // false saat kursor di atas tombol panel, panel
+                    // menutup sendiri.) Bila kursor tak terbaca,
+                    // anggap di dalam (jangan tutup paksa).
+                    let inside = match fullscreen::cursor_pos() {
+                        Some((cx, cy)) => {
+                            let pos = w.window().position();
+                            let size = w.window().size();
+                            cx >= pos.x
+                                && cx < pos.x + size.width as i32
+                                && cy >= pos.y
+                                && cy < pos.y + size.height as i32
+                        }
+                        None => true,
+                    };
+                    w.set_notch_pointer_inside(inside);
+                }
+            },
+        );
+    }
 
     // Rasio gauge pertama (sebelum tick timer 2 detik pertama).
     update_gauge_ratios(&ui);

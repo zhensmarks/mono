@@ -1,0 +1,1185 @@
+// Notch Island — Dynamic Island ala Aksara Studio (v0.6.1).
+// Port dari NOTCH-SPEC.md (reverse-engineering Aksara Studio).
+// HANYA aktif saat mode Dynamic Island = "notch" (Aksara).
+// Mode "pill" dan "pet" tidak memakai komponen ini sama sekali.
+//
+// Geometri NotchFrame (shoulder): r(h)/s(h) dari spek §2, dihitung
+// di Slint sebagai properti float; bentuk digambar lewat Path
+// (commands SVG) supaya mengikuti lebar/tinggi yang sedang
+// dianimasikan (morph 260ms, ReferenceEase).
+// States (IslandMode, spek §3): closed / resting / music / lyrics /
+// focus / water / shelf / todo / headphones / charging / notice
+// (notice = playback notice 2,2 dtk). Pages (nav panah/dot):
+// music → focus → water → shelf → todo (wrap).
+// Batasan (catat di PERUBAHAN.md, bukan diam-diam dilewat):
+// - Media session (SMTC) tidak ada di port Rust offline → panel
+//   Music/Lyrics menampilkan "tidak ada media"; playback notice
+//   hanya lewat test hook (env BMACHINE_NOTCH_NOTICE_TEST).
+// - Under-glow DI BAWAH notch tidak dirender (window persis
+//   seukuran island; glow di luar bentuk terpotong + tidak ada
+//   WM_NCHITTEST click-through di Slint) → ambient di dalam
+//   notch saja.
+// - Shelf drag-in/drag-out OS tidak ada → tambah lewat picker,
+//   klik buka, unpin, clear.
+// - Trigger Headphones/Charging (WinRT/MediaDevice + AC poll)
+//   tidak ada → notice UI + test hook saja.
+
+import { Design } from "design.slint";
+
+// --- WaveBars (spek §10): 5 bar equalizer ---
+// playing: phase 0→2π / 1,1 dtk loop, h = 3+(sin(φ+i·1.65)+1)·(7|5.5).
+// idle: tinggi tetap [5, 11, 17, 8, 12].
+// Dekoratif, bukan pengukuran spektrum.
+export component NotchWaveBars inherits Rectangle {
+    in property <bool> playing: false;
+    in property <bool> reduce-motion: false;
+    in property <color> ink: #ffffff;
+    // Fase 0..2π — digerakkan Timer 33ms (poll pointer Aksara)
+    // supaya halus; bila reduce-motion / tidak playing, diam.
+    in-out property <float> phase: 0;
+    width: 20px; height: 14px;
+    // Tinggi bar (idle tetap; playing dari rumus spek).
+    // sin() Slint butuh sudut → kalikan 1rad.
+    property <length> bh0: root.playing && !root.reduce-motion ? (3 + (sin((root.phase + 0 * 1.65) * 1rad) + 1) * 5.5) * 1px : 5px;
+    property <length> bh1: root.playing && !root.reduce-motion ? (3 + (sin((root.phase + 1 * 1.65) * 1rad) + 1) * 5.5) * 1px : 11px;
+    property <length> bh2: root.playing && !root.reduce-motion ? (3 + (sin((root.phase + 2 * 1.65) * 1rad) + 1) * 7) * 1px : 17px;
+    property <length> bh3: root.playing && !root.reduce-motion ? (3 + (sin((root.phase + 3 * 1.65) * 1rad) + 1) * 5.5) * 1px : 8px;
+    property <length> bh4: root.playing && !root.reduce-motion ? (3 + (sin((root.phase + 4 * 1.65) * 1rad) + 1) * 5.5) * 1px : 12px;
+    wave-timer := Timer {
+        interval: 33ms;
+        running: root.playing && !root.reduce-motion;
+        triggered => {
+            root.phase += 0.188; // 2π / 1.1 dtk ≈ 0.188 per 33ms
+            if (root.phase > 6.2832) { root.phase -= 6.2832; }
+        }
+    }
+    HorizontalLayout {
+        width: 100%; height: 100%;
+        spacing: 2.1px;
+        alignment: center;
+        for i in 5 : Rectangle {
+            width: 3px;
+            height: [root.bh0, root.bh1, root.bh2, root.bh3, root.bh4][i];
+            background: root.ink;
+            border-radius: 1.5px;
+            animate height { duration: 33ms; easing: linear; }
+        }
+    }
+}
+
+// --- Mata Aksara (spek §8): 2 rect putih 8.4×12.4 r5, gap 15px,
+// shadow #78BEFF blur 11. Blink = squash ScaleY 1→0.12→1 (180ms).
+export component NotchEyes inherits Rectangle {
+    in property <bool> blinking: false;
+    in property <bool> reduce-motion: false;
+    width: 32px; height: 13px;
+    // Skala-Y mata (blink): 1 normal, 0.12 saat kedip.
+    property <float> eye-scale-y: root.blinking && !root.reduce-motion ? 0.12 : 1;
+    animate eye-scale-y { duration: 80ms; easing: linear; }
+    HorizontalLayout {
+        width: 100%; height: 100%;
+        spacing: 15px;
+        alignment: center;
+        for i in 2 : Rectangle {
+            width: 8.4px;
+            height: 12.4px * root.eye-scale-y;
+            background: #ffffff;
+            border-radius: 5px;
+            // Drop shadow biru (Aksara: #78BEFF blur 11 op 0.85).
+            // Slint drop-shadow: offset 0, blur 11, warna biru.
+            drop-shadow-color: #78beff;
+            drop-shadow-blur: 11px;
+            drop-shadow-offset-x: 0px;
+            drop-shadow-offset-y: 0px;
+        }
+    }
+}
+
+// ============================================================
+// NotchIsland — island Aksara penuh (mode "notch" saja).
+// Ukuran (spek §2.1, body W×H / shoulder): Compact 150×30/10,
+// Panel 420×140/22, Lyrics 520×140/22, Notice 310×60/13,
+// Playback notice 320×60/13. FrameWidth = Body + 2×Shoulder.
+// ============================================================
+export component NotchIsland inherits Rectangle {
+    // --- Masukkan dari Rust / window induk ---
+    in property <color> pill-color: #000000;   // warna body (kustom, default hitam)
+    in property <color> glow-color: #3388ff;   // aksen glow (default Aksara)
+    in property <bool> reduce-motion: false;   // semua durasi → 1ms
+    in property <string> clock-text: "00:00";  // HH:mm (diisi Rust, tick 250ms)
+    in property <string> date-text: "";         // "Sab 29 Nov" (diisi Rust)
+    in property <int> battery-pct: -1;         // -1 = status tidak tersedia
+    in property <bool> playing: false;         // media sedang main (WaveBars + Resting)
+    in property <bool> active: true;           // false = mode bukan notch (timer mati)
+    in property <bool> pointer-inside: true;   // kursor di dalam window bar (diisi Rust; untuk leave-timer)
+    // --- Fokus (Pomodoro, spek §9.3) — diisi Rust ---
+    in property <int> focus-remaining: 1500;   // detik tersisa
+    in property <bool> focus-running: false;
+    in property <bool> focus-is-break: false;
+    in property <string> focus-label: "Focus time";
+    // --- Water (§9.4) — diisi Rust ---
+    in property <int> water-today-ml: 0;
+    in property <int> water-goal-ml: 2000;
+    in property <int> water-serving-ml: 250;
+    in property <[int]> water-hours: [];       // 24 jam (ml per jam)
+    in property <[int]> water-chart: [];        // 10 jam terakhir (ml), diisi Rust
+    in property <int> water-reminder-min: 60;   // interval pengingat (menit)
+    in property <bool> water-reminder-on: true; // pengingat aktif
+    // --- Todo (§9.6) — diisi Rust ---
+    in property <[string]> todo-texts: [];
+    in property <[bool]> todo-dones: [];
+    in property <int> todo-done-count: 0;       // jumlah selesai (diisi Rust)
+    // --- Shelf (§9.5) — diisi Rust ---
+    in property <[string]> shelf-paths: [];
+    in property <[string]> shelf-names: [];
+    in property <[string]> shelf-details: [];
+    in property <[bool]> shelf-is-image: [];
+    in property <[bool]> shelf-is-folder: [];
+    // --- Trigger notice dari Rust (naikkan counter → tampil) ---
+    in property <int> playback-notice-trigger: 0;
+    in property <string> playback-notice-kind: "play"; // "play" | "pause"
+    in property <string> playback-notice-title: "";
+    in property <string> playback-notice-player: "";
+    in property <int> device-notice-trigger: 0;
+    in property <string> device-notice-kind: "charging"; // "charging" | "headphones"
+    in property <string> device-notice-title: "";
+    in property <string> device-notice-sub: "";
+    in property <string> device-notice-value: "";
+
+    // --- Callback ke Rust ---
+    callback island-size-changed();      // lebar/tinggi target berubah (morph-follow)
+    callback open-dashboard();
+    callback close-panel();
+    callback focus-start-pause();
+    callback focus-set-mode(string);     // "focus" | "break"
+    callback focus-reset();
+    callback water-drink();
+    callback water-save-settings(int, int, int); // goal, serving, reminder-menit
+    callback todo-add(string);
+    callback todo-toggle(int);
+    callback todo-edit(int, string);
+    callback todo-delete(int);
+    callback shelf-add();
+    callback shelf-open(int);
+    callback shelf-unpin(int);
+    callback shelf-clear();
+
+    // --- State island (IslandMode, spek §3) ---
+    // "closed" | "resting" | "music" | "lyrics" | "focus" | "water" |
+    // "shelf" | "todo" | "headphones" | "charging" | "notice"
+    in-out property <string> island-mode: "closed";
+    // Halaman terakhir (non-notice) — hover/klik compact selalu
+    // membuka halaman ini (default "music").
+    in-out property <string> last-page: "music";
+    // Pin ("Keep open") — panel tidak auto-tutup.
+    in-out property <bool> pinned: false;
+    // Lebar compact dinamis (§2.1): default 150, timer fokus
+    // jalan → 225, lirik ticker → clamp (disederhanakan: 320).
+    property <length> compact-body-w: root.focus-running ? 225px : (root.island-mode == "lyrics" || root.last-page == "lyrics" ? 320px : 150px);
+
+    // --- Ukuran island (body + shoulder) ---
+    property <bool> is-compact: root.island-mode == "closed" || root.island-mode == "resting";
+    // Mode notice (playback/device): bukan panel halaman —
+// leave-timer TIDAK boleh menutup notice (notice punya
+    // timer sendiri 2,2/4 dtk); kalau tidak, notice runtuh
+    // ~650ms setelah muncul saat kursor di luar island.
+    property <bool> is-notice-mode: root.island-mode == "notice" || root.island-mode == "headphones" || root.island-mode == "charging";
+    property <bool> is-panel: root.island-mode == "music" || root.island-mode == "focus" || root.island-mode == "water" || root.island-mode == "shelf" || root.island-mode == "todo";
+    property <bool> is-lyrics: root.island-mode == "lyrics";
+    property <bool> is-notice: root.island-mode == "headphones" || root.island-mode == "charging" || root.island-mode == "notice";
+    property <length> body-w: root.is-compact ? root.compact-body-w : (root.is-lyrics ? 520px : (root.is-notice ? (root.island-mode == "notice" ? 320px : 310px) : 420px));
+    property <length> body-h: root.is-compact ? 30px : (root.is-notice ? 60px : 140px);
+    // Geometri NotchFrame (§2): r(h), s(h) — float (px).
+    property <float> ih: root.body-h / 1px;
+    property <float> nr: root.ih <= 60 ? clamp(14 + (root.ih - 30) / 6, 8, 32) : clamp(19 + (root.ih - 60) * 13 / 80, 8, 32);
+    property <float> ns: root.ih <= 60 ? clamp(10 + (root.ih - 30) * 0.1, 7, 22) : clamp(13 + (root.ih - 60) * 9 / 80, 7, 22);
+    property <length> frame-w: root.body-w + 2 * (root.ns * 1px);
+    property <length> frame-h: root.body-h;
+    // Ukuran island (dipakai window induk untuk width/height).
+    in-out property <length> island-w: root.frame-w;
+    in-out property <length> island-h: root.frame-h;
+    changed island-w => { root.island-size-changed(); }
+    changed island-h => { root.island-size-changed(); }
+
+    // --- Tinta (ink) Aksara (§4): luminance 0.2126R+0.7152G+0.0722B
+    // > 155 → hitam, else putih. Beda dari Rec.601 pill (128) —
+    // ini khusus mode Notch.
+    property <bool> ink-dark: (0.2126 * root.pill-color.red + 0.7152 * root.pill-color.green + 0.0722 * root.pill-color.blue) > 155;
+    property <color> ink: root.ink-dark ? #000000 : #ffffff;
+    property <color> ink-dim: root.ink-dark ? #333333 : #cccccc;
+
+    // --- Properti turunan halaman (di root supaya bisa diakses
+    // `root.` dari elemen anak) ---
+    // Focus (§9.3): progress ring (0..0.99999) + busur.
+    property <float> focus-total: root.focus-is-break ? 300 : 1500;
+    property <float> focus-progress: clamp(1 - root.focus-remaining / root.focus-total, 0, 0.99999);
+    property <float> focus-angle: root.focus-progress * 6.2832;
+    property <float> arc-x: 32 + 29 * sin(root.focus-angle * 1rad);
+    property <float> arc-y: 32 - 29 * cos(root.focus-angle * 1rad);
+    property <int> arc-large: root.focus-progress > 0.5 ? 1 : 0;
+    property <string> arc-cmd: "M 32 3 A 29 29 0 " + root.arc-large + " 1 " + root.arc-x + " " + root.arc-y;
+    // Water (§9.4): persen tercapai.
+    property <float> water-pct: root.water-goal-ml > 0 ? clamp(root.water-today-ml * 100 / root.water-goal-ml, 0, 100) : 0;
+    // Playback notice (§11): warna badge per player.
+    property <color> badge-color: root.playback-notice-player == "Spotify" ? #1cbf63 : (root.playback-notice-player == "YouTube" ? #f13b48 : #4e78e7);
+
+    // --- Durasi (ReduceMotion → 1ms, spek §6) ---
+    property <duration> d-morph: root.reduce-motion ? 1ms : 260ms;
+    property <duration> d-hover: root.reduce-motion ? 1ms : 60ms;
+    property <duration> d-leave: root.reduce-motion ? 1ms : 650ms;
+    property <duration> d-block: root.reduce-motion ? 1ms : 80ms;
+    property <duration> d-blink: root.reduce-motion ? 1ms : 180ms;
+    property <duration> d-fade: root.reduce-motion ? 1ms : 160ms;
+    property <duration> d-glow: root.reduce-motion ? 1ms : 700ms;
+
+    // --- Glow (§7): lit hanya di Resting / Lyrics / drag shelf.
+    // Ambient = strip bawah di dalam notch; under-glow TIDAK
+    // dirender (lihat catatan di header file).
+    property <bool> glow-lit: root.island-mode == "resting" || root.island-mode == "lyrics";
+    property <float> glow-opacity: root.glow-lit ? (root.island-mode == "lyrics" ? 0.95 : 0.9) : 0;
+    animate glow-opacity { duration: root.d-glow; easing: ease-in-out; }
+    // Napas glow 0.6↔1.0 tiap 2,8 dtk (toggle 1,4 dtk).
+    in-out property <bool> glow-breath-high: true;
+    property <float> glow-breath: root.glow-breath-high ? 1.0 : 0.6;
+    animate glow-breath { duration: 1400ms; easing: ease-in-out; }
+    breath-timer := Timer {
+        interval: 1400ms;
+        running: root.active && root.glow-lit && !root.reduce-motion;
+        triggered => { root.glow-breath-high = !root.glow-breath-high; }
+    }
+
+    // --- Mata + kedip (§8): blink tiap 4,6 dtk, squash 180ms.
+    in-out property <bool> blinking: false;
+    blink-timer := Timer {
+        interval: 4600ms;
+        running: root.active && root.island-mode == "resting" && !root.reduce-motion;
+        triggered => {
+            root.blinking = true;
+            blink-off.restart();
+        }
+    }
+    blink-off := Timer {
+        interval: 80ms;
+        triggered => { blink-off.stop(); root.blinking = false; }
+    }
+    // Idle 12 dtk → Resting (§5.3). Restart tiap collapse.
+    idle-timer := Timer {
+        interval: 12s;
+        running: root.active && root.is-compact && root.island-mode == "closed" && !root.playing && root.last-page != "lyrics" && !root.focus-running;
+        triggered => {
+            root.island-mode = "resting";
+            root.compact-content = "resting";
+        }
+    }
+    // Bila media mulai main saat Resting → kembali ke Closed.
+    changed playing => {
+        if (root.playing && root.island-mode == "resting") {
+            root.island-mode = "closed";
+            root.compact-content = "closed";
+        }
+    }
+    // --- Hover intent (§5.1): 60ms di dalam shape → buka last-page.
+    // Blokir hover ulang 80ms setelah collapse.
+    // --- Morph guard (§6): 280ms — jangan ada morph tumpang
+    // tindih. `morphing` true selama expand/collapse; open-page
+    // no-op bila sudah di mode yang sama dan tidak morphing;
+    // collapse no-op bila sudah collapsed dan tidak morphing.
+    in-out property <bool> morphing: false;
+    morph-guard-timer := Timer {
+        interval: 280ms;
+        triggered => { morph-guard-timer.stop(); root.morphing = false; }
+    }
+    // --- Urutan expand (§6): compact fade-out 130ms, lalu panel
+    // slide Y+5→0 (260ms) + opacity 0.65→1 (160ms). Compact dan
+    // panel memakai `visible` (bukan `if`) + opacity/offset yang
+    // dianimasikan, supaya fade/slide terlihat (bila pakai `if`,
+    // elemen langsung hancur tanpa fade).
+    // `compact-content` / `panel-content`: konten yang sedang
+    // ditampilkan — dicatat SEBELUM island-mode berubah, supaya
+    // selama fade-out (130/160ms) konten lama tetap tampil
+    // (bila konten ikut island-mode, ia hilang seketika).
+    in-out property <string> compact-content: "closed";
+    in-out property <string> panel-content: "music";
+    in-out property <bool> compact-visible: true;
+    in-out property <float> compact-opacity: 1;
+    animate compact-opacity { duration: 130ms; easing: ease-in-out; }
+    // One-shot (Slint Timer mengulang selama running — HARUS
+    // stop() di triggered, kalau tidak ia menembak tiap 130ms
+    // dan compact-visible dipaksa false selamanya).
+    compact-hide-timer := Timer {
+        interval: 130ms;
+        triggered => { compact-hide-timer.stop(); root.compact-visible = false; }
+    }
+    in-out property <bool> panel-visible: false;
+    in-out property <float> panel-opacity: 0.65;
+    animate panel-opacity { duration: 160ms; easing: ease-in-out; }
+    in-out property <length> panel-offset-y: 5px;
+    animate panel-offset-y { duration: 260ms; easing: cubic-bezier(0.34, 1.32, 0.5, 1.0); }
+    panel-hide-timer := Timer {
+        interval: 160ms;
+        triggered => { panel-hide-timer.stop(); root.panel-visible = false; }
+    }
+    // --- Hover intent (§5.1): 60ms di dalam shape → buka last-page.
+    // Blokir hover ulang 80ms setelah collapse.
+    // Timer diikat LANGSUNG ke island-touch.has-hover (bukan via
+    // `changed has-hover` + armed): `changed has-hover` ternyata
+    // tidak memicu di Slint 1.19 ini bila TouchArea ada di dalam
+    // komponen (klik jalan, tapi changed tidak) — sementara
+    // binding ke has-hover terbukti jalan (kursor berubah jadi
+    // pointer). Pola `running:` sama seperti idle-timer.
+    hover-intent-timer := Timer {
+        interval: root.d-hover;
+        // Blokir hover ulang 80ms setelah collapse: dicek lewat
+        // `hover-block-timer.running` (bukan flag bool) — flag
+        // bool sempat macet true sehingga hover tidak pernah buka;
+        // timer.running murni berbasis waktu (80ms) jadi tidak
+        // bisa macet.
+        running: island-touch.has-hover && root.is-compact && !hover-block-timer.running;
+        triggered => {
+            root.open-page(root.last-page);
+        }
+    }
+    // Blokir hover ulang 80ms — pakai `running:` + armed juga
+    // (restart() tidak andal untuk reset flag ini; hb sempat
+    // macet true sehingga hover tidak pernah buka).
+    in-out property <bool> hover-block-armed: false;
+    hover-block-timer := Timer {
+        interval: root.d-block;
+        running: root.hover-block-armed;
+        triggered => {
+            root.hover-block-armed = false;
+        }
+    }
+    // --- Tutup setelah keluar (§5.2): 650ms. Diikat ke
+    // `pointer-inside` (posisi kursor nyata dari Rust), BUKAN
+    // ke `island-touch.has-hover`: Slint `has-hover` hanya benar
+    // untuk elemen paling atas — saat kursor di atas tombol panel
+    // (TouchArea anak), has-hover island jadi false dan panel
+    // menutup sendiri padahal kursor masih di dalam island.
+    // `pointer-inside` dihitung Rust dari posisi kursor vs
+    // batas window bar (lihat main.rs), jadi akurat.
+    leave-timer := Timer {
+        interval: root.d-leave;
+        running: !root.pointer-inside && !root.is-compact && !root.is-notice-mode && !root.pinned;
+        triggered => {
+            root.collapse();
+        }
+    }
+    // --- Notice: playback 2,2 dtk, device 4 dtk (§11, §9.7).
+    notice-timer := Timer {
+        interval: 2200ms;
+        triggered => { notice-timer.stop(); root.restore-after-notice(); }
+    }
+    device-notice-timer := Timer {
+        interval: 4000ms;
+        triggered => { device-notice-timer.stop(); root.restore-after-notice(); }
+    }
+    // Mode sebelum notice (untuk kembali).
+    in-out property <string> mode-before-notice: "closed";
+    in-out property <bool> expanded-before-notice: false;
+    // Popup settings air terbuka (di halaman Water).
+    in-out property <bool> water-settings-open: false;
+    // Editor tugas terbuka (di halaman Todo): -1 = tambah baru,
+    // >= 0 = edit indeks itu.
+    in-out property <int> todo-editor-index: -2;
+    // Teks editor tugas.
+    in-out property <string> todo-editor-text: "";
+
+    // --- Fungsi state ---
+    function open-page(page: string) {
+        // Guard morph (§6): no-op bila sudah di mode yang sama
+        // dan tidak sedang morphing.
+        if (root.island-mode == page && !root.morphing) { return; }
+        root.morphing = true;
+        morph-guard-timer.restart();
+        // Catat konten compact lama (untuk fade-out) + konten
+        // panel baru SEBELUM island-mode berubah.
+        root.compact-content = root.island-mode;
+        root.panel-content = page;
+        // Urutan expand (§6): compact fade-out 130ms (lalu
+        // disembunyikan), panel slide Y+5→0 + fade 0.65→1.
+        root.compact-opacity = 0;
+        compact-hide-timer.restart();
+        root.panel-visible = true;
+        root.panel-opacity = 1;
+        root.panel-offset-y = 0px;
+        root.last-page = page;
+        root.island-mode = page;
+    }
+    function collapse() {
+        // Guard morph (§6): no-op bila sudah collapsed dan
+        // tidak sedang morphing (hanya refresh layout).
+        if (root.island-mode == "closed" && !root.morphing) { return; }
+        if (root.island-mode == "resting") { return; }
+        root.morphing = true;
+        morph-guard-timer.restart();
+        // Urutan collapse (§6): panel fade-out 160ms (lalu
+        // disembunyikan; panel-content tetap halaman lama selama
+        // fade), compact muncul kembali (fade-in 130ms).
+        root.panel-opacity = 0.65;
+        root.panel-offset-y = 5px;
+        panel-hide-timer.restart();
+        root.compact-content = "closed";
+        root.compact-visible = true;
+        root.compact-opacity = 1;
+        root.island-mode = "closed";
+        root.hover-block-armed = true;
+        idle-timer.restart();
+    }
+    function restore-after-notice() {
+        // Kembali ke halaman sebelumnya bila panel sempat terbuka
+        // DAN (pinned / pointer di dalam / preview); kalau tidak,
+        // collapse (bila sebelumnya Resting + tidak main → mata).
+        if (root.expanded-before-notice && (root.pinned || island-touch.has-hover)) {
+            root.panel-content = root.mode-before-notice;
+            root.panel-visible = true;
+            root.panel-opacity = 1;
+            root.panel-offset-y = 0px;
+            root.island-mode = root.mode-before-notice;
+        } else {
+            if (root.mode-before-notice == "resting" && !root.playing) {
+                root.island-mode = "resting";
+                root.compact-content = "resting";
+            } else {
+                root.island-mode = "closed";
+                root.compact-content = "closed";
+            }
+            root.compact-visible = true;
+            root.compact-opacity = 1;
+            root.hover-block-armed = true;
+        }
+    }
+    function show-playback-notice() {
+        root.mode-before-notice = root.island-mode;
+        root.expanded-before-notice = !root.is-compact;
+        root.compact-content = root.island-mode;
+        root.panel-content = root.island-mode;
+        root.compact-opacity = 0;
+        compact-hide-timer.restart();
+        root.panel-opacity = 0.65;
+        panel-hide-timer.restart();
+        root.island-mode = "notice";
+        notice-timer.restart();
+    }
+    function show-device-notice(kind: string) {
+        root.mode-before-notice = root.island-mode;
+        root.expanded-before-notice = !root.is-compact;
+        root.compact-content = root.island-mode;
+        root.panel-content = root.island-mode;
+        root.compact-opacity = 0;
+        compact-hide-timer.restart();
+        root.panel-opacity = 0.65;
+        panel-hide-timer.restart();
+        root.island-mode = kind;
+        device-notice-timer.restart();
+    }
+    // Trigger dari Rust (naikkan counter).
+    changed playback-notice-trigger => {
+        if (root.active) { root.show-playback-notice(); }
+    }
+    changed device-notice-trigger => {
+        if (root.active) { root.show-device-notice(root.device-notice-kind); }
+    }
+    // Navigasi pages (panah/dot, wrap): music→focus→water→shelf→todo.
+    function nav-next() {
+        if (root.last-page == "music") { root.open-page("focus"); }
+        else if (root.last-page == "focus") { root.open-page("water"); }
+        else if (root.last-page == "water") { root.open-page("shelf"); }
+        else if (root.last-page == "shelf") { root.open-page("todo"); }
+        else { root.open-page("music"); }
+    }
+    function nav-prev() {
+        if (root.last-page == "music") { root.open-page("todo"); }
+        else if (root.last-page == "todo") { root.open-page("shelf"); }
+        else if (root.last-page == "shelf") { root.open-page("water"); }
+        else if (root.last-page == "water") { root.open-page("focus"); }
+        else { root.open-page("music"); }
+    }
+    function page-index(page: string) -> int {
+        if (page == "music") { return 0; }
+        if (page == "focus") { return 1; }
+        if (page == "water") { return 2; }
+        if (page == "shelf") { return 3; }
+        if (page == "todo") { return 4; }
+        return 0;
+    }
+    function page-at(index: int) -> string {
+        if (index == 0) { return "music"; }
+        if (index == 1) { return "focus"; }
+        if (index == 2) { return "water"; }
+        if (index == 3) { return "shelf"; }
+        return "todo";
+    }
+    function fmt-time(total-secs: int) -> string {
+        // m:ss, detik di-ceiling (spek §4). Slint `/` int
+        // menghasilkan float → menit pakai Math.floor.
+        if (total-secs <= 0) { return "0:00"; }
+        return Math.floor(total-secs / 60) + ":" + (Math.mod(total-secs, 60) < 10 ? "0" : "") + Math.mod(total-secs, 60);
+    }
+
+    // --- Bentuk NotchFrame (Path shoulder, spek §2) ---
+    // Perintah SVG (searah jarum jam dari kiri-atas):
+    // M 0 0 → Q(s,0)(s,s) → L(s,h−r) → Q(s,h)(s+r,h) →
+    // L(w−s−r,h) → Q(w−s,h)(w−s,h−r) → L(w−s,s) →
+    // Q(w−s,0)(w,0) → Z.
+    property <float> iw: root.frame-w / 1px;
+    property <string> notch-commands: "M 0 0 Q " + root.ns + " 0 " + root.ns + " " + root.ns + " L " + root.ns + " " + (root.ih - root.nr) + " Q " + root.ns + " " + root.ih + " " + (root.ns + root.nr) + " " + root.ih + " L " + (root.iw - root.ns - root.nr) + " " + root.ih + " Q " + (root.iw - root.ns) + " " + root.ih + " " + (root.iw - root.ns) + " " + (root.ih - root.nr) + " L " + (root.iw - root.ns) + " " + root.ns + " Q " + (root.iw - root.ns) + " 0 " + root.iw + " 0 Z";
+    Path {
+        width: root.frame-w; height: root.frame-h;
+        viewbox-x: 0; viewbox-y: 0;
+        viewbox-width: root.iw; viewbox-height: root.ih;
+        fill: root.pill-color;
+        stroke: transparent;
+        commands: root.notch-commands;
+    }
+    // Ambient glow (§7.1): strip bawah di dalam body (inset
+    // shoulder kiri/kanan, sudut bawah radius r) — gradient
+    // vertikal transparan → aksen, opacity 0.9/0.95 saat lit,
+    // napas 0.6↔1.0 tiap 2,8 dtk.
+    Rectangle {
+        x: root.ns * 1px; width: root.body-w;
+        y: root.frame-h * 0.15; height: root.frame-h * 0.85;
+        border-radius: root.nr * 1px;
+        opacity: root.glow-opacity * root.glow-breath;
+        background: @linear-gradient(180deg, transparent, root.glow-color);
+    }
+
+    // --- Konten compact (150×30 body, spek §4) ---
+    // `visible` + opacity (bukan `if`) supaya fade-out 130ms
+    // terlihat saat expand. Konten ikut `compact-content`
+    // (dicatat sebelum island-mode berubah).
+    Rectangle {
+        visible: root.compact-visible;
+        opacity: root.compact-opacity;
+        x: root.ns * 1px; y: 0;
+        width: root.body-w; height: 30px;
+        // Mode Closed: baterai + jam + wave. Mode Resting: mata.
+        // Timer fokus jalan → chip timer (body 225). Lirik →
+        // ticker (body 320).
+        if root.compact-content == "resting" : NotchEyes {
+            x: (parent.width - self.width) / 2; y: 9px;
+            blinking: root.blinking;
+            reduce-motion: root.reduce-motion;
+        }
+        if root.compact-content == "closed" && root.focus-running : HorizontalLayout {
+            x: 36px; y: 6px; spacing: 4px;
+            Text { text: "◷"; font-size: 15px; color: #ffa45b; }
+            Text { text: root.fmt-time(root.focus-remaining); font-size: 13px; font-weight: 600; color: #ffd1a8; }
+        }
+        if root.compact-content == "closed" && !root.focus-running && root.last-page == "lyrics" : Text {
+            x: 38px; y: 0; width: parent.width - 38px; height: 30px;
+            text: "♪ Menunggu lirik berikutnya";
+            font-size: 13px; font-weight: 600; color: root.ink;
+            vertical-alignment: center;
+        }
+        if root.compact-content == "closed" && !root.focus-running && root.last-page != "lyrics" : Rectangle {
+            width: 100%; height: 100%;
+            // Ikon baterai (12.5, 7.5) 15×15, #33E07A.
+            Rectangle {
+                x: 12.5px; y: 7.5px; width: 15px; height: 15px;
+                background: transparent;
+                border-color: #33e07a; border-width: 1.5px; border-radius: 3px;
+                Rectangle {
+                    x: 2px; y: 2px;
+                    width: root.battery-pct >= 0 ? (11px * root.battery-pct / 100) : 8px;
+                    height: 11px;
+                    background: #33e07a; border-radius: 1px;
+                }
+            }
+            // Jam HH:mm (42.5, 3) 65 lebar, 16px Bold, tengah.
+            Text {
+                x: 42.5px; y: 3px; width: 65px; height: 24px;
+                text: root.clock-text;
+                font-size: 16px; font-weight: 700; color: root.ink;
+                horizontal-alignment: center; vertical-alignment: center;
+            }
+            // Equalizer compact (body−29, 8) 20×14.
+            NotchWaveBars {
+                x: parent.width - 29px; y: 8px;
+                playing: root.playing;
+                reduce-motion: root.reduce-motion;
+                ink: root.ink;
+            }
+        }
+    }
+
+    // --- Area sentuh seluruh island (hover + klik) ---
+    // Hover 60ms → buka last-page; klik → buka last-page;
+    // klik kanan → tutup panel; keluar → tutup 650ms.
+    // (Hit-test click-through di luar shape TIDAK diimplementasi
+    // — window persis seukuran island, jadi area di luar island
+    // memang tidak tertutup window; lihat PERUBAHAN.md.)
+    island-touch := TouchArea {
+        x: 0; y: 0; width: 100%; height: 100%;
+        mouse-cursor: pointer;
+        clicked => {
+            if (root.island-mode == "notice" || root.island-mode == "headphones" || root.island-mode == "charging") {
+                // Klik notice → buka panel Music.
+                notice-timer.stop();
+                device-notice-timer.stop();
+                root.open-page("music");
+            } else if (root.is-compact) {
+                root.open-page(root.last-page);
+            } else {
+                root.open-dashboard();
+            }
+        }
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                if (!root.is-compact) {
+                    root.collapse();
+                } else {
+                    root.close-panel();
+                }
+            }
+        }
+    }
+
+    // --- Panel mengembang (420×140 / Lyrics 520×140, spek §9) ---
+    // `visible` + opacity + offset-y (bukan `if`) supaya slide
+    // Y+5→0 (260ms) + fade 0.65→1 (160ms) terlihat saat expand.
+    // Konten ikut `panel-content` (dicatat sebelum island-mode
+    // berubah) supaya saat collapse konten lama tetap tampil
+    // selama fade-out.
+    Rectangle {
+        visible: root.panel-visible;
+        opacity: root.panel-opacity;
+        x: root.ns * 1px; y: root.panel-offset-y;
+        width: root.body-w; height: 140px;
+        // Header (35px, spek §9): judul halaman (15,9) 15px
+        // SemiBold; klaster tengah (baterai, chip timer, tanggal,
+        // jam); wave (386,11). Header disembunyikan di Lyrics.
+        if root.panel-content != "lyrics" : Rectangle {
+            x: 0px; y: 0px; width: 100%; height: 35px;
+            // (x/y eksplisit: tanpa ini Slint menempatkan
+            // Rectangle `if` ini di y=53, bukan 0.)
+            // Judul halaman — DISEMBUNYIKAN di Music (spek §9:
+            // "Page title hidden in Music") karena artwork di
+            // (22,12) menempati pojok kiri atas.
+            if root.panel-content != "music" : Text {
+                x: 15px; y: 9px;
+                text: root.panel-content == "music" ? "Music" : (root.panel-content == "focus" ? "Focus" : (root.panel-content == "water" ? "Water" : (root.panel-content == "shelf" ? "Shelf" : "Todo")));
+                font-size: 15px; font-weight: 600; color: root.ink;
+            }
+            HorizontalLayout {
+                x: 138.5px; y: 9px; width: 238px; height: 20px;
+                spacing: 8px; alignment: center;
+                Rectangle {
+                    width: 15px; height: 15px;
+                    border-color: #33e07a; border-width: 1.5px; border-radius: 3px;
+                    Rectangle {
+                        x: 2px; y: 2px;
+                        width: root.battery-pct >= 0 ? (11px * root.battery-pct / 100) : 8px;
+                        height: 11px; background: #33e07a; border-radius: 1px;
+                    }
+                }
+                if root.focus-running : HorizontalLayout {
+                    spacing: 3px;
+                    Text { text: "◷"; font-size: 13px; color: #ffa45b; }
+                    Text { text: root.fmt-time(root.focus-remaining); font-size: 12px; font-weight: 600; color: #ffd1a8; }
+                }
+                Text { text: root.clock-text; font-size: 13px; font-weight: 700; color: root.ink; }
+            }
+            NotchWaveBars {
+                x: 386px; y: 11px;
+                playing: root.playing;
+                reduce-motion: root.reduce-motion;
+                ink: root.ink;
+            }
+        }
+        // Tombol Prev/Next (22×22, y=59). Prev disembunyikan di
+        // Music/Lyrics; Next disembunyikan di Lyrics.
+        if root.panel-content != "music" && root.panel-content != "lyrics" : Rectangle {
+            x: 11px; y: 59px; width: 22px; height: 22px;
+            background: #474747; border-radius: 11px;
+            Text { text: "‹"; font-size: 14px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+            TouchArea { width: 100%; height: 100%; clicked => { root.nav-prev(); } }
+        }
+        if root.panel-content != "lyrics" : Rectangle {
+            x: root.body-w - 36px; y: 59px; width: 22px; height: 22px;
+            background: #474747; border-radius: 11px;
+            Text { text: "›"; font-size: 14px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+            TouchArea { width: 100%; height: 100%; clicked => { root.nav-next(); } }
+        }
+        // Dots halaman (bawah, y=129, 5 dot; aktif 15 lebar putih).
+        // Disembunyikan di Lyrics.
+        if root.panel-content != "lyrics" : HorizontalLayout {
+            y: 129px; width: 100%; height: 8px;
+            spacing: 4.5px; alignment: center;
+            for i in 5 : Rectangle {
+                width: root.page-index(root.last-page) == i ? 15px : 3.6px;
+                height: 3.6px;
+                background: root.page-index(root.last-page) == i ? #ffffff : #737373;
+                border-radius: 1.8px;
+                animate width { duration: 400ms; easing: cubic-bezier(0.34, 1.32, 0.5, 1.0); }
+                TouchArea { width: 100%; height: 100%; clicked => { root.open-page(root.page-at(i)); } }
+            }
+        }
+
+        // ===== Halaman Music (§9.1) =====
+        // Tanpa media session (SMTC) di port ini → tampilkan
+        // status "tidak ada media" (batas, lihat PERUBAHAN.md).
+        if root.panel-content == "music" : Rectangle {
+            width: 100%; height: 100%;
+            Rectangle {
+                x: 22px; y: 12px; width: 62px; height: 62px;
+                background: #19233e; border-radius: 10px;
+                Text { text: "♪"; font-size: 28px; color: #808080; horizontal-alignment: center; vertical-alignment: center; }
+            }
+            Text {
+                x: 100px; y: 36px; width: 278px;
+                text: "Tidak ada media";
+                font-size: 15px; font-weight: 600; color: root.ink;
+            }
+            Text {
+                x: 100px; y: 58px; width: 278px;
+                text: "Putar musik di Spotify / browser";
+                font-size: 11.5px; color: #808080;
+            }
+            Text { x: 25px; y: 81px; width: 45px; text: "0:00"; font-size: 13px; color: root.ink; }
+            Rectangle {
+                x: 77px; y: 88px; width: 260px; height: 4px;
+                background: #3d3d3d; border-radius: 2px;
+            }
+            Text { x: 345px; y: 81px; width: 50px; text: "-0:00"; font-size: 13px; color: root.ink; horizontal-alignment: right; }
+            Rectangle {
+                x: 42px; y: 106px; width: 22px; height: 24px;
+                Text { text: "💬"; font-size: 16px; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { width: 100%; height: 100%; clicked => { root.open-page("lyrics"); } }
+            }
+            HorizontalLayout {
+                x: 150px; y: 106px; spacing: 28px;
+                Text { text: "⏮"; font-size: 17px; color: #808080; }
+                Text { text: "▶"; font-size: 17px; color: #808080; }
+                Text { text: "⏭"; font-size: 17px; color: #808080; }
+            }
+        }
+        // ===== Halaman Lyrics (§9.2) =====
+        if root.panel-content == "lyrics" : Rectangle {
+            width: 100%; height: 100%;
+            Rectangle {
+                x: 22px; y: 12px; width: 62px; height: 62px;
+                background: #19233e; border-radius: 10px;
+                Text { text: "♪"; font-size: 28px; color: #808080; horizontal-alignment: center; vertical-alignment: center; }
+            }
+            Text { x: 100px; y: 36px; width: 140px; text: "Tidak ada media"; font-size: 15px; font-weight: 600; color: root.ink; }
+            Text { x: 100px; y: 58px; width: 140px; text: "Putar musik dulu"; font-size: 11.5px; color: #808080; }
+            Rectangle { x: 77px; y: 88px; width: 108px; height: 4px; background: #3d3d3d; border-radius: 2px; }
+            Text { x: 194px; y: 81px; width: 42px; text: "-0:00"; font-size: 13px; color: root.ink; horizontal-alignment: right; }
+            HorizontalLayout {
+                x: 79px; y: 106px; spacing: 22px;
+                Text { text: "⏮"; font-size: 15px; color: #808080; }
+                Text { text: "▶"; font-size: 15px; color: #808080; }
+                Text { text: "⏭"; font-size: 15px; color: #808080; }
+            }
+            Rectangle { x: 252px; y: 22px; width: 1px; height: 102px; background: #26262a; }
+            Rectangle {
+                x: 264px; y: 16px; width: 234px; height: 120px;
+                clip: true;
+                Text {
+                    x: 0; y: 40px; width: 234px;
+                    text: "Play a song to get started";
+                    font-size: 14.5px; color: root.ink;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+
+        // ===== Halaman Focus / Pomodoro (§9.3) =====
+        if root.panel-content == "focus" : Rectangle {
+            width: 100%; height: 100%;
+            // Ring: 64×64 di (48,42), radius 29, mulai dari atas,
+            // searah jarum jam; progress di-clamp 0.99999.
+            // (Properti busur ada di root: focus-*, arc-*.)
+            Rectangle {
+                x: 48px; y: 42px; width: 64px; height: 64px;
+                background: transparent;
+                border-color: #401019; border-width: 6px; border-radius: 32px;
+            }
+            Path {
+                x: 48px; y: 42px; width: 64px; height: 64px;
+                viewbox-x: 0; viewbox-y: 0; viewbox-width: 64; viewbox-height: 64;
+                fill: transparent;
+                stroke: #ff4b55; stroke-width: 6px;
+                stroke-line-cap: round;
+                commands: root.arc-cmd;
+            }
+            Text {
+                x: 48px; y: 42px; width: 64px; height: 64px;
+                text: "◷"; font-size: 28px; color: root.ink;
+                horizontal-alignment: center; vertical-alignment: center;
+            }
+            Text {
+                x: 210px; y: 26px; width: 110px;
+                text: root.fmt-time(root.focus-remaining);
+                font-size: 31px; font-weight: 700; color: root.ink;
+                horizontal-alignment: center;
+            }
+            Text {
+                x: 200px; y: 68px; width: 130px;
+                text: root.focus-label;
+                font-size: 11.5px; color: #808080;
+                horizontal-alignment: center;
+            }
+            // Tombol (y=92): Short Break / Play-Pause / Focus Time.
+            HorizontalLayout {
+                x: 144px; y: 92px; spacing: 8px;
+                Rectangle {
+                    width: 86px; height: 28px;
+                    background: #202020; border-radius: 16px;
+                    Text { text: "☕ Short Break"; font-size: 12px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { width: 100%; height: 100%; clicked => { root.focus-set-mode("break"); } }
+                }
+                Rectangle {
+                    width: 55px; height: 28px;
+                    background: #ff4b55; border-radius: 16px;
+                    Text { text: root.focus-running ? "⏸" : "▶"; font-size: 12px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { width: 100%; height: 100%; clicked => { root.focus-start-pause(); } }
+                }
+                Rectangle {
+                    width: 85px; height: 28px;
+                    background: #202020; border-radius: 16px;
+                    Text { text: "🎯 Focus Time"; font-size: 12px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { width: 100%; height: 100%; clicked => { root.focus-set-mode("focus"); } }
+                }
+            }
+            Rectangle {
+                x: 318px; y: 38px; width: 24px; height: 24px;
+                Text { text: "↺"; font-size: 14px; color: root.ink; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { width: 100%; height: 100%; clicked => { root.focus-reset(); } }
+            }
+        }
+        // ===== Halaman Water (§9.4) =====
+        if root.panel-content == "water" : Rectangle {
+            width: 100%; height: 100%;
+            // Jumlah (44,29): angka besar + target. Satu desimal
+            // (Math.floor — Slint `/` int menghasilkan float).
+            HorizontalLayout {
+                x: 44px; y: 29px; spacing: 4px;
+                Text { text: Math.floor(root.water-today-ml / 1000) + "." + Math.floor(Math.mod(root.water-today-ml, 1000) / 100); font-size: 30px; font-weight: 700; color: root.ink; }
+                Text { text: "/ " + Math.floor(root.water-goal-ml / 1000) + "." + Math.floor(Math.mod(root.water-goal-ml, 1000) / 100) + " L"; font-size: 13px; font-weight: 600; color: #808080; vertical-alignment: bottom; }
+            }
+            Text {
+                x: 44px; y: 65px; width: 154px;
+                text: root.water-pct >= 100 ? "Goal reached" : ("Today · " + (Math.floor(root.water-pct * 10) / 10) + "% · Keep flowing");
+                font-size: 11.5px; color: #808080;
+            }
+            // Progress bar (44,82) 152×5.
+            Rectangle {
+                x: 44px; y: 82px; width: 152px; height: 5px;
+                background: #112336; border-radius: 3px;
+                Rectangle {
+                    width: clamp(root.water-today-ml * 152px / root.water-goal-ml, 1px, 152px);
+                    height: 5px; background: #3baef0; border-radius: 3px;
+                    animate width { duration: 800ms; easing: cubic-bezier(0.34, 1.32, 0.5, 1.0); }
+                }
+            }
+            HorizontalLayout {
+                x: 44px; y: 98px; spacing: 7px;
+                Rectangle {
+                    width: 62px; height: 26px;
+                    background: #0e4a86; border-radius: 13px;
+                    Text { text: "◒ Drink"; font-size: 12px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { width: 100%; height: 100%; clicked => { root.water-drink(); } }
+                }
+                Rectangle {
+                    width: 82px; height: 26px;
+                    background: #202020; border-radius: 13px;
+                    Text { text: "⚙ Settings"; font-size: 12px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { width: 100%; height: 100%; clicked => { root.water-settings-open = true; } }
+                }
+            }
+            // Chart: 10 bar jam terakhir (220,56), 7×50, gap 4.2.
+            // Bar rata bawah (y = 50 − tinggi).
+            Rectangle {
+                x: 220px; y: 56px; width: 122px; height: 50px;
+                for i in 10 : Rectangle {
+                    x: i * 11.2px; width: 7px;
+                    height: root.water-chart.length > i ? clamp(root.water-chart[i] / 400 * 50, 2, 50) * 1px : 2px;
+                    y: 50px - self.height;
+                    background: @linear-gradient(180deg, #3baef0, #13446e);
+                    border-radius: 3px;
+                    animate height { duration: 700ms; easing: cubic-bezier(0.34, 1.32, 0.5, 1.0); }
+                }
+            }
+            Rectangle { x: 216px; y: 106px; width: 122px; height: 1px; background: #28649b; }
+            Text { x: 344px; y: 50px; text: "400"; font-size: 9px; color: #808080; }
+            Text { x: 344px; y: 75px; text: "200"; font-size: 9px; color: #808080; }
+            Text { x: 344px; y: 100px; text: "0"; font-size: 9px; color: #808080; }
+            // Popup settings air (goal/serving/reminder + preset).
+            if root.water-settings-open : Rectangle {
+                x: 200px; y: 20px; width: 200px; height: 110px;
+                background: #1a1a1e; border-radius: 12px;
+                border-color: #333333; border-width: 1px;
+                VerticalLayout {
+                    padding: 10px; spacing: 6px;
+                    Text { text: "Water Settings"; font-size: 13px; font-weight: 600; color: root.ink; }
+                    HorizontalLayout {
+                        spacing: 4px;
+                        for preset in [1500, 2000, 2500, 3000] : Rectangle {
+                            width: 42px; height: 22px;
+                            background: root.water-goal-ml == preset ? #0e4a86 : #2a2a2e;
+                            border-radius: 11px;
+                            Text { text: (preset / 1000) + "L"; font-size: 11px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+                            TouchArea { width: 100%; height: 100%; clicked => { root.water-save-settings(preset, root.water-serving-ml, root.water-reminder-min); } }
+                        }
+                    }
+                    Text { text: "Goal " + root.water-goal-ml + " ml · serving " + root.water-serving-ml + " ml · tiap " + root.water-reminder-min + " mnt"; font-size: 10.5px; color: #808080; }
+                    Rectangle {
+                        width: 60px; height: 22px;
+                        background: #202020; border-radius: 11px;
+                        Text { text: "Tutup"; font-size: 11px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+                        TouchArea { width: 100%; height: 100%; clicked => { root.water-settings-open = false; } }
+                    }
+                }
+            }
+        }
+
+        // ===== Halaman Shelf (§9.5) =====
+        // Tanpa drag-in/drag-out OS di port ini → tambah lewat
+        // picker (Rust), klik buka, klik kanan unpin, Clear hapus
+        // semua (file asli tidak pernah dihapus). Thumbnail gambar
+        // asli belum ada (pakai warna per jenis) — lihat
+        // PERUBAHAN.md.
+        if root.panel-content == "shelf" : Rectangle {
+            width: 100%; height: 100%;
+            if root.shelf-paths.length == 0 : Rectangle {
+                x: 44px; y: 33px; width: 336px; height: 90px;
+                background: #080808; border-radius: 9px;
+                VerticalLayout {
+                    alignment: center; spacing: 4px;
+                    Text { text: "Drop files or folders here"; font-size: 13px; color: root.ink; horizontal-alignment: center; }
+                    Text { text: "Drag out anytime · click to open"; font-size: 9.5px; color: #808080; horizontal-alignment: center; }
+                }
+            }
+            if root.shelf-paths.length > 0 : HorizontalLayout {
+                x: 44px; y: 33px; spacing: 6px;
+                for i in root.shelf-paths.length : Rectangle {
+                    width: 62px; height: 91px;
+                    Rectangle {
+                        x: 9px; y: 6px; width: 44px; height: 44px;
+                        background: root.shelf-is-folder[i] ? transparent : (root.shelf-is-image[i] ? #2a4a7a : #18384f);
+                        border-radius: 9px;
+                        Text {
+                            text: root.shelf-is-folder[i] ? "▣" : (root.shelf-is-image[i] ? "◧" : "▯");
+                            font-size: 20px;
+                            color: root.shelf-is-folder[i] ? #ffca51 : root.ink;
+                            horizontal-alignment: center; vertical-alignment: center;
+                        }
+                    }
+                    Text {
+                        x: 0; y: 54px; width: 62px;
+                        text: root.shelf-names[i];
+                        font-size: 10.5px; font-weight: 600; color: root.ink;
+                        horizontal-alignment: center;
+                    }
+                    Text {
+                        x: 0; y: 70px; width: 62px;
+                        text: root.shelf-details[i];
+                        font-size: 9.5px; color: #808080;
+                        horizontal-alignment: center;
+                    }
+                    TouchArea { width: 100%; height: 100%;
+                        clicked => { root.shelf-open(i); }
+                        pointer-event(ev) => {
+                            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                                root.shelf-unpin(i);
+                            }
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                x: 44px; y: 11px; spacing: 6px;
+                Rectangle {
+                    width: 62px; height: 16px;
+                    background: #202020; border-radius: 8px;
+                    Text { text: "+ Add"; font-size: 9.5px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { width: 100%; height: 100%; clicked => { root.shelf-add(); } }
+                }
+                if root.shelf-paths.length > 0 : Rectangle {
+                    width: 39px; height: 16px;
+                    background: transparent;
+                    Text { text: "Clear"; font-size: 9.5px; color: #808080; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { width: 100%; height: 100%; clicked => { root.shelf-clear(); } }
+                }
+            }
+        }
+        // ===== Halaman Todo (§9.6) =====
+        if root.panel-content == "todo" : Rectangle {
+            width: 100%; height: 100%;
+            Text {
+                x: 44px; y: 28px;
+                text: root.todo-done-count + "/" + root.todo-texts.length;
+                font-size: 32px; font-weight: 700; color: root.ink;
+            }
+            Text {
+                x: 44px; y: 69px; width: 154px;
+                text: "Task Done Today";
+                font-size: 11.5px; color: #808080;
+            }
+            HorizontalLayout {
+                x: 41px; y: 93px; spacing: 6px;
+                Rectangle {
+                    width: 69px; height: 28px;
+                    background: #202020; border-radius: 14px;
+                    Text { text: "+ Add Task"; font-size: 12px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { width: 100%; height: 100%; clicked => { root.todo-editor-index = -1; root.todo-editor-text = ""; } }
+                }
+                Rectangle {
+                    width: 68px; height: 28px;
+                    background: #202020; border-radius: 14px;
+                    Text { text: "✎ Edit Task"; font-size: 12px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { width: 100%; height: 100%; clicked => {
+                        if (root.todo-texts.length > 0) {
+                            root.todo-editor-index = 0;
+                            root.todo-editor-text = root.todo-texts[0];
+                        }
+                    } }
+                }
+            }
+            // Daftar tugas (202,34) 184×90, scroll.
+            if root.todo-texts.length == 0 : Text {
+                x: 208px; y: 56px; width: 160px;
+                text: "A little space for your plans.\nAdd your first task.";
+                font-size: 11.5px; color: #808080;
+            }
+            if root.todo-texts.length > 0 : Flickable {
+                x: 202px; y: 34px; width: 184px; height: 90px;
+                content-height: root.todo-texts.length * 31px;
+                VerticalLayout {
+                    spacing: 3px;
+                    for i in root.todo-texts.length : Rectangle {
+                        width: 176px; height: 28px;
+                        background: root.todo-dones[i] ? #10391c : #18181d;
+                        border-radius: 9px;
+                        HorizontalLayout {
+                            padding-left: 7px; spacing: 4px;
+                            alignment: start;
+                            Rectangle {
+                                width: 14px; height: 14px; y: 7px;
+                                border-color: root.ink; border-width: 1.5px; border-radius: 3px;
+                                background: root.todo-dones[i] ? #33e07a : transparent;
+                            }
+                            Text {
+                                width: 140px;
+                                text: root.todo-texts[i];
+                                font-size: 12px; color: #cccccc;
+                                vertical-alignment: center;
+                            }
+                        }
+                        TouchArea { width: 100%; height: 100%; clicked => { root.todo-toggle(i); } }
+                    }
+                }
+            }
+            // Editor tugas (popup di bawah shell — di sini overlay
+            // di panel; judul + input + simpan/batal).
+            if root.todo-editor-index != -2 : Rectangle {
+                x: 30px; y: 10px; width: 360px; height: 120px;
+                background: #1a1a1e; border-radius: 12px;
+                border-color: #333333; border-width: 1px;
+                VerticalLayout {
+                    padding: 12px; spacing: 8px;
+                    Text { text: root.todo-editor-index == -1 ? "New task" : "Edit task"; font-size: 15px; font-weight: 600; color: root.ink; }
+                    Text { text: "MAKE A LITTLE ROOM"; font-size: 9px; color: #8895bf; }
+                    todo-input := TextInput {
+                        text: root.todo-editor-text;
+                        font-size: 13px; color: root.ink;
+                        edited => { root.todo-editor-text = self.text; }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Rectangle {
+                            width: 70px; height: 26px;
+                            background: #0e4a86; border-radius: 13px;
+                            Text { text: "Simpan"; font-size: 12px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+                            TouchArea { width: 100%; height: 100%; clicked => {
+                                if (root.todo-editor-text != "") {
+                                    if (root.todo-editor-index == -1) { root.todo-add(root.todo-editor-text); }
+                                    else { root.todo-edit(root.todo-editor-index, root.todo-editor-text); }
+                                    root.todo-editor-index = -2;
+                                }
+                            } }
+                        }
+                        Rectangle {
+                            width: 70px; height: 26px;
+                            background: #202020; border-radius: 13px;
+                            Text { text: "Batal"; font-size: 12px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+                            TouchArea { width: 100%; height: 100%; clicked => { root.todo-editor-index = -2; } }
+                        }
+                        if root.todo-editor-index >= 0 : Rectangle {
+                            width: 70px; height: 26px;
+                            background: #401019; border-radius: 13px;
+                            Text { text: "Hapus"; font-size: 12px; color: #ff7b8b; horizontal-alignment: center; vertical-alignment: center; }
+                            TouchArea { width: 100%; height: 100%; clicked => { root.todo-delete(root.todo-editor-index); root.todo-editor-index = -2; } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // --- Notice (§11 playback 2,2 dtk; §9.7 device 4 dtk) ---
+    // Opacity 0.7→1 selama 180ms saat muncul.
+    property <float> notice-opacity: root.is-notice ? 1 : 0.7;
+    animate notice-opacity { duration: 180ms; easing: linear; }
+    if root.is-notice : Rectangle {
+        visible: true;
+        opacity: root.notice-opacity;
+        x: root.ns * 1px; y: 0;
+        width: root.body-w; height: 60px;
+        // Playback notice (320×60): badge 24×24 + 2 baris teks.
+        if root.island-mode == "notice" : Rectangle {
+            width: 100%; height: 100%;
+            Rectangle {
+                x: 18px; y: 10px; width: 24px; height: 24px;
+                background: root.badge-color; border-radius: 8px;
+                Text {
+                    text: root.playback-notice-kind == "play" ? "▶" : "⏸";
+                    font-size: 12px; color: #ffffff;
+                    horizontal-alignment: center; vertical-alignment: center;
+                }
+            }
+            Text {
+                x: 52px; y: 10px; width: 250px;
+                text: (root.playback-notice-kind == "play" ? "Play " : "Pause ") + root.playback-notice-title;
+                font-size: 12px; font-weight: 600; color: root.ink;
+            }
+            Text {
+                x: 52px; y: 30px; width: 250px;
+                text: root.playback-notice-player;
+                font-size: 11px; color: #949bae;
+            }
+        }
+        // Device notice (310×60): badge 30×30 + judul + sub + nilai.
+        if root.island-mode == "headphones" || root.island-mode == "charging" : Rectangle {
+            width: 100%; height: 100%;
+            Rectangle {
+                x: 20px; y: 15px; width: 30px; height: 30px;
+                background: #101b24; border-radius: 15px;
+                border-color: #255e9a; border-width: 3px;
+                Text {
+                    text: root.island-mode == "headphones" ? "🎧" : "⚡";
+                    font-size: 14px;
+                    horizontal-alignment: center; vertical-alignment: center;
+                }
+            }
+            Text {
+                x: 64px; y: 11px; width: 170px;
+                text: root.device-notice-title;
+                font-size: 15px; font-weight: 600; color: root.ink;
+            }
+            Text {
+                x: 64px; y: 33px; width: 175px;
+                text: root.device-notice-sub;
+                font-size: 11.5px; color: #808080;
+            }
+            Text {
+                x: 238px; y: 14px; width: 50px;
+                text: root.device-notice-value;
+                font-size: 24px; color: root.ink;
+                horizontal-alignment: right;
+            }
+        }
+    }
+}

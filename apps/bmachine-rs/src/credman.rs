@@ -247,8 +247,18 @@ mod imp {
 mod tests {
     use super::*;
 
+    // Env var proses-global: dua tes scope ini harus jalan
+    // berurutan (tes Rust paralel → race bila satu set "dev"
+    // sementara yang lain membaca tanpa scope).
+    static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn env_guard() -> std::sync::MutexGuard<'static, ()> {
+        ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     #[test]
     fn target_without_scope() {
+        let _g = env_guard();
         unsafe { std::env::remove_var("BMACHINE_CREDENTIAL_SCOPE") };
         assert_eq!(credential_target("Trello.ApiKey"), "BMachine/Trello.ApiKey");
         assert_eq!(credential_target("Trello.Token"), "BMachine/Trello.Token");
@@ -256,6 +266,7 @@ mod tests {
 
     #[test]
     fn target_with_scope() {
+        let _g = env_guard();
         unsafe { std::env::set_var("BMACHINE_CREDENTIAL_SCOPE", "dev") };
         assert_eq!(
             credential_target("Trello.ApiKey"),

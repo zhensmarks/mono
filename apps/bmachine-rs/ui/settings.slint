@@ -749,7 +749,12 @@ export component SettingsView inherits Rectangle {
     in-out property <string> widget-style: "solid";
     // Notch hidup (rework 27 Nov 2026): mode notch / avatar pet +
     // voice SAPI (Windows). Terikat dua arah ke AppWindow.
-    in-out property <string> notch-mode: "notch";
+    // 29 Nov 2026: 3 tampilan — "pill" (pill lama, default),
+    // "notch" (Notch ala Aksara), "pet" (Avatar Pet).
+    in-out property <string> notch-mode: "pill";
+    // Kurangi gerakan (ReduceMotion, Aksara §6/§12) — semua durasi
+    // animasi island Notch → 1ms. Terikat dua arah ke AppWindow.
+    in-out property <bool> notch-reduce-motion: false;
     // Gaya mata maskot ("nusa" | "baymax" | "bulat") — berlaku ke
     // mata notch + blob pet bawaan (bukan sprite PetDex).
     in-out property <string> notch-eye-style: "nusa";
@@ -3467,7 +3472,7 @@ export component SettingsView inherits Rectangle {
                         // diterapkan langsung tanpa restart.
                         SettingRow {
                             title: "Mode";
-                            desc: "Notch = pill hitam kecil berisi mata di atas layar; Avatar Pet = maskot bisa di-drag ke mana saja dan bergerak sendiri";
+                            desc: "Notch = bentuk Aksara (shoulder) + perilaku penuh Aksara (panel Focus/Water/Todo/dll); Pill = pill hitam kecil berisi mata; Avatar Pet = maskot bisa di-drag ke mana saja dan bergerak sendiri";
                             stacked: root.stacked;
                             HorizontalLayout {
                                 spacing: 6px;
@@ -3475,7 +3480,13 @@ export component SettingsView inherits Rectangle {
                                     label: "Notch";
                                     horizontal-stretch: 1;
                                     selected: root.notch-mode == "notch";
-                                    clicked => { root.notch-mode = "notch"; root.notch-settings-changed(); root.toast("Mode notch: Notch"); }
+                                    clicked => { root.notch-mode = "notch"; root.notch-settings-changed(); root.toast("Mode notch: Notch (Aksara)"); }
+                                }
+                                OptionChip {
+                                    label: "Pill";
+                                    horizontal-stretch: 1;
+                                    selected: root.notch-mode == "pill";
+                                    clicked => { root.notch-mode = "pill"; root.notch-settings-changed(); root.toast("Mode notch: Pill"); }
                                 }
                                 OptionChip {
                                     label: "Avatar Pet";
@@ -3483,6 +3494,20 @@ export component SettingsView inherits Rectangle {
                                     selected: root.notch-mode == "pet";
                                     clicked => { root.notch-mode = "pet"; root.notch-settings-changed(); root.toast("Mode notch: Avatar Pet"); }
                                 }
+                            }
+                        }
+
+                        // Kurangi gerakan (ReduceMotion, Aksara §6):
+                        // semua durasi animasi island Notch → 1ms.
+                        // Hanya berlaku di mode Notch.
+                        SettingRow {
+                            title: "Kurangi gerakan";
+                            desc: "Matikan animasi morph/fade island Notch (mode Notch saja) — semua durasi jadi instan";
+                            stacked: root.stacked;
+                            Toggle {
+                                toggle-style: root.toggle-style;
+                                checked: root.notch-reduce-motion;
+                                toggled(checked) => { root.notch-reduce-motion = checked; root.notch-settings-changed(); root.toast(checked ? "Kurangi gerakan: nyala" : "Kurangi gerakan: mati"); }
                             }
                         }
 

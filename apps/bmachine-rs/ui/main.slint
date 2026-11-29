@@ -763,9 +763,15 @@ export component AppWindow inherits Window {
     // Dynamic Bar tampil atau tidak (key Settings.DynamicBar.Visible).
     in-out property <bool> app-dynamic-bar-visible: true;
     // Notch hidup (rework 27 Nov 2026): mode notch / avatar pet +
-    // voice SAPI (Windows). Default notch, voice nyala, volume 80,
+    // voice SAPI (Windows). Default pill, voice nyala, volume 80,
     // suara otomatis (Indonesia bila ada di sistem).
-    in-out property <string> app-notch-mode: "notch";
+    // 29 Nov 2026: 3 tampilan — "pill" (pill lama, default),
+    // "notch" (Notch ala Aksara), "pet" (Avatar Pet).
+    in-out property <string> app-notch-mode: "pill";
+    // Kurangi gerakan (ReduceMotion, Aksara §6/§12): semua durasi
+    // animasi island Notch → 1ms. DB Settings.Notch.ReduceMotion,
+    // default false. Hanya berlaku di mode Notch.
+    in-out property <bool> app-notch-reduce-motion: false;
     // Auto-hide Dynamic Island ala layzee (DB
     // Settings.Notch.AutoHide, default true) — berlaku live
     // tanpa restart (timer Rust 500ms).
@@ -2790,6 +2796,7 @@ export component AppWindow inherits Window {
         trello-connected <=> root.app-trello-connected;
         trello-status <=> root.app-trello-status;
         notch-mode <=> root.app-notch-mode;
+        notch-reduce-motion <=> root.app-notch-reduce-motion;
         notch-auto-hide <=> root.app-notch-auto-hide;
         notch-eye-style <=> root.app-notch-eye-style;
         notch-pill-color <=> root.app-notch-pill-color;

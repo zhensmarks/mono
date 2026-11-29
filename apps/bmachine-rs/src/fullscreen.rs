@@ -1,25 +1,34 @@
 //! Deteksi window lain di layar untuk Auto-hide Dynamic Island
-//! (ref layzee / Dynanotch, abeng 28 Nov 11:58–11:59).
+//! (ref layzee / Dynanotch, abeng 28 Nov 11:58–11:59; perilaku
+//! cursor-to-top diselaraskan ke layzee 29 Nov 2026).
 //!
 //! Tiga tingkat tampilan notch (mode Notch):
 //! - Normal (tidak ada window maksimal/fullscreen) → pill penuh 150×32.
 //! - Window lain MAKSIMAL (mis. browser) → garis tipis 4px di tengah
 //!   atas — tidak nutupin tombol close tab.
-//! - Window lain FULLSCREEN (video / game) → notch HILANG TOTAL dan
-//!   tidak muncul walau mouse digerakkan ke atas; muncul lagi saat
-//!   keluar fullscreen.
+//! - Window lain FULLSCREEN (video / game) → notch HILANG TOTAL.
+//!   Muncul lagi saat kursor ke tepi atas layar (layzee) — dicek
+//!   tiap tick auto-hide 500ms.
 //! Mode Avatar Pet: maksimal → pet tetap tampil (blob tidak duduk di
 //! tab bar); fullscreen → hilang juga (blob di atas game sama
 //! mengganggunya).
 //!
+//! Pemetaan 3 style layzee → 3 tampilan BMachine (abeng 29 Nov 2026):
+//! - layzee "Dynamic Island" (mengambang) ≈ BMachine "Pill"
+//!   (mengambang + margin atas PILL_TOP_MARGIN_LOGICAL).
+//! - layzee "Notch" (nempel flush di atas) ≈ BMachine "Notch"
+//!   (Aksara, y=0).
+//! - layzee "Bubble" (cuma Zee/maskot) ≈ BMachine "Pet" (Avatar Pet).
+//!
 //! Deteksi:
 //! - Windows: Win32 mentah (`GetForegroundWindow` + `GetWindowRect`
-//!   vs ukuran layar + work area) lewat FFI `extern "C"` — TANPA
-//!   crate baru (`windows-sys` tidak ada di cache offline).
+//!   vs ukuran layar + work area; `GetCursorPos` untuk cursor)
+//!   lewat FFI `extern "C"` — TANPA crate baru (`windows-sys`
+//!   tidak ada di cache offline).
 //! - Linux: x11rb — `_NET_ACTIVE_WINDOW` + `_NET_WM_STATE`
 //!   (FULLSCREEN / MAXIMIZED_VERT+HORZ) bila ada window manager;
 //!   fallback geometri (jendela viewable terbesar) bila tidak ada WM
-//!   (mis. Xvfb saat verifikasi).
+//!   (mis. Xvfb saat verifikasi); `query_pointer` untuk cursor.
 //!
 //! BATAS YANG JUJUR (bukan klaim): pemicu tingkat 2 adalah "window
 //! foreground MAKSIMAL", BUKAN "video sedang diputar". Deteksi
@@ -76,6 +85,47 @@ pub fn decide_bar_display(mode: &str, state: ScreenState, auto_hide: bool) -> Ba
             }
         }
         ScreenState::Normal => BarDisplay::Full,
+    }
+}
+
+/// Zona tepi atas layar (physical px) untuk "kursor ke atas"
+/// ala layzee: bila kursor ada di zona ini, island yang sedang
+/// auto-hide (Hidden/ThinLine) tampil lagi (Full). Dicek tiap
+/// tick auto-hide 500ms. Nilai 10 px (physical) — cukup lebar
+/// supaya mudah kena, cukup tipis supaya tidak ketrigger saat
+/// kursor sekadar lewat di dekat atas.
+pub const CURSOR_TOP_ZONE_PX: i32 = 10;
+
+/// Apakah posisi kursor (y, physical px) ada di zona tepi atas.
+/// Fungsi murni (di-unit-test).
+pub fn is_at_top(y: i32, zone: i32) -> bool {
+    y >= 0 && y <= zone
+}
+
+/// Posisi kursor saat ini (x, y, physical px) atau None bila
+/// tidak bisa dibaca. Windows: GetCursorPos (FFI). Linux:
+/// x11rb query_pointer.
+pub fn cursor_pos() -> Option<(i32, i32)> {
+    #[cfg(target_os = "windows")]
+    {
+        imp::cursor_pos()
+    }
+    #[cfg(target_os = "linux")]
+    {
+        imp::cursor_pos()
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    {
+        None
+    }
+}
+
+/// Apakah kursor sedang di tepi atas layar (zona layzee).
+/// None (tidak terbaca) → false.
+pub fn cursor_at_top() -> bool {
+    match cursor_pos() {
+        Some((_x, y)) => is_at_top(y, CURSOR_TOP_ZONE_PX),
+        None => false,
     }
 }
 
@@ -152,12 +202,30 @@ mod imp {
         bottom: i32,
     }
 
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    struct Point {
+        x: i32,
+        y: i32,
+    }
+
     #[link(name = "user32")]
     extern "C" {
         fn GetForegroundWindow() -> *mut c_void;
         fn GetWindowRect(hwnd: *mut c_void, rect: *mut Rect) -> i32;
         fn GetSystemMetrics(index: i32) -> i32;
         fn SystemParametersInfoW(action: u32, param: u32, rect: *mut Rect, winini: u32) -> i32;
+        fn GetCursorPos(point: *mut Point) -> i32;
+    }
+
+    pub fn cursor_pos() -> Option<(i32, i32)> {
+        unsafe {
+            let mut p = Point::default();
+            if GetCursorPos(&mut p) == 0 {
+                return None;
+            }
+            Some((p.x, p.y))
+        }
     }
 
     const SM_CXSCREEN: i32 = 0;
@@ -204,6 +272,15 @@ mod imp {
     use x11rb::connection::Connection;
     use x11rb::protocol::xproto::*;
     use x11rb::rust_connection::RustConnection;
+
+    pub fn cursor_pos() -> Option<(i32, i32)> {
+        let Ok((conn, screen_num)) = RustConnection::connect(None) else {
+            return None;
+        };
+        let root = conn.setup().roots[screen_num].root;
+        let reply = conn.query_pointer(root).ok()?.reply().ok()?;
+        Some((reply.root_x as i32, reply.root_y as i32))
+    }
 
     pub fn foreground_screen_state() -> ScreenState {
         let Ok((conn, screen_num)) = RustConnection::connect(None) else {
@@ -437,5 +514,15 @@ mod tests {
         assert_eq!(classify_coverage(150, 32, 1280, 800), ScreenState::Normal);
         // Jendela lebih besar dari layar tetap fullscreen.
         assert_eq!(classify_coverage(1400, 900, 1280, 800), ScreenState::Fullscreen);
+    }
+
+    #[test]
+    fn cursor_at_top_zone() {
+        // Zona tepi atas (layzee): y 0..=10 → di atas.
+        assert!(is_at_top(0, CURSOR_TOP_ZONE_PX));
+        assert!(is_at_top(10, CURSOR_TOP_ZONE_PX));
+        assert!(!is_at_top(11, CURSOR_TOP_ZONE_PX));
+        assert!(!is_at_top(100, CURSOR_TOP_ZONE_PX));
+        assert!(!is_at_top(-1, CURSOR_TOP_ZONE_PX));
     }
 }

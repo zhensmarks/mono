@@ -9,6 +9,7 @@ import { RadialMenuView } from "radial.slint";
 import { ToolboxView } from "modul.slint";
 import { BatchView, BatchRow, RegulerDirRow, RegulerSchoolRow } from "batch.slint";
 import { DocView } from "doc.slint";
+import { NotchIsland } from "notch.slint";
 
 // ============================================================
 // RADIAL MENU WINDOW — 320×320 transparent, topmost, cursor-centered.
@@ -1776,8 +1777,14 @@ component VolumeSlider inherits Rectangle {
 
 export component DynamicBarWindow inherits Window {
     title: "BMachine — Dynamic Bar";
-    width: root.expanded ? 560px : (root.bar-mode == "pet" ? 84px : 150px);
-    height: root.bar-display == "line" ? 4px : (root.expanded ? root.expanded-height : root.pill-h);
+    // Mode "notch" (Aksara): ukuran mengikuti island (compact
+    // 170×30 / panel 464×140 / lyrics 564×140 / notice 336×60),
+    // dianimasikan 260ms ReferenceEase (morph Aksara, spek §6).
+    // Mode "pill"/"pet": ukuran lama, tanpa animasi (0ms).
+    width: root.bar-mode == "notch" ? notch-island.island-w : (root.expanded ? 560px : (root.bar-mode == "pet" ? 84px : 150px));
+    height: root.bar-display == "line" ? 4px : (root.bar-mode == "notch" ? notch-island.island-h : (root.expanded ? root.expanded-height : root.pill-h));
+    animate width { duration: root.bar-mode == "notch" ? 260ms : 0ms; easing: cubic-bezier(0.34, 1.32, 0.5, 1.0); }
+    animate height { duration: root.bar-mode == "notch" ? 260ms : 0ms; easing: cubic-bezier(0.34, 1.32, 0.5, 1.0); }
     background: transparent;
     no-frame: true;
     always-on-top: true;
@@ -1792,6 +1799,10 @@ export component DynamicBarWindow inherits Window {
     callback expanded-changed(bool);
     callback volume-changed(float);
     callback volume-mute-clicked();
+    // Island Notch berubah ukuran target (morph-follow Rust:
+    // recenter tiap 16ms selama ~320ms supaya tetap di tengah
+    // saat lebar dianimasikan).
+    callback island-size-changed();
 
     in-out property <string> stat-editing: "0";
     in-out property <string> stat-revision: "0";
@@ -1803,9 +1814,12 @@ export component DynamicBarWindow inherits Window {
     in-out property <[string]> notif-kinds: [];
     in-out property <[string]> notif-cats: [];
     in-out property <bool> expanded: false;
-    // Mode notch (pill atas-tengah, posisi tetap) atau pet
-    // (avatar bulat bebas, bisa di-drag + wander sendiri).
-    in-out property <string> bar-mode: "notch";
+    // Mode Dynamic Island (3 tampilan, abeng 29 Nov 2026):
+    // "pill" (pill lama, default — mengambang, y = margin atas
+    // PILL_TOP_MARGIN_LOGICAL), "notch" (Notch ala Aksara —
+    // menempel tepi atas, y=0), "pet" (avatar bulat bebas,
+    // bisa di-drag + wander sendiri).
+    in-out property <string> bar-mode: "pill";
     // Tampilan notch oleh auto-hide (diisi Rust, timer 500ms):
     // "full" = pill 150×32 biasa; "line" = garis tipis 4px
     // (window lain maksimal). "hidden" tidak ada di sini —
@@ -1827,6 +1841,56 @@ export component DynamicBarWindow inherits Window {
     // gelap — supaya selalu terbaca di warna pill apa pun.
     property <bool> pill-dark: (0.299 * root.pill-color.red + 0.587 * root.pill-color.green + 0.114 * root.pill-color.blue) < 128;
     property <color> pill-ink: root.pill-dark ? #ffffff : #111111;
+    // --- Data island Notch (Aksara) — diisi Rust (tick 250ms
+    // untuk jam + countdown Fokus; sisanya saat berubah) ---
+    in-out property <string> notch-clock: "00:00";
+    in-out property <string> notch-date: "";
+    in-out property <int> notch-battery: -1;
+    in-out property <color> notch-glow-color: #3388ff;
+    in-out property <bool> notch-reduce-motion: false;
+    in-out property <bool> notch-pointer-inside: true; // kursor di dalam window bar (diisi Rust; leave-timer Notch)
+    in-out property <int> notch-focus-remaining: 1500;
+    in-out property <bool> notch-focus-running: false;
+    in-out property <bool> notch-focus-is-break: false;
+    in-out property <string> notch-focus-label: "Focus time";
+    in-out property <int> notch-water-today: 0;
+    in-out property <int> notch-water-goal: 2000;
+    in-out property <int> notch-water-serving: 250;
+    in-out property <[int]> notch-water-chart: [];
+    in-out property <int> notch-water-reminder-min: 60;
+    in-out property <bool> notch-water-reminder-on: true;
+    in-out property <[string]> notch-todo-texts: [];
+    in-out property <[bool]> notch-todo-dones: [];
+    in-out property <int> notch-todo-done-count: 0;
+    in-out property <[string]> notch-shelf-paths: [];
+    in-out property <[string]> notch-shelf-names: [];
+    in-out property <[string]> notch-shelf-details: [];
+    in-out property <[bool]> notch-shelf-is-image: [];
+    in-out property <[bool]> notch-shelf-is-folder: [];
+    // Trigger notice dari Rust (naikkan counter).
+    in-out property <int> notch-playback-trigger: 0;
+    in-out property <string> notch-playback-kind: "play";
+    in-out property <string> notch-playback-title: "";
+    in-out property <string> notch-playback-player: "";
+    in-out property <int> notch-device-trigger: 0;
+    in-out property <string> notch-device-kind: "charging";
+    in-out property <string> notch-device-title: "";
+    in-out property <string> notch-device-sub: "";
+    in-out property <string> notch-device-value: "";
+    // Callback aksi island ke Rust.
+    callback notch-focus-start-pause();
+    callback notch-focus-set-mode(string);
+    callback notch-focus-reset();
+    callback notch-water-drink();
+    callback notch-water-save-settings(int, int, int);
+    callback notch-todo-add(string);
+    callback notch-todo-toggle(int);
+    callback notch-todo-edit(int, string);
+    callback notch-todo-delete(int);
+    callback notch-shelf-add();
+    callback notch-shelf-open(int);
+    callback notch-shelf-unpin(int);
+    callback notch-shelf-clear();
     // True saat mouse di dalam window (dipakai Rust: pet tidak
     // wander saat sedang di-hover).
     in-out property <bool> pet-hovering: false;
@@ -1960,7 +2024,7 @@ export component DynamicBarWindow inherits Window {
     // menembus ke aplikasi di bawahnya.
     bar-touch := TouchArea {
         x: 0; y: 0; width: 100%; height: 100%;
-        enabled: root.bar-display != "line";
+        enabled: root.bar-display != "line" && root.bar-mode != "notch";
         mouse-cursor: pointer;
         changed has-hover => {
             if (self.has-hover) {
@@ -2008,6 +2072,67 @@ export component DynamicBarWindow inherits Window {
         }
     }
 
+    // --- Island Notch ala Aksara (mode "notch" saja) ---
+    // Mengisi seluruh window (ukuran window mengikuti island).
+    // Disembunyikan saat auto-hide garis (window 4px) — garis
+    // tipis di VerticalLayout yang tampil.
+    notch-island := NotchIsland {
+        x: 0; y: 0; width: 100%; height: 100%;
+        visible: root.bar-mode == "notch" && root.bar-display != "line";
+        active: root.bar-mode == "notch" && root.bar-display != "line";
+        pill-color: root.pill-color;
+        glow-color: root.notch-glow-color;
+        reduce-motion: root.notch-reduce-motion;
+        pointer-inside: root.notch-pointer-inside;
+        clock-text: root.notch-clock;
+        date-text: root.notch-date;
+        battery-pct: root.notch-battery;
+        playing: false;
+        focus-remaining: root.notch-focus-remaining;
+        focus-running: root.notch-focus-running;
+        focus-is-break: root.notch-focus-is-break;
+        focus-label: root.notch-focus-label;
+        water-today-ml: root.notch-water-today;
+        water-goal-ml: root.notch-water-goal;
+        water-serving-ml: root.notch-water-serving;
+        water-chart: root.notch-water-chart;
+        water-reminder-min: root.notch-water-reminder-min;
+        water-reminder-on: root.notch-water-reminder-on;
+        todo-texts: root.notch-todo-texts;
+        todo-dones: root.notch-todo-dones;
+        todo-done-count: root.notch-todo-done-count;
+        shelf-paths: root.notch-shelf-paths;
+        shelf-names: root.notch-shelf-names;
+        shelf-details: root.notch-shelf-details;
+        shelf-is-image: root.notch-shelf-is-image;
+        shelf-is-folder: root.notch-shelf-is-folder;
+        playback-notice-trigger: root.notch-playback-trigger;
+        playback-notice-kind: root.notch-playback-kind;
+        playback-notice-title: root.notch-playback-title;
+        playback-notice-player: root.notch-playback-player;
+        device-notice-trigger: root.notch-device-trigger;
+        device-notice-kind: root.notch-device-kind;
+        device-notice-title: root.notch-device-title;
+        device-notice-sub: root.notch-device-sub;
+        device-notice-value: root.notch-device-value;
+        island-size-changed => { root.island-size-changed(); }
+        open-dashboard => { root.open-dashboard(); }
+        close-panel => { root.close-window(); }
+        focus-start-pause => { root.notch-focus-start-pause(); }
+        focus-set-mode(mode) => { root.notch-focus-set-mode(mode); }
+        focus-reset => { root.notch-focus-reset(); }
+        water-drink => { root.notch-water-drink(); }
+        water-save-settings(goal, serving, reminder) => { root.notch-water-save-settings(goal, serving, reminder); }
+        todo-add(text) => { root.notch-todo-add(text); }
+        todo-toggle(i) => { root.notch-todo-toggle(i); }
+        todo-edit(i, text) => { root.notch-todo-edit(i, text); }
+        todo-delete(i) => { root.notch-todo-delete(i); }
+        shelf-add => { root.notch-shelf-add(); }
+        shelf-open(i) => { root.notch-shelf-open(i); }
+        shelf-unpin(i) => { root.notch-shelf-unpin(i); }
+        shelf-clear => { root.notch-shelf-clear(); }
+    }
+
     VerticalLayout {
         padding: 0;
         spacing: 8px;
@@ -2038,7 +2163,7 @@ export component DynamicBarWindow inherits Window {
         // sprite-nya sendiri yang menentukan bentuk (latar sheet
         // transparan, seperti PetDex Desktop).
         Rectangle {
-            visible: root.bar-display != "line";
+            visible: root.bar-display != "line" && root.bar-mode != "notch";
             width: root.pill-w;
             x: root.expanded ? (root.bar-mode == "pet" ? 8px : (parent.width - root.pill-w) / 2) : 0px;
             height: root.pill-h;
@@ -2120,8 +2245,8 @@ export component DynamicBarWindow inherits Window {
             }
         }
 
-        // ----- Panel mengembang (hanya saat hover) -----
-        if root.expanded : Rectangle {
+        // ----- Panel mengembang (hanya saat hover; bukan mode notch) -----
+        if root.expanded && root.bar-mode != "notch" : Rectangle {
             height: root.panel-h;
             background: Design.surface-elevated;
             border-color: Design.separator;
