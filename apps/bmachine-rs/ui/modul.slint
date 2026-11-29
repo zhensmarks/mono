@@ -38,56 +38,6 @@ component OptionChip inherits Rectangle {
     }
 }
 
-// Drop zone Toolbox: klik = pilih file/folder (mockup — isi path contoh).
-component DropZone inherits Rectangle {
-    in property <string> title;
-    in property <string> hint;
-    callback clicked();
-    callback right-clicked(); // klik kanan = kembali (§10.11): TouchArea
-    // di atas menelan event tombol kanan, jadi harus diteruskan eksplisit.
-    height: 96px;
-    background: Design.bg-input;
-    border-color: Design.border-hover;
-    border-width: 1px;
-    border-radius: Design.radius-md;
-    drop-touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-        pointer-event(ev) => {
-            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
-                root.right-clicked();
-            }
-        }
-    }
-    VerticalLayout {
-        alignment: center;
-        spacing: 4px;
-        padding-left: Design.space-md;
-        padding-right: Design.space-md;
-        Text {
-            text: "+";
-            font-size: 24px;
-            font-weight: 300;
-            color: Design.text-muted;
-            horizontal-alignment: center;
-        }
-        Text {
-            text: title;
-            font-size: Design.font-body;
-            font-weight: 700;
-            color: Design.text-primary;
-            horizontal-alignment: center;
-        }
-        Text {
-            text: hint;
-            font-size: Design.font-button;
-            color: Design.text-secondary;
-            horizontal-alignment: center;
-            wrap: word-wrap;
-        }
-    }
-}
-
 // Label seksi eyebrow (gaya "Section" C#: mono, kecil, tracking lebar).
 component SectionLabel inherits Text {
     font-family: "JetBrains Mono";
@@ -162,69 +112,262 @@ component MiniProgress inherits Rectangle {
 
 // ================= TOOLBOX =================
 // Tab MantraNama / MantraGanda / PsdBucin (BMACHINE_ALUR_APLIKASI.md §4.5).
+// ================= TOOLBOX =================
+// Grid launcher 4 modul (C# ToolboxViewModel.Modules) + overlay popup
+// per modul. Tampilan AWAL selalu grid; klik kartu membuka modulnya
+// sebagai popup di atas grid; proses tetap jalan di background dan
+// statusnya tampil di kartu + footer (C# BackgroundSummary).
+// (Rework 30 Nov 2026 — komplain abeng: port lama langsung membuka
+// MantraNama tanpa grid. Breadcrumb "← TOOLBOX" ada di dalam popup,
+// sesuai C#; klik kanan menutup popup / window, §10.11.)
+
+component ModuleCard inherits Rectangle {
+    in property <string> mod-name;
+    in property <string> mod-desc;
+    in property <string> icon-name;
+    in property <color> tint;
+    in property <string> badge: "";
+    in property <bool> enabled: true;
+    in property <bool> running: false;
+    in property <int> step: 0;
+    in property <int> max: 0;
+    in property <float> progress: 0.0;
+    in property <bool> has-numeric-progress: true;
+    callback clicked();
+
+    property <string> pill: !enabled ? "LOCKED" : running ? "LIHAT" : "OPEN";
+
+    background: Design.card-bg;
+    border-color: card-touch.has-hover && enabled ? Design.border-hover : Design.separator;
+    border-width: 1px;
+    border-radius: Design.radius-lg;
+    opacity: enabled ? 1 : 0.55;
+    clip: true;
+
+    card-touch := TouchArea {
+        width: 100%; height: 100%;
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 10px;
+
+        HorizontalLayout {
+            spacing: 12px;
+            Rectangle {
+                width: 48px;
+                height: 48px;
+                background: root.tint.with-alpha(0.16);
+                border-radius: Design.radius-md;
+                SvgIcon {
+                    x: 12px; y: 12px;
+                    name: root.icon-name;
+                    size: 24px;
+                    icon-color: root.tint;
+                }
+            }
+            VerticalLayout {
+                spacing: 4px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: root.mod-name;
+                        font-size: 16px;
+                        font-weight: 800;
+                        color: Design.text-primary;
+                        vertical-alignment: center;
+                    }
+                    Chip {
+                        width: 56px;
+                        label: root.pill;
+                        accent: !root.enabled ? Design.status-warning : root.running ? Design.status-success : Design.accent;
+                    }
+                    if root.badge != "" : Chip {
+                        width: 96px;
+                        label: root.badge;
+                        accent: Design.status-warning;
+                    }
+                }
+                Text {
+                    text: root.mod-desc;
+                    font-size: Design.font-body;
+                    color: Design.text-secondary;
+                    wrap: word-wrap;
+                    vertical-alignment: top;
+                }
+            }
+        }
+
+        Rectangle { vertical-stretch: 1; }
+
+        if root.running : Rectangle {
+            height: 4px;
+            background: Design.bg-input;
+            border-radius: 2px;
+            Rectangle {
+                width: parent.width * (root.has-numeric-progress ? root.progress : 0.5);
+                height: 100%;
+                background: root.tint;
+                border-radius: 2px;
+            }
+        }
+        if root.running : Text {
+            text: root.has-numeric-progress ? root.step + " / " + root.max : "BERJALAN…";
+            font-size: Design.font-caption;
+            font-weight: 600;
+            color: Design.text-muted;
+        }
+    }
+}
+
 export component ToolboxView inherits Rectangle {
     callback back();
     callback toast(string);
-    in-out property <string> tool-tab: "MantraNama";
+    in-out property <string> tool-tab: "PsdBucin";
     // Gaya toggle on/off ("classic" | "pill" | "outline") — diikat
     // dari ToolboxWindow (didorong Rust), lihat DESIGN_SYSTEM.md §5.2.
     in-out property <string> toggle-style: "classic";
+    // Overlay popup terbuka atau grid launcher tampil. Rust menutup
+    // overlay tiap kali window dibuka (launcher-first, C# parity).
+    in-out property <bool> overlay-open: false;
 
-    // --- State mockup per tab (eksekusi nyata = Fase 6) ---
-    in-out property <string> nama-example: "";
-    in-out property <bool> nama-processed: false;
-    in-out property <bool> nama-autopair: true;
-    in-out property <string> nama-status: "Siap — 0 pasangan terdeteksi.";
+    // --- Status background per modul (didorong Rust tiap tick) ---
+    in-out property <bool> bucin-running: false;
+    in-out property <int> bucin-step: 0;
+    in-out property <int> bucin-max: 0;
+    in-out property <float> bucin-progress: 0.0;
+    in-out property <bool> ganda-running: false;
+    in-out property <int> ganda-step: 0;
+    in-out property <int> ganda-max: 0;
+    in-out property <float> ganda-progress: 0.0;
+    in-out property <bool> nama-running: false;
+    // Ringkasan footer (C# BackgroundSummary): "SIAP" atau
+    // "BUCIN x/y • NAMA BERJALAN • GANDA x/y".
+    in-out property <string> background-summary: "SIAP";
+
+    property <bool> any-running: root.bucin-running || root.ganda-running || root.nama-running;
+    property <string> module-title: root.tool-tab == "PsdBucin" ? "MANTRA BUCIN" : root.tool-tab == "MantraNama" ? "MANTRA NAMA" : root.tool-tab == "MantraGanda" ? "MANTRA GANDA" : "MANTRA DATA";
+    // Breadcrumb disembunyikan saat viewer manual Bucin (C#).
+    property <bool> show-breadcrumb: !(root.tool-tab == "PsdBucin" && root.bucin-viewer);
+
+    // --- MantraNama simple (C# MantraNamaViewModel) ---
+    in-out property <string> nama-find: "";
+    in-out property <string> nama-replace: "";
+    in-out property <bool> nama-use-regex: false;
+    in-out property <bool> nama-case-sensitive: false;
+    in-out property <bool> nama-match-all: true;
+    in-out property <bool> nama-exclude-ext: true;
+    in-out property <string> nama-filter: "";
+    in-out property <string> nama-status: "Pilih file atau folder sumber terlebih dahulu";
+    in-out property <bool> nama-advanced: false;
+    in-out property <[string]> nama-row-original;
+    in-out property <[string]> nama-row-new;
+    in-out property <[bool]> nama-row-changed;
+
+    // --- MantraNama advanced (list mode; thumbnail mode belum dibuat) ---
+    in-out property <string> adv-ref-folder: "";
+    in-out property <string> adv-target-folder: "";
+    in-out property <int> adv-filter-index: 0;
+    in-out property <bool> adv-include-sub: false;
+    in-out property <bool> adv-group-folder: false;
+    in-out property <int> adv-sort-index: 0;
+    in-out property <string> adv-status: "";
+    in-out property <string> adv-undo-label: "";
+    in-out property <bool> adv-can-undo: false;
+    in-out property <string> adv-unmatched: "";
+    in-out property <[string]> adv-ref-names;
+    in-out property <[bool]> adv-ref-paired;
+    in-out property <[bool]> adv-ref-header;
+    in-out property <[string]> adv-ref-count;
+    in-out property <[string]> adv-target-names;
+    in-out property <[bool]> adv-target-paired;
+    in-out property <[bool]> adv-target-header;
+    in-out property <[string]> adv-target-count;
+    in-out property <[string]> adv-pair-ref;
+    in-out property <[string]> adv-pair-target;
+    in-out property <[string]> adv-pair-result;
+    in-out property <[string]> adv-pair-status;
+    in-out property <[bool]> adv-pair-reviewed;
+
+    // --- MantraGanda (C# MantraGandaViewModel) ---
     in-out property <string> ganda-master: "";
     in-out property <string> ganda-data: "";
-    in-out property <string> ganda-count: "2";
+    in-out property <string> ganda-count: "10";
     in-out property <string> ganda-start: "1";
     in-out property <string> ganda-sep: " ";
     in-out property <string> ganda-base: "";
-    in-out property <bool> ganda-running: false;
-    in-out property <int> ganda-step: 0;
-    in-out property <float> ganda-progress: 0.0;
-    in-out property <string> ganda-status: "Siap untuk menggandakan.";
+    in-out property <int> ganda-format: 0;
+    in-out property <string> ganda-status: "Pilih file/folder sumber terlebih dahulu";
+    in-out property <string> ganda-action-label: "Gandakan Sekarang";
+    in-out property <bool> ganda-manual-visible: true;
+
+    // --- PsdBucin (C# PsdBucinViewModel) ---
     in-out property <string> bucin-master: "";
     in-out property <string> bucin-photo: "";
-    in-out property <bool> bucin-running: false;
-    in-out property <int> bucin-step: 0;
-    in-out property <float> bucin-progress: 0.0;
     in-out property <string> bucin-status: "Menunggu Folder...";
+    in-out property <bool> bucin-viewer: false;
+    in-out property <string> bucin-viewer-file: "";
+    in-out property <int> bucin-viewer-index: 0;
+    in-out property <int> bucin-viewer-total: 0;
+    in-out property <image> bucin-viewer-image;
+    in-out property <bool> bucin-viewer-loading: false;
+    in-out property <bool> bucin-viewer-saving: false;
+    in-out property <string> bucin-typing-query: "";
+    in-out property <[string]> bucin-btn-name;
+    in-out property <[string]> bucin-btn-key;
+    in-out property <[color]> bucin-btn-color;
+    in-out property <[string]> bucin-btn-path;
 
-    // Timer mockup: 20 langkah × 150ms ≈ 3 detik sampai selesai.
-    ganda-timer := Timer {
-        interval: 150ms;
-        running: root.ganda-running;
-        triggered => {
-            root.ganda-step += 1;
-            root.ganda-progress = root.ganda-step * 0.05;
-            if (root.ganda-step >= 20) {
-                root.ganda-running = false;
-                root.ganda-status = "Selesai — file digandakan ×" + root.ganda-count + " (mockup).";
-                root.toast("MantraGanda: selesai — ×" + root.ganda-count + " (mockup).");
-            } else {
-                root.ganda-status = "Menggandakan… " + root.ganda-step + "/20 (mockup)";
-            }
-        }
-    }
-    bucin-timer := Timer {
-        interval: 150ms;
-        running: root.bucin-running;
-        triggered => {
-            root.bucin-step += 1;
-            root.bucin-progress = root.bucin-step * 0.05;
-            if (root.bucin-step >= 20) {
-                root.bucin-running = false;
-                root.bucin-status = "Selesai — PSD dibuat dari folder foto (mockup).";
-                root.toast("PsdBucin: selesai — PSD dibuat (mockup).");
-            } else {
-                root.bucin-status = "Memproses… " + root.bucin-step + "/20 (mockup)";
-            }
-        }
+    // --- Callback ke Rust (drain channel tiap tick) ---
+    callback toolbox-tick();
+    // MantraNama simple
+    callback nama-add-files();
+    callback nama-add-folder();
+    callback nama-refresh(string, string, bool, bool, bool, bool, string);
+    callback nama-remove-parentheses();
+    callback nama-execute();
+    callback nama-clear();
+    // MantraNama advanced
+    callback adv-pick-ref();
+    callback adv-pick-target();
+    callback adv-refresh(int, bool, bool, int);
+    callback adv-auto-pair();
+    callback adv-review-all(bool);
+    callback adv-pair-review-changed(int, bool);
+    callback adv-execute();
+    callback adv-undo();
+    callback adv-clear();
+    // MantraGanda
+    callback ganda-pick-master();
+    callback ganda-pick-data();
+    callback ganda-clear();
+    callback ganda-refresh(string, string, string, int, string);
+    callback ganda-execute();
+    callback ganda-stop();
+    // PsdBucin
+    callback bucin-pick-master();
+    callback bucin-pick-photo();
+    // Mode OTOMATIS tidak ada — C# menghapus StartAutoAsync
+    // ("switching to manual mode only"); yang ada hanya viewer manual
+    // + proses file (drop) via tombol PROSES FILE FOTO.
+    callback bucin-start-manual();
+    callback bucin-process-file();
+    callback bucin-typing(string);
+    callback bucin-viewer-skip();
+    callback bucin-viewer-process(string);
+    callback bucin-viewer-close();
+
+    // Timer tick 200ms: Rust menguras channel worker -> dorong properti.
+    toolbox-tick-timer := Timer {
+        interval: 200ms;
+        running: true;
+        triggered => { root.toolbox-tick(); }
     }
 
-    // Klik kanan = kembali ke dashboard (C# OnEmbeddedViewPointerPressed).
+    // Klik kanan di launcher = kembali ke dashboard (C# OnEmbeddedViewPointerPressed).
     toolbox-back-touch := TouchArea {
         width: 100%; height: 100%;
         pointer-event(ev) => {
@@ -234,471 +377,102 @@ export component ToolboxView inherits Rectangle {
         }
     }
 
+    // ================= LAUNCHER =================
     VerticalLayout {
         width: 100%;
         height: 100%;
+        visible: !root.overlay-open;
         padding-left: Design.space-xl;
         padding-right: Design.space-xl;
-        padding-bottom: 30px;
+        padding-top: Design.space-xl;
+        padding-bottom: Design.space-xl;
         spacing: Design.space-md;
 
         HorizontalLayout {
-            height: 36px;
+            height: 44px;
             spacing: Design.space-sm;
-            Text {
-                text: "TOOLBOX";
-                font-size: Design.font-h2;
-                font-weight: 800;
-                color: Design.text-primary;
-                vertical-alignment: center;
+            VerticalLayout {
+                spacing: 2px;
+                Text {
+                    text: "BMACHINE TOOLBOX";
+                    font-size: 18px;
+                    font-weight: 800;
+                    color: Design.text-primary;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: "Pilih modul untuk memulai — proses tetap jalan di background.";
+                    font-size: Design.font-caption;
+                    color: Design.text-muted;
+                    vertical-alignment: center;
+                }
             }
         }
 
         HorizontalLayout {
-            height: 32px;
-            spacing: 2px;
-            NavTab {
-                label: "MantraNama";
-                selected: root.tool-tab == "MantraNama";
-                clicked => { root.tool-tab = "MantraNama"; }
-            }
-            NavTab {
-                label: "MantraGanda";
-                selected: root.tool-tab == "MantraGanda";
-                clicked => { root.tool-tab = "MantraGanda"; }
-            }
-            NavTab {
-                label: "PsdBucin";
-                selected: root.tool-tab == "PsdBucin";
-                clicked => { root.tool-tab = "PsdBucin"; }
-            }
-        }
-
-        Rectangle {
             vertical-stretch: 1;
-
-            // --- MantraNama: rapikan nama file (pair referensi → target) ---
-            // Flickable: isi tab bisa lebih tinggi dari area (520x600) —
-            // scroll supaya tombol bawah tetap terjangkau. height =
-            // max(viewport, isi): di layar tinggi kartu stretch mengisi
-            // area seperti sebelumnya; di layar pendek isi melebihi
-            // viewport dan bisa di-scroll.
-            Flickable {
-                x: 0; y: 0; width: 100%; height: 100%;
-                visible: root.tool-tab == "MantraNama";
-                VerticalLayout {
-                    x: 0; width: 100%;
-                    height: max(parent.height, self.preferred-height);
-                    spacing: Design.space-md;
-                Card {
-                    height: nama-card-layout.preferred-height;
-                    nama-card-layout := VerticalLayout {
-                        padding: Design.space-md;
-                        spacing: Design.space-md;
-                        SectionLabel { text: "SUMBER — RAPIKAN NAMA FILE"; }
-                        DropZone {
-                            title: "Drop file/folder di sini";
-                            hint: "Nama file akan dirapikan mengikuti referensi (MantraNama).";
-                            clicked => { root.toast("Pilih file… (dialog file di aplikasi asli)"); }
-                            right-clicked => { root.back(); }
-                        }
-                        TextField {
-                            text: root.nama-example;
-                            placeholder: "";
-                            edited(text) => { root.nama-example = text; }
-                        }
-                        HorizontalLayout {
-                            height: 36px;
-                            spacing: Design.space-sm;
-                            Btn {
-                                label: "PROSES NAMA";
-                                variant: "primary";
-                                clicked => {
-                                    root.nama-processed = true;
-                                    root.nama-status = "Selesai — 3 nama dirapikan (mockup).";
-                                    root.toast("MantraNama: 3 nama dirapikan (mockup).");
-                                }
-                            }
-                            Btn {
-                                label: "BERSIHKAN";
-                                variant: "ghost";
-                                clicked => {
-                                    root.nama-example = "";
-                                    root.nama-processed = false;
-                                    root.nama-status = "Siap — 3 pasangan terdeteksi (contoh).";
-                                    root.toast("MantraNama: dibersihkan.");
-                                }
-                            }
-                            Rectangle { horizontal-stretch: 1; }
-                            Text {
-                                text: "Auto-pair";
-                                font-size: Design.font-button;
-                                font-weight: 600;
-                                color: Design.text-secondary;
-                                vertical-alignment: center;
-                            }
-                            Rectangle {
-                                width: 64px;
-                                height: 36px;
-                                Toggle {
-                                    x: 0; y: 6px;
-                                    toggle-style: root.toggle-style;
-                                    checked: root.nama-autopair;
-                                    toggled(on) => {
-                                        root.nama-autopair = on;
-                                        root.toast(on ? "Auto-pair aktif — pasangan diurutkan otomatis." : "Auto-pair mati — pasangan diatur manual.");
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                Card {
-                    vertical-stretch: 1;
-                    VerticalLayout {
-                        padding: Design.space-md;
-                        spacing: Design.space-xs;
-                        HorizontalLayout {
-                            height: 20px;
-                            SectionLabel { text: "PREVIEW PASANGAN — REFERENSI → TARGET"; }
-                            Rectangle { horizontal-stretch: 1; }
-                            Text {
-                                text: "0 pasangan";
-                                font-size: Design.font-caption;
-                                font-weight: 600;
-                                color: Design.text-muted;
-                                vertical-alignment: center;
-                            }
-                        }
-                        HSeparator { }
-                        Rectangle { vertical-stretch: 1; }
-                        Text {
-                            text: "Pasangan dihitung dari folder referensi & target (Fase 6).";
-                            font-size: Design.font-caption;
-                            color: Design.text-muted;
-                            wrap: word-wrap;
-                        }
-                    }
+            spacing: 14px;
+            ModuleCard {
+                horizontal-stretch: 1;
+                mod-name: "MANTRA BUCIN";
+                mod-desc: "Otomatis generate master PSD dari folder foto.";
+                icon-name: "layers";
+                tint: #3b82f6;
+                running: root.bucin-running;
+                step: root.bucin-step;
+                max: root.bucin-max;
+                progress: root.bucin-progress;
+                clicked => {
+                    root.tool-tab = "PsdBucin";
+                    root.overlay-open = true;
                 }
             }
-            }
-
-            // --- MantraGanda: gandakan file (master + data opsional + konfigurasi) ---
-            Flickable {
-                x: 0; y: 0; width: 100%; height: 100%;
-                visible: root.tool-tab == "MantraGanda";
-                VerticalLayout {
-                    x: 0; width: 100%;
-                    height: max(parent.height, self.preferred-height);
-                    spacing: Design.space-md;
-                Card {
-                    height: ganda-card-layout.preferred-height;
-                    ganda-card-layout := VerticalLayout {
-                        padding: Design.space-md;
-                        spacing: Design.space-md;
-                        SectionLabel { text: "FILE / FOLDER MASTER"; }
-                        DropZone {
-                            title: "Drop file master template di sini";
-                            hint: "File master PSD / folder yang akan digandakan.";
-                            clicked => {
-                                root.toast("Pilih folder belum tersedia — ketik path manual di kolom.");
-                            }
-                            right-clicked => { root.back(); }
-                        }
-                        HorizontalLayout {
-                            height: 36px;
-                            spacing: Design.space-sm;
-                            TextField {
-                                horizontal-stretch: 1;
-                                text: root.ganda-master;
-                                placeholder: "Path file atau folder master...";
-                                edited(text) => { root.ganda-master = text; }
-                            }
-                            Btn {
-                                label: "PILIH";
-                                variant: "secondary";
-                                clicked => {
-                                    root.toast("Pilih folder belum tersedia — ketik path manual di kolom.");
-                                }
-                            }
-                        }
-                        HorizontalLayout {
-                            height: 36px;
-                            spacing: Design.space-sm;
-                            TextField {
-                                horizontal-stretch: 1;
-                                text: root.ganda-data;
-                                placeholder: "Path folder data tambahan (opsional)...";
-                                edited(text) => { root.ganda-data = text; }
-                            }
-                            Btn {
-                                label: "PILIH";
-                                variant: "secondary";
-                                clicked => {
-                                    root.toast("Pilih folder belum tersedia — ketik path manual di kolom.");
-                                }
-                            }
-                        }
-                    }
-                }
-                Card {
-                    height: ganda-cfg-layout.preferred-height;
-                    ganda-cfg-layout := VerticalLayout {
-                        padding: Design.space-md;
-                        spacing: Design.space-md;
-                        SectionLabel { text: "KONFIGURASI"; }
-                        HorizontalLayout {
-                            height: 36px;
-                            spacing: Design.space-sm;
-                            Text {
-                                text: "Jumlah ganda";
-                                font-size: Design.font-body;
-                                font-weight: 700;
-                                color: Design.text-primary;
-                                vertical-alignment: center;
-                            }
-                            TextField {
-                                width: 80px;
-                                text: root.ganda-count;
-                                placeholder: "2";
-                                edited(text) => { root.ganda-count = text; }
-                            }
-                            Text {
-                                text: "Mulai dari";
-                                font-size: Design.font-body;
-                                font-weight: 700;
-                                color: Design.text-primary;
-                                vertical-alignment: center;
-                            }
-                            TextField {
-                                width: 64px;
-                                text: root.ganda-start;
-                                placeholder: "1";
-                                edited(text) => { root.ganda-start = text; }
-                            }
-                            Text {
-                                text: "Pisah";
-                                font-size: Design.font-body;
-                                font-weight: 700;
-                                color: Design.text-primary;
-                                vertical-alignment: center;
-                            }
-                            TextField {
-                                width: 48px;
-                                text: root.ganda-sep;
-                                placeholder: " ";
-                                edited(text) => { root.ganda-sep = text; }
-                            }
-                            Rectangle { horizontal-stretch: 1; }
-                        }
-                        TextField {
-                            text: root.ganda-base;
-                            placeholder: "Nama dasar (kosong = nama asli)";
-                            edited(text) => { root.ganda-base = text; }
-                        }
-                    }
-                }
-                Card {
-                    vertical-stretch: 1;
-                    VerticalLayout {
-                        padding: Design.space-md;
-                        spacing: Design.space-md;
-                        SectionLabel { text: "PROGRESS"; }
-                        Text {
-                            text: root.ganda-status;
-                            font-size: Design.font-body;
-                            color: Design.text-secondary;
-                        }
-                        MiniProgress { frac: root.ganda-progress; }
-                        HorizontalLayout {
-                            height: 36px;
-                            spacing: Design.space-sm;
-                            Btn {
-                                label: "GANDAKAN SEKARANG";
-                                variant: "primary";
-                                clicked => {
-                                    if (root.ganda-master == "") {
-                                        root.toast("Pilih file/folder master dulu.");
-                                    } else if (root.ganda-running) {
-                                        root.toast("Duplikasi sedang berjalan…");
-                                    } else {
-                                        root.ganda-running = true;
-                                        root.ganda-step = 0;
-                                        root.ganda-progress = 0.0;
-                                        root.ganda-status = "Menggandakan… 0/20 (mockup)";
-                                        root.toast("MantraGanda: menggandakan ×" + root.ganda-count + " (mockup).");
-                                    }
-                                }
-                            }
-                            Btn {
-                                label: "BERHENTI";
-                                variant: "danger";
-                                clicked => {
-                                    if (root.ganda-running) {
-                                        root.ganda-running = false;
-                                        root.ganda-status = "Dihentikan di langkah " + root.ganda-step + "/20 (mockup).";
-                                        root.toast("MantraGanda: duplikasi dihentikan (mockup).");
-                                    } else {
-                                        root.toast("Tidak ada proses duplikasi yang berjalan.");
-                                    }
-                                }
-                            }
-                            Btn {
-                                label: "BERSIHKAN";
-                                variant: "ghost";
-                                clicked => {
-                                    root.ganda-master = "";
-                                    root.ganda-data = "";
-                                    root.ganda-base = "";
-                                    root.ganda-running = false;
-                                    root.ganda-progress = 0.0;
-                                    root.ganda-step = 0;
-                                    root.ganda-status = "Siap untuk menggandakan.";
-                                    root.toast("MantraGanda: dibersihkan.");
-                                }
-                            }
-                            Rectangle { horizontal-stretch: 1; }
-                        }
-                        Rectangle { vertical-stretch: 1; }
-                    }
+            ModuleCard {
+                horizontal-stretch: 1;
+                mod-name: "MANTRA NAMA";
+                mod-desc: "Cocokkan & ganti nama antar panel master PSD.";
+                icon-name: "edit-3";
+                tint: #14b8a6;
+                running: root.nama-running;
+                has-numeric-progress: false;
+                clicked => {
+                    root.tool-tab = "MantraNama";
+                    root.overlay-open = true;
                 }
             }
-            }
-
-            // --- PsdBucin: duplicator PSD (master + foto + validasi) ---
-            Flickable {
-                x: 0; y: 0; width: 100%; height: 100%;
-                visible: root.tool-tab == "PsdBucin";
-                VerticalLayout {
-                    x: 0; width: 100%;
-                    height: max(parent.height, self.preferred-height);
-                    spacing: Design.space-md;
-                Card {
-                    height: bucin-master-layout.preferred-height;
-                    bucin-master-layout := VerticalLayout {
-                        padding: Design.space-md;
-                        spacing: Design.space-md;
-                        SectionLabel { text: "MASTER & OUTPUT"; }
-                        DropZone {
-                            title: "Drop folder template master PSD di sini";
-                            hint: "Seret folder template master PSD ke sini.";
-                            clicked => {
-                                root.toast("Pilih folder belum tersedia — ketik path manual di kolom.");
-                            }
-                            right-clicked => { root.back(); }
-                        }
-                        HorizontalLayout {
-                            height: 36px;
-                            spacing: Design.space-sm;
-                            TextField {
-                                horizontal-stretch: 1;
-                                text: root.bucin-master;
-                                placeholder: "Path folder master PSD...";
-                                edited(text) => { root.bucin-master = text; }
-                            }
-                            Btn {
-                                label: "PILIH";
-                                variant: "secondary";
-                                clicked => {
-                                    root.toast("Pilih folder belum tersedia — ketik path manual di kolom.");
-                                }
-                            }
-                        }
-                    }
-                }
-                Card {
-                    height: bucin-photo-layout.preferred-height;
-                    bucin-photo-layout := VerticalLayout {
-                        padding: Design.space-md;
-                        spacing: Design.space-md;
-                        SectionLabel { text: "INPUT FOTO"; }
-                        DropZone {
-                            title: "Drop folder foto JPG di sini";
-                            hint: "Seret folder foto JPG sumber ke sini.";
-                            clicked => {
-                                root.toast("Pilih folder belum tersedia — ketik path manual di kolom.");
-                            }
-                            right-clicked => { root.back(); }
-                        }
-                        HorizontalLayout {
-                            height: 36px;
-                            spacing: Design.space-sm;
-                            TextField {
-                                horizontal-stretch: 1;
-                                text: root.bucin-photo;
-                                placeholder: "Path folder foto JPG...";
-                                edited(text) => { root.bucin-photo = text; }
-                            }
-                            Btn {
-                                label: "PILIH";
-                                variant: "secondary";
-                                clicked => {
-                                    root.toast("Pilih folder belum tersedia — ketik path manual di kolom.");
-                                }
-                            }
-                        }
-                    }
-                }
-                Card {
-                    vertical-stretch: 1;
-                    VerticalLayout {
-                        padding: Design.space-md;
-                        spacing: Design.space-md;
-                        SectionLabel { text: "STATUS"; }
-                        Text {
-                            text: root.bucin-status;
-                            font-size: Design.font-body;
-                            color: Design.text-secondary;
-                        }
-                        MiniProgress { frac: root.bucin-progress; }
-                        HorizontalLayout {
-                            height: 36px;
-                            spacing: Design.space-sm;
-                            Btn {
-                                label: "MULAI";
-                                variant: "primary";
-                                clicked => {
-                                    if (root.bucin-master == "") {
-                                        root.toast("Pilih folder master PSD dulu.");
-                                    } else if (root.bucin-photo == "") {
-                                        root.toast("Pilih folder foto JPG dulu.");
-                                    } else if (root.bucin-running) {
-                                        root.toast("PsdBucin sedang memproses…");
-                                    } else {
-                                        root.bucin-running = true;
-                                        root.bucin-step = 0;
-                                        root.bucin-progress = 0.0;
-                                        root.bucin-status = "Memproses… 0/20 (mockup)";
-                                        root.toast("PsdBucin: mulai — psdbucin_v3.pyw (mockup).");
-                                    }
-                                }
-                            }
-                            Btn {
-                                label: "CLEAR";
-                                variant: "ghost";
-                                clicked => {
-                                    root.bucin-master = "";
-                                    root.bucin-photo = "";
-                                    root.bucin-running = false;
-                                    root.bucin-progress = 0.0;
-                                    root.bucin-step = 0;
-                                    root.bucin-status = "Menunggu Folder...";
-                                    root.toast("PsdBucin: dibersihkan.");
-                                }
-                            }
-                            Rectangle { horizontal-stretch: 1; }
-                        }
-                        Rectangle { vertical-stretch: 1; }
-                    }
+        }
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 14px;
+            ModuleCard {
+                horizontal-stretch: 1;
+                mod-name: "MANTRA GANDA";
+                mod-desc: "Gandakan master PSD ke banyak file / folder.";
+                icon-name: "copy";
+                tint: #9333ea;
+                running: root.ganda-running;
+                step: root.ganda-step;
+                max: root.ganda-max;
+                progress: root.ganda-progress;
+                clicked => {
+                    root.tool-tab = "MantraGanda";
+                    root.overlay-open = true;
                 }
             }
+            ModuleCard {
+                horizontal-stretch: 1;
+                mod-name: "MANTRA DATA";
+                mod-desc: "Kelola data & manifest batch.";
+                icon-name: "hard-drive";
+                tint: #71717a;
+                badge: "MAINTENANCE";
+                enabled: false;
+                clicked => { }
             }
         }
 
-        HSeparator { }
-
-        // Strip status bawah — status tab aktif + pengingat MantraData locked.
-        HorizontalLayout {
+        // Footer: hanya saat ada proses jalan (C# IsAnyRunning).
+        if root.any-running : HorizontalLayout {
             height: 36px;
             spacing: Design.space-sm;
             Rectangle {
@@ -707,31 +481,999 @@ export component ToolboxView inherits Rectangle {
                 Rectangle {
                     x: 6px; y: 14px;
                     width: 8px; height: 8px;
-                    background: (root.tool-tab == "MantraGanda" && root.ganda-running) || (root.tool-tab == "PsdBucin" && root.bucin-running) ? Design.status-success : Design.accent;
+                    background: Design.status-success;
                     border-radius: 4px;
                 }
             }
             Text {
-                text: root.tool-tab == "MantraNama" ? root.nama-status : root.tool-tab == "MantraGanda" ? root.ganda-status : root.bucin-status;
+                text: root.background-summary + " — proses tetap jalan walau popup ditutup";
                 font-size: Design.font-body;
                 color: Design.text-secondary;
                 vertical-alignment: center;
                 horizontal-stretch: 1;
                 overflow: elide;
             }
-            Rectangle {
-                width: 150px;
-                height: 36px;
-                Chip {
-                    x: 0; y: 9px;
-                    width: 150px;
-                    label: "MANTRA DATA · LOCKED";
-                    accent: Design.status-warning;
+        }
+    }
+
+    // ================= OVERLAY POPUP =================
+    // Scrim (klik di luar popup menutup) + popup Margin 26,18 (C#).
+    if root.overlay-open : Rectangle {
+        x: 0; y: 0; width: 100%; height: 100%;
+        background: #00000099;
+
+        scrim-touch := TouchArea {
+            width: 100%; height: 100%;
+            clicked => { root.overlay-open = false; }
+            pointer-event(ev) => {
+                if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                    root.overlay-open = false;
+                }
+            }
+        }
+
+        Rectangle {
+            x: 26px; y: 18px;
+            width: parent.width - 52px;
+            height: parent.height - 36px;
+            background: Design.card-bg;
+            border-color: Design.separator;
+            border-width: 1px;
+            border-radius: Design.radius-lg;
+            clip: true;
+
+            // Menelan klik di ruang kosong DALAM popup: tanpa ini klik
+            // di celah antar-baris (tanpa TouchArea) tembus ke scrim
+            // dan menutup popup — di C# klik di dalam popup tidak
+            // menutupnya, hanya klik di luar (scrim) yang menutup.
+            // Ditaruh di bawah konten (z-order) supaya tombol/field
+            // tetap menerima kliknya.
+            TouchArea {
+                width: 100%; height: 100%;
+                clicked => { }
+            }
+
+            VerticalLayout {
+                width: 100%;
+                height: 100%;
+                padding: 20px;
+                spacing: Design.space-md;
+
+                // Header popup: breadcrumb "← TOOLBOX" + judul modul + X.
+                HorizontalLayout {
+                    height: 32px;
+                    spacing: Design.space-sm;
+                    if root.show-breadcrumb : TouchArea {
+                        width: 110px;
+                        height: 32px;
+                        mouse-cursor: pointer;
+                        clicked => { root.overlay-open = false; }
+                        Text {
+                            text: "← TOOLBOX";
+                            font-size: Design.font-body;
+                            font-weight: 700;
+                            color: Design.accent;
+                            vertical-alignment: center;
+                        }
+                    }
+                    if root.show-breadcrumb : Text {
+                        text: "›";
+                        font-size: Design.font-body;
+                        color: Design.text-muted;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: root.module-title;
+                        font-size: 16px;
+                        font-weight: 800;
+                        color: Design.text-primary;
+                        vertical-alignment: center;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    TouchArea {
+                        width: 32px;
+                        height: 32px;
+                        mouse-cursor: pointer;
+                        clicked => { root.overlay-open = false; }
+                        Text {
+                            text: "✕";
+                            font-size: 16px;
+                            color: Design.text-secondary;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                HSeparator { }
+
+                Rectangle {
+                    vertical-stretch: 1;
+
+                    // ---------- MANTRA NAMA ----------
+                    Flickable {
+                        x: 0; y: 0; width: 100%; height: 100%;
+                        visible: root.tool-tab == "MantraNama";
+                        VerticalLayout {
+                            x: 0; width: 100%;
+                            height: max(parent.height, self.preferred-height);
+                            spacing: Design.space-md;
+
+                            HorizontalLayout {
+                                height: 36px;
+                                spacing: Design.space-sm;
+                                Text {
+                                    text: "Mode Lanjutan";
+                                    font-size: Design.font-body;
+                                    font-weight: 600;
+                                    color: Design.text-secondary;
+                                    vertical-alignment: center;
+                                }
+                                Toggle {
+                                    toggle-style: root.toggle-style;
+                                    checked: root.nama-advanced;
+                                    toggled(on) => { root.nama-advanced = on; }
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                                Text {
+                                    text: root.nama-advanced ? "Pasangan referensi ↔ target" : "Cari & ganti nama file";
+                                    font-size: Design.font-caption;
+                                    color: Design.text-muted;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            // --- Simple ---
+                            if !root.nama-advanced : VerticalLayout {
+                                spacing: Design.space-md;
+                                Card {
+                                    VerticalLayout {
+                                        padding: Design.space-md;
+                                        spacing: Design.space-md;
+                                        SectionLabel { text: "SUMBER — RAPIKAN NAMA FILE"; }
+                                        HorizontalLayout {
+                                            height: 36px;
+                                            spacing: Design.space-sm;
+                                            Btn {
+                                                label: "TAMBAH FILE";
+                                                variant: "secondary";
+                                                clicked => { root.nama-add-files(); }
+                                            }
+                                            Btn {
+                                                label: "TAMBAH FOLDER";
+                                                variant: "secondary";
+                                                clicked => { root.nama-add-folder(); }
+                                            }
+                                            Btn {
+                                                label: "BERSIHKAN";
+                                                variant: "ghost";
+                                                clicked => { root.nama-clear(); }
+                                            }
+                                            Rectangle { horizontal-stretch: 1; }
+                                            Text {
+                                                text: root.nama-row-original.length + " file";
+                                                font-size: Design.font-caption;
+                                                font-weight: 600;
+                                                color: Design.text-muted;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                        TextField {
+                                            text: root.nama-filter;
+                                            placeholder: "Filter file…";
+                                            edited(text) => {
+                                                root.nama-filter = text;
+                                                root.nama-refresh(root.nama-find, root.nama-replace, root.nama-use-regex, root.nama-case-sensitive, root.nama-match-all, root.nama-exclude-ext, text);
+                                            }
+                                        }
+                                        Rectangle {
+                                            height: 220px;
+                                            background: Design.bg-input;
+                                            border-color: Design.separator;
+                                            border-width: 1px;
+                                            border-radius: Design.radius-md;
+                                            clip: true;
+                                            Flickable {
+                                                x: 0; y: 0; width: 100%; height: 100%;
+                                                content-height: nama-list-layout.preferred-height;
+                                                nama-list-layout := VerticalLayout {
+                                                    x: 0; width: 100%;
+                                                    spacing: 0;
+                                                    for orig[idx] in root.nama-row-original : Rectangle {
+                                                        height: 28px;
+                                                        background: root.nama-row-changed[idx] ? Design.accent-subtle : transparent;
+                                                        HorizontalLayout {
+                                                            spacing: Design.space-sm;
+                                                            padding-left: 10px;
+                                                            padding-right: 10px;
+                                                            Text {
+                                                                horizontal-stretch: 1;
+                                                                text: orig;
+                                                                font-family: "JetBrains Mono";
+                                                                font-size: Design.font-button;
+                                                                color: Design.text-secondary;
+                                                                vertical-alignment: center;
+                                                                overflow: elide;
+                                                            }
+                                                            Text {
+                                                                text: "→";
+                                                                font-size: Design.font-body;
+                                                                color: Design.text-muted;
+                                                                vertical-alignment: center;
+                                                            }
+                                                            Text {
+                                                                horizontal-stretch: 1;
+                                                                text: root.nama-row-new[idx];
+                                                                font-family: "JetBrains Mono";
+                                                                font-size: Design.font-button;
+                                                                font-weight: 700;
+                                                                color: root.nama-row-changed[idx] ? Design.status-success : Design.text-primary;
+                                                                vertical-alignment: center;
+                                                                overflow: elide;
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        Text {
+                                            text: root.nama-status;
+                                            font-size: Design.font-body;
+                                            color: Design.text-secondary;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+                                }
+                                Card {
+                                    VerticalLayout {
+                                        padding: Design.space-md;
+                                        spacing: Design.space-md;
+                                        SectionLabel { text: "CARI & GANTI"; }
+                                        HorizontalLayout {
+                                            height: 36px;
+                                            spacing: Design.space-sm;
+                                            TextField {
+                                                horizontal-stretch: 1;
+                                                text: root.nama-find;
+                                                placeholder: "Teks yang dicari…";
+                                                edited(text) => {
+                                                    root.nama-find = text;
+                                                    root.nama-refresh(text, root.nama-replace, root.nama-use-regex, root.nama-case-sensitive, root.nama-match-all, root.nama-exclude-ext, root.nama-filter);
+                                                }
+                                            }
+                                            TextField {
+                                                horizontal-stretch: 1;
+                                                text: root.nama-replace;
+                                                placeholder: "Ganti dengan…";
+                                                edited(text) => {
+                                                    root.nama-replace = text;
+                                                    root.nama-refresh(root.nama-find, text, root.nama-use-regex, root.nama-case-sensitive, root.nama-match-all, root.nama-exclude-ext, root.nama-filter);
+                                                }
+                                            }
+                                        }
+                                        HorizontalLayout {
+                                            height: 24px;
+                                            spacing: Design.space-md;
+                                            HorizontalLayout {
+                                                spacing: 6px;
+                                                Toggle {
+                                                    toggle-style: root.toggle-style;
+                                                    checked: root.nama-use-regex;
+                                                    toggled(on) => {
+                                                        root.nama-use-regex = on;
+                                                        root.nama-refresh(root.nama-find, root.nama-replace, on, root.nama-case-sensitive, root.nama-match-all, root.nama-exclude-ext, root.nama-filter);
+                                                    }
+                                                }
+                                                Text { text: "Regex"; font-size: Design.font-body; color: Design.text-secondary; vertical-alignment: center; }
+                                            }
+                                            HorizontalLayout {
+                                                spacing: 6px;
+                                                Toggle {
+                                                    toggle-style: root.toggle-style;
+                                                    checked: root.nama-case-sensitive;
+                                                    toggled(on) => {
+                                                        root.nama-case-sensitive = on;
+                                                        root.nama-refresh(root.nama-find, root.nama-replace, root.nama-use-regex, on, root.nama-match-all, root.nama-exclude-ext, root.nama-filter);
+                                                    }
+                                                }
+                                                Text { text: "Case Sensitive"; font-size: Design.font-body; color: Design.text-secondary; vertical-alignment: center; }
+                                            }
+                                            HorizontalLayout {
+                                                spacing: 6px;
+                                                Toggle {
+                                                    toggle-style: root.toggle-style;
+                                                    checked: root.nama-match-all;
+                                                    toggled(on) => {
+                                                        root.nama-match-all = on;
+                                                        root.nama-refresh(root.nama-find, root.nama-replace, root.nama-use-regex, root.nama-case-sensitive, on, root.nama-exclude-ext, root.nama-filter);
+                                                    }
+                                                }
+                                                Text { text: "Ganti Semua"; font-size: Design.font-body; color: Design.text-secondary; vertical-alignment: center; }
+                                            }
+                                            HorizontalLayout {
+                                                spacing: 6px;
+                                                Toggle {
+                                                    toggle-style: root.toggle-style;
+                                                    checked: root.nama-exclude-ext;
+                                                    toggled(on) => {
+                                                        root.nama-exclude-ext = on;
+                                                        root.nama-refresh(root.nama-find, root.nama-replace, root.nama-use-regex, root.nama-case-sensitive, root.nama-match-all, on, root.nama-filter);
+                                                    }
+                                                }
+                                                Text { text: "Skip Ekstensi"; font-size: Design.font-body; color: Design.text-secondary; vertical-alignment: center; }
+                                            }
+                                        }
+                                        HorizontalLayout {
+                                            height: 36px;
+                                            spacing: Design.space-sm;
+                                            Btn {
+                                                label: "HAPUS KURUNG";
+                                                variant: "secondary";
+                                                clicked => { root.nama-remove-parentheses(); }
+                                            }
+                                            Btn {
+                                                label: "PROSES NAMA";
+                                                variant: "primary";
+                                                enabled: !root.nama-running;
+                                                clicked => { root.nama-execute(); }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // --- Advanced (list mode) ---
+                            if root.nama-advanced : VerticalLayout {
+                                spacing: Design.space-md;
+                                Card {
+                                    VerticalLayout {
+                                        padding: Design.space-md;
+                                        spacing: Design.space-md;
+                                        SectionLabel { text: "FOLDER REFERENSI & TARGET"; }
+                                        HorizontalLayout {
+                                            height: 36px;
+                                            spacing: Design.space-sm;
+                                            TextField {
+                                                horizontal-stretch: 1;
+                                                text: root.adv-ref-folder;
+                                                placeholder: "Folder referensi…";
+                                                edited(text) => { root.adv-ref-folder = text; }
+                                            }
+                                            Btn {
+                                                label: "PILIH REF";
+                                                variant: "secondary";
+                                                clicked => { root.adv-pick-ref(); }
+                                            }
+                                        }
+                                        HorizontalLayout {
+                                            height: 36px;
+                                            spacing: Design.space-sm;
+                                            TextField {
+                                                horizontal-stretch: 1;
+                                                text: root.adv-target-folder;
+                                                placeholder: "Folder target…";
+                                                edited(text) => { root.adv-target-folder = text; }
+                                            }
+                                            Btn {
+                                                label: "PILIH TARGET";
+                                                variant: "secondary";
+                                                clicked => { root.adv-pick-target(); }
+                                            }
+                                        }
+                                        HorizontalLayout {
+                                            height: 32px;
+                                            spacing: 4px;
+                                            OptionChip {
+                                                label: "Semua gambar";
+                                                selected: root.adv-filter-index == 0;
+                                                clicked => { root.adv-filter-index = 0; root.adv-refresh(0, root.adv-include-sub, root.adv-group-folder, root.adv-sort-index); }
+                                            }
+                                            OptionChip {
+                                                label: "JPG / JPEG";
+                                                selected: root.adv-filter-index == 1;
+                                                clicked => { root.adv-filter-index = 1; root.adv-refresh(1, root.adv-include-sub, root.adv-group-folder, root.adv-sort-index); }
+                                            }
+                                            OptionChip {
+                                                label: "PNG";
+                                                selected: root.adv-filter-index == 2;
+                                                clicked => { root.adv-filter-index = 2; root.adv-refresh(2, root.adv-include-sub, root.adv-group-folder, root.adv-sort-index); }
+                                            }
+                                            OptionChip {
+                                                label: "WEBP";
+                                                selected: root.adv-filter-index == 3;
+                                                clicked => { root.adv-filter-index = 3; root.adv-refresh(3, root.adv-include-sub, root.adv-group-folder, root.adv-sort-index); }
+                                            }
+                                            OptionChip {
+                                                label: "BMP";
+                                                selected: root.adv-filter-index == 4;
+                                                clicked => { root.adv-filter-index = 4; root.adv-refresh(4, root.adv-include-sub, root.adv-group-folder, root.adv-sort-index); }
+                                            }
+                                            OptionChip {
+                                                label: "GIF";
+                                                selected: root.adv-filter-index == 5;
+                                                clicked => { root.adv-filter-index = 5; root.adv-refresh(5, root.adv-include-sub, root.adv-group-folder, root.adv-sort-index); }
+                                            }
+                                        }
+                                        HorizontalLayout {
+                                            height: 24px;
+                                            spacing: Design.space-md;
+                                            HorizontalLayout {
+                                                spacing: 6px;
+                                                Toggle {
+                                                    toggle-style: root.toggle-style;
+                                                    checked: root.adv-include-sub;
+                                                    toggled(on) => { root.adv-include-sub = on; root.adv-refresh(root.adv-filter-index, on, root.adv-group-folder, root.adv-sort-index); }
+                                                }
+                                                Text { text: "Sertakan subfolder"; font-size: Design.font-body; color: Design.text-secondary; vertical-alignment: center; }
+                                            }
+                                            HorizontalLayout {
+                                                spacing: 6px;
+                                                Toggle {
+                                                    toggle-style: root.toggle-style;
+                                                    checked: root.adv-group-folder;
+                                                    toggled(on) => { root.adv-group-folder = on; root.adv-refresh(root.adv-filter-index, root.adv-include-sub, on, root.adv-sort-index); }
+                                                }
+                                                Text { text: "Kelompokkan per folder"; font-size: Design.font-body; color: Design.text-secondary; vertical-alignment: center; }
+                                            }
+                                            Rectangle { horizontal-stretch: 1; }
+                                            OptionChip {
+                                                label: "Nama / No";
+                                                selected: root.adv-sort-index == 0;
+                                                clicked => { root.adv-sort-index = 0; root.adv-refresh(root.adv-filter-index, root.adv-include-sub, root.adv-group-folder, 0); }
+                                            }
+                                            OptionChip {
+                                                label: "Tipe";
+                                                selected: root.adv-sort-index == 1;
+                                                clicked => { root.adv-sort-index = 1; root.adv-refresh(root.adv-filter-index, root.adv-include-sub, root.adv-group-folder, 1); }
+                                            }
+                                        }
+                                        HorizontalLayout {
+                                            height: 36px;
+                                            spacing: Design.space-sm;
+                                            Btn {
+                                                label: "AUTO-PAIR";
+                                                variant: "primary";
+                                                clicked => { root.adv-auto-pair(); }
+                                            }
+                                            Btn {
+                                                label: "TINJAU SEMUA";
+                                                variant: "secondary";
+                                                clicked => { root.adv-review-all(true); }
+                                            }
+                                            Btn {
+                                                label: "BATALKAN TINJAUAN";
+                                                variant: "ghost";
+                                                clicked => { root.adv-review-all(false); }
+                                            }
+                                            Btn {
+                                                label: root.adv-can-undo ? root.adv-undo-label : "UNDO";
+                                                variant: "secondary";
+                                                enabled: root.adv-can-undo;
+                                                clicked => { root.adv-undo(); }
+                                            }
+                                            Btn {
+                                                label: "EKSEKUSI RENAME";
+                                                variant: "primary";
+                                                clicked => { root.adv-execute(); }
+                                            }
+                                            Btn {
+                                                label: "BERSIHKAN";
+                                                variant: "ghost";
+                                                clicked => { root.adv-clear(); }
+                                            }
+                                        }
+                                        Text {
+                                            text: root.adv-status;
+                                            font-size: Design.font-body;
+                                            color: Design.text-secondary;
+                                            wrap: word-wrap;
+                                        }
+                                        Text {
+                                            text: root.adv-unmatched;
+                                            font-size: Design.font-caption;
+                                            color: Design.text-muted;
+                                            wrap: word-wrap;
+                                            visible: root.adv-unmatched != "";
+                                        }
+                                    }
+                                }
+                                // Tiga kolom: referensi | pasangan | target.
+                                HorizontalLayout {
+                                    height: 260px;
+                                    spacing: Design.space-md;
+                                    Card {
+                                        width: 200px;
+                                        VerticalLayout {
+                                            padding: Design.space-sm;
+                                            spacing: Design.space-xs;
+                                            SectionLabel { text: "REFERENSI"; }
+                                            HSeparator { }
+                                            Flickable {
+                                                vertical-stretch: 1;
+                                                content-height: adv-ref-list.preferred-height;
+                                                adv-ref-list := VerticalLayout {
+                                                    x: 0; width: 100%;
+                                                    spacing: 0;
+                                                    for nm[idx] in root.adv-ref-names : Rectangle {
+                                                        height: root.adv-ref-header[idx] ? 22px : 26px;
+                                                        background: root.adv-ref-header[idx] ? Design.accent-subtle : transparent;
+                                                        Text {
+                                                            text: root.adv-ref-header[idx] ? nm + "  ·  " + root.adv-ref-count[idx] : nm + (root.adv-ref-paired[idx] ? "  ✓" : "");
+                                                            font-size: Design.font-button;
+                                                            font-weight: root.adv-ref-header[idx] ? 700 : 400;
+                                                            color: root.adv-ref-header[idx] ? Design.text-primary : Design.text-secondary;
+                                                            vertical-alignment: center;
+                                                            overflow: elide;
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Card {
+                                        horizontal-stretch: 1;
+                                        VerticalLayout {
+                                            padding: Design.space-sm;
+                                            spacing: Design.space-xs;
+                                            SectionLabel { text: "PASANGAN"; }
+                                            HSeparator { }
+                                            Flickable {
+                                                vertical-stretch: 1;
+                                                content-height: adv-pair-list.preferred-height;
+                                                adv-pair-list := VerticalLayout {
+                                                    x: 0; width: 100%;
+                                                    spacing: 0;
+                                                    for rf[idx] in root.adv-pair-ref : Rectangle {
+                                                        height: 52px;
+                                                        background: Math.mod(idx, 2) == 0 ? transparent : Design.bg-hover;
+                                                        HorizontalLayout {
+                                                            spacing: Design.space-sm;
+                                                            padding-left: 8px;
+                                                            padding-right: 8px;
+                                                            VerticalLayout {
+                                                                horizontal-stretch: 1;
+                                                                spacing: 1px;
+                                                                Text {
+                                                                    text: rf + "  →  " + root.adv-pair-target[idx];
+                                                                    font-family: "JetBrains Mono";
+                                                                    font-size: Design.font-button;
+                                                                    color: Design.text-secondary;
+                                                                    vertical-alignment: center;
+                                                                    overflow: elide;
+                                                                }
+                                                                Text {
+                                                                    text: "Hasil: " + root.adv-pair-result[idx] + "  ·  " + root.adv-pair-status[idx];
+                                                                    font-family: "JetBrains Mono";
+                                                                    font-size: Design.font-caption;
+                                                                    color: root.adv-pair-status[idx] == "Siap" ? Design.status-success : Design.status-warning;
+                                                                    vertical-alignment: center;
+                                                                    overflow: elide;
+                                                                }
+                                                            }
+                                                            Toggle {
+                                                                y: 14px;
+                                                                toggle-style: root.toggle-style;
+                                                                checked: root.adv-pair-reviewed[idx];
+                                                                toggled(on) => { root.adv-pair-review-changed(idx, on); }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Card {
+                                        width: 200px;
+                                        VerticalLayout {
+                                            padding: Design.space-sm;
+                                            spacing: Design.space-xs;
+                                            SectionLabel { text: "TARGET"; }
+                                            HSeparator { }
+                                            Flickable {
+                                                vertical-stretch: 1;
+                                                content-height: adv-tgt-list.preferred-height;
+                                                adv-tgt-list := VerticalLayout {
+                                                    x: 0; width: 100%;
+                                                    spacing: 0;
+                                                    for nm[idx] in root.adv-target-names : Rectangle {
+                                                        height: root.adv-target-header[idx] ? 22px : 26px;
+                                                        background: root.adv-target-header[idx] ? Design.accent-subtle : transparent;
+                                                        Text {
+                                                            text: root.adv-target-header[idx] ? nm + "  ·  " + root.adv-target-count[idx] : nm + (root.adv-target-paired[idx] ? "  ✓" : "");
+                                                            font-size: Design.font-button;
+                                                            font-weight: root.adv-target-header[idx] ? 700 : 400;
+                                                            color: root.adv-target-header[idx] ? Design.text-primary : Design.text-secondary;
+                                                            vertical-alignment: center;
+                                                            overflow: elide;
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // ---------- MANTRA GANDA ----------
+                    Flickable {
+                        x: 0; y: 0; width: 100%; height: 100%;
+                        visible: root.tool-tab == "MantraGanda";
+                        VerticalLayout {
+                            x: 0; width: 100%;
+                            height: max(parent.height, self.preferred-height);
+                            spacing: Design.space-md;
+                            Card {
+                                VerticalLayout {
+                                    padding: Design.space-md;
+                                    spacing: Design.space-md;
+                                    SectionLabel { text: "FILE / FOLDER MASTER"; }
+                                    HorizontalLayout {
+                                        height: 36px;
+                                        spacing: Design.space-sm;
+                                        TextField {
+                                            horizontal-stretch: 1;
+                                            text: root.ganda-master;
+                                            placeholder: "Path file atau folder master…";
+                                            edited(text) => { root.ganda-master = text; root.ganda-refresh(root.ganda-count, root.ganda-start, root.ganda-sep, root.ganda-format, root.ganda-base); }
+                                        }
+                                        Btn {
+                                            label: "PILIH FILE";
+                                            variant: "secondary";
+                                            clicked => { root.ganda-pick-master(); }
+                                        }
+                                    }
+                                    HorizontalLayout {
+                                        height: 36px;
+                                        spacing: Design.space-sm;
+                                        TextField {
+                                            horizontal-stretch: 1;
+                                            text: root.ganda-data;
+                                            placeholder: "Path folder data tambahan (opsional)…";
+                                            edited(text) => { root.ganda-data = text; root.ganda-refresh(root.ganda-count, root.ganda-start, root.ganda-sep, root.ganda-format, root.ganda-base); }
+                                        }
+                                        Btn {
+                                            label: "PILIH FOLDER";
+                                            variant: "secondary";
+                                            clicked => { root.ganda-pick-data(); }
+                                        }
+                                        Btn {
+                                            label: "BERSIHKAN";
+                                            variant: "ghost";
+                                            clicked => { root.ganda-clear(); }
+                                        }
+                                    }
+                                }
+                            }
+                            Card {
+                                VerticalLayout {
+                                    padding: Design.space-md;
+                                    spacing: Design.space-md;
+                                    SectionLabel { text: "KONFIGURASI"; }
+                                    HorizontalLayout {
+                                        height: 32px;
+                                        spacing: 4px;
+                                        OptionChip {
+                                            label: "JPG";
+                                            selected: root.ganda-format == 0;
+                                            clicked => { root.ganda-format = 0; root.ganda-refresh(root.ganda-count, root.ganda-start, root.ganda-sep, 0, root.ganda-base); }
+                                        }
+                                        OptionChip {
+                                            label: "PNG";
+                                            selected: root.ganda-format == 1;
+                                            clicked => { root.ganda-format = 1; root.ganda-refresh(root.ganda-count, root.ganda-start, root.ganda-sep, 1, root.ganda-base); }
+                                        }
+                                        OptionChip {
+                                            label: "PSD";
+                                            selected: root.ganda-format == 2;
+                                            clicked => { root.ganda-format = 2; root.ganda-refresh(root.ganda-count, root.ganda-start, root.ganda-sep, 2, root.ganda-base); }
+                                        }
+                                        OptionChip {
+                                            label: "JPG + PNG";
+                                            selected: root.ganda-format == 3;
+                                            clicked => { root.ganda-format = 3; root.ganda-refresh(root.ganda-count, root.ganda-start, root.ganda-sep, 3, root.ganda-base); }
+                                        }
+                                    }
+                                    // Field manual — disembunyikan saat folder data terisi (C#).
+                                    if root.ganda-manual-visible : HorizontalLayout {
+                                        height: 36px;
+                                        spacing: Design.space-sm;
+                                        Text {
+                                            text: "Jumlah";
+                                            font-size: Design.font-body;
+                                            font-weight: 600;
+                                            color: Design.text-primary;
+                                            vertical-alignment: center;
+                                        }
+                                        TextField {
+                                            width: 70px;
+                                            text: root.ganda-count;
+                                            placeholder: "10";
+                                            edited(text) => { root.ganda-count = text; root.ganda-refresh(text, root.ganda-start, root.ganda-sep, root.ganda-format, root.ganda-base); }
+                                        }
+                                        Text {
+                                            text: "Mulai no.";
+                                            font-size: Design.font-body;
+                                            font-weight: 600;
+                                            color: Design.text-primary;
+                                            vertical-alignment: center;
+                                        }
+                                        TextField {
+                                            width: 70px;
+                                            text: root.ganda-start;
+                                            placeholder: "1";
+                                            edited(text) => { root.ganda-start = text; root.ganda-refresh(root.ganda-count, text, root.ganda-sep, root.ganda-format, root.ganda-base); }
+                                        }
+                                        Text {
+                                            text: "Pemisah";
+                                            font-size: Design.font-body;
+                                            font-weight: 600;
+                                            color: Design.text-primary;
+                                            vertical-alignment: center;
+                                        }
+                                        TextField {
+                                            width: 50px;
+                                            text: root.ganda-sep;
+                                            placeholder: " ";
+                                            edited(text) => { root.ganda-sep = text; root.ganda-refresh(root.ganda-count, root.ganda-start, text, root.ganda-format, root.ganda-base); }
+                                        }
+                                        Text {
+                                            text: "Nama dasar";
+                                            font-size: Design.font-body;
+                                            font-weight: 600;
+                                            color: Design.text-primary;
+                                            vertical-alignment: center;
+                                        }
+                                        TextField {
+                                            horizontal-stretch: 1;
+                                            text: root.ganda-base;
+                                            placeholder: "Kosong = nama master";
+                                            edited(text) => { root.ganda-base = text; root.ganda-refresh(root.ganda-count, root.ganda-start, root.ganda-sep, root.ganda-format, text); }
+                                        }
+                                    }
+                                    if !root.ganda-manual-visible : Text {
+                                        text: "Mode folder data: master dicocokkan per folder relatif data; format di atas menentukan file data yang dipakai.";
+                                        font-size: Design.font-caption;
+                                        color: Design.text-muted;
+                                        wrap: word-wrap;
+                                    }
+                                    HorizontalLayout {
+                                        height: 36px;
+                                        spacing: Design.space-sm;
+                                        Btn {
+                                            label: root.ganda-action-label;
+                                            variant: "primary";
+                                            enabled: !root.ganda-running;
+                                            clicked => { root.ganda-execute(); }
+                                        }
+                                        Btn {
+                                            label: "BERHENTI";
+                                            variant: "danger";
+                                            enabled: root.ganda-running;
+                                            clicked => { root.ganda-stop(); }
+                                        }
+                                        Rectangle { horizontal-stretch: 1; }
+                                        Text {
+                                            text: root.ganda-running ? root.ganda-step + " / " + root.ganda-max : "";
+                                            font-size: Design.font-body;
+                                            font-weight: 600;
+                                            color: Design.text-secondary;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                    if root.ganda-running : MiniProgress { frac: root.ganda-progress; }
+                                    Text {
+                                        text: root.ganda-status;
+                                        font-size: Design.font-body;
+                                        color: Design.text-secondary;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // ---------- PSD BUCIN ----------
+                    Flickable {
+                        x: 0; y: 0; width: 100%; height: 100%;
+                        visible: root.tool-tab == "PsdBucin";
+                        VerticalLayout {
+                            x: 0; width: 100%;
+                            height: max(parent.height, self.preferred-height);
+                            spacing: Design.space-md;
+
+                            // --- Setup (bukan viewer) ---
+                            if !root.bucin-viewer : Card {
+                                VerticalLayout {
+                                    padding: Design.space-md;
+                                    spacing: Design.space-md;
+                                    SectionLabel { text: "FOLDER MASTER (PSD) & FOLDER FOTO"; }
+                                    HorizontalLayout {
+                                        height: 36px;
+                                        spacing: Design.space-sm;
+                                        TextField {
+                                            horizontal-stretch: 1;
+                                            text: root.bucin-master;
+                                            placeholder: "Folder master (PSD)…";
+                                            edited(text) => { root.bucin-master = text; }
+                                        }
+                                        Btn {
+                                            label: "PILIH FOLDER";
+                                            variant: "secondary";
+                                            clicked => { root.bucin-pick-master(); }
+                                        }
+                                    }
+                                    HorizontalLayout {
+                                        height: 36px;
+                                        spacing: Design.space-sm;
+                                        TextField {
+                                            horizontal-stretch: 1;
+                                            text: root.bucin-photo;
+                                            placeholder: "Folder foto…";
+                                            edited(text) => { root.bucin-photo = text; }
+                                        }
+                                        Btn {
+                                            label: "PILIH FOLDER";
+                                            variant: "secondary";
+                                            clicked => { root.bucin-pick-photo(); }
+                                        }
+                                    }
+                                    HorizontalLayout {
+                                        height: 36px;
+                                        spacing: Design.space-sm;
+                                        Btn {
+                                            label: "MULAI MANUAL";
+                                            variant: "primary";
+                                            enabled: !root.bucin-running;
+                                            clicked => { root.bucin-start-manual(); }
+                                        }
+                                        Btn {
+                                            label: "PROSES FILE FOTO…";
+                                            variant: "secondary";
+                                            enabled: !root.bucin-running;
+                                            clicked => { root.bucin-process-file(); }
+                                        }
+                                        Rectangle { horizontal-stretch: 1; }
+                                        Text {
+                                            text: root.bucin-running ? root.bucin-step + " / " + root.bucin-max : "";
+                                            font-size: Design.font-body;
+                                            font-weight: 600;
+                                            color: Design.text-secondary;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                    if root.bucin-running : MiniProgress { frac: root.bucin-progress; }
+                                    Text {
+                                        text: root.bucin-status;
+                                        font-size: Design.font-body;
+                                        color: Design.text-secondary;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                            }
+
+                            // --- Viewer manual ---
+                            if root.bucin-viewer : Card {
+                                VerticalLayout {
+                                    padding: Design.space-md;
+                                    spacing: Design.space-md;
+                                    HorizontalLayout {
+                                        height: 24px;
+                                        spacing: Design.space-sm;
+                                        Text {
+                                            text: root.bucin-viewer-index + " / " + root.bucin-viewer-total;
+                                            font-size: Design.font-body;
+                                            font-weight: 700;
+                                            color: Design.text-primary;
+                                            vertical-alignment: center;
+                                        }
+                                        Text {
+                                            horizontal-stretch: 1;
+                                            text: root.bucin-viewer-file;
+                                            font-family: "JetBrains Mono";
+                                            font-size: Design.font-body;
+                                            color: Design.text-secondary;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                        }
+                                        Text {
+                                            text: root.bucin-viewer-loading ? "Membuka gambar..." : root.bucin-viewer-saving ? "Menyimpan..." : "";
+                                            font-size: Design.font-caption;
+                                            color: Design.text-muted;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                    Rectangle {
+                                        height: 320px;
+                                        background: Design.bg-input;
+                                        border-radius: Design.radius-md;
+                                        clip: true;
+                                        Image {
+                                            width: 100%;
+                                            height: 100%;
+                                            source: root.bucin-viewer-image;
+                                            image-fit: contain;
+                                        }
+                                    }
+                                    // Tombol master (nama = stem file; tombol 1-9 lalu "?").
+                                    // Kolom ketik (C# ExecuteTypingMode): Enter = cocokkan
+                                    // shortcut persis → nama persis → awalan → substring.
+                                    HorizontalLayout {
+                                        height: 36px;
+                                        spacing: Design.space-sm;
+                                        TextField {
+                                            horizontal-stretch: 1;
+                                            text: root.bucin-typing-query;
+                                            placeholder: "Ketik nama / shortcut master lalu Enter…";
+                                            edited(text) => { root.bucin-typing-query = text; }
+                                            accepted(text) => { root.bucin-typing(text); root.bucin-typing-query = ""; }
+                                        }
+                                    }
+                                    Flickable {
+                                        height: 64px;
+                                        content-width: bucin-btn-row.preferred-width;
+                                        bucin-btn-row := HorizontalLayout {
+                                            x: 0;
+                                            height: 64px;
+                                            spacing: Design.space-sm;
+                                            for nm[idx] in root.bucin-btn-name : Rectangle {
+                                                width: 120px;
+                                                height: 64px;
+                                                background: root.bucin-btn-color[idx].with-alpha(0.14);
+                                                border-color: root.bucin-btn-color[idx];
+                                                border-width: 1px;
+                                                border-radius: Design.radius-md;
+                                                TouchArea {
+                                                    mouse-cursor: pointer;
+                                                    clicked => { root.bucin-viewer-process(root.bucin-btn-path[idx]); }
+                                                }
+                                                VerticalLayout {
+                                                    padding: 6px;
+                                                    spacing: 1px;
+                                                    Text {
+                                                        text: root.bucin-btn-key[idx];
+                                                        font-size: 14px;
+                                                        font-weight: 800;
+                                                        color: root.bucin-btn-color[idx];
+                                                        horizontal-alignment: center;
+                                                    }
+                                                    Text {
+                                                        text: nm;
+                                                        font-size: Design.font-caption;
+                                                        color: Design.text-primary;
+                                                        horizontal-alignment: center;
+                                                        overflow: elide;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    HorizontalLayout {
+                                        height: 36px;
+                                        spacing: Design.space-sm;
+                                        Btn {
+                                            label: "LEWATI (Esc)";
+                                            variant: "secondary";
+                                            clicked => { root.bucin-viewer-skip(); }
+                                        }
+                                        Rectangle { horizontal-stretch: 1; }
+                                        Btn {
+                                            label: "TUTUP VIEWER";
+                                            variant: "ghost";
+                                            clicked => { root.bucin-viewer-close(); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
     }
 }
+
 
 // ================= SPREADSHEET =================
 // Editor grid Google Sheets fungsional penuh bergaya Excel

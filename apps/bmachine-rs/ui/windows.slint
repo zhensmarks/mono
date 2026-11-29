@@ -152,6 +152,120 @@ export component ToolboxWindow inherits Window {
     callback move-window(length, length);
     callback toast(string);
     in-out property <string> tool-tab: "MantraNama";
+    // Overlay popup terbuka atau grid launcher tampil — Rust menutup
+    // overlay tiap kali window dibuka (launcher-first, C# parity).
+    in-out property <bool> overlay-open: false;
+
+    // --- Status background per modul (didorong Rust tiap tick) ---
+    in-out property <bool> bucin-running: false;
+    in-out property <int> bucin-step: 0;
+    in-out property <int> bucin-max: 0;
+    in-out property <float> bucin-progress: 0.0;
+    in-out property <bool> ganda-running: false;
+    in-out property <int> ganda-step: 0;
+    in-out property <int> ganda-max: 0;
+    in-out property <float> ganda-progress: 0.0;
+    in-out property <bool> nama-running: false;
+    in-out property <string> background-summary: "SIAP";
+
+    // --- MantraNama simple ---
+    in-out property <string> nama-find: "";
+    in-out property <string> nama-replace: "";
+    in-out property <bool> nama-use-regex: false;
+    in-out property <bool> nama-case-sensitive: false;
+    in-out property <bool> nama-match-all: true;
+    in-out property <bool> nama-exclude-ext: true;
+    in-out property <string> nama-filter: "";
+    in-out property <string> nama-status: "Pilih file atau folder sumber terlebih dahulu";
+    in-out property <[string]> nama-row-original;
+    in-out property <[string]> nama-row-new;
+    in-out property <[bool]> nama-row-changed;
+
+    // --- MantraNama advanced (list mode) ---
+    in-out property <string> adv-ref-folder: "";
+    in-out property <string> adv-target-folder: "";
+    in-out property <int> adv-filter-index: 0;
+    in-out property <bool> adv-include-sub: false;
+    in-out property <bool> adv-group-folder: false;
+    in-out property <int> adv-sort-index: 0;
+    in-out property <string> adv-status: "";
+    in-out property <string> adv-undo-label: "";
+    in-out property <bool> adv-can-undo: false;
+    in-out property <string> adv-unmatched: "";
+    in-out property <[string]> adv-ref-names;
+    in-out property <[bool]> adv-ref-paired;
+    in-out property <[bool]> adv-ref-header;
+    in-out property <[string]> adv-ref-count;
+    in-out property <[string]> adv-target-names;
+    in-out property <[bool]> adv-target-paired;
+    in-out property <[bool]> adv-target-header;
+    in-out property <[string]> adv-target-count;
+    in-out property <[string]> adv-pair-ref;
+    in-out property <[string]> adv-pair-target;
+    in-out property <[string]> adv-pair-result;
+    in-out property <[string]> adv-pair-status;
+    in-out property <[bool]> adv-pair-reviewed;
+
+    // --- MantraGanda ---
+    in-out property <string> ganda-master: "";
+    in-out property <string> ganda-data: "";
+    in-out property <string> ganda-count: "10";
+    in-out property <string> ganda-start: "1";
+    in-out property <string> ganda-sep: " ";
+    in-out property <string> ganda-base: "";
+    in-out property <int> ganda-format: 0;
+    in-out property <string> ganda-status: "Pilih file/folder sumber terlebih dahulu";
+    in-out property <string> ganda-action-label: "Gandakan Sekarang";
+    in-out property <bool> ganda-manual-visible: true;
+
+    // --- PsdBucin ---
+    in-out property <string> bucin-master: "";
+    in-out property <string> bucin-photo: "";
+    in-out property <string> bucin-status: "Menunggu Folder...";
+    in-out property <bool> bucin-viewer: false;
+    in-out property <string> bucin-viewer-file: "";
+    in-out property <int> bucin-viewer-index: 0;
+    in-out property <int> bucin-viewer-total: 0;
+    in-out property <image> bucin-viewer-image;
+    in-out property <bool> bucin-viewer-loading: false;
+    in-out property <bool> bucin-viewer-saving: false;
+    in-out property <string> bucin-typing-query: "";
+    in-out property <[string]> bucin-btn-name;
+    in-out property <[string]> bucin-btn-key;
+    in-out property <[color]> bucin-btn-color;
+    in-out property <[string]> bucin-btn-path;
+
+    // --- Callback modul ke Rust ---
+    callback toolbox-tick();
+    callback nama-add-files();
+    callback nama-add-folder();
+    callback nama-refresh(string, string, bool, bool, bool, bool, string);
+    callback nama-remove-parentheses();
+    callback nama-execute();
+    callback nama-clear();
+    callback adv-pick-ref();
+    callback adv-pick-target();
+    callback adv-refresh(int, bool, bool, int);
+    callback adv-auto-pair();
+    callback adv-review-all(bool);
+    callback adv-pair-review-changed(int, bool);
+    callback adv-execute();
+    callback adv-undo();
+    callback adv-clear();
+    callback ganda-pick-master();
+    callback ganda-pick-data();
+    callback ganda-clear();
+    callback ganda-refresh(string, string, string, int, string);
+    callback ganda-execute();
+    callback ganda-stop();
+    callback bucin-pick-master();
+    callback bucin-pick-photo();
+    callback bucin-start-manual();
+    callback bucin-process-file();
+    callback bucin-typing(string);
+    callback bucin-viewer-skip();
+    callback bucin-viewer-process(string);
+    callback bucin-viewer-close();
 
     // Latar window membulat (§23, 28 Nov 2026): Window transparan +
     // Rectangle ini yang memberi warna latar + radius sudut luar
@@ -287,8 +401,108 @@ export component ToolboxWindow inherits Window {
                     height: parent.height - (root.chrome-style == "wrapped" ? 16px : 0px);
                     tool-tab <=> root.tool-tab;
                     toggle-style <=> root.toggle-style;
+                    overlay-open <=> root.overlay-open;
+                    bucin-running <=> root.bucin-running;
+                    bucin-step <=> root.bucin-step;
+                    bucin-max <=> root.bucin-max;
+                    bucin-progress <=> root.bucin-progress;
+                    ganda-running <=> root.ganda-running;
+                    ganda-step <=> root.ganda-step;
+                    ganda-max <=> root.ganda-max;
+                    ganda-progress <=> root.ganda-progress;
+                    nama-running <=> root.nama-running;
+                    background-summary <=> root.background-summary;
+                    nama-find <=> root.nama-find;
+                    nama-replace <=> root.nama-replace;
+                    nama-use-regex <=> root.nama-use-regex;
+                    nama-case-sensitive <=> root.nama-case-sensitive;
+                    nama-match-all <=> root.nama-match-all;
+                    nama-exclude-ext <=> root.nama-exclude-ext;
+                    nama-filter <=> root.nama-filter;
+                    nama-status <=> root.nama-status;
+                    nama-row-original <=> root.nama-row-original;
+                    nama-row-new <=> root.nama-row-new;
+                    nama-row-changed <=> root.nama-row-changed;
+                    adv-ref-folder <=> root.adv-ref-folder;
+                    adv-target-folder <=> root.adv-target-folder;
+                    adv-filter-index <=> root.adv-filter-index;
+                    adv-include-sub <=> root.adv-include-sub;
+                    adv-group-folder <=> root.adv-group-folder;
+                    adv-sort-index <=> root.adv-sort-index;
+                    adv-status <=> root.adv-status;
+                    adv-undo-label <=> root.adv-undo-label;
+                    adv-can-undo <=> root.adv-can-undo;
+                    adv-unmatched <=> root.adv-unmatched;
+                    adv-ref-names <=> root.adv-ref-names;
+                    adv-ref-paired <=> root.adv-ref-paired;
+                    adv-ref-header <=> root.adv-ref-header;
+                    adv-ref-count <=> root.adv-ref-count;
+                    adv-target-names <=> root.adv-target-names;
+                    adv-target-paired <=> root.adv-target-paired;
+                    adv-target-header <=> root.adv-target-header;
+                    adv-target-count <=> root.adv-target-count;
+                    adv-pair-ref <=> root.adv-pair-ref;
+                    adv-pair-target <=> root.adv-pair-target;
+                    adv-pair-result <=> root.adv-pair-result;
+                    adv-pair-status <=> root.adv-pair-status;
+                    adv-pair-reviewed <=> root.adv-pair-reviewed;
+                    ganda-master <=> root.ganda-master;
+                    ganda-data <=> root.ganda-data;
+                    ganda-count <=> root.ganda-count;
+                    ganda-start <=> root.ganda-start;
+                    ganda-sep <=> root.ganda-sep;
+                    ganda-base <=> root.ganda-base;
+                    ganda-format <=> root.ganda-format;
+                    ganda-status <=> root.ganda-status;
+                    ganda-action-label <=> root.ganda-action-label;
+                    ganda-manual-visible <=> root.ganda-manual-visible;
+                    bucin-master <=> root.bucin-master;
+                    bucin-photo <=> root.bucin-photo;
+                    bucin-status <=> root.bucin-status;
+                    bucin-viewer <=> root.bucin-viewer;
+                    bucin-viewer-file <=> root.bucin-viewer-file;
+                    bucin-viewer-index <=> root.bucin-viewer-index;
+                    bucin-viewer-total <=> root.bucin-viewer-total;
+                    bucin-viewer-image <=> root.bucin-viewer-image;
+                    bucin-viewer-loading <=> root.bucin-viewer-loading;
+                    bucin-viewer-saving <=> root.bucin-viewer-saving;
+                    bucin-typing-query <=> root.bucin-typing-query;
+                    bucin-btn-name <=> root.bucin-btn-name;
+                    bucin-btn-key <=> root.bucin-btn-key;
+                    bucin-btn-color <=> root.bucin-btn-color;
+                    bucin-btn-path <=> root.bucin-btn-path;
                     back() => { root.close-window(); }
                     toast(text) => { root.toast(text); }
+                    toolbox-tick() => { root.toolbox-tick(); }
+                    nama-add-files() => { root.nama-add-files(); }
+                    nama-add-folder() => { root.nama-add-folder(); }
+                    nama-refresh(a, b, c, d, e, f, g) => { root.nama-refresh(a, b, c, d, e, f, g); }
+                    nama-remove-parentheses() => { root.nama-remove-parentheses(); }
+                    nama-execute() => { root.nama-execute(); }
+                    nama-clear() => { root.nama-clear(); }
+                    adv-pick-ref() => { root.adv-pick-ref(); }
+                    adv-pick-target() => { root.adv-pick-target(); }
+                    adv-refresh(a, b, c, d) => { root.adv-refresh(a, b, c, d); }
+                    adv-auto-pair() => { root.adv-auto-pair(); }
+                    adv-review-all(a) => { root.adv-review-all(a); }
+                    adv-pair-review-changed(a, b) => { root.adv-pair-review-changed(a, b); }
+                    adv-execute() => { root.adv-execute(); }
+                    adv-undo() => { root.adv-undo(); }
+                    adv-clear() => { root.adv-clear(); }
+                    ganda-pick-master() => { root.ganda-pick-master(); }
+                    ganda-pick-data() => { root.ganda-pick-data(); }
+                    ganda-clear() => { root.ganda-clear(); }
+                    ganda-refresh(a, b, c, d, e) => { root.ganda-refresh(a, b, c, d, e); }
+                    ganda-execute() => { root.ganda-execute(); }
+                    ganda-stop() => { root.ganda-stop(); }
+                    bucin-pick-master() => { root.bucin-pick-master(); }
+                    bucin-pick-photo() => { root.bucin-pick-photo(); }
+                    bucin-start-manual() => { root.bucin-start-manual(); }
+                    bucin-process-file() => { root.bucin-process-file(); }
+                    bucin-typing(a) => { root.bucin-typing(a); }
+                    bucin-viewer-skip() => { root.bucin-viewer-skip(); }
+                    bucin-viewer-process(a) => { root.bucin-viewer-process(a); }
+                    bucin-viewer-close() => { root.bucin-viewer-close(); }
                 }
             }
         }

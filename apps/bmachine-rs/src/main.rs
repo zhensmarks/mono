@@ -29,6 +29,7 @@ mod sheets_api;
 mod sheet_model;
 mod spreadsheet_guard;
 mod theme;
+mod toolbox;
 mod trello_api;
 mod voice;
 
@@ -2289,6 +2290,7 @@ fn create_radial_window(
     radial_page_open: &std::rc::Rc<std::cell::Cell<i32>>,
     toolbox_cell: &std::rc::Rc<std::cell::RefCell<Option<ToolboxWindow>>>,
     toolbox_visible_radial: &std::rc::Rc<std::cell::Cell<bool>>,
+    toolbox_state: &std::rc::Rc<std::cell::RefCell<ToolboxState>>,
 ) -> Option<RadialMenuWindow> {
     let w = RadialMenuWindow::new().ok()?;
     let w_weak = w.as_weak();
@@ -2370,6 +2372,7 @@ fn create_radial_window(
     let ui_weak_tb = ui_weak.clone();
     let tb_cell_inner = toolbox_cell.clone();
     let tb_vis_inner = toolbox_visible_radial.clone();
+    let tb_state_inner = toolbox_state.clone();
     w.on_open_toolbox(move |tab| {
         // Radial ditutup (tanpa eksekusi), Toolbox dibuka.
         vis_tb.set(false);
@@ -2379,7 +2382,7 @@ fn create_radial_window(
         if let Some(ui) = ui_weak_tb.upgrade() {
             ui.set_radial_open(false);
         }
-        open_toolbox_window(&tb_cell_inner, &tb_vis_inner, &ui_weak_tb, tab.to_string());
+        open_toolbox_window(&tb_cell_inner, &tb_vis_inner, &ui_weak_tb, &tb_state_inner, tab.to_string());
     });
     // Pindah halaman (More/Back): dorong ulang slot +
     // geometri ring halaman baru.
@@ -2472,12 +2475,1209 @@ fn create_radial_window(
     Some(w)
 }
 
+/// State Toolbox (launcher + 3 modul) — dipegang main, dibagikan ke
+/// callback ToolboxWindow lewat Rc<RefCell>. Pekerjaan berat jalan di
+/// thread worker dan melapor lewat channel; `toolbox-tick` (Timer Slint
+/// 200ms) menguras channel dan mendorong properti window.
+struct ToolboxState {
+    tx: std::sync::mpsc::Sender<toolbox::ToolboxMsg>,
+    rx: std::sync::mpsc::Receiver<toolbox::ToolboxMsg>,
+    // MantraNama simple
+    nama_items: Vec<toolbox::NamaItem>,
+    nama_settings: toolbox::NamaSettings,
+    nama_find: String,
+    nama_replace: String,
+    nama_filter: String,
+    nama_running: bool,
+    // MantraNama advanced
+    adv_refs: Vec<toolbox::AdvFile>,
+    adv_tgts: Vec<toolbox::AdvFile>,
+    adv_pairs: Vec<toolbox::AdvPair>,
+    adv_ref_folder: String,
+    adv_target_folder: String,
+    adv_filter_index: i32,
+    adv_include_sub: bool,
+    adv_group_folder: bool,
+    adv_sort_index: i32,
+    adv_running: bool,
+    adv_undo: Vec<(PathBuf, PathBuf)>,
+    adv_undo_label: String,
+    // MantraGanda
+    ganda_config: toolbox::GandaConfig,
+    ganda_cancel: toolbox::CancelFlag,
+    ganda_running: bool,
+    ganda_step: usize,
+    ganda_max: usize,
+    // PsdBucin
+    bucin_master: String,
+    bucin_photo: String,
+    bucin_prepared: Option<toolbox::BucinPrepared>,
+    bucin_buttons: Vec<toolbox::ManualButton>,
+    bucin_viewer_index: usize,
+    bucin_viewer_busy: bool,
+    bucin_running: bool,
+    bucin_step: usize,
+    bucin_max: usize,
+}
+
+impl ToolboxState {
+    fn new() -> Self {
+        let (tx, rx) = std::sync::mpsc::channel();
+        Self {
+            tx,
+            rx,
+            nama_items: Vec::new(),
+            nama_settings: toolbox::load_nama_settings(),
+            nama_find: String::new(),
+            nama_replace: String::new(),
+            nama_filter: String::new(),
+            nama_running: false,
+            adv_refs: Vec::new(),
+            adv_tgts: Vec::new(),
+            adv_pairs: Vec::new(),
+            adv_ref_folder: String::new(),
+            adv_target_folder: String::new(),
+            adv_filter_index: 0,
+            adv_include_sub: false,
+            adv_group_folder: false,
+            adv_sort_index: 0,
+            adv_running: false,
+            adv_undo: Vec::new(),
+            adv_undo_label: String::new(),
+            ganda_config: toolbox::GandaConfig::default(),
+            ganda_cancel: toolbox::new_cancel_flag(),
+            ganda_running: false,
+            ganda_step: 0,
+            ganda_max: 0,
+            bucin_master: String::new(),
+            bucin_photo: String::new(),
+            bucin_prepared: None,
+            bucin_buttons: Vec::new(),
+            bucin_viewer_index: 0,
+            bucin_viewer_busy: false,
+            bucin_running: false,
+            bucin_step: 0,
+            bucin_max: 0,
+        }
+    }
+}
+
+fn toolbox_adv_filter_label(index: i32) -> &'static str {
+    match index {
+        1 => "JPG / JPEG",
+        2 => "PNG",
+        3 => "WEBP",
+        4 => "BMP",
+        5 => "GIF",
+        _ => "Semua gambar",
+    }
+}
+
+fn toolbox_adv_sort_label(index: i32) -> &'static str {
+    if index == 1 {
+        "Tipe"
+    } else {
+        "Nama / No"
+    }
+}
+
+/// Dorong preview rename simple (baris + status) ke window.
+fn toolbox_push_nama_preview(w: &ToolboxWindow, st: &ToolboxState) {
+    let (preview, _changed, status) = toolbox::nama_refresh_preview(
+        &st.nama_items,
+        &st.nama_filter,
+        &st.nama_find,
+        &st.nama_replace,
+        &st.nama_settings,
+    );
+    w.set_nama_row_original(sheet_model(
+        preview.iter().map(|i| i.original_name.clone()).collect(),
+    ));
+    w.set_nama_row_new(sheet_model(
+        preview.iter().map(|i| i.new_name.clone()).collect(),
+    ));
+    w.set_nama_row_changed(sheet_model_bool(
+        preview
+            .iter()
+            .map(|i| i.original_name != i.new_name)
+            .collect(),
+    ));
+    w.set_nama_status(slint::SharedString::from(status));
+}
+
+/// Tandai file ref/target yang sudah terpasang (badge ✓).
+fn toolbox_mark_paired(st: &mut ToolboxState) {
+    for f in st.adv_refs.iter_mut() {
+        f.is_paired = st
+            .adv_pairs
+            .iter()
+            .any(|p| p.reference_path == f.path);
+    }
+    for f in st.adv_tgts.iter_mut() {
+        f.is_paired = st.adv_pairs.iter().any(|p| p.target_path == f.path);
+    }
+}
+
+/// Muat ulang daftar advanced dari folder (pakai filter/sort saat ini).
+/// Pasangan dihapus — draf pasangan merujuk file yang baru dimuat.
+fn toolbox_reload_adv(st: &mut ToolboxState) {
+    let filter = toolbox_adv_filter_label(st.adv_filter_index);
+    let sort = toolbox_adv_sort_label(st.adv_sort_index);
+    if !st.adv_ref_folder.trim().is_empty() {
+        st.adv_refs = toolbox::adv_load_files(
+            &st.adv_ref_folder,
+            filter,
+            sort,
+            st.adv_include_sub,
+            st.adv_group_folder,
+        );
+    }
+    if !st.adv_target_folder.trim().is_empty() {
+        st.adv_tgts = toolbox::adv_load_files(
+            &st.adv_target_folder,
+            filter,
+            sort,
+            st.adv_include_sub,
+            st.adv_group_folder,
+        );
+    }
+    st.adv_pairs.clear();
+}
+
+/// Dorong daftar advanced (ref/target + pasangan + unmatched) ke window.
+fn toolbox_push_adv_lists(w: &ToolboxWindow, st: &mut ToolboxState) {
+    toolbox::adv_refresh_pair_statuses(&mut st.adv_pairs);
+    toolbox_mark_paired(st);
+    let ref_disp = toolbox::adv_build_display_list(&st.adv_refs, "", 500);
+    let tgt_disp = toolbox::adv_build_display_list(&st.adv_tgts, "", 500);
+    w.set_adv_ref_names(sheet_model(
+        ref_disp.iter().map(|f| f.name.clone()).collect(),
+    ));
+    w.set_adv_ref_paired(sheet_model_bool(
+        ref_disp.iter().map(|f| f.is_paired).collect(),
+    ));
+    w.set_adv_ref_header(sheet_model_bool(
+        ref_disp.iter().map(|f| f.is_header).collect(),
+    ));
+    w.set_adv_ref_count(sheet_model(
+        ref_disp.iter().map(|f| f.header_count.clone()).collect(),
+    ));
+    w.set_adv_target_names(sheet_model(
+        tgt_disp.iter().map(|f| f.name.clone()).collect(),
+    ));
+    w.set_adv_target_paired(sheet_model_bool(
+        tgt_disp.iter().map(|f| f.is_paired).collect(),
+    ));
+    w.set_adv_target_header(sheet_model_bool(
+        tgt_disp.iter().map(|f| f.is_header).collect(),
+    ));
+    w.set_adv_target_count(sheet_model(
+        tgt_disp.iter().map(|f| f.header_count.clone()).collect(),
+    ));
+    w.set_adv_pair_ref(sheet_model(
+        st.adv_pairs.iter().map(|p| p.reference_name.clone()).collect(),
+    ));
+    w.set_adv_pair_target(sheet_model(
+        st.adv_pairs.iter().map(|p| p.target_name.clone()).collect(),
+    ));
+    w.set_adv_pair_result(sheet_model(
+        st.adv_pairs.iter().map(|p| p.result_name.clone()).collect(),
+    ));
+    w.set_adv_pair_status(sheet_model(
+        st.adv_pairs.iter().map(|p| p.status.clone()).collect(),
+    ));
+    w.set_adv_pair_reviewed(sheet_model_bool(
+        st.adv_pairs.iter().map(|p| p.is_reviewed).collect(),
+    ));
+    let (_unmatched, summary) =
+        toolbox::adv_unmatched(&st.adv_refs, &st.adv_tgts, &st.adv_pairs);
+    w.set_adv_unmatched(slint::SharedString::from(summary));
+    w.set_adv_undo_label(slint::SharedString::from(st.adv_undo_label.clone()));
+    w.set_adv_can_undo(!st.adv_undo.is_empty());
+}
+
+/// Dorong status Ganda (CheckState) ke window.
+fn toolbox_push_ganda_state(w: &ToolboxWindow, st: &ToolboxState) {
+    let c = toolbox::ganda_check_state(&st.ganda_config);
+    w.set_ganda_status(slint::SharedString::from(c.status_text));
+    w.set_ganda_action_label(slint::SharedString::from(c.action_button_text));
+    w.set_ganda_manual_visible(c.manual_fields_visible);
+}
+
+/// Dorong ringkasan footer (C# BackgroundSummary).
+fn toolbox_push_summary(w: &ToolboxWindow, st: &ToolboxState) {
+    let mut parts: Vec<String> = Vec::new();
+    if st.bucin_running {
+        parts.push(format!("BUCIN {}/{}", st.bucin_step, st.bucin_max));
+    }
+    if st.nama_running {
+        parts.push("NAMA BERJALAN".to_string());
+    }
+    if st.ganda_running {
+        parts.push(format!("GANDA {}/{}", st.ganda_step, st.ganda_max));
+    }
+    let s = if parts.is_empty() {
+        "SIAP".to_string()
+    } else {
+        parts.join(" • ")
+    };
+    w.set_background_summary(slint::SharedString::from(s));
+}
+
+/// Dorong tombol master Bucin ke window.
+fn toolbox_push_bucin_buttons(w: &ToolboxWindow, st: &ToolboxState) {
+    w.set_bucin_btn_name(sheet_model(
+        st.bucin_buttons.iter().map(|b| b.name.clone()).collect(),
+    ));
+    w.set_bucin_btn_key(sheet_model(
+        st.bucin_buttons.iter().map(|b| b.key.clone()).collect(),
+    ));
+    w.set_bucin_btn_color(slint::ModelRc::new(slint::VecModel::from(
+        st.bucin_buttons
+            .iter()
+            .map(|b| toolbox_hex_color(&b.color))
+            .collect::<Vec<_>>(),
+    )));
+    w.set_bucin_btn_path(sheet_model(
+        st.bucin_buttons
+            .iter()
+            .map(|b| b.path.clone())
+            .collect(),
+    ));
+}
+
+/// "#RRGGBB" (C# ColorHex tombol manual) → Slint Color.
+fn toolbox_hex_color(s: &str) -> slint::Color {
+    let h = s.trim_start_matches('#');
+    let rgb = u32::from_str_radix(h, 16).unwrap_or(0);
+    slint::Color::from_argb_encoded(0xFF00_0000 | rgb)
+}
+
+/// Dorong meta viewer (n/total + nama file) ke window.
+fn toolbox_push_viewer_meta(w: &ToolboxWindow, st: &ToolboxState) {
+    let total = st
+        .bucin_prepared
+        .as_ref()
+        .map(|p| p.jpg_photos.len())
+        .unwrap_or(0);
+    let file = st
+        .bucin_prepared
+        .as_ref()
+        .and_then(|p| p.jpg_photos.get(st.bucin_viewer_index))
+        .map(|(_, rel)| rel.clone())
+        .unwrap_or_default();
+    w.set_bucin_viewer_index((st.bucin_viewer_index + 1) as i32);
+    w.set_bucin_viewer_total(total as i32);
+    w.set_bucin_viewer_file(slint::SharedString::from(file));
+}
+
+/// Muat gambar viewer untuk indeks saat ini (worker thread → BucinImage).
+fn toolbox_load_viewer_image(st: &ToolboxState) {
+    let Some(prep) = st.bucin_prepared.as_ref() else {
+        return;
+    };
+    let Some((full, _rel)) = prep.jpg_photos.get(st.bucin_viewer_index) else {
+        return;
+    };
+    let path = full.clone();
+    let tx = st.tx.clone();
+    std::thread::spawn(move || {
+        if let Some((rgba, rotation)) = toolbox::bucin_decode_viewer_image(&path) {
+            let _ = tx.send(toolbox::ToolboxMsg::BucinImage { rgba, rotation });
+        }
+    });
+}
+
+/// Kuras channel worker Toolbox → dorong properti window.
+fn toolbox_drain_channel(w: &ToolboxWindow, st: &mut ToolboxState) {
+    while let Ok(msg) = st.rx.try_recv() {
+        match msg {
+            toolbox::ToolboxMsg::GandaProgress { value, max } => {
+                st.ganda_step = value;
+                st.ganda_max = max;
+                w.set_ganda_step(value as i32);
+                w.set_ganda_max(max as i32);
+                w.set_ganda_progress(if max == 0 {
+                    0.0
+                } else {
+                    value as f32 / max as f32
+                });
+                toolbox_push_summary(w, st);
+            }
+            toolbox::ToolboxMsg::GandaLog(_) => {}
+            toolbox::ToolboxMsg::GandaStatus(s) => {
+                w.set_ganda_status(slint::SharedString::from(s));
+            }
+            toolbox::ToolboxMsg::GandaDone => {
+                st.ganda_running = false;
+                w.set_ganda_running(false);
+                toolbox_push_summary(w, st);
+            }
+            toolbox::ToolboxMsg::NamaRenamed(items) => {
+                // Cocokkan lewat path LAMA (item membawa original_path
+                // lama + new_name); path baru = parent lama + new_name.
+                for it in items {
+                    if let Some(old) = st
+                        .nama_items
+                        .iter_mut()
+                        .find(|i| i.original_path == it.original_path)
+                    {
+                        let new_path = PathBuf::from(&it.original_path)
+                            .parent()
+                            .map(|p| p.join(&it.new_name))
+                            .unwrap_or_else(|| PathBuf::from(&it.new_name));
+                        old.original_name = it.new_name.clone();
+                        old.original_path = new_path.to_string_lossy().to_string();
+                    }
+                }
+                toolbox_push_nama_preview(w, st);
+            }
+            toolbox::ToolboxMsg::NamaStatus(s) => {
+                w.set_nama_status(slint::SharedString::from(s));
+            }
+            toolbox::ToolboxMsg::NamaDone => {
+                st.nama_running = false;
+                w.set_nama_running(false);
+                toolbox_push_summary(w, st);
+            }
+            toolbox::ToolboxMsg::BucinProgress { value, max, text } => {
+                st.bucin_step = value;
+                st.bucin_max = max;
+                w.set_bucin_step(value as i32);
+                w.set_bucin_max(max as i32);
+                w.set_bucin_progress(if max == 0 {
+                    0.0
+                } else {
+                    value as f32 / max as f32
+                });
+                w.set_bucin_status(slint::SharedString::from(text));
+                toolbox_push_summary(w, st);
+            }
+            toolbox::ToolboxMsg::BucinLog(_) => {}
+            toolbox::ToolboxMsg::BucinStatus(s) => {
+                w.set_bucin_status(slint::SharedString::from(s));
+            }
+            toolbox::ToolboxMsg::BucinDone => {
+                st.bucin_running = false;
+                w.set_bucin_running(false);
+                toolbox_push_summary(w, st);
+            }
+            toolbox::ToolboxMsg::BucinImage { rgba, rotation } => {
+                // Rotasi diterapkan di Rust (bukan Slint): C# memutar
+                // 270° bila landscape — sama dengan hasil tampil.
+                let img = if rotation == 270 {
+                    image::imageops::rotate270(&rgba)
+                } else {
+                    rgba
+                };
+                w.set_bucin_viewer_image(avatar::rgba_to_image(&img));
+                w.set_bucin_viewer_loading(false);
+                w.set_bucin_viewer_saving(false);
+                st.bucin_viewer_busy = false;
+            }
+            toolbox::ToolboxMsg::BucinViewerDone => {
+                st.bucin_viewer_busy = false;
+                w.set_bucin_viewer(false);
+                w.set_bucin_viewer_image(slint::Image::default());
+                w.set_bucin_status(slint::SharedString::from(
+                    "Selesai memproses semua foto.",
+                ));
+            }
+            toolbox::ToolboxMsg::NamaAdvStatus(s) => {
+                w.set_adv_status(slint::SharedString::from(s));
+            }
+            toolbox::ToolboxMsg::NamaAdvDone => {
+                st.adv_running = false;
+                // File sudah berubah nama — muat ulang daftar dari folder.
+                toolbox_reload_adv(st);
+                toolbox_push_adv_lists(w, st);
+            }
+            toolbox::ToolboxMsg::AdvUndoReady(undo, label) => {
+                st.adv_undo = undo;
+                st.adv_undo_label = label;
+                w.set_adv_undo_label(slint::SharedString::from(st.adv_undo_label.clone()));
+                w.set_adv_can_undo(true);
+            }
+        }
+    }
+}
+
+/// Proses foto viewer saat ini dengan satu master (C#
+/// `ProcessSingleManualAsync`): copy di thread worker, lalu muat foto
+/// berikut (atau tutup viewer bila ini foto terakhir).
+fn toolbox_bucin_process_current(
+    w: &ToolboxWindow,
+    st: &mut ToolboxState,
+    master: PathBuf,
+) {
+    if st.bucin_viewer_busy {
+        return;
+    }
+    let (rel_jpg, next_photo) = {
+        let Some(prep) = st.bucin_prepared.as_ref() else {
+            return;
+        };
+        let idx = st.bucin_viewer_index;
+        if idx >= prep.jpg_photos.len() {
+            return;
+        }
+        let rel = prep.jpg_photos[idx].1.clone();
+        let next = prep.jpg_photos.get(idx + 1).map(|p| p.0.clone());
+        (rel, next)
+    };
+    let master_dir = PathBuf::from(st.bucin_master.clone());
+    let tx = st.tx.clone();
+    st.bucin_viewer_busy = true;
+    w.set_bucin_viewer_saving(true);
+    match next_photo {
+        None => {
+            // Foto terakhir: proses lalu tutup viewer.
+            std::thread::spawn(move || {
+                let _log = toolbox::bucin_process_single(&master_dir, &rel_jpg, &master);
+                let _ = tx.send(toolbox::ToolboxMsg::BucinViewerDone);
+            });
+        }
+        Some(next_path) => {
+            st.bucin_viewer_index += 1;
+            toolbox_push_viewer_meta(w, st);
+            w.set_bucin_viewer_loading(true);
+            std::thread::spawn(move || {
+                let _log = toolbox::bucin_process_single(&master_dir, &rel_jpg, &master);
+                if let Some((rgba, rotation)) =
+                    toolbox::bucin_decode_viewer_image(&next_path)
+                {
+                    let _ = tx.send(toolbox::ToolboxMsg::BucinImage { rgba, rotation });
+                }
+            });
+        }
+    }
+}
+
+/// Daftarkan semua callback ToolboxWindow → ToolboxState.
+fn wire_toolbox_callbacks(
+    w: &ToolboxWindow,
+    state: &std::rc::Rc<std::cell::RefCell<ToolboxState>>,
+) {
+    // --- Tick: kuras channel worker. ---
+    {
+        let st = state.clone();
+        let w_weak = w.as_weak();
+        w.on_toolbox_tick(move || {
+            let Some(w) = w_weak.upgrade() else {
+                return;
+            };
+            let mut st = st.borrow_mut();
+            toolbox_drain_channel(&w, &mut st);
+        });
+    }
+    // --- MantraNama simple ---
+    {
+        let st = state.clone();
+        let w_weak = w.as_weak();
+        w.on_nama_add_files(move || {
+            let Some(w) = w_weak.upgrade() else {
+                return;
+            };
+            match platform::pick_file("Tambah File", "Semua file (*.*)|*.*") {
+                platform::PickResult::Cancelled => {}
+                platform::PickResult::Unavailable(msg) => {
+                    w.set_nama_status(slint::SharedString::from(msg));
+                }
+                platform::PickResult::Picked(path) => {
+                    let mut st = st.borrow_mut();
+                    toolbox::nama_add_files(&mut st.nama_items, &[PathBuf::from(path)]);
+                    toolbox_push_nama_preview(&w, &st);
+                }
+            }
+        });
+    }
+    {
+        let st = state.clone();
+        let w_weak = w.as_weak();
+        w.on_nama_add_folder(move || {
+            let Some(w) = w_weak.upgrade() else {
+                return;
+            };
+            match platform::pick_folder("Tambah Folder") {
+                platform::PickResult::Cancelled => {}
+                platform::PickResult::Unavailable(msg) => {
+                    w.set_nama_status(slint::SharedString::from(msg));
+                }
+                platform::PickResult::Picked(dir) => {
+                    let mut files: Vec<PathBuf> = Vec::new();
+                    if let Ok(rd) = std::fs::read_dir(&dir) {
+                        for e in rd.flatten() {
+                            let p = e.path();
+                            if p.is_file() {
+                                files.push(p);
+                            }
+                        }
+                    }
+                    files.sort_by(|a, b| {
+                        toolbox::natural_cmp_ci(
+                            &a.file_name().unwrap_or_default().to_string_lossy(),
+                            &b.file_name().unwrap_or_default().to_string_lossy(),
+                        )
+                    });
+                    let mut st = st.borrow_mut();
+                    toolbox::nama_add_files(&mut st.nama_items, &files);
+                    toolbox_push_nama_preview(&w, &st);
+                }
+            }
+        });
+    }
+    {
+        let st = state.clone();
+        let w_weak = w.as_weak();
+        w.on_nama_refresh(
+            move |find, replace, use_regex, case_sensitive, match_all, exclude_ext, filter| {
+                let Some(w) = w_weak.upgrade() else {
+                    return;
+                };
+                let mut st = st.borrow_mut();
+                st.nama_find = find.to_string();
+                st.nama_replace = replace.to_string();
+                st.nama_filter = filter.to_string();
+                st.nama_settings = toolbox::NamaSettings {
+                    use_regex,
+                    case_sensitive,
+                    match_all,
+                    exclude_ext,
+                };
+                toolbox::save_nama_settings(&st.nama_settings);
+                toolbox_push_nama_preview(&w, &st);
+            },
+        );
+    }
+    {
+        let st = state.clone();
+        let w_weak = w.as_weak();
+        w.on_nama_remove_parentheses(move || {
+            let Some(w) = w_weak.upgrade() else {
+                return;
+            };
+            let (find, replace, use_regex, _) = toolbox::nama_remove_parentheses();
+            let mut st = st.borrow_mut();
+            st.nama_find = find.clone();
+            st.nama_replace = replace.clone();
+            st.nama_settings.use_regex = use_regex;
+            toolbox::save_nama_settings(&st.nama_settings);
+            w.set_nama_find(slint::SharedString::from(find));
+            w.set_nama_replace(slint::SharedString::from(replace));
+            w.set_nama_use_regex(use_regex);
+            toolbox_push_nama_preview(&w, &st);
+        });
+    }
+    {
+        let st = state.clone();
+        let w_weak = w.as_weak();
+        w.on_nama_execute(move || {
+            let Some(w) = w_weak.upgrade() else {
+                return;
+            };
+            let mut st = st.borrow_mut();
+            if st.nama_running {
+                return;
+            }
+            let (preview, changed, _status) = toolbox::nama_refresh_preview(
+                &st.nama_items,
+                &st.nama_filter,
+                &st.nama_find,
+                &st.nama_replace,
+                &st.nama_settings,
+            );
+            if changed == 0 {
+                toolbox_push_nama_preview(&w, &st);
+                return;
+            }
+            // C# memakai satu SourceDirectory — ambil folder item pertama.
+            let dir = preview
+                .first()
+                .and_then(|i| PathBuf::from(&i.original_path).parent().map(|p| p.to_path_buf()))
+                .unwrap_or_default();
+            st.nama_running = true;
+            w.set_nama_running(true);
+            toolbox_push_summary(&w, &st);
+            let tx = st.tx.clone();
+            let dir_s = dir.to_string_lossy().to_string();
+            std::thread::spawn(move || {
+                toolbox::nama_execute(preview, &dir_s, tx);
+            });
+        });
+    }
+    {
+        let st = state.clone();
+        let w_weak = w.as_weak();
+        w.on_nama_clear(move || {
+            let Some(w) = w_weak.upgrade() else {
+                return;
+            };
+            let mut st = st.borrow_mut();
+            st.nama_items.clear();
+            toolbox_push_nama_preview(&w, &st);
+        });
+    }
+    // --- MantraNama advanced ---
+    {
+        let st = state.clone();
+        let w_weak = w.as_weak();
+        w.on_adv_pick_ref(move || {
+            let Some(w) = w_weak.upgrade() else {
+                return;
+            };
+            match platform::pick_folder("Pilih Folder Referensi") {
+                platform::PickResult::Cancelled => {}
+                platform::PickResult::Unavailable(msg) => {
+                    w.set_adv_status(slint::SharedString::from(msg));
+                }
+                platform::PickResult::Picked(dir) => {
+                    let mut st = st.borrow_mut();
+                    st.adv_ref_folder = dir.clone();
+                    w.set_adv_ref_folder(slint::SharedString::from(dir));
+                    toolbox_reload_adv(&mut st);
+                    toolbox_push_adv_lists(&w, &mut st);
+                }
+            }
+        });
+    }
+    {
+        let st = state.clone();
+        let w_weak = w.as_weak();
+        w.on_adv_pick_target(move || {
+            let Some(w) = w_weak.upgrade() else {
+                return;
+            };
+            match platform::pick_folder("Pilih Folder Target") {
+                platform::PickResult::Cancelled => {}
+                platform::PickResult::Unavailable(msg) => {
+                    w.set_adv_status(slint::SharedString::from(msg));
+                }
+                platform::PickResult::Picked(dir) => {
+                    let mut st = st.borrow_mut();
+                    st.adv_target_folder = dir.clone();
+                    w.set_adv_target_folder(slint::SharedString::from(dir));
+                    toolbox_reload_adv(&mut st);
+                    toolbox_push_adv_lists(&w, &mut st);
+                }
+            }
+        });
+    }
+    {
+        let st = state.clone();
+        let w_weak = w.as_weak();
+        w.on_adv_refresh(
+            move |filter_index, include_sub, group_folder, sort_index| {
+                let Some(w) = w_weak.upgrade() else {
+                    return;
+                };
+                let mut st = st.borrow_mut();
+                st.adv_filter_index = filter_index;
+                st.adv_include_sub = include_sub;
+                st.adv_group_folder = group_folder;
+                st.adv_sort_index = sort_index;
+                toolbox_reload_adv(&mut st);
+                toolbox_push_adv_lists(&w, &mut st);
+            },
+        );
+    }
+    {
+        let st = state.clone();
+        let w_weak = w.as_weak();
+        w.on_adv_auto_pair(move || {
+            let Some(w) = w_weak.upgrade() else {
+                return;
+            };
+            let mut st = st.borrow_mut();
+            let (pairs, status) = toolbox::adv_auto_pair(&st.adv_refs, &st.adv_tgts);
+            st.adv_pairs = pairs;
+            w.set_adv_status(slint::SharedString::from(status));
+            toolbox_push_adv_lists(&w, &mut st);
+        });
+    }
+    {
+        let st = state.clone();
+        let w_weak = w.as_weak();
+        w.on_adv_review_all(move |reviewed| {
+            let Some(w) = w_weak.upgrade() else {
+                return;
+            };
+            let mut st = st.borrow_mut();
+            for p in st.adv_pairs.iter_mut() {
+                p.is_reviewed = reviewed;
+            }
+            toolbox_push_adv_lists(&w, &mut st);
+        });
+    }
+    {
+        let st = state.clone();
+        let w_weak = w.as_weak();
+        w.on_adv_pair_review_changed(move |idx, on| {
+            let Some(w) = w_weak.upgrade() else {
+                return;
+            };
+            let mut st = st.borrow_mut();
+            if let Some(p) = st.adv_pairs.get_mut(idx as usize) {
+                p.is_reviewed = on;
+            }
+            toolbox_push_adv_lists(&w, &mut st);
+        });
+    }
+    {
+        let st = state.clone();
+        let w_weak = w.as_weak();
+        w.on_adv_execute(move || {
+            let Some(w) = w_weak.upgrade() else {
+                return;
+            };
+            let mut st = st.borrow_mut();
+            if st.adv_running {
+                return;
+            }
+            if st.adv_pairs.is_empty() {
+                w.set_adv_status(slint::SharedString::from(
+                    "Belum ada pasangan untuk di-rename.",
+                ));
+                return;
+            }
+            let ops = match toolbox::adv_build_operations(&st.adv_pairs, true) {
+                Ok(ops) => ops,
+                Err(e) => {
+                    w.set_adv_status(slint::SharedString::from(e));
+                    return;
+                }
+            };
+            if ops.is_empty() {
+                w.set_adv_status(slint::SharedString::from(
+                    "Tidak ada pasangan yang siap di-rename.",
+                ));
+                return;
+            }
+            st.adv_running = true;
+            let tx = st.tx.clone();
+            std::thread::spawn(move || {
+                match toolbox::adv_execute_two_phase(&ops) {
+                    Ok(undo) => {
+                        let n = undo.len();
+                        let label = format!("Batalkan rename ({n} file)");
+                        let _ = tx.send(toolbox::ToolboxMsg::NamaAdvStatus(format!(
+                            "Selesai. {n} file berhasil di-rename."
+                        )));
+                        let _ = tx.send(toolbox::ToolboxMsg::AdvUndoReady(undo, label));
+                    }
+                    Err(e) => {
+                        let _ = tx.send(toolbox::ToolboxMsg::NamaAdvStatus(format!(
+                            "Error: {e}"
+                        )));
+                    }
+                }
+                let _ = tx.send(toolbox::ToolboxMsg::NamaAdvDone);
+            });
+        });
+    }
+    {
+        let st = state.clone();
+        let w_weak = w.as_weak();
+        w.on_adv_undo(move || {
+            let Some(w) = w_weak.upgrade() else {
+                return;
+            };
+            let mut st = st.borrow_mut();
+            if st.adv_undo.is_empty() {
+                return;
+            }
+            let undo = std::mem::take(&mut st.adv_undo);
+            st.adv_undo_label.clear();
+            w.set_adv_can_undo(false);
+            w.set_adv_undo_label(slint::SharedString::from(""));
+            let tx = st.tx.clone();
+            std::thread::spawn(move || {
+                let ops: Vec<toolbox::RenameOp> = undo
+                    .iter()
+                    .map(|(old, new)| toolbox::RenameOp {
+                        pair_index: None,
+                        source: new.clone(),
+                        dest: old.clone(),
+                    })
+                    .collect();
+                match toolbox::adv_execute_two_phase(&ops) {
+                    Ok(_) => {
+                        let _ = tx.send(toolbox::ToolboxMsg::NamaAdvStatus(
+                            "Undo selesai — nama file dikembalikan.".to_string(),
+                        ));
+                    }
+                    Err(e) => {
+                        let _ = tx.send(toolbox::ToolboxMsg::NamaAdvStatus(format!(
+                            "Error undo: {e}"
+                        )));
+                    }
+                }
+                let _ = tx.send(toolbox::ToolboxMsg::NamaAdvDone);
+            });
+        });
+    }
+    {
+        let st = state.clone();
+        let w_weak = w.as_weak();
+        w.on_adv_clear(move || {
+            let Some(w) = w_weak.upgrade() else {
+                return;
+            };
+            let mut st = st.borrow_mut();
+            st.adv_refs.clear();
+            st.adv_tgts.clear();
+            st.adv_pairs.clear();
+            st.adv_ref_folder.clear();
+            st.adv_target_folder.clear();
+            w.set_adv_ref_folder(slint::SharedString::from(""));
+            w.set_adv_target_folder(slint::SharedString::from(""));
+            w.set_adv_status(slint::SharedString::from(
+                "Pilih folder referensi & target.",
+            ));
+            toolbox_push_adv_lists(&w, &mut st);
+        });
+    }
+    // --- MantraGanda ---
+    {
+        let st = state.clone();
+        let w_weak = w.as_weak();
+        w.on_ganda_pick_master(move || {
+            let Some(w) = w_weak.upgrade() else {
+                return;
+            };
+            match platform::pick_file(
+                "Pilih File Master",
+                "PSD (*.psd;*.psb)|*.psd;*.psb|Semua file (*.*)|*.*",
+            ) {
+                platform::PickResult::Cancelled => {}
+                platform::PickResult::Unavailable(msg) => {
+                    w.set_ganda_status(slint::SharedString::from(msg));
+                }
+                platform::PickResult::Picked(path) => {
+                    let mut st = st.borrow_mut();
+                    st.ganda_config.master_path = path.clone();
+                    w.set_ganda_master(slint::SharedString::from(path));
+                    toolbox_push_ganda_state(&w, &st);
+                }
+            }
+        });
+    }
+    {
+        let st = state.clone();
+        let w_weak = w.as_weak();
+        w.on_ganda_pick_data(move || {
+            let Some(w) = w_weak.upgrade() else {
+                return;
+            };
+            match platform::pick_folder("Pilih Folder Data") {
+                platform::PickResult::Cancelled => {}
+                platform::PickResult::Unavailable(msg) => {
+                    w.set_ganda_status(slint::SharedString::from(msg));
+                }
+                platform::PickResult::Picked(dir) => {
+                    let mut st = st.borrow_mut();
+                    st.ganda_config.data_folder = dir.clone();
+                    w.set_ganda_data(slint::SharedString::from(dir));
+                    toolbox_push_ganda_state(&w, &st);
+                }
+            }
+        });
+    }
+    {
+        let st = state.clone();
+        let w_weak = w.as_weak();
+        w.on_ganda_clear(move || {
+            let Some(w) = w_weak.upgrade() else {
+                return;
+            };
+            let mut st = st.borrow_mut();
+            st.ganda_config.master_path.clear();
+            st.ganda_config.data_folder.clear();
+            w.set_ganda_master(slint::SharedString::from(""));
+            w.set_ganda_data(slint::SharedString::from(""));
+            toolbox_push_ganda_state(&w, &st);
+        });
+    }
+    {
+        let st = state.clone();
+        let w_weak = w.as_weak();
+        w.on_ganda_refresh(
+            move |count, start, sep, format, base| {
+                let Some(w) = w_weak.upgrade() else {
+                    return;
+                };
+                let mut st = st.borrow_mut();
+                st.ganda_config.duplicate_count =
+                    count.to_string().trim().parse().unwrap_or(0);
+                st.ganda_config.start_number =
+                    start.to_string().trim().parse().unwrap_or(1);
+                st.ganda_config.separator = sep.to_string();
+                st.ganda_config.data_file_format = format as usize;
+                st.ganda_config.custom_base_name = base.to_string();
+                st.ganda_config.master_path = w.get_ganda_master().to_string();
+                st.ganda_config.data_folder = w.get_ganda_data().to_string();
+                toolbox_push_ganda_state(&w, &st);
+            },
+        );
+    }
+    {
+        let st = state.clone();
+        let w_weak = w.as_weak();
+        w.on_ganda_execute(move || {
+            let Some(w) = w_weak.upgrade() else {
+                return;
+            };
+            let mut st = st.borrow_mut();
+            if st.ganda_running {
+                return;
+            }
+            st.ganda_config.master_path = w.get_ganda_master().to_string();
+            st.ganda_config.data_folder = w.get_ganda_data().to_string();
+            let check = toolbox::ganda_check_state(&st.ganda_config);
+            if st.ganda_config.master_path.trim().is_empty()
+                || (st.ganda_config.data_folder.trim().is_empty()
+                    && st.ganda_config.duplicate_count <= 0)
+            {
+                w.set_ganda_status(slint::SharedString::from(check.status_text));
+                return;
+            }
+            st.ganda_running = true;
+            st.ganda_step = 0;
+            st.ganda_max = 0;
+            w.set_ganda_running(true);
+            w.set_ganda_step(0);
+            w.set_ganda_max(0);
+            w.set_ganda_progress(0.0);
+            toolbox_push_summary(&w, &st);
+            st.ganda_cancel = toolbox::new_cancel_flag();
+            let cfg = st.ganda_config.clone();
+            let cancel = st.ganda_cancel.clone();
+            let tx = st.tx.clone();
+            std::thread::spawn(move || {
+                toolbox::ganda_execute(cfg, cancel, tx);
+            });
+        });
+    }
+    {
+        let st = state.clone();
+        let w_weak = w.as_weak();
+        w.on_ganda_stop(move || {
+            let Some(w) = w_weak.upgrade() else {
+                return;
+            };
+            let st = st.borrow_mut();
+            st.ganda_cancel.store(true, Ordering::Relaxed);
+            w.set_ganda_status(slint::SharedString::from("Membatalkan..."));
+        });
+    }
+    // --- PsdBucin ---
+    {
+        let st = state.clone();
+        let w_weak = w.as_weak();
+        w.on_bucin_pick_master(move || {
+            let Some(w) = w_weak.upgrade() else {
+                return;
+            };
+            match platform::pick_folder("Pilih Folder Master (PSD)") {
+                platform::PickResult::Cancelled => {}
+                platform::PickResult::Unavailable(msg) => {
+                    w.set_bucin_status(slint::SharedString::from(msg));
+                }
+                platform::PickResult::Picked(dir) => {
+                    let mut st = st.borrow_mut();
+                    st.bucin_master = dir.clone();
+                    w.set_bucin_master(slint::SharedString::from(dir));
+                    let v = toolbox::bucin_validate(&st.bucin_master, &st.bucin_photo);
+                    w.set_bucin_status(slint::SharedString::from(v.status_text));
+                }
+            }
+        });
+    }
+    {
+        let st = state.clone();
+        let w_weak = w.as_weak();
+        w.on_bucin_pick_photo(move || {
+            let Some(w) = w_weak.upgrade() else {
+                return;
+            };
+            match platform::pick_folder("Pilih Folder Foto") {
+                platform::PickResult::Cancelled => {}
+                platform::PickResult::Unavailable(msg) => {
+                    w.set_bucin_status(slint::SharedString::from(msg));
+                }
+                platform::PickResult::Picked(dir) => {
+                    let mut st = st.borrow_mut();
+                    st.bucin_photo = dir.clone();
+                    w.set_bucin_photo(slint::SharedString::from(dir));
+                    let v = toolbox::bucin_validate(&st.bucin_master, &st.bucin_photo);
+                    w.set_bucin_status(slint::SharedString::from(v.status_text));
+                }
+            }
+        });
+    }
+    {
+        let st = state.clone();
+        let w_weak = w.as_weak();
+        w.on_bucin_start_manual(move || {
+            let Some(w) = w_weak.upgrade() else {
+                return;
+            };
+            let mut st = st.borrow_mut();
+            if st.bucin_running {
+                return;
+            }
+            st.bucin_master = w.get_bucin_master().to_string();
+            st.bucin_photo = w.get_bucin_photo().to_string();
+            if st.bucin_master.trim().is_empty() || st.bucin_photo.trim().is_empty() {
+                w.set_bucin_status(slint::SharedString::from(
+                    "Pilih kedua folder terlebih dahulu",
+                ));
+                return;
+            }
+            let prep = toolbox::bucin_prepare(&st.bucin_master, &st.bucin_photo);
+            if prep.jpg_photos.is_empty() || prep.psd_masters.is_empty() {
+                w.set_bucin_status(slint::SharedString::from("Folder kosong!"));
+                return;
+            }
+            st.bucin_buttons = toolbox::bucin_manual_buttons(&prep.psd_masters);
+            st.bucin_viewer_index = 0;
+            st.bucin_viewer_busy = false;
+            st.bucin_prepared = Some(prep);
+            w.set_bucin_viewer(true);
+            w.set_bucin_viewer_loading(true);
+            toolbox_push_bucin_buttons(&w, &st);
+            toolbox_push_viewer_meta(&w, &st);
+            toolbox_load_viewer_image(&st);
+        });
+    }
+    {
+        let st = state.clone();
+        let w_weak = w.as_weak();
+        w.on_bucin_process_file(move || {
+            let Some(w) = w_weak.upgrade() else {
+                return;
+            };
+            let mut st = st.borrow_mut();
+            if st.bucin_running {
+                return;
+            }
+            let master_dir = w.get_bucin_master().to_string();
+            if master_dir.trim().is_empty() {
+                w.set_bucin_status(slint::SharedString::from(
+                    "Pilih Folder Master PSD terlebih dahulu!",
+                ));
+                return;
+            }
+            match platform::pick_file(
+                "Proses File Foto",
+                "Gambar (*.jpg;*.jpeg;*.png)|*.jpg;*.jpeg;*.png",
+            ) {
+                platform::PickResult::Cancelled => {}
+                platform::PickResult::Unavailable(msg) => {
+                    w.set_bucin_status(slint::SharedString::from(msg));
+                }
+                platform::PickResult::Picked(path) => {
+                    st.bucin_running = true;
+                    w.set_bucin_running(true);
+                    toolbox_push_summary(&w, &st);
+                    let cancel = toolbox::new_cancel_flag();
+                    let tx = st.tx.clone();
+                    std::thread::spawn(move || {
+                        toolbox::bucin_process_manual_files(
+                            &master_dir,
+                            vec![PathBuf::from(path)],
+                            cancel,
+                            tx,
+                        );
+                    });
+                }
+            }
+        });
+    }
+    {
+        let st = state.clone();
+        let w_weak = w.as_weak();
+        w.on_bucin_viewer_skip(move || {
+            let Some(w) = w_weak.upgrade() else {
+                return;
+            };
+            let mut st = st.borrow_mut();
+            if st.bucin_viewer_busy {
+                return;
+            }
+            let total = st
+                .bucin_prepared
+                .as_ref()
+                .map(|p| p.jpg_photos.len())
+                .unwrap_or(0);
+            if total == 0 {
+                return;
+            }
+            st.bucin_viewer_index += 1;
+            if st.bucin_viewer_index >= total {
+                // C# LoadNextImage: habis → ExitManualMode + status selesai.
+                w.set_bucin_viewer(false);
+                w.set_bucin_viewer_image(slint::Image::default());
+                w.set_bucin_status(slint::SharedString::from(
+                    "Selesai memproses semua foto.",
+                ));
+                return;
+            }
+            w.set_bucin_viewer_loading(true);
+            toolbox_push_viewer_meta(&w, &st);
+            toolbox_load_viewer_image(&st);
+        });
+    }
+    {
+        let st = state.clone();
+        let w_weak = w.as_weak();
+        w.on_bucin_viewer_process(move |master_path| {
+            let Some(w) = w_weak.upgrade() else {
+                return;
+            };
+            let mut st = st.borrow_mut();
+            toolbox_bucin_process_current(&w, &mut st, PathBuf::from(master_path.to_string()));
+        });
+    }
+    {
+        let st = state.clone();
+        let w_weak = w.as_weak();
+        w.on_bucin_typing(move |query| {
+            let Some(w) = w_weak.upgrade() else {
+                return;
+            };
+            let mut st = st.borrow_mut();
+            if st.bucin_viewer_busy {
+                return;
+            }
+            let Some(master) = toolbox::bucin_typing_match(&st.bucin_buttons, &query) else {
+                return;
+            };
+            toolbox_bucin_process_current(&w, &mut st, PathBuf::from(master));
+        });
+    }
+    {
+        let st = state.clone();
+        let w_weak = w.as_weak();
+        w.on_bucin_viewer_close(move || {
+            let Some(w) = w_weak.upgrade() else {
+                return;
+            };
+            let mut st = st.borrow_mut();
+            // C# ExitManualMode: viewer mati, gambar dibuang.
+            st.bucin_viewer_busy = false;
+            w.set_bucin_viewer(false);
+            w.set_bucin_viewer_image(slint::Image::default());
+        });
+    }
+}
+
 /// Buka (atau buka-ulang) ToolboxWindow di tengah window utama.
 /// Dipakai callback AppWindow open-toolbox-window + radial open-toolbox.
 fn open_toolbox_window(
     cell: &std::rc::Rc<std::cell::RefCell<Option<ToolboxWindow>>>,
     visible: &std::rc::Rc<std::cell::Cell<bool>>,
     ui_weak: &slint::Weak<AppWindow>,
+    state: &std::rc::Rc<std::cell::RefCell<ToolboxState>>,
     tab: String,
 ) {
     let mut opt = cell.borrow_mut();
@@ -2533,6 +3733,7 @@ fn open_toolbox_window(
                 push_chrome_to_toolbox(&w, &ui);
                 push_toggle_style_to_toolbox(&w, &ui);
             }
+            wire_toolbox_callbacks(&w, state);
             *opt = Some(w);
         }
     }
@@ -2542,6 +3743,79 @@ fn open_toolbox_window(
         if let Some(ui) = ui_weak.upgrade() {
             push_chrome_to_toolbox(w, &ui);
             push_toggle_style_to_toolbox(w, &ui);
+        }
+        // Launcher-first (C# parity): overlay selalu tertutup saat
+        // window dibuka, apa pun tab yang diminta radial/flag.
+        // State proses yang sedang jalan tetap didorong (kartu + footer
+        // menampilkan progres yang benar bila dibuka saat proses jalan).
+        w.set_overlay_open(false);
+        {
+            let mut st = state.borrow_mut();
+            w.set_nama_use_regex(st.nama_settings.use_regex);
+            w.set_nama_case_sensitive(st.nama_settings.case_sensitive);
+            w.set_nama_match_all(st.nama_settings.match_all);
+            w.set_nama_exclude_ext(st.nama_settings.exclude_ext);
+            w.set_nama_find(slint::SharedString::from(st.nama_find.clone()));
+            w.set_nama_replace(slint::SharedString::from(st.nama_replace.clone()));
+            w.set_nama_filter(slint::SharedString::from(st.nama_filter.clone()));
+            w.set_ganda_master(slint::SharedString::from(
+                st.ganda_config.master_path.clone(),
+            ));
+            w.set_ganda_data(slint::SharedString::from(
+                st.ganda_config.data_folder.clone(),
+            ));
+            w.set_ganda_count(slint::SharedString::from(
+                st.ganda_config.duplicate_count.to_string(),
+            ));
+            w.set_ganda_start(slint::SharedString::from(
+                st.ganda_config.start_number.to_string(),
+            ));
+            w.set_ganda_sep(slint::SharedString::from(
+                st.ganda_config.separator.clone(),
+            ));
+            w.set_ganda_base(slint::SharedString::from(
+                st.ganda_config.custom_base_name.clone(),
+            ));
+            w.set_ganda_format(st.ganda_config.data_file_format as i32);
+            w.set_bucin_master(slint::SharedString::from(st.bucin_master.clone()));
+            w.set_bucin_photo(slint::SharedString::from(st.bucin_photo.clone()));
+            w.set_adv_ref_folder(slint::SharedString::from(st.adv_ref_folder.clone()));
+            w.set_adv_target_folder(slint::SharedString::from(
+                st.adv_target_folder.clone(),
+            ));
+            w.set_adv_filter_index(st.adv_filter_index);
+            w.set_adv_include_sub(st.adv_include_sub);
+            w.set_adv_group_folder(st.adv_group_folder);
+            w.set_adv_sort_index(st.adv_sort_index);
+            w.set_ganda_running(st.ganda_running);
+            w.set_ganda_step(st.ganda_step as i32);
+            w.set_ganda_max(st.ganda_max as i32);
+            w.set_ganda_progress(if st.ganda_max == 0 {
+                0.0
+            } else {
+                st.ganda_step as f32 / st.ganda_max as f32
+            });
+            w.set_bucin_running(st.bucin_running);
+            w.set_bucin_step(st.bucin_step as i32);
+            w.set_bucin_max(st.bucin_max as i32);
+            w.set_bucin_progress(if st.bucin_max == 0 {
+                0.0
+            } else {
+                st.bucin_step as f32 / st.bucin_max as f32
+            });
+            w.set_nama_running(st.nama_running);
+            w.set_bucin_viewer(st.bucin_prepared.is_some());
+            toolbox_push_nama_preview(w, &st);
+            toolbox_push_ganda_state(w, &st);
+            toolbox_push_adv_lists(w, &mut st);
+            toolbox_push_bucin_buttons(w, &st);
+            toolbox_push_viewer_meta(w, &st);
+            if st.bucin_prepared.is_some() {
+                // Viewer dibuka ulang: gambar window lama hilang — muat lagi.
+                w.set_bucin_viewer_loading(true);
+                toolbox_load_viewer_image(&st);
+            }
+            toolbox_push_summary(w, &st);
         }
         w.set_tool_tab(slint::SharedString::from(tab));
         if let Some(ui) = ui_weak.upgrade() {
@@ -8183,6 +9457,11 @@ fn main() -> Result<(), slint::PlatformError> {
         std::rc::Rc::new(std::cell::RefCell::new(None));
     let toolbox_win_cell: std::rc::Rc<std::cell::RefCell<Option<ToolboxWindow>>> =
         std::rc::Rc::new(std::cell::RefCell::new(None));
+    // State Toolbox (launcher + 3 modul) — hidup sepanjang sesi main,
+    // dibagikan ke callback ToolboxWindow (proses background tetap
+    // jalan walau window Toolbox ditutup).
+    let toolbox_state: std::rc::Rc<std::cell::RefCell<ToolboxState>> =
+        std::rc::Rc::new(std::cell::RefCell::new(ToolboxState::new()));
     // CommentWindow (komentar kartu di window terpisah) — dibuat
     // saat segmen panah split button Comment diklik; satu window
     // dipakai ulang untuk semua kartu (dibuat baru tiap buka-ulang
@@ -14509,6 +15788,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let radial_page_open = radial_page.clone();
         let toolbox_cell = toolbox_win_cell.clone();
         let toolbox_visible_radial = toolbox_visible.clone();
+        let toolbox_state_radial = toolbox_state.clone();
         let ui_weak = ui.as_weak();
         let db_open = db.clone();
         ui.on_open_radial_at_cursor(move || {
@@ -14523,6 +15803,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     &radial_page_open,
                     &toolbox_cell,
                     &toolbox_visible_radial,
+                    &toolbox_state_radial,
                 ) {
                     Some(w) => {
                         radial_debug_log("lazy create: RadialMenuWindow::new() ok");
@@ -14663,6 +15944,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 &radial_page,
                 &toolbox_win_cell,
                 &toolbox_visible,
+                &toolbox_state,
             ) {
                 Some(w) => {
                     radial_debug_log("eager create: RadialMenuWindow::new() ok (hidden)");
@@ -15327,9 +16609,10 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         let toolbox_cell = toolbox_win_cell.clone();
         let toolbox_vis = toolbox_visible.clone();
+        let toolbox_state_tb = toolbox_state.clone();
         let ui_weak = ui.as_weak();
         ui.on_open_toolbox_window(move |tab| {
-            open_toolbox_window(&toolbox_cell, &toolbox_vis, &ui_weak, tab.to_string());
+            open_toolbox_window(&toolbox_cell, &toolbox_vis, &ui_weak, &toolbox_state_tb, tab.to_string());
         });
     }
 
@@ -19411,6 +20694,7 @@ fn main() -> Result<(), slint::PlatformError> {
             &toolbox_win_cell,
             &toolbox_visible,
             &ui.as_weak(),
+            &toolbox_state,
             "MantraNama".to_string(),
         );
     }

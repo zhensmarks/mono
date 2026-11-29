@@ -569,6 +569,7 @@ dependencies = [
  "image",
  "libc",
  "rdev",
+ "regex",
  "reqwest",
  "ring",
  "rusqlite",
