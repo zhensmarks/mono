@@ -485,6 +485,9 @@ export component AppWindow inherits Window {
     // sangat kecil itu wajar — user menyesuaikan sendiri.
     min-width: Design.window-min-width;
     title: "BMachine";
+    // Icon aplikasi (bunglon, abeng 29 Nov 2026): tampil di titlebar
+    // + taskbar. Path relatif terhadap file .slint ini.
+    icon: @image-url("../assets/icon/chameleon_128.png");
     background: transparent;
     default-font-family: Design.font-family;
 

@@ -116,6 +116,7 @@ export component RadialMenuWindow inherits Window {
 // ============================================================
 export component ToolboxWindow inherits Window {
     title: "BMachine Toolbox";
+    icon: @image-url("../assets/icon/chameleon_128.png");
     width: 1024px;
     height: 730px;
     // C# Min 680x580 tidak bisa dipasang bersama width/height di
@@ -290,6 +291,7 @@ export component ToolboxWindow inherits Window {
 // ============================================================
 export component ReportBugDialog inherits Window {
     title: "Laporkan Bug";
+    icon: @image-url("../assets/icon/chameleon_128.png");
     width: 560px;
     height: 400px;
     background: transparent;
@@ -459,6 +461,7 @@ export component ReportBugDialog inherits Window {
 // ============================================================
 export component SpreadsheetWindow inherits Window {
     title: "BMachine — Spreadsheet Editor";
+    icon: @image-url("../assets/icon/chameleon_128.png");
     width: 1000px;
     height: 600px;
     background: transparent;
@@ -725,6 +728,7 @@ export component SpreadsheetWindow inherits Window {
 // ============================================================
 export component CardListWindow inherits Window {
     title: "BMachine — Trello Cards";
+    icon: @image-url("../assets/icon/chameleon_128.png");
     // C# CardListWindow.axaml: 450x600, CenterScreen (posisi dihitung
     // Rust via center_over_main). Isi tetap list + splitter 6px +
     // panel detail 400 (UnifiedTrelloView.axaml:13-17) — hanya ukuran
@@ -1365,6 +1369,7 @@ export component CardListWindow inherits Window {
 // ============================================================
 export component CommentWindow inherits Window {
     title: "Comments";
+    icon: @image-url("../assets/icon/chameleon_128.png");
     width: 400px;
     height: 600px;
     background: transparent;
@@ -1825,6 +1830,7 @@ export component CommentWindow inherits Window {
 
 export component DynamicBarWindow inherits Window {
     title: "BMachine — Dynamic Bar";
+    icon: @image-url("../assets/icon/chameleon_128.png");
     // SATU island untuk semua mode (abeng 29 Nov 08:04 — fitur
     // sama, hanya bentuk beda): ukuran window mengikuti island
     // (compact 170×30 notch / 150×32 pill / 84×84 pet; panel
@@ -2130,6 +2136,7 @@ export component DynamicBarWindow inherits Window {
 // ============================================================
 export component BatchWindow inherits Window {
     title: "BMachine — " + Design.forja-name;
+    icon: @image-url("../assets/icon/chameleon_128.png");
     width: 1100px;
     height: 700px;
     // Lebar minimum 520px (seperti AppWindow) tidak bisa dipasang
@@ -2441,6 +2448,7 @@ export component BatchWindow inherits Window {
 // ============================================================
 export component DocWindow inherits Window {
     title: "BMachine — DOC";
+    icon: @image-url("../assets/icon/chameleon_128.png");
     width: 560px;
     height: 640px;
     background: transparent;
@@ -2678,6 +2686,7 @@ export component DocWindow inherits Window {
 // ============================================================
 export component DocSettingsWindow inherits Window {
     title: "Pengaturan DOC";
+    icon: @image-url("../assets/icon/chameleon_128.png");
     width: 520px;
     height: 460px;
     background: transparent;
