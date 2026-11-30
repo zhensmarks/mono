@@ -15,6 +15,7 @@ mod local_update;
 mod locker;
 mod machine_id;
 mod markdown;
+mod master_tree;
 mod mc_scan;
 mod notch_geom;
 mod notch_state;
@@ -71,6 +72,13 @@ static BATCH_CTRL_HELD: AtomicBool = AtomicBool::new(false);
 /// Slint `TouchArea.double-clicked` tidak bisa diandalkan di sini (lihat
 /// `batch_handle_double_click`).
 static BATCH_LAST_CLICK: Mutex<Option<(String, String, std::time::Instant)>> =
+    Mutex::new(None);
+
+// Klik terakhir tree Master Browser (Panel Samping tab MASTER) —
+// deteksi double-click di Rust, pola sama seperti BATCH_LAST_CLICK
+// (Slint `TouchArea.double-clicked` tidak bisa diandalkan karena
+// model `mb-rows` diganti wholesale tiap push).
+static MASTER_LAST_CLICK: Mutex<Option<(String, String, std::time::Instant)>> =
     Mutex::new(None);
 
 // Radial menu global trigger config. The C# `ShortcutConfig` JSON shape is
@@ -6632,11 +6640,17 @@ fn push_panel_extra_to_ui(
 }
 
 /// Dorong ulang grup panel dari state + `master-search` UI saat ini.
+/// Tree Master Browser ikut dibangun ulang dari daftar yang sama
+/// (C# `MasterPathsChangedMessage` → `LoadMasterNodes`): tiap
+/// perubahan path tambahan (tambah/hapus/pindah/rename/ganti
+/// warna/ikon) maupun perubahan search ikut me-refresh tree.
 fn repush_panel_extra(
     ui: &AppWindow,
     master: &Arc<Mutex<Vec<panel_extra::AdditionalMasterEntry>>>,
     docs: &Arc<Mutex<Vec<panel_extra::DokumenEntry>>>,
     view_map: &Arc<Mutex<Vec<usize>>>,
+    tree: &Arc<Mutex<master_tree::MasterTreeState>>,
+    main_path: &Arc<Mutex<String>>,
 ) {
     let search = ui.get_master_search().to_string();
     push_panel_extra_to_ui(
@@ -6646,6 +6660,64 @@ fn repush_panel_extra(
         &search,
         view_map,
     );
+    let (entries, main) = {
+        let entries = master.lock().unwrap().clone();
+        let main = main_path.lock().unwrap().clone();
+        (entries, main)
+    };
+    {
+        let mut t = tree.lock().unwrap();
+        t.rebuild(&entries, &main, &search);
+        push_master_tree_to_ui(ui, &t);
+    }
+}
+
+/// Dorong baris tree Master Browser ke Slint (array sejajar:
+/// `mb-rows` + warna/ikon root — pola sama seperti `am-*`).
+fn push_master_tree_to_ui(ui: &AppWindow, tree: &master_tree::MasterTreeState) {
+    let rows = tree.flatten();
+    ui.set_mb_rows(master_rows_model(&rows));
+    let colors: Vec<slint::Color> = rows
+        .iter()
+        .map(|r| {
+            if r.is_root {
+                panel_extra::parse_hex_color(&r.color)
+                    .map(|(a, b, c)| slint::Color::from_rgb_u8(a, b, c))
+                    .unwrap_or_else(|| {
+                        slint::Color::from_rgb_u8(0x4A, 0x9E, 0xFF)
+                    })
+            } else {
+                slint::Color::default()
+            }
+        })
+        .collect();
+    ui.set_mb_colors(slint::ModelRc::new(slint::VecModel::from(colors)));
+    ui.set_mb_icons(sheet_model(
+        rows.iter().map(|r| r.icon.clone()).collect(),
+    ));
+}
+
+fn master_rows_model(rows: &[master_tree::MasterFlatRow]) -> slint::ModelRc<BatchRow> {
+    slint::ModelRc::new(slint::VecModel::from(
+        rows.iter()
+            .map(|r| BatchRow {
+                id: slint::SharedString::from(r.id.as_str()),
+                name: slint::SharedString::from(r.name.as_str()),
+                path: slint::SharedString::from(r.path.as_str()),
+                depth: r.depth,
+                is_dir: r.is_dir,
+                expanded: r.expanded,
+                has_kids: r.has_kids,
+                selected: r.selected,
+                is_root: r.is_root,
+                // Tree master tidak menghitung isi file (bukan tree
+                // BATCH) dan tidak memakai badge Locker.
+                file_count: -1,
+                count_text: slint::SharedString::from(""),
+                locked: false,
+            })
+            .collect::<Vec<_>>(),
+    ))
 }
 
 /// Petakan indeks tampilan (hasil filter search) ke indeks asli daftar master.
@@ -9670,6 +9742,32 @@ fn main() -> Result<(), slint::PlatformError> {
         "",
         &panel_master_view,
     );
+
+    // Master Browser tree — Panel Samping tab MASTER (30 Nov 2026).
+    // Path master utama = key C# `Configs.Master.LastTemplatePath`
+    // (di port tidak ada UI yang menulisnya; dibaca untuk interop
+    // bila abeng mengaturnya lewat C#). Tree dibangun dari daftar
+    // yang sama dengan grup TAMBAHAN MASTER di atas.
+    let master_main_path = Arc::new(Mutex::new(String::new()));
+    let master_tree_state = Arc::new(Mutex::new(master_tree::MasterTreeState::default()));
+    {
+        if let Some(ref dbm) = db {
+            if let Ok(g) = dbm.lock() {
+                if let Some(v) = g.get("Configs.Master.LastTemplatePath") {
+                    *master_main_path.lock().unwrap() = v;
+                }
+            }
+        }
+    }
+    {
+        let mut t = master_tree_state.lock().unwrap();
+        t.rebuild(
+            &panel_master.lock().unwrap(),
+            &master_main_path.lock().unwrap(),
+            "",
+        );
+        push_master_tree_to_ui(&ui, &t);
+    }
 
     // BATCH executor (tahap 3): handle run + daftar script master dari
     // Scripts/Master/*.py (nama/urutan dari scripts.json bila ada).
@@ -18012,6 +18110,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let master_c = panel_master.clone();
         let docs_c = panel_docs.clone();
         let view_c = panel_master_view.clone();
+        let tree_c = master_tree_state.clone();
+        let main_c = master_main_path.clone();
         ui.on_am_add(move || {
             let Some(ui) = ui_weak.upgrade() else { return };
             match platform::pick_folder("Pilih folder master tambahan") {
@@ -18031,7 +18131,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     list.push(panel_extra::AdditionalMasterEntry::new(&path));
                     persist_additional_master(&db_c, &list);
                     drop(list);
-                    repush_panel_extra(&ui, &master_c, &docs_c, &view_c);
+                    repush_panel_extra(&ui, &master_c, &docs_c, &view_c, &tree_c, &main_c);
                     ui.set_toast(slint::SharedString::from(format!(
                         "Master tambahan ditambahkan: {}",
                         name
@@ -18046,6 +18146,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let master_c = panel_master.clone();
         let docs_c = panel_docs.clone();
         let view_c = panel_master_view.clone();
+        let tree_c = master_tree_state.clone();
+        let main_c = master_main_path.clone();
         ui.on_am_delete(move |view_idx| {
             let Some(ui) = ui_weak.upgrade() else { return };
             let Some(real) = panel_master_real_idx(&view_c, view_idx) else { return };
@@ -18057,7 +18159,7 @@ fn main() -> Result<(), slint::PlatformError> {
             list.remove(real);
             persist_additional_master(&db_c, &list);
             drop(list);
-            repush_panel_extra(&ui, &master_c, &docs_c, &view_c);
+            repush_panel_extra(&ui, &master_c, &docs_c, &view_c, &tree_c, &main_c);
             ui.set_toast(slint::SharedString::from(format!(
                 "Master tambahan dihapus: {}",
                 name
@@ -18070,6 +18172,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let master_c = panel_master.clone();
         let docs_c = panel_docs.clone();
         let view_c = panel_master_view.clone();
+        let tree_c = master_tree_state.clone();
+        let main_c = master_main_path.clone();
         ui.on_am_move(move |view_idx, dir| {
             let Some(ui) = ui_weak.upgrade() else { return };
             // Tukar posisi dua entri ASLI yang bersebelahan di tampilan
@@ -18091,7 +18195,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 list.swap(a, b);
                 persist_additional_master(&db_c, &list);
                 drop(list);
-                repush_panel_extra(&ui, &master_c, &docs_c, &view_c);
+                repush_panel_extra(&ui, &master_c, &docs_c, &view_c, &tree_c, &main_c);
             }
         });
     }
@@ -18105,6 +18209,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let master_c = panel_master.clone();
         let docs_c = panel_docs.clone();
         let view_c = panel_master_view.clone();
+        let tree_c = master_tree_state.clone();
+        let main_c = master_main_path.clone();
         ui.on_am_drag_drop(move |drag_view_idx, target_view_idx, before| {
             let Some(ui) = ui_weak.upgrade() else { return };
             let (old_real, target_real) = {
@@ -18132,7 +18238,7 @@ fn main() -> Result<(), slint::PlatformError> {
             list.insert(new_index, item);
             persist_additional_master(&db_c, &list);
             drop(list);
-            repush_panel_extra(&ui, &master_c, &docs_c, &view_c);
+            repush_panel_extra(&ui, &master_c, &docs_c, &view_c, &tree_c, &main_c);
         });
     }
     {
@@ -18141,6 +18247,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let master_c = panel_master.clone();
         let docs_c = panel_docs.clone();
         let view_c = panel_master_view.clone();
+        let tree_c = master_tree_state.clone();
+        let main_c = master_main_path.clone();
         ui.on_am_set_name(move |view_idx, name| {
             let Some(ui) = ui_weak.upgrade() else { return };
             let name = name.trim().to_string();
@@ -18156,7 +18264,7 @@ fn main() -> Result<(), slint::PlatformError> {
             list[real].name = name;
             persist_additional_master(&db_c, &list);
             drop(list);
-            repush_panel_extra(&ui, &master_c, &docs_c, &view_c);
+            repush_panel_extra(&ui, &master_c, &docs_c, &view_c, &tree_c, &main_c);
         });
     }
     {
@@ -18165,6 +18273,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let master_c = panel_master.clone();
         let docs_c = panel_docs.clone();
         let view_c = panel_master_view.clone();
+        let tree_c = master_tree_state.clone();
+        let main_c = master_main_path.clone();
         ui.on_am_set_path(move |view_idx, path| {
             let Some(ui) = ui_weak.upgrade() else { return };
             let path = path.trim().to_string();
@@ -18186,7 +18296,7 @@ fn main() -> Result<(), slint::PlatformError> {
             list[real].path = path.clone();
             persist_additional_master(&db_c, &list);
             drop(list);
-            repush_panel_extra(&ui, &master_c, &docs_c, &view_c);
+            repush_panel_extra(&ui, &master_c, &docs_c, &view_c, &tree_c, &main_c);
             if !Path::new(&path).exists() {
                 ui.set_toast(slint::SharedString::from(
                     "Path disimpan, tapi folder itu tidak ada di disk.",
@@ -18200,6 +18310,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let master_c = panel_master.clone();
         let docs_c = panel_docs.clone();
         let view_c = panel_master_view.clone();
+        let tree_c = master_tree_state.clone();
+        let main_c = master_main_path.clone();
         ui.on_am_cycle_color(move |view_idx| {
             let Some(ui) = ui_weak.upgrade() else { return };
             let Some(real) = panel_master_real_idx(&view_c, view_idx) else { return };
@@ -18211,7 +18323,7 @@ fn main() -> Result<(), slint::PlatformError> {
             list[real].color = panel_extra::next_color(&cur);
             persist_additional_master(&db_c, &list);
             drop(list);
-            repush_panel_extra(&ui, &master_c, &docs_c, &view_c);
+            repush_panel_extra(&ui, &master_c, &docs_c, &view_c, &tree_c, &main_c);
         });
     }
     {
@@ -18220,6 +18332,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let master_c = panel_master.clone();
         let docs_c = panel_docs.clone();
         let view_c = panel_master_view.clone();
+        let tree_c = master_tree_state.clone();
+        let main_c = master_main_path.clone();
         ui.on_am_cycle_icon(move |view_idx| {
             let Some(ui) = ui_weak.upgrade() else { return };
             let Some(real) = panel_master_real_idx(&view_c, view_idx) else { return };
@@ -18231,7 +18345,7 @@ fn main() -> Result<(), slint::PlatformError> {
             list[real].icon = panel_extra::next_icon(&cur);
             persist_additional_master(&db_c, &list);
             drop(list);
-            repush_panel_extra(&ui, &master_c, &docs_c, &view_c);
+            repush_panel_extra(&ui, &master_c, &docs_c, &view_c, &tree_c, &main_c);
         });
     }
     {
@@ -18240,6 +18354,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let master_c = panel_master.clone();
         let docs_c = panel_docs.clone();
         let view_c = panel_master_view.clone();
+        let tree_c = master_tree_state.clone();
+        let main_c = master_main_path.clone();
         ui.on_am_pick_path(move |view_idx| {
             let Some(ui) = ui_weak.upgrade() else { return };
             let Some(real) = panel_master_real_idx(&view_c, view_idx) else { return };
@@ -18260,7 +18376,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     list[real].path = path;
                     persist_additional_master(&db_c, &list);
                     drop(list);
-                    repush_panel_extra(&ui, &master_c, &docs_c, &view_c);
+                    repush_panel_extra(&ui, &master_c, &docs_c, &view_c, &tree_c, &main_c);
                 }
             }
         });
@@ -18270,9 +18386,114 @@ fn main() -> Result<(), slint::PlatformError> {
         let master_c = panel_master.clone();
         let docs_c = panel_docs.clone();
         let view_c = panel_master_view.clone();
+        let tree_c = master_tree_state.clone();
+        let main_c = master_main_path.clone();
         ui.on_am_search_changed(move || {
             let Some(ui) = ui_weak.upgrade() else { return };
-            repush_panel_extra(&ui, &master_c, &docs_c, &view_c);
+            repush_panel_extra(&ui, &master_c, &docs_c, &view_c, &tree_c, &main_c);
+        });
+    }
+    // -- Master Browser tree (Panel Samping tab MASTER) --
+    // Chevron = expand/collapse; klik baris = pilih. Klik ganda
+    // dideteksi di Rust (pola BATCH — Slint `TouchArea.double-clicked`
+    // tidak bisa diandalkan karena model `mb-rows` diganti wholesale
+    // tiap push): folder = expand/collapse, file = salin ke folder
+    // output Forja aktif (C# `CopyMasterFileCommand`).
+    {
+        let ui_weak = ui.as_weak();
+        let tree_c = master_tree_state.clone();
+        ui.on_mb_toggle_expand(move |path| {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let mut t = tree_c.lock().unwrap();
+            if t.toggle_expand(path.as_str()) {
+                push_master_tree_to_ui(&ui, &t);
+            }
+        });
+    }
+    {
+        let ui_weak = ui.as_weak();
+        let tree_c = master_tree_state.clone();
+        let st = batch_state.clone();
+        let batch_c = batch_win_cell.clone();
+        ui.on_mb_row_clicked(move |path| {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let is_dbl = batch::is_double_click(
+                &mut MASTER_LAST_CLICK.lock().unwrap(),
+                "MASTER",
+                path.as_str(),
+                std::time::Instant::now(),
+            );
+            if !is_dbl {
+                let mut t = tree_c.lock().unwrap();
+                t.select(path.as_str());
+                push_master_tree_to_ui(&ui, &t);
+                return;
+            }
+            let (is_dir, name) = {
+                let t = tree_c.lock().unwrap();
+                match t.find_node(path.as_str()) {
+                    Some(n) => (n.is_dir, n.name.clone()),
+                    None => return,
+                }
+            };
+            if is_dir {
+                let mut t = tree_c.lock().unwrap();
+                if t.toggle_expand(path.as_str()) {
+                    push_master_tree_to_ui(&ui, &t);
+                }
+                return;
+            }
+            let target = {
+                let s = st.lock().unwrap();
+                s.roots.first().map(|r| r.output_path.clone())
+            };
+            let Some(target) = target else {
+                ui.set_toast(slint::SharedString::from(
+                    "Buka folder sekolah di Forja dulu supaya ada folder tujuan.",
+                ));
+                return;
+            };
+            // Folder output dibuat bila belum ada (aliran BATCH juga
+            // membuatnya saat pertama menulis output; C# menolak bila
+            // target tidak ada — port memilih membuat, dicatat di
+            // PERUBAHAN.md).
+            // Guard: target harus absolut. Bila LocalOutput belum
+            // diatur, predict_output_path mengembalikan path relatif
+            // (tergantung CWD — pernah membuat folder `sekolah-src`
+            // di dalam repo saat tes) — tolak dengan toast jelas
+            // daripada menulis ke lokasi sembarang.
+            if !target.is_absolute() {
+                ui.set_toast(slint::SharedString::from(
+                    "Folder output lokal belum diatur — atur di Settings → Paths dulu.",
+                ));
+                return;
+            }
+            if let Err(e) = std::fs::create_dir_all(&target) {
+                ui.set_toast(slint::SharedString::from(format!(
+                    "Folder tujuan tidak bisa dibuat: {}",
+                    e
+                )));
+                return;
+            }
+            match master_tree::copy_master_file(std::path::Path::new(path.as_str()), &target) {
+                Ok(dest) => {
+                    {
+                        let mut s = st.lock().unwrap();
+                        batch::rescan_all(&mut s.roots);
+                    }
+                    push_batch_to_ui(&ui, &st.lock().unwrap(), &batch_c);
+                    ui.set_toast(slint::SharedString::from(format!(
+                        "Disalin: {} → {}",
+                        name,
+                        dest.parent()
+                            .map(|p| p.to_string_lossy().into_owned())
+                            .unwrap_or_default()
+                    )));
+                }
+                Err(e) => {
+                    ui.set_toast(slint::SharedString::from(e));
+                }
+            }
         });
     }
     {
@@ -18281,6 +18502,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let master_c = panel_master.clone();
         let docs_c = panel_docs.clone();
         let view_c = panel_master_view.clone();
+        let tree_c = master_tree_state.clone();
+        let main_c = master_main_path.clone();
         ui.on_doc_add(move || {
             let Some(ui) = ui_weak.upgrade() else { return };
             match platform::pick_file(
@@ -18309,7 +18532,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     list.push(panel_extra::DokumenEntry { path });
                     persist_panel_docs(&db_c, &list);
                     drop(list);
-                    repush_panel_extra(&ui, &master_c, &docs_c, &view_c);
+                    repush_panel_extra(&ui, &master_c, &docs_c, &view_c, &tree_c, &main_c);
                     ui.set_toast(slint::SharedString::from(format!(
                         "Dokumen ditambahkan: {}",
                         name
@@ -18352,6 +18575,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let master_c = panel_master.clone();
         let docs_c = panel_docs.clone();
         let view_c = panel_master_view.clone();
+        let tree_c = master_tree_state.clone();
+        let main_c = master_main_path.clone();
         ui.on_doc_remove(move |idx| {
             let Some(ui) = ui_weak.upgrade() else { return };
             let mut list = docs_c.lock().unwrap();
@@ -18362,7 +18587,7 @@ fn main() -> Result<(), slint::PlatformError> {
             list.remove(idx as usize);
             persist_panel_docs(&db_c, &list);
             drop(list);
-            repush_panel_extra(&ui, &master_c, &docs_c, &view_c);
+            repush_panel_extra(&ui, &master_c, &docs_c, &view_c, &tree_c, &main_c);
             ui.set_toast(slint::SharedString::from(format!(
                 "Dokumen dihapus dari daftar: {}",
                 name

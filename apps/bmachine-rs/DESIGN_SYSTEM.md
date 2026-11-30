@@ -2304,16 +2304,53 @@ dan 960px; gaya bertahan setelah restart. Celah kecil yang
 sudah ada sebelumnya (bukan dari tugas ini): klik di celah
 4px antar-baris flyout tembus ke widget di belakangnya.
 
-### 18.4 Panel Samping — grup TAMBAHAN MASTER + DOKUMEN (28 Nov 2026)
+### 18.4 Panel Samping — grup TAMBAHAN MASTER + DOKUMEN + Master Browser tree (28 Nov 2026, tree 30 Nov 2026)
 
-- Tab MASTER: grup "TAMBAHAN MASTER" di atas placeholder "Belum ada template
-  master" (placeholder tetap — Master Browser beneran = C# BatchVM.MasterNodes,
-  deferred §6 EXPLORER_SPEC). Tiap baris 56px: dot warna (klik = ganti warna,
-  palet 8 warna pin), ikon (klik = ganti ikon, 8 ikon Lucide), nama (pensil =
-  edit inline), ↑/↓ (reorder), × (hapus), path (klik = edit inline, Enter =
-  simpan, × = batal), tombol folder (browse). Search di atas memfilter grup
-  ini juga. Simpan: DB `Paths.AdditionalMaster` (JSON array `StoredPathEntry`
-  {Path, Name, Color, Icon} — bentuk C# `Configs.Master.AdditionalPaths`).
+- Tab MASTER: grup "TAMBAHAN MASTER" di atas grup "TEMPLATE MASTER" —
+  satu area scroll, search di atas memfilter keduanya. Tiap baris
+  TAMBAHAN MASTER 56px: dot warna (klik = ganti warna, palet 8 warna
+  pin), ikon (klik = ganti ikon, 8 ikon Lucide), nama (pensil = edit
+  inline), ↑/↓ (reorder), × (hapus), path (klik = edit inline, Enter =
+  simpan, × = batal), tombol folder (browse). Search di atas memfilter
+  grup ini juga. Simpan: DB `Paths.AdditionalMaster` (JSON array
+  `StoredPathEntry` {Path, Name, Color, Icon} — bentuk C#
+  `Configs.Master.AdditionalPaths`).
+- Tab MASTER — Master Browser tree (C# `BatchVM.MasterNodes`, 30 Nov
+  2026, komplain abeng 30 Nov 03:47): root = tiap path tambahan +
+  path master utama (`Configs.Master.LastTemplatePath`, tanpa
+  warna/ikon kustom → nama folder + warna/ikon default). Baris folder
+  36px / file **28px** (BUKAN 26px seperti `BatchTreeRow` — TERBUKTI GUI
+  30 Nov 2026: baris file 26px TIDAK menerima klik/hover di Slint
+  1.19.1, 28px ke atas jalan; ambang persis di (26, 28], penyebab di
+  dalam Slint belum dipastikan — jangan "dirapikan" kembali ke 26px
+  tanpa tes klik ulang; `BatchTreeRow` masih 26px dan klik file-nya
+  pun tidak jalan — bug lama terpisah, lihat PERUBAHAN.md); root: dot
+  + nama tebal berwarna; subfolder: chevron ▸/▾ + nama tebal; file
+  `.psd`/`.psb`: ikon ▤ + nama biasa. Anak dimuat LAZY saat node
+  di-expand (C# `ScanDirectory`: subfolder dulu lalu file `.psd`/`.psb`,
+  natural sort, sembunyikan nama tersembunyi). Filter dari search:
+  node yang namanya cocok → anak dimuat tanpa filter; yang tidak cocok
+  → anak dimuat terfilter (rekursif, C# `childFilter`). Klik = pilih;
+  klik ganda folder = expand/collapse; klik ganda file = salin ke
+  folder output Forja aktif (auto-rename `nama (n).ext` bila bentrok,
+  toast hasil; tanpa root Forja → toast minta buka folder sekolah
+  dulu). Refresh otomatis saat path berubah (edit/±/reorder di grup
+  TAMBAHAN MASTER memanggil ulang `repush_panel_extra`, yang
+  membangun ulang tree dari entri + filter saat itu). Placeholder
+  "Belum ada template master" tampil bila tree kosong (tidak ada path
+  / filter tidak cocok). ADAPTASI dari C#: target salin C# =
+  `MasterBrowserTargetPath` (node batch terpilih); port tidak punya
+  target per-node, jadi target = output root Forja aktif pertama, dan
+  folder output dibuat bila belum ada (C# menolak bila target tidak
+  ada). Guard: target harus absolut — bila LocalOutput belum diatur,
+  `predict_output_path` mengembalikan path relatif (tergantung CWD);
+  salin ditolak dengan toast "Folder output lokal belum diatur — atur
+  di Settings → Paths dulu" (pernah membuat folder `sekolah-src` di
+  dalam repo saat tes tanpa guard ini). Overlay Master File Browser di dalam tab BATCH (C# DashboardView
+  `ShowMasterBrowserCommand`, saat ini `IsVisible="False"` + komentar
+  "Removed") TIDAK dibangun — tree di panel samping ini yang dipakai,
+  sesuai kata abeng ("panel samping dashboard"); pertanyaan terbuka
+  EXPLORER_SPEC §6 kini terjawab.
 - Tab DOC: grup "DOKUMEN" di bawah INSTAN REDAKSI — daftar dokumen kerja
   kurasi user (.doc/.docx/.pdf): + Tambah (file picker), klik teks = pilih,
   double-click / tombol buka = buka di aplikasi default, × = hapus dari

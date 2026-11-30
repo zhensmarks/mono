@@ -1131,6 +1131,16 @@ export component AppWindow inherits Window {
     callback am-cycle-icon(int);
     callback am-pick-path(int);
     callback am-search-changed();
+    // ----- Panel Samping: Master Browser tree (30 Nov 2026) -----
+    // Baris tree master (didorong Rust, sejajar dengan am-*):
+    // mb-rows = baris yang terlihat (root + turunan yang di-expand),
+    // mb-colors/mb-icons = warna + ikon ROOT tiap baris (transparan /
+    // "" untuk baris bukan-root). Indeks mb-* = indeks baris tampil.
+    in-out property <[BatchRow]> mb-rows: [];
+    in-out property <[color]> mb-colors: [];
+    in-out property <[string]> mb-icons: [];
+    callback mb-toggle-expand(string);
+    callback mb-row-clicked(string);
     callback doc-add();
     callback doc-open(int);
     callback doc-remove(int);
@@ -2797,6 +2807,9 @@ export component AppWindow inherits Window {
                 am-paths: root.am-paths;
                 am-colors: root.am-colors;
                 am-icons: root.am-icons;
+                mb-rows: root.mb-rows;
+                mb-colors: root.mb-colors;
+                mb-icons: root.mb-icons;
                 doc-names: root.doc-names;
                 doc-paths: root.doc-paths;
                 doc-exists: root.doc-exists;
@@ -2837,6 +2850,8 @@ export component AppWindow inherits Window {
                 am-cycle-color(idx) => { root.am-cycle-color(idx); }
                 am-cycle-icon(idx) => { root.am-cycle-icon(idx); }
                 am-pick-path(idx) => { root.am-pick-path(idx); }
+                mb-toggle-expand(path) => { root.mb-toggle-expand(path); }
+                mb-row-clicked(path) => { root.mb-row-clicked(path); }
                 doc-add() => { root.doc-add(); }
                 doc-open(idx) => { root.doc-open(idx); }
                 doc-remove(idx) => { root.doc-remove(idx); }
