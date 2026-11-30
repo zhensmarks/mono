@@ -1762,10 +1762,10 @@ export component AppWindow inherits Window {
     in-out property <[string]> doc-names: [];
     in-out property <[string]> doc-paths: [];
     in-out property <[bool]> doc-exists: [];
-    // Search tab MASTER — two-way dengan LogPanelView; berubah -> Rust
-    // memfilter ulang daftar master (callback am-search-changed).
+    // Search tab MASTER — two-way dengan LogPanelView. PR #7
+    // (30 Nov 2026): filter TIDAK lagi jalan tiap ketikan — LogPanelView
+    // men-debounce 350ms ala C# baru memanggil `am-search-changed`.
     in-out property <string> master-search: "";
-    changed master-search => { root.am-search-changed(); }
     // Callback Rust — indeks am-* = indeks TAMPILAN (terfilter).
     callback am-add();
     callback am-delete(int);
@@ -1791,8 +1791,13 @@ export component AppWindow inherits Window {
     in-out property <[BatchRow]> mb-rows: [];
     in-out property <[color]> mb-colors: [];
     in-out property <[string]> mb-icons: [];
+    // Bar TARGET tab MASTER (PR #7, 30 Nov 2026): nama folder tujuan
+    // salin + kesiapan target — didorong Rust tiap `push_batch_to_ui`.
+    in-out property <string> mb-target-name: "";
+    in-out property <bool> mb-target-ok: false;
     callback mb-toggle-expand(string);
     callback mb-row-clicked(string);
+    callback mb-refresh();
     callback doc-add();
     callback doc-open(int);
     callback doc-remove(int);
@@ -3477,6 +3482,8 @@ export component AppWindow inherits Window {
                 mb-rows: root.mb-rows;
                 mb-colors: root.mb-colors;
                 mb-icons: root.mb-icons;
+                mb-target-name: root.mb-target-name;
+                mb-target-ok: root.mb-target-ok;
                 doc-names: root.doc-names;
                 doc-paths: root.doc-paths;
                 doc-exists: root.doc-exists;
@@ -3523,6 +3530,8 @@ export component AppWindow inherits Window {
                 am-pick-path(idx) => { root.am-pick-path(idx); }
                 mb-toggle-expand(path) => { root.mb-toggle-expand(path); }
                 mb-row-clicked(path) => { root.mb-row-clicked(path); }
+                mb-refresh() => { root.mb-refresh(); }
+                am-search-changed() => { root.am-search-changed(); }
                 doc-add() => { root.doc-add(); }
                 doc-open(idx) => { root.doc-open(idx); }
                 doc-remove(idx) => { root.doc-remove(idx); }

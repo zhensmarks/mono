@@ -711,6 +711,14 @@ component MasterTreeRow inherits Rectangle {
             width: 20px;
             height: 100%;
             chev-touch := TouchArea {
+                // Geometri EKSPLISIT — tanpa ini TouchArea 0×0 dan
+                // klik chevron tidak pernah sampai (TERBUKTI di PC
+                // 30 Nov 2026: klik panah ▸ TIDAK meng-expand, hanya
+                // memilih baris; akar: `input_event` Slint 1.19.1
+                // hanya memanggil filter bila titik di dalam geometri
+                // item — TouchArea tanpa ukuran = 0×0. Pola sama
+                // seperti `row-touch` di bawah yang memang eksplisit).
+                x: 0; y: 0; width: 100%; height: 100%;
                 mouse-cursor: pointer;
                 enabled: row-is-dir && row-has-kids;
                 clicked => { root.row-toggle-expand(root.row-id); }
@@ -825,6 +833,11 @@ export component LogPanelView inherits Rectangle {
 
     // Grup TAMBAHAN MASTER + DOKUMEN (28 Nov 2026) — array sejajar dari
     // AppWindow (didorong Rust); am-* sudah terfilter `master-search`.
+    // PR #7 (30 Nov 2026, keputusan abeng 15:30): kartu editor
+    // TAMBAHAN MASTER DICOPOT dari tab ini — tab MASTER hanya tree.
+    // Properti + callback am-* di bawah TETAP ADA (dead sementara)
+    // untuk dipakai editor Settings → Paths (PR susulan); backend
+    // (DB Paths.AdditionalMaster) juga tetap.
     in property <[string]> am-names: [];
     in property <[string]> am-paths: [];
     in property <[color]> am-colors: [];
@@ -856,8 +869,21 @@ export component LogPanelView inherits Rectangle {
     in property <[BatchRow]> mb-rows: [];
     in property <[color]> mb-colors: [];
     in property <[string]> mb-icons: [];
+    // Bar TARGET ala C# `LogPanelSidebar.axaml` (PR #7, 30 Nov 2026):
+    // nama folder tujuan salin (output root Forja aktif pertama) +
+    // kesiapan target (hijau bila absolut = siap disalin; abu-abu
+    // bila belum ada target / LocalOutput belum diatur).
+    in property <string> mb-target-name: "";
+    in property <bool> mb-target-ok: false;
     callback mb-toggle-expand(string);
     callback mb-row-clicked(string);
+    // Muat ulang tree master dari DB + filter saat ini (C#
+    // `RefreshMasterCommand` -> `LoadMasterNodes(MasterSearchText)`).
+    callback mb-refresh();
+    // Search diketik -> debounce 350ms ala C# (`OnMasterSearchTextChanged`
+    // + DispatcherTimer 350ms) baru Rust memfilter ulang — rebuild
+    // penuh tiap ketikan membuat lag di tree UNC besar.
+    callback am-search-changed();
     callback doc-add();
     callback doc-open(int);
     callback doc-remove(int);
@@ -1085,6 +1111,28 @@ export component LogPanelView inherits Rectangle {
                 visible: root.panel-tab == "MASTER";
                 spacing: Design.space-sm;
 
+                // Debounce search 350ms ala C# (lihat callback
+                // `am-search-changed` di atas): tiap ketikan me-restart
+                // timer; hanya bila 350ms tidak ada ketikan, Rust
+                // memfilter ulang. Pola aman Timer Slint: `running =
+                // true` DULU baru `restart()` (`restart()` saja tidak
+                // menyentuh `running` — pelajaran perbaikan pill).
+                // PENTING: `running` HARUS `false` di awal + dimatikan
+                // di `triggered` — default Timer Slint adalah
+                // `running: true` (berulang selamanya); tanpa ini
+                // timer menembak tiap 350ms tanpa henti dan tiap
+                // tembakan me-rebuild tree (keadaan expand hilang —
+                // TERBUKTI GUI PR #7: klik chevron meng-expand, 2
+                // detik kemudian tree sudah tertutup lagi).
+                search-timer := Timer {
+                    interval: 350ms;
+                    running: false;
+                    triggered => {
+                        self.running = false;
+                        root.am-search-changed();
+                    }
+                }
+
                 Rectangle {
                     height: 32px;
                     background: Design.bg-input;
@@ -1109,148 +1157,33 @@ export component LogPanelView inherits Rectangle {
                             font-size: Design.font-body;
                             color: Design.text-primary;
                             vertical-alignment: center;
-                            edited => { root.master-search = self.text; }
+                            edited => {
+                                root.master-search = self.text;
+                                search-timer.running = true;
+                                search-timer.restart();
+                            }
                         }
                     }
                 }
 
-                // Satu area scroll untuk TAMBAHAN MASTER + tree Master
-                // Browser (C# BatchVM.MasterNodes, 30 Nov 2026).
-                // Search di atas memfilter kedua grup.
+                // Tree Master Browser saja (C# BatchVM.MasterNodes).
+                // Keputusan abeng 30 Nov 15:30 (PR #7): tab MASTER
+                // HANYA tree — editor path tambahan (kartu TAMBAHAN
+                // MASTER hasil PR #6) DICOPOT dari panel; simpan/edit
+                // nama/ikon pindah ke Settings → Paths (PR susulan).
+                // Komponen MasterExtraRow + handler am-* + backend
+                // (DB Paths.AdditionalMaster) TETAP ADA untuk dipakai
+                // editor Settings nanti. Search di atas memfilter tree.
                 Flickable {
                     vertical-stretch: 1;
                     VerticalLayout {
                         spacing: Design.space-sm;
-
-                        // ----- Grup TAMBAHAN MASTER (C# AdditionalMasterPaths) -----
-                        // Folder root master tambahan: sumber file .psd/.psb
-                        // yang dibaca Master Browser di bawah.
-                        HorizontalLayout {
-                            height: 24px;
-                            spacing: 6px;
-
-                            Text {
-                                text: "TAMBAHAN MASTER";
-                                font-size: 11px;
-                                font-weight: 800;
-                                letter-spacing: 0.5px;
-                                color: Design.text-muted;
-                                vertical-alignment: center;
-                            }
-                            Rectangle { horizontal-stretch: 1; }
-                            MiniBtn {
-                                label: "+ TAMBAH";
-                                clicked => { root.am-add(); }
-                            }
-                        }
-
-                        // Kartu ala C# (margin bawah 12) — jarak antar kartu.
-                        VerticalLayout {
-                            spacing: 12px;
-
-                        if root.am-names.length == 0 : Text {
-                            text: "Belum ada folder master tambahan.\nTambah folder berisi file .psd/.psb.";
-                            font-size: Design.font-body;
-                            color: Design.text-muted;
-                            wrap: word-wrap;
-                        }
-
-                        for item[i] in root.am-names : MasterExtraRow {
-                            name: item;
-                            path: root.am-paths[i];
-                            dot-color: root.am-colors[i];
-                            icon-name: root.am-icons[i];
-                            appearance-open: root.am-appearance-open[i];
-                            row-idx: i;
-                            drop-line: (root.am-drag-active && root.am-drop-idx == i) ? (root.am-drop-before ? "top" : "bottom") : "";
-                            drag-press(idx, x, y) => {
-                                root.am-press-idx = idx;
-                                root.am-press-x = x;
-                                root.am-press-y = y;
-                            }
-                            drag-move(idx, x, y, list-y) => {
-                                if (root.am-press-idx < 0 || root.am-names.length == 0) { return; }
-                                if (!root.am-drag-active) {
-                                    // Threshold 6px ala C# (salah satu sumbu).
-                                    if (x - root.am-press-x < 6px && root.am-press-x - x < 6px && y - root.am-press-y < 6px && root.am-press-y - y < 6px) { return; }
-                                    root.am-drag-active = true;
-                                    root.am-drag-idx = root.am-press-idx;
-                                    // Tutup semua kotak penampilan: pitch
-                                    // kembali 70px (kartu tertutup) supaya
-                                    // hitung baris target benar; kartu yang
-                                    // di-drag tidak dibuat ulang (hanya
-                                    // array am-appearance-open didorong).
-                                    root.am-close-appearance();
-                                }
-                                // Baris target dari list-y (pitch 74px:
-                                // kartu 62px + spacing 12px).
-                                root.am-drop-idx = Math.floor(list-y / 74px);
-                                if (root.am-drop-idx < 0) { root.am-drop-idx = 0; }
-                                if (root.am-drop-idx > root.am-names.length - 1) { root.am-drop-idx = root.am-names.length - 1; }
-                                root.am-drop-before = (list-y - root.am-drop-idx * 74px) < 37px;
-                            }
-                            drag-release(idx) => {
-                                if (root.am-drag-active && root.am-drop-idx >= 0 && root.am-drag-idx >= 0) {
-                                    root.am-drag-drop(root.am-drag-idx, root.am-drop-idx, root.am-drop-before);
-                                }
-                                root.am-drag-active = false;
-                                root.am-drag-idx = -1;
-                                root.am-drop-idx = -1;
-                                root.am-press-idx = -1;
-                            }
-                            edit-kind: root.am-edit-idx == i ? root.am-edit-kind : "";
-                            edit-text <=> root.am-edit-text;
-                            edit-start(kind) => {
-                                root.am-edit-idx = i;
-                                root.am-edit-kind = kind;
-                                root.am-edit-text = kind == "name" ? item : root.am-paths[i];
-                            }
-                            edit-commit(kind, text) => {
-                                if (kind == "name") {
-                                    root.am-set-name(i, text);
-                                } else {
-                                    root.am-set-path(i, text);
-                                }
-                                root.am-edit-idx = -1;
-                                root.am-edit-kind = "";
-                            }
-                            edit-cancel() => {
-                                root.am-edit-idx = -1;
-                                root.am-edit-kind = "";
-                            }
-                            cycle-color() => { root.am-cycle-color(i); }
-                            cycle-icon() => { root.am-cycle-icon(i); }
-                            pick-path() => { root.am-pick-path(i); }
-                            toggle-appearance() => { root.am-toggle-appearance(i); }
-                            set-icon(icon) => { root.am-set-icon(i, icon); }
-                            set-color(color) => { root.am-set-color(i, color); }
-                            reset-appearance() => { root.am-reset-appearance(i); }
-                            delete() => { root.am-delete(i); }
-                        }
-                        }
-
-                        HSeparator { }
 
                         // ----- Master Browser tree (C# BatchVM.MasterNodes) -----
                         // Root = tiap path tambahan + path master utama;
                         // anak dimuat lazy saat di-expand; filter dari
                         // search di atas; klik ganda file .psd/.psb
                         // menyalin ke folder output Forja aktif.
-                        HorizontalLayout {
-                            height: 24px;
-                            spacing: 6px;
-
-                            Text {
-                                text: "TEMPLATE MASTER";
-                                font-size: 11px;
-                                font-weight: 800;
-                                letter-spacing: 0.5px;
-                                color: Design.text-muted;
-                                vertical-alignment: center;
-                            }
-                            Rectangle { horizontal-stretch: 1; }
-                        }
-
                         if root.mb-rows.length == 0 : Text {
                             text: "Belum ada template master";
                             font-size: Design.font-body;
@@ -1271,6 +1204,80 @@ export component LogPanelView inherits Rectangle {
                             row-icon: root.mb-icons[i];
                             row-clicked(id) => { root.mb-row-clicked(id); }
                             row-toggle-expand(id) => { root.mb-toggle-expand(id); }
+                        }
+                    }
+                }
+
+                // ----- Bar TARGET + refresh (C# footer LogPanelSidebar,
+                // PR #7, 30 Nov 2026): dot status + "TARGET:" + nama
+                // folder tujuan + tombol refresh. Menempel di bawah
+                // tab (di luar Flickable) — tidak ikut scroll.
+                // Adaptasi dari C#: teks 11px (C# 9px — terlalu kecil
+                // di lebar panel ini); Slint tidak punya tooltip jadi
+                // path lengkap tidak tampil di sini (muncul di toast
+                // hasil salin); dot hijau = target absolut siap
+                // disalin, abu-abu = belum ada target (C# dot =
+                // StatusColor proses, bukan keadaan target).
+                Rectangle {
+                    height: 30px;
+                    background: Design.card-bg;
+                    border-color: Design.separator;
+                    border-width: 1px;
+                    border-radius: Design.radius-sm;
+
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 6px;
+                        spacing: 8px;
+
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 6px;
+                                height: 6px;
+                                border-radius: 3px;
+                                background: root.mb-target-ok ? Design.status-success : Design.text-muted;
+                            }
+                        }
+                        Text {
+                            text: "TARGET:";
+                            font-size: 11px;
+                            font-family: "JetBrains Mono";
+                            font-weight: 700;
+                            letter-spacing: 1px;
+                            color: Design.text-secondary;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: root.mb-target-name == "" ? "—" : root.mb-target-name;
+                            font-size: 11px;
+                            font-family: "JetBrains Mono";
+                            font-weight: 700;
+                            letter-spacing: 1px;
+                            color: Design.text-primary;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                        }
+                        Rectangle {
+                            width: 22px;
+                            height: 22px;
+                            background: mb-ref-touch.has-hover ? Design.bg-hover : transparent;
+                            border-radius: 4px;
+                            mb-ref-touch := TouchArea {
+                                // Geometri eksplisit (lihat chevron di
+                                // atas): tanpa ini TouchArea 0×0.
+                                x: 0; y: 0; width: 100%; height: 100%;
+                                mouse-cursor: pointer;
+                                clicked => { root.mb-refresh(); }
+                            }
+                            SvgIcon {
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                                name: "rotate-cw";
+                                size: 14px;
+                                icon-color: Design.text-secondary;
+                            }
                         }
                     }
                 }

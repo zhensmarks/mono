@@ -8088,6 +8088,10 @@ fn push_batch_to_ui_inner(ui: &AppWindow, st: &batch::BatchState) {
     ui.set_src_rows(batch_rows_model(&st.src_rows()));
     ui.set_out_rows(batch_rows_model(&st.out_rows()));
     ui.set_src_name(slint::SharedString::from(st.header_source_name()));
+    // PR #7: bar TARGET tab MASTER ikut diperbarui tiap state BATCH
+    // berubah (buka sekolah / rescan / tutup) — target salin =
+    // output root Forja aktif pertama.
+    push_master_target_to_ui(ui, st);
     let out_name = st
         .roots
         .first()
@@ -8505,6 +8509,34 @@ fn push_master_tree_to_ui(ui: &AppWindow, tree: &master_tree::MasterTreeState) {
     ui.set_mb_icons(sheet_model(
         rows.iter().map(|r| r.icon.clone()).collect(),
     ));
+}
+
+/// Nama tampil + kesiapan target salin Master Browser (bar TARGET
+/// tab MASTER, PR #7, 30 Nov 2026 — C# `MasterBrowserTargetName`):
+/// target port = output root Forja aktif pertama (aturan yang sudah
+/// diputuskan; C# memakai node batch terpilih — lihat §18.4).
+/// Nama = nama folder tujuan; siap = path absolut (bila LocalOutput
+/// belum diatur, `predict_output_path` mengembalikan path relatif dan
+/// salin ditolak guard — dot TARGET tetap abu-abu).
+fn master_target_display(target: Option<&std::path::Path>) -> (String, bool) {
+    match target {
+        Some(p) => {
+            let name = p
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| p.to_string_lossy().into_owned());
+            (name, p.is_absolute())
+        }
+        None => (String::new(), false),
+    }
+}
+
+/// Dorong bar TARGET tab MASTER ke Slint dari state BATCH.
+fn push_master_target_to_ui(ui: &AppWindow, st: &batch::BatchState) {
+    let target = st.roots.first().map(|r| r.output_path.clone());
+    let (name, ok) = master_target_display(target.as_deref());
+    ui.set_mb_target_name(slint::SharedString::from(name));
+    ui.set_mb_target_ok(ok);
 }
 
 fn master_rows_model(rows: &[master_tree::MasterFlatRow]) -> slint::ModelRc<BatchRow> {
@@ -20788,6 +20820,23 @@ fn main() -> Result<(), slint::PlatformError> {
             repush_panel_extra(&ui, &master_c, &docs_c, &view_c, &tree_c, &main_c);
         });
     }
+    // -- Refresh Master Browser (PR #7, 30 Nov 2026): tombol ↻ di bar
+    // TARGET — muat ulang tree dari DB + filter saat ini (C#
+    // `RefreshMasterCommand` -> `LoadMasterNodes(MasterSearchText)`).
+    // Rebuild mereset keadaan expand (sengaja, sama seperti rebuild
+    // lain — lihat `MasterTreeState::rebuild`).
+    {
+        let ui_weak = ui.as_weak();
+        let master_c = panel_master.clone();
+        let docs_c = panel_docs.clone();
+        let view_c = panel_master_view.clone();
+        let tree_c = master_tree_state.clone();
+        let main_c = master_main_path.clone();
+        ui.on_mb_refresh(move || {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            repush_panel_extra(&ui, &master_c, &docs_c, &view_c, &tree_c, &main_c);
+        });
+    }
     // -- Master Browser tree (Panel Samping tab MASTER) --
     // Chevron = expand/collapse; klik baris = pilih. Klik ganda
     // dideteksi di Rust (pola BATCH — Slint `TouchArea.double-clicked`
@@ -23737,6 +23786,23 @@ fn main() -> Result<(), slint::PlatformError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn master_target_display_name_and_readiness() {
+        // Tanpa root Forja -> nama kosong, tidak siap (dot abu-abu).
+        assert_eq!(master_target_display(None), (String::new(), false));
+        // Absolut -> nama folder terakhir, siap (dot hijau).
+        assert_eq!(
+            master_target_display(Some(std::path::Path::new("/tmp/out/sekolah-src"))),
+            ("sekolah-src".to_string(), true)
+        );
+        // Relatif (LocalOutput belum diatur) -> nama tetap tampil,
+        // tapi tidak siap — salin ditolak guard.
+        assert_eq!(
+            master_target_display(Some(std::path::Path::new("sekolah-src"))),
+            ("sekolah-src".to_string(), false)
+        );
+    }
 
     #[test]
     fn range_start_row_parsing() {

@@ -2364,42 +2364,24 @@ sudah ada sebelumnya (bukan dari tugas ini): klik di celah
 
 ### 18.4 Panel Samping — grup TAMBAHAN MASTER + DOKUMEN + Master Browser tree (28 Nov 2026, tree 30 Nov 2026)
 
-- Tab MASTER: grup "TAMBAHAN MASTER" di atas grup "TEMPLATE MASTER" —
-  satu area scroll, search di atas memfilter keduanya. Tiap entri
-  TAMBAHAN MASTER adalah KARTU ala C# `PathSettingsView` (30 Nov 2026,
-  PR #6): border CardBackground, RadiusMd, Padding 10,6, margin bawah
-  12px; tinggi tertutup 62px, terbuka 218px. Baris 1: ikon root 15px
-  warna efektif (klik = gilir 13 ikon) + nama tampil SemiBold 13
-  (pensil = edit inline, Enter = simpan, × = batal) + browse + hapus
-  (trash merah). Baris 2: path (klik = edit inline; saat mengedit:
-  label "Lokasi Path:" + TextBox + Selesai) + "Edit Link" (toggle
-  editor path — di baris 2, bukan baris 1 seperti C#, karena panel
-  sempit: empat tombol di baris 1 membuat nama terpotong "..."). Tap badan kartu = buka/tutup kotak penampilan (C# Tap →
-  IsAppearanceOpen; keadaan hidup di
-  `AdditionalMasterEntry.appearance_open`, serde skip — TIDAK disimpan,
-  selalu tertutup saat restart). Kotak penampilan (inset, 154px):
-  "Ikon Root" — deret 13 ikon C# (7+6, dua baris karena panel sempit)
-  + "Warna Root" — 8 dot palet + Reset (ikon + warna kembali default
-  C#). Pilih ikon/warna langsung (bukan siklus); dot baris 1 tetap
-  gilir palet, ikon baris 1 tetap gilir ikon. Reorder HANYA drag
-  (threshold 6px, garis drop, pitch 74px = kartu 62 + spacing 12) —
-  tombol ↑/↓ DIHAPUS (C# tidak punya); drag mulai menutup semua kotak
-  penampilan (supaya pitch tetap benar + kartu tidak dibuat ulang di
-  tengah drag). Search di atas memfilter grup ini juga. Simpan: DB
-  `Paths.AdditionalMaster` (JSON array `StoredPathEntry` {Path, Name,
-  Color, Icon} — bentuk C# `Configs.Master.AdditionalPaths`;
-  `appearance_open` tidak ikut tersimpan). Adaptasi dari C#: path
-  selalu tampil di baris 2 (Slint tidak punya tooltip — C# hanya
-  menampilkannya sebagai tooltip "Path: …"); pemilih "Warna Root" =
-  8 dot palet (C# ColorPicker bebas, port hanya mengenal palet 8 +
-  hex bebas yang sudah tersimpan); ikon root 13 = `MASTER_ICONS`
-  (urutan C# AvailableIcons) dengan `map_csharp_icon` lengkap
-  (IconStar/IconHeart/IconBookmark/IconBox kini terpetakan; "book-open"
-  = alias legacy pemetaan lama). Ikon baru (PR #6): bookmark, box,
-  heart, star, folder-filled, star-filled, heart-filled, home-2 —
-  varian *-filled memakai glyph isi Tabler/Material/Phosphor
-  (Lucide tidak punya ikon isi; lihat tools/icons-mapping.json +
-  tools/gen_icons.py) dan dirender isi di SvgIcon apa pun paketnya.
+- Tab MASTER — HANYA tree (keputusan abeng 30 Nov 2026 15:30, PR #7):
+  editor TAMBAHAN MASTER DICOPOT dari tab ini ("untuk tab master
+  harusnya langsung tidak ada path tambah disitu, berantakan dong.
+  harusnya kan untuk menyimpan path dan edit nama edit icon di setting
+  bukan disitu") — kartu PR #6 (tombol + TAMBAH, Edit Link, kotak Ikon
+  Root, Warna Root, Reset, pensil, trash) + header "TAMBAHAN MASTER" +
+  header "TEMPLATE MASTER" DIHAPUS dari ui/logpanel.slint. Tab kini
+  HANYA: search di atas, tree di tengah, bar TARGET + refresh di bawah
+  — sama seperti gambar abeng (C# Master Browser). Tree tetap
+  menampilkan semua root (tambahan master + template master) dengan
+  ikon + warna root dari DB. Backend TIDAK dihapus: src/master_tree.rs,
+  DB Paths.AdditionalMaster, handler am-* dan komponen MasterExtraRow
+  tetap ada (dead code sementara) untuk dipakai lagi oleh editor
+  Settings → Paths (PR susulan terpisah — JANGAN dibangun dalam PR ini).
+  Bentuk kartu lama (62px tertutup / 218px terbuka, tap buka/tutup
+  kotak penampilan, drag-only reorder pitch 74px, 13 ikon + 8 dot palet
+  + Reset) tetap didokumentasikan di entri PERUBAHAN.md PR #6
+  30 Nov 2026 — itu spek editor Settings nanti.
 - Tab MASTER — Master Browser tree (C# `BatchVM.MasterNodes`, 30 Nov
   2026, komplain abeng 30 Nov 03:47): root = tiap path tambahan +
   path master utama (`Configs.Master.LastTemplatePath`, tanpa
@@ -2419,15 +2401,45 @@ sudah ada sebelumnya (bukan dari tugas ini): klik di celah
   klik ganda folder = expand/collapse; klik ganda file = salin ke
   folder output Forja aktif (auto-rename `nama (n).ext` bila bentrok,
   toast hasil; tanpa root Forja → toast minta buka folder sekolah
-  dulu). Refresh otomatis saat path berubah (edit/±/reorder di grup
-  TAMBAHAN MASTER memanggil ulang `repush_panel_extra`, yang
-  membangun ulang tree dari entri + filter saat itu). Placeholder
-  "Belum ada template master" tampil bila tree kosong (tidak ada path
-  / filter tidak cocok). ADAPTASI dari C#: target salin C# =
+  dulu). **Chevron WAJIB bisa diklik (PR #7, bug dari tes PC 30 Nov):**
+  `chev-touch` TouchArea di `MasterTreeRow` HARUS punya geometri
+  eksplisit (`x: 0; y: 0; width: 100%; height: 100%`) — tanpa itu
+  TouchArea = 0×0 dan klik tidak pernah sampai (Slint 1.19.1:
+  `input_event_filter_before_children` hanya dipanggil bila titik di
+  dalam geometri item; dispatch top-down, child yang grab menghentikan
+  traversal — parent `clicked` TIDAK ikut menembak; jadi chevron
+  ber-geometri yang benar menang atas row-touch). **Search debounce
+  350ms ala C#** (`OnMasterSearchTextChanged` + DispatcherTimer 350ms):
+  Timer Slint WAJIB dideklarasi `running: false` + `self.running =
+  false;` di `triggered` (single-shot) — default Timer Slint adalah
+  `running: true` (selalu jalan, berulang): tanpa ini timer menembak
+  `am-search-changed()` tiap 350ms tanpa henti → `repush_panel_extra`
+  → rebuild tree → keadaan expand hilang (ini yang membuat klik chevron
+  30 Nov tampak tidak meng-expand padahal handler `mb-toggle-expand`
+  menembak). **Bar TARGET + refresh (PR #7):** footer di bawah tab
+  MASTER, di LUAR Flickable (tidak ikut scroll): dot 6px + "TARGET:" +
+  nama folder tujuan (mono 11px bold, letter-spacing 1, elide) +
+  tombol refresh ↻ (ikon "rotate-cw" 14px). Target = output root Forja
+  aktif pertama (`st.roots.first().output_path`); nama = nama folder;
+  siap = path absolut. Dot HIJAU = target absolut siap disalin;
+  ABU-ABU + "—" = belum ada target (belum ada sekolah dibuka). TARGET
+  ikut berubah tiap state BATCH berubah (buka sekolah/rescan/tutup —
+  helper `master_target_display` + `push_master_target_to_ui`
+  dipanggil di `push_batch_to_ui_inner`). Refresh ↻ =
+  `repush_panel_extra` (C# `RefreshMasterCommand` →
+  `LoadMasterNodes(MasterSearchText)`) — rebuild tree, expand direset.
+  Rebuild tree SELALU mereset keadaan expand (sengaja —
+  `MasterTreeState::rebuild` membersihkan seleksi basi); expand TIDAK
+  disimpan ke DB (sama seperti C# yang membuat node baru tiap load):
+  restart → tree tertutup, TARGET kembali "—" bila belum ada sekolah
+  dibuka (Forja mulai dari Daftar — working set tidak auto-restore saat
+  startup). Placeholder "Belum ada template master" tampil bila tree
+  kosong (tidak ada path / filter tidak cocok). ADAPTASI dari C#: target salin C# =
   `MasterBrowserTargetPath` (node batch terpilih); port tidak punya
   target per-node, jadi target = output root Forja aktif pertama, dan
   folder output dibuat bila belum ada (C# menolak bila target tidak
-  ada). Guard: target harus absolut — bila LocalOutput belum diatur,
+  ada). Teks TARGET 11px (C# 9px); Slint tidak punya tooltip jadi path
+  lengkap tidak tampil di bar TARGET (muncul di toast hasil salin). Guard: target harus absolut — bila LocalOutput belum diatur,
   `predict_output_path` mengembalikan path relatif (tergantung CWD);
   salin ditolak dengan toast "Folder output lokal belum diatur — atur
   di Settings → Paths dulu" (pernah membuat folder `sekolah-src` di
