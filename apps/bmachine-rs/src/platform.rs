@@ -485,8 +485,106 @@ pub fn copy_to_clipboard(text: &str) -> Result<(), String> {
     }
 }
 
-/// Baca teks dari clipboard sistem (kebalikan copy_to_clipboard —
-/// untuk Paste Path + Batch Rename dari clipboard, C# §2.7).
+/// MIME clipboard untuk ekstensi gambar (dipakai copy_image_to_clipboard).
+/// `None` = bukan gambar yang didukung clipboard (C# hanya .png/.jpg/
+/// .jpeg/.bmp/.webp — port tambah .gif seperti slot logo).
+pub fn image_mime_for_ext(ext: &str) -> Option<&'static str> {
+    match ext.to_lowercase().as_str() {
+        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "gif" => Some("image/gif"),
+        "bmp" => Some("image/bmp"),
+        "webp" => Some("image/webp"),
+        _ => None,
+    }
+}
+
+/// Salin file GAMBAR ke clipboard sistem sebagai gambar (bukan path teks)
+/// — C# `CopySchoolLogo` (BatchViewModel.cs, logo hover overlay).
+/// - Windows: PowerShell `[System.Windows.Forms.Clipboard]::SetImage`
+///   (cara yang sama persis seperti C#).
+/// - Linux: `xclip -selection clipboard -t <mime> -i` (byte file lewat
+///   stdin) → `wl-copy --type <mime>` (yang pertama ada).
+/// PR #8 (30 Nov 2026): sebelumnya port TIDAK menawarkan salin logo —
+/// DESIGN §18.5 mencatat "clipboard Linux hanya teks" — itu sudah tidak
+/// benar: xclip/wl-copy menerima gambar.
+pub fn copy_image_to_clipboard(path: &str) -> Result<(), String> {
+    let p = std::path::Path::new(path);
+    let ext = p
+        .extension()
+        .map(|e| e.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let mime = image_mime_for_ext(&ext)
+        .ok_or_else(|| format!("Ekstensi .{} bukan gambar yang bisa disalin.", ext))?;
+    let bytes = std::fs::read(p).map_err(|e| format!("Gagal membaca {}: {}", path, e))?;
+    #[cfg(target_os = "windows")]
+    {
+        let escaped = path.replace('\'', "''");
+        let script = format!(
+            "Add-Type -AssemblyName System.Windows.Forms; Add-Type -AssemblyName System.Drawing; \
+             $img = [System.Drawing.Image]::FromFile('{}'); \
+             [System.Windows.Forms.Clipboard]::SetImage($img); $img.Dispose()",
+            escaped
+        );
+        let out = Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+            .output()
+            .map_err(|e| format!("Gagal menjalankan powershell: {}", e))?;
+        if out.status.success() {
+            Ok(())
+        } else {
+            Err("PowerShell gagal menyalin gambar ke clipboard.".to_string())
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        // xclip: byte lewat stdin; wl-copy: byte lewat stdin + --type.
+        let attempts: &[(&str, &[&str])] = &[
+            ("xclip", &["-selection", "clipboard", "-t", mime, "-i"]),
+            ("wl-copy", &["--type", mime]),
+        ];
+        let mut last_err = String::new();
+        for (prog, args) in attempts {
+            match Command::new(prog)
+                .args(*args)
+                .stdin(std::process::Stdio::piped())
+                .spawn()
+            {
+                Ok(mut child) => {
+                    use std::io::Write;
+                    let w = child
+                        .stdin
+                        .as_mut()
+                        .ok_or("stdin tidak tersedia")?
+                        .write_all(&bytes);
+                    if w.is_err() {
+                        last_err = format!("Gagal menulis ke {}: {}", prog, w.unwrap_err());
+                        continue;
+                    }
+                    match child.wait() {
+                        Ok(st) if st.success() => return Ok(()),
+                        Ok(st) => {
+                            last_err = format!("{} exit {}", prog, st.code().unwrap_or(-1));
+                            continue;
+                        }
+                        Err(e) => {
+                            last_err = format!("Gagal menunggu {}: {}", prog, e);
+                            continue;
+                        }
+                    }
+                }
+                Err(e) => {
+                    last_err = format!("{} tidak ada: {}", prog, e);
+                    continue;
+                }
+            }
+        }
+        Err(format!(
+            "Clipboard gambar tidak tersedia (xclip/wl-copy): {}",
+            last_err
+        ))
+    }
+}
 /// - Windows: PowerShell `Get-Clipboard -Raw`.
 /// - Linux: `xclip -o` → `xsel -o` → `wl-paste` (yang pertama ada).
 pub fn paste_from_clipboard() -> Result<String, String> {
@@ -703,5 +801,18 @@ mod tests {
         let (label, globs) = win_filter_parts("");
         assert_eq!(label, "File");
         assert_eq!(globs, "");
+    }
+
+    #[test]
+    fn image_mime_for_ext_known() {
+        // PR #8 (30 Nov 2026): pemetaan MIME untuk salin gambar.
+        assert_eq!(image_mime_for_ext("png"), Some("image/png"));
+        assert_eq!(image_mime_for_ext("JPG"), Some("image/jpeg"));
+        assert_eq!(image_mime_for_ext("jpeg"), Some("image/jpeg"));
+        assert_eq!(image_mime_for_ext("gif"), Some("image/gif"));
+        assert_eq!(image_mime_for_ext("bmp"), Some("image/bmp"));
+        assert_eq!(image_mime_for_ext("webp"), Some("image/webp"));
+        assert_eq!(image_mime_for_ext("pdf"), None);
+        assert_eq!(image_mime_for_ext(""), None);
     }
 }

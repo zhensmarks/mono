@@ -2,6 +2,16 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
 
+/// Nilai bawaan C# untuk tombol DEFAULT di DocSettingsWindow
+/// (BatchViewModel.cs `DefaultNameSources` / `DefaultAddressSources`).
+/// PERHATIAN: baris pertama alamat memang tanpa spasi ("7AGEGERKALONG")
+/// — itu literal C#-nya, bukan salah ketik; disalin apa adanya supaya
+/// sama persis dengan C#. Port sebelumnya salah: DEFAULT mengosongkan
+/// kedua daftar (PR #8, 30 Nov 2026).
+pub const DEFAULT_NAME_SOURCES: &str = "TK DELAPAN MATA AIR";
+pub const DEFAULT_ADDRESS_SOURCES: &str =
+    "JL. SARI ENDAH NO. 7AGEGERKALONG HILIR BANDUNG\nJL. SARI ENDAH NO. 7A GEGERKALONG HILIR BANDUNG";
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocTabItem {
     pub id: String,
@@ -256,5 +266,18 @@ mod tests {
     fn doc_parse_sources_skips_empty_lines() {
         let v = parse_doc_sources("TK A\n\n  TK B  \n\n");
         assert_eq!(v, vec!["TK A".to_string(), "TK B".to_string()]);
+    }
+
+    #[test]
+    fn doc_default_sources_match_csharp() {
+        // PR #8 (30 Nov 2026): port sebelumnya salah — tombol DEFAULT
+        // mengosongkan kedua daftar; C# mengisi nilai bawaan ini.
+        // Baris pertama alamat memang tanpa spasi ("7AGEGERKALONG"):
+        // itu literal C# ("JL. SARI ENDAH NO. 7A" + "GEGERKALONG...").
+        assert_eq!(DEFAULT_NAME_SOURCES, "TK DELAPAN MATA AIR");
+        let addr = parse_doc_sources(DEFAULT_ADDRESS_SOURCES);
+        assert_eq!(addr.len(), 2);
+        assert_eq!(addr[0], "JL. SARI ENDAH NO. 7AGEGERKALONG HILIR BANDUNG");
+        assert_eq!(addr[1], "JL. SARI ENDAH NO. 7A GEGERKALONG HILIR BANDUNG");
     }
 }

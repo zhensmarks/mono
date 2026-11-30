@@ -236,9 +236,6 @@ pub fn normalize_hex_color(hex: &str) -> Option<String> {
     Some(format!("#{:02X}{:02X}{:02X}", r, g, b))
 }
 
-/// Ekstensi dokumen yang diterima grup DOKUMEN.
-pub const DOC_EXTS: [&str; 3] = ["doc", "docx", "pdf"];
-
 /// Satu entri DOKUMEN — hanya path file; nama + ikon diturunkan dari path.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DokumenEntry {
@@ -276,12 +273,6 @@ pub fn parse_panel_docs(json: &str) -> Vec<DokumenEntry> {
         .filter(|p| !p.trim().is_empty())
         .map(|p| DokumenEntry { path: p })
         .collect()
-}
-
-/// Benar bila path berakhiran salah satu `DOC_EXTS` (case-insensitive).
-pub fn is_document_path(path: &str) -> bool {
-    let lower = path.to_lowercase();
-    DOC_EXTS.iter().any(|ext| lower.ends_with(&format!(".{}", ext)))
 }
 
 #[cfg(test)]
@@ -433,15 +424,11 @@ mod tests {
     }
 
     #[test]
-    fn docs_parse_and_ext_check() {
+    fn docs_parse() {
         let docs = parse_panel_docs(
             r#"["D:/Doc/panduan.docx", {"Path":"D:/Doc/brief.pdf"}, {"Path":"  "}, 42]"#,
         );
         assert_eq!(docs.len(), 2);
         assert_eq!(docs[0].file_name(), "panduan.docx");
-        assert!(is_document_path("D:/x/laporan.DOCX"));
-        assert!(is_document_path("D:/x/a.pdf"));
-        assert!(!is_document_path("D:/x/foto.jpg"));
-        assert!(!is_document_path("D:/x/docx"));
     }
 }

@@ -2720,10 +2720,6 @@ export component DocWindow inherits Window {
     in-out property <string> doc-logo2-path: "";
     in property <bool> doc-logo-exists: false;
     in property <bool> doc-logo2-exists: false;
-    in property <[string]> doc-names: [];
-    in property <[string]> doc-paths: [];
-    in property <[bool]> doc-exists: [];
-    in-out property <int> doc-sel-idx: -1;
 
     callback close-window();
     callback minimize-window();
@@ -2735,7 +2731,6 @@ export component DocWindow inherits Window {
     callback doc-open-settings();
     callback doc-toggle-second-logo();
     callback doc-reset();
-    callback doc-sync();
     callback doc-tab-add();
     callback doc-tab-select(int);
     callback doc-tab-close(int);
@@ -2744,12 +2739,9 @@ export component DocWindow inherits Window {
     callback doc-from-ps(string);
     callback doc-copy-field(string);
     callback doc-pick-logo(int);
-    callback doc-clear-logo(int);
+    callback doc-copy-logo(int);
     callback doc-send-logo(int);
     callback doc-paste-logo(int);
-    callback doc-add();
-    callback doc-open(int);
-    callback doc-remove(int);
 
     // Latar window membulat (§23, 28 Nov 2026): Window transparan +
     // Rectangle ini yang memberi warna latar + radius sudut luar
@@ -2892,14 +2884,9 @@ export component DocWindow inherits Window {
                     doc-logo2-path <=> root.doc-logo2-path;
                     doc-logo-exists: root.doc-logo-exists;
                     doc-logo2-exists: root.doc-logo2-exists;
-                    doc-names: root.doc-names;
-                    doc-paths: root.doc-paths;
-                    doc-exists: root.doc-exists;
-                    doc-sel-idx <=> root.doc-sel-idx;
                     doc-open-settings() => { root.doc-open-settings(); }
                     doc-toggle-second-logo() => { root.doc-toggle-second-logo(); }
                     doc-reset() => { root.doc-reset(); }
-                    doc-sync() => { root.doc-sync(); }
                     doc-tab-add() => { root.doc-tab-add(); }
                     doc-tab-select(idx) => { root.doc-tab-select(idx); }
                     doc-tab-close(idx) => { root.doc-tab-close(idx); }
@@ -2908,12 +2895,9 @@ export component DocWindow inherits Window {
                     doc-from-ps(field) => { root.doc-from-ps(field); }
                     doc-copy-field(field) => { root.doc-copy-field(field); }
                     doc-pick-logo(n) => { root.doc-pick-logo(n); }
-                    doc-clear-logo(n) => { root.doc-clear-logo(n); }
+                    doc-copy-logo(n) => { root.doc-copy-logo(n); }
                     doc-send-logo(n) => { root.doc-send-logo(n); }
                     doc-paste-logo(n) => { root.doc-paste-logo(n); }
-                    doc-add() => { root.doc-add(); }
-                    doc-open(idx) => { root.doc-open(idx); }
-                    doc-remove(idx) => { root.doc-remove(idx); }
                 }
             }
         }
@@ -2926,8 +2910,11 @@ export component DocWindow inherits Window {
 // (placeholder)", satu variasi per baris. Saat kirim ke Photoshop
 // hanya layer yang teksnya cocok daftar ini yang diganti
 // (case-insensitive, spasi berlebih diabaikan); daftar kosong = field
-// itu tidak diganti. Default = kosongkan kedua daftar. Dibuat baru
-// tiap dibuka (pola ReportBugDialog — hide->show reuse tidak andal).
+// itu tidak diganti. DEFAULT = nilai bawaan C#
+// (doc_manager::DEFAULT_NAME_SOURCES / DEFAULT_ADDRESS_SOURCES —
+// port sebelumnya salah: mengosongkan kedua daftar, PR #8).
+// Dibuat baru tiap dibuka (pola ReportBugDialog — hide->show reuse
+// tidak andal).
 // ============================================================
 export component DocSettingsWindow inherits Window {
     title: "Pengaturan DOC";
@@ -2944,6 +2931,9 @@ export component DocSettingsWindow inherits Window {
 
     in-out property <string> name-text: "";
     in-out property <string> address-text: "";
+    // Nilai DEFAULT C# (diisi Rust saat window dibuka).
+    in property <string> default-name-text: "";
+    in property <string> default-address-text: "";
 
     // Latar window membulat (§23, 28 Nov 2026): Window transparan +
     // Rectangle ini yang memberi warna latar + radius sudut luar
@@ -3083,8 +3073,8 @@ export component DocSettingsWindow inherits Window {
                         label: "DEFAULT";
                         variant: "ghost";
                         clicked => {
-                            root.name-text = "";
-                            root.address-text = "";
+                            root.name-text = root.default-name-text;
+                            root.address-text = root.default-address-text;
                         }
                     }
                     Btn {

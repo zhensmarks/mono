@@ -8337,12 +8337,16 @@ fn sync_doc_window(w: &DocWindow, ui: &AppWindow) {
     w.set_doc_logo2_path(ui.get_doc_logo2_path());
     w.set_doc_logo_exists(ui.get_doc_logo_exists());
     w.set_doc_logo2_exists(ui.get_doc_logo2_exists());
-    w.set_doc_names(ui.get_doc_names());
-    w.set_doc_paths(ui.get_doc_paths());
-    w.set_doc_exists(ui.get_doc_exists());
-    // doc-sel-idx (pilihan di daftar DOKUMEN) sengaja TIDAK disalin:
-    // itu state lokal LogPanelView, bukan AppWindow; di window
-    // terlepas pilihannya mulai dari -1 (tidak ada yang dipilih).
+}
+
+/// Tulis `doc_info.json` tab aktif — C# mengekspor otomatis saat pindah
+/// tab + simpan debounce 250ms sesudah edit (BatchViewModel.cs
+/// `ExportDocJsonAsync`); port menulis tiap mutasi redaksi (PR #8,
+/// 30 Nov 2026 — tombol "SINKRONISASI REDAKSI" dihapus, jadi ekspor
+/// tidak boleh lagi menunggu klik manual). Gagal = diam (C# juga hanya
+/// Debug.WriteLine); file kecil, tulis per ketikan tidak terasa.
+fn export_doc_json(mgr: &DocManager) {
+    let _ = mgr.write_doc_info_json(mgr.active_index);
 }
 
 /// Sinkronkan ke DocWindow bila sedang terlepas (no-op bila tidak).
@@ -8373,16 +8377,6 @@ fn persist_additional_master(
     }
 }
 
-/// Simpan daftar DOKUMEN panel ke DB (key port `Panel.Dokumen`).
-fn persist_panel_docs(db: &Option<Arc<Mutex<DatabaseService>>>, docs: &[panel_extra::DokumenEntry]) {
-    let Some(dbm) = db else { return };
-    if let Ok(mut g) = dbm.lock() {
-        if let Ok(json) = serde_json::to_string(docs) {
-            let _ = g.set("Panel.Dokumen", &json, "String");
-        }
-    }
-}
-
 /// Dorong HANYA keadaan kotak penampilan (tanpa menyentuh model am-*
 /// lain + tanpa rebuild tree) — dipakai `am-close-appearance` saat drag
 /// reorder mulai, supaya kartu yang sedang di-drag tidak dibuat ulang
@@ -8405,7 +8399,7 @@ fn push_am_appearance_open(
     )));
 }
 
-/// Dorong grup TAMBAHAN MASTER + DOKUMEN ke UI.
+/// Dorong grup TAMBAHAN MASTER ke UI.
 /// PR susulan #6 (30 Nov 2026): daftar am-* kini LENGKAP (tanpa filter
 /// `master-search`) — panel tidak lagi menampilkan daftar ini (hanya
 /// tree, yang difilter sendiri di `MasterTreeState::rebuild`); editor
@@ -8444,13 +8438,12 @@ fn push_panel_extra_to_ui(
     ui.set_am_icons(slint::ModelRc::new(slint::VecModel::from_slice(&icons)));
     ui.set_am_color_hexes(slint::ModelRc::new(slint::VecModel::from_slice(&hexes)));
     push_am_appearance_open(ui, master, view_map);
-    ui.set_doc_names(sheet_model(
-        docs.iter().map(|d| d.file_name()).collect(),
-    ));
-    ui.set_doc_paths(sheet_model(docs.iter().map(|d| d.path.clone()).collect()));
-    ui.set_doc_exists(sheet_model_bool(
-        docs.iter().map(|d| Path::new(&d.path).exists()).collect(),
-    ));
+    // PR #8 (30 Nov 2026): grup DOKUMEN dihapus dari UI — `docs` tidak
+    // lagi didorong ke AppWindow. Parameter tetap dipertahankan supaya
+    // data `Panel.Dokumen` di DB tetap dimuat + tidak hilang diam-diam
+    // (bisa dihidupkan lagi bila abeng minta); `let _ = docs;` menandai
+    // itu eksplisit, bukan sisa lupa hapus.
+    let _ = docs;
 }
 
 /// Dorong ulang grup panel dari state + `master-search` UI saat ini.
@@ -9661,12 +9654,6 @@ fn ensure_doc_window(
             }
         });
         let ui_weak = ui.as_weak();
-        w.on_doc_sync(move || {
-            if let Some(ui) = ui_weak.upgrade() {
-                ui.invoke_doc_sync();
-            }
-        });
-        let ui_weak = ui.as_weak();
         w.on_doc_tab_add(move || {
             if let Some(ui) = ui_weak.upgrade() {
                 ui.invoke_doc_tab_add();
@@ -9715,9 +9702,9 @@ fn ensure_doc_window(
             }
         });
         let ui_weak = ui.as_weak();
-        w.on_doc_clear_logo(move |a| {
+        w.on_doc_copy_logo(move |a| {
             if let Some(ui) = ui_weak.upgrade() {
-                ui.invoke_doc_clear_logo(a);
+                ui.invoke_doc_copy_logo(a);
             }
         });
         let ui_weak = ui.as_weak();
@@ -9730,24 +9717,6 @@ fn ensure_doc_window(
         w.on_doc_paste_logo(move |a| {
             if let Some(ui) = ui_weak.upgrade() {
                 ui.invoke_doc_paste_logo(a);
-            }
-        });
-        let ui_weak = ui.as_weak();
-        w.on_doc_add(move || {
-            if let Some(ui) = ui_weak.upgrade() {
-                ui.invoke_doc_add();
-            }
-        });
-        let ui_weak = ui.as_weak();
-        w.on_doc_open(move |a| {
-            if let Some(ui) = ui_weak.upgrade() {
-                ui.invoke_doc_open(a);
-            }
-        });
-        let ui_weak = ui.as_weak();
-        w.on_doc_remove(move |a| {
-            if let Some(ui) = ui_weak.upgrade() {
-                ui.invoke_doc_remove(a);
             }
         });
         // OS x (chrome native) -> dock juga, bukan tutup proses.
@@ -9874,6 +9843,14 @@ fn open_doc_settings_window(
         w.set_name_text(slint::SharedString::from(mgr.name_sources.join("\n")));
         w.set_address_text(slint::SharedString::from(
             mgr.address_sources.join("\n"),
+        ));
+        // PR #8: DEFAULT = nilai bawaan C# (sebelumnya port salah
+        // mengosongkan kedua daftar).
+        w.set_default_name_text(slint::SharedString::from(
+            doc_manager::DEFAULT_NAME_SOURCES,
+        ));
+        w.set_default_address_text(slint::SharedString::from(
+            doc_manager::DEFAULT_ADDRESS_SOURCES,
         ));
     }
     let w_weak = w.as_weak();
@@ -19555,11 +19532,10 @@ fn main() -> Result<(), slint::PlatformError> {
 
     // ---- FASE 5: DOC TAB DYNAMICS ----
     // Tab DOC di Panel Samping + DocWindow terlepas di-wiring lewat
-    // handler `on_doc_*` (lihat blok handler DOC di bawah, dekat
-    // handler doc-add/doc-open/doc-remove) — DocManager asli dari
-    // startup (`doc_mgr`), BUKAN manajer default sesaat seperti dulu
-    // di sini (blok lama itu mati: add_tab/close_tab/write pada
-    // manajer yang langsung dibuang).
+    // handler `on_doc_*` (lihat blok handler DOC di bawah) — DocManager
+    // asli dari startup (`doc_mgr`), BUKAN manajer default sesaat
+    // seperti dulu di sini (blok lama itu mati: add_tab/close_tab/write
+    // pada manajer yang langsung dibuang).
 
     // ---- FASE 5: LOG PROGRESS WATCHER (live) ----
     // Thread nyata mem-poll file progress/result C# (%TEMP%\bmachine_*.json)
@@ -20970,104 +20946,6 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         });
     }
-    {
-        let ui_weak = ui.as_weak();
-        let db_c = db.clone();
-        let master_c = panel_master.clone();
-        let docs_c = panel_docs.clone();
-        let view_c = panel_master_view.clone();
-        let tree_c = master_tree_state.clone();
-        let main_c = master_main_path.clone();
-        ui.on_doc_add(move || {
-            let Some(ui) = ui_weak.upgrade() else { return };
-            match platform::pick_file(
-                "Pilih dokumen",
-                "Dokumen (*.doc;*.docx;*.pdf)|*.doc;*.docx;*.pdf",
-            ) {
-                platform::PickResult::Cancelled => {}
-                platform::PickResult::Unavailable(msg) => {
-                    ui.set_toast(slint::SharedString::from(msg));
-                }
-                platform::PickResult::Picked(path) => {
-                    if !panel_extra::is_document_path(&path) {
-                        ui.set_toast(slint::SharedString::from(
-                            "Bukan dokumen (.doc / .docx / .pdf).",
-                        ));
-                        return;
-                    }
-                    let mut list = docs_c.lock().unwrap();
-                    if list.iter().any(|d| d.path.eq_ignore_ascii_case(&path)) {
-                        ui.set_toast(slint::SharedString::from(
-                            "Dokumen itu sudah ada di daftar.",
-                        ));
-                        return;
-                    }
-                    let name = panel_extra::DokumenEntry { path: path.clone() }.file_name();
-                    list.push(panel_extra::DokumenEntry { path });
-                    persist_panel_docs(&db_c, &list);
-                    drop(list);
-                    repush_panel_extra(&ui, &master_c, &docs_c, &view_c, &tree_c, &main_c);
-                    ui.set_toast(slint::SharedString::from(format!(
-                        "Dokumen ditambahkan: {}",
-                        name
-                    )));
-                }
-            }
-        });
-    }
-    {
-        let ui_weak = ui.as_weak();
-        let docs_c = panel_docs.clone();
-        ui.on_doc_open(move |idx| {
-            let Some(ui) = ui_weak.upgrade() else { return };
-            let Some(entry) = docs_c.lock().unwrap().get(idx as usize).cloned() else {
-                return;
-            };
-            if !Path::new(&entry.path).exists() {
-                ui.set_toast(slint::SharedString::from(format!(
-                    "File tidak ditemukan: {}",
-                    entry.file_name()
-                )));
-                return;
-            }
-            match platform::open_path(&entry.path) {
-                Ok(()) => {
-                    ui.set_toast(slint::SharedString::from(format!(
-                        "Dibuka di aplikasi default: {}",
-                        entry.file_name()
-                    )));
-                }
-                Err(e) => {
-                    ui.set_toast(slint::SharedString::from(format!("Gagal membuka: {}", e)));
-                }
-            }
-        });
-    }
-    {
-        let ui_weak = ui.as_weak();
-        let db_c = db.clone();
-        let master_c = panel_master.clone();
-        let docs_c = panel_docs.clone();
-        let view_c = panel_master_view.clone();
-        let tree_c = master_tree_state.clone();
-        let main_c = master_main_path.clone();
-        ui.on_doc_remove(move |idx| {
-            let Some(ui) = ui_weak.upgrade() else { return };
-            let mut list = docs_c.lock().unwrap();
-            if idx < 0 || (idx as usize) >= list.len() {
-                return;
-            }
-            let name = list[idx as usize].file_name();
-            list.remove(idx as usize);
-            persist_panel_docs(&db_c, &list);
-            drop(list);
-            repush_panel_extra(&ui, &master_c, &docs_c, &view_c, &tree_c, &main_c);
-            ui.set_toast(slint::SharedString::from(format!(
-                "Dokumen dihapus dari daftar: {}",
-                name
-            )));
-        });
-    }
 
     // ---- Panel DOC: Instan Redaksi — tab + window mengambang ----
     // (28 Nov 2026; spesifikasi C# di EXPLORER_SPEC.md bagian Tab DOC;
@@ -21136,6 +21014,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
                 let s = mgr.active_tab().map(|t| t.show_second_logo).unwrap_or(false);
                 persist_doc_tabs(&db_c, &mgr);
+                export_doc_json(&mgr);
                 s
             };
             ui.set_doc_show_second_logo(second);
@@ -21159,28 +21038,10 @@ fn main() -> Result<(), slint::PlatformError> {
                 mgr.reset_active();
                 persist_doc_tabs(&db_c, &mgr);
                 push_doc_to_ui(&ui, &mgr);
+                export_doc_json(&mgr);
             }
             sync_doc_to_open_window(&doc_c, &ui);
             ui.set_toast(slint::SharedString::from("Redaksi direset."));
-        });
-    }
-    {
-        let ui_weak = ui.as_weak();
-        let mgr_c = doc_mgr.clone();
-        ui.on_doc_sync(move || {
-            let Some(ui) = ui_weak.upgrade() else { return };
-            let mgr = mgr_c.lock().unwrap();
-            match mgr.write_doc_info_json(mgr.active_index) {
-                Ok(path) => {
-                    ui.set_toast(slint::SharedString::from(format!(
-                        "doc_info.json ditulis: {}",
-                        path.display()
-                    )));
-                }
-                Err(e) => {
-                    ui.set_toast(slint::SharedString::from(e));
-                }
-            }
         });
     }
     {
@@ -21195,6 +21056,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 mgr.add_tab();
                 persist_doc_tabs(&db_c, &mgr);
                 push_doc_to_ui(&ui, &mgr);
+                export_doc_json(&mgr);
             }
             sync_doc_to_open_window(&doc_c, &ui);
         });
@@ -21209,6 +21071,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 let mut mgr = mgr_c.lock().unwrap();
                 mgr.set_active(idx as usize);
                 push_doc_to_ui(&ui, &mgr);
+                export_doc_json(&mgr);
             }
             sync_doc_to_open_window(&doc_c, &ui);
         });
@@ -21225,6 +21088,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 mgr.close_tab(idx as usize);
                 persist_doc_tabs(&db_c, &mgr);
                 push_doc_to_ui(&ui, &mgr);
+                export_doc_json(&mgr);
             }
             sync_doc_to_open_window(&doc_c, &ui);
         });
@@ -21247,6 +21111,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     ui.get_doc_show_second_logo(),
                 );
                 persist_doc_tabs(&db_c, &mgr);
+                export_doc_json(&mgr);
             }
             sync_doc_to_open_window(&doc_c, &ui);
         });
@@ -21269,6 +21134,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     ui.get_doc_show_second_logo(),
                 );
                 persist_doc_tabs(&db_c, &mgr);
+                export_doc_json(&mgr);
             }
             sync_doc_to_open_window(&doc_c, &ui);
         });
@@ -21337,6 +21203,7 @@ fn main() -> Result<(), slint::PlatformError> {
                         );
                         persist_doc_tabs(&db_c, &mgr);
                         push_doc_to_ui(&ui, &mgr);
+                        export_doc_json(&mgr);
                     }
                     sync_doc_to_open_window(&doc_c, &ui);
                     ui.set_toast(slint::SharedString::from(format!(
@@ -21353,29 +21220,36 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     {
         let ui_weak = ui.as_weak();
-        let db_c = db.clone();
         let mgr_c = doc_mgr.clone();
-        let doc_c = doc_win_cell.clone();
-        ui.on_doc_clear_logo(move |n| {
+        ui.on_doc_copy_logo(move |n| {
             let Some(ui) = ui_weak.upgrade() else { return };
-            if n == 2 {
-                ui.set_doc_logo2_path(slint::SharedString::from(""));
-            } else {
-                ui.set_doc_logo_path(slint::SharedString::from(""));
+            // Salin GAMBAR logo ke clipboard (C# CopySchoolLogo) —
+            // PR #8: overlay slot logo, tombol tengah.
+            let path = {
+                let mgr = mgr_c.lock().unwrap();
+                let Some(t) = mgr.active_tab() else { return };
+                if n == 2 {
+                    t.logo_path2.clone()
+                } else {
+                    t.logo_path.clone()
+                }
+            };
+            if path.trim().is_empty() || !std::path::Path::new(&path).exists() {
+                ui.set_toast(slint::SharedString::from(
+                    "Belum ada logo untuk disalin.",
+                ));
+                return;
             }
-            {
-                let mut mgr = mgr_c.lock().unwrap();
-                mgr.update_active(
-                    &ui.get_doc_school(),
-                    &ui.get_doc_address(),
-                    &ui.get_doc_logo_path(),
-                    &ui.get_doc_logo2_path(),
-                    ui.get_doc_show_second_logo(),
-                );
-                persist_doc_tabs(&db_c, &mgr);
-                push_doc_to_ui(&ui, &mgr);
+            match platform::copy_image_to_clipboard(&path) {
+                Ok(()) => {
+                    ui.set_toast(slint::SharedString::from(
+                        "Logo disalin ke clipboard.",
+                    ));
+                }
+                Err(e) => {
+                    ui.set_toast(slint::SharedString::from(e));
+                }
             }
-            sync_doc_to_open_window(&doc_c, &ui);
         });
     }
     {
@@ -21431,6 +21305,7 @@ fn main() -> Result<(), slint::PlatformError> {
                         );
                         persist_doc_tabs(&db_c, &mgr);
                         push_doc_to_ui(&ui, &mgr);
+                        export_doc_json(&mgr);
                     }
                     sync_doc_to_open_window(&doc_c, &ui);
                     ui.set_toast(slint::SharedString::from("Logo ditempel dari clipboard."));

@@ -2517,12 +2517,17 @@ window mengambang yang bisa dilepas; menutup window mengembalikan DOC ke
 panel. Pola = tear-off BATCH (§16.10); komponen bersama `DocView`
 (`ui/doc.slint`) dipakai tab maupun window, jadi isinya identik.
 
-- **Tab DOC (INSTAN REDAKSI):** judul + grip ⋮⋮, 4 tombol (Pengaturan
-  Teks / Pop Out / Logo 2: + Tambah / Reset) dalam 2 baris (panel 288px
-  terlalu sempit untuk 1 baris), strip chip tab bernomor + chip "+",
-  field Nama Sekolah + Alamat (multiline), slot Logo Utama + opsional
-  Logo Alternatif (mode 2 kolom saat aktif), tombol "Sinkronisasi
-  Redaksi" (tulis `doc_info.json`), grup DOKUMEN (§18.4).
+- **Tab DOC (INSTAN REDAKSI) — PR #8 (30 Nov 2026, "seperti gambar"
+  abeng):** judul 11px + grip ⋮⋮ + 4 tombol ikon 32x32 SEBARIS
+  (Pengaturan Teks / Pop Out / circle-plus aksen = Logo 2 / trash
+  danger = Reset); nama sekolah bold 14px + alamat abu-abu 12px
+  sebagai teks polos (tanpa baris label, border hanya saat fokus);
+  slot Logo Utama (MinHeight 100, placeholder "[Logo Utama] Drop Di
+  Sini") + opsional Logo Alternatif berdampingan (80px); strip chip
+  tab 24x24 bernomor + chip "+" 24x24 di BAWAH, tengah; tutup tab =
+  klik TENGAH chip (C#). Grup DOKUMEN + tombol "Sinkronisasi Redaksi"
+  DIHAPUS (lihat di bawah).
+- **DocWindow (560×640, `ui/windows.slint`):** titlebar "DOC — <nama
 - **DocWindow (560×640, `ui/windows.slint`):** titlebar "DOC — <nama
   sekolah>", DocView yang sama (`show-tear-off: false`, `two-col: true`),
   chrome disinkronkan via `push_chrome_to_doc` (warna tema TIDAK ikut —
@@ -2546,26 +2551,39 @@ panel. Pola = tear-off BATCH (§16.10); komponen bersama `DocView`
   baru, lalu `set_doc_*` eksplisit sebelum persist + sync balik.
 - **Persistensi:** tab → DB `Doc.Tabs` (JSON, tiap edit field /
   tambah / pilih / tutup tab); daftar teks sumber → DB
-  `Doc.NameSources` / `Doc.AddressSources`; sync → tulis
+  `Doc.NameSources` / `Doc.AddressSources`; `doc_info.json` ditulis
+  OTOMATIS tiap mutasi redaksi (Rust `export_doc_json` — C# ekspor
+  saat pindah tab + simpan debounce 250ms) ke
   `%APPDATA%\BMachine.v2\doc_info.json` (nama, alamat, logo, logo2,
-  nameSources, addressSources).
+  nameSources, addressSources). Tombol "Sinkronisasi Redaksi" dihapus
+  PR #8 karena ekspor sudah otomatis — tombol manual rawan stale
+  untuk SEND-LOGO/SEND-TEXT radial.
 - **DocSettingsWindow (520×460, dibuat baru tiap dibuka):** dua TextBox
   multiline "Teks Nama (placeholder)" / "Teks Alamat (placeholder)",
   satu variasi per baris; Simpan = parse baris (`parse_doc_sources`)
   → DB + DocManager; Batal / Esc / × = tutup tanpa menyimpan; Default
-  = kosongkan kedua daftar (daftar kosong = field tidak diganti, per
-  spesifikasi C#).
-- **Penyimpangan dari C# (dicatat, disengaja):** tombol hover field
-  selalu terlihat (Slint tidak bisa hover-track tanpa TouchArea yang
-  menelan klik TextInput); pratinjau logo = kotak tint + nama file
-  (port tidak pernah decode gambar — sama seperti thumbnail Explorer);
-  "Salin" logo (copy gambar) tidak ditawarkan — clipboard Linux hanya
-  teks; "Dari PS" / "Kirim ke PS" = toast jujur (butuh Photoshop di
-  Windows, belum ada di port Linux); "Tempel" logo hanya menerima
-  clipboard berupa path file gambar yang ada di disk.
-- **Pelajaran build:** `doc-sel-idx` (pilihan daftar DOKUMEN) adalah
-  state lokal LogPanelView, BUKAN AppWindow — jangan disalin di
-  `sync_doc_window` (di window terlepas pilihan mulai dari -1).
+  = nilai bawaan C# (`DEFAULT_NAME_SOURCES` / `DEFAULT_ADDRESS_SOURCES`:
+  "TK DELAPAN MATA AIR" + 2 baris alamat — PR #8 memperbaiki port lama
+  yang salah mengosongkan kedua daftar).
+- **Penyimpangan dari C# (dicatat, disengaja):** aksi field (Dari PS /
+  Salin) muncul saat FOKUS, bukan hover (C# hover+focus — Slint tidak
+  bisa hover-track tanpa TouchArea yang menelan klik TextInput);
+  pratinjau logo = kotak tint + nama file (port tidak pernah decode
+  gambar — sama seperti thumbnail Explorer); "Salin" logo (copy gambar)
+  ADA sejak PR #8 — xclip/wl-copy di Linux, PowerShell SetImage di
+  Windows (cara sama seperti C#); klik kanan chip TIDAK membuka menu
+  (C# punya menu Hapus tab) — right-click = back/close aturan app,
+  tutup tab hanya klik tengah; klik zona logo = pilih file (C# hanya
+  drop/paste — port tidak punya drop target file); border slot solid
+  1px (Slint tidak punya border dashed); floating 1 logo = logo 90x90
+  kiri + teks kanan, 2 logo = grid 2x2 (logo 90px, teks 36/46px) —
+  layout C# `DocFloatingWindow.axaml`; "Dari PS" / "Kirim ke PS" =
+  toast jujur (butuh Photoshop di Windows); "Tempel" logo hanya
+  menerima clipboard berupa path file gambar yang ada di disk.
+- **Grup DOKUMEN DIHAPUS (PR #8):** interpretasi port (§18.4 lama),
+  tidak ada di C# dan tidak ada di gambar abeng. Data `Panel.Dokumen`
+  di DB TIDAK dihapus (masih dimuat ke memori lewat `panel_docs`,
+  tidak ditulis lagi) — bisa dihidupkan lagi bila abeng minta.
 
 ## 19. Fase 4 — Toolbox, Spreadsheet, Leaderboard (BUKAN "Modul")
 

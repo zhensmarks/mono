@@ -18,6 +18,10 @@ component PanelTab inherits Rectangle {
 
     height: 32px;
     background: selected ? Design.accent-subtle : (tab-touch.has-hover ? Design.bg-hover : transparent);
+    // PR #8 (30 Nov 2026): tab terpilih ber-border aksen — seperti
+    // tab DOC di gambar abeng (outline + underline aksen).
+    border-color: selected ? Design.accent : transparent;
+    border-width: 1px;
     border-radius: Design.radius-sm;
 
     tab-touch := TouchArea {
@@ -271,7 +275,6 @@ export component LogPanelView inherits Rectangle {
     callback doc-dock();
     callback doc-toggle-second-logo();
     callback doc-reset();
-    callback doc-sync();
     callback doc-tab-add();
     callback doc-tab-select(int);
     callback doc-tab-close(int);
@@ -280,7 +283,7 @@ export component LogPanelView inherits Rectangle {
     callback doc-from-ps(string);
     callback doc-copy-field(string);
     callback doc-pick-logo(int);
-    callback doc-clear-logo(int);
+    callback doc-copy-logo(int);
     callback doc-send-logo(int);
     callback doc-paste-logo(int);
     // Navigasi Explorer compact: muat folder / naik / buka file /
@@ -324,9 +327,6 @@ export component LogPanelView inherits Rectangle {
     // Grup TAMBAHAN MASTER (am-*) PINDAH ke SettingsView
     // (ui/settings.slint, PR susulan #6, 30 Nov 2026) — tab MASTER
     // panel hanya tree; array am-* kini diikat SettingsView.
-    in property <[string]> doc-names: [];
-    in property <[string]> doc-paths: [];
-    in property <[bool]> doc-exists: [];
     // Master Browser tree (C# BatchVM.MasterNodes, 30 Nov 2026) —
     // baris yang terlihat (root + turunan yang di-expand); mb-colors /
     // mb-icons sejajar mb-rows (warna + ikon ROOT, transparan / ""
@@ -349,11 +349,6 @@ export component LogPanelView inherits Rectangle {
     // + DispatcherTimer 350ms) baru Rust memfilter ulang — rebuild
     // penuh tiap ketikan membuat lag di tree UNC besar.
     callback am-search-changed();
-    callback doc-add();
-    callback doc-open(int);
-    callback doc-remove(int);
-    // Baris dokumen terpilih.
-    in-out property <int> doc-sel-idx: -1;
 
     // (Tab LOG dihapus 28 Nov 2026 — props log-* + callback
     // clear/copy/stop-log ikut dihapus; data log subprocess tetap
@@ -769,16 +764,11 @@ export component LogPanelView inherits Rectangle {
                 doc-logo2-path <=> root.doc-logo2-path;
                 doc-logo-exists: root.doc-logo-exists;
                 doc-logo2-exists: root.doc-logo2-exists;
-                doc-names: root.doc-names;
-                doc-paths: root.doc-paths;
-                doc-exists: root.doc-exists;
-                doc-sel-idx <=> root.doc-sel-idx;
                 doc-open-settings() => { root.doc-open-settings(); }
                 doc-pop-out() => { root.doc-pop-out(); }
                 doc-tear-off(x, y) => { root.doc-tear-off(x, y); }
                 doc-toggle-second-logo() => { root.doc-toggle-second-logo(); }
                 doc-reset() => { root.doc-reset(); }
-                doc-sync() => { root.doc-sync(); }
                 doc-tab-add() => { root.doc-tab-add(); }
                 doc-tab-select(idx) => { root.doc-tab-select(idx); }
                 doc-tab-close(idx) => { root.doc-tab-close(idx); }
@@ -787,12 +777,9 @@ export component LogPanelView inherits Rectangle {
                 doc-from-ps(field) => { root.doc-from-ps(field); }
                 doc-copy-field(field) => { root.doc-copy-field(field); }
                 doc-pick-logo(n) => { root.doc-pick-logo(n); }
-                doc-clear-logo(n) => { root.doc-clear-logo(n); }
+                doc-copy-logo(n) => { root.doc-copy-logo(n); }
                 doc-send-logo(n) => { root.doc-send-logo(n); }
                 doc-paste-logo(n) => { root.doc-paste-logo(n); }
-                doc-add() => { root.doc-add(); }
-                doc-open(idx) => { root.doc-open(idx); }
-                doc-remove(idx) => { root.doc-remove(idx); }
             }
         }
     }

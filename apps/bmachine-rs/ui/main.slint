@@ -1765,9 +1765,6 @@ export component AppWindow inherits Window {
     // PR #6 (30 Nov 2026): kotak "Ikon Root" + "Warna Root" tiap kartu
     // sedang terbuka (C# IsAppearanceOpen) — sejajar am-*.
     in-out property <[bool]> am-appearance-open: [];
-    in-out property <[string]> doc-names: [];
-    in-out property <[string]> doc-paths: [];
-    in-out property <[bool]> doc-exists: [];
     // Search tab MASTER — two-way dengan LogPanelView. PR #7
     // (30 Nov 2026): filter TIDAK lagi jalan tiap ketikan — LogPanelView
     // men-debounce 350ms ala C# baru memanggil `am-search-changed`.
@@ -1806,9 +1803,6 @@ export component AppWindow inherits Window {
     callback mb-toggle-expand(string);
     callback mb-row-clicked(string);
     callback mb-refresh();
-    callback doc-add();
-    callback doc-open(int);
-    callback doc-remove(int);
     // ----- Panel Samping: tab DOC — Instan Redaksi (28 Nov 2026) -----
     // State redaksi (DocManager, src/doc_manager.rs; DB `Doc.Tabs`).
     in-out property <string> doc-school: "";
@@ -1827,7 +1821,6 @@ export component AppWindow inherits Window {
     callback doc-dock();
     callback doc-toggle-second-logo();
     callback doc-reset();
-    callback doc-sync();
     callback doc-tab-add();
     callback doc-tab-select(int);
     callback doc-tab-close(int);
@@ -1836,7 +1829,7 @@ export component AppWindow inherits Window {
     callback doc-from-ps(string);
     callback doc-copy-field(string);
     callback doc-pick-logo(int);
-    callback doc-clear-logo(int);
+    callback doc-copy-logo(int);
     callback doc-send-logo(int);
     callback doc-paste-logo(int);
     in-out property <bool> ex-view-desc: false;
@@ -3487,9 +3480,6 @@ export component AppWindow inherits Window {
                 mb-icons: root.mb-icons;
                 mb-target-name: root.mb-target-name;
                 mb-target-ok: root.mb-target-ok;
-                doc-names: root.doc-names;
-                doc-paths: root.doc-paths;
-                doc-exists: root.doc-exists;
                 doc-school <=> root.doc-school;
                 doc-address <=> root.doc-address;
                 doc-tab-titles <=> root.doc-tab-titles;
@@ -3506,7 +3496,6 @@ export component AppWindow inherits Window {
                 doc-dock() => { root.doc-dock(); }
                 doc-toggle-second-logo() => { root.doc-toggle-second-logo(); }
                 doc-reset() => { root.doc-reset(); }
-                doc-sync() => { root.doc-sync(); }
                 doc-tab-add() => { root.doc-tab-add(); }
                 doc-tab-select(idx) => { root.doc-tab-select(idx); }
                 doc-tab-close(idx) => { root.doc-tab-close(idx); }
@@ -3515,16 +3504,13 @@ export component AppWindow inherits Window {
                 doc-from-ps(field) => { root.doc-from-ps(field); }
                 doc-copy-field(field) => { root.doc-copy-field(field); }
                 doc-pick-logo(n) => { root.doc-pick-logo(n); }
-                doc-clear-logo(n) => { root.doc-clear-logo(n); }
+                doc-copy-logo(n) => { root.doc-copy-logo(n); }
                 doc-send-logo(n) => { root.doc-send-logo(n); }
                 doc-paste-logo(n) => { root.doc-paste-logo(n); }
                 mb-toggle-expand(path) => { root.mb-toggle-expand(path); }
                 mb-row-clicked(path) => { root.mb-row-clicked(path); }
                 mb-refresh() => { root.mb-refresh(); }
                 am-search-changed() => { root.am-search-changed(); }
-                doc-add() => { root.doc-add(); }
-                doc-open(idx) => { root.doc-open(idx); }
-                doc-remove(idx) => { root.doc-remove(idx); }
                 ex-cur-path: root.ex-cur-path;
                 ex-it-names: root.ex-it-names;
                 ex-it-kinds: root.ex-it-kinds;
