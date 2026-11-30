@@ -1340,9 +1340,16 @@ export component SettingsView inherits Rectangle {
     in-out property <string> path-okebase: "";
     in-out property <string> path-photoshop: "";
     in-out property <string> path-pasfoto: "";
+    // Master template per grup + ukuran (PR abeng #5, paritas C#
+    // `PathSettingsView.axaml`): `path-manasik` / `path-wisuda` /
+    // `path-profesi` = 10RP (Profesi = "10RP (Biasa)").
     in-out property <string> path-manasik: "";
+    in-out property <string> path-manasik-8r: "";
     in-out property <string> path-wisuda: "";
+    in-out property <string> path-wisuda-8r: "";
     in-out property <string> path-profesi: "";
+    in-out property <string> path-profesi-8r: "";
+    in-out property <string> path-sporty: "";
 
     // --- Pembaruan (installer + auto-update, 29 Nov 2026) ---
     // Versi port Rust dari Cargo.toml (mis. "0.2.0") — BUKAN versi tampilan
@@ -3917,29 +3924,86 @@ export component SettingsView inherits Rectangle {
                                 }
                             }
                         }
+                        // Grup master template per jenis + ukuran
+                        // (PR abeng #5, paritas C#
+                        // `PathSettingsView.axaml`): judul grup CAPS
+                        // (judul section — aturan capslock §1.3),
+                        // label baris sama persis C#.
+                        Text {
+                            text: "PROFESI & SPORTY";
+                            font-size: Design.font-h3;
+                            font-weight: 700;
+                            color: Design.text-primary;
+                        }
                         SettingRow {
-                            title: "Master Pas Foto";
-                            desc: "Folder master pas foto";
+                            title: "Master Profesi 10RP (Biasa)";
+                            desc: "Folder master profesi 10RP (Biasa)";
                             stacked: root.stacked;
                             HorizontalLayout {
                                 spacing: 8px;
                                 width: root.stacked ? parent.width : 420px;
                                 TextField {
                                     horizontal-stretch: 1;
-                                    text: root.path-pasfoto;
-                                    edited(text) => { root.path-pasfoto = text; }
+                                    text: root.path-profesi;
+                                    edited(text) => { root.path-profesi = text; }
                                     accepted(text) => { root.save-paths-settings(); }
                                 }
                                 Btn {
                                     label: "BROWSE";
                                     variant: "secondary";
-                                    clicked => { root.browse-path("pasfoto"); }
+                                    clicked => { root.browse-path("profesi"); }
                                 }
                             }
                         }
                         SettingRow {
-                            title: "Master Manasik";
-                            desc: "Folder master manasik";
+                            title: "Master Profesi 8R";
+                            desc: "Folder master profesi 8R";
+                            stacked: root.stacked;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                width: root.stacked ? parent.width : 420px;
+                                TextField {
+                                    horizontal-stretch: 1;
+                                    text: root.path-profesi-8r;
+                                    edited(text) => { root.path-profesi-8r = text; }
+                                    accepted(text) => { root.save-paths-settings(); }
+                                }
+                                Btn {
+                                    label: "BROWSE";
+                                    variant: "secondary";
+                                    clicked => { root.browse-path("profesi-8r"); }
+                                }
+                            }
+                        }
+                        SettingRow {
+                            title: "Master Sporty";
+                            desc: "Folder master sporty";
+                            stacked: root.stacked;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                width: root.stacked ? parent.width : 420px;
+                                TextField {
+                                    horizontal-stretch: 1;
+                                    text: root.path-sporty;
+                                    edited(text) => { root.path-sporty = text; }
+                                    accepted(text) => { root.save-paths-settings(); }
+                                }
+                                Btn {
+                                    label: "BROWSE";
+                                    variant: "secondary";
+                                    clicked => { root.browse-path("sporty"); }
+                                }
+                            }
+                        }
+                        Text {
+                            text: "MANASIK";
+                            font-size: Design.font-h3;
+                            font-weight: 700;
+                            color: Design.text-primary;
+                        }
+                        SettingRow {
+                            title: "Master Manasik 10RP";
+                            desc: "Folder master manasik 10RP";
                             stacked: root.stacked;
                             HorizontalLayout {
                                 spacing: 8px;
@@ -3958,8 +4022,34 @@ export component SettingsView inherits Rectangle {
                             }
                         }
                         SettingRow {
-                            title: "Master Wisuda";
-                            desc: "Folder master wisuda";
+                            title: "Master Manasik 8R";
+                            desc: "Folder master manasik 8R";
+                            stacked: root.stacked;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                width: root.stacked ? parent.width : 420px;
+                                TextField {
+                                    horizontal-stretch: 1;
+                                    text: root.path-manasik-8r;
+                                    edited(text) => { root.path-manasik-8r = text; }
+                                    accepted(text) => { root.save-paths-settings(); }
+                                }
+                                Btn {
+                                    label: "BROWSE";
+                                    variant: "secondary";
+                                    clicked => { root.browse-path("manasik-8r"); }
+                                }
+                            }
+                        }
+                        Text {
+                            text: "WISUDA";
+                            font-size: Design.font-h3;
+                            font-weight: 700;
+                            color: Design.text-primary;
+                        }
+                        SettingRow {
+                            title: "Master Wisuda 10RP";
+                            desc: "Folder master wisuda 10RP";
                             stacked: root.stacked;
                             HorizontalLayout {
                                 spacing: 8px;
@@ -3978,22 +4068,48 @@ export component SettingsView inherits Rectangle {
                             }
                         }
                         SettingRow {
-                            title: "Master Profesi";
-                            desc: "Folder master profesi";
+                            title: "Master Wisuda 8R";
+                            desc: "Folder master wisuda 8R";
                             stacked: root.stacked;
                             HorizontalLayout {
                                 spacing: 8px;
                                 width: root.stacked ? parent.width : 420px;
                                 TextField {
                                     horizontal-stretch: 1;
-                                    text: root.path-profesi;
-                                    edited(text) => { root.path-profesi = text; }
+                                    text: root.path-wisuda-8r;
+                                    edited(text) => { root.path-wisuda-8r = text; }
                                     accepted(text) => { root.save-paths-settings(); }
                                 }
                                 Btn {
                                     label: "BROWSE";
                                     variant: "secondary";
-                                    clicked => { root.browse-path("profesi"); }
+                                    clicked => { root.browse-path("wisuda-8r"); }
+                                }
+                            }
+                        }
+                        Text {
+                            text: "PAS FOTO";
+                            font-size: Design.font-h3;
+                            font-weight: 700;
+                            color: Design.text-primary;
+                        }
+                        SettingRow {
+                            title: "Master Pas Foto";
+                            desc: "Folder master pas foto";
+                            stacked: root.stacked;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                width: root.stacked ? parent.width : 420px;
+                                TextField {
+                                    horizontal-stretch: 1;
+                                    text: root.path-pasfoto;
+                                    edited(text) => { root.path-pasfoto = text; }
+                                    accepted(text) => { root.save-paths-settings(); }
+                                }
+                                Btn {
+                                    label: "BROWSE";
+                                    variant: "secondary";
+                                    clicked => { root.browse-path("pasfoto"); }
                                 }
                             }
                         }

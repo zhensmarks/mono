@@ -9999,6 +9999,26 @@ fn batch_db_get(db: &Option<Arc<Mutex<DatabaseService>>>, port_key: &str, csharp
         .unwrap_or_default()
 }
 
+/// Baca path master template dengan migrasi kunci (PR abeng #5, 30 Nov
+/// 2026): kunci C# (`Configs.Master.*`) didahulukan; kunci port lama
+/// (`Paths.*`) hanya dipakai bila kunci C# kosong / tidak ada. Penting
+/// karena DB dipakai bersama C# — C# menulis `Configs.Master.*`,
+/// port lama menulis `Paths.*`; bila kunci lama didahulukan, nilai basi
+/// port akan menutupi nilai C# yang lebih baru. Lawan dari
+/// `batch_db_get` (lama-dulu) yang dipakai kunci non-master.
+fn master_db_get(
+    db: &Option<Arc<Mutex<DatabaseService>>>,
+    csharp_key: &str,
+    port_key: &str,
+) -> String {
+    let Some(dbm) = db else { return String::new() };
+    let Ok(g) = dbm.lock() else { return String::new() };
+    g.get(csharp_key)
+        .filter(|v| !v.trim().is_empty())
+        .or_else(|| g.get(port_key))
+        .unwrap_or_default()
+}
+
 /// Folder `Scripts/` (batch_wrapper.py + Master/*.py + Action/*.jsx):
 /// 1. override Settings `Configs.System.ScriptsPath`,
 /// 2. `<exe dir>/Scripts`, 3. `<cwd>/Scripts` (dev).
@@ -10216,25 +10236,25 @@ fn batch_master_paths(
     let lower = script_file.to_ascii_lowercase();
     if lower.contains("wisuda") {
         (
-            batch_db_get(db, "Paths.Wisuda", "Configs.Master.Wisuda10RP"),
-            batch_db_get(db, "Paths.Wisuda8R", "Configs.Master.Wisuda8R"),
+            master_db_get(db, "Configs.Master.Wisuda10RP", "Paths.Wisuda"),
+            master_db_get(db, "Configs.Master.Wisuda8R", "Paths.Wisuda8R"),
             String::new(),
         )
     } else if lower.contains("manasik") {
         (
-            batch_db_get(db, "Paths.Manasik", "Configs.Master.Manasik10RP"),
-            batch_db_get(db, "Paths.Manasik8R", "Configs.Master.Manasik8R"),
+            master_db_get(db, "Configs.Master.Manasik10RP", "Paths.Manasik"),
+            master_db_get(db, "Configs.Master.Manasik8R", "Paths.Manasik8R"),
             String::new(),
         )
     } else if lower.contains("profesi") {
         (
-            batch_db_get(db, "Paths.Profesi", "Configs.Master.Profesi"),
-            batch_db_get(db, "Paths.Sporty", "Configs.Master.Sporty"),
-            batch_db_get(db, "Paths.Profesi8R", "Configs.Master.Profesi8R"),
+            master_db_get(db, "Configs.Master.Profesi", "Paths.Profesi"),
+            master_db_get(db, "Configs.Master.Sporty", "Paths.Sporty"),
+            master_db_get(db, "Configs.Master.Profesi8R", "Paths.Profesi8R"),
         )
     } else if lower.contains("pasfoto") || lower.contains("pas_foto") {
         (
-            batch_db_get(db, "Paths.PasFoto", "Configs.Master.PasFoto"),
+            master_db_get(db, "Configs.Master.PasFoto", "Paths.PasFoto"),
             String::new(),
             String::new(),
         )
@@ -10403,19 +10423,21 @@ fn batch_start_run(
 /// (ala Master Creator `find_best_psd_by_number`). Path template
 /// yang kosong / tidak ada filenya dilewati; duplikat dibuang.
 fn master_lib_dirs(db: &Option<Arc<Mutex<DatabaseService>>>) -> Vec<std::path::PathBuf> {
+    // (kunci C#, kunci port lama) — C# didahulukan, lama hanya fallback
+    // (migrasi PR abeng #5).
     let keys = [
-        ("Paths.Wisuda", "Configs.Master.Wisuda10RP"),
-        ("Paths.Wisuda8R", "Configs.Master.Wisuda8R"),
-        ("Paths.Manasik", "Configs.Master.Manasik10RP"),
-        ("Paths.Manasik8R", "Configs.Master.Manasik8R"),
-        ("Paths.Profesi", "Configs.Master.Profesi"),
-        ("Paths.Sporty", "Configs.Master.Sporty"),
-        ("Paths.Profesi8R", "Configs.Master.Profesi8R"),
-        ("Paths.PasFoto", "Configs.Master.PasFoto"),
+        ("Configs.Master.Wisuda10RP", "Paths.Wisuda"),
+        ("Configs.Master.Wisuda8R", "Paths.Wisuda8R"),
+        ("Configs.Master.Manasik10RP", "Paths.Manasik"),
+        ("Configs.Master.Manasik8R", "Paths.Manasik8R"),
+        ("Configs.Master.Profesi", "Paths.Profesi"),
+        ("Configs.Master.Sporty", "Paths.Sporty"),
+        ("Configs.Master.Profesi8R", "Paths.Profesi8R"),
+        ("Configs.Master.PasFoto", "Paths.PasFoto"),
     ];
     let mut dirs: Vec<std::path::PathBuf> = Vec::new();
-    for (port_key, csharp_key) in keys {
-        let p = batch_db_get(db, port_key, csharp_key);
+    for (csharp_key, port_key) in keys {
+        let p = master_db_get(db, csharp_key, port_key);
         if p.trim().is_empty() {
             continue;
         }
@@ -12142,17 +12164,39 @@ fn main() -> Result<(), slint::PlatformError> {
             if let Some(v) = db_guard.get("Paths.Photoshop") {
                 ui.set_app_path_photoshop(slint::SharedString::from(v));
             }
-            if let Some(v) = db_guard.get("Paths.PasFoto") {
+            // Path master template (PR abeng #5): kunci C# didahulukan,
+            // kunci port lama hanya fallback (migrasi — lihat
+            // `master_db_get`). Guard sudah dipegang di sini, jadi baca
+            // langsung lewat closure, bukan helper (akan deadlock).
+            let master_val = |csharp_key: &str, port_key: &str| -> Option<String> {
+                db_guard
+                    .get(csharp_key)
+                    .filter(|v| !v.trim().is_empty())
+                    .or_else(|| db_guard.get(port_key))
+            };
+            if let Some(v) = master_val("Configs.Master.PasFoto", "Paths.PasFoto") {
                 ui.set_app_path_pasfoto(slint::SharedString::from(v));
             }
-            if let Some(v) = db_guard.get("Paths.Manasik") {
+            if let Some(v) = master_val("Configs.Master.Manasik10RP", "Paths.Manasik") {
                 ui.set_app_path_manasik(slint::SharedString::from(v));
             }
-            if let Some(v) = db_guard.get("Paths.Wisuda") {
+            if let Some(v) = master_val("Configs.Master.Manasik8R", "Paths.Manasik8R") {
+                ui.set_app_path_manasik_8r(slint::SharedString::from(v));
+            }
+            if let Some(v) = master_val("Configs.Master.Wisuda10RP", "Paths.Wisuda") {
                 ui.set_app_path_wisuda(slint::SharedString::from(v));
             }
-            if let Some(v) = db_guard.get("Paths.Profesi") {
+            if let Some(v) = master_val("Configs.Master.Wisuda8R", "Paths.Wisuda8R") {
+                ui.set_app_path_wisuda_8r(slint::SharedString::from(v));
+            }
+            if let Some(v) = master_val("Configs.Master.Profesi", "Paths.Profesi") {
                 ui.set_app_path_profesi(slint::SharedString::from(v));
+            }
+            if let Some(v) = master_val("Configs.Master.Profesi8R", "Paths.Profesi8R") {
+                ui.set_app_path_profesi_8r(slint::SharedString::from(v));
+            }
+            if let Some(v) = master_val("Configs.Master.Sporty", "Paths.Sporty") {
+                ui.set_app_path_sporty(slint::SharedString::from(v));
             }
             // Pembaruan (29 Nov 2026): folder LAN + auto-check.
             // Default auto-check true bila belum pernah disimpan.
@@ -13883,26 +13927,61 @@ fn main() -> Result<(), slint::PlatformError> {
                             ui.get_app_path_photoshop().as_str(),
                             "String",
                         );
+                        // Path master template (PR abeng #5): simpan ke
+                        // kunci C# (`Configs.Master.*`, paritas C#) +
+                        // hapus kunci port lama (`Paths.*`) supaya nilai
+                        // lama tidak menutupi nilai C# yang baru (baca
+                        // lama-dulu di tempat lain). Local Output / OKE
+                        // BASE / Photoshop bukan path master — tetap kunci
+                        // port lama seperti sebelumnya.
                         let _ = db_guard.set(
-                            "Paths.PasFoto",
+                            "Configs.Master.PasFoto",
                             ui.get_app_path_pasfoto().as_str(),
                             "String",
                         );
+                        let _ = db_guard.delete("Paths.PasFoto");
                         let _ = db_guard.set(
-                            "Paths.Manasik",
+                            "Configs.Master.Manasik10RP",
                             ui.get_app_path_manasik().as_str(),
                             "String",
                         );
+                        let _ = db_guard.delete("Paths.Manasik");
                         let _ = db_guard.set(
-                            "Paths.Wisuda",
+                            "Configs.Master.Manasik8R",
+                            ui.get_app_path_manasik_8r().as_str(),
+                            "String",
+                        );
+                        let _ = db_guard.delete("Paths.Manasik8R");
+                        let _ = db_guard.set(
+                            "Configs.Master.Wisuda10RP",
                             ui.get_app_path_wisuda().as_str(),
                             "String",
                         );
+                        let _ = db_guard.delete("Paths.Wisuda");
                         let _ = db_guard.set(
-                            "Paths.Profesi",
+                            "Configs.Master.Wisuda8R",
+                            ui.get_app_path_wisuda_8r().as_str(),
+                            "String",
+                        );
+                        let _ = db_guard.delete("Paths.Wisuda8R");
+                        let _ = db_guard.set(
+                            "Configs.Master.Profesi",
                             ui.get_app_path_profesi().as_str(),
                             "String",
                         );
+                        let _ = db_guard.delete("Paths.Profesi");
+                        let _ = db_guard.set(
+                            "Configs.Master.Profesi8R",
+                            ui.get_app_path_profesi_8r().as_str(),
+                            "String",
+                        );
+                        let _ = db_guard.delete("Paths.Profesi8R");
+                        let _ = db_guard.set(
+                            "Configs.Master.Sporty",
+                            ui.get_app_path_sporty().as_str(),
+                            "String",
+                        );
+                        let _ = db_guard.delete("Paths.Sporty");
                     }
                 }
                 ui.set_toast(slint::SharedString::from(
@@ -14043,8 +14122,12 @@ fn main() -> Result<(), slint::PlatformError> {
                                 "photoshop" => ui.set_app_path_photoshop(p.clone()),
                                 "pasfoto" => ui.set_app_path_pasfoto(p.clone()),
                                 "manasik" => ui.set_app_path_manasik(p.clone()),
+                                "manasik-8r" => ui.set_app_path_manasik_8r(p.clone()),
                                 "wisuda" => ui.set_app_path_wisuda(p.clone()),
+                                "wisuda-8r" => ui.set_app_path_wisuda_8r(p.clone()),
                                 "profesi" => ui.set_app_path_profesi(p.clone()),
+                                "profesi-8r" => ui.set_app_path_profesi_8r(p.clone()),
+                                "sporty" => ui.set_app_path_sporty(p.clone()),
                                 "explorer" => ui.set_ex_set_path(p.clone()),
                                 _ => {}
                             }
@@ -14055,15 +14138,40 @@ fn main() -> Result<(), slint::PlatformError> {
                                         "local" => Some("Paths.LocalOutput"),
                                         "okebase" => Some("Paths.OkeBase"),
                                         "photoshop" => Some("Paths.Photoshop"),
-                                        "pasfoto" => Some("Paths.PasFoto"),
-                                        "manasik" => Some("Paths.Manasik"),
-                                        "wisuda" => Some("Paths.Wisuda"),
-                                        "profesi" => Some("Paths.Profesi"),
+                                        // Path master template (PR abeng
+                                        // #5): kunci C# — paritas C#.
+                                        "pasfoto" => Some("Configs.Master.PasFoto"),
+                                        "manasik" => Some("Configs.Master.Manasik10RP"),
+                                        "manasik-8r" => Some("Configs.Master.Manasik8R"),
+                                        "wisuda" => Some("Configs.Master.Wisuda10RP"),
+                                        "wisuda-8r" => Some("Configs.Master.Wisuda8R"),
+                                        "profesi" => Some("Configs.Master.Profesi"),
+                                        "profesi-8r" => Some("Configs.Master.Profesi8R"),
+                                        "sporty" => Some("Configs.Master.Sporty"),
                                         "explorer" => Some("Configs.Explorer.DefaultPath"),
                                         _ => None,
                                     };
                                     if let Some(k) = key {
                                         let _ = g.set(k, &path, "String");
+                                        // Migrasi PR #5: kunci port lama
+                                        // dihapus sesudah nilai pindah ke
+                                        // kunci C# — supaya bacaan
+                                        // lama-dulu di tempat lain tidak
+                                        // menutupi nilai C# yang baru.
+                                        let legacy = match kind.as_str() {
+                                            "pasfoto" => Some("Paths.PasFoto"),
+                                            "manasik" => Some("Paths.Manasik"),
+                                            "manasik-8r" => Some("Paths.Manasik8R"),
+                                            "wisuda" => Some("Paths.Wisuda"),
+                                            "wisuda-8r" => Some("Paths.Wisuda8R"),
+                                            "profesi" => Some("Paths.Profesi"),
+                                            "profesi-8r" => Some("Paths.Profesi8R"),
+                                            "sporty" => Some("Paths.Sporty"),
+                                            _ => None,
+                                        };
+                                        if let Some(lk) = legacy {
+                                            let _ = g.delete(lk);
+                                        }
                                     }
                                 }
                             }
@@ -23756,5 +23864,120 @@ mod tests {
         assert_eq!(hex_color("#FF0000"), slint::Color::from_rgb_u8(255, 0, 0));
         assert_eq!(hex_color("bukan-hex"), slint::Color::from_rgb_u8(0, 0, 0));
         assert_eq!(hex_color(""), slint::Color::from_rgb_u8(0, 0, 0));
+    }
+
+    /// DB temp untuk tes migrasi kunci master (PR abeng #5): APPDATA
+    /// diarahkan ke folder temp unik, lalu dikembalikan — pola
+    /// `unsafe set_var` yang sama dengan tes credman/local_update.
+    /// Satu tes saja (bukan dua) supaya dua tes tidak berebut APPDATA
+    /// saat cargo menjalankan tes paralel.
+    fn open_temp_master_db() -> (DatabaseService, PathBuf) {
+        let dir = std::env::temp_dir()
+            .join(format!("bmachine-pr5-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let prev = std::env::var("APPDATA").ok();
+        unsafe { std::env::set_var("APPDATA", &dir) };
+        let db = DatabaseService::init().expect("temp DB harus bisa dibuka");
+        match prev {
+            Some(v) => unsafe { std::env::set_var("APPDATA", v) },
+            None => unsafe { std::env::remove_var("APPDATA") },
+        }
+        (db, dir)
+    }
+
+    #[test]
+    fn master_paths_migrate_csharp_first_and_route_by_script() {
+        let (mut db, dir) = open_temp_master_db();
+        // Manasik10RP: kunci C# + kunci lama beda nilai → C# menang.
+        db.set("Paths.Manasik", "M10-LEGACY", "String").unwrap();
+        db.set("Configs.Master.Manasik10RP", "M10", "String")
+            .unwrap();
+        // Wisuda10RP: hanya kunci lama → dipakai (fallback migrasi).
+        db.set("Paths.Wisuda", "W10-LEGACY", "String").unwrap();
+        // Wisuda8R: kunci C# kosong → kunci lama dipakai.
+        db.set("Configs.Master.Wisuda8R", "", "String").unwrap();
+        db.set("Paths.Wisuda8R", "W8-LEGACY", "String").unwrap();
+        db.set("Configs.Master.Manasik8R", "M8", "String").unwrap();
+        db.set("Configs.Master.Profesi", "P10", "String").unwrap();
+        db.set("Configs.Master.Sporty", "S", "String").unwrap();
+        db.set("Configs.Master.Profesi8R", "P8", "String").unwrap();
+        db.set("Configs.Master.PasFoto", "PF", "String").unwrap();
+        let db = Some(Arc::new(Mutex::new(db)));
+
+        // Migrasi: C# didahulukan, lama hanya fallback.
+        assert_eq!(
+            master_db_get(&db, "Configs.Master.Manasik10RP", "Paths.Manasik"),
+            "M10"
+        );
+        assert_eq!(
+            master_db_get(&db, "Configs.Master.Wisuda10RP", "Paths.Wisuda"),
+            "W10-LEGACY"
+        );
+        assert_eq!(
+            master_db_get(&db, "Configs.Master.Wisuda8R", "Paths.Wisuda8R"),
+            "W8-LEGACY"
+        );
+        assert_eq!(
+            master_db_get(&db, "Configs.Master.TidakAda", "Paths.TidakAda"),
+            ""
+        );
+        assert_eq!(
+            master_db_get(&None, "Configs.Master.Sporty", "Paths.Sporty"),
+            ""
+        );
+
+        // Routing ukuran (paritas C# `ExecuteMaster`): wisuda →
+        // (10RP, 8R); manasik → (10RP, 8R); profesi → (Profesi 10RP,
+        // Sporty, Profesi 8R); pasfoto → (PasFoto); lain → kosong.
+        assert_eq!(
+            batch_master_paths(&db, "wisuda.py"),
+            (
+                "W10-LEGACY".to_string(),
+                "W8-LEGACY".to_string(),
+                String::new()
+            )
+        );
+        assert_eq!(
+            batch_master_paths(&db, "manasik.py"),
+            ("M10".to_string(), "M8".to_string(), String::new())
+        );
+        assert_eq!(
+            batch_master_paths(&db, "profesi_flat.py"),
+            ("P10".to_string(), "S".to_string(), "P8".to_string())
+        );
+        assert_eq!(
+            batch_master_paths(&db, "pasfoto.py"),
+            ("PF".to_string(), String::new(), String::new())
+        );
+        assert_eq!(
+            batch_master_paths(&db, "buat_master.py"),
+            (String::new(), String::new(), String::new())
+        );
+
+        // `master_lib_dirs` membaca ke-8 kunci (induk tiap path).
+        let (mut db2, dir2) = open_temp_master_db();
+        for (k, v) in [
+            ("Configs.Master.Wisuda10RP", "/tmp/pr5-lib/w10"),
+            ("Configs.Master.Wisuda8R", "/tmp/pr5-lib/w8"),
+            ("Configs.Master.Manasik10RP", "/tmp/pr5-lib/m10"),
+            ("Configs.Master.Manasik8R", "/tmp/pr5-lib/m8"),
+            ("Configs.Master.Profesi", "/tmp/pr5-lib2/p10"),
+            ("Configs.Master.Sporty", "/tmp/pr5-lib2/s"),
+            ("Configs.Master.Profesi8R", "/tmp/pr5-lib2/p8"),
+            ("Configs.Master.PasFoto", "/tmp/pr5-lib/pf"),
+        ] {
+            db2.set(k, v, "String").unwrap();
+        }
+        let db2 = Some(Arc::new(Mutex::new(db2)));
+        assert_eq!(
+            master_lib_dirs(&db2),
+            vec![
+                PathBuf::from("/tmp/pr5-lib"),
+                PathBuf::from("/tmp/pr5-lib2")
+            ]
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&dir2);
     }
 }

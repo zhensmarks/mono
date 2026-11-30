@@ -2076,8 +2076,20 @@ tetap memakan ruang) — perbaikannya butuh `height: 0` kondisional.
   Mode ("Details"), Sort ("Name"), Group ("None"), Show
   hidden files, Show file extensions, Content zoom (75–200%).
 - **Paths**: Local Output (`D:\#GAWENA`), OKE BASE, Photoshop
-  Path, Master Pas Foto / Manasik / Wisuda / Profesi
-  (`D:\#DATA ABENG\MASTER\…`). Baris Photoshop Path punya tombol
+  Path, lalu master template per grup + ukuran — paritas C#
+  `PathSettingsView.axaml` (PR abeng #5, 30 Nov 2026): **Profesi &
+  Sporty** = Master Profesi 10RP (Biasa) / Master Profesi 8R /
+  Master Sporty; **Manasik** = Master Manasik 10RP / 8R; **Wisuda**
+  = Master Wisuda 10RP / 8R; **Pas Foto** = Master Pas Foto.
+  Tersimpan ke kunci C# yang sama (`Configs.Master.Profesi`,
+  `.Profesi8R`, `.Sporty`, `.Manasik10RP`, `.Manasik8R`,
+  `.Wisuda10RP`, `.Wisuda8R`, `.PasFoto`); kunci port lama
+  (`Paths.Manasik` = 10RP, dst.) hanya dibaca bila kunci C# kosong
+  dan dihapus saat user menyimpan dari UI (migrasi — lihat
+  `master_db_get`). Pemakaian ukuran saat buat master mengikuti C#
+  `ExecuteMaster`: wisuda → (10RP, 8R); manasik → (10RP, 8R);
+  profesi → (Profesi 10RP, Sporty, Profesi 8R); pasfoto → (PasFoto).
+  Baris Photoshop Path punya tombol
   petir di samping BROWSE (port C# `FixPhotoshopWarningCommand`,
   29 Nov 2026): menulis `WarnRunningScripts 0` ke `PSUserConfig.txt`
   di tiap folder `Adobe Photoshop * Settings` supaya Photoshop tidak

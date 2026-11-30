@@ -1490,8 +1490,15 @@ export component AppWindow inherits Window {
     in-out property <string> app-path-photoshop: "";
     in-out property <string> app-path-pasfoto: "";
     in-out property <string> app-path-manasik: "";
+    // Master 10RP = `app-path-manasik` / `app-path-wisuda` /
+    // `app-path-profesi` (paritas C# `Manasik10RP` / `Wisuda10RP` /
+    // `Profesi`); 8R + Sporty di bawah (PR abeng #5).
+    in-out property <string> app-path-manasik-8r: "";
     in-out property <string> app-path-wisuda: "";
+    in-out property <string> app-path-wisuda-8r: "";
     in-out property <string> app-path-profesi: "";
+    in-out property <string> app-path-profesi-8r: "";
+    in-out property <string> app-path-sporty: "";
 
     // Pembaruan (installer + auto-update, 29 Nov 2026): versi port Rust
     // dari Cargo.toml + pengaturan sumber update (GitHub utama, LAN cadangan).
@@ -3692,8 +3699,12 @@ export component AppWindow inherits Window {
         path-photoshop <=> root.app-path-photoshop;
         path-pasfoto <=> root.app-path-pasfoto;
         path-manasik <=> root.app-path-manasik;
+        path-manasik-8r <=> root.app-path-manasik-8r;
         path-wisuda <=> root.app-path-wisuda;
+        path-wisuda-8r <=> root.app-path-wisuda-8r;
         path-profesi <=> root.app-path-profesi;
+        path-profesi-8r <=> root.app-path-profesi-8r;
+        path-sporty <=> root.app-path-sporty;
         port-version <=> root.port-version;
         update-folder <=> root.app-update-folder;
         update-auto-check <=> root.app-update-auto-check;
