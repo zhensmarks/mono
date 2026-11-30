@@ -121,10 +121,6 @@ component OptionChip inherits Rectangle {
     border-color: selected ? Design.accent : Design.separator;
     border-width: 1px;
     border-radius: Design.radius-sm;
-    ochip-touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
     HorizontalLayout {
         width: 100%;
         height: 100%;
@@ -138,6 +134,18 @@ component OptionChip inherits Rectangle {
             color: selected ? Design.accent : Design.text-primary;
             vertical-alignment: center;
         }
+    }
+    // TouchArea PALING AKHIR + geometri eksplisit (pola Btn, ui/design.slint):
+    // TouchArea yang dideklarasi SEBELUM konten (HorizontalLayout + Text)
+    // tidak menerima hover/klik pada chip yang TIDAK terpilih — terukur
+    // 1 Des 2026: COMPACT/COMFORTABLE mati (kursor panah, DB tak berubah)
+    // sementara NORMAL (terpilih, baris sama) hidup; chip yang sama hidup
+    // sesudah di-scroll (DOTS/DOODLE). Slint 1.19: elemen sesudah TouchArea
+    // menelan press/hover bila TouchArea bukan anak terakhir.
+    ochip-touch := TouchArea {
+        width: 100%; height: 100%;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
     }
 }
 
@@ -549,10 +557,6 @@ component ColorModeCard inherits Rectangle {
     border-width: selected ? 2px : 1px;
     border-radius: Design.radius-lg;
     clip: true;
-    cm-touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
     VerticalLayout {
         width: 100%;
         height: 100%;
@@ -597,6 +601,13 @@ component ColorModeCard inherits Rectangle {
             horizontal-alignment: center;
         }
     }
+    // TouchArea PALING AKHIR + geometri eksplisit (pola Btn) — lih. OptionChip
+    // (zona mati klik 1 Des 2026): TouchArea sebelum konten menelan hover/klik.
+    cm-touch := TouchArea {
+        width: 100%; height: 100%;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
 }
 
 // Kartu pilihan font — menampilkan contoh Regular + Bold + ExtraBold.
@@ -613,10 +624,6 @@ component FontCard inherits Rectangle {
     border-width: selected ? 2px : 1px;
     border-radius: Design.radius-lg;
     clip: true;
-    fc-touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
     VerticalLayout {
         width: 100%;
         height: 100%;
@@ -653,6 +660,13 @@ component FontCard inherits Rectangle {
             color: Design.text-secondary;
             wrap: word-wrap;
         }
+    }
+    // TouchArea PALING AKHIR + geometri eksplisit (pola Btn) — lih. OptionChip
+    // (zona mati klik 1 Des 2026): TouchArea sebelum konten menelan hover/klik.
+    fc-touch := TouchArea {
+        width: 100%; height: 100%;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
     }
 }
 

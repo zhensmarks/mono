@@ -1,3 +1,27 @@
+## 2026-12-01 — Dex (temuan 30 Nov 22:34 saat verifikasi Hairline) — Zona mati klik Settings: TouchArea OptionChip/ColorModeCard/FontCard pindah ke anak terakhir
+
+- Diubah (2 file, +28/−12):
+  - **`ui/settings.slint` OptionChip:** `ochip-touch` pindah ke PALING AKHIR + `width: 100%; height: 100%`, komentar akar + bukti ukur.
+  - **`ui/settings.slint` ColorModeCard:** `cm-touch` pindah ke akhir + geometri eksplisit, komentar sama.
+  - **`ui/settings.slint` FontCard:** `fc-touch` pindah ke akhir + geometri eksplisit, komentar sama.
+  - **`ui/design.slint` Toggle.touch:** sudah terakhir, ditambah `width: 100%; height: 100%` + komentar zona mati 1 Des 2026.
+- Alasan: **akar = TouchArea BUKAN anak terakhir.** `OptionChip`/`ColorModeCard`/`FontCard` mendeklarasi TouchArea SEBELUM konten (`HorizontalLayout`/`Text`/`Rectangle`); di Slint, anak yang dideklarasi belakangan berada di atas dan menerima press/hover lebih dulu — konten penuh menelan press sehingga TouchArea tidak pernah dapat klik/hover. Pelajaran yang sama dengan bug klik #13 ("TouchArea harus anak TERAKHIR komponen") dan chevron #7 ("TouchArea tanpa geometri eksplisit = 0×0"). Catatan: TouchArea Slint bertanda `@expands_to_parent_geometry` (tanpa geometri eksplisit pun mengembang ke parent bila bukan anak layout) — kekurangan geometri saja BUKAN akar, urutan deklarasi yang menentukan; geometri eksplisit tetap ditambah sebagai pengaman. `Btn` (TouchArea terakhir + 100%) dan `Toggle` (sudah terakhir) tidak kena — konsisten dengan pola ini. Hipotesis awal "tinggi interaktif Flickable lebih pendek dari panel" TERBANTAH: batas mati tidak ikut membesar saat resize window, roda scroll jalan di zona mati (Flickable `input_event` tetap dipanggil saat Intercept — sumber Slint 1.19.1 `i-slint-core`), SIMPAN TEMA (Btn, TouchArea terakhir) jalan di y453–488, dan pola penentu yang terukur adalah **chip TERPILIH hidup, chip TAK TERPILIH mati, di baris yang sama** (COMPACT/COMFORTABLE/DOTS mati, NORMAL/DOODLE hidup — hover, klik, DB). Mekanisme kenapa chip terpilih lolos belum terbukti; yang terbukti: sesudah TouchArea pindah ke akhir, SEMUA chip hidup apa pun status terpilihnya.
+- Terverifikasi:
+  - **Build exit 0** (4m 35s, resep anti-OOM: `taskset -c 0`, `CODEGEN_UNITS=16`, gold, `--offline -j 1`; 73 warning = baseline). Satu rerun `cargo test` tanpa resep OOM sempat kena OOM-kill (2×) — rerun DENGAN resep penuh lolos; bukan masalah kode.
+  - **`cargo test` exit 0: 401 passed, 0 failed, 1 ignored (main) + 3 passed (installer)** — sama persis baseline.
+  - **GUI Xvfb :98, APPDATA terisolasi `~/workspace/appdata-deadzone`, prefix `pr-deadzone-51`–`pr-deadzone-82` di `~/workspace/rust-gui-contoh/`, klik nyata TANPA scroll dulu + cek DB (sqlite3) tiap langkah:**
+    - Hover COMPACT (tak terpilih, y~592): kursor POINTER + latar hover (`pr-deadzone-54`) — sebelumnya panah tanpa hover.
+    - Klik COMPACT → DB `Settings.UiDensity=Compact`, layout reflow ke compact, border terpilih pindah ke COMPACT (`pr-deadzone-55/56`).
+    - Klik COMFORTABLE → DB `Comfortable` (`pr-deadzone-58`); klik NORMAL di posisi baru sesudah reflow → DB `Normal` kembali (`pr-deadzone-59`). (Satu klik restore sempat meleset ke SIMPAN TEMA karena layout membesar saat Comfortable — sekaligus membuktikan SIMPAN TEMA jalan: toast "Nama tema tidak boleh kosong".)
+    - Toggle "Kurangi gerakan Sakuga": klik → DB `Settings.Sakuga.ReduceMotion=true`, klik lagi → `false` (`pr-deadzone-60`).
+    - ColorModeCard "Terang": klik → UI jadi terang + toast "Tema Terang diterapkan" (`pr-deadzone-61`); klik "Gelap" → gelap + toast "Tema Gelap diterapkan" (`pr-deadzone-62`).
+    - FontCard JetBrains Mono (tak terpilih): hover pointer (`pr-deadzone-64`), klik → DB `Settings.Font=JetBrains Mono` + SELURUH UI jadi monospace + toast "Font JetBrains Mono diterapkan" (`pr-deadzone-65/66`); klik Inter di posisi baru → DB `Inter` kembali (`pr-deadzone-67`).
+    - PILL GESER: klik → DB `Settings.ToggleStyle=pill`, preview toggle NYALA/MATI berubah jadi pill + toast "Gaya toggle: Pill geser" (`pr-deadzone-69`); klik KLASIK di tengah chip → DB `classic` kembali (`pr-deadzone-70`).
+    - State DB tes dikembalikan ke awal sesudah verifikasi: `UiDensity=Normal`, `ToggleStyle=classic`, `Font=Inter`, `ReduceMotion=false`.
+- Masih terbuka:
+  - **Gejala serumpun — footer panel log MASIH MATI (akar BERBEDA, temuan terpisah, bukan bagian perbaikan ini):** tombol "BUKA WINDOW BARU" + "KIRIM KE FORJA" di footer tab FILES tidak merespons klik (`pr-deadzone-71/72/73/74`); footer tab MASTER (bar TARGET + tombol refresh) juga mati — hover panah, bukan pointer (`pr-deadzone-76/77`). Bukti akar beda: tombolnya `Btn` (TouchArea SUDAH terakhir + 100%, `ui/design.slint:240`); tab panel (FILES/MASTER) jalan — klik MASTER ganti tab (`pr-deadzone-75`); handler `open-explorer` ADA di `ui/main.slint:3532` (seharusnya buka overlay Explorer + tutup panel) tapi tidak terpanggil; resize window 960×640 → 960×750 TIDAK menghidupkan footer (zona mati mengikuti footer, bukan tepi window — `pr-deadzone-78/79/80/81`). Dugaan sementara: interaksi Flickable `vertical-stretch: 1` (tab FILES `ui/logpanel.slint:507`, tab MASTER `:621`) dengan footer di bawahnya — perlu investigasi terpisah, JANGAN disamakan dengan perbaikan TouchArea ini.
+  - Verifikasi akhir di PC abeng — menunggu ronde RDP.
+
 ## 2026-12-01 — Dex (temuan 30 Nov 22:34 saat verifikasi ratakan) — Toggle TERMINAL flyout sinkron dua arah dengan panel log
 
 - Diubah (3 file, +32/−13):
