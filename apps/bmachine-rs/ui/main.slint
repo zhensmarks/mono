@@ -611,9 +611,18 @@ export component ThemePopupWindow inherits Window {
             Flickable {
                 width: 100%;
                 height: 100%;
-                content-width: theme-layout.preferred-width;
+                // Lebar konten = lebar layout (bukan preferred-width):
+                // layout selebar viewport Flickable supaya tiap ThemeRow
+                // melebar penuh selebar popup (sebelumnya baris hanya
+                // selebar konten ~222px — kanan popup 138px kosong,
+                // highlight baris terpilih pun hanya 222px; terukur
+                // 30 Nov 2026). Bentuk eksplisit `parent.width`
+                // (viewport) — bukan `width: 100%` — supaya tidak ada
+                // ketergantungan persen-terhadap-konten Flickable.
+                content-width: theme-layout.width;
                 content-height: theme-layout.preferred-height;
                 theme-layout := VerticalLayout {
+                    width: parent.width;
                     padding-top: 2px;
                     padding-bottom: 2px;
                     for item[i] in root.model : ThemeRow {
@@ -1325,9 +1334,16 @@ export component AppWindow inherits Window {
     in-out property <string> app-accent-hex: "#3b82f6";
     in-out property <string> app-accent-hex-good: "#3b82f6";
     in-out property <color> app-bg-color: #121212;
+    // Warna bg/fg KHUSUS untuk dot preview (field Tema): bila warna
+    // aslinya nyaris putih, dot 12px di atas field putih jadi cincin
+    // kosong 1px — display_swatch() (theme.rs) menggantinya ke abu
+    // terang supaya bobot visualnya sama dengan dot isi. Warna ASLI
+    // tema tidak berubah.
+    in-out property <color> app-bg-color-display: #121212;
     in-out property <string> app-bg-hex: "#121212";
     in-out property <string> app-bg-hex-good: "#121212";
     in-out property <color> app-fg-color: #FFFFFF;
+    in-out property <color> app-fg-color-display: #FFFFFF;
     in-out property <string> app-fg-hex: "#FFFFFF";
     in-out property <string> app-fg-hex-good: "#FFFFFF";
     // Warna 4 widget (C# `Settings.Color.*`) — satu palet dibaca
@@ -3594,9 +3610,11 @@ export component AppWindow inherits Window {
         accent-hex <=> root.app-accent-hex;
         accent-hex-good <=> root.app-accent-hex-good;
         bg-color <=> root.app-bg-color;
+        bg-color-display <=> root.app-bg-color-display;
         bg-hex <=> root.app-bg-hex;
         bg-hex-good <=> root.app-bg-hex-good;
         fg-color <=> root.app-fg-color;
+        fg-color-display <=> root.app-fg-color-display;
         fg-hex <=> root.app-fg-hex;
         fg-hex-good <=> root.app-fg-hex-good;
         widget-editing-hex <=> root.app-widget-editing-hex;

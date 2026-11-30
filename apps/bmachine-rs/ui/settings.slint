@@ -743,11 +743,17 @@ export component ThemeRow inherits Rectangle {
                 }
             }
         }
+        // Tanda ✓ baris terpilih — lebar TETAP 16px supaya dot
+        // palet tidak bergeser saat baris jadi terpilih (sebelumnya
+        // Text kosong lebar 0 → dot baris terpilih 7px lebih ke kiri
+        // dari baris lain; terukur 30 Nov 2026).
         Text {
+            width: 16px;
             text: selected ? "✓" : "";
             font-size: Design.font-body;
             font-weight: 700;
             color: Design.accent;
+            horizontal-alignment: center;
             vertical-alignment: center;
         }
     }
@@ -1273,6 +1279,11 @@ export component SettingsView inherits Rectangle {
     in-out property <string> bg-hex: "#121212";
     in-out property <string> bg-hex-good: "#121212";
     in-out property <color> fg-color: #FFFFFF;
+    // Warna bg/fg untuk dot preview field Tema (lihat AppWindow):
+    // nyaris-putih → abu terang (display_swatch), supaya dot tidak
+    // jadi cincin kosong.
+    in-out property <color> bg-color-display: #121212;
+    in-out property <color> fg-color-display: #FFFFFF;
     in-out property <string> fg-hex: "#FFFFFF";
     in-out property <string> fg-hex-good: "#FFFFFF";
     // Warna 4 widget (C# `Settings.Color.*`) — satu palet dibaca
@@ -1968,11 +1979,14 @@ export component SettingsView inherits Rectangle {
                                             height: 100%;
                                         }
                                     }
-                                    // 4 dot palet preset aktif.
+                                    // 4 dot palet preset aktif. Dot bg/fg
+                                    // pakai varian *-display (nyaris-putih
+                                    // → abu terang) supaya tidak jadi
+                                    // cincin kosong di atas field putih.
                                     Rectangle { x: parent.width - 102px; y: 12px; width: 12px; height: 12px; background: root.accent-color; border-color: Design.border-hover; border-width: 1px; border-radius: 999px; }
                                     Rectangle { x: parent.width - 86px; y: 12px; width: 12px; height: 12px; background: Design.cat-revision; border-color: Design.border-hover; border-width: 1px; border-radius: 999px; }
-                                    Rectangle { x: parent.width - 70px; y: 12px; width: 12px; height: 12px; background: root.bg-color; border-color: Design.border-hover; border-width: 1px; border-radius: 999px; }
-                                    Rectangle { x: parent.width - 54px; y: 12px; width: 12px; height: 12px; background: root.fg-color; border-color: Design.border-hover; border-width: 1px; border-radius: 999px; }
+                                    Rectangle { x: parent.width - 70px; y: 12px; width: 12px; height: 12px; background: root.bg-color-display; border-color: Design.border-hover; border-width: 1px; border-radius: 999px; }
+                                    Rectangle { x: parent.width - 54px; y: 12px; width: 12px; height: 12px; background: root.fg-color-display; border-color: Design.border-hover; border-width: 1px; border-radius: 999px; }
                                     SvgIcon {
                                         x: parent.width - 26px;
                                         y: (parent.height - self.height) / 2;
@@ -2401,25 +2415,25 @@ export component SettingsView inherits Rectangle {
                             HorizontalLayout {
                                 spacing: 6px;
                                 OptionChip {
-                                    label: "doodle";
+                                    label: "DOODLE";
                                     horizontal-stretch: 1;
                                     selected: root.widget-bg == "doodle";
                                     clicked => { root.widget-bg = "doodle"; root.appearance-changed(); root.toast("Widget background: doodle"); }
                                 }
                                 OptionChip {
-                                    label: "dots";
+                                    label: "DOTS";
                                     horizontal-stretch: 1;
                                     selected: root.widget-bg == "dots";
                                     clicked => { root.widget-bg = "dots"; root.appearance-changed(); root.toast("Widget background: dots"); }
                                 }
                                 OptionChip {
-                                    label: "impulse";
+                                    label: "IMPULSE";
                                     horizontal-stretch: 1;
                                     selected: root.widget-bg == "impulse";
                                     clicked => { root.widget-bg = "impulse"; root.appearance-changed(); root.toast("Widget background: impulse"); }
                                 }
                                 OptionChip {
-                                    label: "none";
+                                    label: "NONE";
                                     horizontal-stretch: 1;
                                     selected: root.widget-bg == "none";
                                     clicked => { root.widget-bg = "none"; root.appearance-changed(); root.toast("Widget background: none"); }
@@ -2472,9 +2486,14 @@ export component SettingsView inherits Rectangle {
                         // Gaya toggle on/off — berlaku ke SEMUA toggle di
                         // aplikasi (Settings, flyout profil, Explorer,
                         // Toolbox), langsung tanpa restart. Pratinjau di
-                        // bawah menampilkan gaya yang sedang dipilih
-                        // (klik pratinjau hanya demo animasi geser —
-                        // tidak mengubah pengaturan apa pun).
+                        // bawah menampilkan gaya EFEKTIF yang sedang
+                        // berlaku (bukan pilihan mentah — saat preset
+                        // Sakuga aktif gaya efektif = "sakuga", jadi
+                        // pratinjau pun gaya sakuga; sebelumnya pratinjau
+                        // mengikat pilihan user sehingga di satu layar
+                        // tampil dua bentuk toggle berbeda). Klik pratinjau
+                        // hanya demo animasi geser — tidak mengubah
+                        // pengaturan apa pun).
                         SettingRow {
                             title: "Gaya toggle";
                             desc: "Tampilan saklar on/off — Klasik aksen + thumb putih, Pill geser hitam lebar dengan teks ON/OFF (ref toggle-ref.gif), atau Outline border tipis + thumb lingkaran";
@@ -2509,7 +2528,7 @@ export component SettingsView inherits Rectangle {
                                     vertical-alignment: center;
                                 }
                                 Toggle {
-                                    toggle-style: root.toggle-style;
+                                    toggle-style: root.toggle-style-effective;
                                     checked: true;
                                 }
                                 Text {
@@ -2519,7 +2538,7 @@ export component SettingsView inherits Rectangle {
                                     vertical-alignment: center;
                                 }
                                 Toggle {
-                                    toggle-style: root.toggle-style;
+                                    toggle-style: root.toggle-style-effective;
                                     checked: false;
                                 }
                             }
@@ -4973,6 +4992,7 @@ export component SettingsView inherits Rectangle {
                                             desc: "Mati = slot disembunyikan dari roda (tidak dihapus)";
                                             stacked: root.stacked;
                                             Toggle {
+                                                toggle-style: root.toggle-style-effective;
                                                 checked <=> root.radial-edit-visible;
                                             }
                                         }

@@ -155,6 +155,39 @@ pub fn valid_flyout_style(raw: &str) -> String {
     }
 }
 
+/// Warna swatch UNTUK DITAMPILKAN di dot preview 12px (field Tema +
+/// baris ThemeRow). Dot nyaris-putih (semua kanal >= 235, mis. bg
+/// #FDFDFB Sakuga Light atau fg #FFFFFF BMachine Dark) di atas popup/
+/// field putih hanya kelihatan sebagai cincin kosong 1px — bobot
+/// visualnya jauh di bawah dot isi (terukur 30 Nov 2026: 52 px
+/// non-putih vs 120 px dot isi). Diganti abu terang #D9D9DE supaya
+/// tetap terbaca "terang" tapi berbobot sama. Warna ASLI tema tidak
+/// disentuh — ini hanya untuk dot preview.
+pub fn display_swatch(c: slint::Color) -> slint::Color {
+    let (r, g, b) = (c.red(), c.green(), c.blue());
+    if r >= 235 && g >= 235 && b >= 235 {
+        slint::Color::from_rgb_u8(0xD9, 0xD9, 0xDE)
+    } else {
+        c
+    }
+}
+
+/// Font yang BOLEH dipakai aplikasi — hanya yang di-bundle di
+/// `assets/fonts/` (Inter, JetBrains Mono, Sakuga Manga; semua OFL).
+/// Nama di luar bundle (mis. "Segoe UI" dari DB lama / DB C#) →
+/// fallback "Inter" (trim + case-insensitive, kanonisasi nama).
+/// Dipakai di semua jalur font masuk DB → UI supaya font sistem tidak
+/// pernah bocor ke tampilan (teguran abeng 30 Nov 2026: font ke depan
+/// hanya yang sudah di-bundle).
+pub fn bundled_font_family(raw: &str) -> String {
+    match raw.trim().to_lowercase().as_str() {
+        "inter" => "Inter".to_string(),
+        "jetbrains mono" | "jetbrainsmono" => "JetBrains Mono".to_string(),
+        "sakuga manga" | "sakugamanga" => "Sakuga Manga".to_string(),
+        _ => "Inter".to_string(),
+    }
+}
+
 impl ThemePalette {
     fn new(
         id: &str,
@@ -523,6 +556,7 @@ pub fn apply_appearance(ui: &AppWindow) -> Result<(), String> {
         Some(c) => {
             let norm = format!("#{:02X}{:02X}{:02X}", c.0, c.1, c.2);
             ui.set_app_bg_color(rgb(c.0, c.1, c.2));
+            ui.set_app_bg_color_display(display_swatch(rgb(c.0, c.1, c.2)));
             ui.set_app_bg_hex(SharedString::from(&norm));
             ui.set_app_bg_hex_good(SharedString::from(&norm));
             c
@@ -539,6 +573,7 @@ pub fn apply_appearance(ui: &AppWindow) -> Result<(), String> {
         Some(c) => {
             let norm = format!("#{:02X}{:02X}{:02X}", c.0, c.1, c.2);
             ui.set_app_fg_color(rgb(c.0, c.1, c.2));
+            ui.set_app_fg_color_display(display_swatch(rgb(c.0, c.1, c.2)));
             ui.set_app_fg_hex(SharedString::from(&norm));
             ui.set_app_fg_hex_good(SharedString::from(&norm));
             c
@@ -822,13 +857,10 @@ pub fn apply_appearance(ui: &AppWindow) -> Result<(), String> {
         d.set_nav_selected_fg(rgb(255, 255, 255));
     }
 
-    // Font family
+    // Font family — HANYA yang di-bundle (Inter / JetBrains Mono /
+    // Sakuga Manga); nama di luar bundle dari DB → "Inter".
     let font = ui.get_app_font_choice().to_string();
-    d.set_font_family(SharedString::from(if font.is_empty() {
-        "Inter"
-    } else {
-        &font
-    }));
+    d.set_font_family(SharedString::from(bundled_font_family(&font)));
 
     // Corner radius
     match ui.get_app_corner_style().as_str() {
@@ -1374,7 +1406,8 @@ pub fn load_theme_from_db(ui: &AppWindow, db: &DatabaseService) {
         }
     }
     if let Some(v) = db.get("Settings.Font") {
-        ui.set_app_font_choice(SharedString::from(unquote(&v)));
+        // Sanitasi: hanya font bundle yang lolos ke UI.
+        ui.set_app_font_choice(SharedString::from(bundled_font_family(&unquote(&v))));
     }
     if let Some(v) = db.get("Settings.WidgetBg") {
         ui.set_widget_bg(SharedString::from(unquote(&v)));
@@ -1462,7 +1495,13 @@ pub fn save_theme_to_db(ui: &AppWindow, db: &mut DatabaseService) {
         ui.get_app_widget_points_hex_good().as_str(),
         "String",
     );
-    let _ = db.set("Settings.Font", ui.get_app_font_choice().as_str(), "String");
+    // Simpan font TERSANITASI (hanya nama bundle) — nilai racun dari
+    // DB lama tidak pernah ditulis balik.
+    let _ = db.set(
+        "Settings.Font",
+        bundled_font_family(ui.get_app_font_choice().as_str()).as_str(),
+        "String",
+    );
     let _ = db.set("Settings.WidgetBg", ui.get_widget_bg().as_str(), "String");
     let _ = db.set(
         "Settings.WidgetStyle",
@@ -1613,6 +1652,45 @@ mod tests {
         assert_eq!(valid_toggle_style("nonsense"), "classic");
         assert_eq!(valid_chrome_button_style("sakuga"), "sakuga");
         assert_eq!(valid_chrome_button_style("nonsense"), "icons");
+    }
+
+    #[test]
+    fn display_swatch_replaces_near_white_with_light_gray() {
+        let gray = slint::Color::from_rgb_u8(0xD9, 0xD9, 0xDE);
+        // Putih murni + nyaris-putih (bg Sakuga Light #FDFDFB) → abu.
+        assert_eq!(display_swatch(slint::Color::from_rgb_u8(255, 255, 255)), gray);
+        assert_eq!(display_swatch(slint::Color::from_rgb_u8(0xFD, 0xFD, 0xFB)), gray);
+        assert_eq!(display_swatch(slint::Color::from_rgb_u8(235, 235, 235)), gray);
+        // Warna isi tetap apa adanya (termasuk lavender Catppuccin
+        // yang terang tapi bukan nyaris-putih).
+        assert_eq!(
+            display_swatch(slint::Color::from_rgb_u8(0xFF, 0x2E, 0x63)),
+            slint::Color::from_rgb_u8(0xFF, 0x2E, 0x63)
+        );
+        assert_eq!(
+            display_swatch(slint::Color::from_rgb_u8(0xB4, 0xBE, 0xFE)),
+            slint::Color::from_rgb_u8(0xB4, 0xBE, 0xFE)
+        );
+        assert_eq!(
+            display_swatch(slint::Color::from_rgb_u8(0x12, 0x12, 0x12)),
+            slint::Color::from_rgb_u8(0x12, 0x12, 0x12)
+        );
+    }
+
+    #[test]
+    fn bundled_font_family_accepts_only_bundled_fonts() {
+        assert_eq!(bundled_font_family("Inter"), "Inter");
+        assert_eq!(bundled_font_family("  inter  "), "Inter");
+        assert_eq!(bundled_font_family("INTER"), "Inter");
+        assert_eq!(bundled_font_family("JetBrains Mono"), "JetBrains Mono");
+        assert_eq!(bundled_font_family("jetbrains mono"), "JetBrains Mono");
+        assert_eq!(bundled_font_family("Sakuga Manga"), "Sakuga Manga");
+        // Di luar bundle → fallback Inter (termasuk string kosong
+        // dan nama font sistem dari DB lama).
+        assert_eq!(bundled_font_family("Segoe UI"), "Inter");
+        assert_eq!(bundled_font_family("Arial"), "Inter");
+        assert_eq!(bundled_font_family(""), "Inter");
+        assert_eq!(bundled_font_family("  "), "Inter");
     }
 
     #[test]

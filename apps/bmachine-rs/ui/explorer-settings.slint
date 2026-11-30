@@ -310,7 +310,15 @@ export component ExplorerSettingsView inherits Rectangle {
                     stacked: root.stacked;
                     TextField {
                         width: root.stacked ? parent.width : 200px;
-                        text: root.exp-font;
+                        // `<=>` WAJIB (bukan `:`): TextField satu arah
+                        // putus binding-nya saat user mengetik, sehingga
+                        // dorongan-balik nilai tersanitasi dari Rust saat
+                        // simpan (main.rs:14095) tidak sampai ke field —
+                        // field tetap menampilkan nama font liar ("segoeui")
+                        // padahal DB sudah "Inter" (terukur 30 Nov 2026).
+                        // Dua arah: ketikan user tetap mengalir ke
+                        // exp-font, dan sanitasi simpan mengalir balik.
+                        text <=> root.exp-font;
                         placeholder: "Inter";
                         edited(text) => { root.exp-font = text; }
                         accepted(text) => { root.save-explorer-settings(); }

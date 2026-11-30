@@ -902,21 +902,27 @@ export component SakugaToast inherits Rectangle {
             padding-right: 6px;
             spacing: 8px;
 
-            // Lingkaran ungu + ✓ putih (galeri).
-            Rectangle {
-                width: 20px;
-                height: 20px;
-                background: Design.sk-purple;
-                border-radius: 999px;
-                Text {
-                    text: "✓";
-                    font-size: 12px;
-                    font-weight: 800;
-                    color: white;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    width: 100%;
-                    height: 100%;
+            // Lingkaran ungu + ✓ putih (galeri). Aturan §7: elemen
+            // ber-height eksplisit di baris dibungkus VerticalLayout
+            // center — tanpa ini badge nempel ke ATAS pil (terukur
+            // 30 Nov 2026: tengah badge 10px di atas tengah pil).
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 20px;
+                    height: 20px;
+                    background: Design.sk-purple;
+                    border-radius: 999px;
+                    Text {
+                        text: "✓";
+                        font-size: 12px;
+                        font-weight: 800;
+                        color: white;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        width: 100%;
+                        height: 100%;
+                    }
                 }
             }
 
@@ -930,20 +936,27 @@ export component SakugaToast inherits Rectangle {
                 overflow: elide;
             }
 
-            close-touch := TouchArea {
-                width: 24px;
-                height: 24px;
-                mouse-cursor: pointer;
-                clicked => { root.closed(); }
-                Text {
-                    text: "×";
-                    font-size: 16px;
-                    font-weight: 700;
-                    color: Design.sk-ink;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    width: 100%;
-                    height: 100%;
+            // Tombol ✕ — sama: dibungkus VerticalLayout center
+            // supaya glyph ✕ satu garis tengah dengan badge + teks
+            // (sebelumnya TouchArea 24px nempel ke atas, ✕ ~7px
+            // di atas tengah pil).
+            VerticalLayout {
+                alignment: center;
+                close-touch := TouchArea {
+                    width: 24px;
+                    height: 24px;
+                    mouse-cursor: pointer;
+                    clicked => { root.closed(); }
+                    Text {
+                        text: "×";
+                        font-size: 16px;
+                        font-weight: 700;
+                        color: Design.sk-ink;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        width: 100%;
+                        height: 100%;
+                    }
                 }
             }
         }

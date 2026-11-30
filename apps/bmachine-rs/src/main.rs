@@ -6214,10 +6214,13 @@ fn theme_popup_items_from(
         .map(|p| ThemePopupItem {
             id: slint::SharedString::from(p.id.clone()),
             label: slint::SharedString::from(p.name.clone()),
-            sw1: hex_color(&p.accent),
-            sw2: hex_color(&p.revision),
-            sw3: hex_color(&p.bg),
-            sw4: hex_color(&p.fg),
+            // Dot preview pakai warna display (nyaris-putih → abu
+            // terang) supaya bobot visual semua dot sama; warna tema
+            // aslinya tidak berubah.
+            sw1: theme::display_swatch(hex_color(&p.accent)),
+            sw2: theme::display_swatch(hex_color(&p.revision)),
+            sw3: theme::display_swatch(hex_color(&p.bg)),
+            sw4: theme::display_swatch(hex_color(&p.fg)),
             selected: p.id == current_preset,
             locked: theme::is_sakuga_preset(&p.id) && !sakuga_licensed,
             deletable: false,
@@ -6226,10 +6229,10 @@ fn theme_popup_items_from(
     items.push(ThemePopupItem {
         id: slint::SharedString::from("custom"),
         label: slint::SharedString::from("Custom"),
-        sw1: custom_sw.0,
-        sw2: custom_sw.1,
-        sw3: custom_sw.2,
-        sw4: custom_sw.3,
+        sw1: theme::display_swatch(custom_sw.0),
+        sw2: theme::display_swatch(custom_sw.1),
+        sw3: theme::display_swatch(custom_sw.2),
+        sw4: theme::display_swatch(custom_sw.3),
         selected: current_preset == "custom",
         locked: false,
         deletable: false,
@@ -6238,10 +6241,10 @@ fn theme_popup_items_from(
         items.push(ThemePopupItem {
             id: slint::SharedString::from(t.id.clone()),
             label: slint::SharedString::from(t.name.clone()),
-            sw1: hex_color(&t.accent),
-            sw2: hex_color(&t.revision),
-            sw3: hex_color(&t.bg),
-            sw4: hex_color(&t.fg),
+            sw1: theme::display_swatch(hex_color(&t.accent)),
+            sw2: theme::display_swatch(hex_color(&t.revision)),
+            sw3: theme::display_swatch(hex_color(&t.bg)),
+            sw4: theme::display_swatch(hex_color(&t.fg)),
             selected: t.id == current_preset,
             locked: false,
             deletable: true,
@@ -11382,8 +11385,9 @@ fn main() -> Result<(), slint::PlatformError> {
         let showbar = ex_db_get(&db, "Configs.Explorer.ShowPathBar");
         ui.set_ex_set_showbar(showbar != "false"); // default tampil
         ui.set_ex_show_pathbar(showbar != "false");
-        let font = ex_db_get(&db, "Configs.Explorer.FontFamily");
-        let font = if font.is_empty() { "Inter".to_string() } else { font };
+        // Font Explorer — hanya font bundle yang lolos ke UI (nama
+        // di luar bundle dari DB → "Inter").
+        let font = theme::bundled_font_family(&ex_db_get(&db, "Configs.Explorer.FontFamily"));
         ui.set_ex_set_font(slint::SharedString::from(font.as_str()));
         ui.set_ex_font(slint::SharedString::from(font.as_str()));
     }
@@ -14085,7 +14089,11 @@ fn main() -> Result<(), slint::PlatformError> {
             let show_ext = ui.get_ex_set_ext();
             let zoom = ui.get_ex_set_zoom();
             let showbar = ui.get_ex_set_showbar();
-            let font = ui.get_ex_set_font().to_string();
+            // Sanitasi font: hanya nama bundle yang disimpan; nilai
+            // tersanitasi didorong balik ke field supaya yang tampil
+            // sama dengan yang tersimpan.
+            let font = theme::bundled_font_family(&ui.get_ex_set_font().to_string());
+            ui.set_ex_set_font(slint::SharedString::from(font.as_str()));
             ex_db_set(&db_c, "Configs.Explorer.DefaultPath", &path);
             // Details->Vertical, List->Horizontal, Thumbnails->Thumbnail,
             // Tiles->Tiles, Split->Split (C# ViewMode vs tampilan Settings).
@@ -14115,19 +14123,13 @@ fn main() -> Result<(), slint::PlatformError> {
                 "Configs.Explorer.ShowPathBar",
                 if showbar { "true" } else { "false" },
             );
-            ex_db_set(
-                &db_c,
-                "Configs.Explorer.FontFamily",
-                if font.is_empty() { "Inter" } else { font.as_str() },
-            );
+            ex_db_set(&db_c, "Configs.Explorer.FontFamily", font.as_str());
             // Berlaku langsung tanpa restart: hidden files + root baru +
             // path bar + font. Reload SELALU (dulu hanya bila overlay ==
             // "EXPLORER" — dari EXPLORER-SETTINGS tidak pernah reload,
             // jadi sort/group/layout baru tidak terlihat saat kembali).
             ui.set_ex_show_pathbar(showbar);
-            ui.set_ex_font(slint::SharedString::from(
-                if font.is_empty() { "Inter" } else { font.as_str() },
-            ));
+            ui.set_ex_font(slint::SharedString::from(font.as_str()));
             {
                 let mut st = ex_state.lock().unwrap();
                 st.show_hidden = hidden;
@@ -23975,6 +23977,36 @@ mod tests {
         assert!(sakuga.selected);
         // Tanpa tema user: 10 preset + Custom.
         assert_eq!(items.len(), 11);
+    }
+
+    #[test]
+    fn theme_popup_items_display_swatch_replaces_near_white() {
+        // Dot nyaris-putih di baris popup diganti abu terang supaya
+        // bobot visualnya sama dengan dot isi (30 Nov 2026).
+        let gray = slint::Color::from_rgb_u8(0xD9, 0xD9, 0xDE);
+        let presets = theme::builtin_presets();
+        let items = theme_popup_items_from(
+            &presets,
+            &[],
+            "bmachine-dark",
+            true,
+            (
+                slint::Color::from_rgb_u8(255, 255, 255),
+                slint::Color::from_rgb_u8(0, 0, 0),
+                slint::Color::from_rgb_u8(0, 0, 0),
+                slint::Color::from_rgb_u8(0, 0, 0),
+            ),
+        );
+        // BMachine Dark: fg #FFFFFF → sw4 abu terang.
+        let dark = items.iter().find(|i| i.id.as_str() == "bmachine-dark").unwrap();
+        assert_eq!(dark.sw4, gray);
+        // Sakuga Light: bg #FDFDFB → sw3 abu terang; aksen pink tetap.
+        let light = items.iter().find(|i| i.id.as_str() == "sakuga-light").unwrap();
+        assert_eq!(light.sw3, gray);
+        assert_eq!(light.sw1, slint::Color::from_rgb_u8(0xFF, 0x2E, 0x63));
+        // Custom: sw1 putih dari warna live → abu terang.
+        let custom = items.iter().find(|i| i.id.as_str() == "custom").unwrap();
+        assert_eq!(custom.sw1, gray);
     }
 
     #[test]
