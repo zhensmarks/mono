@@ -567,7 +567,7 @@ component FontCard inherits Rectangle {
 // `locked` = preset premium terkunci (Sakuga tanpa lisensi):
 // badge gembok + "Premium", klik ditangani pemakai (toast, bukan
 // apply) — lihat baris Sakuga di bawah.
-component ThemeRow inherits Rectangle {
+export component ThemeRow inherits Rectangle {
     in property <string> label;
     in property <bool> selected;
     in property <color> sw1: transparent;
@@ -1022,6 +1022,10 @@ export component SettingsView inherits Rectangle {
     in-out property <int> popup-result-seq: 0;
     in-out property <[string]> combo-popup-model: [];
     callback open-combo-popup(length, length, length, length, string, int);
+    // Dropdown Theme (PR #3): daftar tema dibuka di ThemePopupWindow
+    // (OS window) — permintaan buka dari field Theme (anchor +
+    // ukuran field); toggle bila sudah terbuka ditangani Rust.
+    callback open-theme-popup(length, length, length, length);
     // Sidebar Settings ciut (rail ikon saja) — terikat dua arah ke
     // AppWindow; tersimpan di DB `Settings.SidebarCollapsed`
     // (Bool), default false (terbuka). Live tanpa restart.
@@ -1178,7 +1182,11 @@ export component SettingsView inherits Rectangle {
     // Dropdown preset tema (abeng, 28 Nov 09:57): daftar 9+ baris
     // boros tempat → satu field dropdown; keadaan tertutup
     // menampilkan nama preset aktif + 4 dot paletnya.
-    property <bool> theme-dropdown-open: false;
+    // (PR #3: daftar kini ThemePopupWindow — OS window, overlay.
+    // `theme-dropdown-open` = popup sedang tampil; diikat dua arah
+    // ke AppWindow (`theme-popup-open`) supaya Rust mematikannya di
+    // semua jalur tutup popup; field hanya menampilkan border fokus.)
+    in-out property <bool> theme-dropdown-open: false;
     // Nama preset aktif (bawaan + Custom); tema user ("") ditampilkan
     // lewat `for` di field dropdown (nama diambil dari array).
     property <string> theme-cur-name: root.theme-preset == "bmachine-dark" ? "BMachine Dark"
@@ -1726,25 +1734,22 @@ export component SettingsView inherits Rectangle {
                         // menyimpan. Field tertutup menampilkan nama
                         // preset aktif + 4 dot paletnya (aksen,
                         // revisi/sekunder, background, foreground —
-                        // sama seperti baris Custom). Daftar in-flow
-                        // (bukan popup overlay — pola ComboBox):
-                        // terbuka mendorong konten ke bawah.
+                        // sama seperti baris Custom). Daftar kini
+                        // ThemePopupWindow (OS window, PR #3): dibuka
+                        // overlay di atas konten — field TETAP 36px,
+                        // konten di bawah TIDAK bergeser.
                         SettingRow {
                             title: "Theme";
                             desc: "Start with a preset, then adjust its colors and fonts";
                             stacked: root.stacked;
-                            VerticalLayout {
+                            theme-dd := VerticalLayout {
                                 spacing: 4px;
                                 // Lebar: 360px saat lebar, penuh saat
-                                // menumpuk. Tinggi = field 36px +
-                                // daftar bila terbuka (11 baris bawaan +
-                                // tema user). `preferred-height` WAJIB
-                                // sama dengan `height` (pola ComboBox —
-                                // layout Slint tidak memakai binding
-                                // `height` untuk mengukur baris induk).
+                                // menumpuk. Tinggi TETAP 36px (field
+                                // saja) — daftar hidup di ThemePopupWindow.
                                 width: root.stacked ? parent.width : 360px;
-                                height: 36px + (root.theme-dropdown-open ? 4px + (11 + root.user-theme-ids.length) * 36px : 0px);
-                                preferred-height: 36px + (root.theme-dropdown-open ? 4px + (11 + root.user-theme-ids.length) * 36px : 0px);
+                                height: 36px;
+                                preferred-height: 36px;
                                 // Field tertutup.
                                 Rectangle {
                                     height: 36px;
@@ -1754,7 +1759,16 @@ export component SettingsView inherits Rectangle {
                                     border-radius: Design.radius-sm;
                                     dd-touch := TouchArea {
                                         mouse-cursor: pointer;
-                                        clicked => { root.theme-dropdown-open = !root.theme-dropdown-open; }
+                                        clicked => {
+                                            // Toggle ditangani Rust
+                                            // (klik saat terbuka =
+                                            // tutup). Tandai terbuka
+                                            // dulu supaya border fokus
+                                            // menyala; Rust mematikan
+                                            // di semua jalur tutup.
+                                            root.theme-dropdown-open = true;
+                                            root.open-theme-popup(dd-touch.absolute-position.x, dd-touch.absolute-position.y, theme-dd.width, 36px);
+                                        }
                                     }
                                     Text {
                                         x: 12px;
@@ -1795,115 +1809,6 @@ export component SettingsView inherits Rectangle {
                                         name: "chevron-down";
                                         size: 14px;
                                         icon-color: Design.text-muted;
-                                    }
-                                }
-                                // Daftar opsi (hanya saat terbuka).
-                                if root.theme-dropdown-open : Rectangle {
-                                    background: Design.surface-elevated;
-                                    border-color: Design.border-default;
-                                    border-width: 1px;
-                                    border-radius: Design.radius-sm;
-                                    clip: true;
-                                    height: (10 + root.user-theme-ids.length) * 36px;
-                                    VerticalLayout {
-                                        ThemeRow {
-                                            label: "BMachine Dark";
-                                            sw1: #3b82f6; sw2: #f97316; sw3: #121212; sw4: #FFFFFF;
-                                            selected: root.theme-preset == "bmachine-dark";
-                                            clicked => { root.theme-dropdown-open = false; root.apply-theme-preset("bmachine-dark"); }
-                                        }
-                                        ThemeRow {
-                                            label: "BMachine Light";
-                                            sw1: #3b82f6; sw2: #f97316; sw3: #F5F5F5; sw4: #111111;
-                                            selected: root.theme-preset == "bmachine-light";
-                                            clicked => { root.theme-dropdown-open = false; root.apply-theme-preset("bmachine-light"); }
-                                        }
-                                        ThemeRow {
-                                            label: "Midnight OLED";
-                                            sw1: #38BDF8; sw2: #f97316; sw3: #000000; sw4: #F8FAFC;
-                                            selected: root.theme-preset == "midnight-oled";
-                                            clicked => { root.theme-dropdown-open = false; root.apply-theme-preset("midnight-oled"); }
-                                        }
-                                        ThemeRow {
-                                            label: "Catppuccin Mocha";
-                                            sw1: #CBA6F7; sw2: #FAB387; sw3: #1E1E2E; sw4: #CDD6F4;
-                                            selected: root.theme-preset == "catppuccin-mocha";
-                                            clicked => { root.theme-dropdown-open = false; root.apply-theme-preset("catppuccin-mocha"); }
-                                        }
-                                        ThemeRow {
-                                            label: "Emerald Studio";
-                                            sw1: #10B981; sw2: #F59E0B; sw3: #0F1715; sw4: #ECFDF5;
-                                            selected: root.theme-preset == "emerald-studio";
-                                            clicked => { root.theme-dropdown-open = false; root.apply-theme-preset("emerald-studio"); }
-                                        }
-                                        ThemeRow {
-                                            label: "Spider Red";
-                                            sw1: #D9272E; sw2: #1557A5; sw3: #171717; sw4: #FFFFFF;
-                                            selected: root.theme-preset == "spider";
-                                            clicked => { root.theme-dropdown-open = false; root.apply-theme-preset("spider"); }
-                                        }
-                                        ThemeRow {
-                                            label: "Gwen Pink";
-                                            sw1: #F2A2C0; sw2: #65D6D6; sw3: #24242E; sw4: #FFFFFF;
-                                            selected: root.theme-preset == "gwen";
-                                            clicked => { root.theme-dropdown-open = false; root.apply-theme-preset("gwen"); }
-                                        }
-                                        ThemeRow {
-                                            label: "Armor Red";
-                                            sw1: #A71930; sw2: #D9A52E; sw3: #252525; sw4: #FFFFFF;
-                                            selected: root.theme-preset == "armor";
-                                            clicked => { root.theme-dropdown-open = false; root.apply-theme-preset("armor"); }
-                                        }
-                                        ThemeRow {
-                                            label: "Sakuga";
-                                            sw1: #FF2E63; sw2: #FFC700; sw3: #0E0E13; sw4: #F5F5F0;
-                                            selected: root.theme-preset == "sakuga";
-                                            locked: !root.sakuga-licensed;
-                                            clicked => {
-                                                if root.sakuga-licensed {
-                                                    root.theme-dropdown-open = false;
-                                                    root.apply-theme-preset("sakuga");
-                                                } else {
-                                                    root.toast("Sakuga adalah tema Premium — aktifkan dengan kode lisensi di bawah");
-                                                }
-                                            }
-                                        }
-                                        ThemeRow {
-                                            label: "Sakuga Light";
-                                            sw1: #FF2E63; sw2: #FFC700; sw3: #FDFDFB; sw4: #14141A;
-                                            selected: root.theme-preset == "sakuga-light";
-                                            locked: !root.sakuga-licensed;
-                                            clicked => {
-                                                if root.sakuga-licensed {
-                                                    root.theme-dropdown-open = false;
-                                                    root.apply-theme-preset("sakuga-light");
-                                                } else {
-                                                    root.toast("Sakuga adalah tema Premium — aktifkan dengan kode lisensi di bawah");
-                                                }
-                                            }
-                                        }
-                                        ThemeRow {
-                                            label: "Custom";
-                                            sw1: root.accent-color; sw2: Design.cat-revision; sw3: root.bg-color; sw4: root.fg-color;
-                                            selected: root.theme-preset == "custom";
-                                            clicked => {
-                                                root.theme-dropdown-open = false;
-                                                root.theme-preset = "custom";
-                                                root.appearance-changed();
-                                                root.toast("Mode Custom aktif — ubah warna atau font di bawah");
-                                            }
-                                        }
-                                        for ut2[j] in root.user-theme-ids : ThemeRow {
-                                            label: root.user-theme-names[j];
-                                            sw1: root.user-theme-accents[j];
-                                            sw2: root.user-theme-revisions[j];
-                                            sw3: root.user-theme-bgs[j];
-                                            sw4: root.user-theme-fgs[j];
-                                            selected: root.theme-preset == ut2;
-                                            deletable: true;
-                                            clicked => { root.theme-dropdown-open = false; root.apply-user-theme(ut2); }
-                                            delete => { root.delete-user-theme(ut2); }
-                                        }
                                     }
                                 }
                             }
@@ -3550,6 +3455,18 @@ export component SettingsView inherits Rectangle {
                                 width: root.stacked ? parent.width : 140px;
                                 model: ["English", "Indonesia"];
                                 current-index: root.lang == "Indonesia" ? 1 : 0;
+                                // Mode popup (PR #3): daftar overlay di
+                                // ThemePopupWindow-nya ComboBox — tidak
+                                // mendorong konten ke bawah.
+                                popup: true;
+                                popup-id: "settings-lang";
+                                popup-result-id: root.popup-result-id;
+                                popup-result-index: root.popup-result-index;
+                                popup-result-seq: root.popup-result-seq;
+                                request-popup(ax, ay, aw, ah, id, idx) => {
+                                    root.combo-popup-model = ["English", "Indonesia"];
+                                    root.open-combo-popup(ax, ay, aw, ah, id, idx);
+                                }
                                 selected(index) => {
                                     root.lang = index == 1 ? "Indonesia" : "English";
                                     root.toast("Disimpan: Bahasa " + root.lang);
@@ -4194,6 +4111,17 @@ export component SettingsView inherits Rectangle {
                                 width: root.stacked ? parent.width : 260px;
                                 model: root.notch-voices;
                                 current-index: root.notch-voice-index;
+                                // Mode popup (PR #3): overlay, tidak
+                                // mendorong konten.
+                                popup: true;
+                                popup-id: "settings-voice";
+                                popup-result-id: root.popup-result-id;
+                                popup-result-index: root.popup-result-index;
+                                popup-result-seq: root.popup-result-seq;
+                                request-popup(ax, ay, aw, ah, id, idx) => {
+                                    root.combo-popup-model = root.notch-voices;
+                                    root.open-combo-popup(ax, ay, aw, ah, id, idx);
+                                }
                                 selected(index) => {
                                     root.notch-voice-index = index;
                                     root.notch-settings-changed();
@@ -4251,6 +4179,17 @@ export component SettingsView inherits Rectangle {
                                     width: root.stacked ? parent.width : 260px;
                                     model: root.pet-names;
                                     current-index: root.pet-active-index;
+                                    // Mode popup (PR #3): overlay, tidak
+                                    // mendorong konten.
+                                    popup: true;
+                                    popup-id: "settings-pet";
+                                    popup-result-id: root.popup-result-id;
+                                    popup-result-index: root.popup-result-index;
+                                    popup-result-seq: root.popup-result-seq;
+                                    request-popup(ax, ay, aw, ah, id, idx) => {
+                                        root.combo-popup-model = root.pet-names;
+                                        root.open-combo-popup(ax, ay, aw, ah, id, idx);
+                                    }
                                     selected(index) => {
                                         root.pet-active-index = index;
                                         root.pet-active-changed(index);
@@ -4489,6 +4428,17 @@ export component SettingsView inherits Rectangle {
                                                     width: 180px;
                                                     model: root.radial-icon-names;
                                                     current-index <=> root.radial-edit-icon-idx;
+                                                    // Mode popup (PR #3): overlay, tidak
+                                                    // mendorong konten.
+                                                    popup: true;
+                                                    popup-id: "settings-radial-icon";
+                                                    popup-result-id: root.popup-result-id;
+                                                    popup-result-index: root.popup-result-index;
+                                                    popup-result-seq: root.popup-result-seq;
+                                                    request-popup(ax, ay, aw, ah, id, idx) => {
+                                                        root.combo-popup-model = root.radial-icon-names;
+                                                        root.open-combo-popup(ax, ay, aw, ah, id, idx);
+                                                    }
                                                     selected(i) => { root.radial-edit-icon = root.radial-icon-names[i]; }
                                                 }
                                                 if root.radial-edit-icon != "" : VerticalLayout {
@@ -4509,6 +4459,17 @@ export component SettingsView inherits Rectangle {
                                                 width: root.stacked ? parent.width : 180px;
                                                 model: root.radial-kind-labels;
                                                 current-index <=> root.radial-edit-kind-idx;
+                                                // Mode popup (PR #3): overlay, tidak
+                                                // mendorong konten.
+                                                popup: true;
+                                                popup-id: "settings-radial-kind";
+                                                popup-result-id: root.popup-result-id;
+                                                popup-result-index: root.popup-result-index;
+                                                popup-result-seq: root.popup-result-seq;
+                                                request-popup(ax, ay, aw, ah, id, idx) => {
+                                                    root.combo-popup-model = root.radial-kind-labels;
+                                                    root.open-combo-popup(ax, ay, aw, ah, id, idx);
+                                                }
                                             }
                                         }
                                         SettingRow {

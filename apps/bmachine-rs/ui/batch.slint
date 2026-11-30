@@ -675,6 +675,16 @@ export component BatchView inherits Rectangle {
     callback batch-working-set-picked(int);
     callback batch-file-count-ext-src-picked(int);
     callback batch-file-count-ext-out-picked(int);
+    // Popup window (PR #3): kanal hasil PopupListWindow (diteruskan
+    // host: AppWindow / BatchWindow) + model yang sedang dibuka +
+    // permintaan buka popup dari ComboBox mode popup (sekolah +
+    // bulan; Hitung SOURCE/OUTPUT tetap inline — perintah abeng
+    // 29 Nov 2026, lihat PR-ABENG-2026-11-30.md #3).
+    in-out property <string> popup-result-id: "";
+    in-out property <int> popup-result-index: 0;
+    in-out property <int> popup-result-seq: 0;
+    in-out property <[string]> combo-popup-model: [];
+    callback open-combo-popup(length, length, length, length, string, int);
     callback batch-back-to-list();
     callback batch-reguler-refresh();
     callback batch-reguler-manage();
@@ -763,6 +773,17 @@ export component BatchView inherits Rectangle {
                         ComboBox {
                             model: root.batch-working-set-names;
                             current-index <=> root.batch-working-set-idx;
+                            // Mode popup (PR #3): daftar sekolah overlay
+                            // di atas tree — header + tree TIDAK bergeser.
+                            popup: true;
+                            popup-id: "batch-school";
+                            popup-result-id: root.popup-result-id;
+                            popup-result-index: root.popup-result-index;
+                            popup-result-seq: root.popup-result-seq;
+                            request-popup(ax, ay, aw, ah, id, idx) => {
+                                root.combo-popup-model = root.batch-working-set-names;
+                                root.open-combo-popup(ax, ay, aw, ah, id, idx);
+                            }
                             selected(index) => { root.batch-working-set-picked(index); }
                             horizontal-stretch: 1;
                             // Tinggi eksplisit = tinggi label "Sekolah:"
@@ -1364,6 +1385,17 @@ export component BatchView inherits Rectangle {
                                 width: root.narrow ? 140px : 160px;
                                 model: root.reguler-months;
                                 current-index <=> root.reguler-month-idx;
+                                // Mode popup (PR #3): daftar bulan overlay
+                                // — tabel sekolah di bawah TIDAK bergeser.
+                                popup: true;
+                                popup-id: "batch-month";
+                                popup-result-id: root.popup-result-id;
+                                popup-result-index: root.popup-result-index;
+                                popup-result-seq: root.popup-result-seq;
+                                request-popup(ax, ay, aw, ah, id, idx) => {
+                                    root.combo-popup-model = root.reguler-months;
+                                    root.open-combo-popup(ax, ay, aw, ah, id, idx);
+                                }
                                 selected(index) => { root.reguler-selected-idx = -1; root.batch-reguler-month-picked(index); }
                             }
                             IconBtn {

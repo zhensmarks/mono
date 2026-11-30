@@ -2,7 +2,7 @@ use crate::db::DatabaseService;
 use crate::{
     AppWindow, BatchWindow, CardListWindow, CommentWindow, Design, DocWindow,
     DynamicBarWindow, FlyoutWindow, PopupListWindow, RadialMenuWindow, SpreadsheetWindow,
-    TaskManagerWindow, ToolboxWindow,
+    TaskManagerWindow, ThemePopupWindow, ToolboxWindow,
 };
 use serde::{Deserialize, Serialize};
 use slint::{Color, ComponentHandle, Global, SharedString, VecModel};
@@ -1017,6 +1017,14 @@ pub fn sync_design_to_popup_list(ui: &AppWindow, w: &PopupListWindow) {
 
 /// Sama seperti `sync_design_to_sheet`, untuk FlyoutWindow (PR #2).
 pub fn sync_design_to_flyout(ui: &AppWindow, w: &FlyoutWindow) {
+    sync_design_tokens(&Design::get(ui), &Design::get(w));
+}
+
+/// Sama seperti `sync_design_to_popup_list`, untuk ThemePopupWindow
+/// (PR #3) — dipanggil saat popup dibuka (tema tidak bisa berubah
+/// selagi popup tema tampil: satu-satunya jalan ganti tema adalah
+/// memilih dari popup itu sendiri, yang langsung menutupnya).
+pub fn sync_design_to_theme_popup(ui: &AppWindow, w: &ThemePopupWindow) {
     sync_design_tokens(&Design::get(ui), &Design::get(w));
 }
 

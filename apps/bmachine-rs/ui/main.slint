@@ -6,7 +6,7 @@
 
 import { Design, Card, HSeparator, NavTab, StatWidget, Btn, IconBtn, Toggle, TextField, SvgIcon, FlyoutItem, WindowControls, ComboBox, SakugaBurst } from "design.slint";
 export { Design }
-import { SettingsView } from "settings.slint";
+import { SettingsView, ThemeRow } from "settings.slint";
 import { ExplorerSettingsView } from "explorer-settings.slint";
 import { ToolboxView, SheetsView, LeaderboardView } from "modul.slint";
 import { LogPanelView } from "logpanel.slint";
@@ -468,6 +468,102 @@ export component PopupListWindow inherits Window {
                         color: root.current-index == i ? Design.accent : Design.text-primary;
                         vertical-alignment: center;
                         overflow: elide;
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+// Satu baris daftar tema di ThemePopupWindow: id preset / tema
+// user, label + 4 swatch palet, terpilih, terkunci (Sakuga tanpa
+// lisensi — tampil badge PREMIUM, klik = toast aktivasi), deletable
+// = tema user (tombol ×) sekaligus penanda "tema user" untuk
+// callback `picked` (tema user → apply-user-theme, preset →
+// apply-theme-preset).
+struct ThemePopupItem {
+    id: string,
+    label: string,
+    sw1: color,
+    sw2: color,
+    sw3: color,
+    sw4: color,
+    selected: bool,
+    locked: bool,
+    deletable: bool,
+}
+
+// ============================================================
+// ThemePopupWindow — daftar tema sebagai OS window terpisah
+// (PR #3, 30 Nov 2026). Dropdown Theme di Settings → Appearance
+// dulu in-flow: dibuka mendorong konten di bawahnya (laporan abeng
+// 30 Nov 09:41). Kini daftarnya hidup di sini — field tetap 36px,
+// konten TIDAK bergeser. Isi = ThemeRow yang sama seperti daftar
+// lama (label + 4 swatch + badge PREMIUM + × hapus tema user).
+// Tinggi = isi, dijepit Rust ke layar (Flickable bila tema user
+// banyak). Tutup: pilih tema (`picked` → Rust menerapkan +
+// menutup), hapus tema user (`deleted` → Rust menghapus + model
+// dibangun ulang, popup TETAP terbuka), Esc (KeyBinding),
+// klik-di-luar (Rust, hook global), atau panggil `closed()`.
+// Baris Sakuga terkunci: klik = toast aktivasi, popup tetap
+// terbuka (sama seperti daftar lama).
+// ============================================================
+export component ThemePopupWindow inherits Window {
+    title: "BMachine";
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    default-font-family: Design.font-family;
+
+    in-out property <[ThemePopupItem]> model: [];
+    in property <length> popup-width: 360px;
+    in property <length> popup-height: 400px;
+    callback picked(string, bool);
+    callback deleted(string);
+    callback closed();
+
+    width: root.popup-width;
+    height: root.popup-height;
+
+    // Esc = tutup (pola KeyBinding PopupListWindow).
+    forward-focus: theme-scope;
+    theme-scope := FocusScope {
+        width: 100%;
+        height: 100%;
+        KeyBinding {
+            keys: @keys(Escape);
+            activated => { root.closed(); }
+        }
+
+        Rectangle {
+            width: 100%;
+            height: 100%;
+            background: Design.surface-elevated;
+            border-color: Design.border-default;
+            border-width: 1px;
+            border-radius: Design.radius-sm;
+            clip: true;
+
+            Flickable {
+                width: 100%;
+                height: 100%;
+                content-width: theme-layout.preferred-width;
+                content-height: theme-layout.preferred-height;
+                theme-layout := VerticalLayout {
+                    padding-top: 2px;
+                    padding-bottom: 2px;
+                    for item[i] in root.model : ThemeRow {
+                        label: item.label;
+                        sw1: item.sw1;
+                        sw2: item.sw2;
+                        sw3: item.sw3;
+                        sw4: item.sw4;
+                        selected: item.selected;
+                        locked: item.locked;
+                        deletable: item.deletable;
+                        clicked => { root.picked(item.id, item.deletable); }
+                        delete => { root.deleted(item.id); }
                     }
                 }
             }
@@ -1437,6 +1533,14 @@ export component AppWindow inherits Window {
     callback open-combo-popup(length, length, length, length, string, int);
     // Tutup popup apa pun yang sedang tampil (Esc AppWindow / ganti overlay).
     callback close-popup-requested();
+    // Dropdown Theme (PR #3): `theme-popup-open` = ThemePopupWindow
+    // sedang tampil (diikat SettingsView.theme-dropdown-open — field
+    // menampilkan border fokus selagi popup terbuka; Rust
+    // mematikannya di semua jalur tutup popup). `open-theme-popup`
+    // = buka ThemePopupWindow di anchor field (toggle bila sudah
+    // terbuka — ditangani Rust).
+    in-out property <bool> theme-popup-open: false;
+    callback open-theme-popup(length, length, length, length);
     // Backup / restore database (Settings → General → DATA).
     callback export-database();
     callback import-database();
@@ -2052,9 +2156,11 @@ export component AppWindow inherits Window {
         KeyBinding {
             keys: @keys(Escape);
             activated => {
-                if (root.popup-open) {
+                if (root.popup-open || root.theme-popup-open) {
                     // Popup OS window paling atas (flyout / daftar
-                    // ComboBox) — Esc menutupnya dulu (PR #2).
+                    // ComboBox / daftar tema) — Esc menutupnya dulu
+                    // (PR #2; PR #3: tema juga, lewat
+                    // `theme-popup-open`).
                     root.close-popup-requested();
                 } else if (root.dialog-open != "") {
                     root.dialog-open = "";
@@ -3151,6 +3257,14 @@ export component AppWindow inherits Window {
                 batch-scripts <=> root.batch-scripts;
                 batch-selected-script <=> root.batch-selected-script;
                 batch-running <=> root.batch-running;
+                // Popup window (PR #3): kanal hasil PopupListWindow +
+                // model + permintaan buka popup dari ComboBox mode
+                // popup (sekolah + bulan; Hitung tetap inline).
+                popup-result-id <=> root.popup-result-id;
+                popup-result-index <=> root.popup-result-index;
+                popup-result-seq <=> root.popup-result-seq;
+                combo-popup-model <=> root.combo-popup-model;
+                open-combo-popup(ax, ay, aw, ah, id, idx) => { root.open-combo-popup(ax, ay, aw, ah, id, idx); }
                 batch-pick-folder() => { root.batch-pick-folder(); }
                 batch-add-folder(path) => { root.batch-add-folder(path); }
                 batch-row-clicked(panel, id) => { root.batch-row-clicked(panel, id); }
@@ -3447,6 +3561,11 @@ export component AppWindow inherits Window {
         popup-result-seq <=> root.popup-result-seq;
         combo-popup-model <=> root.combo-popup-model;
         open-combo-popup(ax, ay, aw, ah, id, idx) => { root.open-combo-popup(ax, ay, aw, ah, id, idx); }
+        // Dropdown Theme (PR #3): field Theme membuka ThemePopupWindow
+        // (OS window) — status terbuka diikat dua arah supaya Rust
+        // bisa mematikannya di semua jalur tutup popup.
+        theme-dropdown-open <=> root.theme-popup-open;
+        open-theme-popup(ax, ay, aw, ah) => { root.open-theme-popup(ax, ay, aw, ah); }
         radial-slot-ids <=> root.app-radial-slot-ids;
         radial-slot-labels <=> root.app-radial-slot-labels;
         radial-slot-shorts <=> root.app-radial-slot-shorts;
@@ -3581,6 +3700,13 @@ export component AppWindow inherits Window {
         browse-path(k) => { root.browse-path(k); }
         back() => { root.overlay-view = ""; }
         toast(text) => { root.toast = text; }
+        // Popup window (PR #3): ComboBox "View Mode" mode popup —
+        // kanal hasil + model + permintaan buka dari AppWindow.
+        popup-result-id <=> root.popup-result-id;
+        popup-result-index <=> root.popup-result-index;
+        popup-result-seq <=> root.popup-result-seq;
+        combo-popup-model <=> root.combo-popup-model;
+        open-combo-popup(ax, ay, aw, ah, id, idx) => { root.open-combo-popup(ax, ay, aw, ah, id, idx); }
     }
     // (Toolbox kini window OS — lihat ToolboxWindow di ui/windows.slint.)
     SheetsView {

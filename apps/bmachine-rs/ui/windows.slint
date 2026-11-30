@@ -2464,6 +2464,17 @@ export component BatchWindow inherits Window {
     callback batch-reguler-filter-changed(string);
     callback batch-reguler-month-picked(int);
     callback batch-open-task-manager();
+    // Popup window (PR #3): kanal hasil PopupListWindow + model +
+    // permintaan buka popup dari ComboBox mode popup di BatchView
+    // terlepas (sekolah + bulan). Hasil kembali ke window INI
+    // (host Batch — lihat `PopupHost` di src/popup.rs), bukan ke
+    // AppWindow; Rust membuka PopupListWindow dari posisi window
+    // ini (bukan posisi AppWindow).
+    in-out property <string> popup-result-id: "";
+    in-out property <int> popup-result-index: 0;
+    in-out property <int> popup-result-seq: 0;
+    in-out property <[string]> combo-popup-model: [];
+    callback open-combo-popup(length, length, length, length, string, int);
 
     // Latar window membulat (§23, 28 Nov 2026): Window transparan +
     // Rectangle ini yang memberi warna latar + radius sudut luar
@@ -2622,6 +2633,13 @@ export component BatchWindow inherits Window {
                 batch-scripts <=> root.batch-scripts;
                 batch-selected-script <=> root.batch-selected-script;
                 batch-running <=> root.batch-running;
+                // Popup window (PR #3): kanal hasil + model + buka
+                // popup ComboBox mode popup (host BatchWindow).
+                popup-result-id <=> root.popup-result-id;
+                popup-result-index <=> root.popup-result-index;
+                popup-result-seq <=> root.popup-result-seq;
+                combo-popup-model <=> root.combo-popup-model;
+                open-combo-popup(ax, ay, aw, ah, id, idx) => { root.open-combo-popup(ax, ay, aw, ah, id, idx); }
                 batch-pick-folder() => { root.batch-pick-folder(); }
                 batch-add-folder(path) => { root.batch-add-folder(path); }
                 batch-row-clicked(panel, id) => { root.batch-row-clicked(panel, id); }

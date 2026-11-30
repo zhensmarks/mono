@@ -14,9 +14,13 @@
 // Solusi: popup = TopLevel Slint window sendiri (pola window terlepas
 // yang sudah ada: RadialMenuWindow/BatchWindow/DocWindow) —
 // `PopupListWindow` (daftar opsi ComboBox) + `FlyoutWindow` (menu
-// profil), dibuat EAGER saat startup (Slint 1.19.1: pembuatan window
-// DEFERRED — preseden radial 29 Nov 2026), diposisikan Rust dari
-// anchor (`absolute-position` Slint) + posisi window utama.
+// profil) + `ThemePopupWindow` (daftar tema, PR #3), dibuat EAGER
+// saat startup (Slint 1.19.1: pembuatan window DEFERRED — preseden
+// radial 29 Nov 2026), diposisikan Rust dari anchor
+// (`absolute-position` Slint) + posisi window utama. Satu popup
+// tampil dalam satu waktu; `PopupState.host` mencatat window induk
+// (AppWindow vs BatchWindow terlepas) supaya hasil seleksi / batal
+// kembali ke host yang benar.
 //
 // Modul ini HANYA berisi matematika posisi (murni, bisa dites unit)
 // + state popup yang dipakai main.rs. Window-nya sendiri didefinisikan
@@ -35,6 +39,20 @@ pub enum PopupKind {
     List,
     /// Menu profil (`FlyoutWindow`).
     Flyout,
+    /// Daftar tema (`ThemePopupWindow`, PR #3) — baris ThemeRow
+    /// (label + 4 swatch + kunci Premium + hapus tema user).
+    Theme,
+}
+
+/// Window induk yang meminta popup — hasil seleksi / batal harus
+/// kembali ke host yang benar (PR #3: ComboBox BatchView hidup di
+/// DUA host: AppWindow dan BatchWindow terlepas).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PopupHost {
+    /// Window utama (`AppWindow`).
+    App,
+    /// Window Forja terlepas (`BatchWindow`).
+    Batch,
 }
 
 /// Keadaan popup yang sedang tampil (disimpan `Rc<RefCell<...>>` di
@@ -42,6 +60,8 @@ pub enum PopupKind {
 #[derive(Debug, Clone)]
 pub struct PopupState {
     pub kind: PopupKind,
+    /// Window induk yang membuka popup (hasil kembali ke sini).
+    pub host: PopupHost,
     /// Id popup (ComboBox `popup-id`, atau "flyout" untuk menu profil)
     /// — dipakai mencocokkan hasil seleksi ke ComboBox yang membukanya.
     pub id: String,
@@ -54,8 +74,8 @@ pub struct PopupState {
 }
 
 impl PopupState {
-    pub fn new(kind: PopupKind, id: &str, rect: (i32, i32, i32, i32)) -> Self {
-        Self { kind, id: id.to_string(), rect, opened_at: Instant::now() }
+    pub fn new(kind: PopupKind, host: PopupHost, id: &str, rect: (i32, i32, i32, i32)) -> Self {
+        Self { kind, host, id: id.to_string(), rect, opened_at: Instant::now() }
     }
 
     /// Klik (physical px) jatuh di dalam rect popup?
@@ -212,11 +232,24 @@ mod tests {
 
     #[test]
     fn popup_state_contains_rect() {
-        let st = PopupState::new(PopupKind::List, "x", (100, 140, 200, 144));
+        let st = PopupState::new(PopupKind::List, PopupHost::App, "x", (100, 140, 200, 144));
         assert!(st.contains(150, 200));
         assert!(!st.contains(50, 200));
         assert!(!st.contains(150, 300));
         assert!(!st.contains(300, 200));
+    }
+
+    #[test]
+    fn popup_state_records_host_and_theme_kind() {
+        // PR #3: popup dari BatchWindow terlepas harus kembali ke
+        // host itu (bukan AppWindow); daftar tema punya kind sendiri.
+        let st = PopupState::new(PopupKind::List, PopupHost::Batch, "batch-school", (0, 0, 200, 144));
+        assert_eq!(st.host, PopupHost::Batch);
+        assert_eq!(st.kind, PopupKind::List);
+        let th = PopupState::new(PopupKind::Theme, PopupHost::App, "theme", (0, 0, 360, 400));
+        assert_eq!(th.host, PopupHost::App);
+        assert_eq!(th.kind, PopupKind::Theme);
+        assert_eq!(th.id, "theme");
     }
 
     #[test]

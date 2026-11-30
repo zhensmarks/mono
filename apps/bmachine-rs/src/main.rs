@@ -5096,6 +5096,7 @@ fn sync_popup_theme(
 // daftar sedang tampil).
 type PopupListCell = std::rc::Rc<std::cell::RefCell<Option<PopupListWindow>>>;
 type FlyoutWinCell = std::rc::Rc<std::cell::RefCell<Option<FlyoutWindow>>>;
+type ThemeWinCell = std::rc::Rc<std::cell::RefCell<Option<ThemePopupWindow>>>;
 type PopupStateCell = std::rc::Rc<std::cell::RefCell<Option<popup::PopupState>>>;
 
 /// Kirim hasil tutup PopupListWindow ke AppWindow (kanal
@@ -5108,14 +5109,26 @@ fn deliver_popup_result(ui: &AppWindow, id: &str, index: i32) {
     ui.set_popup_result_seq(ui.get_popup_result_seq() + 1);
 }
 
+/// Sama seperti `deliver_popup_result`, untuk ComboBox di BatchWindow
+/// terlepas (host Batch, PR #3): hasil kembali ke BatchWindow,
+/// bukan ke AppWindow.
+fn deliver_popup_result_batch(batch: &BatchWindow, id: &str, index: i32) {
+    batch.set_popup_result_id(slint::SharedString::from(id));
+    batch.set_popup_result_index(index);
+    batch.set_popup_result_seq(batch.get_popup_result_seq() + 1);
+}
+
 /// Sembunyikan semua popup window + bersihkan state + matikan
-/// `popup-open`. Mengembalikan state sebelumnya (untuk id/kind).
+/// `popup-open`. Mengembalikan state sebelumnya (untuk id/kind/host).
 /// TIDAK mengirim hasil ke ComboBox — pemanggil yang memutuskan
 /// (batal → `close_popup_windows`, pilih → `deliver_popup_result`).
+/// Bila yang ditutup adalah popup tema, matikan juga
+/// `theme-popup-open` (border fokus field Theme).
 fn hide_popup_windows(
     ui: &AppWindow,
     list_cell: &PopupListCell,
     flyout_cell: &FlyoutWinCell,
+    theme_cell: &ThemeWinCell,
     state_cell: &PopupStateCell,
 ) -> Option<popup::PopupState> {
     let prev = state_cell.borrow_mut().take();
@@ -5123,6 +5136,9 @@ fn hide_popup_windows(
         let _ = w.hide();
     }
     if let Some(w) = flyout_cell.borrow().as_ref() {
+        let _ = w.hide();
+    }
+    if let Some(w) = theme_cell.borrow().as_ref() {
         let _ = w.hide();
     }
     ui.set_popup_open(false);
@@ -5135,60 +5151,93 @@ fn hide_popup_windows(
     ) {
         ui.set_show_flyout(false);
     }
+    if matches!(
+        prev.as_ref(),
+        Some(popup::PopupState { kind: popup::PopupKind::Theme, .. })
+    ) {
+        ui.set_theme_popup_open(false);
+    }
     prev
 }
 
 /// Tutup popup apa pun yang sedang tampil. Bila daftar ComboBox
 /// sedang tampil, kirim hasil batal (-1) supaya `open` ComboBox
-/// tidak nyangkut. Idempotent (aman dipanggil saat tidak ada popup).
+/// tidak nyangkut — ke host yang membukanya (AppWindow atau
+/// BatchWindow terlepas, PR #3). Idempotent (aman dipanggil saat
+/// tidak ada popup).
 fn close_popup_windows(
     ui: &AppWindow,
     list_cell: &PopupListCell,
     flyout_cell: &FlyoutWinCell,
+    theme_cell: &ThemeWinCell,
     state_cell: &PopupStateCell,
+    batch_cell: &BatchWinCell,
 ) {
-    let prev = hide_popup_windows(ui, list_cell, flyout_cell, state_cell);
+    let prev = hide_popup_windows(ui, list_cell, flyout_cell, theme_cell, state_cell);
     if let Some(s) = prev {
         if s.kind == popup::PopupKind::List {
-            deliver_popup_result(ui, &s.id, -1);
+            match s.host {
+                popup::PopupHost::App => deliver_popup_result(ui, &s.id, -1),
+                popup::PopupHost::Batch => {
+                    if let Some(w) = batch_cell.borrow().as_ref() {
+                        deliver_popup_result_batch(w, &s.id, -1);
+                    }
+                }
+            }
         }
     }
 }
 
 /// Buat PopupListWindow + kaitkan callback pilih/tutup-nya.
-/// `selected` = pilih item (kirim index + tutup); `closed` = Esc
+/// `selected` = pilih item (kirim index + tutup — ke host yang
+/// membukanya, App atau Batch, PR #3); `closed` = Esc
 /// dari dalam window (batal).
 fn create_popup_list_window(
     ui_weak: &slint::Weak<AppWindow>,
     list_cell: &PopupListCell,
     flyout_cell: &FlyoutWinCell,
+    theme_cell: &ThemeWinCell,
     state_cell: &PopupStateCell,
+    batch_cell: &BatchWinCell,
 ) -> Option<PopupListWindow> {
     let w = PopupListWindow::new().ok()?;
     {
         let ui_weak = ui_weak.clone();
         let list_cell = list_cell.clone();
         let flyout_cell = flyout_cell.clone();
+        let theme_cell = theme_cell.clone();
         let state_cell = state_cell.clone();
+        let batch_cell = batch_cell.clone();
         w.on_selected(move |idx| {
             let Some(ui) = ui_weak.upgrade() else {
                 return;
             };
-            let prev = hide_popup_windows(&ui, &list_cell, &flyout_cell, &state_cell);
-            let id = prev.map(|s| s.id).unwrap_or_default();
-            deliver_popup_result(&ui, &id, idx);
+            let prev =
+                hide_popup_windows(&ui, &list_cell, &flyout_cell, &theme_cell, &state_cell);
+            if let Some(s) = prev {
+                match s.host {
+                    popup::PopupHost::App => deliver_popup_result(&ui, &s.id, idx),
+                    popup::PopupHost::Batch => {
+                        if let Some(w) = batch_cell.borrow().as_ref() {
+                            deliver_popup_result_batch(w, &s.id, idx);
+                        }
+                    }
+                }
+            }
         });
     }
     {
         let ui_weak = ui_weak.clone();
         let list_cell = list_cell.clone();
         let flyout_cell = flyout_cell.clone();
+        let theme_cell = theme_cell.clone();
         let state_cell = state_cell.clone();
+        let batch_cell = batch_cell.clone();
         w.on_closed(move || {
             let Some(ui) = ui_weak.upgrade() else {
                 return;
             };
-            close_popup_windows(&ui, &list_cell, &flyout_cell, &state_cell);
+            close_popup_windows(&ui, &list_cell, &flyout_cell, &theme_cell, &state_cell, &batch_cell);
         });
     }
     Some(w)
@@ -5200,31 +5249,37 @@ fn create_flyout_window(
     ui_weak: &slint::Weak<AppWindow>,
     list_cell: &PopupListCell,
     flyout_cell: &FlyoutWinCell,
+    theme_cell: &ThemeWinCell,
     state_cell: &PopupStateCell,
+    batch_cell: &BatchWinCell,
 ) -> Option<FlyoutWindow> {
     let w = FlyoutWindow::new().ok()?;
     {
         let ui_weak = ui_weak.clone();
         let list_cell = list_cell.clone();
         let flyout_cell = flyout_cell.clone();
+        let theme_cell = theme_cell.clone();
         let state_cell = state_cell.clone();
+        let batch_cell = batch_cell.clone();
         w.on_close(move || {
             let Some(ui) = ui_weak.upgrade() else {
                 return;
             };
-            close_popup_windows(&ui, &list_cell, &flyout_cell, &state_cell);
+            close_popup_windows(&ui, &list_cell, &flyout_cell, &theme_cell, &state_cell, &batch_cell);
         });
     }
     {
         let ui_weak = ui_weak.clone();
         let list_cell = list_cell.clone();
         let flyout_cell = flyout_cell.clone();
+        let theme_cell = theme_cell.clone();
         let state_cell = state_cell.clone();
+        let batch_cell = batch_cell.clone();
         w.on_open_settings(move || {
             let Some(ui) = ui_weak.upgrade() else {
                 return;
             };
-            close_popup_windows(&ui, &list_cell, &flyout_cell, &state_cell);
+            close_popup_windows(&ui, &list_cell, &flyout_cell, &theme_cell, &state_cell, &batch_cell);
             ui.set_overlay_view(slint::SharedString::from("SETTINGS"));
             ui.set_list_category(slint::SharedString::from(""));
             ui.set_selected_card(slint::SharedString::from(""));
@@ -5242,12 +5297,14 @@ fn create_flyout_window(
         let ui_weak = ui_weak.clone();
         let list_cell = list_cell.clone();
         let flyout_cell = flyout_cell.clone();
+        let theme_cell = theme_cell.clone();
         let state_cell = state_cell.clone();
+        let batch_cell = batch_cell.clone();
         w.on_open_update(move || {
             let Some(ui) = ui_weak.upgrade() else {
                 return;
             };
-            close_popup_windows(&ui, &list_cell, &flyout_cell, &state_cell);
+            close_popup_windows(&ui, &list_cell, &flyout_cell, &theme_cell, &state_cell, &batch_cell);
             ui.set_dialog_open(slint::SharedString::from("UPDATE"));
         });
     }
@@ -5255,12 +5312,14 @@ fn create_flyout_window(
         let ui_weak = ui_weak.clone();
         let list_cell = list_cell.clone();
         let flyout_cell = flyout_cell.clone();
+        let theme_cell = theme_cell.clone();
         let state_cell = state_cell.clone();
+        let batch_cell = batch_cell.clone();
         w.on_open_exit(move || {
             let Some(ui) = ui_weak.upgrade() else {
                 return;
             };
-            close_popup_windows(&ui, &list_cell, &flyout_cell, &state_cell);
+            close_popup_windows(&ui, &list_cell, &flyout_cell, &theme_cell, &state_cell, &batch_cell);
             ui.set_dialog_open(slint::SharedString::from("EXIT"));
         });
     }
@@ -5298,7 +5357,9 @@ fn open_popup_list(
     ui: &AppWindow,
     list_cell: &PopupListCell,
     flyout_cell: &FlyoutWinCell,
+    theme_cell: &ThemeWinCell,
     state_cell: &PopupStateCell,
+    batch_cell: &BatchWinCell,
     anchor_x: f32,
     anchor_y: f32,
     anchor_w: f32,
@@ -5308,37 +5369,159 @@ fn open_popup_list(
 ) {
     // Toggle: klik ulang field yang sama menutup popup.
     if let Some(s) = state_cell.borrow().as_ref() {
-        if s.kind == popup::PopupKind::List && s.id == id {
-            close_popup_windows(ui, list_cell, flyout_cell, state_cell);
+        if s.kind == popup::PopupKind::List
+            && s.host == popup::PopupHost::App
+            && s.id == id
+        {
+            close_popup_windows(ui, list_cell, flyout_cell, theme_cell, state_cell, batch_cell);
             return;
         }
     }
     // Satu popup tampil dalam satu waktu — tutup yang lain dulu.
-    close_popup_windows(ui, list_cell, flyout_cell, state_cell);
-    let list_borrow = list_cell.borrow();
-    let Some(w) = list_borrow.as_ref() else {
-        deliver_popup_result(ui, id, -1);
-        return;
-    };
+    close_popup_windows(ui, list_cell, flyout_cell, theme_cell, state_cell, batch_cell);
+    // Buat ULANG PopupListWindow tiap buka (PR #3, 30 Nov 2026):
+    // window dipakai ulang antar buka menahan piksel daftar lama —
+    // repeater tidak selalu dicat ulang (terbukti Xvfb: model
+    // ["Semua bulan"] tapi tampil "NOVI" dari popup sebelumnya;
+    // sekali tampil KOSONG). Pola sama seperti FlyoutWindow saat
+    // gaya berubah + CardListWindow tiap buka-ulang. Gagal buat
+    // baru = pakai window lama (eager) sebagai fallback.
+    if let Some(w) = create_popup_list_window(
+        &ui.as_weak(),
+        list_cell,
+        flyout_cell,
+        theme_cell,
+        state_cell,
+        batch_cell,
+    ) {
+        *list_cell.borrow_mut() = Some(w);
+    }
     let model = ui.get_combo_popup_model();
     let items: Vec<slint::SharedString> = (0..model.row_count())
         .map(|i| model.row_data(i).unwrap_or_default())
         .collect();
+    let scale = ui.window().scale_factor();
+    let main_pos = ui.window().position();
+    if !show_popup_list(
+        ui,
+        list_cell,
+        state_cell,
+        popup::PopupHost::App,
+        id,
+        items,
+        current_index,
+        (anchor_x, anchor_y, anchor_w, anchor_h),
+        (main_pos.x, main_pos.y),
+        scale,
+    ) {
+        deliver_popup_result(ui, id, -1);
+    }
+}
+
+/// Buka PopupListWindow untuk satu ComboBox di BatchWindow terlepas
+/// (PR #3). Sama seperti `open_popup_list`, tapi model dibaca dari
+/// BatchWindow, posisi dihitung dari posisi BatchWindow, dan hasil
+/// (pilih / batal) kembali ke BatchWindow (host Batch).
+#[allow(clippy::too_many_arguments)]
+fn open_popup_list_batch(
+    ui: &AppWindow,
+    batch: &BatchWindow,
+    list_cell: &PopupListCell,
+    flyout_cell: &FlyoutWinCell,
+    theme_cell: &ThemeWinCell,
+    state_cell: &PopupStateCell,
+    batch_cell: &BatchWinCell,
+    anchor_x: f32,
+    anchor_y: f32,
+    anchor_w: f32,
+    anchor_h: f32,
+    id: &str,
+    current_index: i32,
+) {
+    // Toggle: klik ulang field yang sama menutup popup.
+    if let Some(s) = state_cell.borrow().as_ref() {
+        if s.kind == popup::PopupKind::List
+            && s.host == popup::PopupHost::Batch
+            && s.id == id
+        {
+            close_popup_windows(ui, list_cell, flyout_cell, theme_cell, state_cell, batch_cell);
+            return;
+        }
+    }
+    // Satu popup tampil dalam satu waktu — tutup yang lain dulu.
+    close_popup_windows(ui, list_cell, flyout_cell, theme_cell, state_cell, batch_cell);
+    // Buat ULANG PopupListWindow tiap buka — alasan sama seperti
+    // `open_popup_list` (piksel daftar lama tertinggal di window
+    // dipakai ulang, PR #3 30 Nov 2026). Gagal buat baru = pakai
+    // window lama sebagai fallback.
+    if let Some(w) = create_popup_list_window(
+        &ui.as_weak(),
+        list_cell,
+        flyout_cell,
+        theme_cell,
+        state_cell,
+        batch_cell,
+    ) {
+        *list_cell.borrow_mut() = Some(w);
+    }
+    let model = batch.get_combo_popup_model();
+    let items: Vec<slint::SharedString> = (0..model.row_count())
+        .map(|i| model.row_data(i).unwrap_or_default())
+        .collect();
+    let scale = batch.window().scale_factor();
+    let batch_pos = batch.window().position();
+    if !show_popup_list(
+        ui,
+        list_cell,
+        state_cell,
+        popup::PopupHost::Batch,
+        id,
+        items,
+        current_index,
+        (anchor_x, anchor_y, anchor_w, anchor_h),
+        (batch_pos.x, batch_pos.y),
+        scale,
+    ) {
+        deliver_popup_result_batch(batch, id, -1);
+    }
+}
+
+/// Inti tampil PopupListWindow (dipakai kedua host): hitung posisi
+/// dari anchor + ukuran (`popup_origin` — flip ke atas bila tidak
+/// muat di bawah, clamp ke tepi layar), isi model, sync tema, show
+/// + catat state. Gagal membuat/menampilkan window → false
+/// (pemanggil mengirim hasil batal ke host-nya supaya ComboBox
+/// tidak nyangkut `open`).
+#[allow(clippy::too_many_arguments)]
+fn show_popup_list(
+    ui: &AppWindow,
+    list_cell: &PopupListCell,
+    state_cell: &PopupStateCell,
+    host: popup::PopupHost,
+    id: &str,
+    items: Vec<slint::SharedString>,
+    current_index: i32,
+    anchor: (f32, f32, f32, f32),
+    host_pos: (i32, i32),
+    scale: f32,
+) -> bool {
+    let list_borrow = list_cell.borrow();
+    let Some(w) = list_borrow.as_ref() else {
+        return false;
+    };
+    let (anchor_x, anchor_y, anchor_w, anchor_h) = anchor;
     let count = items.len().max(1) as f32;
     // Baris 36px (sama dengan row di PopupListWindow .slint);
     // lebar = lebar anchor (min 120px).
     let popup_w = anchor_w.max(120.0);
     let popup_h = count * 36.0;
-    let scale = ui.window().scale_factor();
-    let main_pos = ui.window().position();
-    let main_pos = (main_pos.x, main_pos.y);
     let screen = rdev::display_size()
         .map(|(w, h)| (w as u32, h as u32))
         .unwrap_or((1920, 1080));
     let (px, py) = popup::popup_origin(
         (anchor_x, anchor_y, anchor_w, anchor_h),
         (popup_w, popup_h),
-        main_pos,
+        host_pos,
         scale,
         screen,
         true,
@@ -5350,8 +5533,7 @@ fn open_popup_list(
     w.window()
         .set_position(slint::PhysicalPosition::new(px, py));
     if w.show().is_err() {
-        deliver_popup_result(ui, id, -1);
-        return;
+        return false;
     }
     // Paksa repaint penuh sesudah show + posisi: window dipakai ulang
     // antar buka (dan antar ukuran) — tanpa ini piksel dari isi lama
@@ -5361,10 +5543,272 @@ fn open_popup_list(
     w.window().request_redraw();
     *state_cell.borrow_mut() = Some(popup::PopupState::new(
         popup::PopupKind::List,
+        host,
         id,
         (px, py, (popup_w * scale) as i32, (popup_h * scale) as i32),
     ));
     ui.set_popup_open(true);
+    true
+}
+
+/// Hex `#RRGGBB` → `slint::Color` (fallback hitam bila tidak valid —
+/// preset bawaan selalu valid; tema user bisa korup di DB).
+fn hex_color(hex: &str) -> slint::Color {
+    theme::parse_hex_rgb(hex)
+        .map(|(r, g, b)| slint::Color::from_rgb_u8(r, g, b))
+        .unwrap_or_else(|| slint::Color::from_rgb_u8(0, 0, 0))
+}
+
+/// Bangun model ThemePopupWindow (murni — bisa dites unit):
+/// preset bawaan (urutan = `theme::builtin_presets`, sama dengan
+/// daftar lama di Settings) + baris "Custom" (warna live saat ini)
+/// + tema user dari DB. `selected` = preset aktif; `locked` =
+/// Sakuga tanpa lisensi; tema user `deletable`.
+fn theme_popup_items_from(
+    presets: &[theme::ThemePalette],
+    user_themes: &[theme::ThemePalette],
+    current_preset: &str,
+    sakuga_licensed: bool,
+    custom_sw: (slint::Color, slint::Color, slint::Color, slint::Color),
+) -> Vec<ThemePopupItem> {
+    let mut items: Vec<ThemePopupItem> = presets
+        .iter()
+        .map(|p| ThemePopupItem {
+            id: slint::SharedString::from(p.id.clone()),
+            label: slint::SharedString::from(p.name.clone()),
+            sw1: hex_color(&p.accent),
+            sw2: hex_color(&p.revision),
+            sw3: hex_color(&p.bg),
+            sw4: hex_color(&p.fg),
+            selected: p.id == current_preset,
+            locked: theme::is_sakuga_preset(&p.id) && !sakuga_licensed,
+            deletable: false,
+        })
+        .collect();
+    items.push(ThemePopupItem {
+        id: slint::SharedString::from("custom"),
+        label: slint::SharedString::from("Custom"),
+        sw1: custom_sw.0,
+        sw2: custom_sw.1,
+        sw3: custom_sw.2,
+        sw4: custom_sw.3,
+        selected: current_preset == "custom",
+        locked: false,
+        deletable: false,
+    });
+    for t in user_themes {
+        items.push(ThemePopupItem {
+            id: slint::SharedString::from(t.id.clone()),
+            label: slint::SharedString::from(t.name.clone()),
+            sw1: hex_color(&t.accent),
+            sw2: hex_color(&t.revision),
+            sw3: hex_color(&t.bg),
+            sw4: hex_color(&t.fg),
+            selected: t.id == current_preset,
+            locked: false,
+            deletable: true,
+        });
+    }
+    items
+}
+
+/// Kumpulkan input `theme_popup_items_from` dari AppWindow + DB.
+fn theme_popup_items(
+    ui: &AppWindow,
+    db: &Option<Arc<Mutex<DatabaseService>>>,
+) -> Vec<ThemePopupItem> {
+    let user_themes: Vec<theme::ThemePalette> = (|| {
+        let db_mutex = db.as_ref()?;
+        let db_guard = db_mutex.lock().ok()?;
+        Some(theme::load_user_themes(&db_guard))
+    })()
+    .unwrap_or_default();
+    let design = Design::get(ui);
+    theme_popup_items_from(
+        &theme::builtin_presets(),
+        &user_themes,
+        ui.get_app_theme_preset().as_str(),
+        ui.get_app_sakuga_licensed(),
+        (
+            ui.get_app_accent_color(),
+            design.get_cat_revision(),
+            ui.get_app_bg_color(),
+            ui.get_app_fg_color(),
+        ),
+    )
+}
+
+/// Buat ThemePopupWindow + kaitkan callback-nya.
+/// `picked(id, is-user)` = pilih tema: Sakuga terkunci → toast +
+/// popup TETAP terbuka (sama seperti daftar lama); selain itu
+/// terapkan (pakai handler `apply-theme-preset` / `apply-user-theme`
+/// yang sudah ada — termasuk simpan DB + sync tema + burst Sakuga)
+/// lalu tutup. `deleted(id)` = hapus tema user lalu bangun ulang
+/// model (popup TETAP terbuka). `closed` = Esc dari dalam window.
+fn create_theme_popup_window(
+    ui_weak: &slint::Weak<AppWindow>,
+    list_cell: &PopupListCell,
+    flyout_cell: &FlyoutWinCell,
+    theme_cell: &ThemeWinCell,
+    state_cell: &PopupStateCell,
+    batch_cell: &BatchWinCell,
+    db: &Option<Arc<Mutex<DatabaseService>>>,
+) -> Option<ThemePopupWindow> {
+    let w = ThemePopupWindow::new().ok()?;
+    {
+        let ui_weak = ui_weak.clone();
+        let list_cell = list_cell.clone();
+        let flyout_cell = flyout_cell.clone();
+        let theme_cell = theme_cell.clone();
+        let state_cell = state_cell.clone();
+        let batch_cell = batch_cell.clone();
+        w.on_picked(move |id, is_user| {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            if !is_user
+                && theme::is_sakuga_preset(id.as_str())
+                && !ui.get_app_sakuga_licensed()
+            {
+                ui.set_toast(slint::SharedString::from(
+                    "Sakuga adalah tema Premium — aktifkan dengan kode lisensi di bawah",
+                ));
+                return;
+            }
+            if is_user {
+                ui.invoke_apply_user_theme(id);
+            } else {
+                ui.invoke_apply_theme_preset(id);
+            }
+            close_popup_windows(&ui, &list_cell, &flyout_cell, &theme_cell, &state_cell, &batch_cell);
+        });
+    }
+    {
+        let ui_weak = ui_weak.clone();
+        let theme_cell = theme_cell.clone();
+        let db_clone = db.clone();
+        w.on_deleted(move |id| {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            ui.invoke_delete_user_theme(id);
+            // Model dibangun ulang (baris terhapus hilang; bila tema
+            // aktif yang dihapus, preset kini "custom") — popup
+            // TETAP terbuka supaya bisa hapus beberapa tema.
+            if let Some(tw) = theme_cell.borrow().as_ref() {
+                tw.set_model(slint::ModelRc::new(slint::VecModel::from(
+                    theme_popup_items(&ui, &db_clone),
+                )));
+            }
+        });
+    }
+    {
+        let ui_weak = ui_weak.clone();
+        let list_cell = list_cell.clone();
+        let flyout_cell = flyout_cell.clone();
+        let theme_cell = theme_cell.clone();
+        let state_cell = state_cell.clone();
+        let batch_cell = batch_cell.clone();
+        w.on_closed(move || {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            close_popup_windows(&ui, &list_cell, &flyout_cell, &theme_cell, &state_cell, &batch_cell);
+        });
+    }
+    Some(w)
+}
+
+/// Buka ThemePopupWindow di anchor field Theme (logical px relatif
+/// window utama). Toggle: klik ulang field saat popup terbuka =
+/// tutup. Model dibangun Rust (preset bawaan + Custom + tema user);
+/// tinggi dijepit ke layar (Flickable meng-scroll bila tema user
+/// banyak). Gagal membuat/menampilkan → `theme-popup-open` dimatikan
+/// supaya border fokus field tidak nyangkut.
+#[allow(clippy::too_many_arguments)]
+fn open_theme_popup(
+    ui: &AppWindow,
+    list_cell: &PopupListCell,
+    flyout_cell: &FlyoutWinCell,
+    theme_cell: &ThemeWinCell,
+    state_cell: &PopupStateCell,
+    batch_cell: &BatchWinCell,
+    db: &Option<Arc<Mutex<DatabaseService>>>,
+    anchor_x: f32,
+    anchor_y: f32,
+    anchor_w: f32,
+    anchor_h: f32,
+) {
+    // Toggle: klik ulang field Theme menutup popup.
+    if matches!(
+        state_cell.borrow().as_ref(),
+        Some(popup::PopupState { kind: popup::PopupKind::Theme, .. })
+    ) {
+        close_popup_windows(ui, list_cell, flyout_cell, theme_cell, state_cell, batch_cell);
+        return;
+    }
+    // Satu popup tampil dalam satu waktu — tutup yang lain dulu.
+    close_popup_windows(ui, list_cell, flyout_cell, theme_cell, state_cell, batch_cell);
+    // Buat ULANG ThemePopupWindow tiap buka — kelas bug yang sama
+    // seperti PopupListWindow (piksel daftar lama tertinggal di
+    // window dipakai ulang; pola FlyoutWindow/CardListWindow).
+    // Gagal buat baru = pakai window lama sebagai fallback.
+    if let Some(w) = create_theme_popup_window(
+        &ui.as_weak(),
+        list_cell,
+        flyout_cell,
+        theme_cell,
+        state_cell,
+        batch_cell,
+        db,
+    ) {
+        *theme_cell.borrow_mut() = Some(w);
+    }
+    let theme_borrow = theme_cell.borrow();
+    let Some(w) = theme_borrow.as_ref() else {
+        ui.set_theme_popup_open(false);
+        return;
+    };
+    let items = theme_popup_items(ui, db);
+    let count = items.len().max(1) as f32;
+    let popup_w = anchor_w.max(200.0);
+    // Baris 36px + padding 4px; dijepit ke tinggi layar (min 100px
+    // supaya selalu ada yang terlihat walau layar kecil).
+    let content_h = count * 36.0 + 4.0;
+    let scale = ui.window().scale_factor();
+    let screen = rdev::display_size()
+        .map(|(w, h)| (w as u32, h as u32))
+        .unwrap_or((1920, 1080));
+    let max_h = (screen.1 as f32 / scale - 16.0).max(100.0);
+    let popup_h = content_h.min(max_h);
+    let main_pos = ui.window().position();
+    let (px, py) = popup::popup_origin(
+        (anchor_x, anchor_y, anchor_w, anchor_h),
+        (popup_w, popup_h),
+        (main_pos.x, main_pos.y),
+        scale,
+        screen,
+        true,
+    );
+    w.set_popup_width(popup_w);
+    w.set_popup_height(popup_h);
+    w.set_model(slint::ModelRc::new(slint::VecModel::from(items)));
+    theme::sync_design_to_theme_popup(ui, w);
+    w.window()
+        .set_position(slint::PhysicalPosition::new(px, py));
+    if w.show().is_err() {
+        ui.set_theme_popup_open(false);
+        return;
+    }
+    w.window().request_redraw();
+    *state_cell.borrow_mut() = Some(popup::PopupState::new(
+        popup::PopupKind::Theme,
+        popup::PopupHost::App,
+        "theme",
+        (px, py, (popup_w * scale) as i32, (popup_h * scale) as i32),
+    ));
+    ui.set_popup_open(true);
+    ui.set_theme_popup_open(true);
 }
 
 /// Skala fluid AppWindow (`ui-scale` di main.slint — plain property,
@@ -5389,7 +5833,9 @@ fn open_flyout(
     ui: &AppWindow,
     list_cell: &PopupListCell,
     flyout_cell: &FlyoutWinCell,
+    theme_cell: &ThemeWinCell,
     state_cell: &PopupStateCell,
+    batch_cell: &BatchWinCell,
     last_style_cell: &std::rc::Rc<std::cell::RefCell<String>>,
     anchor_x: f32,
     anchor_y: f32,
@@ -5397,7 +5843,7 @@ fn open_flyout(
     nav_expand_w: f32,
 ) {
     // Satu popup tampil dalam satu waktu — tutup yang lain dulu.
-    close_popup_windows(ui, list_cell, flyout_cell, state_cell);
+    close_popup_windows(ui, list_cell, flyout_cell, theme_cell, state_cell, batch_cell);
     // Window dibuat ULANG bila gaya berubah sejak terakhir dibuka:
     // window dipakai ulang lintas gaya menahan piksel gaya lama di
     // area yang tidak dicat ulang saat ukuran menyusut (blob 380px →
@@ -5417,7 +5863,9 @@ fn open_flyout(
                 &ui.as_weak(),
                 list_cell,
                 flyout_cell,
+                theme_cell,
                 state_cell,
+                batch_cell,
             ) {
                 Some(w) => *flyout_cell.borrow_mut() = Some(w),
                 None => return,
@@ -5497,6 +5945,7 @@ fn open_flyout(
     }
     *state_cell.borrow_mut() = Some(popup::PopupState::new(
         popup::PopupKind::Flyout,
+        popup::PopupHost::App,
         "flyout",
         (px, py, (fw * scale) as i32, (fh * scale) as i32),
     ));
@@ -7951,6 +8400,10 @@ fn ensure_batch_window(
     ui: &AppWindow,
     cell: &BatchWinCell,
     db: &Option<Arc<Mutex<DatabaseService>>>,
+    list_cell: &PopupListCell,
+    flyout_cell: &FlyoutWinCell,
+    theme_cell: &ThemeWinCell,
+    state_cell: &PopupStateCell,
 ) {
     if cell.borrow().is_some() {
         return;
@@ -8201,6 +8654,39 @@ fn ensure_batch_window(
                 ui.invoke_batch_reguler_month_picked(a);
             }
         });
+        // Popup ComboBox (PR #3): ComboBox mode popup di BatchView
+        // terlepas (sekolah + bulan) membuka PopupListWindow dari
+        // posisi window INI; hasil kembali ke BatchWindow (host
+        // Batch), bukan AppWindow.
+        {
+            let ui_weak = ui.as_weak();
+            let w_weak = w.as_weak();
+            let list_cell = list_cell.clone();
+            let flyout_cell = flyout_cell.clone();
+            let theme_cell = theme_cell.clone();
+            let state_cell = state_cell.clone();
+            let batch_cell = cell.clone();
+            w.on_open_combo_popup(move |ax, ay, aw, ah, id, idx| {
+                let (Some(ui), Some(batch)) = (ui_weak.upgrade(), w_weak.upgrade()) else {
+                    return;
+                };
+                open_popup_list_batch(
+                    &ui,
+                    &batch,
+                    &list_cell,
+                    &flyout_cell,
+                    &theme_cell,
+                    &state_cell,
+                    &batch_cell,
+                    ax,
+                    ay,
+                    aw,
+                    ah,
+                    id.as_str(),
+                    idx,
+                );
+            });
+        }
         // OS x (chrome native) -> dock juga, bukan tutup proses.
         let ui_weak2 = ui.as_weak();
         let cell_c2 = cell.clone();
@@ -8239,11 +8725,15 @@ fn detach_batch_window(
     cell: &BatchWinCell,
     db: &Option<Arc<Mutex<DatabaseService>>>,
     pos: Option<(i32, i32)>,
+    list_cell: &PopupListCell,
+    flyout_cell: &FlyoutWinCell,
+    theme_cell: &ThemeWinCell,
+    state_cell: &PopupStateCell,
 ) {
     if ui.get_batch_detached() {
         return;
     }
-    ensure_batch_window(ui, cell, db);
+    ensure_batch_window(ui, cell, db, list_cell, flyout_cell, theme_cell, state_cell);
     // Posisi: drag grip memberi posisi eksplisit (titlebar di bawah
     // pointer); tombol Lepas tanpa geometri tersimpan -> pusatkan di
     // atas window utama; bila ada geometri tersimpan, JANGAN timpa —
@@ -10272,6 +10762,9 @@ fn main() -> Result<(), slint::PlatformError> {
     let popup_list_cell: PopupListCell =
         std::rc::Rc::new(std::cell::RefCell::new(None));
     let flyout_win_cell: FlyoutWinCell =
+        std::rc::Rc::new(std::cell::RefCell::new(None));
+    // ThemePopupWindow (daftar tema, PR #3) — dibuat EAGER di bawah.
+    let theme_win_cell: ThemeWinCell =
         std::rc::Rc::new(std::cell::RefCell::new(None));
     let popup_state_cell: PopupStateCell =
         std::rc::Rc::new(std::cell::RefCell::new(None));
@@ -14360,6 +14853,10 @@ fn main() -> Result<(), slint::PlatformError> {
         let ui_weak = ui.as_weak();
         let batch_c = batch_win_cell.clone();
         let db_c = db.clone();
+        let list_c = popup_list_cell.clone();
+        let flyout_c = flyout_win_cell.clone();
+        let theme_c = theme_win_cell.clone();
+        let state_c = popup_state_cell.clone();
         ui.on_batch_tear_off(move |x, y| {
             let Some(ui) = ui_weak.upgrade() else {
                 return;
@@ -14374,7 +14871,7 @@ fn main() -> Result<(), slint::PlatformError> {
             // 14px dari atas) supaya drag bisa dilanjutkan; clamp >= 0.
             let nx = (px - (240.0 * scale) as i32).max(0);
             let ny = (py - (14.0 * scale) as i32).max(0);
-            detach_batch_window(&ui, &batch_c, &db_c, Some((nx, ny)));
+            detach_batch_window(&ui, &batch_c, &db_c, Some((nx, ny)), &list_c, &flyout_c, &theme_c, &state_c);
         });
     }
     {
@@ -14383,11 +14880,15 @@ fn main() -> Result<(), slint::PlatformError> {
         let ui_weak = ui.as_weak();
         let batch_c = batch_win_cell.clone();
         let db_c = db.clone();
+        let list_c = popup_list_cell.clone();
+        let flyout_c = flyout_win_cell.clone();
+        let theme_c = theme_win_cell.clone();
+        let state_c = popup_state_cell.clone();
         ui.on_batch_tear_off_center(move || {
             let Some(ui) = ui_weak.upgrade() else {
                 return;
             };
-            detach_batch_window(&ui, &batch_c, &db_c, None);
+            detach_batch_window(&ui, &batch_c, &db_c, None, &list_c, &flyout_c, &theme_c, &state_c);
         });
     }
     {
@@ -16760,7 +17261,9 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         let list_cell = popup_list_cell.clone();
         let flyout_cell = flyout_win_cell.clone();
+        let theme_cell = theme_win_cell.clone();
         let state_cell = popup_state_cell.clone();
+        let batch_cell = batch_win_cell.clone();
         let last_style_cell = flyout_last_style.clone();
         let ui_weak = ui.as_weak();
         ui.on_flyout_open_requested(move |ax, ay, style, nav_w| {
@@ -16771,7 +17274,9 @@ fn main() -> Result<(), slint::PlatformError> {
                 &ui,
                 &list_cell,
                 &flyout_cell,
+                &theme_cell,
                 &state_cell,
+                &batch_cell,
                 &last_style_cell,
                 ax,
                 ay,
@@ -16783,7 +17288,9 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         let list_cell = popup_list_cell.clone();
         let flyout_cell = flyout_win_cell.clone();
+        let theme_cell = theme_win_cell.clone();
         let state_cell = popup_state_cell.clone();
+        let batch_cell = batch_win_cell.clone();
         let ui_weak = ui.as_weak();
         ui.on_flyout_close_requested(move || {
             let Some(ui) = ui_weak.upgrade() else {
@@ -16795,14 +17302,16 @@ fn main() -> Result<(), slint::PlatformError> {
                 state_cell.borrow().as_ref(),
                 Some(popup::PopupState { kind: popup::PopupKind::Flyout, .. })
             ) {
-                close_popup_windows(&ui, &list_cell, &flyout_cell, &state_cell);
+                close_popup_windows(&ui, &list_cell, &flyout_cell, &theme_cell, &state_cell, &batch_cell);
             }
         });
     }
     {
         let list_cell = popup_list_cell.clone();
         let flyout_cell = flyout_win_cell.clone();
+        let theme_cell = theme_win_cell.clone();
         let state_cell = popup_state_cell.clone();
+        let batch_cell = batch_win_cell.clone();
         let ui_weak = ui.as_weak();
         ui.on_open_combo_popup(move |ax, ay, aw, ah, id, idx| {
             let Some(ui) = ui_weak.upgrade() else {
@@ -16812,7 +17321,9 @@ fn main() -> Result<(), slint::PlatformError> {
                 &ui,
                 &list_cell,
                 &flyout_cell,
+                &theme_cell,
                 &state_cell,
+                &batch_cell,
                 ax,
                 ay,
                 aw,
@@ -16825,13 +17336,43 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         let list_cell = popup_list_cell.clone();
         let flyout_cell = flyout_win_cell.clone();
+        let theme_cell = theme_win_cell.clone();
         let state_cell = popup_state_cell.clone();
+        let batch_cell = batch_win_cell.clone();
         let ui_weak = ui.as_weak();
         ui.on_close_popup_requested(move || {
             let Some(ui) = ui_weak.upgrade() else {
                 return;
             };
-            close_popup_windows(&ui, &list_cell, &flyout_cell, &state_cell);
+            close_popup_windows(&ui, &list_cell, &flyout_cell, &theme_cell, &state_cell, &batch_cell);
+        });
+    }
+    // Dropdown Theme (PR #3): buka ThemePopupWindow dari field Theme.
+    {
+        let list_cell = popup_list_cell.clone();
+        let flyout_cell = flyout_win_cell.clone();
+        let theme_cell = theme_win_cell.clone();
+        let state_cell = popup_state_cell.clone();
+        let batch_cell = batch_win_cell.clone();
+        let db_clone = db.clone();
+        let ui_weak = ui.as_weak();
+        ui.on_open_theme_popup(move |ax, ay, aw, ah| {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            open_theme_popup(
+                &ui,
+                &list_cell,
+                &flyout_cell,
+                &theme_cell,
+                &state_cell,
+                &batch_cell,
+                &db_clone,
+                ax,
+                ay,
+                aw,
+                ah,
+            );
         });
     }
 
@@ -16846,7 +17387,9 @@ fn main() -> Result<(), slint::PlatformError> {
             &ui.as_weak(),
             &popup_list_cell,
             &flyout_win_cell,
+            &theme_win_cell,
             &popup_state_cell,
+            &batch_win_cell,
         ) {
             Some(w) => *popup_list_cell.borrow_mut() = Some(w),
             None => eprintln!("popup: PopupListWindow::new() GAGAL — dropdown popup tidak tersedia"),
@@ -16857,10 +17400,26 @@ fn main() -> Result<(), slint::PlatformError> {
             &ui.as_weak(),
             &popup_list_cell,
             &flyout_win_cell,
+            &theme_win_cell,
             &popup_state_cell,
+            &batch_win_cell,
         ) {
             Some(w) => *flyout_win_cell.borrow_mut() = Some(w),
             None => eprintln!("popup: FlyoutWindow::new() GAGAL — flyout popup tidak tersedia"),
+        }
+    }
+    if theme_win_cell.borrow().is_none() {
+        match create_theme_popup_window(
+            &ui.as_weak(),
+            &popup_list_cell,
+            &flyout_win_cell,
+            &theme_win_cell,
+            &popup_state_cell,
+            &batch_win_cell,
+            &db,
+        ) {
+            Some(w) => *theme_win_cell.borrow_mut() = Some(w),
+            None => eprintln!("popup: ThemePopupWindow::new() GAGAL — dropdown tema tidak tersedia"),
         }
     }
 
@@ -20786,7 +21345,9 @@ fn main() -> Result<(), slint::PlatformError> {
     // (klik-di-luar menutup popup) di closure timer di bawah.
     let popup_list_timer = popup_list_cell.clone();
     let flyout_timer = flyout_win_cell.clone();
+    let theme_timer = theme_win_cell.clone();
     let popup_state_timer = popup_state_cell.clone();
+    let batch_timer = batch_win_cell.clone();
     let _hook_timer = slint::Timer::default();
     _hook_timer.start(
         slint::TimerMode::Repeated,
@@ -20828,7 +21389,9 @@ fn main() -> Result<(), slint::PlatformError> {
                                     &ui,
                                     &popup_list_timer,
                                     &flyout_timer,
+                                    &theme_timer,
                                     &popup_state_timer,
+                                    &batch_timer,
                                 );
                             }
                         }
@@ -22350,10 +22913,88 @@ mod tests {
         let mut live = live_sheet_adr();
         live.rows.retain(|r| r[0] != "6CCC002"); // baris dihapus dari luar
         let merged = vec![
-            vec!["6CCC001".into(), "NISSA".into()],
             vec!["6CCC002".into(), "TESTER".into()],
         ];
         let err = compute_live_save(&st, &live, &merged, 1).expect_err("harus diblokir");
         assert!(err.contains("6CCC002"), "pesan: {}", err);
+    }
+
+    #[test]
+    fn theme_popup_items_keep_preset_order_and_flags() {
+        // PR #3: model popup tema = preset bawaan (urutan sama dengan
+        // daftar lama) + Custom + tema user; Sakuga terkunci tanpa
+        // lisensi; yang aktif terpilih; tema user deletable.
+        let presets = theme::builtin_presets();
+        assert_eq!(presets.len(), 10);
+        let user = vec![theme::ThemePalette {
+            id: "user-1".to_string(),
+            name: "Tema Saya".to_string(),
+            mode: "dark".to_string(),
+            accent: "#112233".to_string(),
+            bg: "#445566".to_string(),
+            fg: "#778899".to_string(),
+            editing: "#112233".to_string(),
+            revision: "#445566".to_string(),
+            late: "#778899".to_string(),
+            points: "#AABBCC".to_string(),
+            widget_style: "solid".to_string(),
+        }];
+        let custom_sw = (
+            slint::Color::from_rgb_u8(1, 2, 3),
+            slint::Color::from_rgb_u8(4, 5, 6),
+            slint::Color::from_rgb_u8(7, 8, 9),
+            slint::Color::from_rgb_u8(10, 11, 12),
+        );
+        let items =
+            theme_popup_items_from(&presets, &user, "spider", false, custom_sw);
+        // 10 preset + Custom + 1 tema user.
+        assert_eq!(items.len(), 12);
+        assert_eq!(items[0].id.as_str(), "bmachine-dark");
+        assert_eq!(items[5].id.as_str(), "spider");
+        assert!(items[5].selected);
+        assert_eq!(items[5].sw1, slint::Color::from_rgb_u8(0xD9, 0x27, 0x2E));
+        assert_eq!(items[5].sw2, slint::Color::from_rgb_u8(0x15, 0x57, 0xA5));
+        // Sakuga terkunci tanpa lisensi, tidak terpilih.
+        let sakuga = items.iter().find(|i| i.id.as_str() == "sakuga").unwrap();
+        assert!(sakuga.locked);
+        assert!(!sakuga.selected);
+        assert!(!sakuga.deletable);
+        // Custom: warna live + terpilih bila preset aktif "custom".
+        assert_eq!(items[10].id.as_str(), "custom");
+        assert_eq!(items[10].sw1, custom_sw.0);
+        assert!(!items[10].selected);
+        // Tema user: deletable + tidak terkunci.
+        assert_eq!(items[11].id.as_str(), "user-1");
+        assert!(items[11].deletable);
+        assert!(!items[11].locked);
+    }
+
+    #[test]
+    fn theme_popup_items_unlock_sakuga_with_license() {
+        let presets = theme::builtin_presets();
+        let items = theme_popup_items_from(
+            &presets,
+            &[],
+            "sakuga",
+            true,
+            (
+                slint::Color::from_rgb_u8(0, 0, 0),
+                slint::Color::from_rgb_u8(0, 0, 0),
+                slint::Color::from_rgb_u8(0, 0, 0),
+                slint::Color::from_rgb_u8(0, 0, 0),
+            ),
+        );
+        let sakuga = items.iter().find(|i| i.id.as_str() == "sakuga").unwrap();
+        assert!(!sakuga.locked);
+        assert!(sakuga.selected);
+        // Tanpa tema user: 10 preset + Custom.
+        assert_eq!(items.len(), 11);
+    }
+
+    #[test]
+    fn theme_popup_hex_color_falls_back_to_black() {
+        assert_eq!(hex_color("#FF0000"), slint::Color::from_rgb_u8(255, 0, 0));
+        assert_eq!(hex_color("bukan-hex"), slint::Color::from_rgb_u8(0, 0, 0));
+        assert_eq!(hex_color(""), slint::Color::from_rgb_u8(0, 0, 0));
     }
 }

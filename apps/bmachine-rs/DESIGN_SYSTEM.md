@@ -619,6 +619,25 @@ menutup dialog dulu, baru overlay. Urutan prioritas Esc di
 Explorer: dialog → tab-ctx → ctx → rename → addr-edit →
 search → buffer type-ahead → tutup overlay (§20.6).
 
+**Dropdown overlay (PR #2 + #3, 30 Nov 2026):** ComboBox
+kustom TIDAK lagi membuka daftar in-flow — daftar tampil
+sebagai **window OS terpisah** (`PopupListWindow`,
+`no-frame`, `always-on-top`) di atas konten; konten di
+bawahnya TIDAK bergeser (Δ = 0 px, terverifikasi piksel).
+Dropdown Theme di Settings → Appearance memakai window
+khusus `ThemePopupWindow` (daftar ThemeRow: label + 4 swatch
++ badge selected/locked PREMIUM + × hapus tema user). Penutup
+konsisten: Esc menutup, klik-di-luar menutup, pilih item
+menutup + menerapkan pilihan. **PopupListWindow +
+ThemePopupWindow dibuat ULANG tiap buka** — window dipakai
+ulang antar buka menahan piksel daftar lama (repeater tidak
+selalu dicat ulang; terbukti: model `[\"Semua bulan\"]` tapi
+tampil \"NUNUY\"/KOSONG). **PENGECUALIAN — dropdown Hitung
+Forja (SOURCE + OUTPUT) SENGAJA tetap in-flow mendorong isi**
+(instruksi abeng 29 Nov, commit `48b9a68`); pertanyaan
+terbuka ke abeng: apakah overlay berlaku untuk semua
+dropdown atau hanya Settings?
+
 ### 10.11 Klik kanan = kembali / tutup [MENGIKAT — abeng, 26 Nov 16:58]
 
 Abeng menanamkan gesture klik kanan untuk kembali / menutup
@@ -1716,6 +1735,10 @@ daftar (jalan masuk sekunder; asumsi — abeng belum menolaknya).
   Perbaikan: `preferred-height` di komponen `ComboBox`
   (`ui/design.slint`) + hapus height tetap pada baris induk di
   header BATCH dan baris filter popup ini.
+  **Update PR #3 (30 Nov 2026): dropdown bulan kini OVERLAY
+  (window OS terpisah, `PopupListWindow`) — tidak lagi mendorong
+  tabel. Push-down hanya tersisa di dropdown Hitung (sengaja,
+  instruksi abeng 29 Nov).**
 - **PILIHAN — urutan kandidat PERSIS dari bytecode
   `_resolve_pilihan_dir(path_sekolah)`** (berhenti di yang pertama
   ketemu; diterapkan saat sekolah dipilih):

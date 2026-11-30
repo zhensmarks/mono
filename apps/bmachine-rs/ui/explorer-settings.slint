@@ -104,6 +104,14 @@ export component ExplorerSettingsView inherits Rectangle {
     callback back();
 
     // --- Explorer (dari ExplorerSettings C#; dulu grup Settings) ---
+    // Popup window (PR #3): kanal hasil PopupListWindow (diteruskan
+    // dari AppWindow) + model + permintaan buka popup dari ComboBox
+    // mode popup ("View Mode").
+    in-out property <string> popup-result-id: "";
+    in-out property <int> popup-result-index: 0;
+    in-out property <int> popup-result-seq: 0;
+    in-out property <[string]> combo-popup-model: [];
+    callback open-combo-popup(length, length, length, length, string, int);
     in-out property <string> exp-path: "";
     in-out property <string> exp-view: "Details";
     in-out property <string> exp-sort: "Name";
@@ -193,6 +201,17 @@ export component ExplorerSettingsView inherits Rectangle {
                         width: root.stacked ? parent.width : 200px;
                         model: ["Details", "List", "Thumbnails", "Tiles", "Split"];
                         current-index: root.exp-view == "Details" ? 0 : root.exp-view == "List" ? 1 : root.exp-view == "Thumbnails" ? 2 : root.exp-view == "Tiles" ? 3 : 4;
+                        // Mode popup (PR #3): overlay, tidak mendorong
+                        // konten ke bawah.
+                        popup: true;
+                        popup-id: "explorer-view-mode";
+                        popup-result-id: root.popup-result-id;
+                        popup-result-index: root.popup-result-index;
+                        popup-result-seq: root.popup-result-seq;
+                        request-popup(ax, ay, aw, ah, id, idx) => {
+                            root.combo-popup-model = ["Details", "List", "Thumbnails", "Tiles", "Split"];
+                            root.open-combo-popup(ax, ay, aw, ah, id, idx);
+                        }
                         selected(index) => {
                             if (index == 0) { root.exp-view = "Details"; }
                             else if (index == 1) { root.exp-view = "List"; }
