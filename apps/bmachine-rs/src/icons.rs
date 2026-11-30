@@ -59,7 +59,7 @@ pub fn path_for(pack: &str, name: &str) -> &'static str {
 /// All icon names the app uses (SvgIcon `name:` values across ui/*.slint,
 // incl. the radial-menu icon arrays). Used by tests to prove every
 /// pack renders every icon.
-pub const ALL_ICON_NAMES: [&str; 53] = [
+pub const ALL_ICON_NAMES: [&str; 69] = [
     "arrow-left", "arrow-right", "bell", "book-open", "calendar", "check",
     "chevron-down", "copy", "crop", "download", "droplet", "edit-3",
     "external-link", "file-text", "folder", "folder-open", "grid",
@@ -72,6 +72,12 @@ pub const ALL_ICON_NAMES: [&str; 53] = [
     // (SvgIcon di ui/design.slint memakai indeks yang sama).
     "bookmark", "box", "folder-filled", "heart", "heart-filled", "home-2",
     "star", "star-filled",
+    // PR #12 (30 Nov 2026): 16 ikon baru pengganti simbol-teks (tofu di
+    // Windows — Inter tidak punya glyph-nya) — DITAMBAH DI AKHIR supaya
+    // indeks 0-52 tidak bergeser.
+    "chevron-right", "circle", "circle-dot", "clock", "coffee",
+    "grip-vertical", "headphones", "menu", "message-circle", "music",
+    "pause", "play", "rotate-ccw", "skip-back", "skip-forward", "target",
 ];
 
 #[cfg(test)]

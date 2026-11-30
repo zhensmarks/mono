@@ -575,12 +575,13 @@ export component ToolboxView inherits Rectangle {
                         height: 32px;
                         mouse-cursor: pointer;
                         clicked => { root.overlay-open = false; }
-                        Text {
-                            text: "✕";
-                            font-size: 16px;
-                            color: Design.text-secondary;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
+                        // PR #12: "✕" tidak ada di Inter → tofu; vektor.
+                        SvgIcon {
+                            name: "x";
+                            size: 16px;
+                            icon-color: Design.text-secondary;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
                         }
                     }
                 }

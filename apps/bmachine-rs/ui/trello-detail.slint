@@ -23,7 +23,7 @@
 //   badge bila 0 — Fase 6: sembunyikan bila API mengembalikan 0).
 // ============================================================
 
-import { Design, Btn, IconBtn, TextField, HSeparator } from "design.slint";
+import { Design, Btn, IconBtn, TextField, HSeparator, SvgIcon } from "design.slint";
 
 // ============================================================
 // Markdown — deskripsi & komentar ala Trello
@@ -571,7 +571,8 @@ export component TrelloDetailPanel inherits Rectangle {
             if root.card-url != "" : HorizontalLayout {
                 spacing: 8px;
                 IconBtn {
-                    glyph: "⎘";
+                    // PR #12: "⎘" tidak ada di Inter → tofu; vektor.
+                    icon: "copy";
                     variant: "ghost";
                     size: 30px;
                     clicked => { root.show-toast("Link kartu: " + root.card-url); }
@@ -665,15 +666,13 @@ export component TrelloDetailPanel inherits Rectangle {
                             mouse-cursor: pointer;
                             clicked => { root.open-comment-window(); }
                         }
-                        Text {
-                            text: "▸";
-                            font-size: 10px;
-                            font-weight: 600;
-                            color: Design.text-primary;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                            width: 100%;
-                            height: 100%;
+                        // PR #12: "▸" tidak ada di Inter → tofu; vektor.
+                        SvgIcon {
+                            name: "chevron-right";
+                            size: 10px;
+                            icon-color: Design.text-primary;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
                         }
                     }
                 }
@@ -926,7 +925,9 @@ export component TrelloDetailPanel inherits Rectangle {
                     overflow: elide;
                 }
                 IconBtn {
-                    glyph: root.show-activity ? "◉" : "○";
+                    // PR #12: "◉" tidak ada di Inter → tofu; vektor
+                    // circle-dot (aktif) / circle (mati).
+                    icon: root.show-activity ? "circle-dot" : "circle";
                     variant: "ghost";
                     size: 28px;
                     clicked => {

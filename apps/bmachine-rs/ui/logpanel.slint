@@ -183,7 +183,7 @@ component MasterTreeRow inherits Rectangle {
         padding-right: 8px;
         spacing: 6px;
 
-        // Chevron (folder beranak) / ikon file ▤ / spasi kosong.
+        // Chevron (folder beranak) / ikon file (vektor) / spasi kosong.
         Rectangle {
             width: 20px;
             height: 100%;
@@ -200,15 +200,28 @@ component MasterTreeRow inherits Rectangle {
                 enabled: row-is-dir && row-has-kids;
                 clicked => { root.row-toggle-expand(root.row-id); }
             }
-            Text {
-                text: row-is-dir ? (row-has-kids ? (row-expanded ? "▾" : "▸") : "") : "▤";
-                font-size: 12px;
-                font-weight: 700;
-                color: row-is-dir ? Design.text-secondary : Design.text-muted;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                width: 100%;
-                height: 100%;
+            // PR #12: chevron/file vektor — "▾"/"▸"/"▤" tidak ada di
+            // Inter → tofu di Windows (pola sama seperti BatchRow).
+            if row-is-dir && row-has-kids && row-expanded : SvgIcon {
+                name: "chevron-down";
+                size: 12px;
+                icon-color: Design.text-secondary;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+            }
+            if row-is-dir && row-has-kids && !row-expanded : SvgIcon {
+                name: "chevron-right";
+                size: 12px;
+                icon-color: Design.text-secondary;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+            }
+            if !row-is-dir : SvgIcon {
+                name: "file-text";
+                size: 12px;
+                icon-color: Design.text-muted;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
             }
         }
 

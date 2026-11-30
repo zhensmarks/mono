@@ -82,18 +82,15 @@ component GridCell inherits Rectangle {
         overflow: elide;
     }
 
-    // Panah ▾ di sel dropdown (C# CreateCellDisplayTemplate) + gembok di
+    // Panah di sel dropdown (C# CreateCellDisplayTemplate) + gembok di
     // sel terkunci + ikon kalender kecil di sel tanggal.
-    if !root.is-header && root.kind == "dropdown" : Text {
-        text: "▾";
-        font-size: 10px;
-        color: Design.text-muted;
+    // PR #12: "▾" tidak ada di Inter → tofu; kini ikon vektor.
+    if !root.is-header && root.kind == "dropdown" : SvgIcon {
+        name: "chevron-down";
+        size: 10px;
+        icon-color: Design.text-muted;
         x: parent.width - 16px;
         y: parent.height - 15px;
-        width: 12px;
-        height: 12px;
-        horizontal-alignment: center;
-        vertical-alignment: center;
     }
     if !root.is-header && root.is-locked : SvgIcon {
         name: "lock";

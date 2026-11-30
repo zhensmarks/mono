@@ -6,7 +6,7 @@
 // callback ke Rust. Jendela terlepas disinkronkan Rust dari AppWindow
 // (sync_batch_window di src/main.rs) tiap kali state berubah.
 
-import { Design, Card, HSeparator, Btn, IconBtn, TextField, ComboBox } from "design.slint";
+import { Design, Card, HSeparator, Btn, IconBtn, TextField, ComboBox, SvgIcon } from "design.slint";
 import { LockerPasswordDialog } from "dialog.slint";
 
 // ===== BATCH — baris tree + menu konteks (model beneran, Rust) =====
@@ -157,7 +157,9 @@ component BatchTreeRow inherits Rectangle {
         padding-right: 10px;
         spacing: 8px;
 
-        // Chevron (folder beranak) / ikon file ▤ / spasi kosong.
+        // Chevron (folder beranak) / ikon file (vektor — PR #12:
+        // "▾"/"▸"/"▤" tidak ada di Inter → tofu di Windows) /
+        // spasi kosong.
         Rectangle {
             width: 20px;
             height: 100%;
@@ -166,15 +168,26 @@ component BatchTreeRow inherits Rectangle {
                 enabled: row-is-dir && row-has-kids;
                 clicked => { root.row-toggle-expand(panel, row-id); }
             }
-            Text {
-                text: row-is-dir ? (row-has-kids ? (row-expanded ? "▾" : "▸") : "") : "▤";
-                font-size: 12px;
-                font-weight: 700;
-                color: row-is-dir ? Design.text-secondary : Design.text-muted;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                width: 100%;
-                height: 100%;
+            if row-is-dir && row-has-kids && row-expanded : SvgIcon {
+                name: "chevron-down";
+                size: 12px;
+                icon-color: Design.text-secondary;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+            }
+            if row-is-dir && row-has-kids && !row-expanded : SvgIcon {
+                name: "chevron-right";
+                size: 12px;
+                icon-color: Design.text-secondary;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+            }
+            if !row-is-dir : SvgIcon {
+                name: "file-text";
+                size: 12px;
+                icon-color: Design.text-muted;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
             }
         }
 
@@ -278,7 +291,7 @@ component BatchCtxMenu inherits Card {
         spacing: 2px;
 
         Text {
-            text: "⋯ " + root.menu-title;
+            text: "… " + root.menu-title;
             font-size: 12px;
             font-weight: 700;
             color: Design.text-primary;
@@ -447,12 +460,21 @@ component BatchCtxMenu inherits Card {
                 mouse-cursor: pointer;
                 clicked => { root.close-menu(); }
             }
+            // PR #12: "✕" (U+2715) tidak ada di Inter → tofu; ikon
+            // tutup kini vektor (posisi absolut di baris 32px).
+            SvgIcon {
+                name: "x";
+                size: 11px;
+                icon-color: Design.text-muted;
+                x: 10px;
+                y: (parent.height - self.height) / 2;
+            }
             Text {
-                text: "✕ TUTUP";
+                text: "TUTUP";
                 font-size: 11px;
                 color: Design.text-muted;
                 vertical-alignment: center;
-                x: 10px;
+                x: 27px;
                 height: 100%;
             }
         }
@@ -483,13 +505,15 @@ component BatchListActions inherits HorizontalLayout {
         clicked => { root.reguler-manage(); }
     }
     Btn {
-        label: "☰ TUGAS";
+        label: "TUGAS";
+        icon: "menu";
         variant: "ghost";
         scale: root.scale;
         clicked => { root.open-task-manager(); }
     }
     Btn {
-        label: "⧉ LEPAS";
+        label: "LEPAS";
+        icon: "copy";
         variant: "ghost";
         scale: root.scale;
         visible: root.show-tear-off;
@@ -515,7 +539,8 @@ component BatchTreeActions inherits HorizontalLayout {
         clicked => { root.back-to-list(); }
     }
     Btn {
-        label: "☰ TUGAS";
+        label: "TUGAS";
+        icon: "menu";
         variant: "ghost";
         scale: root.scale;
         clicked => { root.open-task-manager(); }
@@ -525,7 +550,8 @@ component BatchTreeActions inherits HorizontalLayout {
     // pola Daftar: grip Daftar dihapus 29 Nov 2026 karena dobel
     // dengan Lepas). Sembunyi bila sudah terlepas.
     Btn {
-        label: "⧉ LEPAS";
+        label: "LEPAS";
+        icon: "copy";
         variant: "ghost";
         scale: root.scale;
         visible: root.show-tear-off;
@@ -1257,7 +1283,8 @@ export component BatchView inherits Rectangle {
                         // width: 100%). Di luar grup, lebarnya
                         // preferred normal.
                         Btn {
-                            label: "⧉ BUAT MASTER";
+                            label: "BUAT MASTER";
+        icon: "copy";
                             variant: "secondary";
                             scale: root.ui-scale;
                             enabled: !root.batch-running;

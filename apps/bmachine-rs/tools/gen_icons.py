@@ -417,7 +417,7 @@ def main():
     lines.append("// SVG commands on a 24x24 viewBox; Phosphor scaled 256->24,")
     lines.append("// Material Symbols scaled 960->24 with y-offset):")
     lines.append("// - Lucide 1.82.0 (ISC): 30 paths kept verbatim from the previous")
-    lines.append("//   icons_data.rs, 19 new from lucide-static + 4 cross-pack (Tabler")
+    lines.append("//   icons_data.rs, 35 new from lucide-static + 4 cross-pack (Tabler")
     lines.append("//   filled/outline: Lucide has no filled icons, so *-filled + home-2")
     lines.append("//   take Tabler glyphs).")
     lines.append("// - Tabler 3.53.0 (MIT), Phosphor 2.1.1 (MIT, fill-based),")

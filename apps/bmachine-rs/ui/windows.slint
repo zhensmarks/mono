@@ -1814,7 +1814,9 @@ export component CommentWindow inherits Window {
                     overflow: elide;
                 }
                 IconBtn {
-                    glyph: root.show-activity ? "◉" : "○";
+                    // PR #12: "◉" tidak ada di Inter → tofu; vektor
+                    // circle-dot (aktif) / circle (mati).
+                    icon: root.show-activity ? "circle-dot" : "circle";
                     variant: "ghost";
                     size: 28px;
                     clicked => {

@@ -132,15 +132,13 @@ component DocTearGrip inherits TouchArea {
             }
         }
     }
-    Text {
-        text: "⋮⋮";
-        font-size: 14px;
-        font-weight: 800;
-        color: Design.text-muted;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        width: 100%;
-        height: 100%;
+    // PR #12: "⋮⋮" tidak ada di Inter → tofu; grip kini vektor.
+    SvgIcon {
+        name: "grip-vertical";
+        size: 14px;
+        icon-color: Design.text-muted;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
     }
 }
 
@@ -398,12 +396,14 @@ export component DocView inherits Rectangle {
         HorizontalLayout {
             spacing: 6px;
             DocMiniBtn {
-                label: "⚙ PENGATURAN TEKS";
+                label: "PENGATURAN TEKS";
+                icon-name: "settings";
                 horizontal-stretch: 1;
                 clicked => { root.doc-open-settings(); }
             }
             DocMiniBtn {
-                label: "⧉ POP OUT";
+                label: "POP OUT";
+                icon-name: "copy";
                 horizontal-stretch: 1;
                 visible: root.show-tear-off;
                 clicked => { root.doc-pop-out(); }
@@ -412,7 +412,7 @@ export component DocView inherits Rectangle {
         HorizontalLayout {
             spacing: 6px;
             DocMiniBtn {
-                label: root.doc-show-second-logo ? "Logo 2: − Hapus" : "Logo 2: ＋ Tambah";
+                label: root.doc-show-second-logo ? "Logo 2: − Hapus" : "Logo 2: + Tambah";
                 horizontal-stretch: 1;
                 clicked => { root.doc-toggle-second-logo(); }
             }

@@ -5,6 +5,25 @@
 // Lihat DESIGN_SYSTEM.md untuk aturan lengkapnya.
 // ============================================================
 
+// ---------- Font ter-bundle (PR #12, 30 Nov 2026) ----------
+// Aplikasi MEMBAWA fontnya sendiri — tidak peduli OS apa (abeng
+// 30 Nov 16:42). Sebelumnya "Inter" hanya diminta lewat nama;
+// di PC tanpa Inter, Slint pakai font seadanya dari OS dan simbol
+// di luar cakupan font tampil kotak kosong (tofu). Import di sini
+// menanam font ke binary saat compile (Slint 1.19: import path
+// relatif di-resolve di sebelah file ini) — keluarga "Inter"
+// (Regular 400 / Medium 500 / SemiBold 600 / Bold 700 / ExtraBold
+// 800; 300 → 400, 900 → 800 terdekat) + "JetBrains Mono" (pilihan
+// font ke-2 di Settings → Appearance). Keduanya SIL OFL — lisensi
+// di assets/fonts/*-OFL.txt.
+import "../assets/fonts/Inter-Regular.ttf";
+import "../assets/fonts/Inter-Medium.ttf";
+import "../assets/fonts/Inter-SemiBold.ttf";
+import "../assets/fonts/Inter-Bold.ttf";
+import "../assets/fonts/Inter-ExtraBold.ttf";
+import "../assets/fonts/JetBrainsMono-Regular.ttf";
+import "../assets/fonts/JetBrainsMono-Bold.ttf";
+
 export global Design {
     // Nama fitur Forja/Kaze (29 Nov 2026, abeng): "Kaze" saat preset
     // tema Sakuga aktif, "Forja" bila bukan — diisi Rust dari
@@ -147,7 +166,7 @@ export component SvgIcon inherits Rectangle {
     // Indeks nama ke icons::ALL_ICON_NAMES (urutan SAMA — jangan
     // ubah satu sisi saja). Path diambil dari Design.icon-paths
     // yang diisi Rust per paket aktif; -1 = nama tak dikenal.
-    property <int> icon-index: root.name == "arrow-left" ? 0 : root.name == "arrow-right" ? 1 : root.name == "bell" ? 2 : root.name == "book-open" ? 3 : root.name == "calendar" ? 4 : root.name == "check" ? 5 : root.name == "chevron-down" ? 6 : root.name == "copy" ? 7 : root.name == "crop" ? 8 : root.name == "download" ? 9 : root.name == "droplet" ? 10 : root.name == "edit-3" ? 11 : root.name == "external-link" ? 12 : root.name == "file-text" ? 13 : root.name == "folder" ? 14 : root.name == "folder-open" ? 15 : root.name == "grid" ? 16 : root.name == "hard-drive" ? 17 : root.name == "hash" ? 18 : root.name == "hexagon" ? 19 : root.name == "home" ? 20 : root.name == "image" ? 21 : root.name == "info" ? 22 : root.name == "layers" ? 23 : root.name == "lock" ? 24 : root.name == "maximize" ? 25 : root.name == "minimize" ? 26 : root.name == "more-horizontal" ? 27 : root.name == "palette" ? 28 : root.name == "plus" ? 29 : root.name == "puzzle" ? 30 : root.name == "refresh" ? 31 : root.name == "rotate-cw" ? 32 : root.name == "save" ? 33 : root.name == "search" ? 34 : root.name == "settings" ? 35 : root.name == "sun" ? 36 : root.name == "terminal" ? 37 : root.name == "trash" ? 38 : root.name == "user" ? 39 : root.name == "volume" ? 40 : root.name == "volume-x" ? 41 : root.name == "wrench" ? 42 : root.name == "x" ? 43 : root.name == "zap" ? 44 : root.name == "bookmark" ? 45 : root.name == "box" ? 46 : root.name == "folder-filled" ? 47 : root.name == "heart" ? 48 : root.name == "heart-filled" ? 49 : root.name == "home-2" ? 50 : root.name == "star" ? 51 : root.name == "star-filled" ? 52 : -1;
+    property <int> icon-index: root.name == "arrow-left" ? 0 : root.name == "arrow-right" ? 1 : root.name == "bell" ? 2 : root.name == "book-open" ? 3 : root.name == "calendar" ? 4 : root.name == "check" ? 5 : root.name == "chevron-down" ? 6 : root.name == "copy" ? 7 : root.name == "crop" ? 8 : root.name == "download" ? 9 : root.name == "droplet" ? 10 : root.name == "edit-3" ? 11 : root.name == "external-link" ? 12 : root.name == "file-text" ? 13 : root.name == "folder" ? 14 : root.name == "folder-open" ? 15 : root.name == "grid" ? 16 : root.name == "hard-drive" ? 17 : root.name == "hash" ? 18 : root.name == "hexagon" ? 19 : root.name == "home" ? 20 : root.name == "image" ? 21 : root.name == "info" ? 22 : root.name == "layers" ? 23 : root.name == "lock" ? 24 : root.name == "maximize" ? 25 : root.name == "minimize" ? 26 : root.name == "more-horizontal" ? 27 : root.name == "palette" ? 28 : root.name == "plus" ? 29 : root.name == "puzzle" ? 30 : root.name == "refresh" ? 31 : root.name == "rotate-cw" ? 32 : root.name == "save" ? 33 : root.name == "search" ? 34 : root.name == "settings" ? 35 : root.name == "sun" ? 36 : root.name == "terminal" ? 37 : root.name == "trash" ? 38 : root.name == "user" ? 39 : root.name == "volume" ? 40 : root.name == "volume-x" ? 41 : root.name == "wrench" ? 42 : root.name == "x" ? 43 : root.name == "zap" ? 44 : root.name == "bookmark" ? 45 : root.name == "box" ? 46 : root.name == "folder-filled" ? 47 : root.name == "heart" ? 48 : root.name == "heart-filled" ? 49 : root.name == "home-2" ? 50 : root.name == "star" ? 51 : root.name == "star-filled" ? 52 : root.name == "chevron-right" ? 53 : root.name == "circle" ? 54 : root.name == "circle-dot" ? 55 : root.name == "clock" ? 56 : root.name == "coffee" ? 57 : root.name == "grip-vertical" ? 58 : root.name == "headphones" ? 59 : root.name == "menu" ? 60 : root.name == "message-circle" ? 61 : root.name == "music" ? 62 : root.name == "pause" ? 63 : root.name == "play" ? 64 : root.name == "rotate-ccw" ? 65 : root.name == "skip-back" ? 66 : root.name == "skip-forward" ? 67 : root.name == "target" ? 68 : -1;
 
     // Nama *-filled = varian isi C# (IconFolderFilled dkk.) — dirender
     // ISI (fill) di paket apa pun, supaya tampak padat seperti di C#,
@@ -184,6 +203,11 @@ export component SvgIcon inherits Rectangle {
 // ============================================================
 export component Btn inherits Rectangle {
     in property <string> label;
+    // Ikon vektor opsional di kiri label (PR #12, 30 Nov 2026 —
+    // pengganti simbol-teks ☰ ⧉ ⚙ yang jadi tofu di Windows karena
+    // Inter tidak punya glyph-nya). "" = tanpa ikon. Warna ikon
+    // mengikuti warna label (per varian).
+    in property <string> icon: "";
     in property <string> variant: "secondary";
     in property <bool> enabled: true;
     // Varian kecil: font 11px + padding 10px (untuk tombol script
@@ -228,13 +252,29 @@ export component Btn inherits Rectangle {
     animate border-color { duration: Design.anim-normal; easing: ease-out; }
 
     // Label dibungkus layout ber-padding supaya teks tidak menempel
-    // ke tepi tombol (lebar tombol = teks + padding).
+    // ke tepi tombol (lebar tombol = teks + padding). Ikon (bila ada)
+    // dibungkus VerticalLayout center — aturan ikon+teks §7 (SvgIcon
+    // ber-height eksplisit nempel ke atas bila langsung di
+    // HorizontalLayout).
     HorizontalLayout {
         width: 100%;
         height: 100%;
         padding-left: root.small ? 10px * scale : 16px * scale;
         padding-right: root.small ? 10px * scale : 16px * scale;
+        spacing: 6px * scale;
         alignment: center;
+
+        if root.icon != "" : VerticalLayout {
+            alignment: center;
+            SvgIcon {
+                name: root.icon;
+                size: root.small ? 12px * scale : 14px * scale;
+                icon-color: is-primary ? Design.btn-primary-fg
+                    : is-danger ? Design.btn-danger-fg
+                    : is-accent ? Design.accent
+                    : Design.btn-secondary-fg;
+            }
+        }
 
         Text {
             text: label;
@@ -254,11 +294,19 @@ export component Btn inherits Rectangle {
 // Varian: "secondary" (latar gelap + border), "ghost" (transparan,
 // hover saja), "danger" (latar merah gelap + teks merah, untuk
 // hapus). Glyph = satu karakter teks (bukan emoji) — mis. "＋",
-// "↻", "×". Ukuran sisi lewat `size` (default 32px); samakan
-// dengan tinggi baris (36px) bila bersebelahan dengan Btn.
+// "↻", "×" — HANYA glyph yang ADA di Inter (PR #12: glyph di luar
+// Inter jadi tofu di Windows); untuk yang lain pakai `icon:`
+// (nama SvgIcon) — bila `icon` diisi, glyph diabaikan. Ukuran sisi
+// lewat `size` (default 32px); samakan dengan tinggi baris (36px)
+// bila bersebelahan dengan Btn.
 // ============================================================
 export component IconBtn inherits Rectangle {
     in property <string> glyph;
+    // Ikon vektor opsional (PR #12) — bila diisi, SvgIcon yang
+    // tampil, glyph diabaikan. Untuk glyph di luar cakupan Inter
+    // (⋯ ⎘) yang jadi tofu di Windows; glyph yang ADA di Inter
+    // (× ↻ → ✓ ← ↑) tetap boleh dipakai apa adanya.
+    in property <string> icon: "";
     in property <string> variant: "secondary";
     in property <float> scale: 1;
     in property <length> size: 32px;
@@ -287,7 +335,7 @@ export component IconBtn inherits Rectangle {
     animate background { duration: Design.anim-normal; easing: ease-out; }
     animate border-color { duration: Design.anim-normal; easing: ease-out; }
 
-    Text {
+    if root.icon == "" : Text {
         text: glyph;
         font-size: 16px * scale;
         font-weight: 700;
@@ -297,13 +345,22 @@ export component IconBtn inherits Rectangle {
         width: 100%;
         height: 100%;
     }
+    if root.icon != "" : SvgIcon {
+        name: root.icon;
+        size: 16px * scale;
+        icon-color: is-danger ? Design.btn-danger-fg : Design.btn-secondary-fg;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
 }
 
 // ============================================================
 // WindowControls — tombol kontrol window (min/max/close).
 // Tiga gaya (pilih di Settings → Appearance → Window chrome):
-// "icons" = glyph ─ □ × (32×24 tiap tombol, seperti titlebar
-// BMachine sekarang); "dots" = traffic-light pastel ala macOS
+// "icons" = ikon minimize/maximize/close 32×24 tiap tombol,
+// seperti titlebar BMachine sekarang (PR #12: minimize vektor —
+// glyph "─" tidak ada di Inter; "□" dan "×" tetap teks karena
+// ADA di Inter); "dots" = traffic-light pastel ala macOS
 // (ref chrome-buttons-ref.jpg): tiga dot 12px dalam pill putih —
 // merah × (tutup), kuning − (minimize), hijau panah maximize
 // (dua segitiga). Warna dot TETAP (bukan token tema), seperti
@@ -353,13 +410,14 @@ export component WindowControls inherits Rectangle {
                 mouse-cursor: pointer;
                 clicked => { root.minimize(); }
             }
-            Text {
-                text: "─";
-                font-size: 11px;
-                color: Design.text-secondary;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                width: 100%; height: 100%;
+            // PR #12: "─" (U+2500) tidak ada di Inter → tofu di
+            // Windows; minimize kini ikon vektor.
+            SvgIcon {
+                name: "minimize";
+                size: 12px;
+                icon-color: Design.text-secondary;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
             }
         }
         if root.show-max : Rectangle {
@@ -412,13 +470,14 @@ export component WindowControls inherits Rectangle {
                 mouse-cursor: pointer;
                 clicked => { root.minimize(); }
             }
-            Text {
-                text: "─";
-                font-size: 11px;
-                color: Design.text-secondary;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                width: 100%; height: 100%;
+            // PR #12: "─" (U+2500) tidak ada di Inter → tofu di
+            // Windows; minimize kini ikon vektor.
+            SvgIcon {
+                name: "minimize";
+                size: 12px;
+                icon-color: Design.text-secondary;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
             }
         }
         if root.show-max : Rectangle {

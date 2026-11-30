@@ -12,7 +12,7 @@
 //    (hanya dari event handler) — cek membership ditulis inline.
 // ============================================================
 
-import { Design, Card, HSeparator, Btn, IconBtn } from "design.slint";
+import { Design, Card, HSeparator, Btn, IconBtn, SvgIcon } from "design.slint";
 
 // ---------- Baris detail (layout Vertical) ----------
 // 26px; 44px bila ada header grup di atasnya. Nama bisa jadi TextInput
@@ -83,14 +83,32 @@ component ExpRow inherits Rectangle {
             padding-right: Design.space-sm;
             // Lebar ikon TETAP 14px (sama dengan gutter header kolom)
             // supaya teks Nama baris sejajar dengan header "Nama".
-            Text {
-                text: kind == "folder" ? "▸" : kind == "link" ? "↪" : "▤";
+            // PR #12: "▸"/"▤" tidak ada di Inter → tofu; folder/file
+            // kini vektor. "↪" (link) ADA di Inter — tetap teks.
+            if kind == "folder" : VerticalLayout {
+                alignment: center;
+                SvgIcon {
+                    name: "folder";
+                    size: 14px;
+                    icon-color: Design.accent;
+                }
+            }
+            if kind == "link" : Text {
+                text: "↪";
                 width: 14px;
                 horizontal-alignment: center;
                 font-size: Design.font-button;
                 font-weight: 700;
-                color: kind == "folder" ? Design.accent : Design.text-muted;
+                color: Design.text-muted;
                 vertical-alignment: center;
+            }
+            if kind != "folder" && kind != "link" : VerticalLayout {
+                alignment: center;
+                SvgIcon {
+                    name: "file-text";
+                    size: 14px;
+                    icon-color: Design.text-muted;
+                }
             }
             // Nama (atau editor rename inline di atasnya).
             Rectangle {
@@ -153,7 +171,8 @@ component ExpRow inherits Rectangle {
                 overflow: elide;
             }
             IconBtn {
-                glyph: "⋯";
+                // PR #12: "⋯" tidak ada di Inter → tofu; vektor.
+                icon: "more-horizontal";
                 variant: "ghost";
                 scale: 1;
                 size: 24px;
@@ -255,15 +274,24 @@ component ExpCard inherits Rectangle {
     // Glyph thumbnail — SAUDARA kotak tinted, bukan anaknya: opacity
     // 0.18 pada kotak ikut meredupkan anaknya (DESIGN_SYSTEM.md §11.1),
     // jadi glyph diletakkan di atas kotak sebagai overlay.
-    Text {
+    // Glyph thumbnail vektor — PR #12: "▸"/"▤" tidak ada di Inter.
+    Rectangle {
         visible: root.mode == "thumbnail";
         x: 8px; y: 8px; width: parent.width - 16px; height: 124px;
-        text: kind == "folder" ? "▸" : "▤";
-        font-size: 32px;
-        font-weight: 700;
-        color: root.thumb-color;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+        if kind == "folder" : SvgIcon {
+            name: "folder";
+            size: 32px;
+            icon-color: root.thumb-color;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+        if kind != "folder" : SvgIcon {
+            name: "file-text";
+            size: 32px;
+            icon-color: root.thumb-color;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
     }
     // Tiles: ikon + nama berdampingan (240x56).
     HorizontalLayout {
@@ -271,12 +299,30 @@ component ExpCard inherits Rectangle {
         padding-left: 10px;
         padding-right: 10px;
         spacing: 10px;
-        Text {
-            text: kind == "folder" ? "▸" : kind == "link" ? "↪" : "▤";
+        // PR #12: "▸"/"▤" tidak ada di Inter → tofu; folder/file
+        // kini vektor. "↪" (link) ADA di Inter — tetap teks.
+        if kind == "folder" : VerticalLayout {
+            alignment: center;
+            SvgIcon {
+                name: "folder";
+                size: 18px;
+                icon-color: Design.accent;
+            }
+        }
+        if kind == "link" : Text {
+            text: "↪";
             font-size: 18px;
             font-weight: 700;
-            color: kind == "folder" ? Design.accent : Design.text-muted;
+            color: Design.text-muted;
             vertical-alignment: center;
+        }
+        if kind != "folder" && kind != "link" : VerticalLayout {
+            alignment: center;
+            SvgIcon {
+                name: "file-text";
+                size: 18px;
+                icon-color: Design.text-muted;
+            }
         }
         Text {
             text: name;
@@ -294,15 +340,13 @@ component ExpCard inherits Rectangle {
                 mouse-cursor: pointer;
                 clicked => { root.menu(); }
             }
-            Text {
-                text: "⋯";
-                font-size: 12px;
-                font-weight: 700;
-                color: Design.text-muted;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                width: 100%;
-                height: 100%;
+            // PR #12: "⋯" tidak ada di Inter → tofu; vektor.
+            SvgIcon {
+                name: "more-horizontal";
+                size: 12px;
+                icon-color: Design.text-muted;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
             }
         }
     }
@@ -312,12 +356,30 @@ component ExpCard inherits Rectangle {
         padding: 8px;
         spacing: 4px;
         alignment: center;
-        Text {
-            text: kind == "folder" ? "▸" : kind == "link" ? "↪" : "▤";
+        // PR #12: "▸"/"▤" tidak ada di Inter → tofu; folder/file
+        // kini vektor. "↪" (link) ADA di Inter — tetap teks.
+        if kind == "folder" : VerticalLayout {
+            alignment: center;
+            SvgIcon {
+                name: "folder";
+                size: 18px;
+                icon-color: Design.accent;
+            }
+        }
+        if kind == "link" : Text {
+            text: "↪";
             font-size: 18px;
             font-weight: 700;
-            color: kind == "folder" ? Design.accent : Design.text-muted;
+            color: Design.text-muted;
             horizontal-alignment: center;
+        }
+        if kind != "folder" && kind != "link" : VerticalLayout {
+            alignment: center;
+            SvgIcon {
+                name: "file-text";
+                size: 18px;
+                icon-color: Design.text-muted;
+            }
         }
         Text {
             text: name;
@@ -1972,7 +2034,8 @@ export component ExplorerView inherits Rectangle {
                         // karena daftar QA memang kosong di DB uji.
                         HSeparator { }
                         Btn {
-                            label: "⚙ EXPLORER";
+                            label: "EXPLORER";
+                            icon: "settings";
                             small: true; variant: "ghost";
                             clicked => { root.open-settings-explorer(); }
                         }

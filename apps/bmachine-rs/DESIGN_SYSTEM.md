@@ -21,8 +21,9 @@
 ## 1. Tipografi
 
 Satu-satunya font UI adalah **Inter** (Regular / Medium / SemiBold /
-Bold / ExtraBold — dibundel di aplikasi C#; di port Slint dipakai
-font sistem sampai font dibundel, lihat §14). **JetBrains Mono**
+Bold / ExtraBold — dibundel di aplikasi C# DAN di port sejak PR #12,
+30 Nov 2026: file di `assets/fonts/`, di-import di `ui/design.slint`,
+ditanam ke binary saat compile — lihat §14). **JetBrains Mono**
 untuk angka/mono (nomor baris, kode, path). Black (900) dilarang di
 UI — hanya untuk logo. Token ukuran di `Design` (`ui/design.slint`):
 
@@ -347,10 +348,11 @@ dengan `VerticalLayout { alignment: center; ... }`. Berlaku di
 semua tampilan (nav, tombol, search field, baris Settings/panel,
 judul window, item radial).
 
-**Paket ikon (28 Nov 2026):** `SvgIcon` tidak lagi menyimpan path
-di `.slint` — path tiap ikon (45 nama, urutan `icons::ALL_ICON_NAMES`)
-diambil dari `Design.icon-paths`, diisi Rust per paket aktif
-(`theme::push_icons`, DB `Settings.IconPack`, default `"lucide"`).
+**Paket ikon (28 Nov 2026; diperluas 30 Nov 2026, PR #12):** `SvgIcon`
+tidak lagi menyimpan path di `.slint` — path tiap ikon (69 nama,
+urutan `icons::ALL_ICON_NAMES`) diambil dari `Design.icon-paths`,
+diisi Rust per paket aktif (`theme::push_icons`, DB
+`Settings.IconPack`, default `"lucide"`).
 Paket: Lucide (bawaan) + Tabler, Phosphor, Heroicons, Feather,
 Material Symbols (semua open-source, path dinormalisasi ke viewBox
 24×24; Phosphor + Material fill-based → `Design.icon-fill`, sisanya
@@ -359,6 +361,23 @@ stroke). Paket yang tidak punya padanan satu ikon fallback ke Lucide
 Appearance ("Paket ikon", + pratinjau 4 ikon), berlaku live tanpa
 restart ke SEMUA window (sync Design menyalin ketiga properti ikon;
 window sekunder ikut saat dibuka + saat ganti paket).
+
+**Aturan ikon vektor [MENGIKAT — PR #12, 30 Nov 2026]:** ikon TIDAK
+BOLEH digambar sebagai karakter font (`Text` berisi simbol Unicode)
+— di Windows tanpa font yang tepat simbol itu jadi kotak kosong
+(tofu), karena fallback Windows tidak mencapai Segoe UI Symbol/
+Emoji. Semua ikon HARUS `SvgIcon` vektor (atau `icon-name` /
+properti `icon` di `Btn`/`IconBtn`/`DocMiniBtn`). Teks-simbol
+BOLEH tetap hanya bila glyph-nya ADA di Inter (dibuktikan cmap
+Inter 4.0 via fontTools): × − • · … — – ‹ › ← → ↑ ↓ ↔ ↗ ↪ ● ■ □
+○ ✓ ✗ ↺ ↻ ∑ ▶ § ° π ≈. Simbol yang TIDAK ada di Inter (─ ▾ ▸ ▤
+⋯ ⋮ ✕ ✎ ☰ ⧉ ⚙ ♪ ◷ ◒ ⏮ ⏭ ⏸ ☕ 💬 🎯 🧩 🎧 ⎘ ▣ ▯ ◧ ◉ ＋ ✚ ⌀
+dan semua emoji) WAJIB vektor atau teks-pengganti ASCII. Audit:
+script cmap fontTools atas baris kode `ui/*.slint` + `src/*.rs`
+(komentar dikecualikan) — hasilnya harus NOL karakter hilang.
+Catatan: screenshot Linux TIDAK bisa membuktikan bebas-tofu
+(font Noto menutupi masalah) — bukti di Linux bersifat struktural;
+bukti akhir di PC Windows.
 
 **Nav dinamis (abeng 27 Nov 18:46):** tab terpilih tampil ikon +
 teks; tab tidak terpilih hanya ikon saja (lebar label dianimasikan
@@ -901,7 +920,11 @@ ini MENGIKAT untuk semua pekerjaan berikutnya:
 - [x] Fase 5 — Dialog (Exit "Sign Out of Session", LAN Update manifest reader & dialog 380px, Splash screen bootstrapper 10-100% dengan 3 baris log terminal C#).
 - [x] Radial Menu — Dibenahi total sesuai C#: Submenu TOOLBOX memuat 5 file skrip `_tb_*.jsx` asli (`_tb_C-REDAKSI.jsx`, `_tb_FOOTNOTE.jsx`, `_tb_IMAGE_SIZE.jsx`, `_tb_NOMORSATSET.jsx`, `_tb_SELEKSI_ALAM.jsx`), submenu SEND-* terhubung dinamis dengan tab DOC.
 - [x] Log Panel & DOC — Tab redaksi DOC multi-tab (1, 2, tambah +, hapus x) + sinkronisasi state `doc_info.json`. Buffer log proses maks 1000 entri.
-- [ ] Font Inter / JetBrains Mono dibundel — TODO (saat ini font sistem).
+- [x] Font Inter / JetBrains Mono dibundel (PR #12, 30 Nov 2026):
+  Inter 4.0 (Regular/Medium/SemiBold/Bold/ExtraBold) + JetBrains
+  Mono 2.304 (Regular/Bold) di `assets/fonts/` + lisensi SIL OFL;
+  bare `import` di `ui/design.slint` → tertanam di binary (Slint
+  1.19). Bobot 300→400, 900→800 (terdekat).
 - [ ] Tema terang — TODO (token terang belum ada di `Design`).
 
 Riwayat yang dibatalkan (jangan dibangun ulang tanpa arahan

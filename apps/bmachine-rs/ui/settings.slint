@@ -2763,12 +2763,22 @@ export component SettingsView inherits Rectangle {
                                                         border-radius: 999px;
                                                     }
                                                 }
-                                                if root.chrome-button-style == "icons" : Text {
-                                                    text: "─ □ ×";
-                                                    font-size: 11px;
-                                                    font-weight: 700;
-                                                    color: root.pv-fg;
-                                                    vertical-alignment: center;
+                                                if root.chrome-button-style == "icons" : HorizontalLayout {
+                                                    spacing: 6px;
+                                                    // PR #12: "─" tidak ada di Inter → tofu;
+                                                    // tombol preview kini ikon vektor.
+                                                    VerticalLayout {
+                                                        alignment: center;
+                                                        SvgIcon { name: "minimize"; size: 11px; icon-color: root.pv-fg; }
+                                                    }
+                                                    VerticalLayout {
+                                                        alignment: center;
+                                                        SvgIcon { name: "maximize"; size: 11px; icon-color: root.pv-fg; }
+                                                    }
+                                                    VerticalLayout {
+                                                        alignment: center;
+                                                        SvgIcon { name: "x"; size: 11px; icon-color: root.pv-fg; }
+                                                    }
                                                 }
                                             }
                                             Text {
@@ -2801,12 +2811,22 @@ export component SettingsView inherits Rectangle {
                                                         border-radius: 999px;
                                                     }
                                                 }
-                                                if root.chrome-button-style == "icons" : Text {
-                                                    text: "─ □ ×";
-                                                    font-size: 11px;
-                                                    font-weight: 700;
-                                                    color: root.pv-fg;
-                                                    vertical-alignment: center;
+                                                if root.chrome-button-style == "icons" : HorizontalLayout {
+                                                    spacing: 6px;
+                                                    // PR #12: "─" tidak ada di Inter → tofu;
+                                                    // tombol preview kini ikon vektor.
+                                                    VerticalLayout {
+                                                        alignment: center;
+                                                        SvgIcon { name: "minimize"; size: 11px; icon-color: root.pv-fg; }
+                                                    }
+                                                    VerticalLayout {
+                                                        alignment: center;
+                                                        SvgIcon { name: "maximize"; size: 11px; icon-color: root.pv-fg; }
+                                                    }
+                                                    VerticalLayout {
+                                                        alignment: center;
+                                                        SvgIcon { name: "x"; size: 11px; icon-color: root.pv-fg; }
+                                                    }
                                                 }
                                             }
                                         }
@@ -3440,10 +3460,14 @@ export component SettingsView inherits Rectangle {
                                         padding-left: 12px;
                                         padding-right: 12px;
                                         spacing: 12px;
-                                        Text {
-                                            text: "🧩";
-                                            font-size: 18px;
-                                            vertical-alignment: center;
+                                        VerticalLayout {
+                                            alignment: center;
+                                            // PR #12: "🧩" emoji tidak dirender Slint
+                                            // di Windows → tofu; kini ikon vektor.
+                                            SvgIcon {
+                                                name: "puzzle";
+                                                size: 18px;
+                                            }
                                         }
                                         VerticalLayout {
                                             alignment: center;
@@ -3480,10 +3504,14 @@ export component SettingsView inherits Rectangle {
                                         spacing: 8px;
                                         HorizontalLayout {
                                             spacing: 12px;
-                                            Text {
-                                                text: "🧩";
-                                                font-size: 18px;
-                                                vertical-alignment: center;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                // PR #12: "🧩" emoji tidak dirender Slint
+                                                // di Windows → tofu; kini ikon vektor.
+                                                SvgIcon {
+                                                    name: "puzzle";
+                                                    size: 18px;
+                                                }
                                             }
                                             VerticalLayout {
                                                 spacing: 2px;

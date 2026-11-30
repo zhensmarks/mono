@@ -41,6 +41,13 @@ langsung tahu apa yang diubah, tanpa menebak.**
   ctrlcomma"). Scroll: `xdotool click 5` = ke bawah, `click 4` = ke atas.
 - Screenshot: `ffmpeg -y -f x11grab -video_size 1280x800 -i :98
   -frames:v 1 <file>.png` (spasi setelah `-i` wajib).
+- Mengetik teks: `/tmp/sendkey2 :98 type "<teks>"` SAMPAI ke app
+  (terbukti PR #12, 30 Nov 2026 — toast menampilkan teks yang
+  diketik; koreksi klaim lama "sendkey2 tidak sampai"). TAPI
+  melewati karakter `/` dan `-` (`XStringToKeysym` hanya menerima
+  nama keysym, bukan karakter) — huruf/angka bisa dites GUI,
+  path ber-slash TIDAK bisa diketik. `xdotool type` tetap tidak
+  sampai ke app Slint di Xvfb Linux.
 - Matikan instance tes berdasarkan window ID saja
   (`xdotool windowkill <id>`), JANGAN `pkill -f bmachine`.
 2. **Tulis entri di `PERUBAHAN.md`** (format di bawah) — apa yang diubah,
