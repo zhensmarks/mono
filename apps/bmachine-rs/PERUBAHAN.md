@@ -1,3 +1,10 @@
+## 2026-11-30 — Dex (PR abeng, tes sendiri di PC) — Daftar 9 PR port disimpan (belum dikerjakan)
+
+- Diubah: baru `PR-ABENG-2026-11-30.md` — 9 PR dari abeng saat tes sendiri di PC pagi ini (screenshot di `~/workspace/user/media_library/image/…`): (1) Dynamic Bar window terpisah — harusnya 1 aplikasi; (2) dropdown terpotong tepi window — harusnya overflow; (3) dropdown dorong konten ke bawah — harusnya overlay; (4) Account Trello tanpa Base URL + board/list autocomplete dari API + layout ala C#; (5) Paths per group + ukuran 10RP/8R; (6) Tambahan Master bisa edit nama tampil/link/ikon root; (7) Panel MASTER tree expand/collapse + aturan; (8) tab DOC seperti gambar + aturan; (9) KRITIS Forja Reguler PILIH FOLDER → Not Responding (scan blokir UI thread). Plus sisa lama yang tetap terbuka (footer Forja meluber, × Panel Samping tidak merespons klik).
+- Alasan: abeng 30 Nov 09:41 — "simpan dulu untuk test atau perbaiki nanti".
+- Terverifikasi: dokumen saja, tidak ada perubahan kode — file tersimpan + commit ini ter-push ke main. Isi PR dicocokkan dengan screenshot abeng; belum ada perbaikan yang dites.
+- Masih terbuka: ke-9 PR belum dikerjakan; prioritas tertinggi #9 (freeze). Perlu konfirmasi abeng soal #3: dropdown Hitung Forja sengaja dibuat mendorong isi (48b9a68, atas instruksinya 29 Nov) — apakah yang overlay hanya dropdown Settings, atau semua dropdown termasuk Hitung?
+
 ## 2026-11-30 — Dex (permintaan abeng 30 Nov 04:05) — Layout Forja: header tree segaris + header SOURCE/OUTPUT 2 baris + klik baris file 28px
 
 - Diubah:
