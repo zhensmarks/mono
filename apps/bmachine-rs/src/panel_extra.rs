@@ -228,6 +228,14 @@ pub fn parse_hex_color(hex: &str) -> Option<(u8, u8, u8)> {
     Some((r, g, b))
 }
 
+/// Normalisasi warna hex bebas (C# ColorPicker → field hex Settings):
+/// "#RRGGBB" atau "RRGGBB" (huruf apa pun, spasi di tepi diabaikan) →
+/// "#RRGGBB" huruf besar. Bukan 6 digit hex → None.
+pub fn normalize_hex_color(hex: &str) -> Option<String> {
+    let (r, g, b) = parse_hex_color(hex)?;
+    Some(format!("#{:02X}{:02X}{:02X}", r, g, b))
+}
+
 /// Ekstensi dokumen yang diterima grup DOKUMEN.
 pub const DOC_EXTS: [&str; 3] = ["doc", "docx", "pdf"];
 
@@ -343,6 +351,19 @@ mod tests {
                 "box", "layers"
             ]
         );
+    }
+
+    #[test]
+    fn normalize_hex_color_accepts_free_hex() {
+        // Warna bebas C# ColorPicker — tidak harus palet 8.
+        assert_eq!(normalize_hex_color("#ff8800"), Some("#FF8800".to_string()));
+        assert_eq!(normalize_hex_color("00aaff"), Some("#00AAFF".to_string()));
+        assert_eq!(normalize_hex_color("  #123ABC  "), Some("#123ABC".to_string()));
+        // Bukan 6 digit hex → ditolak.
+        assert_eq!(normalize_hex_color("#12345"), None);
+        assert_eq!(normalize_hex_color("#GGGGGG"), None);
+        assert_eq!(normalize_hex_color(""), None);
+        assert_eq!(normalize_hex_color("merah"), None);
     }
 
     #[test]

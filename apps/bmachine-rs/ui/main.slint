@@ -1749,13 +1749,19 @@ export component AppWindow inherits Window {
     in-out property <bool> ex-tm-visible: false;
     in-out property <string> ex-view-sort: "Name";
 
-    // ----- Panel Samping: grup TAMBAHAN MASTER + DOKUMEN (28 Nov 2026) -----
-    // Array sejajar (didorong Rust): am-* = daftar master tambahan yang
-    // tampil (sudah terfilter `master-search`); doc-* = daftar dokumen.
+    // ----- TAMBAHAN MASTER (28 Nov 2026; editor di Settings → Paths
+    // sejak PR susulan #6, 30 Nov 2026) -----
+    // Array sejajar (didorong Rust): am-* = daftar master tambahan
+    // LENGKAP (tanpa filter `master-search` — panel tidak lagi
+    // menampilkan daftar ini, hanya tree yang difilter sendiri);
+    // doc-* = daftar dokumen Panel Samping.
     in-out property <[string]> am-names: [];
     in-out property <[string]> am-paths: [];
     in-out property <[color]> am-colors: [];
     in-out property <[string]> am-icons: [];
+    // Hex warna efektif ("#RRGGBB") sejajar am-* — field hex
+    // "Warna Root" (ColorPicker bebas C#).
+    in-out property <[string]> am-color-hexes: [];
     // PR #6 (30 Nov 2026): kotak "Ikon Root" + "Warna Root" tiap kartu
     // sedang terbuka (C# IsAppearanceOpen) — sejajar am-*.
     in-out property <[bool]> am-appearance-open: [];
@@ -1766,7 +1772,7 @@ export component AppWindow inherits Window {
     // (30 Nov 2026): filter TIDAK lagi jalan tiap ketikan — LogPanelView
     // men-debounce 350ms ala C# baru memanggil `am-search-changed`.
     in-out property <string> master-search: "";
-    // Callback Rust — indeks am-* = indeks TAMPILAN (terfilter).
+    // Callback Rust — indeks am-* = indeks daftar (tanpa filter).
     callback am-add();
     callback am-delete(int);
     callback am-drag-drop(int, int, bool);
@@ -1779,6 +1785,8 @@ export component AppWindow inherits Window {
     callback am-toggle-appearance(int);
     callback am-set-icon(int, string);
     callback am-set-color(int, color);
+    // "Warna Root" bebas C# ColorPicker — hex diketik user.
+    callback am-set-color-hex(int, string);
     callback am-reset-appearance(int);
     callback am-close-appearance();
     callback am-pick-path(int);
@@ -3474,11 +3482,6 @@ export component AppWindow inherits Window {
                 flat: root.chrome-wrapped;
                 panel-tab: root.logpanel-tab;
                 master-search <=> root.master-search;
-                am-names: root.am-names;
-                am-paths: root.am-paths;
-                am-colors: root.am-colors;
-                am-icons: root.am-icons;
-                am-appearance-open: root.am-appearance-open;
                 mb-rows: root.mb-rows;
                 mb-colors: root.mb-colors;
                 mb-icons: root.mb-icons;
@@ -3515,19 +3518,6 @@ export component AppWindow inherits Window {
                 doc-clear-logo(n) => { root.doc-clear-logo(n); }
                 doc-send-logo(n) => { root.doc-send-logo(n); }
                 doc-paste-logo(n) => { root.doc-paste-logo(n); }
-                am-add() => { root.am-add(); }
-                am-delete(idx) => { root.am-delete(idx); }
-                am-drag-drop(drag, target, before) => { root.am-drag-drop(drag, target, before); }
-                am-set-name(idx, name) => { root.am-set-name(idx, name); }
-                am-set-path(idx, path) => { root.am-set-path(idx, path); }
-                am-cycle-color(idx) => { root.am-cycle-color(idx); }
-                am-cycle-icon(idx) => { root.am-cycle-icon(idx); }
-                am-toggle-appearance(idx) => { root.am-toggle-appearance(idx); }
-                am-set-icon(idx, icon) => { root.am-set-icon(idx, icon); }
-                am-set-color(idx, color) => { root.am-set-color(idx, color); }
-                am-reset-appearance(idx) => { root.am-reset-appearance(idx); }
-                am-close-appearance() => { root.am-close-appearance(); }
-                am-pick-path(idx) => { root.am-pick-path(idx); }
                 mb-toggle-expand(path) => { root.mb-toggle-expand(path); }
                 mb-row-clicked(path) => { root.mb-row-clicked(path); }
                 mb-refresh() => { root.mb-refresh(); }
@@ -3728,6 +3718,12 @@ export component AppWindow inherits Window {
         path-profesi <=> root.app-path-profesi;
         path-profesi-8r <=> root.app-path-profesi-8r;
         path-sporty <=> root.app-path-sporty;
+        am-names <=> root.am-names;
+        am-paths <=> root.am-paths;
+        am-colors <=> root.am-colors;
+        am-icons <=> root.am-icons;
+        am-color-hexes <=> root.am-color-hexes;
+        am-appearance-open <=> root.am-appearance-open;
         port-version <=> root.port-version;
         update-folder <=> root.app-update-folder;
         update-auto-check <=> root.app-update-auto-check;
@@ -3788,6 +3784,20 @@ export component AppWindow inherits Window {
         save-paths-settings() => { root.save-paths-settings(); }
         browse-path(k) => { root.browse-path(k); }
         fix-ps-warning() => { root.fix-ps-warning(); }
+        am-add() => { root.am-add(); }
+        am-delete(idx) => { root.am-delete(idx); }
+        am-drag-drop(drag, target, before) => { root.am-drag-drop(drag, target, before); }
+        am-set-name(idx, name) => { root.am-set-name(idx, name); }
+        am-set-path(idx, path) => { root.am-set-path(idx, path); }
+        am-cycle-color(idx) => { root.am-cycle-color(idx); }
+        am-cycle-icon(idx) => { root.am-cycle-icon(idx); }
+        am-toggle-appearance(idx) => { root.am-toggle-appearance(idx); }
+        am-set-icon(idx, icon) => { root.am-set-icon(idx, icon); }
+        am-set-color(idx, color) => { root.am-set-color(idx, color); }
+        am-set-color-hex(idx, hex) => { root.am-set-color-hex(idx, hex); }
+        am-reset-appearance(idx) => { root.am-reset-appearance(idx); }
+        am-close-appearance() => { root.am-close-appearance(); }
+        am-pick-path(idx) => { root.am-pick-path(idx); }
         test-trello() => { root.test-trello(); }
         open-url(u) => { root.open-url(u); }
         back() => { root.overlay-view = ""; }

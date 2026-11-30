@@ -20,6 +20,7 @@
 // Semua opsi ditumpuk (label di atas, kontrol di bawah) supaya muat di 520px.
 
 import { Design, Card, HSeparator, Btn, TextField, Toggle, StatWidget, SvgIcon, ComboBox, AutoCompleteBox } from "design.slint";
+import { MasterExtraRow } from "master_extra.slint";
 
 // Baris grup di side panel (ikon + label, gaya NavTab list).
 // Pola gambar referensi (26 Nov 16:54): ikon + label, item terpilih
@@ -940,6 +941,25 @@ export component SettingsView inherits Rectangle {
     callback batch-count-exts-changed();
     callback save-paths-settings();
     callback browse-path(string);
+    // --- TAMBAHAN MASTER (editor Settings → Paths, PR susulan #6,
+    // 30 Nov 2026; pindah dari tab MASTER Panel Samping atas keputusan
+    // abeng 15:30) — array sejajar didorong Rust (am-* = daftar master
+    // tambahan, TANPA filter search panel); indeks = indeks asli.
+    callback am-add();
+    callback am-delete(int);
+    callback am-drag-drop(int, int, bool);
+    callback am-set-name(int, string);
+    callback am-set-path(int, string);
+    callback am-cycle-color(int);
+    callback am-cycle-icon(int);
+    callback am-toggle-appearance(int);
+    callback am-set-icon(int, string);
+    callback am-set-color(int, color);
+    // "Warna Root" bebas C# ColorPicker — hex diketik user.
+    callback am-set-color-hex(int, string);
+    callback am-reset-appearance(int);
+    callback am-close-appearance();
+    callback am-pick-path(int);
     callback fix-ps-warning();
     callback test-trello();
     callback notch-settings-changed();
@@ -1350,6 +1370,30 @@ export component SettingsView inherits Rectangle {
     in-out property <string> path-profesi: "";
     in-out property <string> path-profesi-8r: "";
     in-out property <string> path-sporty: "";
+
+    // TAMBAHAN MASTER (PR susulan #6) — array sejajar didorong Rust.
+    in-out property <[string]> am-names: [];
+    in-out property <[string]> am-paths: [];
+    in-out property <[color]> am-colors: [];
+    in-out property <[string]> am-icons: [];
+    // Hex warna efektif ("#RRGGBB", huruf besar) sejajar am-* —
+    // untuk field hex "Warna Root" (ColorPicker bebas C#).
+    in-out property <[string]> am-color-hexes: [];
+    // Kotak "Ikon Root" + "Warna Root" tiap kartu sedang terbuka.
+    in-out property <[bool]> am-appearance-open: [];
+    // State edit inline (satu kartu dalam satu waktu).
+    in-out property <int> am-edit-idx: -1;
+    in-out property <string> am-edit-kind: "";
+    in-out property <string> am-edit-text: "";
+    // State drag reorder (C# PathSettingsView: threshold 6px, garis
+    // drop di baris target, lepas = pindah; pitch kartu 74px).
+    property <int> am-press-idx: -1;
+    property <length> am-press-x: 0px;
+    property <length> am-press-y: 0px;
+    property <bool> am-drag-active: false;
+    property <int> am-drag-idx: -1;
+    property <int> am-drop-idx: -1;
+    property <bool> am-drop-before: true;
 
     // --- Pembaruan (installer + auto-update, 29 Nov 2026) ---
     // Versi port Rust dari Cargo.toml (mis. "0.2.0") — BUKAN versi tampilan
@@ -3807,6 +3851,16 @@ export component SettingsView inherits Rectangle {
                 sv-paths := Flickable {
                     x: 0; y: 0; width: 100%; height: 100%;
                     visible: root.group == "Paths";
+                    // Drag reorder kartu TAMBAHAN MASTER: saat pointer
+                    // menekan kartu (am-press-idx >= 0), Flickable jangan
+                    // ikut scroll — kalau ikut, gesture dibatalkan (cancel)
+                    // dan drag mati sebelum sampai target. Nonaktifkan
+                    // sejak TEKAN (bukan sejak drag aktif): Flickable
+                    // tidak pernah memulai scroll, jadi tidak ada cancel.
+                    // Lepas tekan -> interaktif lagi (drag-release reset
+                    // am-press-idx). Scroll halaman tetap bisa dari area
+                    // lain (sela seksi, field lain).
+                    interactive: root.am-press-idx < 0;
                     VerticalLayout {
                         x: 0; width: content-rect.width;
                         // Isi rapat di atas (alignment start): tanpa ini,
@@ -4112,6 +4166,119 @@ export component SettingsView inherits Rectangle {
                                     clicked => { root.browse-path("pasfoto"); }
                                 }
                             }
+                        }
+
+                        // TAMBAHAN MASTER — editor pindah dari tab MASTER
+                        // Panel Samping ke sini (keputusan abeng 30 Nov
+                        // 15:30, PR susulan #6): kartu ala C#
+                        // `PathSettingsView.axaml` — "Edit Link" di baris
+                        // 1, kotak "Ikon Root" 13 ikon + "Warna Root"
+                        // (field hex bebas + dot preset + Reset).
+                        Text {
+                            text: "TAMBAHAN MASTER";
+                            font-size: Design.font-h3;
+                            font-weight: 700;
+                            color: Design.text-primary;
+                        }
+                        Text {
+                            text: "Folder master tambahan yang akan muncul di Master File Browser.";
+                            font-size: Design.font-body;
+                            color: Design.text-secondary;
+                            wrap: word-wrap;
+                            width: 100%;
+                        }
+                        // Kartu di dalam VerticalLayout sendiri (spacing
+                        // 12px) — hitung drop-index drag (pitch 74px)
+                        // mengasumsikan kartu pertama di y=0 (pola panel
+                        // PR #6); spacing-lg layout luar tidak ikut.
+                        VerticalLayout {
+                            spacing: 12px;
+                            if root.am-names.length == 0 : Text {
+                                text: "Belum ada folder master tambahan — klik \"Tambah Folder Master\" di bawah.";
+                                font-size: Design.font-body;
+                                color: Design.text-muted;
+                                wrap: word-wrap;
+                                width: 100%;
+                            }
+                            for item[i] in root.am-names : MasterExtraRow {
+                                name: item;
+                                path: root.am-paths[i];
+                                dot-color: root.am-colors[i];
+                                icon-name: root.am-icons[i];
+                                color-hex: root.am-color-hexes[i];
+                                appearance-open: root.am-appearance-open[i];
+                                row-idx: i;
+                                drop-line: (root.am-drag-active && root.am-drop-idx == i) ? (root.am-drop-before ? "top" : "bottom") : "";
+                                drag-press(idx, x, y) => {
+                                    root.am-press-idx = idx;
+                                    root.am-press-x = x;
+                                    root.am-press-y = y;
+                                }
+                                drag-move(idx, x, y, list-y) => {
+                                    if (root.am-press-idx < 0 || root.am-names.length == 0) { return; }
+                                    if (!root.am-drag-active) {
+                                        // Threshold 6px ala C# (salah satu sumbu).
+                                        if (x - root.am-press-x < 6px && root.am-press-x - x < 6px && y - root.am-press-y < 6px && root.am-press-y - y < 6px) { return; }
+                                        root.am-drag-active = true;
+                                        root.am-drag-idx = root.am-press-idx;
+                                        // Tutup semua kotak penampilan: pitch
+                                        // kembali 62px (kartu tertutup) supaya
+                                        // hitung baris target benar; kartu yang
+                                        // di-drag tidak dibuat ulang (hanya
+                                        // array am-appearance-open didorong).
+                                        root.am-close-appearance();
+                                    }
+                                    // Baris target dari list-y (pitch 74px:
+                                    // kartu 62px + spacing 12px).
+                                    root.am-drop-idx = Math.floor(list-y / 74px);
+                                    if (root.am-drop-idx < 0) { root.am-drop-idx = 0; }
+                                    if (root.am-drop-idx > root.am-names.length - 1) { root.am-drop-idx = root.am-names.length - 1; }
+                                    root.am-drop-before = (list-y - root.am-drop-idx * 74px) < 37px;
+                                }
+                                drag-release(idx) => {
+                                    if (root.am-drag-active && root.am-drop-idx >= 0 && root.am-drag-idx >= 0) {
+                                        root.am-drag-drop(root.am-drag-idx, root.am-drop-idx, root.am-drop-before);
+                                    }
+                                    root.am-drag-active = false;
+                                    root.am-drag-idx = -1;
+                                    root.am-drop-idx = -1;
+                                    root.am-press-idx = -1;
+                                }
+                                edit-kind: root.am-edit-idx == i ? root.am-edit-kind : "";
+                                edit-text <=> root.am-edit-text;
+                                edit-start(kind) => {
+                                    root.am-edit-idx = i;
+                                    root.am-edit-kind = kind;
+                                    root.am-edit-text = kind == "name" ? item : root.am-paths[i];
+                                }
+                                edit-commit(kind, text) => {
+                                    if (kind == "name") {
+                                        root.am-set-name(i, text);
+                                    } else {
+                                        root.am-set-path(i, text);
+                                    }
+                                    root.am-edit-idx = -1;
+                                    root.am-edit-kind = "";
+                                }
+                                edit-cancel() => {
+                                    root.am-edit-idx = -1;
+                                    root.am-edit-kind = "";
+                                }
+                                cycle-color() => { root.am-cycle-color(i); }
+                                cycle-icon() => { root.am-cycle-icon(i); }
+                                pick-path() => { root.am-pick-path(i); }
+                                toggle-appearance() => { root.am-toggle-appearance(i); }
+                                set-icon(icon) => { root.am-set-icon(i, icon); }
+                                set-color(color) => { root.am-set-color(i, color); }
+                                set-color-hex(hex) => { root.am-set-color-hex(i, hex); }
+                                reset-appearance() => { root.am-reset-appearance(i); }
+                                delete() => { root.am-delete(i); }
+                            }
+                        }
+                        Btn {
+                            label: "Tambah Folder Master";
+                            variant: "secondary";
+                            clicked => { root.am-add(); }
                         }
                     }
                 }

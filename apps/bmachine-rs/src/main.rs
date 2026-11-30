@@ -8405,37 +8405,36 @@ fn push_am_appearance_open(
     )));
 }
 
-/// Dorong grup TAMBAHAN MASTER + DOKUMEN Panel Samping ke UI.
-/// `search` = isi `master-search` saat ini (filter nama/path,
-/// case-insensitive, ala C# `MasterSearchText`); `view_map` diisi peta
-/// indeks tampilan -> indeks asli supaya callback am-* (yang menerima
-/// indeks tampilan) menyentuh entri yang benar.
+/// Dorong grup TAMBAHAN MASTER + DOKUMEN ke UI.
+/// PR susulan #6 (30 Nov 2026): daftar am-* kini LENGKAP (tanpa filter
+/// `master-search`) — panel tidak lagi menampilkan daftar ini (hanya
+/// tree, yang difilter sendiri di `MasterTreeState::rebuild`); editor
+/// tinggal di Settings → Paths dan harus menampilkan SEMUA entri.
+/// `view_map` kini selalu identitas (indeks tampil = indeks asli);
+/// callback am-* tetap menyelesaikannya lewat peta ini.
 fn push_panel_extra_to_ui(
     ui: &AppWindow,
     master: &[panel_extra::AdditionalMasterEntry],
     docs: &[panel_extra::DokumenEntry],
-    search: &str,
     view_map: &Arc<Mutex<Vec<usize>>>,
 ) {
-    let q = search.trim().to_lowercase();
     let mut names: Vec<slint::SharedString> = Vec::new();
     let mut paths: Vec<slint::SharedString> = Vec::new();
     let mut colors: Vec<slint::Color> = Vec::new();
     let mut icons: Vec<slint::SharedString> = Vec::new();
+    let mut hexes: Vec<slint::SharedString> = Vec::new();
     let mut map: Vec<usize> = Vec::new();
     for (i, e) in master.iter().enumerate() {
-        if !q.is_empty() {
-            let hay = format!("{} {}", e.display_name(), e.path).to_lowercase();
-            if !hay.contains(&q) {
-                continue;
-            }
-        }
         names.push(slint::SharedString::from(e.display_name()));
         paths.push(slint::SharedString::from(e.path.clone()));
         let (r, g, b) =
             panel_extra::parse_hex_color(&e.effective_color()).unwrap_or((0x4A, 0x9E, 0xFF));
         colors.push(slint::Color::from_rgb_u8(r, g, b));
         icons.push(slint::SharedString::from(e.effective_icon()));
+        hexes.push(slint::SharedString::from(format!(
+            "#{:02X}{:02X}{:02X}",
+            r, g, b
+        )));
         map.push(i);
     }
     *view_map.lock().unwrap() = map;
@@ -8443,6 +8442,7 @@ fn push_panel_extra_to_ui(
     ui.set_am_paths(slint::ModelRc::new(slint::VecModel::from_slice(&paths)));
     ui.set_am_colors(slint::ModelRc::new(slint::VecModel::from_slice(&colors)));
     ui.set_am_icons(slint::ModelRc::new(slint::VecModel::from_slice(&icons)));
+    ui.set_am_color_hexes(slint::ModelRc::new(slint::VecModel::from_slice(&hexes)));
     push_am_appearance_open(ui, master, view_map);
     ui.set_doc_names(sheet_model(
         docs.iter().map(|d| d.file_name()).collect(),
@@ -8471,7 +8471,6 @@ fn repush_panel_extra(
         ui,
         &master.lock().unwrap(),
         &docs.lock().unwrap(),
-        &search,
         view_map,
     );
     let (entries, main) = {
@@ -11662,8 +11661,9 @@ fn main() -> Result<(), slint::PlatformError> {
     // `Configs.Master.AdditionalPaths`; dokumen: `Panel.Dokumen`.
     let panel_master = Arc::new(Mutex::new(Vec::<panel_extra::AdditionalMasterEntry>::new()));
     let panel_docs = Arc::new(Mutex::new(Vec::<panel_extra::DokumenEntry>::new()));
-    // Peta indeks tampilan (hasil filter `master-search`) -> indeks asli;
-    // callback am-* menerima indeks tampilan (lihat push_panel_extra_to_ui).
+    // Peta indeks tampil -> indeks asli; sejak PR susulan #6
+    // (30 Nov 2026) selalu identitas — daftar am-* tidak lagi
+    // difilter `master-search` (hanya tree yang difilter).
     let panel_master_view = Arc::new(Mutex::new(Vec::<usize>::new()));
     {
         if let Some(ref dbm) = db {
@@ -11683,7 +11683,6 @@ fn main() -> Result<(), slint::PlatformError> {
         &ui,
         &panel_master.lock().unwrap(),
         &panel_docs.lock().unwrap(),
-        "",
         &panel_master_view,
     );
 
@@ -20698,7 +20697,9 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     {
         // PR #6: pilih warna langsung dari deret "Warna Root" (bukan
-        // siklus) — hex warna palet; Reset ada di handler sendiri.
+        // siklus); PR susulan #6 (30 Nov 2026): "Warna Root" C# =
+        // ColorPicker BEBAS — warna apa pun diterima (dulu hanya 8
+        // warna palet). Reset ada di handler sendiri.
         let ui_weak = ui.as_weak();
         let db_c = db.clone();
         let master_c = panel_master.clone();
@@ -20708,17 +20709,44 @@ fn main() -> Result<(), slint::PlatformError> {
         let main_c = master_main_path.clone();
         ui.on_am_set_color(move |view_idx, color| {
             let Some(ui) = ui_weak.upgrade() else { return };
-            // Slint color -> hex "#RRGGBB" (huruf besar, sama seperti
-            // MASTER_COLORS); hanya warna palet yang diterima.
+            // Slint color -> hex "#RRGGBB" (huruf besar).
             let hex = format!(
                 "#{:02X}{:02X}{:02X}",
                 color.red(),
                 color.green(),
                 color.blue()
             );
-            if !panel_extra::MASTER_COLORS.contains(&hex.as_str()) {
+            let Some(real) = panel_master_real_idx(&view_c, view_idx) else { return };
+            let mut list = master_c.lock().unwrap();
+            if real >= list.len() {
                 return;
             }
+            list[real].color = hex;
+            persist_additional_master(&db_c, &list);
+            drop(list);
+            repush_panel_extra(&ui, &master_c, &docs_c, &view_c, &tree_c, &main_c);
+        });
+    }
+    {
+        // PR susulan #6: "Warna Root" bebas (C# ColorPicker) — hex
+        // diketik user di field Settings; normalisasi
+        // `normalize_hex_color` ("#RRGGBB"/"RRGGBB" -> "#RRGGBB"
+        // huruf besar); tidak valid -> toast, tidak disimpan.
+        let ui_weak = ui.as_weak();
+        let db_c = db.clone();
+        let master_c = panel_master.clone();
+        let docs_c = panel_docs.clone();
+        let view_c = panel_master_view.clone();
+        let tree_c = master_tree_state.clone();
+        let main_c = master_main_path.clone();
+        ui.on_am_set_color_hex(move |view_idx, hex_raw| {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let Some(hex) = panel_extra::normalize_hex_color(&hex_raw) else {
+                ui.set_toast(slint::SharedString::from(
+                    "Warna tidak valid — pakai format #RRGGBB, mis. #FF8800",
+                ));
+                return;
+            };
             let Some(real) = panel_master_real_idx(&view_c, view_idx) else { return };
             let mut list = master_c.lock().unwrap();
             if real >= list.len() {

@@ -2382,6 +2382,29 @@ sudah ada sebelumnya (bukan dari tugas ini): klik di celah
   kotak penampilan, drag-only reorder pitch 74px, 13 ikon + 8 dot palet
   + Reset) tetap didokumentasikan di entri PERUBAHAN.md PR #6
   30 Nov 2026 — itu spek editor Settings nanti.
+- Editor TAMBAHAN MASTER di Settings → Paths (PR susulan #6, 30 Nov
+  2026): seksi TAMBAHAN MASTER di akhir grup PATHS (setelah "Master Pas
+  Foto"), judul + desc C# + loop `MasterExtraRow` (baru
+  `ui/master_extra.slint`, diekstrak dari logpanel) + tombol "Tambah
+  Folder Master". Kartu: baris 1 dot + ikon 15px + nama + pensil +
+  "Edit Link" + browse + trash merah; baris 2 path (klik = edit
+  inline); kotak penampilan 100px: "Ikon Root" 13 ikon C# + "Warna
+  Root" field hex bebas + swatch + 8 dot preset + Reset; kartu terbuka
+  164px / tertutup 62px. **"Warna Root" = ColorPicker bebas ala C#**
+  (`PathSettingsView.axaml:164`): field hex bebas adalah pemilih
+  utamanya, 8 dot hanya preset; `am-set-color-hex` menolak hex tidak
+  valid dengan toast. `init` WAJIB untuk nilai awal turunan repush:
+  repush Rust dengan ModelRc baru membuat ulang baris `for` — handler
+  `changed` tidak jalan untuk nilai awal instance baru, jadi
+  `hex-draft` diisi di `init` (`root.hex-draft = root.color-hex;`).
+  **Drag reorder di dalam Flickable:** Flickable merebut drag vertikal
+  (konten scroll, kartu ikut pointer, target drop tak pernah berubah)
+  dan menonaktifkannya di tengah gesture membatalkan gesture
+  (`cancel` mematikan drag). Aturan: `sv-paths.interactive:
+  root.am-press-idx < 0;` — Flickable nonaktif sejak TEKAN pada kartu,
+  bukan sejak drag aktif; scroll halaman tetap bisa dari area lain.
+  Edit di Settings berlaku LANGSUNG ke tree panel (repush yang sama)
+  tanpa restart; urutan tree mengikuti urutan kartu.
 - Tab MASTER — Master Browser tree (C# `BatchVM.MasterNodes`, 30 Nov
   2026, komplain abeng 30 Nov 03:47): root = tiap path tambahan +
   path master utama (`Configs.Master.LastTemplatePath`, tanpa

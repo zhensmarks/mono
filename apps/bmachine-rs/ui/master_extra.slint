@@ -1,0 +1,613 @@
+// Editor kartu TAMBAHAN MASTER (C# EditablePathItem, Settings → Paths).
+// Dipindah dari ui/logpanel.slint 30 Nov 2026 (PR susulan #6): editor
+// dicopot dari tab MASTER Panel Samping atas keputusan abeng 15:30 —
+// tab MASTER kini hanya tree; editor tinggal di sini, dipakai
+// SettingsView (ui/settings.slint). Satu komponen, satu host — jangan
+// duplikasi kartu ini (pola tear-off DOC, ui/doc.slint).
+
+import { Design, SvgIcon } from "design.slint";
+
+component MiniBtn inherits Rectangle {
+    in property <string> label;
+    in property <string> icon-name: "";
+    callback clicked();
+
+    height: 24px;
+    background: btn-touch.has-hover ? Design.bg-hover : Design.surface-elevated;
+    border-color: Design.separator;
+    border-width: 1px;
+    border-radius: Design.radius-sm;
+
+    btn-touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        spacing: 4px;
+        padding-left: 8px;
+        padding-right: 8px;
+        alignment: center;
+
+        if root.icon-name != "" : VerticalLayout {
+            alignment: center;
+            SvgIcon {
+                name: root.icon-name;
+                size: 11px;
+                icon-color: Design.text-secondary;
+            }
+        }
+
+        Text {
+            text: root.label;
+            font-size: 11px;
+            font-weight: 700;
+            color: Design.text-secondary;
+            vertical-alignment: center;
+        }
+    }
+}
+
+
+// Tombol ikon 22px di baris panel (aksi baris: edit, naik/turun, hapus).
+component RowBtn inherits Rectangle {
+    in property <string> icon-name: "";
+    in property <string> glyph: "";
+    in property <bool> enabled: true;
+    // Warna ikon/glyph — default abu-abu; hapus memakai merah
+    // (Design.status-danger, paritas tombol hapus C#).
+    in property <color> icon-color: Design.text-secondary;
+    callback clicked();
+
+    width: 22px;
+    height: 22px;
+    background: btn-touch.has-hover ? Design.bg-hover : transparent;
+    border-radius: 4px;
+    opacity: root.enabled ? 1 : 0.35;
+
+    btn-touch := TouchArea {
+        mouse-cursor: pointer;
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+
+    if root.icon-name != "" : SvgIcon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        name: root.icon-name;
+        size: 13px;
+        icon-color: root.icon-color;
+    }
+    if root.icon-name == "" : Text {
+        text: root.glyph;
+        font-size: 12px;
+        font-weight: 700;
+        color: root.icon-color;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+
+// Tombol pilih ikon 28px di kotak penampilan (PR #6) — 28px supaya
+// menerima klik/hover (pelajaran baris 26px, §18.4). Terpilih =
+// latar aksen + ikon warna efektif; sisanya abu-abu.
+component IconPickBtn inherits Rectangle {
+    in property <string> icon-name;
+    in property <bool> selected: false;
+    in property <color> pick-color: Design.text-primary;
+    callback clicked();
+
+    width: 28px;
+    height: 28px;
+    background: selected ? Design.accent-subtle : (btn-touch.has-hover ? Design.bg-hover : transparent);
+    border-color: selected ? Design.accent : transparent;
+    border-width: 1px;
+    border-radius: Design.radius-sm;
+
+    btn-touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    SvgIcon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        name: root.icon-name;
+        size: 15px;
+        icon-color: selected ? root.pick-color : Design.text-secondary;
+    }
+}
+
+// Dot warna 18px di kotak penampilan (PR #6) — terpilih = ring aksen.
+component ColorDotBtn inherits Rectangle {
+    in property <color> dot-color;
+    in property <bool> selected: false;
+    callback clicked();
+
+    width: 18px;
+    height: 18px;
+    background: root.dot-color;
+    border-color: selected ? Design.accent : transparent;
+    border-width: 2px;
+    border-radius: 9px;
+
+    btn-touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+
+// Satu kartu TAMBAHAN MASTER (C# EditablePathItem, Settings → Paths).
+// Kartu (border CardBackground, RadiusMd, Padding 10,6, margin bawah
+// 12): baris 1 = dot warna + ikon root 15px warna efektif + nama tampil
+// SemiBold 13 + "Edit Link" + browse + hapus (merah) — persis C#
+// (Settings lebar, tidak seperti panel sempit PR #6 yang memindah
+// "Edit Link" ke baris 2); baris 2 = path (klik = edit inline); bila
+// kotak penampilan terbuka: "Ikon Root" (13 ikon C#) + "Warna Root"
+// (ColorPicker bebas C# = field hex + swatch + 8 dot preset + Reset);
+// bila edit path: "Lokasi Path:" + TextBox + Selesai. Tap badan kartu
+// = buka/tutup kotak penampilan (C# Tap → IsAppearanceOpen); drag
+// badan = reorder (threshold 6px). Edit nama via pensil (C# DoubleTap
+// belum didukung — lihat PERUBAHAN.md).
+export component MasterExtraRow inherits Rectangle {
+    in property <string> name;
+    in property <string> path;
+    in property <color> dot-color;
+    in property <string> icon-name;
+    // Kotak "Ikon Root" + "Warna Root" sedang terbuka (didorong Rust,
+    // sejajar am-* — hidup di AdditionalMasterEntry.appearance_open).
+    in property <bool> appearance-open: false;
+    // Indeks baris di daftar TAMPIL (untuk drag); garis drop C#
+    // (MasterPathDropIndicator, 3px biru, atas/bawah baris target).
+    in property <int> row-idx: 0;
+    in property <string> drop-line: "";
+    // Mode edit inline (diatur parent): "" | "name" | "path".
+    in property <string> edit-kind;
+    in-out property <string> edit-text;
+    callback edit-start(string);
+    callback edit-commit(string, string);
+    callback edit-cancel();
+    callback cycle-color();
+    callback cycle-icon();
+    callback pick-path();
+    callback delete();
+    // PR #6: tap kartu = buka/tutup kotak penampilan; pilih ikon/warna
+    // langsung dari deret pemilih; Reset = ikon + warna default C#.
+    callback toggle-appearance();
+    callback set-icon(string);
+    callback set-color(color);
+    // PR susulan #6 (Settings, 30 Nov 2026): "Warna Root" C# =
+    // ColorPicker BEBAS (PathSettingsView.axaml) — Slint tidak punya
+    // ColorPicker, jadi field hex bebas + swatch + dot preset. Hex
+    // efektif ("#RRGGBB", huruf besar) didorong Rust sejajar am-*.
+    in property <string> color-hex: "#4A9EFF";
+    callback set-color-hex(string);
+    callback reset-appearance();
+    // Drag reorder (C# PathSettingsView: tekan kiri lalu geser 6px;
+    // lepas di baris target = pindah ke sana). Zona drag = badan
+    // baris (x 46px..lebar-90px): dot/ikon (kiri) dan tombol (kanan)
+    // dikecualikan; mode edit menonaktifkan drag.
+    callback drag-press(int, length, length);
+    callback drag-move(int, length, length, length);
+    callback drag-release(int);
+
+    // Daftar pemilih — SAMAKAN dengan MASTER_ICONS / MASTER_COLORS di
+    // src/panel_extra.rs (urutan C# AvailableIcons / palet pin).
+    property <[string]> icon-list: ["folder", "folder-filled", "folder-open", "star", "star-filled", "zap", "bookmark", "heart", "heart-filled", "home", "home-2", "box", "layers"];
+    property <[color]> color-list: [#F97316, #8B5CF6, #10B981, #3B82F6, #F43F5E, #FBBF24, #06B6D4, #EC4899];
+
+    // Tinggi tertutup 62px (6 + 24 + 2 + 24 + 6 — baris 1 24px, baris
+    // 2 24px); terbuka 164px (62 + 2 + 100 kotak penampilan: padding
+    // 8 + kolom tertinggi 84 + padding 8 — kolom "Ikon Root": label
+    // 16 + 6 + 28 + 6 + 28). Pitch drag = 62 + 12 (spacing daftar)
+    // = 74px.
+    height: root.appearance-open ? 164px : 62px;
+    background: row-touch.has-hover ? Design.bg-hover : Design.card-bg;
+    border-color: Design.separator;
+    border-width: 1px;
+    border-radius: Design.radius-md;
+    clip: true;
+
+    // Garis drop C# (3px, aksen biru, di dalam baris target).
+    if root.drop-line == "top" : Rectangle {
+        x: 0; y: 0; width: 100%; height: 3px;
+        background: Design.accent;
+        border-radius: 1.5px;
+    }
+    if root.drop-line == "bottom" : Rectangle {
+        x: 0; y: parent.height - 3px; width: 100%; height: 3px;
+        background: Design.accent;
+        border-radius: 1.5px;
+    }
+
+    // State tekan untuk drag (per baris, direset saat lepas).
+    property <bool> press-armed: false;
+    property <length> press-x: 0px;
+    property <length> press-y: 0px;
+
+    row-touch := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                // Zona drag saja; tombol/dot/ikon + mode edit dikecualikan.
+                if (root.edit-kind == "" && self.mouse-x >= 46px && self.mouse-x <= parent.width - 90px) {
+                    root.press-armed = true;
+                    root.press-x = self.mouse-x;
+                    root.press-y = self.mouse-y;
+                    root.drag-press(root.row-idx, self.mouse-x, self.mouse-y);
+                }
+            } else if (ev.kind == PointerEventKind.move && root.press-armed) {
+                // list-y = y baris di konten + y pointer di baris.
+                root.drag-move(root.row-idx, self.mouse-x, self.mouse-y, root.y + self.mouse-y);
+            } else if (ev.kind == PointerEventKind.up && root.press-armed) {
+                root.press-armed = false;
+                // Tap (geser < 6px) = buka/tutup kotak penampilan ala C#;
+                // geser lebih jauh = drag reorder (tanpa toggle). Tanpa
+                // handler `clicked` di sini — itu akan menelan klik
+                // tombol anak (§18.4); tap dideteksi manual dari
+                // down/up, yang hanya sampai ke badan kartu (tombol
+                // anak punya TouchArea sendiri di atasnya).
+                if (self.mouse-x - root.press-x < 6px && root.press-x - self.mouse-x < 6px
+                    && self.mouse-y - root.press-y < 6px && root.press-y - self.mouse-y < 6px) {
+                    root.toggle-appearance();
+                }
+                root.drag-release(root.row-idx);
+            } else if (ev.kind == PointerEventKind.cancel) {
+                root.press-armed = false;
+                root.drag-release(root.row-idx);
+            }
+        }
+    }
+
+    // Fokus input saat masuk mode edit (pola rename Explorer: focus
+    // langsung + timer 50ms karena input baru muncul sering gagal fokus).
+    property <bool> focus-pending: false;
+    focus-timer := Timer {
+        interval: 50ms;
+        running: root.focus-pending;
+        triggered => {
+            root.focus-pending = false;
+            if (root.edit-kind == "name") {
+                name-input.focus();
+            } else if (root.edit-kind == "path") {
+                path-input.focus();
+            }
+        }
+    }
+    changed edit-kind => {
+        if (self.edit-kind == "name") {
+            name-input.focus();
+        } else if (self.edit-kind == "path") {
+            path-input.focus();
+        }
+        if (self.edit-kind != "") {
+            root.focus-pending = true;
+        }
+    }
+
+    // Draf field hex "Warna Root" (lokal per kartu — satu kartu
+    // mengedit dalam satu waktu, sama seperti edit-text yang dipegang
+    // parent). Disinkronkan tiap kotak dibuka + tiap warna efektif
+    // berubah (pilih dot preset / Reset / terima hex); saat user
+    // mengetik, color-hex tidak berubah jadi draf aman.
+    property <string> hex-draft: "";
+    // Repush Rust (set_am_* dengan ModelRc baru) membuat ulang baris
+    // `for` — `changed` tidak jalan untuk nilai AWAL instance baru,
+    // jadi draf harus diisi di `init` juga, kalau tidak field hex
+    // selalu kosong saat kotak dibuka (bug ketemu 30 Nov 2026, tes
+    // GUI: field kosong walau swatch biru #4A9EFF).
+    init => {
+        root.hex-draft = root.color-hex;
+    }
+    changed appearance-open => {
+        if (self.appearance-open) {
+            root.hex-draft = root.color-hex;
+        }
+    }
+    changed color-hex => {
+        if (root.appearance-open) {
+            root.hex-draft = root.color-hex;
+        }
+    }
+
+    VerticalLayout {
+        spacing: 2px;
+        padding-left: 10px;
+        padding-right: 10px;
+        padding-top: 6px;
+        padding-bottom: 6px;
+
+        // Baris 1: dot + ikon 15px + nama/editor + pensil + "Edit
+        // Link" + browse + hapus — persis C# (Settings lebar).
+        HorizontalLayout {
+            spacing: 4px;
+
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 12px;
+                    height: 12px;
+                    background: root.dot-color;
+                    border-radius: 6px;
+                    dot-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.cycle-color(); }
+                    }
+                }
+            }
+
+            Rectangle {
+                width: 22px;
+                height: 22px;
+                background: icon-touch.has-hover ? Design.bg-hover : transparent;
+                border-radius: 4px;
+                icon-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.cycle-icon(); }
+                }
+                SvgIcon {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    name: root.icon-name;
+                    size: 15px;
+                    icon-color: root.dot-color;
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+                height: 24px;
+                Text {
+                    x: 0; y: 0; width: 100%; height: 100%;
+                    visible: root.edit-kind != "name";
+                    text: root.name;
+                    font-size: 13px;
+                    font-weight: 700;
+                    color: Design.text-primary;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                Rectangle {
+                    x: 0; y: 1px; width: 100%; height: 22px;
+                    visible: root.edit-kind == "name";
+                    background: Design.bg-input;
+                    border-color: Design.border-focus;
+                    border-width: 1px;
+                    border-radius: Design.radius-sm;
+                    clip: true;
+                    name-input := TextInput {
+                        x: 6px;
+                        width: parent.width - 12px;
+                        height: 100%;
+                        text <=> root.edit-text;
+                        font-size: 13px;
+                        color: Design.text-primary;
+                        selection-foreground-color: white;
+                        selection-background-color: Design.accent;
+                        vertical-alignment: center;
+                        accepted => { root.edit-commit("name", self.text); }
+                    }
+                }
+            }
+
+            if root.edit-kind == "name" : RowBtn {
+                icon-name: "check";
+                clicked => { root.edit-commit("name", root.edit-text); }
+            }
+            if root.edit-kind == "name" : RowBtn {
+                icon-name: "x";
+                clicked => { root.edit-cancel(); }
+            }
+            if root.edit-kind == "" : RowBtn {
+                icon-name: "edit-3";
+                clicked => { root.edit-start("name"); }
+            }
+            // "Edit Link" kembali ke baris 1 seperti C# (Settings
+            // lebar — nama tidak terpotong seperti di panel PR #6).
+            if root.edit-kind == "" : MiniBtn {
+                label: "Edit Link";
+                icon-name: "edit-3";
+                clicked => { root.edit-start("path"); }
+            }
+            if root.edit-kind == "" : RowBtn {
+                icon-name: "folder-open";
+                clicked => { root.pick-path(); }
+            }
+            if root.edit-kind == "" : RowBtn {
+                icon-name: "trash";
+                icon-color: Design.status-danger;
+                clicked => { root.delete(); }
+            }
+        }
+
+        // Baris 2: path (klik = edit inline) / editor path.
+        // Indent 36px supaya path sejajar dengan nama (nama di x=52:
+        // padding 10 + dot 12 + gap 4 + ikon 22 + gap 4; path di x=52:
+        // padding 10 + indent 36 + gap 6); saat mengedit, indent
+        // diganti label "Lokasi Path:" ala C# (baris 3 editor path).
+        HorizontalLayout {
+            spacing: 6px;
+            if root.edit-kind != "path" : Rectangle { width: 36px; height: 1px; }
+            if root.edit-kind == "path" : Text {
+                text: "Lokasi Path:";
+                font-size: 11px;
+                font-weight: 700;
+                color: Design.text-muted;
+                vertical-alignment: center;
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+                height: 20px;
+                Text {
+                    x: 0; y: 0; width: 100%; height: 100%;
+                    visible: root.edit-kind != "path";
+                    text: root.path;
+                    font-size: 11px;
+                    font-family: "JetBrains Mono";
+                    color: Design.text-muted;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                Rectangle {
+                    x: 0; y: 0; width: 100%; height: 20px;
+                    visible: root.edit-kind == "path";
+                    background: Design.bg-input;
+                    border-color: Design.border-focus;
+                    border-width: 1px;
+                    border-radius: Design.radius-sm;
+                    clip: true;
+                    path-input := TextInput {
+                        x: 6px;
+                        width: parent.width - 12px;
+                        height: 100%;
+                        text <=> root.edit-text;
+                        font-size: 11px;
+                        font-family: "JetBrains Mono";
+                        color: Design.text-primary;
+                        selection-foreground-color: white;
+                        selection-background-color: Design.accent;
+                        vertical-alignment: center;
+                        accepted => { root.edit-commit("path", self.text); }
+                    }
+                }
+                if root.edit-kind != "path" : TouchArea {
+                    x: 0; y: 0; width: 100%; height: 100%;
+                    mouse-cursor: pointer;
+                    clicked => { root.edit-start("path"); }
+                }
+            }
+
+            if root.edit-kind == "path" : RowBtn {
+                icon-name: "check";
+                clicked => { root.edit-commit("path", root.edit-text); }
+            }
+            if root.edit-kind == "path" : RowBtn {
+                icon-name: "x";
+                clicked => { root.edit-cancel(); }
+            }
+        }
+
+        // Baris 3: kotak penampilan (C# IsAppearanceOpen) — "Ikon Root"
+        // (13 ikon C#) + "Warna Root" (ColorPicker bebas C# = field hex
+        // + swatch + 8 dot preset + Reset). Tinggi 100px (lihat
+        // hitungan di atas) — isi pas, tanpa scroll dalam.
+        if root.appearance-open : Rectangle {
+            height: 100px;
+            background: Design.bg-input;
+            border-color: Design.separator;
+            border-width: 1px;
+            border-radius: Design.radius-sm;
+
+            HorizontalLayout {
+                padding: 8px;
+                spacing: 10px;
+
+                // Kolom "Ikon Root" (13 ikon C#, 7 + 6).
+                VerticalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: "Ikon Root";
+                        height: 16px;
+                        font-size: 11px;
+                        font-weight: 700;
+                        color: Design.text-muted;
+                        vertical-alignment: center;
+                    }
+                    HorizontalLayout {
+                        height: 28px;
+                        spacing: 4px;
+                        for j in 7 : IconPickBtn {
+                            icon-name: root.icon-list[j];
+                            selected: root.icon-list[j] == root.icon-name;
+                            pick-color: root.dot-color;
+                            clicked => { root.set-icon(root.icon-list[j]); }
+                        }
+                    }
+                    HorizontalLayout {
+                        height: 28px;
+                        spacing: 4px;
+                        for j in 6 : IconPickBtn {
+                            icon-name: root.icon-list[7 + j];
+                            selected: root.icon-list[7 + j] == root.icon-name;
+                            pick-color: root.dot-color;
+                            clicked => { root.set-icon(root.icon-list[7 + j]); }
+                        }
+                    }
+                }
+
+                // Kolom "Warna Root": field hex bebas + swatch + 8 dot
+                // preset (C# ColorPicker — Slint tidak punya ColorPicker,
+                // jadi ketik hex + Enter).
+                VerticalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: "Warna Root";
+                        height: 16px;
+                        font-size: 11px;
+                        font-weight: 700;
+                        color: Design.text-muted;
+                        vertical-alignment: center;
+                    }
+                    HorizontalLayout {
+                        height: 24px;
+                        spacing: 6px;
+                        Rectangle {
+                            width: 84px;
+                            height: 24px;
+                            background: Design.bg-input;
+                            border-color: Design.border-focus;
+                            border-width: 1px;
+                            border-radius: Design.radius-sm;
+                            clip: true;
+                            hex-input := TextInput {
+                                x: 6px;
+                                width: parent.width - 12px;
+                                height: 100%;
+                                text <=> root.hex-draft;
+                                font-size: 11px;
+                                font-family: "JetBrains Mono";
+                                color: Design.text-primary;
+                                selection-foreground-color: white;
+                                selection-background-color: Design.accent;
+                                vertical-alignment: center;
+                                accepted => { root.set-color-hex(root.hex-draft); }
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 18px;
+                                height: 18px;
+                                background: root.dot-color;
+                                border-color: Design.separator;
+                                border-width: 1px;
+                                border-radius: 9px;
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        height: 18px;
+                        spacing: 6px;
+                        for k in 8 : ColorDotBtn {
+                            dot-color: root.color-list[k];
+                            selected: root.color-list[k] == root.dot-color;
+                            clicked => { root.set-color(root.color-list[k]); }
+                        }
+                    }
+                }
+
+                // Reset (C# ResetVisual) — rata bawah kolom.
+                VerticalLayout {
+                    alignment: end;
+                    MiniBtn {
+                        label: "Reset";
+                        clicked => { root.reset-appearance(); }
+                    }
+                }
+            }
+        }
+    }
+}
