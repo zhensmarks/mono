@@ -5,6 +5,7 @@
 - Terverifikasi: dokumen saja, tidak ada perubahan kode — file tersimpan + commit ini ter-push ke main. Isi PR dicocokkan dengan screenshot abeng; belum ada perbaikan yang dites.
 - Masih terbuka: ke-9 PR belum dikerjakan; prioritas tertinggi #9 (freeze). Perlu konfirmasi abeng soal #3: dropdown Hitung Forja sengaja dibuat mendorong isi (48b9a68, atas instruksinya 29 Nov) — apakah yang overlay hanya dropdown Settings, atau semua dropdown termasuk Hitung?
 - Update 10:01: +1 PR (#10 radial: kombinasi shortcut Shift+Win+Oem7 ngaco + item Photoshop dipilih tapi tidak ada respon) — total 10 PR, file diperbarui.
+- Update 10:02: klarifikasi abeng soal #10 — tombol yang dipencet adalah `'` (apostrof), tampil sebagai "Oem7": secara kode Windows `'` memang VK_OEM_7, jadi ini masalah penamaan/display perekam (harus tampil karakternya, bukan nama kode OEM).
 
 ## 2026-11-30 — Dex (permintaan abeng 30 Nov 04:05) — Layout Forja: header tree segaris + header SOURCE/OUTPUT 2 baris + klik baris file 28px
 
