@@ -173,13 +173,21 @@ fn vk_to_rdev_key(vk: u32) -> Option<Key> {
         123 => Some(Key::F12),
         186 => Some(Key::SemiColon),
         187 => Some(Key::Equal),
-        188 => Some(Key::LeftBracket),
+        // PR #10 (30 Nov 2026): 188/191 TERTUKAR di sini — ground truth
+        // rdev 0.5.3 `windows/keycodes.rs`: Comma=188, Slash=191.
+        // Akibatnya shortcut keyboard `,` atau `/` tidak pernah cocok
+        // (trigger), walau `rdev_key_to_vk` merekamnya dengan benar.
+        188 => Some(Key::Comma),
         189 => Some(Key::Minus),
         190 => Some(Key::Dot),
-        191 => Some(Key::Comma),
+        191 => Some(Key::Slash),
         192 => Some(Key::BackQuote),
         // SharpHook KeyCode::VcOem6 / C# legacy radial default.
         219 => Some(Key::LeftBracket),
+        // PR #10: 220 (VK_OEM_5, backslash) HILANG — `rdev_key_to_vk`
+        // memetakan BackSlash→220, tapi arah baliknya None: shortcut
+        // `\` bisa direkam tapi tidak pernah memicu.
+        220 => Some(Key::BackSlash),
         221 => Some(Key::RightBracket),
         222 => Some(Key::Quote),
         _ => None,
@@ -293,19 +301,73 @@ fn shortcut_matches(
     }
 }
 
-fn shortcut_label(config: &RadialShortcutConfig) -> String {
-    let mut parts = Vec::new();
-    if config.Modifiers & 8 != 0 {
-        parts.push("Win");
+/// Nama tampil satu virtual key Windows untuk label shortcut.
+///
+/// (PR #10 abeng, 30 Nov 2026): abeng merekam Shift+Win+`'` tapi yang
+/// tampil "Oem7" — nama kode enum `Keys` C# (VK_OEM_7 = 0xDE). Tampilkan
+/// KARAKTER aslinya (layout US), bukan nama kode OEM: `;` `=` `,` `-`
+/// `.` `/` `` ` `` `[` `\` `]` `'`. Huruf/angka/F1–F12 + tombol bernama
+/// umum juga dipetakan; sisanya "Tombol {vk}" — tidak pernah "Oem…"
+/// atau "Key …".
+fn vk_to_display(vk: u32) -> String {
+    match vk {
+        8 => "Backspace".to_string(),
+        9 => "Tab".to_string(),
+        13 => "Enter".to_string(),
+        19 => "Pause".to_string(),
+        20 => "CapsLock".to_string(),
+        27 => "Esc".to_string(),
+        32 => "Space".to_string(),
+        33 => "PgUp".to_string(),
+        34 => "PgDn".to_string(),
+        35 => "End".to_string(),
+        36 => "Home".to_string(),
+        44 => "PrintScreen".to_string(),
+        45 => "Insert".to_string(),
+        46 => "Delete".to_string(),
+        48..=57 => ((vk as u8) as char).to_string(),
+        65..=90 => ((vk as u8) as char).to_string(),
+        96..=105 => format!("Num {}", vk - 96),
+        106 => "*".to_string(),
+        107 => "+".to_string(),
+        109 => "-".to_string(),
+        110 => ".".to_string(),
+        111 => "/".to_string(),
+        112..=123 => format!("F{}", vk - 111),
+        144 => "NumLock".to_string(),
+        145 => "ScrollLock".to_string(),
+        // Tombol OEM, layout US (VK_OEM_*): karakter yang tercetak di
+        // tombolnya, bukan nama kodenya.
+        186 => ";".to_string(),
+        187 => "=".to_string(),
+        188 => ",".to_string(),
+        189 => "-".to_string(),
+        190 => ".".to_string(),
+        191 => "/".to_string(),
+        192 => "`".to_string(),
+        219 => "[".to_string(),
+        220 => "\\".to_string(),
+        221 => "]".to_string(),
+        222 => "'".to_string(),
+        other => format!("Tombol {other}"),
     }
+}
+
+fn shortcut_label(config: &RadialShortcutConfig) -> String {
+    // Urutan modifier = paritas C# TriggerConfig.ToString():
+    // Ctrl, Shift, Alt, Win ("Shift + Win + '" — bukan "Win + Shift").
+    let mut parts = Vec::new();
     if config.Modifiers & 2 != 0 {
         parts.push("Ctrl");
+    }
+    if config.Modifiers & 4 != 0 {
+        parts.push("Shift");
     }
     if config.Modifiers & 1 != 0 {
         parts.push("Alt");
     }
-    if config.Modifiers & 4 != 0 {
-        parts.push("Shift");
+    if config.Modifiers & 8 != 0 {
+        parts.push("Win");
     }
     let trigger = if config.Type == 0 {
         match config.MouseButton {
@@ -315,13 +377,7 @@ fn shortcut_label(config: &RadialShortcutConfig) -> String {
             _ => format!("Mouse {}", config.MouseButton),
         }
     } else {
-        match config.Key {
-            222 => "'".to_string(),
-            219 => "[".to_string(),
-            221 => "]".to_string(),
-            112..=123 => format!("F{}", config.Key - 111),
-            other => format!("Key {}", other),
-        }
+        vk_to_display(config.Key)
     };
     parts.push(&trigger);
     parts.join(" + ")
@@ -2291,6 +2347,76 @@ fn apply_live_points(
 /// sebagai fallback lazy di `on_open_radial_at_cursor` bila eager
 /// gagal. Mengembalikan None bila `RadialMenuWindow::new()` gagal
 /// (pemanggil mencatatnya lewat `radial_debug_log`).
+/// Parse nama eksekusi tab DOC "send-logo - Tab N" / "send-text - Tab N"
+/// (dibangun `on_open_submenu`: `format!("{} - Tab {}", id, t + 1)`).
+/// Kembalikan (id slot induk, nomor tab 1-based).
+fn parse_doc_send_name(name: &str) -> Option<(String, usize)> {
+    let (action, rest) = name.split_once(" - Tab ")?;
+    let tab_no: usize = rest.trim().parse().ok()?;
+    if tab_no == 0 || action.trim().is_empty() {
+        return None;
+    }
+    Some((action.trim().to_string(), tab_no))
+}
+
+/// Jalankan satu file .jsx radial di Photoshop — paritas C#
+/// `RadialMenuViewModel.ExecuteScript`:
+/// 1. resolve + cek file ada (toast "file tidak ditemukan" bila tidak);
+/// 2. tulis context JSON (best-effort, paritas C# — pembaca script
+///    memakai file terbaru; gagal tulis tidak membatalkan eksekusi);
+/// 3. baca path Photoshop (`Paths.Photoshop`, fallback C#
+///    `Configs.Master.PhotoshopPath`); kosong / bukan file → toast
+///    jujur minta atur di Settings → Paths (paritas C#: log ERROR +
+///    batal);
+/// 4. `photoshop.exe -r "<jsx>"` (paritas C#
+///    `WindowsPlatformService.RunJsxInPhotoshop`); gagal spawn → toast
+///    error; sukses → toast "[Photoshop] Menjalankan: {label}".
+fn execute_radial_jsx(
+    ui: &AppWindow,
+    db: &Option<Arc<Mutex<DatabaseService>>>,
+    jsx_rel: &str,
+    label: &str,
+) {
+    let dir = batch_scripts_dir(db);
+    let p = radial_slots::resolve_jsx_path(&dir, jsx_rel);
+    if !p.is_file() {
+        ui.set_toast(slint::SharedString::from(format!(
+            "file tidak ditemukan: {}",
+            jsx_rel
+        )));
+        return;
+    }
+    if !jsx_rel.to_lowercase().ends_with(".jsx") {
+        ui.set_toast(slint::SharedString::from(format!(
+            "{} bukan file .jsx — tidak bisa dijalankan dari radial.",
+            label
+        )));
+        return;
+    }
+    let _ = crate::executor::ScriptExecutor::write_radial_context_json();
+    let ps_path = batch_db_get(db, "Paths.Photoshop", "Configs.Master.PhotoshopPath");
+    if ps_path.trim().is_empty() || !std::path::Path::new(ps_path.trim()).is_file() {
+        ui.set_toast(slint::SharedString::from(
+            "Photoshop belum diatur — atur executable Photoshop di Settings → Paths.",
+        ));
+        return;
+    }
+    match crate::executor::ScriptExecutor::run_jsx_in_photoshop(ps_path.trim(), &p) {
+        Ok(()) => {
+            ui.set_toast(slint::SharedString::from(format!(
+                "[Photoshop] Menjalankan: {}",
+                label
+            )));
+        }
+        Err(e) => {
+            ui.set_toast(slint::SharedString::from(format!(
+                "Gagal menjalankan di Photoshop: {}",
+                e
+            )));
+        }
+    }
+}
+
 fn create_radial_window(
     radial_vis: &std::rc::Rc<std::cell::Cell<bool>>,
     ui_weak: &slint::Weak<AppWindow>,
@@ -2299,6 +2425,7 @@ fn create_radial_window(
     toolbox_cell: &std::rc::Rc<std::cell::RefCell<Option<ToolboxWindow>>>,
     toolbox_visible_radial: &std::rc::Rc<std::cell::Cell<bool>>,
     toolbox_state: &std::rc::Rc<std::cell::RefCell<ToolboxState>>,
+    doc_mgr: &std::sync::Arc<std::sync::Mutex<DocManager>>,
 ) -> Option<RadialMenuWindow> {
     let w = RadialMenuWindow::new().ok()?;
     let w_weak = w.as_weak();
@@ -2316,57 +2443,70 @@ fn create_radial_window(
             ui.set_radial_open(false);
         }
     });
-    // Eksekusi slot: kirim ID slot (roda) / path JSX
-    // (petal grup) / "send-logo - Tab N" (tab DOC).
-    // Slot aksi dengan JSX yang filenya tidak ada →
-    // "file tidak ditemukan" (tidak crash); slot tanpa
-    // JSX → jalankan by nama (toast lama).
+    // Eksekusi slot — PARITAS C# (RadialMenuViewModel.ExecuteScript):
+    // dulu handler ini HANYA toast "[Photoshop] Menjalankan: …" tanpa
+    // pernah menjalankan apa pun (PR #10: abeng pilih item Photoshop,
+    // tidak ada respon). Kini: tulis context JSON → jalankan
+    // `photoshop.exe -r "<jsx>"` (WindowsPlatformService.RunJsxInPhotoshop).
     let ui_weak_exec = ui_weak.clone();
     let db_exec = db_open.clone();
+    let doc_exec = doc_mgr.clone();
     w.on_execute_script(move |name| {
         let Some(ui) = ui_weak_exec.upgrade() else {
             return;
         };
         let slots = radial_slots::load_slots(&db_exec);
-        let dir = batch_scripts_dir(&db_exec);
         // 1. ID slot roda.
         if let Some(slot) = slots.iter().find(|s| s.id.as_str() == name.as_str()) {
-            if slot.kind == "aksi" && !slot.jsx.trim().is_empty() {
-                let p = radial_slots::resolve_jsx_path(&dir, &slot.jsx);
-                if !p.is_file() {
-                    ui.set_toast(slint::SharedString::from(format!(
-                        "file tidak ditemukan: {}",
-                        slot.jsx
-                    )));
+            if slot.jsx.trim().is_empty() {
+                // Induk grup / nav tidak dieksekusi (grup hanya membuka
+                // cincin luar, nav pindah halaman) — diam saja.
+                if slot.kind == "grup" || slot.kind == "nav" {
                     return;
                 }
-            }
-            ui.set_toast(slint::SharedString::from(format!(
-                "[Photoshop] Menjalankan: {}",
-                slot.label
-            )));
-            return;
-        }
-        // 2. Path JSX (petal anggota grup).
-        if name.ends_with(".jsx") || name.contains('/') || name.contains('\\') {
-            let p = radial_slots::resolve_jsx_path(&dir, &name);
-            if !p.is_file() {
                 ui.set_toast(slint::SharedString::from(format!(
-                    "file tidak ditemukan: {}",
-                    name
+                    "{} belum terikat file JSX — atur di Settings → Radial Menu.",
+                    slot.label
                 )));
                 return;
             }
-            ui.set_toast(slint::SharedString::from(format!(
-                "[Photoshop] Menjalankan: {}",
-                radial_slots::member_display_label(&name)
-            )));
+            execute_radial_jsx(&ui, &db_exec, &slot.jsx, &slot.label);
             return;
         }
-        // 3. Legacy (tab DOC "send-logo - Tab N" dll.).
+        // 2. Tab DOC "send-logo - Tab N" / "send-text - Tab N": siapkan
+        // doc_info.json tab itu dulu (paritas C# PrepareDocSend), lalu
+        // jalankan JSX slot induknya. Gagal menyiapkan DOC = jalan
+        // dengan doc_info.json saat ini (fallback C# ExecuteItem).
+        if let Some((action, tab_no)) = parse_doc_send_name(name.as_str()) {
+            if let Ok(mgr) = doc_exec.lock() {
+                let _ = mgr.write_doc_info_json(tab_no.saturating_sub(1));
+            }
+            match slots.iter().find(|s| s.id == action) {
+                Some(slot) if !slot.jsx.trim().is_empty() => {
+                    execute_radial_jsx(
+                        &ui,
+                        &db_exec,
+                        &slot.jsx,
+                        &format!("{} (DOC Tab {})", slot.label, tab_no),
+                    );
+                }
+                _ => {
+                    ui.set_toast(slint::SharedString::from(format!(
+                        "Slot {action} belum terikat file JSX — atur di Settings → Radial Menu."
+                    )));
+                }
+            }
+            return;
+        }
+        // 3. Path JSX (petal anggota grup).
+        if name.ends_with(".jsx") || name.contains('/') || name.contains('\\') {
+            let label = radial_slots::member_display_label(&name);
+            execute_radial_jsx(&ui, &db_exec, &name, &label);
+            return;
+        }
+        // 4. Nama lain — tidak ada aksi yang terikat.
         ui.set_toast(slint::SharedString::from(format!(
-            "[Photoshop] Menjalankan: {}",
-            name
+            "{name} tidak terikat aksi apa pun."
         )));
     });
     let ui_weak_toast = ui_weak.clone();
@@ -5968,6 +6108,90 @@ mod radial_shortcut_tests {
     }
 
     #[test]
+    fn oem_keys_display_as_characters_not_oem_names() {
+        // PR #10: abeng merekam Shift+Win+`'` — label harus "Shift + Win + '",
+        // bukan "Shift + Win + Oem7". Semua VK OEM tampil sebagai karakter
+        // layout US, tidak pernah "Oem…".
+        let cases: [(u32, &str); 11] = [
+            (186, ";"),
+            (187, "="),
+            (188, ","),
+            (189, "-"),
+            (190, "."),
+            (191, "/"),
+            (192, "`"),
+            (219, "["),
+            (220, "\\"),
+            (221, "]"),
+            (222, "'"),
+        ];
+        for (vk, ch) in cases {
+            assert_eq!(vk_to_display(vk), ch, "VK {vk}");
+            let cfg = RadialShortcutConfig {
+                Type: 1,
+                MouseButton: 2,
+                Key: vk,
+                Modifiers: 4,
+            };
+            assert!(
+                !shortcut_label(&cfg).contains("Oem"),
+                "label {:?} masih mengandung Oem",
+                shortcut_label(&cfg)
+            );
+            assert_eq!(shortcut_label(&cfg), format!("Shift + {ch}"));
+        }
+        // Kombinasi persis abeng: Shift+Win+apostrof.
+        let cfg = RadialShortcutConfig {
+            Type: 1,
+            MouseButton: 2,
+            Key: 222,
+            Modifiers: 12,
+        };
+        assert_eq!(shortcut_label(&cfg), "Shift + Win + '");
+        // Fallback tidak pernah "Key N" / "OemN".
+        assert_eq!(vk_to_display(255), "Tombol 255");
+    }
+
+    #[test]
+    fn oem_vk_round_trips_through_rdev() {
+        // PR #10: 188/191 tertukar di vk_to_rdev_key (Comma↔Slash) dan
+        // 220 (BackSlash) hilang — shortcut `,` `/` `\` direkam benar
+        // tapi tidak pernah cocok saat ditekan. Ground truth: rdev 0.5.3
+        // windows/keycodes.rs (Comma=188, Slash=191, BackSlash=220).
+        for key in [
+            Key::SemiColon,
+            Key::Equal,
+            Key::Comma,
+            Key::Minus,
+            Key::Dot,
+            Key::Slash,
+            Key::BackQuote,
+            Key::LeftBracket,
+            Key::BackSlash,
+            Key::RightBracket,
+            Key::Quote,
+        ] {
+            let vk = rdev_key_to_vk(key).expect("rdev_key_to_vk");
+            assert_eq!(vk_to_rdev_key(vk), Some(key), "VK {vk}");
+        }
+    }
+
+    #[test]
+    fn comma_slash_backslash_shortcuts_match() {
+        // Dulu gagal: vk_to_rdev_key(188)=LeftBracket, (191)=Comma,
+        // (220)=None — trigger tidak pernah cocok.
+        for (vk, key) in [(188, Key::Comma), (191, Key::Slash), (220, Key::BackSlash)] {
+            let cfg = RadialShortcutConfig {
+                Type: 1,
+                MouseButton: 2,
+                Key: vk,
+                Modifiers: 4,
+            };
+            assert!(shortcut_matches(&cfg, Some(key), None, 4), "VK {vk}");
+        }
+    }
+
+    #[test]
     fn mouse_shortcut_requires_matching_button_and_exact_modifiers() {
         let cfg = RadialShortcutConfig {
             Type: 0,
@@ -6037,6 +6261,23 @@ mod radial_shortcut_tests {
 #[cfg(test)]
 mod radial_window_tests {
     use super::*;
+
+    #[test]
+    fn doc_send_name_parses_tab_number() {
+        // PR #10: nama eksekusi tab DOC "send-logo - Tab N".
+        assert_eq!(
+            parse_doc_send_name("send-logo - Tab 1"),
+            Some(("send-logo".to_string(), 1))
+        );
+        assert_eq!(
+            parse_doc_send_name("send-text - Tab 3"),
+            Some(("send-text".to_string(), 3))
+        );
+        assert_eq!(parse_doc_send_name("send-logo"), None);
+        assert_eq!(parse_doc_send_name("send-logo - Tab 0"), None);
+        assert_eq!(parse_doc_send_name("send-logo - Tab x"), None);
+        assert_eq!(parse_doc_send_name("Action/_tb_C-REDAKSI.jsx"), None);
+    }
 
     #[test]
     fn radial_origin_centers_320_window_on_cursor() {
@@ -15916,6 +16157,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let toolbox_state_radial = toolbox_state.clone();
         let ui_weak = ui.as_weak();
         let db_open = db.clone();
+        let doc_mgr_open = doc_mgr.clone();
         ui.on_open_radial_at_cursor(move || {
             radial_debug_log("open-radial-at-cursor: watcher radial-open=true");
             let mut opt = radial_cell.borrow_mut();
@@ -15929,6 +16171,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     &toolbox_cell,
                     &toolbox_visible_radial,
                     &toolbox_state_radial,
+                    &doc_mgr_open,
                 ) {
                     Some(w) => {
                         radial_debug_log("lazy create: RadialMenuWindow::new() ok");
@@ -16070,6 +16313,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 &toolbox_win_cell,
                 &toolbox_visible,
                 &toolbox_state,
+                &doc_mgr,
             ) {
                 Some(w) => {
                     radial_debug_log("eager create: RadialMenuWindow::new() ok (hidden)");

@@ -52,7 +52,7 @@ impl ScriptExecutor {
         }
     }
 
-    /// Meluncurkan file Photoshop atau skrip JSX ke Photoshop
+    /// Menjalankan file Photoshop atau skrip JSX ke Photoshop
     pub fn open_in_photoshop(ps_path: Option<&str>, target_file: &str) -> Result<(), String> {
         if let Some(path) = ps_path {
             if Path::new(path).exists() {
@@ -70,5 +70,123 @@ impl ScriptExecutor {
             .spawn()
             .map_err(|e| format!("Gagal membuka default shell: {}", e))?;
         Ok(())
+    }
+
+    /// Menjalankan satu file .jsx di Photoshop — paritas C#
+    /// `WindowsPlatformService.RunJsxInPhotoshop`:
+    /// `photoshop.exe -r "<jsx>"` (flag `-r` = jalankan script di
+    /// Photoshop yang sedang berjalan / ExtendScript remote).
+    ///
+    /// PR #10 (30 Nov 2026): handler eksekusi radial dulu HANYA toast
+    /// "[Photoshop] Menjalankan: …" tanpa pernah menjalankan apa pun —
+    /// abeng pilih item Photoshop, tidak ada respon. Kini spawn beneran.
+    /// Spawn jalan di semua platform (Command::new); di Linux yang gagal
+    /// hanyalah "exe tidak ada" — pemanggil wajib memeriksa dulu path
+    /// Photoshop-nya (paritas C#: `IsExecutableValid`).
+    pub fn run_jsx_in_photoshop(photoshop_path: &str, jsx_path: &Path) -> Result<(), String> {
+        Command::new(photoshop_path)
+            .arg("-r")
+            .arg(jsx_path)
+            .spawn()
+            .map_err(|e| {
+                format!(
+                    "Gagal meluncurkan Photoshop ({}): {}",
+                    photoshop_path, e
+                )
+            })?;
+        Ok(())
+    }
+
+    /// Menulis context JSON radial — paritas C#
+    /// `RadialMenuViewModel.ExecuteScript` → `BmachineContextService`:
+    /// `{"SourceFolders":[],"OutputBasePath":"","UseInput":false,
+    /// "UseOutput":false}` ke temp `bmachine_context_<millis>_<pid>.json`
+    /// (nama unik per pemanggilan supaya dua eksekusi berurutan tidak
+    /// saling mengunci file yang sama). Pembaca script memakai file
+    /// terbaru. Best-effort: pemanggil boleh mengabaikan Err.
+    pub fn write_radial_context_json() -> Result<PathBuf, String> {
+        let millis = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        let name = format!("bmachine_context_{}_{}.json", millis, std::process::id());
+        let path = std::env::temp_dir().join(name);
+        let json = "{\"SourceFolders\":[],\"OutputBasePath\":\"\",\"UseInput\":false,\"UseOutput\":false}";
+        std::fs::write(&path, json).map_err(|e| format!("Gagal menulis context: {}", e))?;
+        Ok(path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    /// Fake "photoshop.exe": mencatat semua argumen ke file log.
+    fn fake_photoshop(dir: &Path) -> PathBuf {
+        let script = dir.join("fake-photoshop.sh");
+        let log = dir.join("photoshop-calls.log");
+        let mut f = std::fs::File::create(&script).unwrap();
+        writeln!(f, "#!/bin/sh").unwrap();
+        writeln!(f, "echo \"$@\" >> \"{}\"", log.display()).unwrap();
+        drop(f);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        script
+    }
+
+    #[test]
+    fn run_jsx_in_photoshop_spawns_with_minus_r() {
+        // PR #10: flag -r (paritas C#) + path JSX diteruskan utuh.
+        let dir = std::env::temp_dir().join(format!(
+            "bmachine-pr10-test-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::create_dir_all(&dir);
+        let ps = fake_photoshop(&dir);
+        let jsx = dir.join("SEND-LOGO.jsx");
+        std::fs::write(&jsx, "// dummy").unwrap();
+        assert!(ScriptExecutor::run_jsx_in_photoshop(ps.to_str().unwrap(), &jsx).is_ok());
+        // Spawn async — beri waktu proses fake selesai menulis log.
+        for _ in 0..50 {
+            if dir.join("photoshop-calls.log").exists() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let log = std::fs::read_to_string(dir.join("photoshop-calls.log")).unwrap();
+        assert_eq!(log.trim(), format!("-r {}", jsx.display()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn run_jsx_in_photoshop_missing_exe_is_error() {
+        let r = ScriptExecutor::run_jsx_in_photoshop(
+            "/tidak/ada/photoshop.exe",
+            Path::new("/x/SEND-LOGO.jsx"),
+        );
+        assert!(r.is_err());
+    }
+
+    #[test]
+    fn write_radial_context_json_writes_csharp_shape() {
+        // Paritas C# ExecuteScript: 4 field, nama unik berprefix.
+        let path = ScriptExecutor::write_radial_context_json().unwrap();
+        assert!(path
+            .file_name()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .starts_with("bmachine_context_"));
+        let text = std::fs::read_to_string(&path).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(v["SourceFolders"], serde_json::json!([]));
+        assert_eq!(v["OutputBasePath"], serde_json::json!(""));
+        assert_eq!(v["UseInput"], serde_json::json!(false));
+        assert_eq!(v["UseOutput"], serde_json::json!(false));
+        let _ = std::fs::remove_file(&path);
     }
 }
