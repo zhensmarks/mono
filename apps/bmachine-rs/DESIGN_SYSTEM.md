@@ -732,8 +732,9 @@ lagi alasan memakai tombol kembali sebagai fallback.
   di `x: 0; y: 0; width: 100%; height: 100%`, toggle
   `visible`) — jangan pakai GridLayout untuk konten tab
   yang tumpang-tindih (kolom GridLayout mengikuti isi).
-- **Tree BATCH padat**: baris folder 36px, baris anak 26px,
-  font 12px — TIDAK ikut ui-scale (seperti tree C# yang padat).
+- **Tree BATCH padat**: baris folder 36px, baris anak 28px (BUKAN
+  26px — ambang Slint 1.19.1, lihat §18.4), font 12px — TIDAK ikut
+  ui-scale (seperti tree C# yang padat).
 - **Satu garis per batas** (§10.8); **scrollbar tersembunyi**
   (§10.6); aturan wrap §10.9.
 - **Uji di dua ukuran**: 1280×800 DAN 520×600, sebelum
@@ -1384,8 +1385,9 @@ antar-baris): "SOURCE 27_SDN RANCAIYUH I" + counter "N dipilih"
 lagi di header (abeng 29 Nov 13:21 — pending hanya untuk OUTPUT,
 tampil di dalam card OUTPUT yang kosong).
 
-- Baris folder 36px, baris anak 26px, font 12px — TIDAK ikut
-  ui-scale (tree padat seperti C#).
+- Baris folder 36px, baris anak 28px (BUKAN 26px — ambang Slint
+  1.19.1, lihat §18.4), font 12px — TIDAK ikut ui-scale (tree padat
+  seperti C#).
 - **Angka isi file (28 Nov 2026, ide abeng 15:45; "⋯" DIGANTI
   ANGKA 29 Nov 14:01, abeng):** tiap baris folder menampilkan
   jumlah file rekursif di dalamnya, di kanan nama (12px tebal,
@@ -2319,12 +2321,12 @@ sudah ada sebelumnya (bukan dari tugas ini): klik di celah
   2026, komplain abeng 30 Nov 03:47): root = tiap path tambahan +
   path master utama (`Configs.Master.LastTemplatePath`, tanpa
   warna/ikon kustom → nama folder + warna/ikon default). Baris folder
-  36px / file **28px** (BUKAN 26px seperti `BatchTreeRow` — TERBUKTI GUI
+  36px / file **28px** (BUKAN 26px — TERBUKTI GUI
   30 Nov 2026: baris file 26px TIDAK menerima klik/hover di Slint
   1.19.1, 28px ke atas jalan; ambang persis di (26, 28], penyebab di
   dalam Slint belum dipastikan — jangan "dirapikan" kembali ke 26px
-  tanpa tes klik ulang; `BatchTreeRow` masih 26px dan klik file-nya
-  pun tidak jalan — bug lama terpisah, lihat PERUBAHAN.md); root: dot
+  tanpa tes klik ulang; `BatchTreeRow` tree Forja juga sudah 28px
+  sejak commit ini, klik file-nya terverifikasi jalan). root: dot
   + nama tebal berwarna; subfolder: chevron ▸/▾ + nama tebal; file
   `.psd`/`.psb`: ikon ▤ + nama biasa. Anak dimuat LAZY saat node
   di-expand (C# `ScanDirectory`: subfolder dulu lalu file `.psd`/`.psb`,

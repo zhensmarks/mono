@@ -128,8 +128,15 @@ component BatchTreeRow inherits Rectangle {
     callback row-toggle-expand(string, string);
 
     // Baris folder 36px (50px bila ada sub-text kombinasi), baris
-    // anak (file) 26px — tree padat C#, tidak ikut ui-scale.
-    height: row-is-dir ? (root.row-count-text == "" ? 36px : 50px) : 26px;
+    // anak (file) 28px — BUKAN 26px (30 Nov 2026: baris file 26px
+    // TIDAK menerima klik/hover di Slint 1.19.1 menurut tes agent
+    // tree master — ambang di (26, 28]; JANGAN "dirapikan" kembali
+    // ke 26px tanpa tes klik ulang. Catatan jujur: di tree Forja
+    // sendiri klik/hover 26px sempat jalan di build 895512f, jadi
+    // 28px di sini penyelarasan + pencegahan, bukan perbaikan bug
+    // yang terreproduksi di tree ini). Tree padat C#, tidak ikut
+    // ui-scale.
+    height: row-is-dir ? (root.row-count-text == "" ? 36px : 50px) : 28px;
     background: row-selected ? Design.accent-subtle : (row-touch.has-hover ? Design.bg-hover : transparent);
     border-radius: Design.radius-sm;
 
@@ -537,6 +544,16 @@ export component BatchView inherits Rectangle {
     // header butuh ~950px; di bawah itu tombol terpotong (1280px
     // panel-terbuka, 960px, 520px — 28 Nov 2026).
     property <bool> narrow: root.content-width < 1000px;
+    // Sempit KHUSUS header treeview (30 Nov 2026, abeng 04:05):
+    // tombol ‹ Daftar / ☰ Tugas / ⧉ Lepas HARUS sebaris dengan
+    // dropdown sekolah (pusat vertikal sama), bukan turun ke baris
+    // 2 di jendela 960px. Satu baris butuh label ~45px + tombol
+    // ~264px + spacing 16px + dropdown min ~250px ≈ 575px; ambang
+    // 650px memberi dropdown ~325px. Di bawah itu (mis. 520px)
+    // aksi tetap turun ke baris 2 — dropdown tidak muat sebaris.
+    // `narrow` (1000px) TIDAK diubah: Daftar + footer tetap pakai
+    // ambang lama.
+    property <bool> tree-narrow: root.content-width < 650px;
 
     // Data BATCH beneran (Rust, src/batch.rs) — model flat rows.
     // SOURCE/OUTPUT dirender sebagai DAFTAR DATAR (parallel arrays):
@@ -725,9 +742,13 @@ export component BatchView inherits Rectangle {
                 // (abeng 29 Nov 14:02 — tiap panel punya Hitung
                 // sendiri). Semua kontrol 36px supaya enak
                 // diklik/dibaca; dropdown Sekolah tetap stretch
-                // supaya nama panjang terbaca utuh. Sempit (narrow):
-                // aksi turun ke baris 2 rata kanan (pola header
-                // Daftar) supaya tidak ada kontrol yang hilang.
+                // supaya nama panjang terbaca utuh. Sempit
+                // (tree-narrow < 650px, 30 Nov 2026 — ambang lama
+                // 1000px membuat tombol turun ke baris 2 di jendela
+                // 960px padahal sebaris masih muat, dan abeng
+                // melihatnya meleset dari dropdown): aksi turun ke
+                // baris 2 rata kanan (pola header Daftar) supaya
+                // tidak ada kontrol yang hilang.
                 VerticalLayout {
                     spacing: 8px * root.ui-scale;
                     HorizontalLayout {
@@ -752,7 +773,7 @@ export component BatchView inherits Rectangle {
                             // sendiri dan bisa meleset).
                             height: 36px;
                         }
-                        if !root.narrow : BatchTreeActions {
+                        if !root.tree-narrow : BatchTreeActions {
                             scale: 1;
                             show-tear-off: root.show-tear-off;
                             back-to-list() => { root.batch-back-to-list(); }
@@ -760,7 +781,7 @@ export component BatchView inherits Rectangle {
                             tear-off-center() => { root.batch-tear-off-center(); }
                         }
                     }
-                    if root.narrow : HorizontalLayout {
+                    if root.tree-narrow : HorizontalLayout {
                         alignment: end;
                         spacing: 8px;
                         BatchTreeActions {
@@ -791,32 +812,37 @@ export component BatchView inherits Rectangle {
                             padding: Design.space-md;
                             spacing: Design.space-sm;
 
-                            // Header SOURCE: label di baris 1, "Hitung"
-                            // di barisnya SENDIRI di bawah (bukan
-                            // sebaris), NAMA SEKOLAH PENUH di baris 3
+                            // Header SOURCE — 2 BARIS (abeng 30 Nov
+                            // 04:05): baris 1 = "SOURCE" + "Hitung"
+                            // SEBARIS, baris 2 = NAMA SEKOLAH PENUH
                             // (wrap, bukan elide — 28 Nov 2026: "26_TK
                             // PUTRA AMANAH (SU…" terpotong di header;
                             // abeng melarang ada yang terpotong).
                             // RINGKAS (abeng 29 Nov 13:20): font nama
-                            // 11px, baris label 18px, tanpa jarak
-                            // antar-baris — header kembali kecil seperti
-                            // dulu; nama panjang tetap wrap, tidak
-                            // dipotong. "(pending)" DIHAPUS dari header
-                            // (abeng 13:21 — pending hanya untuk
-                            // OUTPUT, dibaca dari isi card OUTPUT yang
-                            // kosong). "Hitung" WAJIB baris sendiri
-                            // (29 Nov 2026): ComboBox kustom membuka
-                            // daftarnya INLINE di bawah field; kalau
-                            // sebaris dalam baris height tetap 36px,
-                            // daftarnya meluber menumpuk tree dan klik
+                            // 11px, tanpa jarak antar-baris. "(pending)"
+                            // DIHAPUS dari header (abeng 13:21 —
+                            // pending hanya untuk OUTPUT, dibaca dari
+                            // isi card OUTPUT yang kosong).
+                            // "Hitung" SEBARIS label tapi baris 1 TANPA
+                            // height tetap (30 Nov 2026): ComboBox
+                            // kustom membuka daftarnya INLINE di bawah
+                            // field — baris height tetap 36px membuat
+                            // daftar meluber menumpuk tree dan klik
                             // item ditelan baris tree (defect 28 Nov
                             // 2026, sama seperti popup Kelola dulu).
-                            // Baris Hitung tumbuh saat terbuka dan
-                            // mendorong isi kartu ke bawah.
+                            // Baris 1 tumbuh saat dropdown terbuka
+                            // (ComboBox height + preferred-height =
+                            // 36+4+n*36) dan mendorong isi kartu ke
+                            // bawah; semua anak 36px + top-align Slint
+                            // → pusat vertikal sama dengan field (18px
+                            // dari atas baris), terbuka maupun tertutup.
+                            // "Hitung:" 36px (BUKAN 36px * ui-scale) =
+                            // tinggi natural field ComboBox (36px,
+                            // terukur 29 Nov 2026: 36px * ui-scale
+                            // membuat label meleset 16px, batch10-04).
                             VerticalLayout {
                                 spacing: 0px;
                                 HorizontalLayout {
-                                    height: 36px * root.ui-scale;
                                     spacing: 8px * root.ui-scale;
                                     Text {
                                         text: "SOURCE";
@@ -824,6 +850,7 @@ export component BatchView inherits Rectangle {
                                         font-weight: 800;
                                         color: Design.text-muted;
                                         letter-spacing: 1px * root.ui-scale;
+                                        height: 36px;
                                         vertical-alignment: center;
                                     }
                                     Text {
@@ -831,28 +858,10 @@ export component BatchView inherits Rectangle {
                                         font-size: 11px * root.ui-scale;
                                         font-weight: 700;
                                         color: Design.accent;
+                                        height: 36px;
                                         vertical-alignment: center;
                                     }
-                                }
-                                HorizontalLayout {
-                                    alignment: end;
-                                    spacing: 8px * root.ui-scale;
-                                    // "Hitung:" + ComboBox WAJIB satu
-                                    // tinggi: label 36px (BUKAN 36px *
-                                    // ui-scale) = tinggi natural field
-                                    // ComboBox (36px, terukur). Percobaan
-                                    // pertama (29 Nov 2026): ComboBox
-                                    // diberi height 36px * ui-scale
-                                    // (63px) — field TIDAK ikut membesar,
-                                    // hanya alokasi layout yang membesar
-                                    // dan field tetap 36px di ATAS
-                                    // alokasi → label (pusat 324.5) vs
-                                    // dropdown (pusat 308.5) meleset
-                                    // 16px (batch10-04). Slint
-                                    // men-top-align anak
-                                    // HorizontalLayout, jadi satu-satunya
-                                    // cara sejajar adalah kedua anak
-                                    // SAMA tinggi (36px) → pusat sama.
+                                    Rectangle { horizontal-stretch: 1; }
                                     Text {
                                         text: "Hitung:";
                                         font-size: 11px * root.ui-scale;
@@ -992,23 +1001,20 @@ export component BatchView inherits Rectangle {
                             padding: Design.space-md;
                             spacing: Design.space-sm;
 
-                            // Header OUTPUT: label di baris 1, "Hitung"
-                            // di barisnya SENDIRI di bawah (bukan
-                            // sebaris), NAMA OUTPUT PENUH di baris 3
-                            // (wrap, bukan elide — sama seperti SOURCE,
-                            // 28 Nov 2026). RINGKAS (abeng 29 Nov
-                            // 13:20): font nama 11px, baris label 18px,
-                            // tanpa jarak antar-baris. "(pending)"
+                            // Header OUTPUT — 2 BARIS (abeng 30 Nov
+                            // 04:05, sama seperti SOURCE): baris 1 =
+                            // "OUTPUT" + "Hitung" SEBARIS, baris 2 =
+                            // NAMA OUTPUT PENUH (wrap, bukan elide).
+                            // RINGKAS (abeng 29 Nov 13:20): font nama
+                            // 11px, tanpa jarak antar-baris. "(pending)"
                             // DIHAPUS dari header (abeng 13:21 — pindah
-                            // ke dalam card kosong di bawah). "Hitung"
-                            // WAJIB baris sendiri (29 Nov 2026 — alasan
-                            // sama seperti SOURCE: daftar ComboBox
-                            // INLINE, baris height tetap membuat klik
-                            // item ditelan tree).
+                            // ke dalam card kosong di bawah). Baris 1
+                            // TANPA height tetap supaya tumbuh saat
+                            // dropdown "Hitung" terbuka (lihat komentar
+                            // header SOURCE — mekanisme sama).
                             VerticalLayout {
                                 spacing: 0px;
                                 HorizontalLayout {
-                                    height: 36px * root.ui-scale;
                                     spacing: 8px * root.ui-scale;
                                     Text {
                                         text: "OUTPUT";
@@ -1016,14 +1022,10 @@ export component BatchView inherits Rectangle {
                                         font-weight: 800;
                                         color: Design.text-muted;
                                         letter-spacing: 1px * root.ui-scale;
+                                        height: 36px;
                                         vertical-alignment: center;
                                     }
-                                }
-                                HorizontalLayout {
-                                    alignment: end;
-                                    spacing: 8px * root.ui-scale;
-                                    // Sama seperti SOURCE: label 36px =
-                                    // tinggi natural field ComboBox.
+                                    Rectangle { horizontal-stretch: 1; }
                                     Text {
                                         text: "Hitung:";
                                         font-size: 11px * root.ui-scale;
