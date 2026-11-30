@@ -15,8 +15,9 @@ import { TrelloDetailPanel, MdLine, ApiComment } from "trello-detail.slint";
 import { RadialMenuView } from "radial.slint";
 import { BatchView, BatchRow, RegulerSchoolRow } from "batch.slint";
 import { SplashView } from "splash.slint";
+import { TrelloTab } from "windows.slint";
 import { ExitConfirmDialog, UpdateDialog } from "dialog.slint";
-export { SpreadsheetWindow, CardListWindow, CommentWindow, RadialMenuWindow, ToolboxWindow, ReportBugDialog, DynamicBarWindow, BatchWindow, DocWindow, DocSettingsWindow } from "windows.slint";
+export { SpreadsheetWindow, CardListWindow, CommentWindow, RadialMenuWindow, ToolboxWindow, ReportBugDialog, DynamicBarWindow, BatchWindow, DocWindow, DocSettingsWindow, TrelloTab } from "windows.slint";
 
 
 // Satu tugas Task Manager (tahap 5). state: "queued" | "running" |
@@ -180,57 +181,7 @@ component TaskCard inherits Card {
 // 2026 — kartu menyusut tapi panel tak terlihat). Dibuka otomatis saat
 // run dimulai; × menutup; "☰ Tugas" membuka lagi. Memakai TaskCard
 // yang sama dengan panel dalam-layout (dihapus).
-// Tab papan Trello (C# TrelloBoardTab + CompactTab, Styles/
-// TrelloNavigation.axaml): aktif = pill accent-subtle + indikator
-// accent 14x3 di bawah (PART_Indicator); tidak aktif = transparan
-// + teks sekunder. Warna mengikuti accent aktif (aturan C#) —
-// merah di ref trello-sidepanel-ref.jpg = accent merah saat
-// screenshot diambil; di tema default port (accent biru #3b82f6,
-// sama seperti C# default AccentBlue) tab aktif tampil biru.
-component TrelloTab inherits Rectangle {
-    in property <string> label;
-    in property <bool> selected;
-    in property <float> scale: 1;
-    callback clicked();
-
-    height: 36px * scale;
-    background: selected ? Design.accent-subtle : (tab-touch.has-hover ? Design.bg-hover : transparent);
-    border-radius: Design.radius-sm;
-
-    tab-touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-
-    // Label di tengah (padding ala C# CompactTab 12,5 — lebar tab =
-    // teks + padding).
-    HorizontalLayout {
-        width: 100%;
-        height: 100%;
-        padding-left: 12px * scale;
-        padding-right: 12px * scale;
-        alignment: center;
-        Text {
-            text: root.label;
-            font-size: 11px * scale;
-            font-weight: 800;
-            letter-spacing: 0.5px * scale;
-            color: root.selected ? Design.text-primary : Design.text-secondary;
-            vertical-alignment: center;
-        }
-    }
-
-    // Indikator aktif (C# PART_Indicator: 14x3, accent, bawah).
-    Rectangle {
-        x: (parent.width - 14px * scale) / 2;
-        y: parent.height - 3px * scale;
-        width: 14px * scale;
-        height: 3px * scale;
-        background: Design.accent;
-        border-radius: 1.5px * scale;
-        visible: root.selected;
-    }
-}
+// TrelloTab pindah ke ui/windows.slint (dipakai dashboard + CardListWindow).
 
 // ============================================================
 // FlyoutMenu — isi flyout profil (dipakai keempat gaya flyout:
@@ -2000,10 +1951,13 @@ export component AppWindow inherits Window {
 
     // Window Trello (CardListWindow C#) — dibuka dari TANDA PANAH
     // widget EDITING/REVISION/LATE: "" = tidak ada window;
-    // "EDITING"/"REVISION"/"LATE" = window kategori itu terbuka
-    // (overlay-view "TRELLO-WINDOW"). Window TIDAK memakai
-    // list-category (supaya menutup window kembali ke grid, bukan
-    // ke daftar embedded) — judul/aksen dari properti ini.
+    // "EDITING"/"REVISION"/"LATE" = kategori yang ditampilkan window
+    // SAAT INI (cermin window.category — di-set Rust saat window
+    // dibuka / ganti tab di dalam window, dikosongkan saat tutup).
+    // Tab window dan dashboard INDEPENDEN (30 Nov 2026): daftar
+    // embedded + detail dashboard HANYA pakai list-category, tidak
+    // pernah trello-window-cat — supaya ganti tab di satu tempat
+    // tidak ikut mengganti yang lain.
     in-out property <string> trello-window-cat: "";
 
     // Data daftar Trello — SATU sumber (jangan duplikasi literal di
@@ -2058,26 +2012,26 @@ export component AppWindow inherits Window {
     // Status checklist per kartu (C# TrelloCard.ChecklistStatusLabel:
     // DONE = checklist format nama user sudah diceklis, TODO = belum).
     // Badge ini penanda user apakah kartu sudah dikerjakan atau belum —
-    // JANGAN dihilangkan. list-done dihitung dari kategori/window
-    // aktif (satu sumber, tidak di-assign di handler).
+    // JANGAN dihilangkan. list-done dihitung dari list-category
+    // (dashboard) saja — window punya model card-done sendiri
+    // (tab independen, 30 Nov 2026).
     in-out property <[bool]> editing-done: [];
     in-out property <[bool]> revision-done: [];
     in-out property <[bool]> late-done: [];
-    property <[bool]> list-done: root.trello-window-cat == "EDITING" ? root.editing-done : root.trello-window-cat == "REVISION" ? root.revision-done : root.trello-window-cat == "LATE" ? root.late-done : root.list-category == "EDITING" ? root.editing-done : root.list-category == "REVISION" ? root.revision-done : root.list-category == "LATE" ? root.late-done : [];
-    // ID badge detail (sejajar list-done: window pakai trello-window-cat,
-    // embedded pakai list-category).
-    property <[string]> list-ids: root.trello-window-cat == "EDITING" ? root.editing-ids : root.trello-window-cat == "REVISION" ? root.revision-ids : root.trello-window-cat == "LATE" ? root.late-ids : root.list-category == "EDITING" ? root.editing-ids : root.list-category == "REVISION" ? root.revision-ids : root.list-category == "LATE" ? root.late-ids : [];
+    property <[bool]> list-done: root.list-category == "EDITING" ? root.editing-done : root.list-category == "REVISION" ? root.revision-done : root.list-category == "LATE" ? root.late-done : [];
+    // ID badge detail (sejajar list-done — dari list-category saja).
+    property <[string]> list-ids: root.list-category == "EDITING" ? root.editing-ids : root.list-category == "REVISION" ? root.revision-ids : root.list-category == "LATE" ? root.late-ids : [];
     // ID API kartu aktif (sejajar list-ids) — dipakai PUT deskripsi +
     // komentar ke API (trello2, item 3/4).
-    property <[string]> list-card-ids: root.trello-window-cat == "EDITING" ? root.editing-card-ids : root.trello-window-cat == "REVISION" ? root.revision-card-ids : root.trello-window-cat == "LATE" ? root.late-card-ids : root.list-category == "EDITING" ? root.editing-card-ids : root.list-category == "REVISION" ? root.revision-card-ids : root.list-category == "LATE" ? root.late-card-ids : [];
+    property <[string]> list-card-ids: root.list-category == "EDITING" ? root.editing-card-ids : root.list-category == "REVISION" ? root.revision-card-ids : root.list-category == "LATE" ? root.late-card-ids : [];
     // Link web kartu aktif (sejajar list-ids) — dipakai detail kartu
     // untuk tombol buka di browser (dari `shortUrl` API).
-    property <[string]> list-urls: root.trello-window-cat == "EDITING" ? root.editing-urls : root.trello-window-cat == "REVISION" ? root.revision-urls : root.trello-window-cat == "LATE" ? root.late-urls : root.list-category == "EDITING" ? root.editing-urls : root.list-category == "REVISION" ? root.revision-urls : root.list-category == "LATE" ? root.late-urls : [];
+    property <[string]> list-urls: root.list-category == "EDITING" ? root.editing-urls : root.list-category == "REVISION" ? root.revision-urls : root.list-category == "LATE" ? root.late-urls : [];
     // Deskripsi/label/lampiran kartu aktif (sejajar list-ids).
-    property <[string]> list-desc: root.trello-window-cat == "EDITING" ? root.editing-desc : root.trello-window-cat == "REVISION" ? root.revision-desc : root.trello-window-cat == "LATE" ? root.late-desc : root.list-category == "EDITING" ? root.editing-desc : root.list-category == "REVISION" ? root.revision-desc : root.list-category == "LATE" ? root.late-desc : [];
-    property <[string]> list-label1: root.trello-window-cat == "EDITING" ? root.editing-label1 : root.trello-window-cat == "REVISION" ? root.revision-label1 : root.trello-window-cat == "LATE" ? root.late-label1 : root.list-category == "EDITING" ? root.editing-label1 : root.list-category == "REVISION" ? root.revision-label1 : root.list-category == "LATE" ? root.late-label1 : [];
-    property <[string]> list-label2: root.trello-window-cat == "EDITING" ? root.editing-label2 : root.trello-window-cat == "REVISION" ? root.revision-label2 : root.trello-window-cat == "LATE" ? root.late-label2 : root.list-category == "EDITING" ? root.editing-label2 : root.list-category == "REVISION" ? root.revision-label2 : root.list-category == "LATE" ? root.late-label2 : [];
-    property <[int]> list-atts: root.trello-window-cat == "EDITING" ? root.editing-atts : root.trello-window-cat == "REVISION" ? root.revision-atts : root.trello-window-cat == "LATE" ? root.late-atts : root.list-category == "EDITING" ? root.editing-atts : root.list-category == "REVISION" ? root.revision-atts : root.list-category == "LATE" ? root.late-atts : [];
+    property <[string]> list-desc: root.list-category == "EDITING" ? root.editing-desc : root.list-category == "REVISION" ? root.revision-desc : root.list-category == "LATE" ? root.late-desc : [];
+    property <[string]> list-label1: root.list-category == "EDITING" ? root.editing-label1 : root.list-category == "REVISION" ? root.revision-label1 : root.list-category == "LATE" ? root.late-label1 : [];
+    property <[string]> list-label2: root.list-category == "EDITING" ? root.editing-label2 : root.list-category == "REVISION" ? root.revision-label2 : root.list-category == "LATE" ? root.late-label2 : [];
+    property <[int]> list-atts: root.list-category == "EDITING" ? root.editing-atts : root.list-category == "REVISION" ? root.revision-atts : root.list-category == "LATE" ? root.late-atts : [];
 
     // Bar status Trello (C# UnifiedTrelloView Row 0 / Row 3):
     // dot status + "Dimuat N card" + tombol + (EDITING saja)
@@ -2573,11 +2527,10 @@ export component AppWindow inherits Window {
                             root.toast = "Daftar EDITING — " + root.stat-editing + " kartu";
                         }
                         arrow-clicked => {
-                            root.list-titles = root.editing-titles;
-                            root.list-subs = root.editing-subs;
-                            root.list-due = root.editing-due;
-                            root.selected-card = "";
-                            root.trello-window-cat = "EDITING";
+                            // Hanya buka/naikkan window — JANGAN sentuh
+                            // daftar dashboard (tab independen, 30 Nov
+                            // 2026): list-titles/list-category tetap
+                            // apa adanya; kategori window diisi Rust.
                             root.open-new-card-window("EDITING");
                             root.toast = "Membuka Window Trello EDITING";
                         }
@@ -2600,11 +2553,8 @@ export component AppWindow inherits Window {
                             root.toast = "Daftar REVISION — " + root.stat-revision + " kartu";
                         }
                         arrow-clicked => {
-                            root.list-titles = root.revision-titles;
-                            root.list-subs = root.revision-subs;
-                            root.list-due = root.revision-due;
-                            root.selected-card = "";
-                            root.trello-window-cat = "REVISION";
+                            // Hanya buka/naikkan window (tab independen,
+                            // 30 Nov 2026 — lihat EDITING di atas).
                             root.open-new-card-window("REVISION");
                             root.toast = "Membuka Window Trello REVISI";
                         }
@@ -2631,11 +2581,8 @@ export component AppWindow inherits Window {
                             root.toast = "Daftar LATE — " + root.stat-late + " kartu";
                         }
                         arrow-clicked => {
-                            root.list-titles = root.late-titles;
-                            root.list-subs = root.late-subs;
-                            root.list-due = root.late-due;
-                            root.selected-card = "";
-                            root.trello-window-cat = "LATE";
+                            // Hanya buka/naikkan window (tab independen,
+                            // 30 Nov 2026 — lihat EDITING di atas).
                             root.open-new-card-window("LATE");
                             root.toast = "Membuka Window Trello SUSULAN";
                         }
@@ -2703,79 +2650,8 @@ export component AppWindow inherits Window {
                 // Header nama list BESAR dihapus (abeng 28 Nov 10:16):
                 // tab EDITING / REVISI / SUSULAN di bawah sudah
                 // menunjukkan list yang aktif — header ini redundan.
-                // Status bar "Dimuat N card" kini elemen pertama.
-
-                // Bar status Trello (C# UnifiedTrelloView: dot status
-                // + StatusMessage "Dimuat N card" + toolbar +/refresh).
-                // Tombol + HANYA di EDITING (Add Manual Cards).
-                // Di screenshot abeng 26 Nov 19:25 bar ini ada di ATAS
-                // tab (di C# embedded aslinya bar ini ada di bawah —
-                // Row 3 — tapi yang ditandai abeng adalah yang di atas).
-                Rectangle {
-                    background: Design.card-bg;
-                    border-color: Design.border-default;
-                    border-width: 1px;
-                    border-radius: Design.radius-md;
-                    HorizontalLayout {
-                        height: 36px * root.ui-scale;
-                        padding-left: 12px * root.ui-scale;
-                        padding-right: 12px * root.ui-scale;
-                        spacing: 8px * root.ui-scale;
-                        Text {
-                            text: "●";
-                            font-size: 10px * root.ui-scale;
-                            color: Design.done-text;
-                            vertical-alignment: center;
-                        }
-                        Text {
-                            text: root.trello-refreshing ? "Memuat ulang…" : "Dimuat " + root.trello-count + " card";
-                            font-size: 12px * root.ui-scale;
-                            font-weight: 500;
-                            color: Design.text-secondary;
-                            vertical-alignment: center;
-                        }
-                        Rectangle { horizontal-stretch: 1; }
-                        // Wadah tombol + (EDITING saja): lebar 0 saat
-                        // tersembunyi supaya tidak makan ruang (Slint:
-                        // visible:false saja tetap makan ruang layout).
-                        Rectangle {
-                            width: root.list-category == "EDITING" ? 28px * root.ui-scale : 0px;
-                            height: 36px * root.ui-scale;
-                            clip: true;
-                            IconBtn {
-                                x: 0px;
-                                y: (parent.height - 28px * root.ui-scale) / 2;
-                                glyph: "+";
-                                variant: "ghost";
-                                size: 28px;
-                                scale: root.ui-scale;
-                                visible: root.list-category == "EDITING";
-                                clicked => { root.add-manual-open = true; root.manual-input = ""; root.selected-card = ""; root.detail-panel = ""; root.detail-added-count = 0; }
-                            }
-                        }
-                        // Wadah tombol refresh (tengah vertikal — anak
-                        // layout berukuran eksplisit menempel ke atas).
-                        Rectangle {
-                            width: 28px * root.ui-scale;
-                            height: 36px * root.ui-scale;
-                            IconBtn {
-                                x: 0px;
-                                y: (parent.height - 28px * root.ui-scale) / 2;
-                                glyph: "↻";
-                                variant: "ghost";
-                                size: 28px;
-                                scale: root.ui-scale;
-                                opacity: root.trello-refreshing ? 0.4 : 1.0;
-                                clicked => {
-                                    if (!root.trello-refreshing) {
-                                        root.trello-refreshing = true;
-                                        root.refresh-trello();
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                // Status bar "Dimuat N card" kini di BAWAH daftar
+                // (statusbar, keputusan abeng 30 Nov 21:24).
 
                 // Tab Trello (UnifiedTrelloView C#: EDITING / REVISI /
                 // SUSULAN — wadah kartu bordered + padding 4, di tengah;
@@ -3167,6 +3043,77 @@ export component AppWindow inherits Window {
                             font-size: 12px * root.ui-scale;
                             color: Design.text-muted;
                             horizontal-alignment: center;
+                        }
+                    }
+                }
+
+                // Bar status Trello — STATUSBAR di bawah daftar
+                // (keputusan abeng 30 Nov 21:24: bar "Dimuat N card"
+                // yang tadinya di ATAS daftar dipindah ke BAWAH jadi
+                // statusbar; C# embedded aslinya juga di bawah, Row 3).
+                // Tombol + HANYA di EDITING (Add Manual Cards).
+                Rectangle {
+                    background: Design.card-bg;
+                    border-color: Design.border-default;
+                    border-width: 1px;
+                    border-radius: Design.radius-md;
+                    HorizontalLayout {
+                        height: 36px * root.ui-scale;
+                        padding-left: 12px * root.ui-scale;
+                        padding-right: 12px * root.ui-scale;
+                        spacing: 8px * root.ui-scale;
+                        Text {
+                            text: "●";
+                            font-size: 10px * root.ui-scale;
+                            color: Design.done-text;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: root.trello-refreshing ? "Memuat ulang…" : "Dimuat " + root.trello-count + " card";
+                            font-size: 12px * root.ui-scale;
+                            font-weight: 500;
+                            color: Design.text-secondary;
+                            vertical-alignment: center;
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        // Wadah tombol + (EDITING saja): lebar 0 saat
+                        // tersembunyi supaya tidak makan ruang (Slint:
+                        // visible:false saja tetap makan ruang layout).
+                        Rectangle {
+                            width: root.list-category == "EDITING" ? 28px * root.ui-scale : 0px;
+                            height: 36px * root.ui-scale;
+                            clip: true;
+                            IconBtn {
+                                x: 0px;
+                                y: (parent.height - 28px * root.ui-scale) / 2;
+                                glyph: "+";
+                                variant: "ghost";
+                                size: 28px;
+                                scale: root.ui-scale;
+                                visible: root.list-category == "EDITING";
+                                clicked => { root.add-manual-open = true; root.manual-input = ""; root.selected-card = ""; root.detail-panel = ""; root.detail-added-count = 0; }
+                            }
+                        }
+                        // Wadah tombol refresh (tengah vertikal — anak
+                        // layout berukuran eksplisit menempel ke atas).
+                        Rectangle {
+                            width: 28px * root.ui-scale;
+                            height: 36px * root.ui-scale;
+                            IconBtn {
+                                x: 0px;
+                                y: (parent.height - 28px * root.ui-scale) / 2;
+                                glyph: "↻";
+                                variant: "ghost";
+                                size: 28px;
+                                scale: root.ui-scale;
+                                opacity: root.trello-refreshing ? 0.4 : 1.0;
+                                clicked => {
+                                    if (!root.trello-refreshing) {
+                                        root.trello-refreshing = true;
+                                        root.refresh-trello();
+                                    }
+                                }
+                            }
                         }
                     }
                 }

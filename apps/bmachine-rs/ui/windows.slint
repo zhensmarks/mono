@@ -948,6 +948,60 @@ export component SpreadsheetWindow inherits Window {
     }
 }
 
+// Tab papan Trello (C# TrelloBoardTab + CompactTab, Styles/
+// TrelloNavigation.axaml): aktif = pill accent-subtle + indikator
+// accent 14x3 di bawah (PART_Indicator); tidak aktif = transparan
+// + teks sekunder. Warna mengikuti accent aktif (aturan C#) —
+// merah di ref trello-sidepanel-ref.jpg = accent merah saat
+// screenshot diambil; di tema default port (accent biru #3b82f6,
+// sama seperti C# default AccentBlue) tab aktif tampil biru.
+// Dipakai dashboard (AppWindow) DAN CardListWindow — satu sumber
+// supaya tab window sama persis dengan tab dashboard (30 Nov 2026).
+export component TrelloTab inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected;
+    in property <float> scale: 1;
+    callback clicked();
+
+    height: 36px * scale;
+    background: selected ? Design.accent-subtle : (tab-touch.has-hover ? Design.bg-hover : transparent);
+    border-radius: Design.radius-sm;
+
+    tab-touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    // Label di tengah (padding ala C# CompactTab 12,5 — lebar tab =
+    // teks + padding).
+    HorizontalLayout {
+        width: 100%;
+        height: 100%;
+        padding-left: 12px * scale;
+        padding-right: 12px * scale;
+        alignment: center;
+        Text {
+            text: root.label;
+            font-size: 11px * scale;
+            font-weight: 800;
+            letter-spacing: 0.5px * scale;
+            color: root.selected ? Design.text-primary : Design.text-secondary;
+            vertical-alignment: center;
+        }
+    }
+
+    // Indikator aktif (C# PART_Indicator: 14x3, accent, bawah).
+    Rectangle {
+        x: (parent.width - 14px * scale) / 2;
+        y: parent.height - 3px * scale;
+        width: 14px * scale;
+        height: 3px * scale;
+        background: Design.accent;
+        border-radius: 1.5px * scale;
+        visible: root.selected;
+    }
+}
+
 // ============================================================
 // 2. CARD LIST WINDOW — Window Mandiri Daftar Kartu Trello
 // ============================================================
@@ -972,7 +1026,9 @@ export component CardListWindow inherits Window {
 
     in-out property <string> category: "EDITING";
     in-out property <color> category-accent: Design.cat-editing;
-    in-out property <string> search-query: "";
+    // Status koneksi Trello (dot statusbar — diisi Rust dari
+    // app-trello-connected saat fill_card_window, 30 Nov 2026).
+    in-out property <bool> trello-connected: false;
     // -1 = belum ada kartu dipilih → tampil daftar (C# compact mode:
     // IsListScreenVisible). >= 0 = kartu dipilih → tampil detail
     // layar penuh (IsPanelScreenVisible). Window 450px selalu compact
@@ -998,7 +1054,7 @@ export component CardListWindow inherits Window {
     // geser 6px → ghost kartu miring mengikuti kursor, garis drop
     // 5px warna aksen kategori di batas sisip, placeholder gap di
     // posisi pratinjau, Esc batal, lepas = PUT pos ke API).
-    // Baris 52px + spacing 4px, padding 6px (pitch 56px).
+    // Baris 48px + spacing 4px, padding 6px (pitch 52px — sama dengan dashboard).
     callback card-drag-begin(string, int);
     callback card-drag-preview(string, int, int, bool) -> int;
     callback card-drag-drop(string, int, int, bool);
@@ -1022,6 +1078,14 @@ export component CardListWindow inherits Window {
     // di dalam callback).
     property <int> tmp-target: -1;
     property <bool> tmp-before: true;
+    // Posisi pointer saat tekan grip resize sudut kanan-bawah
+    // (resize-window) — 30 Nov 2026.
+    property <length> resize-press-x: 0px;
+    property <length> resize-press-y: 0px;
+    property <bool> resize-active: false;
+    // Ukuran window saat drag mulai (untuk delta total dari press).
+    property <length> resize-start-w: 0px;
+    property <length> resize-start-h: 0px;
     property <length> tmp-list-y: 0px;
     click-guard := Timer {
         interval: 150ms;
@@ -1087,6 +1151,20 @@ export component CardListWindow inherits Window {
     callback minimize-window();
     callback maximize-window();
     callback move-window(length, length);
+    // Resize via grip sudut kanan-bawah (chrome kustom = frameless,
+    // tepi OS tidak bisa diseret — 30 Nov 2026). Dikerjakan SEPENUHNYA
+    // di Slint (properti root.width/height); tidak ada callback Rust —
+    // set_size Rust tidak memicu relayout Slint (layout macet di
+    // 450×600, grip hit-test ikut macet).
+    // Ganti tab di dalam window (EDITING/REVISION/LATE) — Rust
+    // mengisi ulang model kartu window dari model AppWindow kategori
+    // itu; tab window INDEPENDEN dari tab dashboard (30 Nov 2026).
+    callback category-changed(string);
+    // + di statusbar (EDITING saja): buka panel Tambah Kartu Manual
+    // di dashboard (tanpa mengganti tab dashboard).
+    callback add-manual();
+    // ↻ di statusbar: muat ulang data window + sync Trello API.
+    callback refresh-window();
     callback toggle-done(int);
     callback toast(string);
     callback open-url(string);
@@ -1267,37 +1345,58 @@ export component CardListWindow inherits Window {
             padding: Design.space-md;
             spacing: Design.space-md;
 
-            // Kolom Kiri: Search & Daftar Kartu
+            // Kolom Kiri: Tab & Daftar Kartu (sama persis dengan
+            // daftar dashboard — tab EDITING / REVISI / SUSULAN di
+            // atas, baris kartu di bawah; search bar lama dihapus,
+            // 30 Nov 2026: tidak memfilter apa pun + tidak ada di
+            // mockup abeng / dashboard).
             if root.selected-idx < 0 : VerticalLayout {
                 horizontal-stretch: 1;
                 spacing: Design.space-sm;
 
-                // Search Bar
-                Rectangle {
-                    height: 32px;
-                    border-radius: Design.radius-sm;
-                    background: Design.bg-input;
-                    border-color: Design.border-default;
-                    border-width: 1px;
-
-                    HorizontalLayout {
-                        padding-left: 8px;
-                        padding-right: 8px;
-                        spacing: 6px;
-
-                        VerticalLayout {
-                            alignment: center;
-                            SvgIcon {
-                                name: "search";
-                                size: 13px;
-                                icon-color: Design.text-muted;
+                // Tab EDITING / REVISI / SUSULAN (komponen TrelloTab
+                // yang sama dengan dashboard). Tab window INDEPENDEN
+                // dari tab dashboard (30 Nov 2026): klik tab di sini
+                // hanya ganti root.category window ini + panggil
+                // category-changed ke Rust (isi ulang model kartu).
+                HorizontalLayout {
+                    height: 44px;
+                    alignment: center;
+                    Rectangle {
+                        background: Design.card-bg;
+                        border-color: Design.separator;
+                        border-width: 1px;
+                        border-radius: Design.radius-md;
+                        HorizontalLayout {
+                            padding: 4px;
+                            spacing: 2px;
+                            TrelloTab {
+                                label: "EDITING";
+                                selected: root.category == "EDITING";
+                                clicked => {
+                                    root.selected-idx = -1;
+                                    root.category = "EDITING";
+                                    root.category-changed("EDITING");
+                                }
                             }
-                        }
-                        TextInput {
-                            text <=> root.search-query;
-                            font-size: Design.font-body;
-                            color: Design.text-primary;
-                            vertical-alignment: center;
+                            TrelloTab {
+                                label: "REVISI";
+                                selected: root.category == "REVISION";
+                                clicked => {
+                                    root.selected-idx = -1;
+                                    root.category = "REVISION";
+                                    root.category-changed("REVISION");
+                                }
+                            }
+                            TrelloTab {
+                                label: "SUSULAN";
+                                selected: root.category == "LATE";
+                                clicked => {
+                                    root.selected-idx = -1;
+                                    root.category = "LATE";
+                                    root.category-changed("LATE");
+                                }
+                            }
                         }
                     }
                 }
@@ -1316,7 +1415,7 @@ export component CardListWindow inherits Window {
                         spacing: 4px;
 
                         for title[idx] in root.card-titles : Rectangle {
-                            height: 52px;
+                            height: 48px;
                             border-radius: Design.radius-sm;
                             background: (root.drag-active && idx == root.drag-idx) ? transparent : (root.selected-idx == idx ? Design.accent-subtle : (row-touch.has-hover ? Design.bg-hover : transparent));
                             border-color: (root.drag-active && idx == root.drag-idx) ? Design.accent : (root.selected-idx == idx ? Design.accent : transparent);
@@ -1354,14 +1453,14 @@ export component CardListWindow inherits Window {
                                             root.drag-target-before = true;
                                             root.card-drag-begin(root.category, root.drag-press-idx);
                                         }
-                                        // list-y = y baris + y pointer (pitch 56px).
+                                        // list-y = y baris + y pointer (pitch 52px).
                                         root.drag-x = self.mouse-x;
                                         root.drag-y = parent.y + self.mouse-y;
                                         root.tmp-list-y = parent.y + self.mouse-y;
-                                        root.tmp-target = Math.floor((root.tmp-list-y - 6px) / 56px);
+                                        root.tmp-target = Math.floor((root.tmp-list-y - 6px) / 52px);
                                         if (root.tmp-target < 0) { root.tmp-target = 0; }
                                         if (root.tmp-target > root.card-titles.length - 1) { root.tmp-target = root.card-titles.length - 1; }
-                                        root.tmp-before = (root.tmp-list-y - 6px - root.tmp-target * 56px) < 28px;
+                                        root.tmp-before = (root.tmp-list-y - 6px - root.tmp-target * 52px) < 26px;
                                         if (root.tmp-target != root.drag-target-idx || root.tmp-before != root.drag-target-before) {
                                             root.drag-target-idx = root.tmp-target;
                                             root.drag-target-before = root.tmp-before;
@@ -1393,15 +1492,16 @@ export component CardListWindow inherits Window {
 
                             // Placeholder gap saat di-drag (ala Trello web:
                             // slot asal kosong, kartu lain mengisi ulang) —
-                            // isi disembunyikan, baris 52px tetap jadi gap.
+                            // isi disembunyikan, baris 48px tetap jadi gap.
                             if !(root.drag-active && idx == root.drag-idx) : HorizontalLayout {
                                 padding-left: 10px;
                                 padding-right: 10px;
                                 spacing: 8px;
 
-                                // Checkbox selesai
+                                // Checkbox selesai (16px, sama dengan
+                                // dashboard — C# CheckBox 16×16).
                                 Rectangle {
-                                    width: 18px; height: 18px;
+                                    width: 16px; height: 16px;
                                     y: (parent.height - self.height) / 2;
                                     border-radius: 4px;
                                     background: root.card-done[idx] ? root.category-accent : transparent;
@@ -1409,6 +1509,10 @@ export component CardListWindow inherits Window {
                                     border-width: 1.5px;
 
                                     chk-touch := TouchArea {
+                                        x: 0px;
+                                        y: 0px;
+                                        width: 100%;
+                                        height: 100%;
                                         mouse-cursor: pointer;
                                         clicked => {
                                             if (!root.drag-suppress) {
@@ -1429,37 +1533,66 @@ export component CardListWindow inherits Window {
                                         x: (parent.width - self.width) / 2;
                                         y: (parent.height - self.height) / 2;
                                         name: "check";
-                                        size: 12px;
+                                        size: 11px;
                                         icon-color: #ffffff;
                                     }
                                 }
 
+                                // Nama kartu (sama dengan dashboard:
+                                // judul saja, tanpa sub/due. Sub = baris
+                                // pertama deskripsi, due = tanggal — keduanya
+                                // tetap dipakai panel detail, hanya tidak
+                                // tampil di baris).
                                 VerticalLayout {
-                                    alignment: center;
-                                    spacing: 2px;
                                     horizontal-stretch: 1;
-
+                                    alignment: center;
                                     Text {
                                         text: title;
                                         font-size: Design.font-body;
                                         font-weight: 700;
                                         color: Design.text-primary;
-                                        overflow: elide;
-                                    }
-                                    Text {
-                                        text: root.card-subs[idx];
-                                        font-size: Design.font-caption;
-                                        color: Design.text-secondary;
+                                        horizontal-stretch: 1;
                                         overflow: elide;
                                     }
                                 }
 
-                                Text {
-                                    text: root.card-due[idx];
-                                    font-size: Design.font-caption;
-                                    font-weight: 600;
-                                    color: root.category-accent;
-                                    vertical-alignment: center;
+                                // Badge checklist TODO/DONE (sama persis
+                                // dengan dashboard — C# ChecklistStatusLabel).
+                                badge-wrap := Rectangle {
+                                    width: 62px;
+                                    height: 48px;
+                                    badge := Rectangle {
+                                        width: 62px;
+                                        height: 22px;
+                                        x: 0px;
+                                        y: (parent.height - 22px) / 2;
+                                        background: root.card-done[idx] ? Design.done-row-bg : transparent;
+                                        border-color: root.card-done[idx] ? Design.done-row-border : Design.row-border-idle;
+                                        border-width: 1px;
+                                        border-radius: 999px;
+                                        HorizontalLayout {
+                                            x: 0px;
+                                            y: (parent.height - 9px) / 2;
+                                            width: 100%;
+                                            height: 9px;
+                                            spacing: 4px;
+                                            alignment: center;
+                                            Text {
+                                                text: "●";
+                                                font-size: 9px;
+                                                color: root.card-done[idx] ? Design.done-text : Design.row-text-dim;
+                                                vertical-alignment: center;
+                                            }
+                                            Text {
+                                                text: root.card-done[idx] ? "DONE" : "TODO";
+                                                font-size: 9px;
+                                                font-weight: 700;
+                                                letter-spacing: 1px;
+                                                color: root.card-done[idx] ? Design.done-text-alt : Design.row-text-alt;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1494,9 +1627,9 @@ export component CardListWindow inherits Window {
                     // aksen kategori di batas sisip (C# Part_DropLine).
                     if root.drag-active && root.drag-idx >= 0 : Rectangle {
                         x: 8px;
-                        y: Math.max(0px, Math.min(root.drag-y - 26px, parent.height - 52px));
+                        y: Math.max(0px, Math.min(root.drag-y - 24px, parent.height - 48px));
                         width: parent.width - 16px;
-                        height: 52px;
+                        height: 48px;
                         border-radius: Design.radius-sm;
                         background: Design.surface-elevated;
                         border-color: root.category-accent;
@@ -1521,7 +1654,7 @@ export component CardListWindow inherits Window {
                     }
                     if root.drag-active && root.drag-idx >= 0 : Rectangle {
                         x: 6px;
-                        y: 6px + root.drag-idx * 56px - 2px;
+                        y: 6px + root.drag-idx * 52px - 2px;
                         width: parent.width - 12px;
                         height: 5px;
                         border-radius: 2.5px;
@@ -1574,6 +1707,108 @@ export component CardListWindow inherits Window {
                     save-description(text) => { root.save-desc(text); }
                 }
             }
+                }
+            }
+        }
+
+        // Statusbar bawah — "Dimuat N card" + dot status + tombol
+        // + (EDITING saja) dan ↻ (30 Nov 2026, permintaan abeng:
+        // bar status pindah dari ATAS daftar ke BAWAH, di dashboard
+        // maupun di window baru; mockup abeng). Selalu terlihat,
+        // juga saat panel detail terbuka. Strip 16px di bawah bar
+        // adalah tempat grip resize — tidak menabrak tombol ↻.
+        Rectangle {
+            height: 36px + 16px;
+            Rectangle {
+                x: Design.space-md;
+                y: 0px;
+                width: parent.width - 2 * Design.space-md;
+                height: 36px;
+                background: Design.card-bg;
+                border-color: Design.separator;
+                border-width: 1px;
+                border-radius: Design.radius-md;
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 6px;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 8px;
+                            height: 8px;
+                            border-radius: 999px;
+                            background: root.trello-connected ? Design.status-success : Design.status-danger;
+                        }
+                    }
+                    Text {
+                        text: "Dimuat " + root.card-titles.length + " card";
+                        font-size: Design.font-body;
+                        color: Design.text-primary;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    if root.category == "EDITING" : IconBtn {
+                        icon: "plus";
+                        variant: "ghost";
+                        size: 28px;
+                        clicked => { root.add-manual(); }
+                    }
+                    IconBtn {
+                        icon: "refresh";
+                        variant: "ghost";
+                        size: 28px;
+                        clicked => { root.refresh-window(); }
+                    }
+                }
+            }
+
+            // Grip resize sudut kanan-bawah — window frameless
+            // (chrome kustom) tidak punya edge-resize OS, jadi
+            // resize lewat grip ini (30 Nov 2026, permintaan
+            // abeng). Hanya saat chrome kustom (bukan "native" —
+            // di native, resize OS yang bekerja). 3 dot diagonal
+            // (geometri, bukan karakter — aman dari tofu).
+            if root.chrome-style != "native" : Rectangle {
+                width: 16px;
+                height: 16px;
+                x: parent.width - 16px;
+                y: parent.height - 16px;
+                Rectangle { x: 4px; y: 4px; width: 3px; height: 3px; border-radius: 999px; background: Design.text-muted; }
+                Rectangle { x: 8px; y: 8px; width: 3px; height: 3px; border-radius: 999px; background: Design.text-muted; }
+                Rectangle { x: 12px; y: 12px; width: 3px; height: 3px; border-radius: 999px; background: Design.text-muted; }
+                grip-touch := TouchArea {
+                    x: 0px;
+                    y: 0px;
+                    width: 100%;
+                    height: 100%;
+                    mouse-cursor: nwse-resize;
+                    pointer-event(ev) => {
+                        // Resize lewat PROPERTI root.width/height (bukan
+                        // set_size Rust) — 30 Nov 2026: set_size Rust
+                        // hanya mengubah X window, layout Slint MACET
+                        // di ukuran pembuatan (450×600, terbukti piksel:
+                        // konten berakhir x~865 padahal X window
+                        // 480×630; grip hit-test ikut macet di posisi
+                        // lama). Lewat properti, Slint sendiri yang
+                        // mengubah ukuran + relayout + hit-test.
+                        // Delta TOTAL dari press dalam koordinat window
+                        // (grip di root.width-16 / root.height-16).
+                        if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                            root.resize-press-x = root.width - 16px + self.mouse-x;
+                            root.resize-press-y = root.height - 16px + self.mouse-y;
+                            root.resize-start-w = root.width;
+                            root.resize-start-h = root.height;
+                            root.resize-active = true;
+                        } else if (ev.kind == PointerEventKind.move && root.resize-active) {
+                            root.width = clamp(root.resize-start-w + (root.width - 16px + self.mouse-x - root.resize-press-x), 320px, 1200px);
+                            root.height = clamp(root.resize-start-h + (root.height - 16px + self.mouse-y - root.resize-press-y), 300px, 1000px);
+                        } else if (ev.kind == PointerEventKind.up && root.resize-active) {
+                            root.resize-active = false;
+                        } else if (ev.kind == PointerEventKind.cancel && root.resize-active) {
+                            root.resize-active = false;
+                        }
+                    }
                 }
             }
         }

@@ -6644,6 +6644,61 @@ fn push_chrome_to_cardlist(w: &CardListWindow, ui: &AppWindow) {
     ));
 }
 
+/// Isi model kartu CardListWindow dari model AppWindow kategori `cat`
+/// (EDITING / REVISION / LATE) + cerminkan `trello-window-cat` ke
+/// kategori itu + dorong status koneksi Trello (dot statusbar).
+/// Dipakai saat buka window dan saat ganti tab di dalam window
+/// (30 Nov 2026: tab window INDEPENDEN dari tab dashboard — daftar
+/// dashboard (`list-*`) TIDAK disentuh di sini; `list-*` hanya
+/// mengikuti `list-category`).
+fn fill_card_window(w: &CardListWindow, ui: &AppWindow, cat: &str) {
+    w.set_category(slint::SharedString::from(cat));
+    ui.set_trello_window_cat(slint::SharedString::from(cat));
+    w.set_trello_connected(ui.get_app_trello_connected());
+    if cat == "EDITING" {
+        w.set_category_accent(slint::Color::from_rgb_u8(59, 130, 246));
+        w.set_card_titles(ui.get_editing_titles());
+        w.set_card_subs(ui.get_editing_subs());
+        w.set_card_due(ui.get_editing_due());
+        w.set_card_done(ui.get_editing_done());
+        w.set_card_desc(ui.get_editing_desc());
+        w.set_card_ids(ui.get_editing_ids());
+        w.set_card_api_ids(ui.get_editing_card_ids());
+        w.set_card_urls(ui.get_editing_urls());
+        w.set_card_label1(ui.get_editing_label1());
+        w.set_card_label2(ui.get_editing_label2());
+        w.set_card_atts(ui.get_editing_atts());
+    } else if cat == "REVISION" {
+        w.set_category_accent(slint::Color::from_rgb_u8(245, 158, 11));
+        w.set_card_titles(ui.get_revision_titles());
+        w.set_card_subs(ui.get_revision_subs());
+        w.set_card_due(ui.get_revision_due());
+        w.set_card_done(ui.get_revision_done());
+        w.set_card_desc(ui.get_revision_desc());
+        w.set_card_ids(ui.get_revision_ids());
+        w.set_card_api_ids(ui.get_revision_card_ids());
+        w.set_card_urls(ui.get_revision_urls());
+        w.set_card_label1(ui.get_revision_label1());
+        w.set_card_label2(ui.get_revision_label2());
+        w.set_card_atts(ui.get_revision_atts());
+    } else {
+        w.set_category_accent(slint::Color::from_rgb_u8(239, 68, 68));
+        w.set_card_titles(ui.get_late_titles());
+        w.set_card_subs(ui.get_late_subs());
+        w.set_card_due(ui.get_late_due());
+        w.set_card_done(ui.get_late_done());
+        w.set_card_desc(ui.get_late_desc());
+        w.set_card_ids(ui.get_late_ids());
+        w.set_card_api_ids(ui.get_late_card_ids());
+        w.set_card_urls(ui.get_late_urls());
+        w.set_card_label1(ui.get_late_label1());
+        w.set_card_label2(ui.get_late_label2());
+        w.set_card_atts(ui.get_late_atts());
+    }
+    w.set_user_name(ui.get_app_user_name());
+    w.set_user_initial(ui.get_app_user_initial());
+}
+
 fn push_chrome_to_batch(w: &BatchWindow, ui: &AppWindow) {
     // Jangan sentuh window mati (crash window terlepas, 29 Nov 2026):
     // window yang dihancurkan dari luar tanpa WM_DELETE_WINDOW tidak
@@ -6939,22 +6994,15 @@ fn spawn_trello_desc_put(
 
 /// Id API (`c.id`) kartu Trello yang sedang dipilih di AppWindow
 /// (None bila kartu manual / belum ada yang dipilih / model belum
-/// terisi). Kategori aktif = trello-window-cat bila tidak kosong
-/// else list-category (cermin derived prop list-card-ids — plain
-/// property, getter-nya privat di Rust, jadi baca model kategori
-/// yang sesuai).
+/// terisi). Kategori aktif = list-category saja (tab window
+/// independen, 30 Nov 2026 — fungsi ini dipakai detail dashboard;
+/// cermin derived prop list-card-ids — plain property, getter-nya
+/// privat di Rust, jadi baca model kategori yang sesuai).
 fn trello_active_card_id(ui: &AppWindow) -> Option<String> {
     if ui.get_selected_is_manual() {
         return None;
     }
-    let cat = {
-        let tw = ui.get_trello_window_cat();
-        if !tw.is_empty() {
-            tw.to_string()
-        } else {
-            ui.get_list_category().to_string()
-        }
-    };
+    let cat = ui.get_list_category().to_string();
     let model = match cat.as_str() {
         "REVISION" => ui.get_revision_card_ids(),
         "LATE" => ui.get_late_card_ids(),
@@ -12786,9 +12834,15 @@ fn main() -> Result<(), slint::PlatformError> {
         >,
         card_store: TrelloCardStore,
         drag_state: TrelloDragShared,
+        // Window Trello yang sedang terbuka (None bila belum pernah
+        // dibuka): sync yang selesai ikut menyegarkan model window
+        // kategori itu (30 Nov 2026).
+        card_win: Option<slint::Weak<CardListWindow>>,
     ) {
         std::thread::spawn(move || {
             let mut synced = 0usize;
+            // Weak di atas dipakai ulang tiap cabang (clone murah).
+            let card_win_weak = card_win;
             // Error fetch pertama (trello2, item 6): refresh manual
             // harus memberi tahu bila gagal, bukan toast "sukses".
             let mut first_err: Option<String> = None;
@@ -12941,6 +12995,7 @@ fn main() -> Result<(), slint::PlatformError> {
                             })
                             .collect();
                         let drag_guard_editing = drag_state.clone();
+                        let card_win_e = card_win_weak.clone();
                         let _ = ui_weak.upgrade_in_event_loop(move |u| {
                             // Drag reorder sedang berjalan di list ini:
                             // jangan timpa urutan pratinjau dengan
@@ -12971,14 +13026,25 @@ fn main() -> Result<(), slint::PlatformError> {
                             u.set_editing_label1(slint::ModelRc::new(slint::VecModel::from(label1s.clone())));
                             u.set_editing_label2(slint::ModelRc::new(slint::VecModel::from(label2s.clone())));
                             u.set_editing_atts(slint::ModelRc::new(slint::VecModel::from(atts.clone())));
-                            if u.get_list_category().as_str() == "EDITING"
-                                || u.get_trello_window_cat().as_str() == "EDITING"
-                            {
+                            // Daftar dashboard hanya mengikuti
+                            // list-category (tab window independen,
+                            // 30 Nov 2026 — dulu `|| trello-window-cat`
+                            // membuat daftar "melompat" ke kategori
+                            // window saat sync).
+                            if u.get_list_category().as_str() == "EDITING" {
                                 u.set_list_titles(slint::ModelRc::new(slint::VecModel::from(
                                     titles,
                                 )));
                                 u.set_list_subs(slint::ModelRc::new(slint::VecModel::from(subs)));
                                 u.set_list_due(slint::ModelRc::new(slint::VecModel::from(dues)));
+                            }
+                            // Window Trello: segarkan bila sedang
+                            // menampilkan EDITING (drag aktif sudah
+                            // dicegah return di atas).
+                            if let Some(w) = card_win_e.as_ref().and_then(|wk| wk.upgrade()) {
+                                if w.get_category().as_str() == "EDITING" {
+                                    fill_card_window(&w, &u, "EDITING");
+                                }
                             }
                         });
                     }
@@ -13098,6 +13164,7 @@ fn main() -> Result<(), slint::PlatformError> {
                             })
                             .collect();
                         let drag_guard_revision = drag_state.clone();
+                        let card_win_r = card_win_weak.clone();
                         let _ = ui_weak.upgrade_in_event_loop(move |u| {
                             // Drag reorder sedang berjalan di list ini:
                             // jangan timpa urutan pratinjau dengan
@@ -13127,14 +13194,21 @@ fn main() -> Result<(), slint::PlatformError> {
                             u.set_revision_label1(slint::ModelRc::new(slint::VecModel::from(label1s.clone())));
                             u.set_revision_label2(slint::ModelRc::new(slint::VecModel::from(label2s.clone())));
                             u.set_revision_atts(slint::ModelRc::new(slint::VecModel::from(atts.clone())));
-                            if u.get_list_category().as_str() == "REVISION"
-                                || u.get_trello_window_cat().as_str() == "REVISION"
-                            {
+                            // (tab window independen, 30 Nov 2026 —
+                            // lihat cabang EDITING di atas).
+                            if u.get_list_category().as_str() == "REVISION" {
                                 u.set_list_titles(slint::ModelRc::new(slint::VecModel::from(
                                     titles,
                                 )));
                                 u.set_list_subs(slint::ModelRc::new(slint::VecModel::from(subs)));
                                 u.set_list_due(slint::ModelRc::new(slint::VecModel::from(dues)));
+                            }
+                            // Window Trello: segarkan bila sedang
+                            // menampilkan REVISION.
+                            if let Some(w) = card_win_r.as_ref().and_then(|wk| wk.upgrade()) {
+                                if w.get_category().as_str() == "REVISION" {
+                                    fill_card_window(&w, &u, "REVISION");
+                                }
                             }
                         });
                     }
@@ -13254,6 +13328,7 @@ fn main() -> Result<(), slint::PlatformError> {
                             })
                             .collect();
                         let drag_guard_late = drag_state.clone();
+                        let card_win_l = card_win_weak.clone();
                         let _ = ui_weak.upgrade_in_event_loop(move |u| {
                             // Drag reorder sedang berjalan di list ini:
                             // jangan timpa urutan pratinjau dengan
@@ -13283,14 +13358,21 @@ fn main() -> Result<(), slint::PlatformError> {
                             u.set_late_label1(slint::ModelRc::new(slint::VecModel::from(label1s.clone())));
                             u.set_late_label2(slint::ModelRc::new(slint::VecModel::from(label2s.clone())));
                             u.set_late_atts(slint::ModelRc::new(slint::VecModel::from(atts.clone())));
-                            if u.get_list_category().as_str() == "LATE"
-                                || u.get_trello_window_cat().as_str() == "LATE"
-                            {
+                            // (tab window independen, 30 Nov 2026 —
+                            // lihat cabang EDITING di atas).
+                            if u.get_list_category().as_str() == "LATE" {
                                 u.set_list_titles(slint::ModelRc::new(slint::VecModel::from(
                                     titles,
                                 )));
                                 u.set_list_subs(slint::ModelRc::new(slint::VecModel::from(subs)));
                                 u.set_list_due(slint::ModelRc::new(slint::VecModel::from(dues)));
+                            }
+                            // Window Trello: segarkan bila sedang
+                            // menampilkan LATE.
+                            if let Some(w) = card_win_l.as_ref().and_then(|wk| wk.upgrade()) {
+                                if w.get_category().as_str() == "LATE" {
+                                    fill_card_window(&w, &u, "LATE");
+                                }
                             }
                         });
                     }
@@ -13376,6 +13458,7 @@ fn main() -> Result<(), slint::PlatformError> {
             edited_descs.clone(),
             trello_card_store.clone(),
             trello_drag_state.clone(),
+            card_win_cell.borrow().as_ref().map(|w| w.as_weak()),
         );
     }
 
@@ -15731,6 +15814,7 @@ fn main() -> Result<(), slint::PlatformError> {
     }
 
         let edited_descs_test = edited_descs.clone();
+        let card_cell_test = card_win_cell.clone();
         ui.on_test_trello(move || {
             if let Some(ui) = ui_weak.upgrade() {
                 let k = ui.get_trello_api_key().to_string();
@@ -15753,6 +15837,10 @@ fn main() -> Result<(), slint::PlatformError> {
                 let edited_descs_thread = edited_descs_test.clone();
                 let card_store_thread = card_store_test.clone();
                 let drag_state_thread = drag_state_test.clone();
+                // Weak dihitung DI SINI (bukan di dalam thread —
+                // Rc cell tidak Send, Weak-nya Send).
+                let card_win_thread =
+                    card_cell_test.borrow().as_ref().map(|w| w.as_weak());
                 std::thread::spawn(move || {
                     match trello_api::TrelloApiService::verify_connection(&base_url, &k, &t) {
                         Ok(member) => {
@@ -15784,7 +15872,7 @@ fn main() -> Result<(), slint::PlatformError> {
                                 // (nama tampil + list dipulihkan).
                                 fetch_trello_boards_in_background(u.as_weak());
                             });
-                            spawn_trello_sync(ui_w, k, t, base_url, el, rl, ll, false, bar_store_thread, trello_state_thread, edited_descs_thread, card_store_thread, drag_state_thread);
+                            spawn_trello_sync(ui_w, k, t, base_url, el, rl, ll, false, bar_store_thread, trello_state_thread, edited_descs_thread, card_store_thread, drag_state_thread, card_win_thread);
                         }
                         Err(e) => {
                             let _ = ui_w.upgrade_in_event_loop(move |u| {
@@ -15837,17 +15925,11 @@ fn main() -> Result<(), slint::PlatformError> {
                 return;
             }
             let idx = ui.get_selected_index() as usize;
-            // Kategori aktif = trello-window-cat bila tidak kosong
-            // else list-category (cermin derived prop list-desc di
+            // Kategori aktif = list-category saja (tab window
+            // independen, 30 Nov 2026 — simpan deskripsi ini dari
+            // detail dashboard; cermin derived prop list-desc di
             // ui/main.slint).
-            let cat = {
-                let tw = ui.get_trello_window_cat();
-                if !tw.is_empty() {
-                    tw.to_string()
-                } else {
-                    ui.get_list_category().to_string()
-                }
-            };
+            let cat = ui.get_list_category().to_string();
             let (display_key, real_id) =
                 save_trello_desc(&ui, &edited_descs_save, &cat, idx, text.clone());
             let Some(display_key) = display_key else {
@@ -15957,6 +16039,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let edited_descs_refresh = edited_descs.clone();
         let card_store_refresh = trello_card_store.clone();
         let drag_state_refresh = trello_drag_state.clone();
+        let card_cell_refresh = card_win_cell.clone();
         ui.on_refresh_trello(move || {
             if let Some(ui) = ui_weak.upgrade() {
                 spawn_trello_sync(
@@ -15973,6 +16056,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     edited_descs_refresh.clone(),
                     card_store_refresh.clone(),
                     drag_state_refresh.clone(),
+                    card_cell_refresh.borrow().as_ref().map(|w| w.as_weak()),
                 );
             }
         });
@@ -17393,6 +17477,75 @@ fn main() -> Result<(), slint::PlatformError> {
                             ));
                         }
                     });
+                    // Resize via grip sudut kanan-bawah: SEPENUHNYA di
+                    // Slint (properti root.width/height, ui/windows.slint)
+                    // — 30 Nov 2026. JANGAN set_size dari Rust di sini:
+                    // set_size hanya mengubah X window, layout Slint
+                    // MACET di ukuran pembuatan (terbukti piksel) dan
+                    // grip hit-test ikut macet di posisi lama.
+                    // Ganti tab di dalam window (30 Nov 2026): isi
+                    // ulang model kartu window dari kategori baru +
+                    // toast; daftar dashboard TIDAK disentuh (tab
+                    // independen — list-category tetap apa adanya).
+                    let w_weak_cat = w.as_weak();
+                    let ui_weak_cat = ui_weak.clone();
+                    w.on_category_changed(move |cat| {
+                        let Some(w) = w_weak_cat.upgrade() else {
+                            return;
+                        };
+                        let Some(ui) = ui_weak_cat.upgrade() else {
+                            return;
+                        };
+                        fill_card_window(&w, &ui, cat.as_str());
+                        let label = match cat.as_str() {
+                            "REVISION" => "REVISI",
+                            "LATE" => "SUSULAN",
+                            _ => "EDITING",
+                        };
+                        let n = w.get_card_titles().row_count();
+                        ui.set_toast(slint::SharedString::from(format!(
+                            "Daftar {} — {} kartu",
+                            label, n
+                        )));
+                    });
+                    // + di statusbar window (EDITING saja): buka panel
+                    // Tambah Kartu Manual di dashboard — tanpa
+                    // mengganti tab daftar dashboard (list-category
+                    // tetap); panel-nya tinggal di HOME, jadi bawa
+                    // dashboard ke HOME bila sedang di tab lain.
+                    let ui_weak_am = ui_weak.clone();
+                    w.on_add_manual(move || {
+                        if let Some(ui) = ui_weak_am.upgrade() {
+                            ui.set_current_tab(slint::SharedString::from("HOME"));
+                            ui.set_add_manual_open(true);
+                            ui.set_manual_input(slint::SharedString::new());
+                            ui.set_selected_card(slint::SharedString::from(""));
+                            ui.set_detail_panel(slint::SharedString::from(""));
+                            ui.set_detail_added_count(0);
+                            ui.set_toast(slint::SharedString::from(
+                                "Panel tambah kartu dibuka di dashboard",
+                            ));
+                        }
+                    });
+                    // ↻ di statusbar window (30 Nov 2026): isi ulang
+                    // model window dari data AppWindow saat ini, lalu
+                    // picu sync Trello API (sama seperti ↻ dashboard);
+                    // kartu baru dari sync itu ikut masuk ke window
+                    // lewat hook refill di spawn_trello_sync.
+                    let w_weak_rw = w.as_weak();
+                    let ui_weak_rw = ui_weak.clone();
+                    w.on_refresh_window(move || {
+                        if let Some(ui) = ui_weak_rw.upgrade() {
+                            if let Some(w) = w_weak_rw.upgrade() {
+                                fill_card_window(&w, &ui, w.get_category().as_str());
+                            }
+                            ui.set_trello_refreshing(true);
+                            ui.invoke_refresh_trello();
+                            ui.set_toast(slint::SharedString::from(
+                                "Memuat ulang daftar…",
+                            ));
+                        }
+                    });
                     if let Some(ui) = ui_weak.upgrade() {
                         push_chrome_to_cardlist(&w, &ui);
                     }
@@ -17458,59 +17611,23 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
             }
             if let Some(w) = opt.as_ref() {
+                // Window sudah terbuka → naikkan saja, JANGAN isi
+                // ulang / pindah / ganti kategori (30 Nov 2026:
+                // tab window independen — klik panah widget lain
+                // tidak boleh merebut tab window yang sedang dibuka).
+                if card_visible.get() {
+                    let _ = w.hide();
+                    let _ = w.show();
+                    return;
+                }
                 // Gaya chrome saat ini (bisa berubah selagi window
-                // tertutup — dorong lagi tiap buka-ulang).
-                if let Some(ui) = ui_weak.upgrade() {
-                    push_chrome_to_cardlist(w, &ui);
-                }
-                w.set_category(slint::SharedString::from(cat_str.clone()));
+                // tertutup — dorong lagi tiap buka-ulang) + isi model
+                // kartu kategori yang diminta.
                 if let Some(main_ui) = ui_weak.upgrade() {
-                    if cat_str == "EDITING" {
-                        w.set_category_accent(slint::Color::from_rgb_u8(59, 130, 246));
-                        w.set_card_titles(main_ui.get_editing_titles());
-                        w.set_card_subs(main_ui.get_editing_subs());
-                        w.set_card_due(main_ui.get_editing_due());
-                        w.set_card_done(main_ui.get_editing_done());
-                        w.set_card_desc(main_ui.get_editing_desc());
-                        w.set_card_ids(main_ui.get_editing_ids());
-                        w.set_card_api_ids(main_ui.get_editing_card_ids());
-                        w.set_card_urls(main_ui.get_editing_urls());
-                        w.set_card_label1(main_ui.get_editing_label1());
-                        w.set_card_label2(main_ui.get_editing_label2());
-                        w.set_card_atts(main_ui.get_editing_atts());
-                    } else if cat_str == "REVISION" {
-                        w.set_category_accent(slint::Color::from_rgb_u8(245, 158, 11));
-                        w.set_card_titles(main_ui.get_revision_titles());
-                        w.set_card_subs(main_ui.get_revision_subs());
-                        w.set_card_due(main_ui.get_revision_due());
-                        w.set_card_done(main_ui.get_revision_done());
-                        w.set_card_desc(main_ui.get_revision_desc());
-                        w.set_card_ids(main_ui.get_revision_ids());
-                        w.set_card_api_ids(main_ui.get_revision_card_ids());
-                        w.set_card_urls(main_ui.get_revision_urls());
-                        w.set_card_label1(main_ui.get_revision_label1());
-                        w.set_card_label2(main_ui.get_revision_label2());
-                        w.set_card_atts(main_ui.get_revision_atts());
-                    } else {
-                        w.set_category_accent(slint::Color::from_rgb_u8(239, 68, 68));
-                        w.set_card_titles(main_ui.get_late_titles());
-                        w.set_card_subs(main_ui.get_late_subs());
-                        w.set_card_due(main_ui.get_late_due());
-                        w.set_card_done(main_ui.get_late_done());
-                        w.set_card_desc(main_ui.get_late_desc());
-                        w.set_card_ids(main_ui.get_late_ids());
-                        w.set_card_api_ids(main_ui.get_late_card_ids());
-                        w.set_card_urls(main_ui.get_late_urls());
-                        w.set_card_label1(main_ui.get_late_label1());
-                        w.set_card_label2(main_ui.get_late_label2());
-                        w.set_card_atts(main_ui.get_late_atts());
-                    }
-                    w.set_user_name(main_ui.get_app_user_name());
-                    w.set_user_initial(main_ui.get_app_user_initial());
-                }
-                // Tengah window utama (C# CenterScreen; 450x600
-                // sesuai ukuran CardListWindow di .slint).
-                if let Some(main_ui) = ui_weak.upgrade() {
+                    push_chrome_to_cardlist(w, &main_ui);
+                    fill_card_window(w, &main_ui, &cat_str);
+                    // Tengah window utama (C# CenterScreen; 450x600
+                    // sesuai ukuran CardListWindow di .slint).
                     let (cx, cy) = center_over_main(&main_ui, 450, 600);
                     w.window()
                         .set_position(slint::PhysicalPosition::new(cx, cy));
@@ -22742,6 +22859,7 @@ fn main() -> Result<(), slint::PlatformError> {
             let edited_descs_timer = edited_descs.clone();
             let card_store_timer = trello_card_store.clone();
             let drag_state_timer = trello_drag_state.clone();
+            let card_cell_timer = card_win_cell.clone();
             move || {
                 let Some(ui) = ui_weak.upgrade() else {
                     return;
@@ -22785,6 +22903,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     edited_descs_timer.clone(),
                     card_store_timer.clone(),
                     drag_state_timer.clone(),
+                    card_cell_timer.borrow().as_ref().map(|w| w.as_weak()),
                 );
             }
         },
