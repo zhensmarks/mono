@@ -14,7 +14,8 @@ curves (S/T) are expanded by reflecting the previous control point;
 coordinates are scaled/translated per pack (Phosphor 256 -> 24,
 Material Symbols 960 -> 24 with y-offset) and rounded to 2 decimals.
 Lucide icons listed in "keep_from_design_slint" are taken VERBATIM from
-the existing ternary in ui/design.slint so the default look never changes.
+the previously generated src/icons_data.rs so the default look never
+changes (ui/design.slint no longer holds path data).
 
 Usage: python3 tools/gen_icons.py  (run from apps/bmachine-rs/)
 Output: src/icons_data.rs  (committed; regenerate after any mapping change)
@@ -174,11 +175,14 @@ def normalize_path(d: str, tr: Transformer) -> str:
                 x2, y2 = cx + x2, cy + y2
                 x, y = cx + x, cy + y
             cx, cy = x, y
+            # Simpan titik kontrol ke-2 dalam koordinat ASAL (lihat
+            # invarian di atas) — transform hanya saat emit.
+            ocx2, ocy2 = x2, y2
             x1, y1 = tr.pt(x1, y1)
             x2, y2 = tr.pt(x2, y2)
             ex, ey = tr.pt(x, y)
             out.append(("C", x1, y1, x2, y2, ex, ey))
-            prev_cx, prev_cy = x2, y2
+            prev_cx, prev_cy = ocx2, ocy2
             prev_qx = prev_qy = None
             prev_cmd = "C"
             continue
@@ -193,11 +197,12 @@ def normalize_path(d: str, tr: Transformer) -> str:
             else:
                 x1, y1 = cx, cy
             cx, cy = x, y
+            ocx2, ocy2 = x2, y2
             x1, y1 = tr.pt(x1, y1)
             x2, y2 = tr.pt(x2, y2)
             ex, ey = tr.pt(x, y)
             out.append(("C", x1, y1, x2, y2, ex, ey))
-            prev_cx, prev_cy = x2, y2
+            prev_cx, prev_cy = ocx2, ocy2
             prev_qx = prev_qy = None
             prev_cmd = "S"
             continue
@@ -208,10 +213,11 @@ def normalize_path(d: str, tr: Transformer) -> str:
                 x1, y1 = cx + x1, cy + y1
                 x, y = cx + x, cy + y
             cx, cy = x, y
+            oqx1, oqy1 = x1, y1
             x1, y1 = tr.pt(x1, y1)
             ex, ey = tr.pt(x, y)
             out.append(("Q", x1, y1, ex, ey))
-            prev_qx, prev_qy = x1, y1
+            prev_qx, prev_qy = oqx1, oqy1
             prev_cx = prev_cy = None
             prev_cmd = "Q"
             continue
@@ -224,10 +230,11 @@ def normalize_path(d: str, tr: Transformer) -> str:
             else:
                 x1, y1 = cx, cy
             cx, cy = x, y
+            oqx1, oqy1 = x1, y1
             x1, y1 = tr.pt(x1, y1)
             ex, ey = tr.pt(x, y)
             out.append(("Q", x1, y1, ex, ey))
-            prev_qx, prev_qy = x1, y1
+            prev_qx, prev_qy = oqx1, oqy1
             prev_cx = prev_cy = None
             prev_cmd = "T"
             continue
@@ -341,14 +348,18 @@ def extract_svg(path: str, tr: Transformer) -> str:
     return " ".join(parts)
 
 
-def parse_design_slint_lucide(path: str) -> dict:
-    """Existing 30 Lucide paths, verbatim from the SvgIcon ternary."""
+def parse_existing_lucide(path: str) -> dict:
+    """Existing Lucide paths, verbatim from the previously generated
+    src/icons_data.rs. (ui/design.slint no longer holds path data: its
+    ternary maps names to indices since icon-paths moved to Rust, so
+    the old design.slint parse returns nothing. The verbatim paths
+    only survive in the generated file — regenerate keeps them.)"""
     text = open(path, encoding="utf-8").read()
-    pairs = re.findall(r'root\.name == "([^"]+)" \? "([^"]*)"', text)
-    out = {}
-    for name, d in pairs:
-        out[name] = d
-    return out
+    m = re.search(r'"lucide" => match name \{(.*?)\n        \},', text, re.S)
+    if not m:
+        return {}
+    pairs = re.findall(r'"([^"]+)" => Some\("([^"]*)"\),', m.group(1))
+    return dict(pairs)
 
 
 def rust_escape(s: str) -> str:
@@ -359,11 +370,12 @@ def main():
     mapping = json.load(open(os.path.join(HERE, "icons-mapping.json"), encoding="utf-8"))
     packs = mapping["packs"]
     icon_map = mapping["map"]
-    design_lucide = parse_design_slint_lucide(os.path.join(ROOT, "ui", "design.slint"))
-    print(f"lucide keep-from-design.slint: {len(design_lucide)} icons")
+    design_lucide = parse_existing_lucide(os.path.join(ROOT, "src", "icons_data.rs"))
+    print(f"lucide keep-from-icons_data.rs: {len(design_lucide)} icons")
 
     data = {}  # pack -> {name: d}
     fallbacks = []  # (pack, name)
+    cross = []  # (pack, name, "dir/file") — dict source in the mapping
     for pack, cfg in packs.items():
         data[pack] = {}
         tr = Transformer(cfg["scale"], cfg["ty"])
@@ -376,11 +388,21 @@ def main():
             if src is None:
                 fallbacks.append((pack, name))
                 continue  # resolved to Lucide at runtime
-            fpath = os.path.join(SRC_DIR, cfg["dir"], src + cfg["ext"])
+            if isinstance(src, dict):
+                # Cross-directory source: {"dir", "file", "scale", "ty"} —
+                # the glyph lives in another pack's directory (filled
+                # variants: Lucide has no filled icons, so the Lucide
+                # entry takes Tabler's filled glyph, etc.).
+                tr_src = Transformer(src.get("scale", 1.0), src.get("ty", 0.0))
+                fpath = os.path.join(SRC_DIR, src["dir"], src["file"] + cfg["ext"])
+                cross.append((pack, name, src["dir"] + "/" + src["file"]))
+            else:
+                tr_src = tr
+                fpath = os.path.join(SRC_DIR, cfg["dir"], src + cfg["ext"])
             if not os.path.exists(fpath):
                 print(f"ERROR: missing file for {pack}/{name}: {fpath}")
                 sys.exit(1)
-            d = extract_svg(fpath, tr)
+            d = extract_svg(fpath, tr_src)
             if not d:
                 print(f"ERROR: empty path data for {pack}/{name} ({fpath})")
                 sys.exit(1)
@@ -394,14 +416,20 @@ def main():
     lines.append("// Sources (all open-source, path data normalized to absolute")
     lines.append("// SVG commands on a 24x24 viewBox; Phosphor scaled 256->24,")
     lines.append("// Material Symbols scaled 960->24 with y-offset):")
-    lines.append("// - Lucide 1.82.0 (ISC): 30 paths kept verbatim from ui/design.slint,")
-    lines.append("//   15 new from lucide-static.")
+    lines.append("// - Lucide 1.82.0 (ISC): 30 paths kept verbatim from the previous")
+    lines.append("//   icons_data.rs, 19 new from lucide-static + 4 cross-pack (Tabler")
+    lines.append("//   filled/outline: Lucide has no filled icons, so *-filled + home-2")
+    lines.append("//   take Tabler glyphs).")
     lines.append("// - Tabler 3.53.0 (MIT), Phosphor 2.1.1 (MIT, fill-based),")
     lines.append("//   Heroicons 2.2.0 (MIT), Feather 4.29.2 (MIT),")
     lines.append("//   Material Symbols 0.49.0 (Apache-2.0, fill-based, outlined).")
     lines.append("// Icons a pack lacks fall back to Lucide at runtime (see icons.rs):")
     for pack, name in fallbacks:
         lines.append(f"// - {pack}: {name}")
+    if cross:
+        lines.append("// Cross-pack sources (dict value in icons-mapping.json):")
+        for pack, name, src in cross:
+            lines.append(f"// - {pack}: {name} <- {src}")
     lines.append("")
     lines.append("/// Path data lookup: (pack, icon name) -> SVG path commands, or None.")
     lines.append("/// Returns None when the pack has no equivalent (caller falls back to Lucide).")

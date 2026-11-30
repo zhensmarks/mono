@@ -59,7 +59,7 @@ pub fn path_for(pack: &str, name: &str) -> &'static str {
 /// All icon names the app uses (SvgIcon `name:` values across ui/*.slint,
 // incl. the radial-menu icon arrays). Used by tests to prove every
 /// pack renders every icon.
-pub const ALL_ICON_NAMES: [&str; 45] = [
+pub const ALL_ICON_NAMES: [&str; 53] = [
     "arrow-left", "arrow-right", "bell", "book-open", "calendar", "check",
     "chevron-down", "copy", "crop", "download", "droplet", "edit-3",
     "external-link", "file-text", "folder", "folder-open", "grid",
@@ -67,6 +67,11 @@ pub const ALL_ICON_NAMES: [&str; 45] = [
     "lock", "maximize", "minimize", "more-horizontal", "palette", "plus",
     "puzzle", "refresh", "rotate-cw", "save", "search", "settings", "sun",
     "terminal", "trash", "user", "volume", "volume-x", "wrench", "x", "zap",
+    // PR #6 (30 Nov 2026): 8 ikon baru untuk pemilih Ikon Root Tambahan
+    // Master — DITAMBAH DI AKHIR supaya indeks 0-44 tidak bergeser
+    // (SvgIcon di ui/design.slint memakai indeks yang sama).
+    "bookmark", "box", "folder-filled", "heart", "heart-filled", "home-2",
+    "star", "star-filled",
 ];
 
 #[cfg(test)]

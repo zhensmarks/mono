@@ -2365,14 +2365,41 @@ sudah ada sebelumnya (bukan dari tugas ini): klik di celah
 ### 18.4 Panel Samping — grup TAMBAHAN MASTER + DOKUMEN + Master Browser tree (28 Nov 2026, tree 30 Nov 2026)
 
 - Tab MASTER: grup "TAMBAHAN MASTER" di atas grup "TEMPLATE MASTER" —
-  satu area scroll, search di atas memfilter keduanya. Tiap baris
-  TAMBAHAN MASTER 56px: dot warna (klik = ganti warna, palet 8 warna
-  pin), ikon (klik = ganti ikon, 8 ikon Lucide), nama (pensil = edit
-  inline), ↑/↓ (reorder), × (hapus), path (klik = edit inline, Enter =
-  simpan, × = batal), tombol folder (browse). Search di atas memfilter
-  grup ini juga. Simpan: DB `Paths.AdditionalMaster` (JSON array
-  `StoredPathEntry` {Path, Name, Color, Icon} — bentuk C#
-  `Configs.Master.AdditionalPaths`).
+  satu area scroll, search di atas memfilter keduanya. Tiap entri
+  TAMBAHAN MASTER adalah KARTU ala C# `PathSettingsView` (30 Nov 2026,
+  PR #6): border CardBackground, RadiusMd, Padding 10,6, margin bawah
+  12px; tinggi tertutup 62px, terbuka 218px. Baris 1: ikon root 15px
+  warna efektif (klik = gilir 13 ikon) + nama tampil SemiBold 13
+  (pensil = edit inline, Enter = simpan, × = batal) + browse + hapus
+  (trash merah). Baris 2: path (klik = edit inline; saat mengedit:
+  label "Lokasi Path:" + TextBox + Selesai) + "Edit Link" (toggle
+  editor path — di baris 2, bukan baris 1 seperti C#, karena panel
+  sempit: empat tombol di baris 1 membuat nama terpotong "..."). Tap badan kartu = buka/tutup kotak penampilan (C# Tap →
+  IsAppearanceOpen; keadaan hidup di
+  `AdditionalMasterEntry.appearance_open`, serde skip — TIDAK disimpan,
+  selalu tertutup saat restart). Kotak penampilan (inset, 154px):
+  "Ikon Root" — deret 13 ikon C# (7+6, dua baris karena panel sempit)
+  + "Warna Root" — 8 dot palet + Reset (ikon + warna kembali default
+  C#). Pilih ikon/warna langsung (bukan siklus); dot baris 1 tetap
+  gilir palet, ikon baris 1 tetap gilir ikon. Reorder HANYA drag
+  (threshold 6px, garis drop, pitch 74px = kartu 62 + spacing 12) —
+  tombol ↑/↓ DIHAPUS (C# tidak punya); drag mulai menutup semua kotak
+  penampilan (supaya pitch tetap benar + kartu tidak dibuat ulang di
+  tengah drag). Search di atas memfilter grup ini juga. Simpan: DB
+  `Paths.AdditionalMaster` (JSON array `StoredPathEntry` {Path, Name,
+  Color, Icon} — bentuk C# `Configs.Master.AdditionalPaths`;
+  `appearance_open` tidak ikut tersimpan). Adaptasi dari C#: path
+  selalu tampil di baris 2 (Slint tidak punya tooltip — C# hanya
+  menampilkannya sebagai tooltip "Path: …"); pemilih "Warna Root" =
+  8 dot palet (C# ColorPicker bebas, port hanya mengenal palet 8 +
+  hex bebas yang sudah tersimpan); ikon root 13 = `MASTER_ICONS`
+  (urutan C# AvailableIcons) dengan `map_csharp_icon` lengkap
+  (IconStar/IconHeart/IconBookmark/IconBox kini terpetakan; "book-open"
+  = alias legacy pemetaan lama). Ikon baru (PR #6): bookmark, box,
+  heart, star, folder-filled, star-filled, heart-filled, home-2 —
+  varian *-filled memakai glyph isi Tabler/Material/Phosphor
+  (Lucide tidak punya ikon isi; lihat tools/icons-mapping.json +
+  tools/gen_icons.py) dan dirender isi di SvgIcon apa pun paketnya.
 - Tab MASTER — Master Browser tree (C# `BatchVM.MasterNodes`, 30 Nov
   2026, komplain abeng 30 Nov 03:47): root = tiap path tambahan +
   path master utama (`Configs.Master.LastTemplatePath`, tanpa
@@ -2421,7 +2448,9 @@ sudah ada sebelumnya (bukan dari tugas ini): klik di celah
   tombol anak (RowBtn) punya TouchArea sendiri, dan pilih/double-click
   tinggal di TouchArea terpisah yang HANYA menutupi kolom teks
   (MasterExtraRow sudah benar sejak awal; DokumenRow diperbaiki 28 Nov
-  dengan pola yang sama).
+  dengan pola yang sama). MasterExtraRow (PR #6) mendeteksi tap manual
+  dari `pointer-event` down/up (< 6px) — tanpa handler `clicked` di
+  row-touch, supaya klik tombol anak tidak tertelan.
 
 ### 18.5 Tear-off DOC — tab Panel Samping + DocWindow (28 Nov 2026)
 

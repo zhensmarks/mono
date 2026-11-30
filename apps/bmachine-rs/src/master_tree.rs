@@ -499,6 +499,7 @@ mod tests {
                 name: "Master A Kustom".into(),
                 color: "#FF5722".into(),
                 icon: "layers".into(),
+                appearance_open: false,
             },
             AdditionalMasterEntry::new(&base.join("master-b").to_string_lossy()),
             AdditionalMasterEntry::new("/tidak/ada/jalan/ini"),

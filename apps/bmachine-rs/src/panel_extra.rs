@@ -26,11 +26,26 @@ pub const MASTER_COLORS: [&str; 8] = [
     "#F97316", "#8B5CF6", "#10B981", "#3B82F6", "#F43F5E", "#FBBF24", "#06B6D4", "#EC4899",
 ];
 
-/// Ikon yang boleh dipilih untuk root master — HANYA nama Lucide yang
-/// terdaftar di `ALL_ICON_NAMES` (`src/icons.rs`); nama lain dirender
-/// SvgIcon sebagai kosong. Klik ikon menggilir daftar ini.
-pub const MASTER_ICONS: [&str; 8] = [
-    "folder", "folder-open", "layers", "hard-drive", "home", "image", "zap", "grid",
+/// Ikon yang boleh dipilih untuk root master — urutan persis C#
+/// `EditablePathItem.AvailableIcons` (13 ikon, sesuai deret pemilih
+/// "Ikon Root" di screenshot abeng 30 Nov 2026). Nama di sini = nama
+/// port (`ALL_ICON_NAMES`); `map_csharp_icon` memetakan nama C# ke sini.
+/// Varian *-filled dirender isi di SvgIcon (ui/design.slint).
+/// Klik ikon menggilir daftar ini (`am-set-icon`).
+pub const MASTER_ICONS: [&str; 13] = [
+    "folder",
+    "folder-filled",
+    "folder-open",
+    "star",
+    "star-filled",
+    "zap",
+    "bookmark",
+    "heart",
+    "heart-filled",
+    "home",
+    "home-2",
+    "box",
+    "layers",
 ];
 
 /// Satu entri TAMBAHAN MASTER. Bentuk simpan SAMA dengan C#
@@ -45,6 +60,11 @@ pub struct AdditionalMasterEntry {
     pub color: String,
     #[serde(rename = "Icon", default)]
     pub icon: String,
+    /// Keadaan UI sementara: kotak "Ikon Root" + "Warna Root" kartu ini
+    /// sedang terbuka (C# `EditablePathItem.IsAppearanceOpen`). TIDAK
+    /// disimpan ke DB (`serde(skip)`) — selalu tertutup saat restart.
+    #[serde(skip)]
+    pub appearance_open: bool,
 }
 
 impl AdditionalMasterEntry {
@@ -54,6 +74,7 @@ impl AdditionalMasterEntry {
             path: path.to_string(),
             color: String::new(),
             icon: String::new(),
+            appearance_open: false,
         }
     }
 
@@ -96,17 +117,26 @@ pub fn folder_name(path: &str) -> String {
     }
 }
 
-/// Petakan key ikon C# (`EditablePathItem.AvailableIcons`) ke nama Lucide
-/// port; key yang tidak punya padanan → "" (pakai default "folder").
+/// Petakan key ikon C# (`EditablePathItem.AvailableIcons`) ke nama port;
+/// nama port yang sudah benar lolos apa adanya; key tak dikenal → ""
+/// (pakai default "folder"). "book-open" = alias legacy: pemetaan lama
+/// (28 Nov) menerjemahkan IconBookmark ke "book-open" dan nilai itu bisa
+/// sudah tersimpan di DB — kini dibaca kembali sebagai "bookmark".
 pub fn map_csharp_icon(key: &str) -> &'static str {
     match key {
-        "IconFolder" | "IconFolderFilled" => "folder",
-        "IconFolderOpen" => "folder-open",
-        "IconBolt" => "zap",
-        "IconBookmark" => "book-open",
-        "IconHome" | "IconHome2" => "home",
-        "IconBox" => "hard-drive",
-        "IconLayers" => "layers",
+        "IconFolder" | "folder" => "folder",
+        "IconFolderFilled" | "folder-filled" => "folder-filled",
+        "IconFolderOpen" | "folder-open" => "folder-open",
+        "IconStar" | "star" => "star",
+        "IconStarFilled" | "star-filled" => "star-filled",
+        "IconBolt" | "zap" => "zap",
+        "IconBookmark" | "bookmark" | "book-open" => "bookmark",
+        "IconHeart" | "heart" => "heart",
+        "IconHeartFilled" | "heart-filled" => "heart-filled",
+        "IconHome" | "home" => "home",
+        "IconHome2" | "home-2" => "home-2",
+        "IconBox" | "box" => "box",
+        "IconLayers" | "layers" => "layers",
         _ => "",
     }
 }
@@ -149,6 +179,7 @@ pub fn parse_additional_master(json: &str) -> Vec<AdditionalMasterEntry> {
             name: get(&["Name", "name"]),
             color: get(&["Color", "color"]),
             icon: get(&["Icon", "icon"]),
+            appearance_open: false,
         };
         if entry.name.trim().is_empty() {
             entry.name = folder_name(&path);
@@ -265,8 +296,64 @@ mod tests {
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].display_name(), "Master X");
         assert_eq!(list[0].color, "#FF5722");
-        // IconStar tidak punya padanan Lucide terdaftar -> default.
-        assert_eq!(list[0].effective_icon(), "folder");
+        // IconStar kini punya padanan ("star", PR #6) — bukan default.
+        assert_eq!(list[0].effective_icon(), "star");
+    }
+
+    #[test]
+    fn map_csharp_icon_covers_all_thirteen_and_legacy_alias() {
+        // Urutan + pemetaan persis C# AvailableIcons.
+        let cases = [
+            ("IconFolder", "folder"),
+            ("IconFolderFilled", "folder-filled"),
+            ("IconFolderOpen", "folder-open"),
+            ("IconStar", "star"),
+            ("IconStarFilled", "star-filled"),
+            ("IconBolt", "zap"),
+            ("IconBookmark", "bookmark"),
+            ("IconHeart", "heart"),
+            ("IconHeartFilled", "heart-filled"),
+            ("IconHome", "home"),
+            ("IconHome2", "home-2"),
+            ("IconBox", "box"),
+            ("IconLayers", "layers"),
+        ];
+        for (csharp, port) in cases {
+            assert_eq!(map_csharp_icon(csharp), port, "{csharp}");
+            assert!(
+                MASTER_ICONS.contains(&port),
+                "{port} harus ada di MASTER_ICONS"
+            );
+            assert!(
+                crate::icons::ALL_ICON_NAMES.contains(&port),
+                "{port} harus terdaftar di ALL_ICON_NAMES"
+            );
+        }
+        // Nama port lolos apa adanya; alias legacy pemetaan lama.
+        assert_eq!(map_csharp_icon("bookmark"), "bookmark");
+        assert_eq!(map_csharp_icon("book-open"), "bookmark");
+        assert_eq!(map_csharp_icon("IconTidakAda"), "");
+        assert_eq!(map_csharp_icon(""), "");
+        // Urutan MASTER_ICONS = urutan C# (dipakai siklus ikon).
+        assert_eq!(
+            MASTER_ICONS,
+            [
+                "folder", "folder-filled", "folder-open", "star", "star-filled",
+                "zap", "bookmark", "heart", "heart-filled", "home", "home-2",
+                "box", "layers"
+            ]
+        );
+    }
+
+    #[test]
+    fn appearance_open_is_not_persisted() {
+        let mut entry = AdditionalMasterEntry::new("D:/A");
+        entry.appearance_open = true;
+        let json = serde_json::to_string(&entry).unwrap();
+        assert!(!json.contains("appearance_open"), "{json}");
+        let back = parse_additional_master(&format!("[{json}]"));
+        assert_eq!(back.len(), 1);
+        assert!(!back[0].appearance_open);
     }
 
     #[test]
@@ -277,6 +364,7 @@ mod tests {
                 name: "A".into(),
                 color: "#F97316".into(),
                 icon: "layers".into(),
+                appearance_open: false,
             },
             AdditionalMasterEntry::new("D:/B"),
         ];
@@ -306,9 +394,12 @@ mod tests {
         assert_eq!(next_color("#F97316"), "#8B5CF6");
         assert_eq!(next_color("#EC4899"), "#F97316");
         assert_eq!(next_color("#FF5722"), MASTER_COLORS[0]);
+        // Siklus ikon = urutan C# AvailableIcons (PR #6: 13 ikon).
         assert_eq!(next_icon(""), "folder");
-        assert_eq!(next_icon("folder"), "folder-open");
-        assert_eq!(next_icon("grid"), "folder");
+        assert_eq!(next_icon("folder"), "folder-filled");
+        assert_eq!(next_icon("folder-filled"), "folder-open");
+        assert_eq!(next_icon("layers"), "folder");
+        assert_eq!(next_icon("tidak-ada"), "folder");
     }
 
     #[test]

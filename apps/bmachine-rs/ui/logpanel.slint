@@ -185,6 +185,9 @@ component RowBtn inherits Rectangle {
     in property <string> icon-name: "";
     in property <string> glyph: "";
     in property <bool> enabled: true;
+    // Warna ikon/glyph — default abu-abu; hapus memakai merah
+    // (Design.status-danger, paritas tombol hapus C#).
+    in property <color> icon-color: Design.text-secondary;
     callback clicked();
 
     width: 22px;
@@ -204,31 +207,88 @@ component RowBtn inherits Rectangle {
         y: (parent.height - self.height) / 2;
         name: root.icon-name;
         size: 13px;
-        icon-color: Design.text-secondary;
+        icon-color: root.icon-color;
     }
     if root.icon-name == "" : Text {
         text: root.glyph;
         font-size: 12px;
         font-weight: 700;
-        color: Design.text-secondary;
+        color: root.icon-color;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
 }
 
 
-// Satu baris TAMBAHAN MASTER (C# EditablePathItem).
-// Baris 1: dot warna (klik = gilir palet) + ikon (klik = gilir ikon) +
-// nama (pensil = edit inline) + aksi (↑/↓/×). Baris 2: path (klik teks
-// = edit inline, tombol folder = browse). Edit inline meniru pola
-// rename Explorer (TextInput <=> edit-text, Enter = commit).
+// Tombol pilih ikon 28px di kotak penampilan (PR #6) — 28px supaya
+// menerima klik/hover (pelajaran baris 26px, §18.4). Terpilih =
+// latar aksen + ikon warna efektif; sisanya abu-abu.
+component IconPickBtn inherits Rectangle {
+    in property <string> icon-name;
+    in property <bool> selected: false;
+    in property <color> pick-color: Design.text-primary;
+    callback clicked();
+
+    width: 28px;
+    height: 28px;
+    background: selected ? Design.accent-subtle : (btn-touch.has-hover ? Design.bg-hover : transparent);
+    border-color: selected ? Design.accent : transparent;
+    border-width: 1px;
+    border-radius: Design.radius-sm;
+
+    btn-touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    SvgIcon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        name: root.icon-name;
+        size: 15px;
+        icon-color: selected ? root.pick-color : Design.text-secondary;
+    }
+}
+
+// Dot warna 18px di kotak penampilan (PR #6) — terpilih = ring aksen.
+component ColorDotBtn inherits Rectangle {
+    in property <color> dot-color;
+    in property <bool> selected: false;
+    callback clicked();
+
+    width: 18px;
+    height: 18px;
+    background: root.dot-color;
+    border-color: selected ? Design.accent : transparent;
+    border-width: 2px;
+    border-radius: 9px;
+
+    btn-touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+
+// Satu kartu TAMBAHAN MASTER (C# EditablePathItem, Settings → Paths).
+// Kartu (border CardBackground, RadiusMd, Padding 10,6, margin bawah
+// 12): baris 1 = ikon root 15px warna efektif + nama tampil SemiBold
+// 13 + pensil + browse + hapus (merah); baris 2 = path (klik = edit
+// inline) + "Edit Link" (di baris 2, bukan baris 1 seperti C# — panel
+// sempit: empat tombol di baris 1 membuat nama terpotong "...");
+// bila kotak penampilan terbuka: "Ikon Root" (13 ikon C#) + "Warna
+// Root" (palet 8 + Reset); bila edit path: "Lokasi Path:" + TextBox
+// + Selesai. Tap badan kartu = buka/tutup kotak penampilan
+// (C# Tap → IsAppearanceOpen); drag badan = reorder (threshold 6px).
+// Edit nama via pensil (C# DoubleTap belum didukung — lihat PERUBAHAN.md).
 component MasterExtraRow inherits Rectangle {
     in property <string> name;
     in property <string> path;
     in property <color> dot-color;
     in property <string> icon-name;
-    in property <bool> can-up;
-    in property <bool> can-down;
+    // Kotak "Ikon Root" + "Warna Root" sedang terbuka (didorong Rust,
+    // sejajar am-* — hidup di AdditionalMasterEntry.appearance_open).
+    in property <bool> appearance-open: false;
     // Indeks baris di daftar TAMPIL (untuk drag); garis drop C#
     // (MasterPathDropIndicator, 3px biru, atas/bawah baris target).
     in property <int> row-idx: 0;
@@ -242,20 +302,36 @@ component MasterExtraRow inherits Rectangle {
     callback cycle-color();
     callback cycle-icon();
     callback pick-path();
-    callback move-up();
-    callback move-down();
     callback delete();
+    // PR #6: tap kartu = buka/tutup kotak penampilan; pilih ikon/warna
+    // langsung dari deret pemilih; Reset = ikon + warna default C#.
+    callback toggle-appearance();
+    callback set-icon(string);
+    callback set-color(color);
+    callback reset-appearance();
     // Drag reorder (C# PathSettingsView: tekan kiri lalu geser 6px;
     // lepas di baris target = pindah ke sana). Zona drag = badan
-    // baris (x 46px..lebar-150px): dot/ikon (kiri) dan tombol (kanan)
+    // baris (x 46px..lebar-90px): dot/ikon (kiri) dan tombol (kanan)
     // dikecualikan; mode edit menonaktifkan drag.
     callback drag-press(int, length, length);
     callback drag-move(int, length, length, length);
     callback drag-release(int);
 
-    height: 56px;
-    background: row-touch.has-hover ? Design.bg-hover : transparent;
-    border-radius: Design.radius-sm;
+    // Daftar pemilih — SAMAKAN dengan MASTER_ICONS / MASTER_COLORS di
+    // src/panel_extra.rs (urutan C# AvailableIcons / palet pin).
+    property <[string]> icon-list: ["folder", "folder-filled", "folder-open", "star", "star-filled", "zap", "bookmark", "heart", "heart-filled", "home", "home-2", "box", "layers"];
+    property <[color]> color-list: [#F97316, #8B5CF6, #10B981, #3B82F6, #F43F5E, #FBBF24, #06B6D4, #EC4899];
+
+    // Tinggi tertutup 62px (6 + 24 + 2 + 24 + 6 — baris 2 setinggi
+    // MiniBtn "Edit Link" 24px); terbuka 218px (62 + 2 + 154 kotak
+    // penampilan: 8 + 16 + 6 + 28 + 6 + 28 + 6 + 24 + 6 + 18 + 8).
+    // Pitch drag = 62 + 12 (spacing daftar) = 74px.
+    height: root.appearance-open ? 218px : 62px;
+    background: row-touch.has-hover ? Design.bg-hover : Design.card-bg;
+    border-color: Design.separator;
+    border-width: 1px;
+    border-radius: Design.radius-md;
+    clip: true;
 
     // Garis drop C# (3px, aksen biru, di dalam baris target).
     if root.drop-line == "top" : Rectangle {
@@ -279,7 +355,7 @@ component MasterExtraRow inherits Rectangle {
         pointer-event(ev) => {
             if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
                 // Zona drag saja; tombol/dot/ikon + mode edit dikecualikan.
-                if (root.edit-kind == "" && self.mouse-x >= 46px && self.mouse-x <= parent.width - 150px) {
+                if (root.edit-kind == "" && self.mouse-x >= 46px && self.mouse-x <= parent.width - 90px) {
                     root.press-armed = true;
                     root.press-x = self.mouse-x;
                     root.press-y = self.mouse-y;
@@ -290,6 +366,16 @@ component MasterExtraRow inherits Rectangle {
                 root.drag-move(root.row-idx, self.mouse-x, self.mouse-y, root.y + self.mouse-y);
             } else if (ev.kind == PointerEventKind.up && root.press-armed) {
                 root.press-armed = false;
+                // Tap (geser < 6px) = buka/tutup kotak penampilan ala C#;
+                // geser lebih jauh = drag reorder (tanpa toggle). Tanpa
+                // handler `clicked` di sini — itu akan menelan klik
+                // tombol anak (§18.4); tap dideteksi manual dari
+                // down/up, yang hanya sampai ke badan kartu (tombol
+                // anak punya TouchArea sendiri di atasnya).
+                if (self.mouse-x - root.press-x < 6px && root.press-x - self.mouse-x < 6px
+                    && self.mouse-y - root.press-y < 6px && root.press-y - self.mouse-y < 6px) {
+                    root.toggle-appearance();
+                }
                 root.drag-release(root.row-idx);
             } else if (ev.kind == PointerEventKind.cancel) {
                 root.press-armed = false;
@@ -326,12 +412,16 @@ component MasterExtraRow inherits Rectangle {
 
     VerticalLayout {
         spacing: 2px;
-        padding-top: 4px;
-        padding-bottom: 4px;
+        padding-left: 10px;
+        padding-right: 10px;
+        padding-top: 6px;
+        padding-bottom: 6px;
 
-        // Baris 1: dot + ikon + nama/editor + aksi.
+        // Baris 1: dot + ikon 15px + nama/editor + pensil + browse +
+        // hapus. "Edit Link" ada di baris 2 (panel sempit: empat tombol
+        // di baris 1 membuat nama tampil terpotong "...").
         HorizontalLayout {
-            spacing: 6px;
+            spacing: 4px;
 
             VerticalLayout {
                 alignment: center;
@@ -360,7 +450,7 @@ component MasterExtraRow inherits Rectangle {
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
                     name: root.icon-name;
-                    size: 14px;
+                    size: 15px;
                     icon-color: root.dot-color;
                 }
             }
@@ -414,26 +504,31 @@ component MasterExtraRow inherits Rectangle {
                 clicked => { root.edit-start("name"); }
             }
             if root.edit-kind == "" : RowBtn {
-                glyph: "↑";
-                enabled: root.can-up;
-                clicked => { root.move-up(); }
+                icon-name: "folder-open";
+                clicked => { root.pick-path(); }
             }
             if root.edit-kind == "" : RowBtn {
-                glyph: "↓";
-                enabled: root.can-down;
-                clicked => { root.move-down(); }
-            }
-            if root.edit-kind == "" : RowBtn {
-                icon-name: "x";
+                icon-name: "trash";
+                icon-color: Design.status-danger;
                 clicked => { root.delete(); }
             }
         }
 
-        // Baris 2: path/editor + browse. Indent 46px = dot 12 + ikon 22
-        // + 2× spacing 6, supaya path sejajar dengan nama.
+        // Baris 2: path (klik = edit inline) + "Edit Link" / editor path.
+        // Indent 36px supaya path sejajar dengan nama (nama di x=52:
+        // padding 10 + dot 12 + gap 4 + ikon 22 + gap 4; path di x=52:
+        // padding 10 + indent 36 + gap 6); saat mengedit, indent
+        // diganti label "Lokasi Path:" ala C# (baris 3 editor path).
         HorizontalLayout {
             spacing: 6px;
-            Rectangle { width: 46px; height: 1px; }
+            if root.edit-kind != "path" : Rectangle { width: 36px; height: 1px; }
+            if root.edit-kind == "path" : Text {
+                text: "Lokasi Path:";
+                font-size: 11px;
+                font-weight: 700;
+                color: Design.text-muted;
+                vertical-alignment: center;
+            }
 
             Rectangle {
                 horizontal-stretch: 1;
@@ -485,17 +580,84 @@ component MasterExtraRow inherits Rectangle {
                 icon-name: "x";
                 clicked => { root.edit-cancel(); }
             }
-            if root.edit-kind != "path" : RowBtn {
-                icon-name: "folder-open";
-                clicked => { root.pick-path(); }
+            // "Edit Link" (C#): buka editor path manual. Di baris 2 —
+            // panel sempit: di baris 1 ia membuat nama tampil terpotong.
+            if root.edit-kind != "path" : MiniBtn {
+                label: "Edit Link";
+                icon-name: "edit-3";
+                clicked => { root.edit-start("path"); }
             }
         }
-    }
 
-    // Separator tipis antar baris (ala ExplorerRow).
-    Rectangle {
-        x: 0; y: parent.height - 1px; width: 100%; height: 1px;
-        background: Design.separator;
+        // Baris 3: kotak penampilan (C# IsAppearanceOpen) — "Ikon Root"
+        // (13 ikon C#) + "Warna Root" (palet 8 + Reset). Tinggi 154px
+        // (lihat hitungan di atas) — isi pas, tanpa scroll dalam.
+        if root.appearance-open : Rectangle {
+            height: 154px;
+            background: Design.bg-input;
+            border-color: Design.separator;
+            border-width: 1px;
+            border-radius: Design.radius-sm;
+
+            VerticalLayout {
+                padding: 8px;
+                spacing: 6px;
+
+                Text {
+                    text: "Ikon Root";
+                    height: 16px;
+                    font-size: 11px;
+                    font-weight: 700;
+                    color: Design.text-muted;
+                    vertical-alignment: center;
+                }
+                HorizontalLayout {
+                    height: 28px;
+                    spacing: 4px;
+                    for j in 7 : IconPickBtn {
+                        icon-name: root.icon-list[j];
+                        selected: root.icon-list[j] == root.icon-name;
+                        pick-color: root.dot-color;
+                        clicked => { root.set-icon(root.icon-list[j]); }
+                    }
+                }
+                HorizontalLayout {
+                    height: 28px;
+                    spacing: 4px;
+                    for j in 6 : IconPickBtn {
+                        icon-name: root.icon-list[7 + j];
+                        selected: root.icon-list[7 + j] == root.icon-name;
+                        pick-color: root.dot-color;
+                        clicked => { root.set-icon(root.icon-list[7 + j]); }
+                    }
+                }
+                HorizontalLayout {
+                    height: 24px;
+                    spacing: 6px;
+                    Text {
+                        text: "Warna Root";
+                        font-size: 11px;
+                        font-weight: 700;
+                        color: Design.text-muted;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    MiniBtn {
+                        label: "Reset";
+                        clicked => { root.reset-appearance(); }
+                    }
+                }
+                HorizontalLayout {
+                    height: 18px;
+                    spacing: 6px;
+                    for k in 8 : ColorDotBtn {
+                        dot-color: root.color-list[k];
+                        selected: root.color-list[k] == root.dot-color;
+                        clicked => { root.set-color(root.color-list[k]); }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -667,16 +829,24 @@ export component LogPanelView inherits Rectangle {
     in property <[string]> am-paths: [];
     in property <[color]> am-colors: [];
     in property <[string]> am-icons: [];
+    // PR #6: kotak "Ikon Root" + "Warna Root" tiap kartu sedang terbuka.
+    in property <[bool]> am-appearance-open: [];
     in property <[string]> doc-names: [];
     in property <[string]> doc-paths: [];
     in property <[bool]> doc-exists: [];
     callback am-add();
     callback am-delete(int);
-    callback am-move(int, int);
     callback am-set-name(int, string);
     callback am-set-path(int, string);
     callback am-cycle-color(int);
     callback am-cycle-icon(int);
+    // PR #6: tap kartu = buka/tutup kotak penampilan; pilih ikon/warna
+    // langsung dari deret pemilih; tutup semua kotak saat drag mulai.
+    callback am-toggle-appearance(int);
+    callback am-set-icon(int, string);
+    callback am-set-color(int, color);
+    callback am-reset-appearance(int);
+    callback am-close-appearance();
     callback am-pick-path(int);
     callback am-drag-drop(int, int, bool);
     // Master Browser tree (C# BatchVM.MasterNodes, 30 Nov 2026) —
@@ -974,8 +1144,9 @@ export component LogPanelView inherits Rectangle {
                             }
                         }
 
+                        // Kartu ala C# (margin bawah 12) — jarak antar kartu.
                         VerticalLayout {
-                            spacing: 2px;
+                            spacing: 12px;
 
                         if root.am-names.length == 0 : Text {
                             text: "Belum ada folder master tambahan.\nTambah folder berisi file .psd/.psb.";
@@ -989,8 +1160,7 @@ export component LogPanelView inherits Rectangle {
                             path: root.am-paths[i];
                             dot-color: root.am-colors[i];
                             icon-name: root.am-icons[i];
-                            can-up: i > 0;
-                            can-down: i < root.am-names.length - 1;
+                            appearance-open: root.am-appearance-open[i];
                             row-idx: i;
                             drop-line: (root.am-drag-active && root.am-drop-idx == i) ? (root.am-drop-before ? "top" : "bottom") : "";
                             drag-press(idx, x, y) => {
@@ -1005,12 +1175,19 @@ export component LogPanelView inherits Rectangle {
                                     if (x - root.am-press-x < 6px && root.am-press-x - x < 6px && y - root.am-press-y < 6px && root.am-press-y - y < 6px) { return; }
                                     root.am-drag-active = true;
                                     root.am-drag-idx = root.am-press-idx;
+                                    // Tutup semua kotak penampilan: pitch
+                                    // kembali 70px (kartu tertutup) supaya
+                                    // hitung baris target benar; kartu yang
+                                    // di-drag tidak dibuat ulang (hanya
+                                    // array am-appearance-open didorong).
+                                    root.am-close-appearance();
                                 }
-                                // Baris target dari list-y (pitch 58px).
-                                root.am-drop-idx = Math.floor(list-y / 58px);
+                                // Baris target dari list-y (pitch 74px:
+                                // kartu 62px + spacing 12px).
+                                root.am-drop-idx = Math.floor(list-y / 74px);
                                 if (root.am-drop-idx < 0) { root.am-drop-idx = 0; }
                                 if (root.am-drop-idx > root.am-names.length - 1) { root.am-drop-idx = root.am-names.length - 1; }
-                                root.am-drop-before = (list-y - root.am-drop-idx * 58px) < 29px;
+                                root.am-drop-before = (list-y - root.am-drop-idx * 74px) < 37px;
                             }
                             drag-release(idx) => {
                                 if (root.am-drag-active && root.am-drop-idx >= 0 && root.am-drag-idx >= 0) {
@@ -1044,8 +1221,10 @@ export component LogPanelView inherits Rectangle {
                             cycle-color() => { root.am-cycle-color(i); }
                             cycle-icon() => { root.am-cycle-icon(i); }
                             pick-path() => { root.am-pick-path(i); }
-                            move-up() => { root.am-move(i, -1); }
-                            move-down() => { root.am-move(i, 1); }
+                            toggle-appearance() => { root.am-toggle-appearance(i); }
+                            set-icon(icon) => { root.am-set-icon(i, icon); }
+                            set-color(color) => { root.am-set-color(i, color); }
+                            reset-appearance() => { root.am-reset-appearance(i); }
                             delete() => { root.am-delete(i); }
                         }
                         }

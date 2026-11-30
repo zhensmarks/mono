@@ -8379,6 +8379,28 @@ fn persist_panel_docs(db: &Option<Arc<Mutex<DatabaseService>>>, docs: &[panel_ex
     }
 }
 
+/// Dorong HANYA keadaan kotak penampilan (tanpa menyentuh model am-*
+/// lain + tanpa rebuild tree) — dipakai `am-close-appearance` saat drag
+/// reorder mulai, supaya kartu yang sedang di-drag tidak dibuat ulang
+/// di tengah drag (repush penuh mengganti model wholesale). `view_map`
+/// harus sudah berisi peta tampilan saat ini (diisi `push_panel_extra_to_ui`
+/// / filter search). `master` sudah terkunci pemanggil — helper ini
+/// TIDAK mengunci ulang, jadi aman dipanggil sambil memegang lock.
+fn push_am_appearance_open(
+    ui: &AppWindow,
+    master: &[panel_extra::AdditionalMasterEntry],
+    view_map: &Arc<Mutex<Vec<usize>>>,
+) {
+    let map = view_map.lock().unwrap();
+    let appearance: Vec<bool> = map
+        .iter()
+        .filter_map(|&real| master.get(real).map(|e| e.appearance_open))
+        .collect();
+    ui.set_am_appearance_open(slint::ModelRc::new(slint::VecModel::from_slice(
+        &appearance,
+    )));
+}
+
 /// Dorong grup TAMBAHAN MASTER + DOKUMEN Panel Samping ke UI.
 /// `search` = isi `master-search` saat ini (filter nama/path,
 /// case-insensitive, ala C# `MasterSearchText`); `view_map` diisi peta
@@ -8417,6 +8439,7 @@ fn push_panel_extra_to_ui(
     ui.set_am_paths(slint::ModelRc::new(slint::VecModel::from_slice(&paths)));
     ui.set_am_colors(slint::ModelRc::new(slint::VecModel::from_slice(&colors)));
     ui.set_am_icons(slint::ModelRc::new(slint::VecModel::from_slice(&icons)));
+    push_am_appearance_open(ui, master, view_map);
     ui.set_doc_names(sheet_model(
         docs.iter().map(|d| d.file_name()).collect(),
     ));
@@ -20441,39 +20464,6 @@ fn main() -> Result<(), slint::PlatformError> {
             )));
         });
     }
-    {
-        let ui_weak = ui.as_weak();
-        let db_c = db.clone();
-        let master_c = panel_master.clone();
-        let docs_c = panel_docs.clone();
-        let view_c = panel_master_view.clone();
-        let tree_c = master_tree_state.clone();
-        let main_c = master_main_path.clone();
-        ui.on_am_move(move |view_idx, dir| {
-            let Some(ui) = ui_weak.upgrade() else { return };
-            // Tukar posisi dua entri ASLI yang bersebelahan di tampilan
-            // (tetap benar saat search memfilter — yang ditukar adalah
-            // tetangga yang terlihat, bukan tetangga di daftar penuh).
-            let (a, b) = {
-                let map = view_c.lock().unwrap();
-                let Some(&ra) = map.get(view_idx as usize) else { return };
-                let Some(&rb) = map.get((view_idx + dir) as usize) else {
-                    return;
-                };
-                (ra, rb)
-            };
-            if a == b {
-                return;
-            }
-            let mut list = master_c.lock().unwrap();
-            if a < list.len() && b < list.len() {
-                list.swap(a, b);
-                persist_additional_master(&db_c, &list);
-                drop(list);
-                repush_panel_extra(&ui, &master_c, &docs_c, &view_c, &tree_c, &main_c);
-            }
-        });
-    }
     // Drag-and-drop reorder Tambahan Master (C#
     // `MoveAdditionalMasterPathAsync` + `MoveToDropTarget` di
     // PathSettingsView: newIndex = before ? target : target+1;
@@ -20621,6 +20611,136 @@ fn main() -> Result<(), slint::PlatformError> {
             persist_additional_master(&db_c, &list);
             drop(list);
             repush_panel_extra(&ui, &master_c, &docs_c, &view_c, &tree_c, &main_c);
+        });
+    }
+    {
+        // PR #6 (30 Nov 2026): tap kartu = buka/tutup kotak "Ikon Root" +
+        // "Warna Root" (C# `IsAppearanceOpen`, toggle 250ms di C# — di
+        // port langsung toggle). Keadaan UI sementara, TIDAK disimpan
+        // ke DB; hidup di `AdditionalMasterEntry.appearance_open`
+        // (serde skip) supaya selamat dari repush + reorder + filter.
+        let ui_weak = ui.as_weak();
+        let master_c = panel_master.clone();
+        let docs_c = panel_docs.clone();
+        let view_c = panel_master_view.clone();
+        let tree_c = master_tree_state.clone();
+        let main_c = master_main_path.clone();
+        ui.on_am_toggle_appearance(move |view_idx| {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let Some(real) = panel_master_real_idx(&view_c, view_idx) else { return };
+            let mut list = master_c.lock().unwrap();
+            if real >= list.len() {
+                return;
+            }
+            list[real].appearance_open = !list[real].appearance_open;
+            drop(list);
+            repush_panel_extra(&ui, &master_c, &docs_c, &view_c, &tree_c, &main_c);
+        });
+    }
+    {
+        // PR #6: pilih ikon langsung dari deret pemilih (bukan siklus).
+        let ui_weak = ui.as_weak();
+        let db_c = db.clone();
+        let master_c = panel_master.clone();
+        let docs_c = panel_docs.clone();
+        let view_c = panel_master_view.clone();
+        let tree_c = master_tree_state.clone();
+        let main_c = master_main_path.clone();
+        ui.on_am_set_icon(move |view_idx, icon| {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let icon = icon.to_string();
+            // "" = reset (tombol Reset di kotak penampilan → ikon default).
+            if !icon.is_empty() && !panel_extra::MASTER_ICONS.contains(&icon.as_str()) {
+                return;
+            }
+            let Some(real) = panel_master_real_idx(&view_c, view_idx) else { return };
+            let mut list = master_c.lock().unwrap();
+            if real >= list.len() {
+                return;
+            }
+            list[real].icon = icon;
+            persist_additional_master(&db_c, &list);
+            drop(list);
+            repush_panel_extra(&ui, &master_c, &docs_c, &view_c, &tree_c, &main_c);
+        });
+    }
+    {
+        // PR #6: pilih warna langsung dari deret "Warna Root" (bukan
+        // siklus) — hex warna palet; Reset ada di handler sendiri.
+        let ui_weak = ui.as_weak();
+        let db_c = db.clone();
+        let master_c = panel_master.clone();
+        let docs_c = panel_docs.clone();
+        let view_c = panel_master_view.clone();
+        let tree_c = master_tree_state.clone();
+        let main_c = master_main_path.clone();
+        ui.on_am_set_color(move |view_idx, color| {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            // Slint color -> hex "#RRGGBB" (huruf besar, sama seperti
+            // MASTER_COLORS); hanya warna palet yang diterima.
+            let hex = format!(
+                "#{:02X}{:02X}{:02X}",
+                color.red(),
+                color.green(),
+                color.blue()
+            );
+            if !panel_extra::MASTER_COLORS.contains(&hex.as_str()) {
+                return;
+            }
+            let Some(real) = panel_master_real_idx(&view_c, view_idx) else { return };
+            let mut list = master_c.lock().unwrap();
+            if real >= list.len() {
+                return;
+            }
+            list[real].color = hex;
+            persist_additional_master(&db_c, &list);
+            drop(list);
+            repush_panel_extra(&ui, &master_c, &docs_c, &view_c, &tree_c, &main_c);
+        });
+    }
+    {
+        // PR #6: tombol Reset di kotak penampilan (C# ResetVisual →
+        // Color="" + Icon="") — satu repush untuk keduanya.
+        let ui_weak = ui.as_weak();
+        let db_c = db.clone();
+        let master_c = panel_master.clone();
+        let docs_c = panel_docs.clone();
+        let view_c = panel_master_view.clone();
+        let tree_c = master_tree_state.clone();
+        let main_c = master_main_path.clone();
+        ui.on_am_reset_appearance(move |view_idx| {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let Some(real) = panel_master_real_idx(&view_c, view_idx) else { return };
+            let mut list = master_c.lock().unwrap();
+            if real >= list.len() {
+                return;
+            }
+            list[real].color = String::new();
+            list[real].icon = String::new();
+            persist_additional_master(&db_c, &list);
+            drop(list);
+            repush_panel_extra(&ui, &master_c, &docs_c, &view_c, &tree_c, &main_c);
+        });
+    }
+    {
+        // PR #6: tutup semua kotak penampilan TANPA repush penuh —
+        // dipanggil saat drag reorder mulai, supaya pitch baris kembali
+        // 56px + gap (perhitungan drop-index memakai pitch tetap) dan
+        // kartu yang di-drag tidak dibuat ulang di tengah drag (hanya
+        // array am-appearance-open yang didorong ulang).
+        let ui_weak = ui.as_weak();
+        let master_c = panel_master.clone();
+        let view_c = panel_master_view.clone();
+        ui.on_am_close_appearance(move || {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let mut list = master_c.lock().unwrap();
+            if !list.iter().any(|e| e.appearance_open) {
+                return;
+            }
+            for e in list.iter_mut() {
+                e.appearance_open = false;
+            }
+            push_am_appearance_open(&ui, &list, &view_c);
         });
     }
     {

@@ -147,7 +147,12 @@ export component SvgIcon inherits Rectangle {
     // Indeks nama ke icons::ALL_ICON_NAMES (urutan SAMA — jangan
     // ubah satu sisi saja). Path diambil dari Design.icon-paths
     // yang diisi Rust per paket aktif; -1 = nama tak dikenal.
-    property <int> icon-index: root.name == "arrow-left" ? 0 : root.name == "arrow-right" ? 1 : root.name == "bell" ? 2 : root.name == "book-open" ? 3 : root.name == "calendar" ? 4 : root.name == "check" ? 5 : root.name == "chevron-down" ? 6 : root.name == "copy" ? 7 : root.name == "crop" ? 8 : root.name == "download" ? 9 : root.name == "droplet" ? 10 : root.name == "edit-3" ? 11 : root.name == "external-link" ? 12 : root.name == "file-text" ? 13 : root.name == "folder" ? 14 : root.name == "folder-open" ? 15 : root.name == "grid" ? 16 : root.name == "hard-drive" ? 17 : root.name == "hash" ? 18 : root.name == "hexagon" ? 19 : root.name == "home" ? 20 : root.name == "image" ? 21 : root.name == "info" ? 22 : root.name == "layers" ? 23 : root.name == "lock" ? 24 : root.name == "maximize" ? 25 : root.name == "minimize" ? 26 : root.name == "more-horizontal" ? 27 : root.name == "palette" ? 28 : root.name == "plus" ? 29 : root.name == "puzzle" ? 30 : root.name == "refresh" ? 31 : root.name == "rotate-cw" ? 32 : root.name == "save" ? 33 : root.name == "search" ? 34 : root.name == "settings" ? 35 : root.name == "sun" ? 36 : root.name == "terminal" ? 37 : root.name == "trash" ? 38 : root.name == "user" ? 39 : root.name == "volume" ? 40 : root.name == "volume-x" ? 41 : root.name == "wrench" ? 42 : root.name == "x" ? 43 : root.name == "zap" ? 44 : -1;
+    property <int> icon-index: root.name == "arrow-left" ? 0 : root.name == "arrow-right" ? 1 : root.name == "bell" ? 2 : root.name == "book-open" ? 3 : root.name == "calendar" ? 4 : root.name == "check" ? 5 : root.name == "chevron-down" ? 6 : root.name == "copy" ? 7 : root.name == "crop" ? 8 : root.name == "download" ? 9 : root.name == "droplet" ? 10 : root.name == "edit-3" ? 11 : root.name == "external-link" ? 12 : root.name == "file-text" ? 13 : root.name == "folder" ? 14 : root.name == "folder-open" ? 15 : root.name == "grid" ? 16 : root.name == "hard-drive" ? 17 : root.name == "hash" ? 18 : root.name == "hexagon" ? 19 : root.name == "home" ? 20 : root.name == "image" ? 21 : root.name == "info" ? 22 : root.name == "layers" ? 23 : root.name == "lock" ? 24 : root.name == "maximize" ? 25 : root.name == "minimize" ? 26 : root.name == "more-horizontal" ? 27 : root.name == "palette" ? 28 : root.name == "plus" ? 29 : root.name == "puzzle" ? 30 : root.name == "refresh" ? 31 : root.name == "rotate-cw" ? 32 : root.name == "save" ? 33 : root.name == "search" ? 34 : root.name == "settings" ? 35 : root.name == "sun" ? 36 : root.name == "terminal" ? 37 : root.name == "trash" ? 38 : root.name == "user" ? 39 : root.name == "volume" ? 40 : root.name == "volume-x" ? 41 : root.name == "wrench" ? 42 : root.name == "x" ? 43 : root.name == "zap" ? 44 : root.name == "bookmark" ? 45 : root.name == "box" ? 46 : root.name == "folder-filled" ? 47 : root.name == "heart" ? 48 : root.name == "heart-filled" ? 49 : root.name == "home-2" ? 50 : root.name == "star" ? 51 : root.name == "star-filled" ? 52 : -1;
+
+    // Nama *-filled = varian isi C# (IconFolderFilled dkk.) — dirender
+    // ISI (fill) di paket apa pun, supaya tampak padat seperti di C#,
+    // bukan outline seperti ikon biasa di paket stroke (Lucide dkk.).
+    property <bool> is-filled-icon: root.name == "folder-filled" || root.name == "star-filled" || root.name == "heart-filled";
 
     width: size;
     height: size;
@@ -162,9 +167,10 @@ export component SvgIcon inherits Rectangle {
         viewbox-height: 24;
         // Paket fill-based (Phosphor, Material Symbols) dirender
         // dengan fill; paket stroke (Lucide dkk.) dengan stroke.
-        fill: Design.icon-fill ? root.icon-color : transparent;
-        stroke: Design.icon-fill ? transparent : root.icon-color;
-        stroke-width: Design.icon-fill ? 0px : root.stroke-width * 1px;
+        // Nama *-filled selalu dirender isi (varian isi C#).
+        fill: (Design.icon-fill || root.is-filled-icon) ? root.icon-color : transparent;
+        stroke: (Design.icon-fill || root.is-filled-icon) ? transparent : root.icon-color;
+        stroke-width: (Design.icon-fill || root.is-filled-icon) ? 0px : root.stroke-width * 1px;
         stroke-line-cap: round;
         stroke-line-join: round;
         commands: root.icon-index >= 0 && root.icon-index < Design.icon-paths.length ? Design.icon-paths[root.icon-index] : "";
