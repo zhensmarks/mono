@@ -1130,10 +1130,10 @@ export component SettingsView inherits Rectangle {
     // preview tetap pakai toggle-style (pilihan user).
     in property <string> toggle-style-effective: "classic";
     callback toggle-settings-changed();
-    // Paket ikon ("lucide" | "tabler" | "phosphor" | "heroicons" |
-    // "feather" | "material") — terikat dua arah ke AppWindow;
+    // Paket ikon ("hairline" | "lucide" | "tabler" | "phosphor" |
+    // "heroicons" | "feather" | "material") — terikat dua arah ke AppWindow;
     // berlaku ke semua SvgIcon app-wide, live tanpa restart.
-    in-out property <string> icon-pack: "lucide";
+    in-out property <string> icon-pack: "hairline";
     callback icon-pack-settings-changed();
     // Gaya flyout profil ("standard" | "blob" | "nav-expand" |
     // "profile-fill") — terikat dua arah ke AppWindow; berlaku
@@ -2551,10 +2551,16 @@ export component SettingsView inherits Rectangle {
                         // menampilkan 4 ikon dalam paket yang dipilih.
                         SettingRow {
                             title: "Paket ikon";
-                            desc: "Gaya gambar ikon — Lucide (bawaan), Tabler, Phosphor, Heroicons, Feather, atau Material Symbols; semua open-source";
+                            desc: "Gaya gambar ikon — Hairline (bawaan), Lucide, Tabler, Phosphor, Heroicons, Feather, atau Material Symbols; semua open-source";
                             stacked: root.stacked;
                             HorizontalLayout {
                                 spacing: 6px;
+                                OptionChip {
+                                    label: "Hairline";
+                                    horizontal-stretch: 1;
+                                    selected: root.icon-pack == "hairline";
+                                    clicked => { root.icon-pack = "hairline"; root.icon-pack-settings-changed(); root.toast("Paket ikon: Hairline"); }
+                                }
                                 OptionChip {
                                     label: "Lucide";
                                     horizontal-stretch: 1;

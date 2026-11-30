@@ -4,7 +4,8 @@
 Reads tools/icons-mapping.json, extracts the needed icons from the
 downloaded package copies under ~/workspace/rust-gui-contoh/icon-packs-src/
 (lucide-static 1.82.0, @tabler/icons 3.53.0, @phosphor-icons/core 2.1.1,
-heroicons 2.2.0, feather-icons 4.29.2, @material-symbols/svg-400 0.49.0),
+heroicons 2.2.0, feather-icons 4.29.2, @material-symbols/svg-400 0.49.0,
+hairline-icons 0.1.0),
 normalizes every icon to absolute SVG path commands on a 24x24 viewBox,
 and emits a Rust lookup table.
 
@@ -336,15 +337,25 @@ def extract_svg(path: str, tr: Transformer) -> str:
     tree = ET.parse(path)
     root = tree.getroot()
     parts = []
-    for el in root.iter():
+
+    def walk(el):
         tag = el.tag.split("}")[-1]
+        if tag == "mask":
+            return  # isi <mask> = cutout (rect putih + garis hitam),
+            # bukan geometri terlihat — lewati seluruh subtree-nya.
+            # Dipakai varian solid Hairline (*-solid.svg): path isi
+            # tinggal di <g mask="..."> dan tetap diekstrak.
         if tag in ("path", "polyline", "polygon", "line", "circle", "ellipse", "rect"):
             d = el.get("d", "") if tag == "path" else ""
             if tag == "path" and d.strip() in ("M0 0h24v24H0z", "M0 0h24v24H0V0z"):
-                continue  # transparent bounding-box path, skip
+                return  # transparent bounding-box path, skip
             p = shape_to_path(el, tr)
             if p:
                 parts.append(p)
+        for child in el:
+            walk(child)
+
+    walk(root)
     return " ".join(parts)
 
 
@@ -423,6 +434,10 @@ def main():
     lines.append("// - Tabler 3.53.0 (MIT), Phosphor 2.1.1 (MIT, fill-based),")
     lines.append("//   Heroicons 2.2.0 (MIT), Feather 4.29.2 (MIT),")
     lines.append("//   Material Symbols 0.49.0 (Apache-2.0, fill-based, outlined).")
+    lines.append("// - Hairline Icons 0.1.0 (MIT, Hairline-UI/hairline-icons): outline")
+    lines.append("//   20px (skala 1.2 -> 24), solid *-solid.svg untuk *-filled")
+    lines.append("//   (extractor lewati subtree <mask> supaya rect/cutout mask tidak")
+    lines.append("//   ikut jadi path).")
     lines.append("// Icons a pack lacks fall back to Lucide at runtime (see icons.rs):")
     for pack, name in fallbacks:
         lines.append(f"// - {pack}: {name}")
@@ -435,7 +450,7 @@ def main():
     lines.append("/// Returns None when the pack has no equivalent (caller falls back to Lucide).")
     lines.append("pub(crate) fn lookup(pack: &str, name: &str) -> Option<&'static str> {")
     lines.append("    match pack {")
-    for pack in ["lucide", "tabler", "phosphor", "heroicons", "feather", "material"]:
+    for pack in ["lucide", "tabler", "phosphor", "heroicons", "feather", "material", "hairline"]:
         lines.append(f'        "{pack}" => match name {{')
         for name in sorted(data[pack]):
             lines.append(f'            "{name}" => Some("{rust_escape(data[pack][name])}"),')

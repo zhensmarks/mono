@@ -1,3 +1,32 @@
+## 2026-12-01 — Dex (keputusan abeng 30 Nov 23:55 "terapkan saja") — Hairline Icons jadi paket ikon default BMachine
+
+- Diubah (9 file, +233/−36):
+  - **Sumber resmi:** clone shallow GitHub `Hairline-UI/hairline-icons` v0.1.0 (MIT, 1000 ikon, Outline + Solid 20/16px) ke `~/workspace/rust-gui-contoh/icon-packs-src/hairline/` (bukan npm — `@hairline/icons` 404, itu item registry shadcn). Fakta SVG (diukur dari file): outline viewBox 20, stroke-width 1.75, hanya `<path>`; solid = `<mask>` + `<g mask>` + path isi.
+  - **`tools/icons-mapping.json`:** entri hairline di semua 69 ikon + pack config `{dir: hairline/svg, ext: .svg, fill: false, scale: 1.2, ty: 0}`.
+  - **`tools/gen_icons.py`:** `extract_svg` jadi recursive walk yang lewati subtree `<mask>`; emit list tambah `"hairline"`.
+  - **`src/icons_data.rs` (hasil generate):** arm hairline 68 ikon; fallback tercatat `hairline: home-2`.
+  - **`src/icons.rs`:** PACKS 7 entri (Hairline pertama), `valid_icon_pack` terima hairline + unknown→`"hairline"`; tes diperbarui + tes baru `hairline_home_differs_from_lucide_and_is_not_empty`.
+  - **Default `"lucide"`→`"hairline"`:** `src/main.rs:12162`, `ui/settings.slint:1136` + chip picker Hairline pertama + desc, `ui/design.slint:174`, `ui/main.slint:1346`.
+  - **`DESIGN_SYSTEM.md:355-356`:** default `"hairline"`, 28 kasus fallback.
+  - **Pemetaan (terverifikasi script):** 68/69 outline ketemu; hanya `home-2` tidak ada → fallback Lucide (glyph Tabler). Rename: `edit-3`→`pen-line`, `file-text`→`file`, `grip-vertical`→`grip`, `more-horizontal`→`more`, `refresh`→`sync`, `rotate-ccw`→`undo`, `rotate-cw`→`refresh`, `box`→`package`; solid: `folder-filled`→`folder-solid`, `heart-filled`→`heart-solid`, `star-filled`→`star-solid`. Mask-skip nol risiko (tidak ada `<mask` di paket lain mana pun).
+  - **BUG DITEMUKAN + DIPERBAIKI SEBELUM COMMIT:** `valid_icon_pack` kehilangan `"lucide"` dari match arms saat edit (unknown→hairline menelan "lucide") — ketahuan dari 4 tes ikon gagal + klik chip Lucide di GUI tidak berefek; diperbaiki (satu baris), tes hijau.
+  - **Selected-state bawaan (outline→solid saat nav/tab aktif) DILEWATI** — butuh array path kedua + prop `selected` di SvgIcon; hanya 3 nama `*-filled` yang memakai solid Hairline. Ikon "live" (animasi) di luar cakupan (renderer path statis).
+- Alasan: keputusan abeng 30 Nov 23:55 "terapkan saja" — Hairline Icons jadi paket ikon BMachine; Lucide tetap tersedia sebagai paket pilihan, jangan dihapus.
+- Terverifikasi:
+  - **Build exit 0** (4m 09s resep anti-OOM: `taskset -c 0`, `CODEGEN_UNITS=16`, gold, `--offline -j 1`; rebuild sesudah perbaikan valid_icon_pack 2,95s; 73 warning, baseline 74 — tidak ada warning baru).
+  - **`cargo test`: 401 passed, 0 failed, 1 ignored (main) + 3 passed (installer)** — baseline 400 + 1 tes baru. Satu putaran awal 5 gagal: 4 tes ikon = bug valid_icon_pack di atas (diperbaiki); 1 tes executor (`run_jsx_in_photoshop_spawns_with_minus_r`) = flake timing (poll 1 dtk di bawah beban suite) — lolos isolasi + lolos di rerun penuh; tidak terkait ikon.
+  - **GUI Xvfb :98, APPDATA terisolasi `~/workspace/appdata-hairline`, prefix `pr-hairline-*.png` di `~/workspace/rust-gui-contoh/`, klik nyata + ukur piksel:**
+    - Profil baru (tanpa `Settings.IconPack` di DB) → ikon Hairline di dashboard (home/user/layers/arrow), nav, Forja (layers/refresh), sidebar Settings — NOL tofu (`pr-hairline-00/01/02`).
+    - Ganti paket live: Lucide → chip terpilih + toast "Paket ikon: Lucide" + DB `Settings.IconPack=lucide` + SEMUA ikon berubah (sidebar, preview home/settings/search/bell jadi glyph Lucide) (`pr-hairline-17`); kembali ke Hairline → toast + DB `hairline` (`pr-hairline-21`).
+    - Restart → Hairline tetap default + DB `hairline` (`pr-hairline-22`).
+    - Ikon isi: pilih `folder-filled` di pemilih ikon Radial Menu → preview glyph folder ISI padat biru (zoom piksel, mask ter-skip benar, tanpa lubang) (`pr-hairline-40`); pemetaan `box`→`package` tampil sebagai kubus (`pr-hairline-34/35`).
+    - Audit: tes `every_pack_renders_every_icon` (69 nama × 7 paket, semua non-empty) + GUI di atas — NOL ikon hilang.
+  - Catatan harness (bukan bug app): (1) Xvfb :98 mati di tengah sesi (restart runtime) — dinyalakan ulang + sendkey2 dipulihkan dari `~/workspace/rust-gui-contoh/sendkey2`. (2) PopupListWindow 2488px (69 item, meluber layar) — item di bawah ~22 tidak terjangkau roda/keyboard; dipakai `xdotool windowmove` untuk menggesernya (berhasil bila mouse sudah di atas popup; bila mouse di window utama, popup tersembunyi sesudah digeser). (3) "Tambah Folder Master" butuh zenity/kdialog (tidak terpasang di VM) — pemilih ikon Master (13 ikon incl. filled) tidak dites lewat jalur itu; ter-cover lewat pemilih Radial.
+- Masih terbuka:
+  - **BUG LAMA (bukan regresi — ada sebelum perubahan ini, di kode yang tidak disentuh): zona mati klik di Settings** — kontrol di bagian bawah viewport konten tidak menerima hover/klik; batas terukur: IMPULSE y 483 jalan, chip Paket ikon y 579/622 mati, PILL GESER y 610 mati, chip yang sama y 230/345 jalan. Diduga tinggi interaktif Flickable lebih pendek dari panel yang tampil. Dampak: pemilih Paket ikon (di bawah halaman Appearance) harus di-scroll ke atas dulu baru bisa diklik. Perlu perbaikan terpisah.
+  - Selected-state bawaan Hairline (nav/tab aktif → solid) belum di-wire; ikon "live" (animasi) belum dipakai.
+  - Verifikasi akhir di PC abeng (tampilan Windows + font) — menunggu ronde RDP.
+
 ## 2026-12-01 — Dex (permintaan abeng 30 Nov 23:35 + klarifikasi 23:50) — Forja Reguler: yang disimpan = SATU link path folder ROOT yang di-scan
 
 - Diubah:

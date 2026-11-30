@@ -12155,11 +12155,11 @@ fn main() -> Result<(), slint::PlatformError> {
                 toggle_style = theme::valid_toggle_style(&v);
             }
             ui.set_app_toggle_style_user(slint::SharedString::from(toggle_style.as_str()));
-            // Paket ikon (default "lucide"; nilai tak dikenal →
-            // "lucide" via valid_icon_pack). Path didorong ke Design
+            // Paket ikon (default "hairline"; nilai tak dikenal →
+            // "hairline" via valid_icon_pack). Path didorong ke Design
             // window utama di sini — sebelum ui.run() — supaya ikon
             // splash + dashboard sudah benar sejak frame pertama.
-            let mut icon_pack = "lucide".to_string();
+            let mut icon_pack = "hairline".to_string();
             if let Some(v) = db_guard.get("Settings.IconPack") {
                 icon_pack = icons::valid_icon_pack(&v);
             }

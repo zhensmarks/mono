@@ -348,16 +348,18 @@ dengan `VerticalLayout { alignment: center; ... }`. Berlaku di
 semua tampilan (nav, tombol, search field, baris Settings/panel,
 judul window, item radial).
 
-**Paket ikon (28 Nov 2026; diperluas 30 Nov 2026, PR #12):** `SvgIcon`
+**Paket ikon (28 Nov 2026; diperluas 30 Nov 2026, PR #12; Hairline 1 Des 2026):** `SvgIcon`
 tidak lagi menyimpan path di `.slint` — path tiap ikon (69 nama,
 urutan `icons::ALL_ICON_NAMES`) diambil dari `Design.icon-paths`,
 diisi Rust per paket aktif (`theme::push_icons`, DB
-`Settings.IconPack`, default `"lucide"`).
-Paket: Lucide (bawaan) + Tabler, Phosphor, Heroicons, Feather,
+`Settings.IconPack`, default `"hairline"`).
+Paket: Hairline (bawaan, 0.1.0 MIT — outline 20px, solid `*-solid` untuk
+`*-filled`, selected-state/live belum di-wire) + Lucide, Tabler,
+Phosphor, Heroicons, Feather,
 Material Symbols (semua open-source, path dinormalisasi ke viewBox
 24×24; Phosphor + Material fill-based → `Design.icon-fill`, sisanya
 stroke). Paket yang tidak punya padanan satu ikon fallback ke Lucide
-(9 kasus, dicatat di header `src/icons_data.rs`). Pilih di Settings →
+(28 kasus, dicatat di header `src/icons_data.rs`). Pilih di Settings →
 Appearance ("Paket ikon", + pratinjau 4 ikon), berlaku live tanpa
 restart ke SEMUA window (sync Design menyalin ketiga properti ikon;
 window sekunder ikut saat dibuka + saat ganti paket).

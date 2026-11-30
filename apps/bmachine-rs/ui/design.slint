@@ -166,12 +166,12 @@ export global Design {
     callback request-sakuga-burst(string);
 
     // ---------- Icon pack ----------
-    // Paket ikon aktif ("lucide" | "tabler" | "phosphor" | "heroicons"
-    // | "feather" | "material") + path tiap ikon (urutan = urutan
-    // icons::ALL_ICON_NAMES) + apakah paket ini fill-based. Diisi
+    // Paket ikon aktif ("hairline" | "lucide" | "tabler" | "phosphor" |
+    // "heroicons" | "feather" | "material") + path tiap ikon (urutan =
+    // urutan icons::ALL_ICON_NAMES) + apakah paket ini fill-based. Diisi
     // Rust (theme::push_icons) saat startup + tiap ganti paket —
     // semua window ikut karena sync_design_to_* menyalin ketiganya.
-    in-out property <string> icon-pack: "lucide";
+    in-out property <string> icon-pack: "hairline";
     in-out property <[string]> icon-paths: [];
     in-out property <bool> icon-fill: false;
 
