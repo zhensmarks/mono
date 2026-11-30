@@ -5336,6 +5336,77 @@ fn create_popup_list_window(
             close_popup_windows(&ui, &list_cell, &flyout_cell, &theme_cell, &state_cell, &batch_cell);
         });
     }
+    // Filter ketik di popup pemilih Trello (PR #4): tiap ketikan
+    // menyaring daftar penuh Rust (helper `matches_autocomplete_filter`
+    // — contains tak peka huruf) lalu memperbarui model + tinggi
+    // popup yang sedang tampil. Abaikan bila popup yang tampil
+    // bukan pemilih Trello (ComboBox biasa tidak punya filter).
+    {
+        let ui_weak = ui_weak.clone();
+        let list_cell = list_cell.clone();
+        let state_cell = state_cell.clone();
+        w.on_filter_changed(move |text| {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            let target = state_cell.borrow().as_ref().and_then(|s| {
+                if s.kind == popup::PopupKind::List && s.host == popup::PopupHost::App {
+                    parse_trello_picker_id(&s.id)
+                } else {
+                    None
+                }
+            });
+            let Some((row, is_board)) = target else {
+                return;
+            };
+            let filtered: Vec<(String, String)> = {
+                let mut st = trello_picker_state().lock().unwrap_or_else(|e| e.into_inner());
+                let full: Vec<(String, String)> = if is_board {
+                    st.boards
+                        .iter()
+                        .map(|b| (b.id.clone(), b.name.clone()))
+                        .collect()
+                } else {
+                    st.lists
+                        .get(&row)
+                        .map(|ls| ls.iter().map(|l| (l.id.clone(), l.name.clone())).collect())
+                        .unwrap_or_default()
+                };
+                let f: Vec<(String, String)> = full
+                    .into_iter()
+                    .filter(|(_, name)| {
+                        trello_api::matches_autocomplete_filter(name, text.as_str())
+                    })
+                    .collect();
+                st.popup_items = f.clone();
+                f
+            };
+            let list_borrow = list_cell.borrow();
+            let Some(w) = list_borrow.as_ref() else {
+                return;
+            };
+            let names: Vec<slint::SharedString> = filtered
+                .iter()
+                .map(|(_, n)| slint::SharedString::from(n))
+                .collect();
+            let count = names.len().max(1) as f32;
+            let scale = ui.window().scale_factor();
+            // Lebar = rect popup yang dicatat saat show (physical px);
+            // tinggi = baris filter 36px + baris hasil 36px (min 1
+            // baris "Tidak ada yang cocok").
+            let width = state_cell
+                .borrow()
+                .as_ref()
+                .map(|s| s.rect.2)
+                .unwrap_or(200);
+            w.set_model(slint::ModelRc::new(slint::VecModel::from(names)));
+            w.window().set_size(slint::PhysicalSize::new(
+                width.max(0) as u32,
+                ((count * 36.0 + 36.0) * scale) as u32,
+            ));
+            w.window().request_redraw();
+        });
+    }
     Some(w)
 }
 
@@ -5506,6 +5577,7 @@ fn open_popup_list(
         id,
         items,
         current_index,
+        false,
         (anchor_x, anchor_y, anchor_w, anchor_h),
         (main_pos.x, main_pos.y),
         scale,
@@ -5574,6 +5646,7 @@ fn open_popup_list_batch(
         id,
         items,
         current_index,
+        false,
         (anchor_x, anchor_y, anchor_w, anchor_h),
         (batch_pos.x, batch_pos.y),
         scale,
@@ -5597,6 +5670,7 @@ fn show_popup_list(
     id: &str,
     items: Vec<slint::SharedString>,
     current_index: i32,
+    filter_enabled: bool,
     anchor: (f32, f32, f32, f32),
     host_pos: (i32, i32),
     scale: f32,
@@ -5608,9 +5682,10 @@ fn show_popup_list(
     let (anchor_x, anchor_y, anchor_w, anchor_h) = anchor;
     let count = items.len().max(1) as f32;
     // Baris 36px (sama dengan row di PopupListWindow .slint);
-    // lebar = lebar anchor (min 120px).
+    // lebar = lebar anchor (min 120px). Pemilih API (PR #4) punya
+    // baris filter ketik 36px di atas daftar.
     let popup_w = anchor_w.max(120.0);
-    let popup_h = count * 36.0;
+    let popup_h = count * 36.0 + if filter_enabled { 36.0 } else { 0.0 };
     let screen = rdev::display_size()
         .map(|(w, h)| (w as u32, h as u32))
         .unwrap_or((1920, 1080));
@@ -5622,6 +5697,8 @@ fn show_popup_list(
         screen,
         true,
     );
+    w.set_filter_enabled(filter_enabled);
+    w.set_filter_text(slint::SharedString::from(""));
     w.set_popup_width(popup_w);
     w.set_current_index(current_index);
     w.set_model(slint::ModelRc::new(slint::VecModel::from(items)));
@@ -5649,6 +5726,467 @@ fn show_popup_list(
     ));
     ui.set_popup_open(true);
     true
+}
+
+// ============================================================
+// Pemilih board/list Trello (PR #4, 30 Nov 2026)
+// ============================================================
+//
+// Paritas C# SettingsView.axaml "BOARD SYNCHRONIZATION": 5 baris
+// (Editing / Revisi / Susulan / Target Move / Marketing ACC),
+// tiap baris = AutoCompleteBox board + list dari API — BUKAN ketik
+// ID manual. Field menampilkan NAMA; ID tersimpan ke DB saat
+// dipilih (paritas C# `OnSelected*Changed`). Daftar penuh dipegang
+// Rust di `TrelloPickerState` (bukan model Slint) supaya filter
+// ketik di PopupListWindow bisa menyaring live tanpa round-trip
+// Slint.
+//
+// Alur: connect/startup → `fetch_trello_boards_in_background`
+// (thread latar, blocking reqwest 10 dtk — TIDAK di UI thread,
+// pelajaran PR #9) → nama tampil board tersimpan dipulihkan +
+// `fetch_trello_lists_in_background` per board tersimpan → klik
+// field → `open_trello_picker_popup` (daftar dari state, filter
+// aktif) → pilih → `trello-picker-picked` (nama tampil + ID ke
+// properti AppWindow + DB, segera).
+//
+// Keadaan jujur: key/token kosong atau API gagal → status teks +
+// toast + tombol MUAT ULANG, bukan daftar kosong tanpa penjelasan,
+// bukan crash. API Trello asli TIDAK dipanggil dengan token asli
+// abeng dari VM Linux — verifikasi alur pakai mock server lokal
+// (lihat PERUBAHAN.md).
+
+/// Baris pemilih board/list — satu baris C# = (board, list);
+/// Target Move hanya board.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+enum TrelloPickerRow {
+    Editing,
+    Revision,
+    Late,
+    Qc,
+    Acc,
+}
+
+impl TrelloPickerRow {
+    fn board_db_key(self) -> &'static str {
+        match self {
+            TrelloPickerRow::Editing => "Trello.EditingBoardId",
+            TrelloPickerRow::Revision => "Trello.RevisionBoardId",
+            TrelloPickerRow::Late => "Trello.LateBoardId",
+            TrelloPickerRow::Qc => "Trello.QcBoardId",
+            TrelloPickerRow::Acc => "Trello.AccBoardId",
+        }
+    }
+
+    fn list_db_key(self) -> Option<&'static str> {
+        match self {
+            TrelloPickerRow::Editing => Some("Trello.EditingListId"),
+            TrelloPickerRow::Revision => Some("Trello.RevisionListId"),
+            TrelloPickerRow::Late => Some("Trello.LateListId"),
+            TrelloPickerRow::Qc => None,
+            TrelloPickerRow::Acc => Some("Trello.AccListId"),
+        }
+    }
+}
+
+/// Urai id popup pemilih ("trello-board-editing") → (baris, is_board).
+/// `None` = bukan popup pemilih (ComboBox biasa / flyout / tema).
+fn parse_trello_picker_id(id: &str) -> Option<(TrelloPickerRow, bool)> {
+    let (row, is_board) = match id {
+        "trello-board-editing" => (TrelloPickerRow::Editing, true),
+        "trello-list-editing" => (TrelloPickerRow::Editing, false),
+        "trello-board-revision" => (TrelloPickerRow::Revision, true),
+        "trello-list-revision" => (TrelloPickerRow::Revision, false),
+        "trello-board-late" => (TrelloPickerRow::Late, true),
+        "trello-list-late" => (TrelloPickerRow::Late, false),
+        "trello-board-qc" => (TrelloPickerRow::Qc, true),
+        "trello-board-acc" => (TrelloPickerRow::Acc, true),
+        "trello-list-acc" => (TrelloPickerRow::Acc, false),
+        _ => return None,
+    };
+    Some((row, is_board))
+}
+
+/// Keadaan pemilih board/list Trello — dipegang Rust (bukan Slint):
+/// daftar penuh dari API + keadaan muat/gagal per baris + item yang
+/// sedang tampil di popup (sesudah filter ketik). `Arc<Mutex<...>>`
+/// karena thread fetch latar + closure `upgrade_in_event_loop`
+/// sama-sama menulisnya; kunci TIDAK pernah dipegang saat panggil
+/// API atau panggil fetch lain (deadlock).
+#[derive(Default)]
+struct TrelloPickerState {
+    boards: Vec<trello_api::TrelloBoardItem>,
+    boards_loading: bool,
+    boards_error: Option<String>,
+    lists: std::collections::HashMap<TrelloPickerRow, Vec<trello_api::TrelloListItem>>,
+    lists_loading: std::collections::HashSet<TrelloPickerRow>,
+    lists_error: std::collections::HashMap<TrelloPickerRow, String>,
+    /// Item popup yang sedang tampil, sesudah filter: (id, nama).
+    /// Index hasil popup (`trello-picker-picked`) mengacu ke daftar
+    /// INI (yang tersaring), bukan daftar penuh.
+    popup_items: Vec<(String, String)>,
+    popup_target: Option<(TrelloPickerRow, bool)>,
+}
+
+static TRELLO_PICKER_STATE: std::sync::OnceLock<Arc<Mutex<TrelloPickerState>>> =
+    std::sync::OnceLock::new();
+
+fn trello_picker_state() -> &'static Arc<Mutex<TrelloPickerState>> {
+    TRELLO_PICKER_STATE.get_or_init(|| Arc::new(Mutex::new(TrelloPickerState::default())))
+}
+
+/// Nama tampil (properti AppWindow `*-board-name` / `*-list-name`)
+/// untuk satu sel pemilih.
+fn set_trello_picker_name(ui: &AppWindow, row: TrelloPickerRow, is_board: bool, name: &str) {
+    let name = slint::SharedString::from(name);
+    match (row, is_board) {
+        (TrelloPickerRow::Editing, true) => ui.set_editing_board_name(name),
+        (TrelloPickerRow::Editing, false) => ui.set_editing_list_name(name),
+        (TrelloPickerRow::Revision, true) => ui.set_revision_board_name(name),
+        (TrelloPickerRow::Revision, false) => ui.set_revision_list_name(name),
+        (TrelloPickerRow::Late, true) => ui.set_late_board_name(name),
+        (TrelloPickerRow::Late, false) => ui.set_late_list_name(name),
+        (TrelloPickerRow::Qc, true) => ui.set_qc_board_name(name),
+        (TrelloPickerRow::Qc, false) => {}
+        (TrelloPickerRow::Acc, true) => ui.set_acc_board_name(name),
+        (TrelloPickerRow::Acc, false) => ui.set_acc_list_name(name),
+    }
+}
+
+/// ID tersimpan (properti AppWindow `*-board-id` / `*-list-id`,
+/// di-init dari DB saat startup) untuk satu sel pemilih.
+fn get_trello_picker_saved_id(ui: &AppWindow, row: TrelloPickerRow, is_board: bool) -> String {
+    match (row, is_board) {
+        (TrelloPickerRow::Editing, true) => ui.get_editing_board_id().to_string(),
+        (TrelloPickerRow::Editing, false) => ui.get_editing_list_id().to_string(),
+        (TrelloPickerRow::Revision, true) => ui.get_revision_board_id().to_string(),
+        (TrelloPickerRow::Revision, false) => ui.get_revision_list_id().to_string(),
+        (TrelloPickerRow::Late, true) => ui.get_late_board_id().to_string(),
+        (TrelloPickerRow::Late, false) => ui.get_late_list_id().to_string(),
+        (TrelloPickerRow::Qc, true) => ui.get_qc_board_id().to_string(),
+        (TrelloPickerRow::Qc, false) => String::new(),
+        (TrelloPickerRow::Acc, true) => ui.get_acc_board_id().to_string(),
+        (TrelloPickerRow::Acc, false) => ui.get_acc_list_id().to_string(),
+    }
+}
+
+/// Tulis ID tersimpan ke properti AppWindow (sumber untuk
+/// `spawn_trello_sync` + save-account-settings).
+fn set_trello_picker_saved_id(ui: &AppWindow, row: TrelloPickerRow, is_board: bool, id: &str) {
+    let id = slint::SharedString::from(id);
+    match (row, is_board) {
+        (TrelloPickerRow::Editing, true) => ui.set_editing_board_id(id),
+        (TrelloPickerRow::Editing, false) => ui.set_editing_list_id(id),
+        (TrelloPickerRow::Revision, true) => ui.set_revision_board_id(id),
+        (TrelloPickerRow::Revision, false) => ui.set_revision_list_id(id),
+        (TrelloPickerRow::Late, true) => ui.set_late_board_id(id),
+        (TrelloPickerRow::Late, false) => ui.set_late_list_id(id),
+        (TrelloPickerRow::Qc, true) => ui.set_qc_board_id(id),
+        (TrelloPickerRow::Qc, false) => {}
+        (TrelloPickerRow::Acc, true) => ui.set_acc_board_id(id),
+        (TrelloPickerRow::Acc, false) => ui.set_acc_list_id(id),
+    }
+}
+
+/// Simpan ID satu sel pemilih ke DB segera (paritas C# — pilih =
+/// simpan, bukan tunggu SIMPAN PENGATURAN AKUN). No-op bila sel
+/// tidak punya kunci DB (list Target Move).
+fn save_trello_picker_id(
+    db: &Option<Arc<Mutex<DatabaseService>>>,
+    row: TrelloPickerRow,
+    is_board: bool,
+    id: &str,
+) {
+    let key = if is_board {
+        Some(row.board_db_key())
+    } else {
+        row.list_db_key()
+    };
+    let Some(key) = key else {
+        return;
+    };
+    if let Some(db_mutex) = db.as_ref() {
+        if let Ok(mut g) = db_mutex.lock() {
+            let _ = g.set(key, id, "String");
+        }
+    }
+}
+
+/// Muat daftar board dari API di thread latar. Kredensial dibaca
+/// dari properti AppWindow (sudah diisi dari vault/DB saat startup
+/// + diperbarui test-trello) — TIDAK dari field UI (Base URL sudah
+/// tidak tampil). Sesudah board dimuat: pulihkan nama tampil board
+/// tersimpan + fetch list tiap board tersimpan.
+fn fetch_trello_boards_in_background(ui_weak: slint::Weak<AppWindow>) {
+    let Some(ui) = ui_weak.upgrade() else {
+        return;
+    };
+    let base_url = ui.get_trello_base_url().to_string();
+    let key = ui.get_trello_api_key().to_string();
+    let token = ui.get_trello_token().to_string();
+    if key.trim().is_empty() || token.trim().is_empty() {
+        ui.set_trello_picker_status(slint::SharedString::from(
+            "Isi API Key dan Token Trello dulu, lalu tekan TEST KONEKSI.",
+        ));
+        return;
+    }
+    {
+        let mut st = trello_picker_state().lock().unwrap_or_else(|e| e.into_inner());
+        st.boards_loading = true;
+        st.boards_error = None;
+    }
+    ui.set_trello_picker_status(slint::SharedString::from("Memuat board…"));
+    std::thread::spawn(move || {
+        let result = trello_api::TrelloApiService::fetch_boards(&base_url, &key, &token);
+        let _ = ui_weak.upgrade_in_event_loop(move |u| {
+            // Kumpulkan (baris, board tersimpan) yang list-nya perlu
+            // dimuat, lalu LEPAS kunci SEBELUM fetch list (fetch
+            // mengunci state sendiri — kunci dua kali = deadlock).
+            let to_fetch: Vec<(TrelloPickerRow, String)> = {
+                let mut st = trello_picker_state().lock().unwrap_or_else(|e| e.into_inner());
+                st.boards_loading = false;
+                match result {
+                    Ok(boards) => {
+                        st.boards_error = None;
+                        let n = boards.len();
+                        st.boards = boards;
+                        u.set_trello_picker_status(slint::SharedString::from(format!(
+                            "Board dimuat: {} board",
+                            n
+                        )));
+                        let mut v = Vec::new();
+                        for row in [
+                            TrelloPickerRow::Editing,
+                            TrelloPickerRow::Revision,
+                            TrelloPickerRow::Late,
+                            TrelloPickerRow::Qc,
+                            TrelloPickerRow::Acc,
+                        ] {
+                            let saved = get_trello_picker_saved_id(&u, row, true);
+                            if saved.is_empty() {
+                                continue;
+                            }
+                            if let Some(b) = st.boards.iter().find(|b| b.id == saved) {
+                                let name = b.name.clone();
+                                set_trello_picker_name(&u, row, true, &name);
+                            }
+                            v.push((row, saved));
+                        }
+                        v
+                    }
+                    Err(e) => {
+                        // Board lama (bila ada) dipertahankan — refresh
+                        // gagal bukan berarti pilihan lama hilang.
+                        st.boards_error = Some(e.clone());
+                        u.set_trello_picker_status(slint::SharedString::from(format!(
+                            "Gagal memuat board: {}. Tekan MUAT ULANG.",
+                            e
+                        )));
+                        Vec::new()
+                    }
+                }
+            };
+            for (row, board_id) in to_fetch {
+                fetch_trello_lists_in_background(u.as_weak(), row, board_id);
+            }
+        });
+    });
+}
+
+/// Muat daftar list satu board di thread latar; sesudah dimuat,
+/// pulihkan nama tampil list tersimpan baris itu. Bila fetch untuk
+/// baris ini sudah jalan, no-op (tidak menumpuk thread).
+fn fetch_trello_lists_in_background(
+    ui_weak: slint::Weak<AppWindow>,
+    row: TrelloPickerRow,
+    board_id: String,
+) {
+    let Some(ui) = ui_weak.upgrade() else {
+        return;
+    };
+    let base_url = ui.get_trello_base_url().to_string();
+    let key = ui.get_trello_api_key().to_string();
+    let token = ui.get_trello_token().to_string();
+    if key.trim().is_empty() || token.trim().is_empty() {
+        return;
+    }
+    {
+        let mut st = trello_picker_state().lock().unwrap_or_else(|e| e.into_inner());
+        if st.lists_loading.contains(&row) {
+            return;
+        }
+        st.lists_loading.insert(row);
+        st.lists_error.remove(&row);
+    }
+    std::thread::spawn(move || {
+        let result =
+            trello_api::TrelloApiService::fetch_lists(&base_url, &key, &token, &board_id);
+        let _ = ui_weak.upgrade_in_event_loop(move |u| {
+            let mut st = trello_picker_state().lock().unwrap_or_else(|e| e.into_inner());
+            st.lists_loading.remove(&row);
+            match result {
+                Ok(lists) => {
+                    st.lists_error.remove(&row);
+                    let saved = get_trello_picker_saved_id(&u, row, false);
+                    if !saved.is_empty() {
+                        if let Some(l) = lists.iter().find(|l| l.id == saved) {
+                            let name = l.name.clone();
+                            set_trello_picker_name(&u, row, false, &name);
+                        }
+                    }
+                    st.lists.insert(row, lists);
+                }
+                Err(e) => {
+                    st.lists_error.insert(row, e);
+                }
+            }
+        });
+    });
+}
+
+/// Buka PopupListWindow pemilih board/list Trello — daftar dari
+/// state Rust (API), BUKAN `combo-popup-model`; filter ketik aktif.
+/// Bila data belum siap (board/list sedang dimuat, API gagal, atau
+/// board belum dipilih untuk list) → toast jujur + TIDAK membuka
+/// popup kosong. Toggle: klik ulang field yang sama menutup popup.
+#[allow(clippy::too_many_arguments)]
+fn open_trello_picker_popup(
+    ui: &AppWindow,
+    list_cell: &PopupListCell,
+    flyout_cell: &FlyoutWinCell,
+    theme_cell: &ThemeWinCell,
+    state_cell: &PopupStateCell,
+    batch_cell: &BatchWinCell,
+    anchor_x: f32,
+    anchor_y: f32,
+    anchor_w: f32,
+    anchor_h: f32,
+    id: &str,
+) {
+    let Some((row, is_board)) = parse_trello_picker_id(id) else {
+        return;
+    };
+    if !ui.get_app_trello_connected() {
+        ui.set_toast(slint::SharedString::from(
+            "Sambungkan Trello dulu di atas.",
+        ));
+        return;
+    }
+    // Ambil daftar penuh + posisi ID tersimpan (sorotan). Bila data
+    // belum siap, jelaskan lewat toast dan jangan buka popup.
+    enum PickerOpen {
+        Ready(Vec<(String, String)>, i32),
+        Wait(String),
+    }
+    let ready = {
+        let st = trello_picker_state().lock().unwrap_or_else(|e| e.into_inner());
+        if is_board {
+            if st.boards_loading {
+                PickerOpen::Wait("Board sedang dimuat…".to_string())
+            } else if let Some(e) = &st.boards_error {
+                PickerOpen::Wait(format!("Gagal memuat board: {} — tekan MUAT ULANG", e))
+            } else if st.boards.is_empty() {
+                PickerOpen::Wait("Belum ada board — tekan MUAT ULANG".to_string())
+            } else {
+                let saved = get_trello_picker_saved_id(ui, row, true);
+                let idx = st
+                    .boards
+                    .iter()
+                    .position(|b| b.id == saved)
+                    .map(|i| i as i32)
+                    .unwrap_or(-1);
+                PickerOpen::Ready(
+                    st.boards.iter().map(|b| (b.id.clone(), b.name.clone())).collect(),
+                    idx,
+                )
+            }
+        } else {
+            let board_id = get_trello_picker_saved_id(ui, row, true);
+            if board_id.is_empty() {
+                PickerOpen::Wait("Pilih board dulu".to_string())
+            } else if st.lists_loading.contains(&row) {
+                PickerOpen::Wait("List sedang dimuat…".to_string())
+            } else if let Some(e) = st.lists_error.get(&row) {
+                PickerOpen::Wait(format!("Gagal memuat list: {} — tekan MUAT ULANG", e))
+            } else {
+                match st.lists.get(&row) {
+                    None => {
+                        // Belum pernah dimuat — mulai fetch latar,
+                        // popup dibuka di klik berikutnya.
+                        drop(st);
+                        fetch_trello_lists_in_background(ui.as_weak(), row, board_id);
+                        PickerOpen::Wait("Memuat list…".to_string())
+                    }
+                    Some(lists) => {
+                        let saved = get_trello_picker_saved_id(ui, row, false);
+                        let idx = lists
+                            .iter()
+                            .position(|l| l.id == saved)
+                            .map(|i| i as i32)
+                            .unwrap_or(-1);
+                        PickerOpen::Ready(
+                            lists.iter().map(|l| (l.id.clone(), l.name.clone())).collect(),
+                            idx,
+                        )
+                    }
+                }
+            }
+        }
+    };
+    let (items, current_index) = match ready {
+        PickerOpen::Ready(items, idx) => (items, idx),
+        PickerOpen::Wait(msg) => {
+            ui.set_toast(slint::SharedString::from(msg));
+            return;
+        }
+    };
+    // Toggle: klik ulang field yang sama menutup popup.
+    if let Some(s) = state_cell.borrow().as_ref() {
+        if s.kind == popup::PopupKind::List && s.host == popup::PopupHost::App && s.id == id {
+            close_popup_windows(ui, list_cell, flyout_cell, theme_cell, state_cell, batch_cell);
+            return;
+        }
+    }
+    // Satu popup tampil dalam satu waktu — tutup yang lain dulu.
+    close_popup_windows(ui, list_cell, flyout_cell, theme_cell, state_cell, batch_cell);
+    // Buat ULANG PopupListWindow tiap buka (PR #3): window dipakai
+    // ulang menahan piksel daftar lama. Gagal buat baru = pakai
+    // window lama sebagai fallback.
+    if let Some(w) = create_popup_list_window(
+        &ui.as_weak(),
+        list_cell,
+        flyout_cell,
+        theme_cell,
+        state_cell,
+        batch_cell,
+    ) {
+        *list_cell.borrow_mut() = Some(w);
+    }
+    {
+        let mut st = trello_picker_state().lock().unwrap_or_else(|e| e.into_inner());
+        st.popup_items = items.clone();
+        st.popup_target = Some((row, is_board));
+    }
+    let names: Vec<slint::SharedString> = items
+        .iter()
+        .map(|(_, n)| slint::SharedString::from(n))
+        .collect();
+    let scale = ui.window().scale_factor();
+    let main_pos = ui.window().position();
+    if !show_popup_list(
+        ui,
+        list_cell,
+        state_cell,
+        popup::PopupHost::App,
+        id,
+        names,
+        current_index,
+        true,
+        (anchor_x, anchor_y, anchor_w, anchor_h),
+        (main_pos.x, main_pos.y),
+        scale,
+    ) {
+        deliver_popup_result(ui, id, -1);
+    }
 }
 
 /// Hex `#RRGGBB` → `slint::Color` (fallback hitam bila tidak valid —
@@ -12742,6 +13280,15 @@ fn main() -> Result<(), slint::PlatformError> {
         );
     }
 
+    // Pemilih board/list Trello (PR #4): bila startup sudah
+    // tersambung, muat board di latar (nama tampil board/list
+    // tersimpan dipulihkan sesudah dimuat); bila belum tersambung,
+    // Settings menampilkan panel "Not Connected", bukan fetch yang
+    // gagal diam-diam.
+    if ui.get_app_trello_connected() {
+        fetch_trello_boards_in_background(ui.as_weak());
+    }
+
     // ---- Appearance, Window Controls, Trello & Path Callbacks ----
     {
         let ui_weak = ui.as_weak();
@@ -15071,6 +15618,10 @@ fn main() -> Result<(), slint::PlatformError> {
                                     "Trello tersambung ({})",
                                     name
                                 )));
+                                // Pemilih board/list (PR #4): sesudah
+                                // tersambung, muat board di latar
+                                // (nama tampil + list dipulihkan).
+                                fetch_trello_boards_in_background(u.as_weak());
                             });
                             spawn_trello_sync(ui_w, k, t, base_url, el, rl, ll, false, bar_store_thread, trello_state_thread, edited_descs_thread, card_store_thread, drag_state_thread);
                         }
@@ -17454,6 +18005,92 @@ fn main() -> Result<(), slint::PlatformError> {
                 id.as_str(),
                 idx,
             );
+        });
+    }
+    // Pemilih board/list Trello (PR #4): buka popup dari API, pilih
+    // item (simpan segera ke properti + DB), muat ulang board.
+    {
+        let list_cell = popup_list_cell.clone();
+        let flyout_cell = flyout_win_cell.clone();
+        let theme_cell = theme_win_cell.clone();
+        let state_cell = popup_state_cell.clone();
+        let batch_cell = batch_win_cell.clone();
+        let ui_weak = ui.as_weak();
+        ui.on_open_trello_picker(move |ax, ay, aw, ah, id| {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            open_trello_picker_popup(
+                &ui,
+                &list_cell,
+                &flyout_cell,
+                &theme_cell,
+                &state_cell,
+                &batch_cell,
+                ax,
+                ay,
+                aw,
+                ah,
+                id.as_str(),
+            );
+        });
+    }
+    {
+        let db_clone = db.clone();
+        let ui_weak = ui.as_weak();
+        ui.on_trello_picker_picked(move |id, index| {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            let Some((row, is_board)) = parse_trello_picker_id(id.as_str()) else {
+                return;
+            };
+            if index < 0 {
+                return;
+            }
+            // Index mengacu ke `popup_items` (daftar TERSARING di
+            // popup), bukan daftar penuh — ambil (id, nama) dari sana.
+            let picked = {
+                let st = trello_picker_state().lock().unwrap_or_else(|e| e.into_inner());
+                st.popup_items.get(index as usize).cloned()
+            };
+            let Some((picked_id, picked_name)) = picked else {
+                return;
+            };
+            if is_board {
+                let old_board = get_trello_picker_saved_id(&ui, row, true);
+                set_trello_picker_name(&ui, row, true, &picked_name);
+                set_trello_picker_saved_id(&ui, row, true, &picked_id);
+                save_trello_picker_id(&db_clone, row, true, &picked_id);
+                // Board BERGANTI → list lama tidak berlaku: kosongkan
+                // nama + ID list, lalu muat list board baru. Board
+                // yang sama dipilih ulang = list dipertahankan.
+                if old_board != picked_id && row.list_db_key().is_some() {
+                    set_trello_picker_name(&ui, row, false, "");
+                    set_trello_picker_saved_id(&ui, row, false, "");
+                    save_trello_picker_id(&db_clone, row, false, "");
+                    fetch_trello_lists_in_background(ui_weak.clone(), row, picked_id);
+                }
+            } else {
+                set_trello_picker_name(&ui, row, false, &picked_name);
+                set_trello_picker_saved_id(&ui, row, false, &picked_id);
+                save_trello_picker_id(&db_clone, row, false, &picked_id);
+            }
+        });
+    }
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_trello_picker_refresh(move || {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            if !ui.get_app_trello_connected() {
+                ui.set_toast(slint::SharedString::from(
+                    "Sambungkan Trello dulu di atas.",
+                ));
+                return;
+            }
+            fetch_trello_boards_in_background(ui_weak.clone());
         });
     }
     {

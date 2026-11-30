@@ -214,6 +214,19 @@ fn endpoint(base_url: &str, path: &str) -> String {
     format!("{}{}", normalize_base_url(base_url), path)
 }
 
+/// Cocok filter autocomplete ala C# (`FilterMode="Contains"`,
+/// `MinimumPrefixLength="0"` — dipakai pemilih board/list di
+/// Settings → Account, PR #4): query kosong = semua cocok; selain
+/// itu nama mengandung query, tak peka huruf besar/kecil.
+/// Murni — dipakai Rust saat mengetik di kotak filter popup.
+pub fn matches_autocomplete_filter(name: &str, query: &str) -> bool {
+    let q = query.trim();
+    if q.is_empty() {
+        return true;
+    }
+    name.to_lowercase().contains(&q.to_lowercase())
+}
+
 /// Origin web UI board dari base URL API — dipakai untuk membangun
 /// link kartu saat API tidak mengembalikan `shortUrl` (misal kartu
 /// manual yang ditempel hanya ID-nya).
@@ -897,5 +910,21 @@ mod tests {
             "request line salah: {}",
             req.lines().next().unwrap_or("")
         );
+    }
+
+    #[test]
+    fn autocomplete_filter_empty_query_matches_all() {
+        assert!(matches_autocomplete_filter("E. 5 EDITING", ""));
+        assert!(matches_autocomplete_filter("E. 5 EDITING", "   "));
+    }
+
+    #[test]
+    fn autocomplete_filter_contains_case_insensitive() {
+        assert!(matches_autocomplete_filter("E. 5 EDITING", "edit"));
+        assert!(matches_autocomplete_filter("E. 5 EDITING", "EDIT"));
+        assert!(matches_autocomplete_filter("E. 5.3 REVISI EDITING", "revisi"));
+        assert!(matches_autocomplete_filter(".51 EDITING SUSULAN", "51"));
+        assert!(!matches_autocomplete_filter("E. 5 EDITING", "qc"));
+        assert!(!matches_autocomplete_filter("ABENG", "xyz"));
     }
 }

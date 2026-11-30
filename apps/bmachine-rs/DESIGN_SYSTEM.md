@@ -1016,15 +1016,33 @@ add comment — spesifikasi untuk tim kantor:
 Pindah provider cukup ganti pengaturan di **Settings > Account >
 Trello Integration**, tanpa rombak dan tanpa rebuild:
 
-- **Base URL** — key DB baru `Trello.BaseUrl`, default
+- **Base URL** — key DB `Trello.BaseUrl`, default
   `https://api.trello.com/1` (kosong = default; garis miring di
-  akhir dibuang otomatis). API Key / Token TIDAK di-rename
+  akhir dibuang otomatis). **TIDAK tampil di UI** (PR #4, 30 Nov
+  2026 — paritas C# yang juga tidak punya field Base URL di
+  Settings; ganti Trello kantor cukup via BaseUrl + ApiKey/Token
+  yang tersimpan). API Key / Token TIDAK di-rename
   (`Trello.ApiKey` / `Trello.Token` — DB lama tetap terbaca).
 - **Tes koneksi** — tombol Connect yang sama memanggil
   `verify_connection` ke base URL yang dikonfigurasi; sukses →
   Base URL + Key + Token disimpan, sync langsung jalan ke server
   baru. Simpan pengaturan akun juga menyimpan Base URL.
   Berlaku langsung tanpa restart (aturan port).
+- **Pemilih board/list (PR #4, 30 Nov 2026)** — kartu BOARD
+  SYNCHRONIZATION paritas C# `SettingsView.axaml`: 5 baris
+  (Editing / Revisi / Susulan / Target Move / Marketing ACC),
+  label 140px + `AutoCompleteBox` board + list dari API
+  (`GET /members/me/boards`, `GET /boards/{id}/lists` —
+  `trello_api::TrelloApiService::fetch_boards` / `fetch_lists`,
+  thread latar + cache Rust `TrelloPickerState`); field
+  menampilkan NAMA, ID tersimpan ke DB saat dipilih (kunci
+  `Trello.*BoardId` / `Trello.*ListId` TIDAK berubah); ganti
+  board → list lama dikosongkan + list board baru dimuat. Filter
+  ketik ada DI DALAM popup (`PopupListWindow`, contains tak peka
+  huruf — `trello_api::matches_autocomplete_filter`), bukan di
+  field (popup window merebut fokus keyboard). Bila belum
+  tersambung → panel "Not Connected" ala C#; bila API gagal →
+  status + toast jujur + tombol MUAT ULANG.
 - **Link web kartu** — diambil dari `shortUrl` API
   (`editing/revision/late-urls` → `list-urls` → detail
   `card-url-override`); bila server tidak mengembalikan shortUrl,
@@ -2047,11 +2065,13 @@ tetap memakan ruang) — perbaikannya butuh `height: 0` kondisional.
   grup Profile dan "Shortcut menu" (rekam hotkey radial)
   PINDAH ke grup Radial Menu (28 Nov 2026 — jangan tumpuk
   semua di General/Appearance).
-- **Account**: Trello Integration — **Base URL** (default
-  `https://api.trello.com/1`, key DB `Trello.BaseUrl`),
-  API Key, Token, tombol Connect (= Tes koneksi ke base URL
-  yang dikonfigurasi); Google Integration; Board
-  Synchronization (board/list ID). Lihat §15.0.
+- **Account**: Trello Integration — API Key, Token, tombol
+  Connect (= Tes koneksi); **Base URL TIDAK tampil di UI** (PR #4,
+  30 Nov 2026 — paritas C#; `Trello.BaseUrl` tetap internal di
+  kode + DB, default `https://api.trello.com/1`); Google
+  Integration; Board Synchronization — 5 baris ala C# (label
+  140px + AutoCompleteBox board + list dari API, bukan ketik ID;
+  lihat §15.0 + §17.4). Lihat §15.0.
 - **Explorer**: Default Explorer Path (`D:\#GAWENA`), View
   Mode ("Details"), Sort ("Name"), Group ("None"), Show
   hidden files, Show file extensions, Content zoom (75–200%).
@@ -2130,8 +2150,9 @@ dropdown di bawah label). Aturan baru, mengikat di semua grup:
 - **Yang dipertahankan sebagai blok penuh** (bukan baris setting):
   kartu preview Color mode (Terang/Gelap/Ikut sistem), kartu Font,
   blok Preview, roda radial, daftar Pet, baris multi-kolom Account
-  (Worksheet/Kolom/Baris, Board sync 2-kolom, Refresh intervals
-  4-kolom — sudah ringkas horizontal).
+  (Worksheet/Kolom/Baris, Refresh intervals 4-kolom — sudah ringkas
+  horizontal; Board sync BUKAN lagi 2-kolom: 5 baris ala C# — label
+  140px + board + list, PR #4 30 Nov 2026).
 - **Catatan Slint:** ternary `kondisi ? 100% : Npx` TIDAK bisa
   dikompilasi ("Cannot convert length to percent") — pakai
   `kondisi ? parent.width : Npx` (keduanya length). `parent.width`

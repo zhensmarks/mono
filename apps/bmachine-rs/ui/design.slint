@@ -902,6 +902,95 @@ export component ComboBox inherits Rectangle {
 }
 
 // ============================================================
+// AutoCompleteBox — pemilih dari daftar API dengan filter ketik
+// (PR #4, 30 Nov 2026: board/list Trello di Settings → Account,
+// paritas C# `AutoCompleteBox` — `FilterMode="Contains"`,
+// `MinimumPrefixLength="0"`).
+//
+// Beda dengan ComboBox: daftarnya BUKAN dari model Slint, melainkan
+// dari API (Rust yang memegang daftar penuh + memfilter) — jadi
+// komponen ini tidak punya `model`; Rust mengisi `combo-popup-model`
+// sebelum membuka popup. Field menampilkan NAMA pilihan (bukan ID);
+// ID-nya disimpan Rust ke DB saat dipilih.
+//
+// Ketik/filter TIDAK di field ini, melainkan di kotak filter di
+// ATAS PopupListWindow — alasannya: popup adalah window OS terpisah
+// yang merebut fokus keyboard saat dibuka (terbukti Esc-nya jalan);
+// bila filter diketik di field ini, ketikan sesudah popup terbuka
+// akan jatuh ke window popup dan hilang. Di dalam popup, ketikan
+// masuk ke kotak filternya sendiri, daftar menyempit live (Rust
+// `filter-changed` → `set_model`), pilih item → nama tampil di
+// field ini. Klik field/chevron = buka popup dengan daftar penuh.
+// ============================================================
+export component AutoCompleteBox inherits Rectangle {
+    in-out property <string> text: "";
+    in property <string> placeholder: "";
+    in property <bool> enabled: true;
+    // Id unik popup ini (dipakai Rust mencocokkan hasil seleksi +
+    // daftar mana yang difilter) — mis. "trello-board-editing".
+    in property <string> popup-id: "";
+    // Kanal hasil dari Rust (diteruskan pemakai dari AppWindow).
+    in property <string> popup-result-id: "";
+    in property <int> popup-result-index: 0;
+    in property <int> popup-result-seq: 0;
+    callback selected(int);
+    // Minta Rust membuka PopupListWindow di anchor ini (koordinat
+    // LOGICAL window induk): (x, y, lebar field, tinggi field, id).
+    callback request-popup(length, length, length, length, string);
+
+    // Hasil popup dari Rust (pilih / batal). Batal (index -1) =
+    // tidak ada perubahan; pilih = teruskan index ke pemakai —
+    // Rust mengatur `text` (nama item) + menyimpan ID-nya di
+    // handler pick (`trello-picker-picked`), mengalir balik lewat
+    // binding dua arah.
+    changed popup-result-seq => {
+        if (root.popup-id != "" && root.popup-result-id == root.popup-id) {
+            if (root.popup-result-index >= 0) {
+                root.selected(root.popup-result-index);
+            }
+        }
+    }
+
+    height: 36px;
+    preferred-height: 36px;
+    opacity: root.enabled ? 1 : 0.5;
+
+    Rectangle {
+        height: 36px;
+        background: Design.bg-input;
+        border-color: Design.border-default;
+        border-width: 1px;
+        border-radius: Design.radius-sm;
+
+        field-touch := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: pointer;
+            clicked => {
+                root.request-popup(field-touch.absolute-position.x, field-touch.absolute-position.y, root.width, 36px, root.popup-id);
+            }
+        }
+
+        Text {
+            x: 10px;
+            width: parent.width - 34px;
+            height: 100%;
+            text: root.text == "" ? root.placeholder : root.text;
+            font-size: Design.font-body;
+            color: root.text == "" ? Design.text-muted : Design.text-primary;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        SvgIcon {
+            x: parent.width - 26px;
+            y: (parent.height - self.height) / 2;
+            name: "chevron-down";
+            size: 14px;
+            icon-color: Design.text-muted;
+        }
+    }
+}
+
+// ============================================================
 // Toggle switch — tiga gaya (dipilih di Settings → Appearance,
 // DB Settings.ToggleStyle, berlaku ke SEMUA Toggle app-wide,
 // live tanpa restart; lihat DESIGN_SYSTEM.md §5.2):

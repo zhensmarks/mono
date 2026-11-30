@@ -424,8 +424,17 @@ export component PopupListWindow inherits Window {
     in-out property <[string]> model: [];
     in-out property <int> current-index: 0;
     in property <length> popup-width: 200px;
+    // Filter ketik (PR #4, pemilih board/list Trello): bila true,
+    // kotak filter tampil di atas daftar; ketikan mengalir ke Rust
+    // (`filter-changed`) yang menyaring model live. Filter TIDAK
+    // di field pemanggil — popup window OS merebut fokus keyboard
+    // saat dibuka, jadi ketikan di field utama akan hilang sesudah
+    // popup terbuka; di dalam popup, ketikan masuk ke kotak ini.
+    in property <bool> filter-enabled: false;
+    in-out property <string> filter-text: "";
     callback selected(int);
     callback closed();
+    callback filter-changed(string);
 
     width: root.popup-width;
     height: list-layout.preferred-height;
@@ -452,6 +461,17 @@ export component PopupListWindow inherits Window {
             list-layout := VerticalLayout {
                 padding-top: 2px;
                 padding-bottom: 2px;
+                // Kotak filter ketik (hanya popup pemilih API, PR #4).
+                if root.filter-enabled : Rectangle {
+                    height: 36px;
+                    TextField {
+                        x: 8px;
+                        width: parent.width - 16px;
+                        text <=> root.filter-text;
+                        placeholder: "Ketik untuk memfilter…";
+                        edited(text) => { root.filter-changed(text); }
+                    }
+                }
                 for item[i] in root.model : Rectangle {
                     height: 36px;
                     background: item-touch.has-hover ? Design.bg-hover : transparent;
@@ -470,6 +490,21 @@ export component PopupListWindow inherits Window {
                         font-size: Design.font-body;
                         font-weight: root.current-index == i ? 700 : 400;
                         color: root.current-index == i ? Design.accent : Design.text-primary;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+                // Filter tidak cocok apa pun: katakan jujur, bukan
+                // daftar kosong tanpa penjelasan (PR #4).
+                if root.model.length == 0 : Rectangle {
+                    height: 36px;
+                    Text {
+                        x: 10px;
+                        width: parent.width - 20px;
+                        height: 100%;
+                        text: "Tidak ada yang cocok";
+                        font-size: Design.font-body;
+                        color: Design.text-muted;
                         vertical-alignment: center;
                         overflow: elide;
                     }
@@ -1061,7 +1096,22 @@ export component AppWindow inherits Window {
     in-out property <string> trello-token: "";
     // Base URL server board (default API Trello asli — Trello kantor
     // diganti di Settings > Account; berlaku langsung tanpa restart).
+    // PR #4: field-nya TIDAK tampil lagi di UI Settings (internal
+    // saja — baca DB `Trello.BaseUrl`); properti ini tetap ada
+    // supaya Rust + save-account tetap memakainya.
     in-out property <string> trello-base-url: "https://api.trello.com/1";
+    // Nama tampil board/list Trello pilihan (PR #4): field
+    // AutoCompleteBox menampilkan NAMA, ID-nya tetap di properti
+    // *-board-id/*-list-id (diikat ke SettingsView) + DB.
+    in-out property <string> editing-board-name: "";
+    in-out property <string> editing-list-name: "";
+    in-out property <string> revision-board-name: "";
+    in-out property <string> revision-list-name: "";
+    in-out property <string> late-board-name: "";
+    in-out property <string> late-list-name: "";
+    in-out property <string> qc-board-name: "";
+    in-out property <string> acc-board-name: "";
+    in-out property <string> acc-list-name: "";
     in-out property <string> google-sheet-id: "";
 
     in-out property <string> stat-editing: "0";
@@ -1431,6 +1481,9 @@ export component AppWindow inherits Window {
     in-out property <string> app-trello-interval: "60";
     in-out property <bool> app-trello-connected: false;
     in-out property <string> app-trello-status: "Belum tersambung ke Trello.";
+    // Status pemilih board/list (PR #4): "Memuat board…",
+    // "Board dimuat: N board", atau pesan gagal yang jujur.
+    in-out property <string> trello-picker-status: "";
 
     in-out property <string> app-path-local: "";
     in-out property <string> app-path-okebase: "";
@@ -1537,6 +1590,13 @@ export component AppWindow inherits Window {
     callback flyout-close-requested();
     // ComboBox mode popup: buka PopupListWindow (anchor + id + index).
     callback open-combo-popup(length, length, length, length, string, int);
+    // Pemilih board/list Trello (PR #4): buka PopupListWindow dengan
+    // daftar dari API (Rust yang mengisi model + filter); pilih item
+    // → `trello-picker-picked(id, index)`; muat ulang board →
+    // `trello-picker-refresh()`.
+    callback open-trello-picker(length, length, length, length, string);
+    callback trello-picker-picked(string, int);
+    callback trello-picker-refresh();
     // Tutup popup apa pun yang sedang tampil (Esc AppWindow / ganti overlay).
     callback close-popup-requested();
     // Dropdown Theme (PR #3): `theme-popup-open` = ThemePopupWindow
@@ -3540,6 +3600,7 @@ export component AppWindow inherits Window {
         batch-count-psd <=> root.batch-count-psd;
         trello-connected <=> root.app-trello-connected;
         trello-status <=> root.app-trello-status;
+        trello-picker-status <=> root.trello-picker-status;
         notch-mode <=> root.app-notch-mode;
         notch-reduce-motion <=> root.app-notch-reduce-motion;
         notch-auto-hide <=> root.app-notch-auto-hide;
@@ -3567,6 +3628,10 @@ export component AppWindow inherits Window {
         popup-result-seq <=> root.popup-result-seq;
         combo-popup-model <=> root.combo-popup-model;
         open-combo-popup(ax, ay, aw, ah, id, idx) => { root.open-combo-popup(ax, ay, aw, ah, id, idx); }
+        // Pemilih board/list Trello (PR #4).
+        open-trello-picker(ax, ay, aw, ah, id) => { root.open-trello-picker(ax, ay, aw, ah, id); }
+        trello-picker-picked(id, index) => { root.trello-picker-picked(id, index); }
+        trello-picker-refresh() => { root.trello-picker-refresh(); }
         // Dropdown Theme (PR #3): field Theme membuka ThemePopupWindow
         // (OS window) — status terbuka diikat dua arah supaya Rust
         // bisa mematikannya di semua jalur tutup popup.
@@ -3647,6 +3712,16 @@ export component AppWindow inherits Window {
         qc-board-id <=> root.qc-board-id;
         acc-board-id <=> root.acc-board-id;
         acc-list-id <=> root.acc-list-id;
+        // Nama tampil board/list pilihan (PR #4) — ID tetap di atas.
+        editing-board-name <=> root.editing-board-name;
+        editing-list-name <=> root.editing-list-name;
+        revision-board-name <=> root.revision-board-name;
+        revision-list-name <=> root.revision-list-name;
+        late-board-name <=> root.late-board-name;
+        late-list-name <=> root.late-list-name;
+        qc-board-name <=> root.qc-board-name;
+        acc-board-name <=> root.acc-board-name;
+        acc-list-name <=> root.acc-list-name;
         google-creds-path <=> root.google-creds-path;
         google-sheet-name <=> root.google-sheet-name;
         google-sheet-col <=> root.google-sheet-col;

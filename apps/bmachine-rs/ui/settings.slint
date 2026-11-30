@@ -19,7 +19,7 @@
 // di layar settings. Koneksi nyata ke tema global = Fase 6.
 // Semua opsi ditumpuk (label di atas, kontrol di bawah) supaya muat di 520px.
 
-import { Design, Card, HSeparator, Btn, TextField, Toggle, StatWidget, SvgIcon, ComboBox } from "design.slint";
+import { Design, Card, HSeparator, Btn, TextField, Toggle, StatWidget, SvgIcon, ComboBox, AutoCompleteBox } from "design.slint";
 
 // Baris grup di side panel (ikon + label, gaya NavTab list).
 // Pola gambar referensi (26 Nov 16:54): ikon + label, item terpilih
@@ -204,6 +204,101 @@ component SettingRow inherits VerticalLayout {
             spacing: 8px;
             horizontal-stretch: stacked ? 1 : 0;
             @children
+        }
+    }
+}
+
+// Satu baris pemilih board/list Trello (PR #4, paritas C#
+// SettingsView.axaml "BOARD SYNCHRONIZATION": label 140px +
+// AutoCompleteBox board + AutoCompleteBox list; Target Move hanya
+// board). Lebar: label 140px ala C# (`ColumnDefinitions="140, *"`),
+// dua field berbagi sisa lebar. Menumpuk saat sempit: label di
+// atas, field di bawah. Tinggi eksplisit (pelajaran ComboBox:
+// layout tidak memakai binding `height` untuk mengukur baris
+// induk — tanpa preferred-height, baris induk runtuh).
+component BoardPickerRow inherits Rectangle {
+    in property <string> label: "";
+    in property <bool> stacked: false;
+    in property <string> board-text: "";
+    in property <string> board-placeholder: "Select Board";
+    in property <string> board-popup-id: "";
+    in property <bool> list-visible: true;
+    in property <string> list-text: "";
+    in property <string> list-placeholder: "Select List";
+    in property <bool> list-enabled: true;
+    in property <string> list-popup-id: "";
+    in property <string> popup-result-id: "";
+    in property <int> popup-result-index: 0;
+    in property <int> popup-result-seq: 0;
+    callback open-requested(length, length, length, length, string);
+    callback picked(string, int);
+
+    height: root.stacked ? (root.list-visible ? 98px : 58px) : 36px;
+    preferred-height: root.stacked ? (root.list-visible ? 98px : 58px) : 36px;
+
+    if !root.stacked : HorizontalLayout {
+        spacing: 8px;
+        Text {
+            width: 140px;
+            height: 36px;
+            text: root.label;
+            font-size: 12px;
+            color: Design.text-secondary;
+            vertical-alignment: center;
+        }
+        AutoCompleteBox {
+            horizontal-stretch: 1;
+            text: root.board-text;
+            placeholder: root.board-placeholder;
+            popup-id: root.board-popup-id;
+            popup-result-id: root.popup-result-id;
+            popup-result-index: root.popup-result-index;
+            popup-result-seq: root.popup-result-seq;
+            request-popup(ax, ay, aw, ah, id) => { root.open-requested(ax, ay, aw, ah, id); }
+            selected(index) => { root.picked(root.board-popup-id, index); }
+        }
+        if root.list-visible : AutoCompleteBox {
+            horizontal-stretch: 1;
+            text: root.list-text;
+            placeholder: root.list-placeholder;
+            enabled: root.list-enabled;
+            popup-id: root.list-popup-id;
+            popup-result-id: root.popup-result-id;
+            popup-result-index: root.popup-result-index;
+            popup-result-seq: root.popup-result-seq;
+            request-popup(ax, ay, aw, ah, id) => { root.open-requested(ax, ay, aw, ah, id); }
+            selected(index) => { root.picked(root.list-popup-id, index); }
+        }
+    }
+    if root.stacked : VerticalLayout {
+        spacing: 4px;
+        Text {
+            height: 18px;
+            text: root.label;
+            font-size: 12px;
+            color: Design.text-secondary;
+            vertical-alignment: center;
+        }
+        AutoCompleteBox {
+            text: root.board-text;
+            placeholder: root.board-placeholder;
+            popup-id: root.board-popup-id;
+            popup-result-id: root.popup-result-id;
+            popup-result-index: root.popup-result-index;
+            popup-result-seq: root.popup-result-seq;
+            request-popup(ax, ay, aw, ah, id) => { root.open-requested(ax, ay, aw, ah, id); }
+            selected(index) => { root.picked(root.board-popup-id, index); }
+        }
+        if root.list-visible : AutoCompleteBox {
+            text: root.list-text;
+            placeholder: root.list-placeholder;
+            enabled: root.list-enabled;
+            popup-id: root.list-popup-id;
+            popup-result-id: root.popup-result-id;
+            popup-result-index: root.popup-result-index;
+            popup-result-seq: root.popup-result-seq;
+            request-popup(ax, ay, aw, ah, id) => { root.open-requested(ax, ay, aw, ah, id); }
+            selected(index) => { root.picked(root.list-popup-id, index); }
         }
     }
 }
@@ -1098,6 +1193,20 @@ export component SettingsView inherits Rectangle {
     in-out property <string> qc-board-id: "";
     in-out property <string> acc-board-id: "";
     in-out property <string> acc-list-id: "";
+    // Nama tampil board/list pilihan (PR #4) — diikat ke AppWindow;
+    // ID tetap di properti di atas + DB.
+    in-out property <string> editing-board-name: "";
+    in-out property <string> editing-list-name: "";
+    in-out property <string> revision-board-name: "";
+    in-out property <string> revision-list-name: "";
+    in-out property <string> late-board-name: "";
+    in-out property <string> late-list-name: "";
+    in-out property <string> qc-board-name: "";
+    in-out property <string> acc-board-name: "";
+    in-out property <string> acc-list-name: "";
+    // Status pemilih board/list (PR #4): "Memuat board…",
+    // "Board dimuat: N board", atau pesan gagal yang jujur.
+    in-out property <string> trello-picker-status: "";
     in-out property <string> refresh-editing: "15";
     in-out property <string> refresh-revision: "15";
     in-out property <string> refresh-late: "30";
@@ -1116,6 +1225,10 @@ export component SettingsView inherits Rectangle {
     in-out property <string> lb-harian-range: "A2:C10";
     in-out property <string> lb-bulanan-range: "A2:C10";
     callback save-account-settings();
+    // Pemilih board/list Trello (PR #4) — diteruskan ke AppWindow.
+    callback open-trello-picker(length, length, length, length, string);
+    callback trello-picker-picked(string, int);
+    callback trello-picker-refresh();
 
     // --- Appearance (live global theme) ---
     in-out property <string> color-mode: "dark";
@@ -2756,18 +2869,12 @@ export component SettingsView inherits Rectangle {
                                     wrap: word-wrap;
                                 }
 
-                                SettingRow {
-                                    title: "Base URL";
-                                    desc: "Alamat server board — Trello asli atau Trello kantor (tanpa / di akhir)";
-                                    stacked: root.stacked;
-                                    TextField {
-                                        width: root.stacked ? parent.width : 420px;
-                                        text: root.trello-base-url;
-                                        placeholder: "https://api.trello.com/1";
-                                        edited(text) => { root.trello-base-url = text; }
-                                    }
-                                }
-
+                                // Base URL TIDAK tampil di UI (PR #4):
+                                // `Trello.BaseUrl` tetap internal (kode +
+                                // DB) — ganti Trello kantor cukup via
+                                // BaseUrl + ApiKey/Token, tapi field-nya
+                                // jangan tampil (paritas C# yang juga
+                                // tidak punya field Base URL di Settings).
                                 SettingRow {
                                     title: "API Key";
                                     desc: "Key pengembang Trello Power-Up";
@@ -2997,13 +3104,20 @@ export component SettingsView inherits Rectangle {
                             }
                         }
 
-                        // 3. Board Synchronization (Trello)
+                        // 3. Board Synchronization (Trello) — paritas C#
+                        // SettingsView.axaml "BOARD SYNCHRONIZATION":
+                        // 5 baris (label 140px + board + list; Target
+                        // Move board saja). Board/list dipilih lewat
+                        // AutoCompleteBox dari API (bukan ketik ID
+                        // manual); field menampilkan NAMA, ID tersimpan
+                        // ke DB saat dipilih. Bila belum tersambung,
+                        // tampil panel "Not Connected" ala C#.
                         Card {
                             VerticalLayout {
                                 padding: Design.space-lg;
                                 spacing: Design.space-md;
                                 Text {
-                                    text: "BOARD & LIST SYNCHRONIZATION";
+                                    text: "BOARD SYNCHRONIZATION";
                                     font-size: Design.font-h3;
                                     font-weight: 700;
                                     letter-spacing: 1px;
@@ -3011,99 +3125,117 @@ export component SettingsView inherits Rectangle {
                                     wrap: word-wrap;
                                 }
 
-                                HorizontalLayout {
-                                    spacing: 12px;
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        spacing: 4px;
-                                        FieldLabel { title: "Editing Board ID / Name"; desc: "Board kartu baru"; }
-                                        TextField {
-                                            text: root.editing-board-id;
-                                            placeholder: "Board ID";
-                                            edited(text) => { root.editing-board-id = text; }
+                                if root.trello-connected : VerticalLayout {
+                                    spacing: Design.space-md;
+                                    // Status muat board + tombol muat ulang.
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        Text {
+                                            horizontal-stretch: 1;
+                                            text: root.trello-picker-status;
+                                            font-size: Design.font-caption;
+                                            color: Design.text-muted;
+                                            vertical-alignment: center;
+                                            wrap: word-wrap;
+                                        }
+                                        Btn {
+                                            label: "MUAT ULANG";
+                                            variant: "secondary";
+                                            clicked => { root.trello-picker-refresh(); }
                                         }
                                     }
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        spacing: 4px;
-                                        FieldLabel { title: "Editing List ID"; desc: "List kartu editing aktif"; }
-                                        TextField {
-                                            text: root.editing-list-id;
-                                            placeholder: "List ID (mis. 660f...)";
-                                            edited(text) => { root.editing-list-id = text; }
-                                        }
+                                    // 5 baris ala C#.
+                                    BoardPickerRow {
+                                        label: "Editing Board/List";
+                                        stacked: root.stacked;
+                                        board-text: root.editing-board-name;
+                                        board-popup-id: "trello-board-editing";
+                                        list-text: root.editing-list-name;
+                                        list-placeholder: root.editing-board-id == "" ? "Pilih board dulu" : "Select List";
+                                        list-enabled: root.editing-board-id != "";
+                                        list-popup-id: "trello-list-editing";
+                                        popup-result-id: root.popup-result-id;
+                                        popup-result-index: root.popup-result-index;
+                                        popup-result-seq: root.popup-result-seq;
+                                        open-requested(ax, ay, aw, ah, id) => { root.open-trello-picker(ax, ay, aw, ah, id); }
+                                        picked(id, index) => { root.trello-picker-picked(id, index); }
+                                    }
+                                    BoardPickerRow {
+                                        label: "Revisi Board/List";
+                                        stacked: root.stacked;
+                                        board-text: root.revision-board-name;
+                                        board-popup-id: "trello-board-revision";
+                                        list-text: root.revision-list-name;
+                                        list-placeholder: root.revision-board-id == "" ? "Pilih board dulu" : "Select List";
+                                        list-enabled: root.revision-board-id != "";
+                                        list-popup-id: "trello-list-revision";
+                                        popup-result-id: root.popup-result-id;
+                                        popup-result-index: root.popup-result-index;
+                                        popup-result-seq: root.popup-result-seq;
+                                        open-requested(ax, ay, aw, ah, id) => { root.open-trello-picker(ax, ay, aw, ah, id); }
+                                        picked(id, index) => { root.trello-picker-picked(id, index); }
+                                    }
+                                    BoardPickerRow {
+                                        label: "Susulan Board/List";
+                                        stacked: root.stacked;
+                                        board-text: root.late-board-name;
+                                        board-popup-id: "trello-board-late";
+                                        list-text: root.late-list-name;
+                                        list-placeholder: root.late-board-id == "" ? "Pilih board dulu" : "Select List";
+                                        list-enabled: root.late-board-id != "";
+                                        list-popup-id: "trello-list-late";
+                                        popup-result-id: root.popup-result-id;
+                                        popup-result-index: root.popup-result-index;
+                                        popup-result-seq: root.popup-result-seq;
+                                        open-requested(ax, ay, aw, ah, id) => { root.open-trello-picker(ax, ay, aw, ah, id); }
+                                        picked(id, index) => { root.trello-picker-picked(id, index); }
+                                    }
+                                    BoardPickerRow {
+                                        label: "Target Move Board";
+                                        stacked: root.stacked;
+                                        board-text: root.qc-board-name;
+                                        board-popup-id: "trello-board-qc";
+                                        list-visible: false;
+                                        popup-result-id: root.popup-result-id;
+                                        popup-result-index: root.popup-result-index;
+                                        popup-result-seq: root.popup-result-seq;
+                                        open-requested(ax, ay, aw, ah, id) => { root.open-trello-picker(ax, ay, aw, ah, id); }
+                                        picked(id, index) => { root.trello-picker-picked(id, index); }
+                                    }
+                                    BoardPickerRow {
+                                        label: "Marketing ACC Board/List";
+                                        stacked: root.stacked;
+                                        board-text: root.acc-board-name;
+                                        board-popup-id: "trello-board-acc";
+                                        list-text: root.acc-list-name;
+                                        list-placeholder: root.acc-board-id == "" ? "Pilih board dulu" : "Select List";
+                                        list-enabled: root.acc-board-id != "";
+                                        list-popup-id: "trello-list-acc";
+                                        popup-result-id: root.popup-result-id;
+                                        popup-result-index: root.popup-result-index;
+                                        popup-result-seq: root.popup-result-seq;
+                                        open-requested(ax, ay, aw, ah, id) => { root.open-trello-picker(ax, ay, aw, ah, id); }
+                                        picked(id, index) => { root.trello-picker-picked(id, index); }
                                     }
                                 }
 
-                                HorizontalLayout {
-                                    spacing: 12px;
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        spacing: 4px;
-                                        FieldLabel { title: "Revisi Board ID"; desc: "Board revisi editor"; }
-                                        TextField {
-                                            text: root.revision-board-id;
-                                            placeholder: "Board ID";
-                                            edited(text) => { root.revision-board-id = text; }
-                                        }
-                                    }
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        spacing: 4px;
-                                        FieldLabel { title: "Revisi List ID"; desc: "List kartu revisi aktif"; }
-                                        TextField {
-                                            text: root.revision-list-id;
-                                            placeholder: "List ID";
-                                            edited(text) => { root.revision-list-id = text; }
-                                        }
-                                    }
-                                }
-
-                                HorizontalLayout {
-                                    spacing: 12px;
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        spacing: 4px;
-                                        FieldLabel { title: "Susulan Board ID"; desc: "Board susulan/terlambat"; }
-                                        TextField {
-                                            text: root.late-board-id;
-                                            placeholder: "Board ID";
-                                            edited(text) => { root.late-board-id = text; }
-                                        }
-                                    }
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        spacing: 4px;
-                                        FieldLabel { title: "Susulan List ID"; desc: "List kartu susulan"; }
-                                        TextField {
-                                            text: root.late-list-id;
-                                            placeholder: "List ID";
-                                            edited(text) => { root.late-list-id = text; }
-                                        }
-                                    }
-                                }
-
-                                HorizontalLayout {
-                                    spacing: 12px;
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        spacing: 4px;
-                                        FieldLabel { title: "Target Move Board (QC)"; desc: "Tujuan saat dipindah"; }
-                                        TextField {
-                                            text: root.qc-board-id;
-                                            placeholder: "Board QC ID";
-                                            edited(text) => { root.qc-board-id = text; }
-                                        }
-                                    }
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        spacing: 4px;
-                                        FieldLabel { title: "Marketing ACC List ID"; desc: "List kartu disetujui"; }
-                                        TextField {
-                                            text: root.acc-list-id;
-                                            placeholder: "List ACC ID";
-                                            edited(text) => { root.acc-list-id = text; }
-                                        }
+                                // Belum tersambung: panel "Not Connected"
+                                // ala C# (bukan baris kosong).
+                                if !root.trello-connected : Rectangle {
+                                    height: 64px;
+                                    background: Design.bg-input;
+                                    border-color: Design.border-default;
+                                    border-width: 1px;
+                                    border-radius: Design.radius-sm;
+                                    Text {
+                                        x: 12px;
+                                        width: parent.width - 24px;
+                                        height: 100%;
+                                        text: "Not Connected.\nConnect your Trello Account above to configure Boards & Lists.";
+                                        font-size: Design.font-body;
+                                        color: Design.text-muted;
+                                        vertical-alignment: center;
+                                        wrap: word-wrap;
                                     }
                                 }
                             }
