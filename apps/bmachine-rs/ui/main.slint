@@ -4,7 +4,7 @@
 // window lewat ui-scale. Tab HOME/BATCH benar-benar berpindah.
 // Klik StatWidget menampilkan toast. Tombol profil membuka flyout.
 
-import { Design, Card, HSeparator, NavTab, StatWidget, Btn, IconBtn, Toggle, TextField, SvgIcon, FlyoutItem, WindowControls, ComboBox, SakugaBurst } from "design.slint";
+import { Design, Card, HSeparator, NavTab, StatWidget, Btn, IconBtn, Toggle, TextField, SvgIcon, FlyoutItem, WindowControls, ComboBox, SakugaBurst, SakugaToast } from "design.slint";
 export { Design }
 import { SettingsView, ThemeRow } from "settings.slint";
 import { ExplorerSettingsView } from "explorer-settings.slint";
@@ -89,15 +89,38 @@ component TaskCard inherits Card {
         }
 
         // Bar progres (fase selesai / total fase).
+        // Sakuga (PR #13, galeri progress): isi pink panas + garis
+        // kecepatan putih diagonal (statis — Slint tidak bisa
+        // menganimasikan posisi garis tanpa Timer). Tag persen
+        // jajar genjang galeri TIDAK dipakai: melayang di atas bar
+        // akan menutupi baris judul di atasnya (ruang vertikal
+        // kartu tidak cukup); persen tetap terbaca dari state.
         Rectangle {
             height: 6px;
             background: Design.bg-hover;
             border-radius: 3px;
+            clip: true;
             Rectangle {
                 width: parent.width * task-progress / 100;
                 height: 100%;
-                background: state-color;
+                background: Design.sk-active ? Design.accent : state-color;
                 border-radius: 3px;
+                clip: true;
+                // Garis kecepatan (Sakuga saja): 3 garis putih
+                // diagonal di dalam isi.
+                if Design.sk-active : Rectangle {
+                    width: 100%;
+                    height: 100%;
+                    for stripe[i] in 3 : Rectangle {
+                        x: parent.width * (0.25 + i * 0.25) - self.width / 2;
+                        y: -2px;
+                        width: 2px;
+                        height: 10px;
+                        background: white;
+                        opacity: 0.7;
+                        transform-rotation: 25deg;
+                    }
+                }
             }
         }
 
@@ -1263,6 +1286,9 @@ export component AppWindow inherits Window {
     callback hide-dynamic-bar();
     // Notch hidup: pengaturan mode + voice (Settings > Notch).
     callback notch-settings-changed();
+    // Kurangi gerakan Sakuga diubah di Settings → Appearance
+    // (PR #13) — Rust menyimpan ke DB Settings.Sakuga.ReduceMotion.
+    callback sakuga-reduce-motion-changed(bool);
     callback test-notch-voice();
     // Radial: gaya ring + jumlah segmen (Settings > Script Manager).
     callback radial-settings-changed();
@@ -1388,6 +1414,11 @@ export component AppWindow inherits Window {
     // animasi island Notch → 1ms. DB Settings.Notch.ReduceMotion,
     // default false. Hanya berlaku di mode Notch.
     in-out property <bool> app-notch-reduce-motion: false;
+    // Kurangi gerakan Sakuga (PR #13, 30 Nov 2026): burst +
+    // spring komponen Sakuga dimatikan (DB
+    // Settings.Sakuga.ReduceMotion, default false). Galeri
+    // sakuga-vfx mati bila prefers-reduced-motion — ini padanannya.
+    in-out property <bool> app-sakuga-reduce-motion: false;
     // Auto-hide Dynamic Island ala layzee (DB
     // Settings.Notch.AutoHide, default true) — berlaku live
     // tanpa restart (timer Rust 500ms).
@@ -3609,6 +3640,9 @@ export component AppWindow inherits Window {
         trello-picker-status <=> root.trello-picker-status;
         notch-mode <=> root.app-notch-mode;
         notch-reduce-motion <=> root.app-notch-reduce-motion;
+        // Kurangi gerakan Sakuga (PR #13) — terikat dua arah.
+        sakuga-reduce-motion <=> root.app-sakuga-reduce-motion;
+        sakuga-reduce-motion-changed(v) => { root.sakuga-reduce-motion-changed(v); }
         notch-auto-hide <=> root.app-notch-auto-hide;
         notch-eye-style <=> root.app-notch-eye-style;
         notch-pill-color <=> root.app-notch-pill-color-user;
@@ -4322,22 +4356,25 @@ export component AppWindow inherits Window {
     }
 
     // ===== Toast (umpan balik aksi, hilang sendiri 2,5 detik) =====
-    // Sakuga (29 Nov 2026, abeng 11:17): notifikasi/toast punya style
-    // Sakuga sendiri — bukan sekadar token generik: bg tint pink
-    // (accent-subtle), border pink 2px, sudut tajam (radius-sm).
-    // Tema lain tetap seperti dulu (surface-elevated, border 1px,
-    // radius-md). Window terlepas tidak punya toast sendiri (teruskan
-    // ke AppWindow), jadi satu tempat ini menutup semua toast.
+    // Sakuga (29 Nov 2026, abeng 11:17; REWORK PR #13, 30 Nov 2026):
+    // toast Sakuga lama cuma beda warna (bg pink + border 2px) —
+    // abeng 16:52: "toastnya ada mulu tapi toast dari sakuga
+    // sendirinya saja tidak ada". Sekarang toast Sakuga = komponen
+    // `SakugaToast` sendiri (pil + outline tebal + shadow offset +
+    // lingkaran ungu ✓ + pesan bold + ✕ + masuk spring + "ポン"),
+    // JELAS beda dari toast biasa. Toast biasa hanya tampil saat
+    // tema BUKAN Sakuga. Window terlepas tidak punya toast sendiri
+    // (teruskan ke AppWindow), jadi satu tempat ini menutup semua.
     Rectangle {
-        visible: root.toast != "";
+        visible: root.toast != "" && !Design.sk-active;
         x: (root.width - min(480px, root.width - 32px)) / 2;
         y: root.height - 56px;
         width: min(480px, root.width - 32px);
         height: 36px;
-        background: (root.app-theme-preset == "sakuga" || root.app-theme-preset == "sakuga-light") ? Design.accent-subtle : Design.surface-elevated;
+        background: Design.surface-elevated;
         border-color: Design.accent;
-        border-width: (root.app-theme-preset == "sakuga" || root.app-theme-preset == "sakuga-light") ? 2px : 1px;
-        border-radius: (root.app-theme-preset == "sakuga" || root.app-theme-preset == "sakuga-light") ? Design.radius-sm : Design.radius-md;
+        border-width: 1px;
+        border-radius: Design.radius-md;
         clip: true;
 
         HorizontalLayout {
@@ -4360,6 +4397,18 @@ export component AppWindow inherits Window {
                 overflow: elide;
             }
         }
+    }
+
+    // Toast Sakuga (PR #13) — hanya saat preset Sakuga aktif.
+    // Geometri sama (tengah bawah), tinggi 40px (lingkaran ✓ 20px).
+    SakugaToast {
+        visible: root.toast != "" && Design.sk-active;
+        x: (root.width - min(480px, root.width - 32px)) / 2;
+        y: root.height - 58px;
+        width: min(480px, root.width - 32px);
+        height: 40px;
+        text: root.toast;
+        closed() => { root.toast = ""; }
     }
 
     // ===== Custom Titlebar (frameless drag + min/max/close) =====

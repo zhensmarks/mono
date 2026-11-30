@@ -3667,24 +3667,99 @@ dropdown tema), berlaku langsung tanpa restart, tersimpan di
 `Settings.ThemePreset` + `Appearance.Palette` dan bertahan setelah
 restart (terverifikasi GUI 28 Nov 2026).
 
+**Rework PR #13 (30 Nov 2026, abeng: tema "benar-benar jauh dari
+contoh")** — contoh yang dimaksud = galeri
+https://sakuga-vfx.vercel.app/gallery/ (library SAKUGA React,
+github.com/finktheartist/sakuga-vfx; dibaca 30 Nov 16:52, 12
+komponen). Bahasa gaya galeri yang diadaptasi ke DUA mode
+(arahan abeng 16:53: komponen BISA hitam saat mode dark — rework
+tidak memaksa putih galeri): outline tebal, shadow offset,
+label bold miring, spring squash-and-stretch + overshoot, burst
+asap/kristal, huruf manga halftone, palet ungu-pink-biru. Token
+baru di `Design` (`sk-active`, `sk-ink`, `sk-shadow`,
+`sk-purple`, `sk-paper`, `sk-reduce-motion`) diisi Rust dari
+`theme::sakuga_tokens(preset)` di `apply_appearance` dan
+disalin ke window sekunder via `sync_design_tokens`:
+- Sakuga Dark: outline TERANG `#F5F5F0` di atas kartu hitam
+  (manga terbalik), shadow ungu `#7C3AED`, ungu `#A78BFA`,
+  permukaan `#16161C`.
+- Sakuga Light: outline navy `#1E1B4B`, shadow lavender
+  `#C7D2FE`, ungu `#8B5CF6`, permukaan putih `#FFFFFF`.
+- Tema lain: `sk-active` false — token tidak dipakai, tampilan
+  tidak berubah sama sekali.
+
+**Huruf manga (PR #13):** Inter TIDAK punya katakana (terbukti
+fontTools — semua glyph False); tanpa font sendiri, "ドン!" /
+"ポン" / "カチッ" jadi tofu di Windows (pelajaran PR #12).
+Font `SakugaManga-Bold.ttf` (subset Noto Sans CJK JP Bold, HANYA
+8 glyph ド ン ポ カ チ ッ ！ !, 4 KB, SIL OFL — lisensi di
+`SakugaManga-OFL.txt`) di-bundle di `assets/fonts/` dan
+di-import di `ui/design.slint`; teks onomatopoeia memakai
+`font-family: "Sakuga Manga"`. "SELESAI!" (pilihan Dex dulu)
+diganti "ドン!" di kedua pemicu selesai (tugas + Batch).
+
 **Burst asap/kristal + onomatopoeia** — komponen `SakugaBurst`
 (`ui/design.slint`), overlay seluruh window, PALING AKHIR di
 `keys-scope` supaya paling atas, TANPA TouchArea (klik tembus ke
 UI di bawahnya). Isi: 12 serpih kristal (terbang radial tiap 30°,
-warna berputar aksen/kuning/cyan, `transform-rotation` mengikuti
-arah), 6 kepul asap (lingkaran putih, jarak ×0.55, opacity ×0.4),
-teks onomatopoeia dua lapis (bayangan hitam offset +4px + depan
-kuning `cat-revision`, miring −4°, ukuran 30→76px). Pemicu
-(`src/theme.rs::trigger_sakuga_burst`, HANYA bila preset aktif =
-`sakuga`): ganti tema ke Sakuga → `"SAKUGA!"` di tengah
-(0.5, 0.42); tugas Task Monitor selesai → `"SELESAI!"` di tengah
+warna berputar aksen/kuning/cyan/UNGU — PR #13), 6 kepul asap
+(warna `sk-shadow` lavender/ungu — PR #13: asap putih `#FFFFFF`
+tidak terlihat di Sakuga Light), teks onomatopoeia dua lapis
+(bayangan hitam offset +4px + depan kuning `cat-revision`,
+miring −4°, ukuran 30→76px; font Sakuga Manga bila katakana).
+Pemicu (`src/theme.rs::trigger_sakuga_burst`, HANYA bila preset
+aktif = `sakuga`): ganti tema ke Sakuga → `"SAKUGA!"` di tengah
+(0.5, 0.42); tugas Task Monitor selesai → `"ドン!"` di tengah
 (0.5, 0.5); Batch selesai (sukses saja, bukan batal/gagal) →
-`"SELESAI!"`. Kata Indonesia `"SELESAI!"` dipilih atas
-`"BAM!"/"ドン!"` — keputusan Dex, menunggu koreksi abeng.
-**Spring HANYA di burst** (bukan di retrofit ke transisi panel/
+`"ドン!"`. **Spring HANYA di burst** (bukan di retrofit ke transisi panel/
 hover lain). Durasi: animasi 800ms, Timer internal mematikan
 950ms setelah menyala — burst sengaja singkat (~0,5 dtk terlihat
 jelas), ringan, tidak menutupi kerja.
+
+**Komponen berbahasa Sakuga (PR #13)** — semua hanya saat
+`Design.sk-active`, tema lain tidak berubah:
+- `Btn`: outline tebal `sk-ink` 2px + shadow offset `sk-shadow`
+  (3px kanan/4px bawah; menyusut saat ditekan) + label bold 800
+  miring + squash (face turun 2px, spring) + efek klik: primer/
+  aksen = burst mini "ドン!" + 4 serpih di tengah tombol,
+  sekunder/ghost/danger = 3 garis kecepatan pink di pojok kanan
+  atas (galeri: sekunder SENGAJA pelan). Root Btn jadi wadah
+  transparan (face + shadow anak) supaya shadow mengintip —
+  struktur lama (root = face) tidak bisa shadow offset.
+- `IconBtn`: outline + shadow + squash yang sama (tanpa burst —
+  tombol ikon kecil, biar tidak ribut).
+- `Toggle` (gaya "sakuga"): track outline tebal, knob MELENTING
+  (spring 250ms, bukan ease-in-out) + 3 droplet ungu/lavender
+  menciprat dari knob saat flip.
+- `TextField`: outline tebal + ring pink saat fokus + satu puff
+  ungu kecil di pojok kanan atas saat fokus.
+- `NavTab`: tab terpilih outline tebal + terangkat 1px + label
+  miring + gugus 3 puff kecil di tepi atas saat pindah tab.
+- `Card` / `StatWidget`: outline tebal `sk-ink` 2px; label widget
+  miring. (Tanpa shadow offset — `Card` `clip: true` memotongnya.)
+- Progress TaskCard: isi pink panas + 3 garis kecepatan putih
+  diagonal (statis). Tag persen jajar genjang galeri TIDAK
+  dipakai — melayang di atas bar akan menutupi baris judul.
+- **Toast Sakuga** (`SakugaToast`, komponen baru): pil
+  `sk-paper` + outline tebal + shadow offset + lingkaran ungu
+  berisi ✓ putih + pesan bold `sk-ink` + tombol ✕ (klik = tutup)
+  + masuk spring overshoot + burst "ポン" + puff asap kiri-kanan
+  di atasnya. Dipakai AppWindow saat Sakuga aktif; toast biasa
+  hanya saat tema bukan Sakuga. Huruf halftone galeri didekati
+  dua lapis (bayangan + depan putih) — Slint Text tidak bisa
+  titik halftone.
+- **Kurangi gerakan Sakuga** (DB `Settings.Sakuga.ReduceMotion`,
+  toggle Settings → Appearance di bawah Aktivasi Sakuga):
+  burst + spring komponen dimatikan — padanan
+  `prefers-reduced-motion` galeri. `trigger_sakuga_burst`
+  return awal; efek klik Btn/Toggle/NavTab/SakugaToast
+  dilewati; toast muncul langsung tanpa slide.
+
+**Yang TIDAK ada di port (dicatat jujur):** checkbox/radio/
+slider/rating tidak ada sebagai komponen bersama di port
+(checkbox ad-hoc 16px di list kartu Trello + spreadsheet tidak
+diubah PR ini); tooltip tidak ada (Slint tidak punya tooltip);
+slider/volume di notch tidak di-restlye Sakuga.
 
 **Pelajaran Slint (bug burst tak terlihat, 28 Nov 2026 —
 TIGA jebakan, ketiganya terbukti lewat scratch crate

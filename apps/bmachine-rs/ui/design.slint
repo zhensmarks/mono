@@ -23,6 +23,14 @@ import "../assets/fonts/Inter-Bold.ttf";
 import "../assets/fonts/Inter-ExtraBold.ttf";
 import "../assets/fonts/JetBrainsMono-Regular.ttf";
 import "../assets/fonts/JetBrainsMono-Bold.ttf";
+// Sakuga Manga (PR #13, 30 Nov 2026): subset Noto Sans CJK JP Bold
+// — HANYA 8 glyph huruf manga (ド ン ポ カ チ ッ ！ !), 4 KB.
+// Inter TIDAK punya katakana (terbukti fontTools: semua False);
+// tanpa font ini, "ドン!" / "ポン" / "カチッ" jadi tofu di Windows
+// (pelajaran PR #12 — jangan pernah andalkan fallback OS).
+// Dipakai teks onomatopoeia SakugaBurst + Btn + SakugaToast dengan
+// font-family: "Sakuga Manga". Lisensi di SakugaManga-OFL.txt.
+import "../assets/fonts/SakugaManga-Bold.ttf";
 
 export global Design {
     // Nama fitur Forja/Kaze (29 Nov 2026, abeng): "Kaze" saat preset
@@ -129,6 +137,34 @@ export global Design {
     in-out property <length> font-h2: 18px;
     in-out property <length> font-h1: 24px;
 
+    // ---------- Sakuga (§22.1, rework PR #13, 30 Nov 2026) ----------
+    // Bahasa gaya galeri sakuga-vfx: outline tebal + shadow offset +
+    // label bold miring + spring + burst + huruf manga. Diisi Rust
+    // dari apply_appearance (src/theme.rs) saat preset Sakuga aktif;
+    // tema lain tidak memakai token ini (sk-active false).
+    // sk-ink = warna outline tebal (light: navy #1E1B4B, dark:
+    // #F5F5F0 — manga terbalik, outline terang di atas kartu hitam);
+    // sk-shadow = warna shadow offset (light: lavender #C7D2FE,
+    // dark: ungu #7C3AED); sk-purple = aksen ungu galeri (light
+    // #8B5CF6, dark #A78BFA); sk-paper = permukaan komponen Sakuga
+    // (light #FFFFFF, dark #16161C).
+    in-out property <bool> sk-active: false;
+    in-out property <color> sk-ink: #1E1B4B;
+    in-out property <color> sk-shadow: #C7D2FE;
+    in-out property <color> sk-purple: #8B5CF6;
+    in-out property <color> sk-paper: #FFFFFF;
+    // Kurangi gerakan Sakuga (DB Settings.Sakuga.ReduceMotion):
+    // burst + spring komponen dimatikan, efek muncul langsung.
+    // Disalin ke window sekunder via sync_design_tokens.
+    in-out property <bool> sk-reduce-motion: false;
+    // Minta burst Sakuga lewat overlay TUNGGAL SakugaBurst (galeri:
+    // efek digambar di SATU canvas overlay, bukan per tombol).
+    // Dipanggil Btn primer/aksen saat diklik; ditangani Rust
+    // (main.rs → theme::trigger_sakuga_burst, tengah window).
+    // Burst per tombol dihapus PR #13-revisi: generated code
+    // membengkak 48MB → 74MB dan rustc OOM di VM (puncak 5,7GB).
+    callback request-sakuga-burst(string);
+
     // ---------- Icon pack ----------
     // Paket ikon aktif ("lucide" | "tabler" | "phosphor" | "heroicons"
     // | "feather" | "material") + path tiap ikon (urutan = urutan
@@ -220,71 +256,125 @@ export component Btn inherits Rectangle {
     in property <length> height-override: 0px;
     callback clicked();
 
-    touch := TouchArea {
-        width: 100%; height: 100%;
-        enabled: root.enabled;
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-
     property <bool> is-primary: variant == "primary";
     property <bool> is-ghost: variant == "ghost";
     property <bool> is-danger: variant == "danger";
     property <bool> is-accent: variant == "accent";
 
+    // Sakuga (§22.1, rework PR #13 — bahasa galeri sakuga-vfx):
+    // tombol = kartu manga: outline tebal sk-ink + shadow offset
+    // lavender/ungu + label bold miring + squash spring saat ditekan.
+    // Root jadi wadah transparan supaya shadow bisa "mengintip"
+    // di kanan-bawah face (shadow = anak pertama, face menutup
+    // sisanya; bila shadow anak dari face, clip face memotongnya).
+    // Tema lain: face = seluruh tombol seperti dulu (shadow mati,
+    // border + label + gerak tidak berubah).
+    // Efek klik (burst "ドン!") TIDAK di sini: burst digambar di
+    // SATU overlay SakugaBurst lewat callback
+    // Design.request-sakuga-burst — burst per tombol membuat
+    // generated code membengkak (48MB → 74MB, rustc OOM di VM).
+    // Primer/aksen = burst; sekunder/ghost/danger = squash saja
+    // (galeri: sekunder SENGAJA pelan).
+    property <bool> sk: Design.sk-active;
+
     height: root.height-override > 0px ? root.height-override : 36px * scale;
-    border-radius: Design.radius-sm * scale;
     opacity: enabled ? 1 : 0.4;
 
-    background: is-primary ? (touch.pressed ? Design.btn-primary-bg-pressed : touch.has-hover ? Design.btn-primary-bg-hover : Design.btn-primary-bg)
-        : is-danger ? (touch.has-hover ? Design.btn-danger-bg-hover : Design.btn-danger-bg)
-        : is-accent ? Design.card-bg
-        : is-ghost ? (touch.pressed ? Design.ghost-pressed : touch.has-hover ? Design.ghost-hover : transparent)
-        : (touch.pressed ? Design.btn-secondary-bg-pressed : touch.has-hover ? Design.btn-secondary-bg-hover : Design.btn-secondary-bg);
-
-    border-width: is-primary ? 0px : 1px;
-    border-color: is-danger ? Design.btn-danger-border
-        : is-accent ? Design.accent
-        : is-ghost ? transparent
-        : Design.btn-secondary-border;
-
-    animate background { duration: Design.anim-normal; easing: ease-out; }
-    animate border-color { duration: Design.anim-normal; easing: ease-out; }
-
-    // Label dibungkus layout ber-padding supaya teks tidak menempel
-    // ke tepi tombol (lebar tombol = teks + padding). Ikon (bila ada)
-    // dibungkus VerticalLayout center — aturan ikon+teks §7 (SvgIcon
-    // ber-height eksplisit nempel ke atas bila langsung di
-    // HorizontalLayout).
-    HorizontalLayout {
+    // Shadow offset (Sakuga saja, bukan ghost): mengintip 3px
+    // kanan + 4px bawah; saat ditekan menyusut (1px/2px) seiring
+    // face turun 2px — tombol "menekan ke halaman". Posisi shadow
+    // TIDAK dianimasikan (hemat generated code: animate di sini
+    // ×220 instance Btn bikin rustc OOM di VM); face yang spring.
+    if root.sk && !root.is-ghost : Rectangle {
+        x: (touch.pressed ? 1px : 3px) * scale;
+        y: (touch.pressed ? 2px : 4px) * scale;
         width: 100%;
         height: 100%;
-        padding-left: root.small ? 10px * scale : 16px * scale;
-        padding-right: root.small ? 10px * scale : 16px * scale;
-        spacing: 6px * scale;
-        alignment: center;
+        background: Design.sk-shadow;
+        border-radius: Design.radius-sm * scale;
+    }
 
-        if root.icon != "" : VerticalLayout {
+    // Face tombol (dulu = root): bg/border/radius pindah ke sini.
+    face := Rectangle {
+        x: 0px;
+        // Squash Sakuga: face turun 2px saat ditekan (spring).
+        y: (root.sk && touch.pressed) ? 2px * scale : 0px;
+        width: 100%;
+        height: 100%;
+        border-radius: Design.radius-sm * scale;
+        background: is-primary ? (touch.pressed ? Design.btn-primary-bg-pressed : touch.has-hover ? Design.btn-primary-bg-hover : Design.btn-primary-bg)
+            : is-danger ? (touch.has-hover ? Design.btn-danger-bg-hover : Design.btn-danger-bg)
+            : is-accent ? Design.card-bg
+            : is-ghost ? (touch.pressed ? Design.ghost-pressed : touch.has-hover ? Design.ghost-hover : transparent)
+            : (touch.pressed ? Design.btn-secondary-bg-pressed : touch.has-hover ? Design.btn-secondary-bg-hover : Design.btn-secondary-bg);
+        border-width: root.sk ? 2px : (is-primary ? 0px : 1px);
+        border-color: root.sk ? (is-danger ? Design.btn-danger-border : is-ghost ? transparent : Design.sk-ink)
+            : is-danger ? Design.btn-danger-border
+            : is-accent ? Design.accent
+            : is-ghost ? transparent
+            : Design.btn-secondary-border;
+
+        animate background { duration: Design.anim-normal; easing: ease-out; }
+        animate border-color { duration: Design.anim-normal; easing: ease-out; }
+        animate y { duration: 140ms; easing: spring(0.6); }
+
+        // Label dibungkus layout ber-padding supaya teks tidak menempel
+        // ke tepi tombol (lebar tombol = teks + padding). Ikon (bila ada)
+        // dibungkus VerticalLayout center — aturan ikon+teks §7 (SvgIcon
+        // ber-height eksplisit nempel ke atas bila langsung di
+        // HorizontalLayout).
+        HorizontalLayout {
+            width: 100%;
+            height: 100%;
+            padding-left: root.small ? 10px * scale : 16px * scale;
+            padding-right: root.small ? 10px * scale : 16px * scale;
+            spacing: 6px * scale;
             alignment: center;
-            SvgIcon {
-                name: root.icon;
-                size: root.small ? 12px * scale : 14px * scale;
-                icon-color: is-primary ? Design.btn-primary-fg
+
+            if root.icon != "" : VerticalLayout {
+                alignment: center;
+                SvgIcon {
+                    name: root.icon;
+                    size: root.small ? 12px * scale : 14px * scale;
+                    icon-color: is-primary ? Design.btn-primary-fg
+                        : is-danger ? Design.btn-danger-fg
+                        : is-accent ? Design.accent
+                        : Design.btn-secondary-fg;
+                }
+            }
+
+            Text {
+                text: label;
+                font-size: root.small ? 11px * scale : Design.font-button * scale;
+                // Sakuga: label bold miring ala galeri.
+                font-weight: root.sk ? 800 : 600;
+                font-italic: root.sk;
+                color: is-primary ? Design.btn-primary-fg
                     : is-danger ? Design.btn-danger-fg
                     : is-accent ? Design.accent
                     : Design.btn-secondary-fg;
+                vertical-alignment: center;
             }
         }
+    }
 
-        Text {
-            text: label;
-            font-size: root.small ? 11px * scale : Design.font-button * scale;
-            font-weight: 600;
-            color: is-primary ? Design.btn-primary-fg
-                : is-danger ? Design.btn-danger-fg
-                : is-accent ? Design.accent
-                : Design.btn-secondary-fg;
-            vertical-alignment: center;
+    // TouchArea PALING AKHIR (di atas face + shadow): Slint 1.19
+    // — face/shadow (Rectangle seukuran tombol, dideklarasi
+    // sesudah TouchArea) menelan press/hover sehingga klik tidak
+    // pernah sampai (terbukti verifikasi GUI 30 Nov 2026: 0 piksel
+    // berubah saat mousedown, kursor tetap panah bukan pointer).
+    // Pola yang sama dipakai panah StatWidget ("TouchArea sendiri
+    // di atas TouchArea"). GroupRow/ColorModeCard tidak kena karena
+    // tidak punya Rectangle seukuran penuh di atas TouchArea-nya.
+    touch := TouchArea {
+        width: 100%; height: 100%;
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {
+            if (root.is-primary || root.is-accent) {
+                Design.request-sakuga-burst("ドン!");
+            }
+            root.clicked();
         }
     }
 }
@@ -312,45 +402,72 @@ export component IconBtn inherits Rectangle {
     in property <length> size: 32px;
     callback clicked();
 
-    touch := TouchArea {
-        width: 100%; height: 100%;
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-
     property <bool> is-ghost: variant == "ghost";
     property <bool> is-danger: variant == "danger";
 
     width: size * scale;
     height: size * scale;
-    border-radius: Design.radius-sm * scale;
 
-    background: is-danger ? (touch.has-hover ? Design.btn-danger-bg-hover : Design.btn-danger-bg)
-        : is-ghost ? (touch.pressed ? Design.ghost-pressed : touch.has-hover ? Design.ghost-hover : transparent)
-        : (touch.pressed ? Design.btn-secondary-bg-pressed : touch.has-hover ? Design.btn-secondary-bg-hover : Design.btn-secondary-bg);
+    // Sakuga (PR #13): sama seperti Btn — outline tebal + shadow
+    // offset + squash saat ditekan. Root jadi wadah transparan
+    // (lihat Btn); tanpa efek burst — tombol ikon kecil, biar
+    // tidak ribut tiap klik toolbar.
+    property <bool> sk: Design.sk-active;
 
-    border-width: is-ghost ? 0px : 1px;
-    border-color: is-danger ? Design.btn-danger-border : Design.btn-secondary-border;
-
-    animate background { duration: Design.anim-normal; easing: ease-out; }
-    animate border-color { duration: Design.anim-normal; easing: ease-out; }
-
-    if root.icon == "" : Text {
-        text: glyph;
-        font-size: 16px * scale;
-        font-weight: 700;
-        color: is-danger ? Design.btn-danger-fg : Design.btn-secondary-fg;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+    if root.sk && !root.is-ghost : Rectangle {
+        x: (touch.pressed ? 1px : 2px) * scale;
+        y: (touch.pressed ? 1px : 3px) * scale;
         width: 100%;
         height: 100%;
+        background: Design.sk-shadow;
+        border-radius: Design.radius-sm * scale;
+        animate x { duration: 140ms; easing: spring(0.6); }
+        animate y { duration: 140ms; easing: spring(0.6); }
     }
-    if root.icon != "" : SvgIcon {
-        name: root.icon;
-        size: 16px * scale;
-        icon-color: is-danger ? Design.btn-danger-fg : Design.btn-secondary-fg;
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
+
+    Rectangle {
+        x: 0px;
+        y: (root.sk && touch.pressed) ? 2px * scale : 0px;
+        width: 100%;
+        height: 100%;
+        border-radius: Design.radius-sm * scale;
+        background: is-danger ? (touch.has-hover ? Design.btn-danger-bg-hover : Design.btn-danger-bg)
+            : is-ghost ? (touch.pressed ? Design.ghost-pressed : touch.has-hover ? Design.ghost-hover : transparent)
+            : (touch.pressed ? Design.btn-secondary-bg-pressed : touch.has-hover ? Design.btn-secondary-bg-hover : Design.btn-secondary-bg);
+        border-width: root.sk ? 2px : (is-ghost ? 0px : 1px);
+        border-color: root.sk ? (is-danger ? Design.btn-danger-border : is-ghost ? transparent : Design.sk-ink)
+            : is-danger ? Design.btn-danger-border : Design.btn-secondary-border;
+
+        animate background { duration: Design.anim-normal; easing: ease-out; }
+        animate border-color { duration: Design.anim-normal; easing: ease-out; }
+        animate y { duration: 140ms; easing: spring(0.6); }
+
+        if root.icon == "" : Text {
+            text: glyph;
+            font-size: 16px * scale;
+            font-weight: 700;
+            color: is-danger ? Design.btn-danger-fg : Design.btn-secondary-fg;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            width: 100%;
+            height: 100%;
+        }
+        if root.icon != "" : SvgIcon {
+            name: root.icon;
+            size: 16px * scale;
+            icon-color: is-danger ? Design.btn-danger-fg : Design.btn-secondary-fg;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+
+    // TouchArea PALING AKHIR (lihat Btn): Rectangle seukuran penuh
+    // di atasnya menelan press/hover bila TouchArea dideklarasi
+    // lebih dulu (terbukti verifikasi GUI 30 Nov 2026).
+    touch := TouchArea {
+        width: 100%; height: 100%;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
     }
 }
 
@@ -659,7 +776,9 @@ export component SakugaBurst inherits Rectangle {
     property <float> op: root.burst-active ? root.burst-fade : 0;
 
     // --- Kristal: 12 serpih terbang radial (tiap 30°), warna
-    // berputar aksen / kuning / cyan, berotasi mengikuti arahnya.
+    // berputar aksen / kuning / cyan / UNGU (PR #13: palet galeri
+    // ungu-pink-biru — sebelumnya tanpa ungu), berotasi mengikuti
+    // arahnya.
     for shard[i] in 12 : Rectangle {
         property <angle> a: i * 30deg;
         property <float> dist: 48 + Math.mod(i, 3) * 28;
@@ -667,14 +786,16 @@ export component SakugaBurst inherits Rectangle {
         y: root.oy + sin(a) * dist * root.burst-t * 1px - self.height / 2;
         width: 15px;
         height: 5px;
-        background: Math.mod(i, 3) == 0 ? Design.accent : Math.mod(i, 3) == 1 ? Design.cat-revision : Design.cat-points;
+        background: Math.mod(i, 4) == 0 ? Design.accent : Math.mod(i, 4) == 1 ? Design.cat-revision : Math.mod(i, 4) == 2 ? Design.cat-points : Design.sk-purple;
         border-radius: 2px;
         transform-rotation: a;
         opacity: root.op;
     }
 
     // --- Asap: 6 kepul bulat, lebih lambat (jarak × 0.55) dan
-    // lebih redup, tetap di dekat titik asal.
+    // lebih redup, tetap di dekat titik asal. Warna = sk-shadow
+    // (lavender/ungu — PR #13: asap putih #FFFFFF tidak terlihat
+    // di Sakuga Light yang latarnya juga putih).
     for puff[j] in 6 : Rectangle {
         property <angle> a: j * 60deg + 30deg;
         property <float> dist: (34 + Math.mod(j, 2) * 22) * 0.55;
@@ -683,7 +804,7 @@ export component SakugaBurst inherits Rectangle {
         y: root.oy + sin(a) * dist * root.burst-t * 1px - self.height / 2;
         width: s;
         height: s;
-        background: #FFFFFF;
+        background: Design.sk-shadow;
         border-radius: 999px;
         opacity: root.op * 0.4;
     }
@@ -692,10 +813,14 @@ export component SakugaBurst inherits Rectangle {
     // hitam offset (Slint Text tanpa stroke, jadi dua lapis).
     // Ukuran 30→76px mengikuti burst-t — overshoot spring membuat
     // teks "meledak" melewati ukuran akhir lalu menetap. Miring -4°.
+    // Font: "Sakuga Manga" bila teksnya katakana (ドン! dkk. —
+    // font subset, PR #13), Inter bila Latin (SAKUGA!).
+    property <bool> is-manga-text: root.burst-text == "ドン!" || root.burst-text == "ポン" || root.burst-text == "カチッ";
     Text {
         x: root.ox - self.width / 2 + 4px;
         y: root.oy - self.height / 2 + 4px;
         text: root.burst-text;
+        font-family: root.is-manga-text ? "Sakuga Manga" : Design.font-family;
         font-size: (30 + 46 * root.burst-t) * 1px;
         font-weight: 900;
         color: #000000;
@@ -706,11 +831,159 @@ export component SakugaBurst inherits Rectangle {
         x: root.ox - self.width / 2;
         y: root.oy - self.height / 2;
         text: root.burst-text;
+        font-family: root.is-manga-text ? "Sakuga Manga" : Design.font-family;
         font-size: (30 + 46 * root.burst-t) * 1px;
         font-weight: 900;
         color: Design.cat-revision;
         opacity: root.op;
         transform-rotation: -4deg;
+    }
+}
+
+// ============================================================
+// SakugaToast — toast ala galeri sakuga-vfx (PR #13, 30 Nov 2026).
+// Keluhan abeng 16:52: toast biasa sering muncul, tapi TIDAK ADA
+// toast ala Sakuga — toast Sakuga lama cuma beda warna (bg pink +
+// border 2px), jadi terbaca toast biasa. Komponen ini JELAS beda:
+// pil sk-paper + outline tebal sk-ink + shadow offset lavender/
+// ungu + lingkaran ungu berisi ✓ putih + pesan bold sk-ink +
+// tombol ✕ + masuk spring overshoot + burst huruf "ポン" +
+// puff asap kiri-kanan di atasnya. Dipakai AppWindow saat preset
+// Sakuga aktif; tema lain tetap pakai toast biasa (main.slint).
+// Huruf halftone galeri didekati dua lapis (bayangan hitam offset
+// + depan putih) — Slint Text tidak bisa titik halftone.
+// Entry: entry-t (gerak, spring) + entry-fade (opacity) terpisah
+// — pola SakugaBurst: opacity JANGAN dari progres spring.
+// ============================================================
+export component SakugaToast inherits Rectangle {
+    in property <string> text;
+    callback closed();
+
+    in-out property <float> entry-t: 0;
+    in-out property <float> entry-fade: 1;
+
+    animate entry-t { duration: 350ms; easing: spring(0.5); }
+    animate entry-fade { duration: 700ms; easing: ease-out; }
+
+    changed text => {
+        if (root.text != "") {
+            root.entry-t = 1;
+            root.entry-fade = 0;
+        } else {
+            root.entry-t = 0;
+            root.entry-fade = 1;
+        }
+    }
+
+    // Shadow offset (di belakang body).
+    Rectangle {
+        x: 3px;
+        y: 4px;
+        width: 100%;
+        height: 100%;
+        background: Design.sk-shadow;
+        border-radius: 999px;
+    }
+
+    // Body pil — masuk spring dari bawah (+14px → 0); bila
+    // reduce-motion, langsung di tempat (tanpa gerak).
+    Rectangle {
+        x: 0px;
+        y: Design.sk-reduce-motion ? 0px : (14px * (1 - root.entry-t));
+        width: 100%;
+        height: 100%;
+        background: Design.sk-paper;
+        border-color: Design.sk-ink;
+        border-width: 2px;
+        border-radius: 999px;
+
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 6px;
+            spacing: 8px;
+
+            // Lingkaran ungu + ✓ putih (galeri).
+            Rectangle {
+                width: 20px;
+                height: 20px;
+                background: Design.sk-purple;
+                border-radius: 999px;
+                Text {
+                    text: "✓";
+                    font-size: 12px;
+                    font-weight: 800;
+                    color: white;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    width: 100%;
+                    height: 100%;
+                }
+            }
+
+            Text {
+                text: root.text;
+                font-size: Design.font-body;
+                font-weight: 800;
+                color: Design.sk-ink;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+
+            close-touch := TouchArea {
+                width: 24px;
+                height: 24px;
+                mouse-cursor: pointer;
+                clicked => { root.closed(); }
+                Text {
+                    text: "×";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: Design.sk-ink;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    width: 100%;
+                    height: 100%;
+                }
+            }
+        }
+    }
+
+    // Burst "ポン" di atas pil + puff asap kiri-kanan (masuk
+    // spring, lalu memudar) — mati bila reduce-motion.
+    if !Design.sk-reduce-motion : Rectangle {
+        x: 0; y: 0; width: 100%; height: 100%;
+        Text {
+            x: parent.width / 2 - self.width / 2 + 2px;
+            y: -26px + 2px;
+            text: "ポン";
+            font-family: "Sakuga Manga";
+            font-size: (14 + 10 * root.entry-t) * 1px;
+            font-weight: 900;
+            color: Design.sk-ink;
+            opacity: root.entry-fade;
+            transform-rotation: -4deg;
+        }
+        Text {
+            x: parent.width / 2 - self.width / 2;
+            y: -26px;
+            text: "ポン";
+            font-family: "Sakuga Manga";
+            font-size: (14 + 10 * root.entry-t) * 1px;
+            font-weight: 900;
+            color: white;
+            opacity: root.entry-fade;
+            transform-rotation: -4deg;
+        }
+        for side[i] in 2 : Rectangle {
+            x: (i == 0 ? parent.width * 0.18 : parent.width * 0.82) + (i == 0 ? -1 : 1) * 10px * root.entry-t - self.width / 2;
+            y: -12px - 6px * root.entry-t;
+            width: 10px;
+            height: 10px;
+            background: Design.sk-shadow;
+            border-radius: 999px;
+            opacity: root.entry-fade * 0.8;
+        }
     }
 }
 
@@ -721,8 +994,11 @@ export component SakugaBurst inherits Rectangle {
 // ============================================================
 export component Card inherits Rectangle {
     background: Design.card-bg;
-    border-color: Design.separator;
-    border-width: 1px;
+    // Sakuga (PR #13, galeri): kartu ber-outline tebal sk-ink.
+    // Tanpa shadow offset — Card clip:true memotongnya; outline
+    // saja sudah membawa sebagian besar bahasa manga.
+    border-color: Design.sk-active ? Design.sk-ink : Design.separator;
+    border-width: Design.sk-active ? 2px : 1px;
     border-radius: Design.radius-lg;
     clip: true;
 }
@@ -780,8 +1056,12 @@ export component TextField inherits Rectangle {
 
     height: 36px;
     background: Design.bg-input;
-    border-color: input.has-focus ? Design.border-focus : Design.border-default;
-    border-width: 1px;
+    // Sakuga (PR #13, galeri): outline navy tebal + ring pink saat
+    // fokus. Puff ungu kecil di pojok DIHAPUS (revisi hemat memori:
+    // 1 elemen + animate ×76 instance TextField ikut bikin rustc
+    // OOM di VM; galeri sendiri bilang efek input "sangat kecil").
+    border-color: Design.sk-active ? (input.has-focus ? Design.accent : Design.sk-ink) : input.has-focus ? Design.border-focus : Design.border-default;
+    border-width: Design.sk-active ? 2px : 1px;
     border-radius: Design.radius-sm;
     clip: true;
 
@@ -1086,25 +1366,17 @@ export component Toggle inherits Rectangle {
     width: root.toggle-style == "pill" ? 64px : 44px;
     height: 24px;
     background: root.toggle-style == "pill" ? #111111 : root.toggle-style == "outline" ? transparent : checked ? Design.accent : Design.toggle-off-bg;
-    border-color: root.toggle-style == "outline" ? (checked ? Design.accent : #555555) : transparent;
-    border-width: root.toggle-style == "outline" ? 2px : 0px;
+    // Sakuga (PR #13): track ber-outline tebal sk-ink (galeri:
+    // track pil + knob putih, flip on = knob melenting).
+    // Cipratan droplet saat flip DIHAPUS (revisi hemat memori:
+    // 3 elemen + 2 properti animasi + Timer ×25 instance Toggle
+    // ikut bikin rustc OOM di VM); knob spring dipertahankan.
+    border-color: root.toggle-style == "outline" ? (checked ? Design.accent : #555555) : root.toggle-style == "sakuga" ? Design.sk-ink : transparent;
+    border-width: root.toggle-style == "outline" ? 2px : root.toggle-style == "sakuga" ? 2px : 0px;
     border-radius: root.toggle-style == "sakuga" ? Design.radius-sm : Design.radius-xl;
 
     animate background { duration: Design.anim-slow; easing: ease-in-out; }
     animate border-color { duration: Design.anim-slow; easing: ease-in-out; }
-
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
-            root.checked = !root.checked;
-            root.toggled(root.checked);
-        }
-        pointer-event(ev) => {
-            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
-                root.right-clicked();
-            }
-        }
-    }
 
     // Klasik: thumb putih 18px geser kiri-kanan.
     if root.toggle-style == "classic" : Rectangle {
@@ -1170,6 +1442,8 @@ export component Toggle inherits Rectangle {
 
     // Sakuga: thumb kotak tajam 18px — kuning impact saat ON
     // (cat-revision = #FFC700 di Sakuga), putih saat OFF.
+    // Knob MELENTING (spring overshoot, galeri) — bukan ease-in-out
+    // seperti gaya lain.
     if root.toggle-style == "sakuga" : Rectangle {
         width: 18px;
         height: 18px;
@@ -1178,8 +1452,24 @@ export component Toggle inherits Rectangle {
         background: checked ? Design.cat-revision : white;
         border-radius: Design.radius-xs;
 
-        animate x { duration: Design.anim-slow; easing: ease-in-out; }
+        animate x { duration: 250ms; easing: spring(0.5); }
         animate background { duration: Design.anim-slow; easing: ease-in-out; }
+    }
+
+    // TouchArea PALING AKHIR (lihat Btn): thumb Rectangle di
+    // atasnya menelan press/hover bila TouchArea dideklarasi
+    // lebih dulu (terbukti verifikasi GUI 30 Nov 2026).
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                root.right-clicked();
+            }
+        }
     }
 }
 
@@ -1270,12 +1560,42 @@ export component NavTab inherits Rectangle {
     in property <float> scale: 1;
     callback clicked();
 
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+    // Sakuga (PR #13, galeri tabs): tab terpilih terangkat + label
+    // lebih bold/miring + gugus puff kecil di tepi atas saat pindah.
+    // select-t (gerak, spring) + select-fade (opacity) terpisah.
+    in-out property <bool> select-fx-active: false;
+    in-out property <float> select-t: 0;
+    in-out property <float> select-fade: 1;
+
+    animate select-t { duration: 400ms; easing: spring(0.5); }
+    animate select-fade { duration: 450ms; easing: ease-out; }
+    animate y { duration: 200ms; easing: spring(0.6); }
+
+    changed select-fx-active => {
+        if (root.select-fx-active) {
+            root.select-t = 1;
+            root.select-fade = 0;
+        } else {
+            root.select-t = 0;
+            root.select-fade = 1;
+        }
+    }
+
+    changed selected => {
+        if (root.selected && Design.sk-active && !Design.sk-reduce-motion) {
+            root.select-fx-active = true;
+        }
+    }
+
+    select-fx-off := Timer {
+        interval: 450ms;
+        running: root.select-fx-active;
+        triggered => { root.select-fx-active = false; }
     }
 
     height: 40px * scale;
+    // Terangkat 1px saat terpilih (Sakuga saja).
+    y: (Design.sk-active && selected) ? -1px * scale : 0px;
     // Rounded active highlight is a capsule nested inside the capsule nav host.
     // Sakuga (29 Nov 2026, abeng 11:20): highlight terpilih HARUS
     // se-bentuk kapsul luar — kapsul luar Sakuga 6px (nav-pill-radius)
@@ -1285,8 +1605,25 @@ export component NavTab inherits Rectangle {
     // pengaturan rounded user (itu untuk nanti).
     background: selected ? Design.nav-selected-bg : (touch.has-hover ? Design.bg-hover : transparent);
     border-radius: min(Design.nav-pill-radius, Design.radius-pill);
+    // Sakuga: outline tebal sk-ink di tab terpilih.
+    border-width: (Design.sk-active && selected) ? 2px : 0px;
+    border-color: Design.sk-ink;
 
     animate background { duration: Design.anim-normal; easing: ease-out; }
+
+    // Gugus puff kecil di tepi atas saat tab terpilih (Sakuga).
+    if root.select-fx-active : Rectangle {
+        for puff[i] in 3 : Rectangle {
+            property <length> px: parent.width / 2 + (i - 1) * 12px;
+            x: px - self.width / 2;
+            y: -4px - 8px * root.select-t;
+            width: 7px;
+            height: 7px;
+            background: Math.mod(i, 2) == 0 ? Design.sk-purple : Design.sk-shadow;
+            border-radius: 999px;
+            opacity: root.select-fade;
+        }
+    }
 
     // ATURAN IKON+TEKS (27 Nov 2026): SvgIcon punya height eksplisit,
     // jadi di dalam HorizontalLayout ia nempel ke ATAS baris (bukan
@@ -1331,6 +1668,8 @@ export component NavTab inherits Rectangle {
                 text: label;
                 font-size: 12px * scale;
                 font-weight: 800;
+                // Sakuga: label tab miring ala galeri.
+                font-italic: Design.sk-active;
                 letter-spacing: 0.6px * scale;
                 color: selected ? Design.nav-selected-fg : Design.nav-unselected-fg;
                 vertical-alignment: center;
@@ -1338,7 +1677,13 @@ export component NavTab inherits Rectangle {
         }
     }
 
-
+    // TouchArea PALING AKHIR (lihat Btn): HorizontalLayout di
+    // atasnya menelan press/hover bila TouchArea dideklarasi
+    // lebih dulu (terbukti verifikasi GUI 30 Nov 2026).
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
 }
 
 // ============================================================
@@ -1421,8 +1766,8 @@ export component StatWidget inherits Rectangle {
 
     // Turunan gaya permukaan (dihitung sekali, dipakai wadah dalam).
     property <color> surface-bg: root.bg-style == "glass" ? Design.surface-elevated : root.bg-style == "outline" ? transparent : Design.card-bg;
-    property <color> surface-border: root.bg-style == "outline" ? accent : root.bg-style == "glass" ? (touch.has-hover ? accent : accent.with-alpha(0.45)) : root.is-gauge ? (touch.has-hover ? accent : accent.with-alpha(0.35)) : (touch.has-hover ? accent : Design.separator);
-    property <length> surface-border-width: root.bg-style == "outline" ? 1.5px * scale : 1px;
+    property <color> surface-border: Design.sk-active ? Design.sk-ink : root.bg-style == "outline" ? accent : root.bg-style == "glass" ? (touch.has-hover ? accent : accent.with-alpha(0.45)) : root.is-gauge ? (touch.has-hover ? accent : accent.with-alpha(0.35)) : (touch.has-hover ? accent : Design.separator);
+    property <length> surface-border-width: Design.sk-active ? 2px : root.bg-style == "outline" ? 1.5px * scale : 1px;
     property <bool> show-top-bar: root.bg-style != "outline" && !root.is-gauge;
 
     // Lapisan luar = warna aksen. Bentuknya (radius 12) adalah bentuk
@@ -1554,6 +1899,8 @@ export component StatWidget inherits Rectangle {
                     text: label;
                     font-size: 13px * scale;
                     font-weight: 800;
+                    // Sakuga: label widget miring ala galeri.
+                    font-italic: Design.sk-active;
                     color: Design.text-secondary;
                     letter-spacing: 1px * scale;
                     vertical-alignment: center;
@@ -1660,6 +2007,8 @@ export component StatWidget inherits Rectangle {
                     text: label;
                     font-size: 13px * scale;
                     font-weight: 800;
+                    // Sakuga: label widget miring ala galeri.
+                    font-italic: Design.sk-active;
                     color: Design.text-secondary;
                     letter-spacing: 1px * scale;
                     vertical-alignment: center;

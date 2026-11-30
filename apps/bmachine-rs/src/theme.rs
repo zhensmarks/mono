@@ -72,6 +72,36 @@ pub fn is_sakuga_preset(id: &str) -> bool {
     id == "sakuga" || id == "sakuga-light"
 }
 
+/// Token bahasa gaya Sakuga per varian (PR #13, 30 Nov 2026 —
+/// galeri sakuga-vfx diadaptasi ke dua mode, arahan abeng 16:53).
+/// (ink, shadow, purple, paper) sebagai RGB:
+/// - "sakuga" (dark): outline TERANG #F5F5F0 di atas kartu hitam
+///   (manga terbalik), shadow ungu #7C3AED, ungu #A78BFA,
+///   permukaan #16161C.
+/// - "sakuga-light": outline navy #1E1B4B, shadow lavender
+///   #C7D2FE, ungu #8B5CF6, permukaan putih #FFFFFF.
+/// - preset lain: nilai netral (= light) — komponen tidak
+///   memakainya karena `Design.sk-active` false, tapi token tetap
+///   terdefinisi supaya tidak pernah kosong.
+pub fn sakuga_tokens(
+    preset_id: &str,
+) -> ((u8, u8, u8), (u8, u8, u8), (u8, u8, u8), (u8, u8, u8)) {
+    match preset_id {
+        "sakuga" => (
+            (0xF5, 0xF5, 0xF0),
+            (0x7C, 0x3A, 0xED),
+            (0xA7, 0x8B, 0xFA),
+            (0x16, 0x16, 0x1C),
+        ),
+        _ => (
+            (0x1E, 0x1B, 0x4B),
+            (0xC7, 0xD2, 0xFE),
+            (0x8B, 0x5C, 0xF6),
+            (0xFF, 0xFF, 0xFF),
+        ),
+    }
+}
+
 /// Validasi gaya tombol kontrol window — nilai tak dikenal → "icons".
 /// "icons" = glyph ─ □ ×; "dots" = traffic-light pastel ala macOS
 /// (tiga dot dalam pill putih, ref chrome-buttons-ref.jpg);
@@ -655,6 +685,20 @@ pub fn apply_appearance(ui: &AppWindow) -> Result<(), String> {
         ui.get_app_notch_glow_color_user()
     });
 
+    // Token bahasa gaya Sakuga (PR #13): outline tebal + shadow
+    // offset + ungu + permukaan per mode (lihat sakuga_tokens).
+    // sk-reduce-motion dibaca dari properti AppWindow (DB
+    // Settings.Sakuga.ReduceMotion) — berlaku live karena handler
+    // toggle memanggil apply_appearance lagi.
+    let (sk_ink, sk_shadow, sk_purple, sk_paper) =
+        sakuga_tokens(ui.get_app_theme_preset().as_str());
+    d.set_sk_active(sakuga);
+    d.set_sk_ink(rgb(sk_ink.0, sk_ink.1, sk_ink.2));
+    d.set_sk_shadow(rgb(sk_shadow.0, sk_shadow.1, sk_shadow.2));
+    d.set_sk_purple(rgb(sk_purple.0, sk_purple.1, sk_purple.2));
+    d.set_sk_paper(rgb(sk_paper.0, sk_paper.1, sk_paper.2));
+    d.set_sk_reduce_motion(ui.get_app_sakuga_reduce_motion());
+
     d.set_app_bg(rgb(eff_bg.0, eff_bg.1, eff_bg.2));
     d.set_accent(rgb(accent_rgb.0, accent_rgb.1, accent_rgb.2));
     d.set_text_primary(rgb(eff_fg.0, eff_fg.1, eff_fg.2));
@@ -958,6 +1002,14 @@ pub fn sync_design_tokens(src: &Design, dst: &Design) {
     // window sekunder supaya judul/header di sana juga berubah live.
     dst.set_forja_name(src.get_forja_name());
     dst.set_forja_name_upper(src.get_forja_name_upper());
+    // Token Sakuga (PR #13) — ikut disalin ke window sekunder
+    // supaya Btn/Toggle/Toast di sana juga berbahasa Sakuga.
+    dst.set_sk_active(src.get_sk_active());
+    dst.set_sk_ink(src.get_sk_ink());
+    dst.set_sk_shadow(src.get_sk_shadow());
+    dst.set_sk_purple(src.get_sk_purple());
+    dst.set_sk_paper(src.get_sk_paper());
+    dst.set_sk_reduce_motion(src.get_sk_reduce_motion());
     // Paket ikon (model icon-paths ikut dibagikan).
     sync_icons(src, dst);
 }
@@ -1139,6 +1191,10 @@ pub const USER_THEMES_KEY: &str = "Settings.Theme.UserThemes";
 /// nyalakan lagi 120ms kemudian supaya animasi spring mulai dari
 /// awal (bukan menumpuk di tengah jalan).
 pub fn trigger_sakuga_burst(ui: &AppWindow, text: &str, x: f32, y: f32) {
+    // Kurangi gerakan Sakuga (PR #13): burst dimatikan.
+    if ui.get_app_sakuga_reduce_motion() {
+        return;
+    }
     if !is_sakuga_preset(ui.get_app_theme_preset().as_str()) {
         return;
     }
@@ -1500,6 +1556,28 @@ mod tests {
         assert!(palette_for("sakuga").is_some());
         assert!(palette_for("sakuga-light").is_some());
         assert!(palette_for("tidak-ada").is_none());
+    }
+
+    #[test]
+    fn sakuga_tokens_match_gallery_modes() {
+        // Dark: outline TERANG di atas kartu hitam (manga terbalik),
+        // shadow ungu, ungu terang, permukaan hitam.
+        let (ink, shadow, purple, paper) = sakuga_tokens("sakuga");
+        assert_eq!(ink, (0xF5, 0xF5, 0xF0));
+        assert_eq!(shadow, (0x7C, 0x3A, 0xED));
+        assert_eq!(purple, (0xA7, 0x8B, 0xFA));
+        assert_eq!(paper, (0x16, 0x16, 0x1C));
+        // Light: outline navy + shadow lavender (galeri).
+        let (ink, shadow, purple, paper) = sakuga_tokens("sakuga-light");
+        assert_eq!(ink, (0x1E, 0x1B, 0x4B));
+        assert_eq!(shadow, (0xC7, 0xD2, 0xFE));
+        assert_eq!(purple, (0x8B, 0x5C, 0xF6));
+        assert_eq!(paper, (0xFF, 0xFF, 0xFF));
+        // Preset lain: fallback = light (tidak dipakai komponen).
+        assert_eq!(sakuga_tokens("bmachine-dark").2, (0x8B, 0x5C, 0xF6));
+        assert!(is_sakuga_preset("sakuga"));
+        assert!(is_sakuga_preset("sakuga-light"));
+        assert!(!is_sakuga_preset("bmachine-dark"));
     }
 
     #[test]

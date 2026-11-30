@@ -963,6 +963,9 @@ export component SettingsView inherits Rectangle {
     callback fix-ps-warning();
     callback test-trello();
     callback notch-settings-changed();
+    // Kurangi gerakan Sakuga (PR #13) — diteruskan ke AppWindow
+    // (Rust menyimpan DB Settings.Sakuga.ReduceMotion).
+    callback sakuga-reduce-motion-changed(bool);
     callback test-notch-voice();
     // Visibilitas Dynamic Island (notch hidup) — terikat dua arah ke
     // AppWindow; on/off lewat callback open/hide-dynamic-bar (Rust
@@ -1004,6 +1007,9 @@ export component SettingsView inherits Rectangle {
     // Kurangi gerakan (ReduceMotion, Aksara §6/§12) — semua durasi
     // animasi island Notch → 1ms. Terikat dua arah ke AppWindow.
     in-out property <bool> notch-reduce-motion: false;
+    // Kurangi gerakan Sakuga (PR #13) — burst + spring komponen
+    // Sakuga dimatikan. Terikat dua arah ke AppWindow.
+    in-out property <bool> sakuga-reduce-motion: false;
     // Gaya mata maskot ("nusa" | "baymax" | "bulat") — berlaku ke
     // mata notch + blob pet bawaan (bukan sprite PetDex).
     in-out property <string> notch-eye-style: "nusa";
@@ -2042,6 +2048,25 @@ export component SettingsView inherits Rectangle {
                                     font-weight: 700;
                                     color: Design.accent;
                                     vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        // Kurangi gerakan Sakuga (PR #13, 30 Nov 2026):
+                        // burst + spring komponen Sakuga dimatikan —
+                        // padanan prefers-reduced-motion galeri
+                        // sakuga-vfx. Berlaku live tanpa restart.
+                        SettingRow {
+                            title: "Kurangi gerakan Sakuga";
+                            desc: "Matikan burst dan animasi spring tema Sakuga";
+                            stacked: root.stacked;
+                            Toggle {
+                                checked: root.sakuga-reduce-motion;
+                                toggle-style: root.toggle-style-effective;
+                                toggled(checked) => {
+                                    root.sakuga-reduce-motion = checked;
+                                    root.sakuga-reduce-motion-changed(checked);
+                                    root.toast(checked ? "Gerakan Sakuga: mati" : "Gerakan Sakuga: nyala");
                                 }
                             }
                         }

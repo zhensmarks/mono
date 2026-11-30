@@ -11972,6 +11972,13 @@ fn main() -> Result<(), slint::PlatformError> {
                 .map(|v| v == "true" || v == "True" || v == "1")
                 .unwrap_or(false);
             ui.set_app_notch_reduce_motion(reduce_motion);
+            // Kurangi gerakan Sakuga (PR #13): burst + spring
+            // komponen Sakuga dimatikan. Default false.
+            let sakuga_reduce_motion = db_guard
+                .get("Settings.Sakuga.ReduceMotion")
+                .map(|v| v == "true" || v == "True" || v == "1")
+                .unwrap_or(false);
+            ui.set_app_sakuga_reduce_motion(sakuga_reduce_motion);
             // Gaya mata maskot (default "nusa"; nilai tak dikenal
             // → "nusa" via valid_eye_style).
             let mut eye_style = "nusa".to_string();
@@ -12039,6 +12046,19 @@ fn main() -> Result<(), slint::PlatformError> {
             }
             ui.set_app_icon_pack(slint::SharedString::from(icon_pack.as_str()));
             theme::push_icons(&Design::get(&ui), &icon_pack);
+            // Burst Sakuga dari klik tombol primer/aksen (PR #13):
+            // Btn (Slint) memanggil Design.request-sakuga-burst —
+            // burst digambar overlay TUNGGAL SakugaBurst di tengah
+            // window (galeri: satu canvas overlay). Guard preset
+            // Sakuga + reduce-motion ada di trigger_sakuga_burst.
+            {
+                let weak = ui.as_weak();
+                Design::get(&ui).on_request_sakuga_burst(move |text| {
+                    if let Some(ui) = weak.upgrade() {
+                        theme::trigger_sakuga_burst(&ui, text.as_str(), 0.5, 0.5);
+                    }
+                });
+            }
             // Gaya flyout profil (default "standard"; nilai tak
             // dikenal → "standard" via valid_flyout_style).
             let mut flyout_style = "standard".to_string();
@@ -17728,6 +17748,30 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
+    // ---- Kurangi gerakan Sakuga (PR #13): toggle di Settings →
+    // Appearance. Simpan ke DB + terapkan live via apply_appearance
+    // (menurunkan Design.sk-reduce-motion ke semua komponen).
+    {
+        let ui_weak = ui.as_weak();
+        let db_clone = db.clone();
+        ui.on_sakuga_reduce_motion_changed(move |v| {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            ui.set_app_sakuga_reduce_motion(v);
+            let _ = theme::apply_appearance(&ui);
+            if let Some(ref db_mutex) = db_clone {
+                if let Ok(mut guard) = db_mutex.lock() {
+                    let _ = guard.set(
+                        "Settings.Sakuga.ReduceMotion",
+                        if v { "true" } else { "false" },
+                        "Bool",
+                    );
+                }
+            }
+        });
+    }
+
     // ---- Pet PetDex: pilih aktif / install / hapus / buka halaman.
     // Semua perubahan berlaku langsung tanpa restart (bar yang sedang
     // tampil dibuka-ulang dengan pet baru; install jalan di thread
@@ -21588,11 +21632,12 @@ fn main() -> Result<(), slint::PlatformError> {
             if !msgs.is_empty() {
                 ui.set_toast(slint::SharedString::from(msgs.join(" | ")));
             }
-            // Sakuga (§22.1): tugas selesai = burst "SELESAI!" di
-            // tengah window (hanya saat preset Sakuga aktif; helper
-            // yang mengecek). `notified` memastikan sekali per tugas.
+            // Sakuga (§22.1, PR #13): tugas selesai = burst "ドン!"
+            // di tengah window (onomatopoeia galeri — "SELESAI!"
+            // pilihan Dex dulu diganti; huruf manga via font Sakuga
+            // Manga). `notified` memastikan sekali per tugas.
             if done_count > 0 {
-                theme::trigger_sakuga_burst(&ui, "SELESAI!", 0.5, 0.5);
+                theme::trigger_sakuga_burst(&ui, "ドン!", 0.5, 0.5);
             }
         });
     }
@@ -23585,11 +23630,11 @@ fn main() -> Result<(), slint::PlatformError> {
                         "[WARNING] Proses dihentikan oleh User."
                     };
                     ui.set_toast(slint::SharedString::from(toast));
-                    // Sakuga (§22.1): Batch selesai = burst "SELESAI!"
-                    // (hanya saat preset Sakuga aktif; helper yang
-                    // mengecek). Gagal/dihentikan user = tanpa burst.
+                    // Sakuga (§22.1, PR #13): Batch selesai = burst
+                    // "ドン!" (lihat atas — "SELESAI!" diganti).
+                    // Gagal/dihentikan user = tanpa burst.
                     if ok {
-                        theme::trigger_sakuga_burst(&ui, "SELESAI!", 0.5, 0.5);
+                        theme::trigger_sakuga_burst(&ui, "ドン!", 0.5, 0.5);
                     }
                     pl.lock().unwrap().add_log(toast.to_string());
                     push_log_lines(&ui, &pl);
