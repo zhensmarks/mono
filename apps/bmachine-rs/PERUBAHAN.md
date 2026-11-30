@@ -1,3 +1,22 @@
+## 2026-12-01 — Dex — Trello: samakan tinggi baris window dengan dashboard (64px, pitch 70px)
+
+- Diubah (`ui/windows.slint` saja, 12 baris): baris CardListWindow 48px → **64px**, spacing 4px → **6px** (pitch 52px → **70px** = dashboard); matematika drag ikut pitch baru (target /70px, threshold 26px → 35px, ghost y −24px → −32px + tinggi 48px → 64px, transform-origin y 26px → 32px, garis drop *70px); komentar salah "pitch 52px — sama dengan dashboard" dibetulkan. Tidak ada perubahan Rust (handler drag ambil indeks saja) dan tidak ada perubahan lain: tab, statusbar bawah, drag/resize window, tab independen, tombol + / ↻, raise-only, ukuran awal 450×600.
+- Alasan: ukur piksel Dex dari `pr-trello-49-dash-rows.png` — baris window 48px/pitch 52px vs baris dashboard 64px/pitch 70px; C# `EditingCardListView` baris MinHeight 60 → dashboard 64px acuan yang benar. Struktur baris sudah sama (checkbox + judul + badge TODO), hanya tingginya yang salah.
+- Terverifikasi:
+  - **Build exit 0** (4m 18s, resep anti-OOM: `taskset -c 0`, `CODEGEN_UNITS=16`, gold, `--offline -j 1`; 74 warning = baseline); **`cargo test` exit 0: 399 passed, 0 failed, 1 ignored (main) + 3 passed (installer)** — sama persis baseline.
+  - **GUI Xvfb :98, APPDATA terisolasi `appdata-trello` (mock Trello `trello-mock.py` :18081 — EDITING 5, REVISION 2, LATE 0), prefix `pr-trello2-*.png` di `~/workspace/rust-gui-contoh/`, klik nyata + ukur piksel:**
+    - **Pitch 70px di keduanya:** dashboard — tengah judul 324/394/466/535/605 (cap-top 318/388/458/529/599); window EDITING — tengah judul 239/309/379/449/519, selisih **tepat 70, 70, 70, 70**; window REVISI — 304/374 (pitch 70); sesudah drag dan sesudah resize tetap 70. Pita fill baris hover 64px (y 208–271).
+    - **Drag window (`pr-trello2-10`):** titlebar (600,115)→(700,180) → window (415,100)→(515,165), pitch tetap 70.
+    - **Resize grip (`pr-trello2-11`):** grip (950,750)→(1040,780) → window 450×600 → **540×630** di (515,165); konten ikut ke tepi baru (daftar + statusbar sampai x~1040).
+    - **Tab independen:** window REVISI 2 kartu sementara dashboard EDITING 5 kartu; **raise-only (`pr-trello2-20`):** klik panah EDITING saat window terbuka di REVISI → toast "Membuka Window Trello EDITING", window TETAP "REVISION (2 Kartu)".
+    - **Drag-reorder kartu dengan matematika pitch 70 baru (`pr-trello2-24/25/26`):** ghost ikut pointer, placeholder pindah ke bawah 002 sesudah melewati threshold 35px, drop → `PUT /cards/card-a?pos=25000` (log mock) + urutan jadi 002/001/003/004/005.
+    - **Statusbar bawah di keduanya** ("Dimuat 5 card" / "Dimuat 2 card"); **+ / ↻ di statusbar window** (EDITING; REVISI hanya ↻, sesuai desain); klik ↻ window → sync terpicu di log (editing 5, revision 2, late 0).
+    - **Restart (`pr-trello2-22`):** relaunch APPDATA sama → window TIDAK auto-buka, dashboard normal.
+    - Catatan harness: tombol "BUKA WINDOW BARU" di panel log (`ui/logpanel.slint:543`) adalah tombol **Explorer** (`open-explorer`), BUKAN Trello — window Trello dibuka lewat panah → widget (`open-new-card-window`); dua klik ke tombol itu mengarah ke Explorer (perilaku benar, bukan bug). Tombol × window di sesi ini berfungsi (hide window, terverifikasi 2× — `pr-trello2-13`, `pr-trello2-16`); catatan lama "× tidak merespons" kemungkinan klik pertama ditelan aktivasi.
+- Masih terbuka:
+  - Verifikasi API Trello sungguhan + perilaku resize di Windows — menunggu PC abeng bebas (RDP diizinkan malam ini s/d 1 Des 07:00–07:30 WIB, ronde verifikasi akhir PC sesudah Trello mendarat).
+  - PR #11 DIBLOKIR PERMANEN — jangan pernah dikerjakan/ditawarkan lagi.
+
 ## 2026-12-01 — Dex (permintaan abeng 30 Nov 21:24–21:28) — Trello window baru sama dengan dashboard + statusbar bawah + drag/resize + tab independen
 
 - Diubah:

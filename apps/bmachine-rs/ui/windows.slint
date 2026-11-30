@@ -1054,7 +1054,7 @@ export component CardListWindow inherits Window {
     // geser 6px → ghost kartu miring mengikuti kursor, garis drop
     // 5px warna aksen kategori di batas sisip, placeholder gap di
     // posisi pratinjau, Esc batal, lepas = PUT pos ke API).
-    // Baris 48px + spacing 4px, padding 6px (pitch 52px — sama dengan dashboard).
+    // Baris 64px + spacing 6px, padding 6px (pitch 70px — sama dengan dashboard).
     callback card-drag-begin(string, int);
     callback card-drag-preview(string, int, int, bool) -> int;
     callback card-drag-drop(string, int, int, bool);
@@ -1412,10 +1412,10 @@ export component CardListWindow inherits Window {
 
                     VerticalLayout {
                         padding: 6px;
-                        spacing: 4px;
+                        spacing: 6px;
 
                         for title[idx] in root.card-titles : Rectangle {
-                            height: 48px;
+                            height: 64px;
                             border-radius: Design.radius-sm;
                             background: (root.drag-active && idx == root.drag-idx) ? transparent : (root.selected-idx == idx ? Design.accent-subtle : (row-touch.has-hover ? Design.bg-hover : transparent));
                             border-color: (root.drag-active && idx == root.drag-idx) ? Design.accent : (root.selected-idx == idx ? Design.accent : transparent);
@@ -1453,14 +1453,14 @@ export component CardListWindow inherits Window {
                                             root.drag-target-before = true;
                                             root.card-drag-begin(root.category, root.drag-press-idx);
                                         }
-                                        // list-y = y baris + y pointer (pitch 52px).
+                                        // list-y = y baris + y pointer (pitch 70px).
                                         root.drag-x = self.mouse-x;
                                         root.drag-y = parent.y + self.mouse-y;
                                         root.tmp-list-y = parent.y + self.mouse-y;
-                                        root.tmp-target = Math.floor((root.tmp-list-y - 6px) / 52px);
+                                        root.tmp-target = Math.floor((root.tmp-list-y - 6px) / 70px);
                                         if (root.tmp-target < 0) { root.tmp-target = 0; }
                                         if (root.tmp-target > root.card-titles.length - 1) { root.tmp-target = root.card-titles.length - 1; }
-                                        root.tmp-before = (root.tmp-list-y - 6px - root.tmp-target * 52px) < 26px;
+                                        root.tmp-before = (root.tmp-list-y - 6px - root.tmp-target * 70px) < 35px;
                                         if (root.tmp-target != root.drag-target-idx || root.tmp-before != root.drag-target-before) {
                                             root.drag-target-idx = root.tmp-target;
                                             root.drag-target-before = root.tmp-before;
@@ -1492,7 +1492,7 @@ export component CardListWindow inherits Window {
 
                             // Placeholder gap saat di-drag (ala Trello web:
                             // slot asal kosong, kartu lain mengisi ulang) —
-                            // isi disembunyikan, baris 48px tetap jadi gap.
+                            // isi disembunyikan, baris 64px tetap jadi gap.
                             if !(root.drag-active && idx == root.drag-idx) : HorizontalLayout {
                                 padding-left: 10px;
                                 padding-right: 10px;
@@ -1560,7 +1560,7 @@ export component CardListWindow inherits Window {
                                 // dengan dashboard — C# ChecklistStatusLabel).
                                 badge-wrap := Rectangle {
                                     width: 62px;
-                                    height: 48px;
+                                    height: 64px;
                                     badge := Rectangle {
                                         width: 62px;
                                         height: 22px;
@@ -1627,9 +1627,9 @@ export component CardListWindow inherits Window {
                     // aksen kategori di batas sisip (C# Part_DropLine).
                     if root.drag-active && root.drag-idx >= 0 : Rectangle {
                         x: 8px;
-                        y: Math.max(0px, Math.min(root.drag-y - 24px, parent.height - 48px));
+                        y: Math.max(0px, Math.min(root.drag-y - 32px, parent.height - 64px));
                         width: parent.width - 16px;
-                        height: 48px;
+                        height: 64px;
                         border-radius: Design.radius-sm;
                         background: Design.surface-elevated;
                         border-color: root.category-accent;
@@ -1639,7 +1639,7 @@ export component CardListWindow inherits Window {
                         // rotation-angle hanya ada di Image/Text;
                         // Rectangle pakai transform-rotation).
                         transform-rotation: 3deg;
-                        transform-origin: { x: (parent.width - 16px) / 2, y: 26px };
+                        transform-origin: { x: (parent.width - 16px) / 2, y: 32px };
                         Text {
                             text: root.card-titles[root.drag-idx];
                             font-size: Design.font-body;
@@ -1654,7 +1654,7 @@ export component CardListWindow inherits Window {
                     }
                     if root.drag-active && root.drag-idx >= 0 : Rectangle {
                         x: 6px;
-                        y: 6px + root.drag-idx * 52px - 2px;
+                        y: 6px + root.drag-idx * 70px - 2px;
                         width: parent.width - 12px;
                         height: 5px;
                         border-radius: 2.5px;
