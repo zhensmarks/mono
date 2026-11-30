@@ -271,7 +271,6 @@ export component LogPanelView inherits Rectangle {
     // DocWindow terpisah (tab menampilkan placeholder + tombol kembali).
     callback doc-open-settings();
     callback doc-pop-out();
-    callback doc-tear-off(length, length);
     callback doc-dock();
     callback doc-toggle-second-logo();
     callback doc-reset();
@@ -766,7 +765,6 @@ export component LogPanelView inherits Rectangle {
                 doc-logo2-exists: root.doc-logo2-exists;
                 doc-open-settings() => { root.doc-open-settings(); }
                 doc-pop-out() => { root.doc-pop-out(); }
-                doc-tear-off(x, y) => { root.doc-tear-off(x, y); }
                 doc-toggle-second-logo() => { root.doc-toggle-second-logo(); }
                 doc-reset() => { root.doc-reset(); }
                 doc-tab-add() => { root.doc-tab-add(); }

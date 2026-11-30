@@ -21023,22 +21023,6 @@ fn main() -> Result<(), slint::PlatformError> {
         let ui_weak = ui.as_weak();
         let doc_c = doc_win_cell.clone();
         let db_c = db.clone();
-        ui.on_doc_tear_off(move |x, y| {
-            let Some(ui) = ui_weak.upgrade() else { return };
-            let win = ui.window();
-            let pos = win.position();
-            let scale = win.scale_factor();
-            let px = pos.x + (x * scale) as i32;
-            let py = pos.y + (y * scale) as i32;
-            let nx = (px - (240.0 * scale) as i32).max(0);
-            let ny = (py - (14.0 * scale) as i32).max(0);
-            detach_doc_window(&ui, &doc_c, &db_c, Some((nx, ny)));
-        });
-    }
-    {
-        let ui_weak = ui.as_weak();
-        let doc_c = doc_win_cell.clone();
-        let db_c = db.clone();
         ui.on_doc_dock(move || {
             let Some(ui) = ui_weak.upgrade() else { return };
             dock_doc_window(&ui, &doc_c, &db_c);

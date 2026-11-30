@@ -1,3 +1,23 @@
+## 2026-11-30 — Dex (DOC susulan, keputusan abeng 18:38) — Hapus grip ⋮ di header tab DOC (tear-off cukup lewat tombol panah pop-out)
+
+- Diubah:
+  - **`ui/doc.slint`:** komponen `DocTearGrip` dihapus utuh + instance-nya di header DocView dicopot; `callback doc-tear-off` dihapus; komentar header + `show-tear-off` diperbarui. Prop `show-tear-off` TETAP ADA — masih dipakai menyembunyikan tombol Pop Out di DocWindow terlepas (`ui/windows.slint` set `false`).
+  - **`ui/logpanel.slint` + `ui/main.slint`:** deklarasi + wiring `doc-tear-off` dihapus (LogPanelView, AppWindow).
+  - **`src/main.rs`:** handler `ui.on_doc_tear_off` dihapus (yang menghitung posisi pointer −(240,14) lalu `detach_doc_window(..., Some(pos))`); `detach_doc_window` sendiri tetap dipakai handler pop-out (`None` = tengah).
+  - Ikon `grip-vertical` TETAP di registry — masih dipakai grip tear-off BATCH (`ui/batch.slint`).
+- Alasan: keputusan abeng 30 Nov 18:38 — grip dobel dengan tombol panah pop-out (external-link) yang sudah ada; 4 tombol ikon dibiarkan apa adanya ("itu saja deh biarkan deh yang lainnya").
+- Terverifikasi:
+  - **Build exit 0** (resep anti-OOM PR #8: `taskset -c 0`, `CODEGEN_UNITS=16`, gold, 3m 52s); **`cargo test` exit 0: 396 passed (main) + 3 passed (installer) = 399 lolos, 0 failed, 1 ignored** (sama persis dengan baseline PR #13: 399 — tidak ada tes yang hilang/rusak).
+  - **GUI Xvfb :98, APPDATA terisolasi `/tmp/appdata-pr-doc-grip` (segar, dashboard 0/0/0/0), prefix `pr-doc-grip-*.png` di `~/workspace/rust-gui-contoh/`, klik nyata + screenshot (koordinat DIUKUR dari crop 4× + pixel-scan, bukan ditebak):**
+    - **Header tanpa grip (`pr-doc-grip-03-doc-tab.png` + zoom `pr-doc-grip-04-header-zoom.png`):** "INSTAN REDAKSI" + 4 tombol ikon (settings, external-link pop-out, circle-plus biru, trash merah) — TIDAK ADA grip ⋮ sesudah tombol trash.
+    - **Pop-out (`pr-doc-grip-08-popout.png`):** klik external-link di (1000,191) → window "BMachine — DOC" terbuka (layout floating 2 kolom: logo 90×90 kiri + teks kanan, header 3 tombol tanpa pop-out); panel tampil placeholder + "KEMBALIKAN KE PANEL".
+    - **Dock kembali:** klik × titlebar window DOC (905,97) → window hilang dari daftar window, tab DOC kembali penuh di panel (`pr-doc-grip-09-docked.png`).
+    - **Restart (`pr-doc-grip-13-restart.png`):** matikan app per PID eksplisit → relaunch APPDATA sama → header tetap 4 tombol tanpa grip.
+  - Catatan harness: VM reset menghapus `libxkbcommon-x11-0` (app panic saat start) + xdotool/xclip/sendkey2; dipulihkan via apt (`libxkbcommon-x11-0`, `xdotool`, `xclip`; sendkey2 dari `~/workspace/rust-gui-contoh/sendkey2`). Satu jalan `cargo test` tanpa flag anti-OOM kena OOM-kill (exit 101) — ulangi dengan resep lengkap, lolos. Pelajaran ukur: 2 klik awal (993,190)/(987,192) meleset ke tombol gear (membuka dialog Pengaturan DOC) — tengah pop-out yang benar (1000,191) dari crop 4×.
+- Masih terbuka:
+  - **Dialog "Pengaturan DOC" yang terbuka tidak sengaja saat tes: tombol ×-nya TIDAK merespons klik (3× dicoba) dan Esc tidak menutupnya** — pola lama yang sudah tercatat (× window Trello/Settings terlepas juga tidak merespons klik, Alt+F4 bisa); BUKAN akibat perubahan ini (tidak ada kode titlebar/dialog yang disentuh) dan tidak menghalangi verifikasi (app dimatikan per PID untuk tes restart). Perlu dicek terpisah bila abeng menganggapnya bug.
+  - Verifikasi akhir di PC abeng via RDP — tunggu abeng bilang PC bebas; JANGAN masuk RDP sebelum itu.
+
 ## 2026-11-30 — Dex (PR abeng #13) — Rework tema Sakuga ala galeri sakuga-vfx: outline tebal, shadow offset, label miring, spring, burst ドン!, toast Sakuga sendiri
 
 - Diubah:

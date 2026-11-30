@@ -129,42 +129,8 @@ component DocToolBtn inherits Rectangle {
     }
 }
 
-// Grip tear-off (salinan BatchTearGrip ui/batch.slint): seret melewati
-// 48px ke arah mana pun -> DOC lepas jadi window OS; tutup window itu
-// -> kembali ke panel (§18.5).
-component DocTearGrip inherits TouchArea {
-    in property <bool> show: true;
-    callback tear-off(length, length);
-    width: 22px;
-    height: 32px;
-    visible: root.show;
-    mouse-cursor: grab;
-    property <length> grip-start-x: 0px;
-    property <length> grip-start-y: 0px;
-    property <bool> grip-dragging: false;
-    pointer-event(ev) => {
-        if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
-            self.grip-start-x = self.mouse-x;
-            self.grip-start-y = self.mouse-y;
-            self.grip-dragging = true;
-        } else if (ev.kind == PointerEventKind.up) {
-            self.grip-dragging = false;
-        } else if (ev.kind == PointerEventKind.move && self.grip-dragging) {
-            if (self.mouse-x - self.grip-start-x > 48px || self.grip-start-x - self.mouse-x > 48px || self.mouse-y - self.grip-start-y > 48px || self.grip-start-y - self.mouse-y > 48px) {
-                self.grip-dragging = false;
-                root.tear-off(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
-            }
-        }
-    }
-    // PR #12: "⋮⋮" tidak ada di Inter → tofu; grip kini vektor.
-    SvgIcon {
-        name: "grip-vertical";
-        size: 14px;
-        icon-color: Design.text-muted;
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-    }
-}
+// Grip ⋮ dihapus 30 Nov 2026 (keputusan abeng 18:38 — dobel tombol
+// pop-out external-link; tear-off cukup lewat tombol panah itu).
 
 // Satu field teks redaksi (nama / alamat): tampil seperti teks polos
 // ala gambar (tanpa border saat tidak fokus), border + bg input saat
@@ -374,7 +340,9 @@ component DocTabChip inherits Rectangle {
 
 // ===== DOC — tampilan INSTAN REDAKSI (dipakai dua host) =====
 export component DocView inherits Rectangle {
-    // false = sudah terlepas (grip + tombol Pop Out disembunyikan).
+    // false = sudah terlepas (tombol Pop Out disembunyikan).
+    // (Grip ⋮ dihapus 30 Nov 2026, keputusan abeng — prop ini tetap
+    // dipakai untuk menyembunyikan tombol Pop Out di DocWindow.)
     in property <bool> show-tear-off: true;
     // true = layout floating C# (DocFloatingWindow): 1 logo = logo
     // 90x90 kiri + teks kanan; 2 logo = grid 2x2. false = panel
@@ -393,7 +361,6 @@ export component DocView inherits Rectangle {
 
     callback doc-open-settings();
     callback doc-pop-out();
-    callback doc-tear-off(length, length);
     callback doc-toggle-second-logo();
     callback doc-reset();
     callback doc-tab-add();
@@ -413,7 +380,7 @@ export component DocView inherits Rectangle {
         height: 100%;
         spacing: Design.space-sm;
 
-        // ----- Header: judul + 4 tombol ikon 32x32 sebaris + grip -----
+        // ----- Header: judul + 4 tombol ikon 32x32 sebaris -----
         // C# docTool: settings (Pengaturan Teks DOC), pop-out
         // (external-link), circle-plus aksen (tambah/hapus logo
         // alternatif), trash danger (Reset Semua).
@@ -448,10 +415,6 @@ export component DocView inherits Rectangle {
                 icon-color: Design.status-danger;
                 frame-color: Design.status-danger;
                 clicked => { root.doc-reset(); }
-            }
-            DocTearGrip {
-                show: root.show-tear-off;
-                tear-off(x, y) => { root.doc-tear-off(x, y); }
             }
         }
 

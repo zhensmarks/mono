@@ -1848,7 +1848,6 @@ export component AppWindow inherits Window {
     in-out property <bool> doc-detached: false;
     callback doc-open-settings();
     callback doc-pop-out();
-    callback doc-tear-off(length, length);
     callback doc-dock();
     callback doc-toggle-second-logo();
     callback doc-reset();
@@ -3523,7 +3522,6 @@ export component AppWindow inherits Window {
                 doc-detached: root.doc-detached;
                 doc-open-settings() => { root.doc-open-settings(); }
                 doc-pop-out() => { root.doc-pop-out(); }
-                doc-tear-off(x, y) => { root.doc-tear-off(x, y); }
                 doc-dock() => { root.doc-dock(); }
                 doc-toggle-second-logo() => { root.doc-toggle-second-logo(); }
                 doc-reset() => { root.doc-reset(); }
