@@ -1553,7 +1553,11 @@ export component FlyoutItem inherits Rectangle {
             alignment: center;
             Toggle {
                 toggle-style: root.toggle-style;
-                checked: root.toggle-checked;
+                // Dua arah (sync TERMINAL, 1 Des 2026): `checked:` satu
+                // arah putus saat Toggle flip sendiri (assignment
+                // mengganti binding) — toggle tampil ON padahal panel
+                // tertutup. `<=>` menjaga rantai tetap hidup.
+                checked <=> root.toggle-checked;
                 toggled(checked) => { root.toggled(checked); }
                 right-clicked() => { root.right-clicked(); }
             }

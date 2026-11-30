@@ -16215,6 +16215,7 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     {
         let db_clone = db.clone();
+        let flyout_sync = flyout_win_cell.clone();
         ui.on_save_logpanel_open(move |open| {
             if let Some(ref db_mutex) = db_clone {
                 if let Ok(mut db_guard) = db_mutex.lock() {
@@ -16224,6 +16225,17 @@ fn main() -> Result<(), slint::PlatformError> {
                         "Bool",
                     );
                 }
+            }
+            // Sync TERMINAL (1 Des 2026): `show-logpanel` bisa berubah
+            // lewat jalur lain (× panel, overlay Explorer, Ctrl+L)
+            // sementara flyout terbuka — dorong nilainya ke FlyoutWindow
+            // supaya toggle tidak tertinggal ON. Tanpa ini, rantai `<=>`
+            // di .slint hanya sinkron di dalam pohon flyout saja.
+            // Dipanggil dari `changed show-logpanel`, jadi jalan di
+            // setiap perubahan termasuk klik toggle sendiri (nilai sama
+            // = no-op, tidak ada loop).
+            if let Some(w) = flyout_sync.borrow().as_ref() {
+                w.set_logpanel_visible(open);
             }
         });
     }

@@ -1,3 +1,27 @@
+## 2026-12-01 — Dex (temuan 30 Nov 22:34 saat verifikasi ratakan) — Toggle TERMINAL flyout sinkron dua arah dengan panel log
+
+- Diubah (3 file, +32/−13):
+  - **`ui/design.slint` FlyoutItem:** `checked: root.toggle-checked` → `checked <=> root.toggle-checked` — assignment Toggle saat flip sendiri tidak lagi memutus binding (akar bug: sekali diklik, Toggle pegang nilai lokal selamanya, flyout dipakai ulang lintas buka).
+  - **`ui/main.slint` FlyoutMenu:** TERMINAL `toggle-checked <=> root.logpanel-visible`, DYNAMIC BAR `toggle-checked <=> root.dynamic-bar-visible` (rantai sama, bug identik — diperbaiki simetris); **FlyoutWindow:** `logpanel-visible`/`dynamic-bar-visible` `in` → `in-out`, keempat branch gaya (standard/blob/nav-expand/profile-fill) `:` → `<=>`.
+  - **`src/main.rs` `on_save_logpanel_open` (~16215):** push live `w.set_logpanel_visible(open)` ke FlyoutWindow — choke point semua perubahan `show-logpanel` (× panel, overlay Explorer, Ctrl+L; klik toggle sendiri = no-op, tanpa loop), jadi flyout yang sedang tertutup pun ikut update.
+  - DYNAMIC BAR sengaja TIDAK dapat push live Rust (3 situs set `app_dynamic_bar_visible` di main.rs:4450/4981/5132 tanpa akses flyout cell); rantai `<=>` + sync saat buka sudah memperbaiki kasus buka-ulang.
+- Alasan: toggle TERMINAL tampil ON (pink, ~197 px pink di `pr-rata-85-flyout-fresh.png`) padahal panel log TERTUTUP (`Dashboard.IsLogPanelOpen=False`). Akar: (1) binding satu arah putus saat Toggle flip; (2) `logpanel-visible` hanya di-sync saat flyout dibuka, tidak pernah saat panel ditutup lewat jalur lain. Keluarga yang sama dengan bug field font Explorer (`text:` → `text <=>`).
+- Terverifikasi:
+  - **Build exit 0** (3m 29s, resep anti-OOM: `taskset -c 0`, `CODEGEN_UNITS=16`, gold, `--offline -j 1`; 73 warning). Kegagalan link pertama BUKAN kode: VM reset menghapus `libxi-dev`/`libxtst-dev` (symlink `-lXi`/`-lXtst` hilang) — diperbaiki `apt-get install libxi-dev libxtst-dev`, rebuild exit 0.
+  - **`cargo test` exit 0: 401 passed, 0 failed, 1 ignored (main) + 3 passed (installer)** — sama persis baseline.
+  - **GUI Xvfb :98, APPDATA terisolasi `appdata-term`, prefix `pr-term-*.png` di `~/workspace/rust-gui-contoh/`, klik nyata + cek DB (sqlite3) tiap langkah:**
+    - Awal (DB kosong): flyout → TERMINAL OFF, panel tertutup (`pr-term-01`).
+    - Klik toggle ON → panel (sidebar kanan FILES/MASTER/DOC) terbuka + DB `Dashboard.IsLogPanelOpen=True` (`pr-term-02/03/07`).
+    - Klik toggle OFF (flyout dibuka ulang) → panel tertutup + DB False (`pr-term-06/06b`).
+    - Tutup panel via × panel → buka flyout → toggle OFF (`pr-term-10/11`).
+    - Buka panel via Ctrl+L → buka flyout → toggle ON (`pr-term-14/15`).
+    - Restart (DB True) → panel pulih terbuka + flyout toggle ON (`pr-term-17/18`).
+    - DYNAMIC BAR ikut rantai yang sama (ON terus selama tes, konsisten dengan bar terlihat di atas).
+- Masih terbuka:
+  - **Buka panel PERTAMA kali sesudah start lambat:** klik ON pertama — toggle masih tampil OFF + panel belum muncul di screenshot 1 dtk sesudah klik (DB sudah True saat itu juga); di ~4 dtk semuanya menyusul (`pr-term-03`). Buka kedua dst repaint ≤0,5 dtk (`pr-term-07`). Diduga `ex-open()` pertama berat (inisialisasi Explorer) dan menahan UI thread — perilaku lama, bukan regresi perubahan ini; masuk antrean optimasi performa.
+  - **Tombol "BUKA WINDOW BARU" di footer tab FILES panel TIDAK merespons 2× klik** (panel tetap terbuka, DB tetap True; `pr-term-09/09b`) — bug lama di luar cakupan (kemungkinan keluarga zona mati klik seperti di Settings). Jalur overlay Explorer tetap ter-cover logika sync (`open-explorer` set `show-logpanel=false` → `save-logpanel-open` → push ke flyout), tapi belum bisa dibuktikan lewat tombol itu di VM. Perlu investigasi terpisah. Skenario "tutup lewat jalur lain" dibuktikan lewat × panel + Ctrl+L.
+  - Verifikasi akhir di PC abeng (termasuk gaya Sakuga pink — tes VM jalan di tema gelap default karena appdata baru tanpa lisensi) — menunggu ronde RDP.
+
 ## 2026-12-01 — Dex (keputusan abeng 30 Nov 23:55 "terapkan saja") — Hairline Icons jadi paket ikon default BMachine
 
 - Diubah (9 file, +233/−36):

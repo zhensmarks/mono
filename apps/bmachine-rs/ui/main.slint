@@ -289,7 +289,7 @@ component FlyoutMenu inherits Rectangle {
             label: "TERMINAL";
             show-toggle: true;
             toggle-style: root.toggle-style;
-            toggle-checked: root.logpanel-visible;
+            toggle-checked <=> root.logpanel-visible;
             toggled(checked) => { root.terminal-toggled(checked); }
             clicked => { }
             right-clicked() => { if (root.close-on-right-click) { root.close(); } }
@@ -303,7 +303,7 @@ component FlyoutMenu inherits Rectangle {
             label: "DYNAMIC BAR";
             show-toggle: true;
             toggle-style: root.toggle-style;
-            toggle-checked: root.dynamic-bar-visible;
+            toggle-checked <=> root.dynamic-bar-visible;
             toggled(checked) => { root.dynamic-bar-toggled(checked); }
             clicked => { }
             right-clicked() => { if (root.close-on-right-click) { root.close(); } }
@@ -628,8 +628,11 @@ export component FlyoutWindow inherits Window {
     in property <bool> has-pending-update;
     in property <string> update-latest-version;
     in property <string> app-version;
-    in property <bool> logpanel-visible;
-    in property <bool> dynamic-bar-visible;
+    // `in-out` (sync TERMINAL, 1 Des 2026): rantai toggle dua arah
+    // (`<=>`) butuh properti yang bisa ditulis dari dalam — `in`
+    // membuat flip Toggle tidak bisa naik ke window ini.
+    in-out property <bool> logpanel-visible;
+    in-out property <bool> dynamic-bar-visible;
     in property <string> toggle-style: "classic";
     in property <image> avatar-image;
     in property <bool> avatar-set;
@@ -676,8 +679,8 @@ export component FlyoutWindow inherits Window {
                     has-pending-update: root.has-pending-update;
                     update-latest-version: root.update-latest-version;
                     app-version: root.app-version;
-                    logpanel-visible: root.logpanel-visible;
-                    dynamic-bar-visible: root.dynamic-bar-visible;
+                    logpanel-visible <=> root.logpanel-visible;
+                    dynamic-bar-visible <=> root.dynamic-bar-visible;
                     toggle-style: root.toggle-style;
                     close() => { root.close(); }
                     open-settings() => { root.open-settings(); }
@@ -797,8 +800,8 @@ export component FlyoutWindow inherits Window {
                             has-pending-update: root.has-pending-update;
                             update-latest-version: root.update-latest-version;
                             app-version: root.app-version;
-                            logpanel-visible: root.logpanel-visible;
-                            dynamic-bar-visible: root.dynamic-bar-visible;
+                            logpanel-visible <=> root.logpanel-visible;
+                            dynamic-bar-visible <=> root.dynamic-bar-visible;
                             toggle-style: root.toggle-style;
                             close() => { root.close(); }
                             open-settings() => { root.open-settings(); }
@@ -850,8 +853,8 @@ export component FlyoutWindow inherits Window {
                     has-pending-update: root.has-pending-update;
                     update-latest-version: root.update-latest-version;
                     app-version: root.app-version;
-                    logpanel-visible: root.logpanel-visible;
-                    dynamic-bar-visible: root.dynamic-bar-visible;
+                    logpanel-visible <=> root.logpanel-visible;
+                    dynamic-bar-visible <=> root.dynamic-bar-visible;
                     toggle-style: root.toggle-style;
                     close() => { root.close(); }
                     open-settings() => { root.open-settings(); }
@@ -931,8 +934,8 @@ export component FlyoutWindow inherits Window {
                         has-pending-update: root.has-pending-update;
                         update-latest-version: root.update-latest-version;
                         app-version: root.app-version;
-                        logpanel-visible: root.logpanel-visible;
-                        dynamic-bar-visible: root.dynamic-bar-visible;
+                        logpanel-visible <=> root.logpanel-visible;
+                        dynamic-bar-visible <=> root.dynamic-bar-visible;
                         toggle-style: root.toggle-style;
                         close() => { root.close(); }
                         open-settings() => { root.open-settings(); }
