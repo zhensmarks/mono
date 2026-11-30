@@ -1073,11 +1073,15 @@ pub fn scan_reguler_month(
                 || is_pilihan_name(&up)
         });
         if !child_dirs.is_empty() && !has_files && !has_school_child {
+            // Folder perantara = nama MARKETING (aturan abeng 30 Nov
+            // 2026: Bulan → Marketing → Sekolah) — namanya dibawa ke
+            // baris supaya kolom MARKETING terisi dari path, bukan
+            // cuma dari NOTE.txt (yang sering tidak ada).
             for (sekolah, spath) in child_dirs {
-                rows.push(enrich_reguler_row(bulan, &sekolah, &spath, master_dirs));
+                rows.push(enrich_reguler_row(bulan, &sekolah, &spath, master_dirs, Some(&name)));
             }
         } else {
-            rows.push(enrich_reguler_row(bulan, &name, &path, master_dirs));
+            rows.push(enrich_reguler_row(bulan, &name, &path, master_dirs, None));
         }
     }
     rows
@@ -1086,13 +1090,30 @@ pub fn scan_reguler_month(
 /// Bangun satu baris sekolah + analisis ala Master Creator:
 /// nomor prefix, jenis dari nama, kode dari NOTE, PSD master.
 /// Hitungan file rekursif dihitung di sini (thread scan latar).
+/// `marketing_folder`: nama folder INDUK sekolah bila sekolah duduk
+/// di bawah satu folder perantara (Bulan → Marketing → Sekolah) —
+/// dipakai sebagai kolom MARKETING bila NOTE.txt sekolah TIDAK
+/// menyebut marketing. NOTE menang bila ada: eksplisit mengalahkan
+/// tebakan dari nama folder (1 Des 2026, aturan abeng: struktur
+/// path Bulan → Marketing → Sekolah; tes lama "1. PAS FOTO" +
+/// NOTE "Nunuy" tetap "Nunuy").
 fn enrich_reguler_row(
     bulan: &str,
     sekolah: &str,
     spath: &Path,
     master_dirs: &[PathBuf],
+    marketing_folder: Option<&str>,
 ) -> RegulerRow {
-    let marketing = marketing_from_note(spath);
+    let from_note = marketing_from_note(spath);
+    let marketing = if !from_note.is_empty() {
+        from_note
+    } else {
+        marketing_folder
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("")
+            .to_string()
+    };
     let number = crate::mc_scan::parse_prefix_number(sekolah);
     let kind = crate::mc_scan::detect_kind(sekolah);
     let note_blob = crate::mc_scan::collect_note_text(spath);
@@ -1460,6 +1481,16 @@ pub fn reguler_has_months(path: &Path) -> bool {
         let name = e.file_name().to_string_lossy().into_owned();
         e.file_type().map(|t| t.is_dir()).unwrap_or(false) && is_month_folder(&name)
     })
+}
+
+/// Apakah path ini tampak seperti ROOT Folder Reguler (bahan scan):
+/// punya minimal satu folder bulan langsung di bawahnya. Dipakai
+/// "Pilih Folder" untuk memutuskan: root (disimpan + dipindai) atau
+/// folder sekolah biasa (dibuka sebagai SOURCE saja). Sama dengan
+/// `reguler_has_months`, nama saja yang membedakan maksudnya
+/// (1 Des 2026, aturan abeng: yang disimpan = link path ROOT).
+pub fn is_reguler_root(path: &Path) -> bool {
+    !reguler_month_fingerprints(path).is_empty()
 }
 
 pub fn reguler_status(dir: &RegulerDir, in_use: bool) -> RegulerStatus {
@@ -2255,6 +2286,57 @@ mod tests {
     }
 
     #[test]
+    fn reguler_scan_root_marketing_from_folder() {
+        // Aturan abeng 30 Nov 2026: root → Bulan → Marketing →
+        // Sekolah (punya PILIHAN); kolom MARKETING dari nama folder
+        // Marketing bila NOTE.txt tidak menyebut marketing.
+        let d = tmpdir("reguler-root-marketing");
+        // Bulan 1: dua marketing, masing-masing satu sekolah.
+        let s1 = d.join("01 JULI 2026").join("ANDI").join("001 TK MELATI");
+        fs::create_dir_all(s1.join("PILIHAN")).unwrap();
+        fs::create_dir(s1.join("DOC")).unwrap();
+        fs::write(s1.join("PILIHAN").join("foto_001.jpg"), b"x").unwrap();
+        let s2 = d.join("01 JULI 2026").join("BUDI").join("002 TK DAHLIA");
+        fs::create_dir_all(s2.join("PILIHAN")).unwrap();
+        // Bulan 2: marketing CICI, tapi NOTE menyebut DEDI → NOTE
+        // menang (eksplisit > nama folder).
+        let s3 = d.join("02 AGUSTUS 2026").join("CICI").join("003 TK KENANGA");
+        fs::create_dir_all(s3.join("PILIHAN")).unwrap();
+        fs::write(s3.join("NOTE.txt"), "MARKETING: DEDI\n").unwrap();
+        // Sekolah langsung di bawah bulan (tanpa marketing) + NOTE.
+        let s4 = d.join("02 AGUSTUS 2026").join("004 TK LANGSUNG");
+        fs::create_dir_all(s4.join("PILIHAN")).unwrap();
+        fs::write(s4.join("NOTE.txt"), "MARKETING: LANGSUNG\n").unwrap();
+        // Bukan bulan (pola tidak cocok) → TIDAK ikut di-scan,
+        // walau isinya sekolah (cerminan "#BACKUP EDITING" di root
+        // asli abeng).
+        let bak = d.join("#BACKUP EDITING 2026-2027").join("999 TK LAMA");
+        fs::create_dir_all(bak.join("PILIHAN")).unwrap();
+
+        assert!(is_reguler_root(&d));
+        assert!(!is_reguler_root(&s1));
+        assert!(!is_reguler_root(&d.join("tidak-ada")));
+
+        let rows = scan_reguler(&d, &[]);
+        assert_eq!(rows.len(), 4);
+        let by_name = |n: &str| rows.iter().find(|r| r.sekolah == n).unwrap();
+        assert_eq!(by_name("001 TK MELATI").bulan, "01 JULI 2026");
+        assert_eq!(by_name("001 TK MELATI").marketing, "ANDI");
+        assert_eq!(by_name("002 TK DAHLIA").marketing, "BUDI");
+        assert_eq!(by_name("003 TK KENANGA").marketing, "DEDI");
+        assert_eq!(by_name("004 TK LANGSUNG").marketing, "LANGSUNG");
+        assert!(!rows.iter().any(|r| r.sekolah == "999 TK LAMA"));
+        assert_eq!(
+            reguler_months(&rows),
+            vec!["01 JULI 2026".to_string(), "02 AGUSTUS 2026".to_string()]
+        );
+        // Filter bulan dari root ini (= isi dropdown Bulan).
+        assert_eq!(filter_reguler_rows(&rows, "", "02 AGUSTUS 2026").len(), 2);
+        assert_eq!(filter_reguler_rows(&rows, "", "01 JULI 2026").len(), 2);
+        assert_eq!(filter_reguler_rows(&rows, "kenanga", "").len(), 1);
+    }
+
+    #[test]
     fn empty_source_folder_still_shows_its_root_row() {
         // Temuan verifikasi Dex 28 Nov 2026: folder kosong → src-rows
         // kosong → drop zone muncul lagi. Root-nya sendiri harus tampil.
@@ -2349,7 +2431,11 @@ mod tests {
         assert_eq!(a.bulan, "07 Juli 2026");
         assert_eq!(a.marketing, "Nunuy");
         let b = rows.iter().find(|r| r.sekolah == "SDN Bantar Kambing 03").unwrap();
-        assert_eq!(b.marketing, "");
+        // Tanpa NOTE, marketing = nama folder perantara (1 Des 2026 —
+        // di struktur abeng folder itu NAMA MARKETING; di layout lama
+        // ini kategori bernomor, tapi namanya tetap lebih berguna
+        // daripada kosong).
+        assert_eq!(b.marketing, "2. PROFESI");
         assert_eq!(reguler_months(&rows).len(), 2);
     }
 

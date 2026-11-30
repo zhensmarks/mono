@@ -651,6 +651,9 @@ export component BatchView inherits Rectangle {
     in-out property <int> reguler-selected-idx: -1;
     in-out property <[string]> reguler-months: ["Semua bulan"];
     in-out property <int> reguler-month-idx: 0;
+    // Link path ROOT Folder Reguler yang tersimpan (= yang di-scan;
+    // 1 Des 2026, aturan abeng) — tampil di header Daftar.
+    in-out property <string> reguler-root-path: "";
     // Footer: tombol script dari scripts.json (atau default 5);
     // "AUTO" = buat_master.py (dispatcher), selalu chip pertama.
     in-out property <[string]> batch-scripts: ["AUTO", "manasik", "wisuda", "pasfoto", "profesi"];
@@ -1453,6 +1456,17 @@ export component BatchView inherits Rectangle {
                                 tear-off-center() => { root.batch-tear-off-center(); }
                             }
                         }
+                        // Root tersimpan (1 Des 2026, aturan abeng):
+                        // link path root yang di-scan — dropdown Bulan
+                        // terisi dari root ini; ganti root lewat
+                        // Pilih Folder (root baru menggantikan lama).
+                        Text {
+                            text: root.reguler-root-path == "" ? "Root Folder Reguler belum dipilih — pilih lewat Pilih Folder." : "Root: " + root.reguler-root-path;
+                            font-size: 11px * root.ui-scale;
+                            color: Design.text-muted;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
                     }
 
                     // Status scan ("N sekolah" / "Memindai…" /
@@ -1608,7 +1622,7 @@ export component BatchView inherits Rectangle {
                                 horizontal-alignment: center;
                             }
                             if root.reguler-scan-status == "Pilih direktori dulu" : Text {
-                                text: "Tambah direktori lewat Pilih Folder, atau pilih folder langsung.";
+                                text: "Pilih folder ROOT (berisi folder Bulan, mis. 01 JULI 2026) lewat Pilih Folder — dropdown Bulan terisi dari root itu.";
                                 font-size: 12px * root.ui-scale;
                                 color: Design.text-muted;
                                 horizontal-alignment: center;

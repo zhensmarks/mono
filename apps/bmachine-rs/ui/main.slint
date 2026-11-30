@@ -2136,6 +2136,9 @@ export component AppWindow inherits Window {
     in-out property <string> reguler-filter: "";
     in-out property <[string]> reguler-months: ["Semua bulan"];
     in-out property <int> reguler-month-idx: 0;
+    // Link path ROOT Folder Reguler yang tersimpan (= yang di-scan;
+    // 1 Des 2026, aturan abeng) — tampil di header Daftar.
+    in-out property <string> reguler-root-path: "";
     // Panel Task Manager (tahap 5) — dock kanan di tab BATCH.
     in-out property <bool> task-manager-open: false;
     in-out property <[TaskRow]> task-rows: [];
@@ -3335,6 +3338,7 @@ export component AppWindow inherits Window {
                 reguler-filter <=> root.reguler-filter;
                 reguler-months <=> root.reguler-months;
                 reguler-month-idx <=> root.reguler-month-idx;
+                reguler-root-path <=> root.reguler-root-path;
                 batch-scripts <=> root.batch-scripts;
                 batch-selected-script <=> root.batch-selected-script;
                 batch-running <=> root.batch-running;

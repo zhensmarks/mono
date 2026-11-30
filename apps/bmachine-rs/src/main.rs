@@ -8304,6 +8304,7 @@ fn sync_batch_window(w: &BatchWindow, ui: &AppWindow) {
     w.set_reguler_filter(ui.get_reguler_filter());
     w.set_reguler_months(ui.get_reguler_months());
     w.set_reguler_month_idx(ui.get_reguler_month_idx());
+    w.set_reguler_root_path(ui.get_reguler_root_path());
     w.set_batch_scripts(ui.get_batch_scripts());
     w.set_batch_running(ui.get_batch_running());
 }
@@ -8874,12 +8875,30 @@ fn push_reguler_to_ui(
 /// sekolahnya sudah ada di working set. Mengembalikan (baris,
 /// dari-working-set?) — baris fallback tidak punya hitungan file
 /// (file_count -1 = tidak tampil).
+/// Bulan filter yang berlaku: `scan.month` bila kosong atau masih
+/// ada di hasil scan root saat ini; bila bulan itu sudah tidak ada
+/// (root diganti / bulan dihapus di disk) → "" = "Semua bulan".
+/// Tanpa ini, ganti root sambil filter bulan aktif mengosongkan
+/// Daftar sampai user pilih bulan ulang (1 Des 2026).
+fn effective_reguler_month(scan: &RegulerScanState) -> String {
+    if scan.month.is_empty() {
+        return String::new();
+    }
+    let months = batch::reguler_months(&scan.all);
+    if months.iter().any(|m| m == &scan.month) {
+        scan.month.clone()
+    } else {
+        String::new()
+    }
+}
+
 fn reguler_display_rows(
     st: &batch::BatchState,
     scan: &RegulerScanState,
 ) -> (Vec<batch::RegulerRow>, bool) {
-    let filtered = batch::filter_reguler_rows(&scan.all, &scan.filter, &scan.month);
-    if !filtered.is_empty() || !scan.month.is_empty() {
+    let month = effective_reguler_month(scan);
+    let filtered = batch::filter_reguler_rows(&scan.all, &scan.filter, &month);
+    if !filtered.is_empty() || !month.is_empty() {
         return (filtered, false);
     }
     let q = scan.filter.trim().to_ascii_lowercase();
@@ -8957,14 +8976,19 @@ fn push_reguler_to_ui_inner(
         .collect();
     let row_count = rows.len();
     ui.set_reguler_scan_rows(slint::ModelRc::new(slint::VecModel::from(rows)));
+    // Root yang tersimpan (= yang di-scan; 1 Des 2026, aturan abeng)
+    // — tampil di header Daftar supaya user melihat link path root
+    // yang dipakai dropdown Bulan.
+    ui.set_reguler_root_path(slint::SharedString::from(scan.dir.as_str()));
     let mut months = vec!["Semua bulan".to_string()];
     months.extend(batch::reguler_months(&scan.all));
-    let month_idx = if scan.month.is_empty() {
+    let month = effective_reguler_month(scan);
+    let month_idx = if month.is_empty() {
         0
     } else {
         months
             .iter()
-            .position(|m| m == &scan.month)
+            .position(|m| m == &month)
             .map(|i| i as i32)
             .unwrap_or(0)
     };
@@ -11680,6 +11704,49 @@ fn main() -> Result<(), slint::PlatformError> {
                     }
                 }
             }
+            // SATU root Folder Reguler (1 Des 2026, aturan abeng:
+            // yang disimpan = link path folder ROOT yang di-scan).
+            // Daftar lama bisa berisi banyak direktori — ciutkan ke
+            // SATU: Active bila masih berisi folder bulan, else
+            // entri pertama yang berisi folder bulan, else entri
+            // pertama. Tulis balik bila berubah, supaya DB tidak
+            // lagi menyimpan banyak root.
+            if !st.reguler_dirs.is_empty() {
+                let active = st.reguler_active.clone();
+                let pick = st
+                    .reguler_dirs
+                    .iter()
+                    .find(|d| d.path == active)
+                    .filter(|d| batch::reguler_has_months(std::path::Path::new(&d.path)))
+                    .or_else(|| {
+                        st.reguler_dirs.iter().find(|d| {
+                            batch::reguler_has_months(std::path::Path::new(&d.path))
+                        })
+                    })
+                    .or_else(|| st.reguler_dirs.first())
+                    .cloned();
+                if let Some(root) = pick {
+                    let changed = st.reguler_dirs.len() != 1
+                        || st.reguler_dirs[0].path != root.path
+                        || st.reguler_active != root.path;
+                    st.reguler_dirs = vec![root.clone()];
+                    st.reguler_active = root.path.clone();
+                    if changed {
+                        persist_reguler_dirs(&db, &st.reguler_dirs);
+                        // Active ikut ditulis balik, else DB menyimpan
+                        // Active lama (root sebelumnya) selamanya.
+                        if let Some(ref dbm) = db {
+                            if let Ok(mut g) = dbm.lock() {
+                                let _ = g.set(
+                                    "Batch.FolderReguler.Active",
+                                    &root.path,
+                                    "String",
+                                );
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
     // Dorong state BATCH awal ke UI (drop zone kosong sampai folder dipilih).
@@ -14355,12 +14422,15 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         // -- Tambah folder: dialog folder (thread, blocking) --
         // (29 Nov 2026, abeng — popup Kelola dihapus, manajemen
-        // direktori lewat "Pilih Folder"): bila folder yang dipilih
-        // berisi folder bulan (tampak seperti root Reguler),
-        // daftarkan JUGA sebagai direktori Reguler + pindai, supaya
-        // sekolah di dalamnya muncul di Daftar. Folder sekolah biasa
-        // (DOC/MENTAHAN/PILIHAN, tanpa folder bulan) tidak
-        // didaftarkan — hanya jadi SOURCE seperti sebelumnya.
+        // direktori lewat "Pilih Folder"; 1 Des 2026, aturan abeng:
+        // yang disimpan = SATU root scan): bila folder yang dipilih
+        // berisi folder bulan (tampak seperti root Reguler), SIMPAN
+        // sebagai root (menggantikan root lama) + pindai, supaya
+        // sekolah di dalamnya muncul di Daftar + dropdown Bulan
+        // terisi dari root itu. Root TIDAK dibuka sebagai SOURCE.
+        // Folder sekolah biasa (DOC/MENTAHAN/PILIHAN, tanpa folder
+        // bulan) tidak didaftarkan — hanya jadi SOURCE seperti
+        // sebelumnya.
         let ui_weak = ui.as_weak();
         let batch_c = batch_win_cell.clone();
         let st = batch_state.clone();
@@ -14385,35 +14455,61 @@ fn main() -> Result<(), slint::PlatformError> {
                             let mut s = st_c.lock().unwrap();
                             if !p.is_dir() {
                                 (format!("Bukan folder: {}", path), false)
-                            } else {
-                                let mut registered = false;
-                                if !batch::reguler_month_fingerprints(&p).is_empty()
-                                    && !s.reguler_dirs.iter().any(|d| {
+                            } else if batch::is_reguler_root(&p) {
+                                // ROOT Folder Reguler (1 Des 2026, aturan
+                                // abeng): yang disimpan = SATU link path
+                                // root yang di-scan — MENGGANTIKAN root
+                                // lama (bukan menambah daftar). Root
+                                // TIDAK dibuka sebagai SOURCE (bukan
+                                // sekolah); sekolah di dalamnya muncul
+                                // di Daftar sesudah dipindai, klik
+                                // sekolahnya yang membuka tree.
+                                let same = s
+                                    .reguler_dirs
+                                    .first()
+                                    .map(|d| {
                                         d.path.to_ascii_lowercase()
                                             == path.to_ascii_lowercase()
                                     })
-                                {
-                                    s.reguler_dirs.push(batch::RegulerDir::new(&path));
-                                    persist_reguler_dirs(&db_cc, &s.reguler_dirs);
-                                    registered = true;
+                                    .unwrap_or(false);
+                                s.reguler_dirs = vec![batch::RegulerDir::new(&path)];
+                                s.reguler_active = path.clone();
+                                persist_reguler_dirs(&db_cc, &s.reguler_dirs);
+                                // Active = root tunggal (1 Des 2026):
+                                // tanpa ini DB menyimpan Active lama
+                                // (root sebelumnya) selamanya.
+                                if let Some(ref dbm) = db_cc {
+                                    if let Ok(mut g) = dbm.lock() {
+                                        let _ = g.set(
+                                            "Batch.FolderReguler.Active",
+                                            &path,
+                                            "String",
+                                        );
+                                    }
                                 }
+                                let m = if same {
+                                    format!("Root Folder Reguler: {} — memindai ulang", path)
+                                } else {
+                                    format!("Root Folder Reguler: {} — memindai…", path)
+                                };
+                                (m, true)
+                            } else {
                                 s.add_folder(&p);
                                 let out = s
                                     .roots
                                     .first()
                                     .map(|r| r.output_path.display().to_string())
                                     .unwrap_or_default();
-                                let mut m = format!(
-                                    "SOURCE: {}  →  Output: {}",
-                                    p.file_name()
-                                        .map(|n| n.to_string_lossy().into_owned())
-                                        .unwrap_or(path.clone()),
-                                    out
-                                );
-                                if registered {
-                                    m = format!("Folder Reguler ditambah: {} — {}", path, m);
-                                }
-                                (m, registered)
+                                (
+                                    format!(
+                                        "SOURCE: {}  →  Output: {}",
+                                        p.file_name()
+                                            .map(|n| n.to_string_lossy().into_owned())
+                                            .unwrap_or(path.clone()),
+                                        out
+                                    ),
+                                    false,
+                                )
                             }
                         };
                         if registered {
@@ -14421,7 +14517,18 @@ fn main() -> Result<(), slint::PlatformError> {
                                 let mut sc = scan_cc.lock().unwrap();
                                 sc.dir = path.clone();
                                 sc.all.clear();
+                                // Ganti root → filter bulan lama tidak
+                                // berlaku lagi (root baru belum tentu
+                                // punya bulan itu) — reset ke "Semua
+                                // bulan", else Daftar kosong sampai
+                                // user pilih ulang.
+                                sc.month = String::new();
                                 sc.scanning = true;
+                            }
+                            if let Some(ref dbm) = db_cc {
+                                if let Ok(mut g) = dbm.lock() {
+                                    let _ = g.set("Batch.FolderReguler.Month", "", "String");
+                                }
                             }
                             spawn_reguler_scan(&path, &rxh_c, master_lib_dirs(&db_cc));
                         }
