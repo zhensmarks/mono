@@ -9646,6 +9646,26 @@ fn main() -> Result<(), slint::PlatformError> {
     // BATCH state (Batch Master): roots + seleksi + Folder Reguler.
     // LocalOutput/OkeBase dibaca dari DB (key port dulu, lalu key C#).
     let batch_state = Arc::new(Mutex::new(batch::BatchState::default()));
+    // Worker hitung file latar (PR #9, 30 Nov 2026): jalan rekursif
+    // `count_files_recursive` dipindah dari UI thread ke sini — dulu
+    // tiap push treeview menghitung ulang SEMUA folder terlihat di
+    // UI thread (terukur 4,7 dtk untuk 99 ribu file di VM; di PC
+    // abeng menit-menit → Windows menandai "Not Responding").
+    // UI kini membaca cache (`BatchState::counts`); worker mengisi
+    // cache lewat kanal, timer 250ms di bawah mengurasnya. Thread
+    // mati sendiri saat semua pengirim di-drop (tutup aplikasi).
+    let (count_req_tx, count_req_rx) = std::sync::mpsc::channel::<String>();
+    let (count_res_tx, count_res_rx) = std::sync::mpsc::channel::<(String, batch::FileCounts)>();
+    std::thread::spawn(move || {
+        while let Ok(path) = count_req_rx.recv() {
+            let counts = batch::count_files_recursive(std::path::Path::new(&path));
+            if count_res_tx.send((path, counts)).is_err() {
+                break;
+            }
+        }
+    });
+    batch_state.lock().unwrap().count_tx = Some(count_req_tx);
+    let count_res_rx = Arc::new(Mutex::new(count_res_rx));
     let batch_ctx = Arc::new(Mutex::new(BatchCtxTarget::default()));
     // Target Locker yang menunggu password (dialog BUKA/KUNCI):
     // diisi saat menu konteks KUNCI/BUKA KUNCI dipilih, dibaca saat
@@ -12623,6 +12643,8 @@ fn main() -> Result<(), slint::PlatformError> {
                     Ok(_) => {
                         let mut s = st.lock().unwrap();
                         batch::rescan_node(&mut s.roots, panel, &parent);
+                        // PR #9: isi folder berubah -> hitungan basi.
+                        s.invalidate_counts();
                         format!("Subfolder '{}' dibuat di {}", name, parent)
                     }
                     Err(e) => format!("Gagal membuat subfolder: {}", e),
@@ -12816,6 +12838,9 @@ fn main() -> Result<(), slint::PlatformError> {
                                 .unwrap_or_else(|| p.path.clone())
                         };
                         batch::rescan_node(&mut s.roots, p.panel, &rescan_id);
+                        // PR #9: isi folder berubah (jpg <-> .dma) ->
+                        // hitungan basi, minta ulang ke worker.
+                        s.invalidate_counts();
                         // Perbarui flag terkunci Folder Reguler yang
                         // menaungi path ini + simpan ke DB.
                         let target_lower = p.path.to_ascii_lowercase();
@@ -13072,6 +13097,8 @@ fn main() -> Result<(), slint::PlatformError> {
             {
                 let mut s = st.lock().unwrap();
                 batch::rescan_all(&mut s.roots);
+                // PR #9: refresh = hitungan diminta ulang ke worker.
+                s.invalidate_counts();
             }
             if let Some(ui) = ui_weak.upgrade() {
                 push_batch_to_ui(&ui, &st.lock().unwrap(), &batch_c);
@@ -18480,6 +18507,8 @@ fn main() -> Result<(), slint::PlatformError> {
                     {
                         let mut s = st.lock().unwrap();
                         batch::rescan_all(&mut s.roots);
+                        // PR #9: file disalin ke output -> hitungan basi.
+                        s.invalidate_counts();
                     }
                     push_batch_to_ui(&ui, &st.lock().unwrap(), &batch_c);
                     ui.set_toast(slint::SharedString::from(format!(
@@ -21043,6 +21072,9 @@ fn main() -> Result<(), slint::PlatformError> {
                     {
                         let mut s = st.lock().unwrap();
                         batch::rescan_all(&mut s.roots);
+                        // PR #9: script bisa membuat/menghapus file ->
+                        // hitungan basi, minta ulang ke worker.
+                        s.invalidate_counts();
                         if ok && !handle.failed.load(Ordering::SeqCst) {
                             let script = handle.script_file.lock().unwrap().clone();
                             if script.to_ascii_lowercase().contains("buat_master") {
@@ -21215,10 +21247,30 @@ fn main() -> Result<(), slint::PlatformError> {
             let handle = batch_run_handle.clone();
             let batch_c = batch_win_cell.clone();
             let db_c = db.clone();
+            let cres_rx = count_res_rx.clone();
             move || {
                 let Some(ui) = ui_weak.upgrade() else {
                     return;
                 };
+                // Kuras hasil hitung file latar (PR #9): masukkan ke
+                // cache, lalu push ulang tree supaya angkanya muncul
+                // progresif (tiap folder selesai dihitung). Hasil
+                // yang sudah di-invalidate dibuang `apply_count_result`.
+                {
+                    let mut any = false;
+                    {
+                        let rxg = cres_rx.lock().unwrap();
+                        let mut stg = st.lock().unwrap();
+                        while let Ok((path, counts)) = rxg.try_recv() {
+                            if stg.apply_count_result(&path, counts) {
+                                any = true;
+                            }
+                        }
+                    }
+                    if any {
+                        push_batch_to_ui(&ui, &st.lock().unwrap(), &batch_c);
+                    }
+                }
                 // Hasil scan didorong SELALU (bukan hanya saat popup
                 // Kelola terbuka): daftar Folder Reguler di tampilan
                 // awal BATCH membaca baris yang sama (28 Nov 2026).

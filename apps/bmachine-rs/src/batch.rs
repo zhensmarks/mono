@@ -12,7 +12,7 @@
 //! dengan spreadsheet (parallel arrays), bukan nested component.
 
 use std::cmp::Ordering;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 // ---------------------------------------------------------------------------
@@ -325,11 +325,17 @@ fn flatten_node(node: &BatchNode, depth: i32, selected: &HashSet<String>, out: &
     }
 }
 
-/// Isi `file_count` + `count_text` tiap baris folder dari hitungan
-/// rekursif di disk (dipakai `src_rows`/`out_rows`): hanya folder yang
-/// terlihat yang dihitung — sekali per push — supaya angka selalu
-/// segar setelah file berubah (master jalan, refresh, tambah folder)
-/// tanpa cache yang bisa basi. Baris file tetap -1 (tidak tampil).
+/// Isi `file_count` + `count_text` tiap baris folder dari CACHE
+/// hitungan (PR #9, 30 Nov 2026): TIDAK ADA jalan di disk di sini —
+/// dulu fungsi ini memanggil `count_files_recursive` untuk tiap
+/// baris terlihat di UI thread (sekali per push), yang membekukan
+/// aplikasi (di VM 4,7 dtk untuk 99 ribu file; di PC abeng dengan
+/// folder lebih besar + share jaringan, menit-menit sampai Windows
+/// menandai "Not Responding"). Kini: cache hit → angka langsung;
+/// cache miss → baris -1 (pending, tidak tampil) + path diminta ke
+/// worker latar lewat `tx` (sekali saja — `pending` mencegah
+/// duplikat). Hasil worker masuk lewat `BatchState::apply_count_result`
+/// lalu UI di-push ulang. Baris file tetap -1 (tidak tampil).
 /// - `ext` satu jenis (jpg/png/psd): `file_count` = hitungan jenis
 ///   itu, `count_text` = "" (angka biasa di kanan nama).
 /// - `ext` = "all" (Hitung = "Semua"): kombinasi dari Settings
@@ -337,31 +343,53 @@ fn flatten_node(node: &BatchNode, depth: i32, selected: &HashSet<String>, out: &
 ///   `file_count` = -1 dan `count_text` = "2 jpg, 5 png" (sub-text di
 ///   bawah nama); bila hanya 1 jenis ada isinya, tampil angka biasa
 ///   saja; bila semua 0, tidak ada angka maupun sub-text.
-pub fn fill_file_counts(rows: &mut [FlatRow], ext: &str, combo: &[String]) {
+pub fn fill_file_counts(
+    rows: &mut [FlatRow],
+    ext: &str,
+    combo: &[String],
+    counts: &mut CountsState,
+    tx: Option<&std::sync::mpsc::Sender<String>>,
+) {
     for r in rows.iter_mut() {
         if r.is_dir {
-            let counts = count_files_recursive(std::path::Path::new(&r.path));
-            // Badge terkunci (Locker): ada file `.dma` di folder ini.
-            r.locked = counts.has_dma;
-            if valid_file_count_ext(ext) == "all" {
-                let parts = combo_count_parts(&counts, combo);
-                if parts.len() == 1 {
-                    r.file_count = parts[0].0 as i32;
-                    r.count_text = String::new();
-                } else if parts.is_empty() {
-                    r.file_count = -1;
-                    r.count_text = String::new();
-                } else {
-                    r.file_count = -1;
-                    r.count_text = parts
-                        .iter()
-                        .map(|(n, e)| format!("{} {}", n, e))
-                        .collect::<Vec<_>>()
-                        .join(", ");
+            match counts.cache.get(&r.path) {
+                Some(c) => {
+                    let c = *c;
+                    // Badge terkunci (Locker): ada file `.dma` di folder ini.
+                    r.locked = c.has_dma;
+                    if valid_file_count_ext(ext) == "all" {
+                        let parts = combo_count_parts(&c, combo);
+                        if parts.len() == 1 {
+                            r.file_count = parts[0].0 as i32;
+                            r.count_text = String::new();
+                        } else if parts.is_empty() {
+                            r.file_count = -1;
+                            r.count_text = String::new();
+                        } else {
+                            r.file_count = -1;
+                            r.count_text = parts
+                                .iter()
+                                .map(|(n, e)| format!("{} {}", n, e))
+                                .collect::<Vec<_>>()
+                                .join(", ");
+                        }
+                    } else {
+                        r.file_count = c.get(ext) as i32;
+                        r.count_text = String::new();
+                    }
                 }
-            } else {
-                r.file_count = counts.get(ext) as i32;
-                r.count_text = String::new();
+                None => {
+                    // Belum dihitung: pending (tidak tampil) + minta
+                    // ke worker latar — sekali saja per path.
+                    r.file_count = -1;
+                    r.count_text = String::new();
+                    r.locked = false;
+                    if counts.pending.insert(r.path.clone()) {
+                        if let Some(tx) = tx {
+                            let _ = tx.send(r.path.clone());
+                        }
+                    }
+                }
             }
         }
     }
@@ -822,6 +850,18 @@ pub struct RegulerRow {
 // ---------------------------------------------------------------------------
 // Hitungan file per folder (28 Nov 2026 — angka di kanan nama folder)
 // ---------------------------------------------------------------------------
+
+/// Cache hitungan file per folder + daftar permintaan yang masih
+/// berjalan (PR #9, 30 Nov 2026): jalan rekursif di disk dipindah
+/// ke worker latar — UI thread tidak pernah menghitung lagi.
+/// `cache`: path folder → hitungan; `pending`: path yang sudah
+/// diminta ke worker tapi hasilnya belum kembali (mencegah
+/// permintaan duplikat tiap push).
+#[derive(Debug, Default)]
+pub struct CountsState {
+    pub cache: HashMap<String, FileCounts>,
+    pub pending: HashSet<String>,
+}
 
 /// Jumlah file rekursif di dalam satu folder, dikelompokkan per
 /// keranjang ekstensi. `jpg` mencakup `.jpg` + `.jpeg` (case-insensitive);
@@ -1732,6 +1772,18 @@ pub struct BatchState {
     /// default ["jpg"]). Dipakai sub-text "2 jpg, 5 png".
     /// Disanitasi `valid_count_exts` saat dimuat.
     pub count_exts: Vec<String>,
+    /// Cache hitungan file per folder + permintaan yang berjalan
+    /// (PR #9, 30 Nov 2026): `fill_file_counts` membaca dari sini,
+    /// tidak pernah jalan di disk. Mutex dalam supaya `src_rows`
+    /// (`&self`) bisa meminta hitung tanpa `&mut` — semua akses
+    /// BatchState sudah lewat Mutex luar, jadi tidak ada dead-lock
+    /// (urutan kunci selalu luar → dalam; worker tidak pernah
+    /// menyentuh BatchState).
+    pub counts: std::sync::Mutex<CountsState>,
+    /// Pengirim permintaan hitung ke worker latar (`main()` yang
+    /// mengisi; None = tanpa worker, mis. di tes — baris tetap
+    /// -1/pending sampai `apply_count_result` dipanggil manual).
+    pub count_tx: Option<std::sync::mpsc::Sender<String>>,
     /// Folder Reguler tersimpan (DB `Batch.FolderReguler`, JSON array).
     pub reguler_dirs: Vec<RegulerDir>,
     pub reguler_active: String,
@@ -1795,12 +1847,40 @@ impl BatchState {
         // <oke_base>/_bm_copy_edit/manifest_<hash>.json (cermin
         // manifest_path_for Python). Oke base kosong → false.
         self.has_manifest = manifest_exists(source_path, &self.oke_base.clone());
+        // Sumber baru = isi folder belum tentu sama: buang cache
+        // hitungan lama supaya angka diminta ulang ke worker.
+        self.invalidate_counts();
+    }
+
+    /// Terapkan hasil hitung worker latar (PR #9): hanya bila path
+    /// masih `pending` — bila cache sudah di-invalidate sesudah
+    /// path diminta, hasil basi ini dibuang. Kembalikan true bila
+    /// ada yang berubah (UI perlu di-push ulang).
+    pub fn apply_count_result(&self, path: &str, counts: FileCounts) -> bool {
+        let mut c = self.counts.lock().unwrap();
+        if c.pending.remove(path) {
+            c.cache.insert(path.to_string(), counts);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Kosongkan cache + pending hitungan (PR #9): dipanggil saat
+    /// isi folder bisa berubah — tambah folder, refresh, selesai
+    /// run, kunci/buka kunci. Hitungan diminta ulang di push
+    /// berikut (latar, UI tetap responsif).
+    pub fn invalidate_counts(&mut self) {
+        let mut c = self.counts.lock().unwrap();
+        c.cache.clear();
+        c.pending.clear();
     }
 
     pub fn clear(&mut self) {
         self.roots.clear();
         self.selection.clear();
         self.has_manifest = false;
+        self.invalidate_counts();
     }
 
     pub fn is_empty(&self) -> bool {
@@ -1825,14 +1905,28 @@ impl BatchState {
     pub fn src_rows(&self) -> Vec<FlatRow> {
         let sel: HashSet<String> = self.selection.ids.iter().cloned().collect();
         let mut rows = flatten_source(&self.roots, &sel);
-        fill_file_counts(&mut rows, &self.file_count_ext_src, &self.count_exts);
+        let mut counts = self.counts.lock().unwrap();
+        fill_file_counts(
+            &mut rows,
+            &self.file_count_ext_src,
+            &self.count_exts,
+            &mut counts,
+            self.count_tx.as_ref(),
+        );
         rows
     }
 
     pub fn out_rows(&self) -> Vec<FlatRow> {
         let sel: HashSet<String> = self.selection.ids.iter().cloned().collect();
         let mut rows = flatten_output(&self.roots, &sel);
-        fill_file_counts(&mut rows, &self.file_count_ext_out, &self.count_exts);
+        let mut counts = self.counts.lock().unwrap();
+        fill_file_counts(
+            &mut rows,
+            &self.file_count_ext_out,
+            &self.count_exts,
+            &mut counts,
+            self.count_tx.as_ref(),
+        );
         rows
     }
 
@@ -2702,6 +2796,11 @@ mod tests {
 
     #[test]
     fn src_rows_fill_file_counts() {
+        // PR #9 (30 Nov 2026): hitungan TIDAK LAGI jalan di disk
+        // saat push — push pertama mengembalikan pending (-1) +
+        // meminta hitung ke worker; hasil worker (di sini
+        // disimulasikan: hitung sinkron lalu `apply_count_result`)
+        // baru menampilkan angka di push berikut.
         let d = tmpdir("filecount-rows");
         let pilihan = d.join("SDN-A").join("PILIHAN");
         fs::create_dir_all(pilihan.join("1. PAS FOTO")).unwrap();
@@ -2712,12 +2811,22 @@ mod tests {
         st.local_output = d.join("out").to_string_lossy().into_owned();
         st.file_count_ext_src = "jpg".to_string();
         st.add_folder_named(&pilihan, "SDN-A");
+        // Push pertama: cache kosong -> pending, tanpa jalan disk.
+        let rows = st.src_rows();
+        let folder = rows.iter().find(|r| r.name == "1. PAS FOTO").unwrap();
+        assert_eq!(folder.file_count, -1);
+        assert_eq!(folder.count_text, "");
+        // Hasil worker tiba -> push berikut menampilkan angka.
+        let sub = pilihan.join("1. PAS FOTO");
+        let counts = count_files_recursive(&sub);
+        assert!(st.apply_count_result(&sub.to_string_lossy(), counts));
         let rows = st.src_rows();
         // Baris folder "1. PAS FOTO": 1 jpg rekursif; baris file: -1.
         let folder = rows.iter().find(|r| r.name == "1. PAS FOTO").unwrap();
         assert_eq!(folder.file_count, 1);
         assert_eq!(folder.count_text, "");
-        // Ganti ekstensi -> angka ikut tanpa scan ulang.
+        // Ganti ekstensi -> angka ikut tanpa scan ulang (satu
+        // FileCounts menyimpan semua keranjang).
         st.file_count_ext_src = "png".to_string();
         let rows = st.src_rows();
         let folder = rows.iter().find(|r| r.name == "1. PAS FOTO").unwrap();
@@ -2743,6 +2852,66 @@ mod tests {
         let folder = rows.iter().find(|r| r.name == "1. PAS FOTO").unwrap();
         assert_eq!(folder.file_count, -1);
         assert_eq!(folder.count_text, "");
+    }
+
+    #[test]
+    fn counts_cache_beats_disk_request_deduped_and_stale_dropped() {
+        // PR #9: (1) cache mengalahkan disk — angka yang diterapkan
+        // manual tampil walau isi folder sebenarnya beda; (2) dua
+        // push berturut-turut hanya mengirim SATU permintaan per
+        // path; (3) hasil untuk path yang tidak pernah diminta
+        // dibuang; (4) invalidate membuang cache → pending lagi +
+        // permintaan ulang.
+        let d = tmpdir("filecount-cache");
+        let pilihan = d.join("SDN-A").join("PILIHAN");
+        fs::create_dir_all(pilihan.join("1. PAS FOTO")).unwrap();
+        fs::write(pilihan.join("1. PAS FOTO").join("b.jpg"), b"x").unwrap();
+        let (tx, rx) = std::sync::mpsc::channel::<String>();
+        let mut st = BatchState::default();
+        st.local_output = d.join("out").to_string_lossy().into_owned();
+        st.file_count_ext_src = "jpg".to_string();
+        st.count_tx = Some(tx);
+        st.add_folder_named(&pilihan, "SDN-A");
+        let rows = st.src_rows();
+        let folder = rows.iter().find(|r| r.name == "1. PAS FOTO").unwrap();
+        assert_eq!(folder.file_count, -1);
+        // Push kedua: tidak ada permintaan duplikat.
+        let _ = st.src_rows();
+        let mut requested: Vec<String> = Vec::new();
+        while let Ok(p) = rx.try_recv() {
+            requested.push(p);
+        }
+        assert!(!requested.is_empty());
+        assert_eq!(
+            requested.iter().collect::<HashSet<_>>().len(),
+            requested.len(),
+            "tiap path diminta sekali saja"
+        );
+        let sub = pilihan.join("1. PAS FOTO").to_string_lossy().into_owned();
+        assert!(requested.iter().any(|p| p == &sub));
+        // Hasil untuk path yang tidak diminta -> dibuang.
+        assert!(!st.apply_count_result("/tidak/ada", FileCounts::default()));
+        // Cache mengalahkan disk: terapkan angka palsu (42 jpg)
+        // untuk folder yang sebenarnya berisi 1 jpg.
+        let fake = FileCounts {
+            all: 42,
+            jpg: 42,
+            ..Default::default()
+        };
+        assert!(st.apply_count_result(&sub, fake));
+        let rows = st.src_rows();
+        let folder = rows.iter().find(|r| r.name == "1. PAS FOTO").unwrap();
+        assert_eq!(folder.file_count, 42);
+        // Invalidate -> angka hilang (pending) + diminta ulang.
+        st.invalidate_counts();
+        let rows = st.src_rows();
+        let folder = rows.iter().find(|r| r.name == "1. PAS FOTO").unwrap();
+        assert_eq!(folder.file_count, -1);
+        let mut requested2: Vec<String> = Vec::new();
+        while let Ok(p) = rx.try_recv() {
+            requested2.push(p);
+        }
+        assert!(requested2.iter().any(|p| p == &sub));
     }
 
     #[test]
