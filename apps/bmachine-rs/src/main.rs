@@ -616,6 +616,96 @@ fn force_radial_to_front() -> bool {
     false
 }
 
+/// Windows saja: sembunyikan satu window dari taskbar (padanan C#
+/// `ShowInTaskbar=false` — dipakai Avalonia untuk RadialMenuWindow,
+/// TaskMonitorWindow, UpdateDialogWindow, FloatingWidgetView).
+///
+/// Caranya (Win32 mentah, pola sama seperti `force_radial_to_front` —
+/// tanpa crate baru): tambah `WS_EX_TOOLWINDOW` ke extended style
+/// lalu `SetWindowPos(SWP_FRAMECHANGED)` supaya shell mengevaluasi
+/// ulang tombol taskbar. Tool window juga hilang dari Alt+Tab —
+/// sama seperti C# (dan memang yang diinginkan untuk window
+/// mengambang/transien, bukan jendela dokumen).
+/// HWND dicari lewat judul window — karena itu judul window yang
+/// disembunyikan HARUS unik (PopupListWindow/ThemePopupWindow/
+/// FlyoutWindow dulu semua berjudul "BMachine" sama seperti main
+/// window — sudah diganti jadi unik di `ui/main.slint`, 30 Nov 2026 —
+/// supaya FindWindowW tidak salah menemukan main window).
+/// Dipanggil sesudah `show()` (HWND ada begitu winit membuat window
+/// — terbukti pola radial). Mengembalikan true bila gaya berhasil
+/// diterapkan. Log debug lewat `BMACHINE_DEBUG_TASKBAR`.
+#[cfg(target_os = "windows")]
+fn hide_window_from_taskbar(title: &str) -> bool {
+    use std::ffi::c_void;
+    unsafe extern "system" {
+        fn FindWindowW(class_name: *const u16, window_name: *const u16) -> *mut c_void;
+        fn GetWindowLongPtrW(hwnd: *mut c_void, index: i32) -> isize;
+        fn SetWindowLongPtrW(hwnd: *mut c_void, index: i32, new_long: isize) -> isize;
+        fn SetWindowPos(
+            hwnd: *mut c_void,
+            hwnd_insert_after: *mut c_void,
+            x: i32,
+            y: i32,
+            cx: i32,
+            cy: i32,
+            flags: u32,
+        ) -> i32;
+    }
+    const GWL_EXSTYLE: i32 = -20;
+    const WS_EX_TOOLWINDOW: isize = 0x0000_0080;
+    const SWP_NOSIZE: u32 = 0x0001;
+    const SWP_NOMOVE: u32 = 0x0002;
+    const SWP_NOZORDER: u32 = 0x0004;
+    const SWP_NOACTIVATE: u32 = 0x0010;
+    const SWP_FRAMECHANGED: u32 = 0x0020;
+    let mut title_w: Vec<u16> = title.encode_utf16().collect();
+    title_w.push(0);
+    let hwnd = unsafe { FindWindowW(std::ptr::null(), title_w.as_ptr()) };
+    if hwnd.is_null() {
+        taskbar_debug_log(&format!(
+            "hide-from-taskbar: FindWindowW tidak menemukan \"{title}\""
+        ));
+        return false;
+    }
+    let ex = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) };
+    unsafe { SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | WS_EX_TOOLWINDOW) };
+    let ok = unsafe {
+        SetWindowPos(
+            hwnd,
+            std::ptr::null_mut(),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+        )
+    } != 0;
+    taskbar_debug_log(&format!(
+        "hide-from-taskbar: \"{title}\" exstyle {ex:#x} -> {:#x}, SetWindowPos = {ok}",
+        ex | WS_EX_TOOLWINDOW
+    ));
+    ok
+}
+
+/// Di luar Windows tidak ada taskbar Windows — no-op.
+#[cfg(not(target_os = "windows"))]
+fn hide_window_from_taskbar(_title: &str) -> bool {
+    false
+}
+
+#[cfg(target_os = "windows")]
+fn taskbar_debug_enabled() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var("BMACHINE_DEBUG_TASKBAR").is_ok())
+}
+
+#[cfg(target_os = "windows")]
+fn taskbar_debug_log(msg: &str) {
+    if taskbar_debug_enabled() {
+        eprintln!("[taskbar] {msg}");
+    }
+}
+
 /// Format angka dengan pemisah ribuan titik (1.280 — C#
 /// FormattedPoints / FormattedTotalPoints).
 fn format_id_number(n: i64) -> String {
@@ -4875,6 +4965,12 @@ fn open_dynamic_bar_window(
         // Hide + show = naik ke depan (Slint tidak punya Activate).
         let _ = w.hide();
         let _ = w.show();
+        // Windows: sembunyikan dari taskbar (PR #1 abeng 30 Nov —
+        // taskbar menampilkan "BMachine — Dynamic Bar" terpisah).
+        // Judul harus sama dengan `title` DynamicBarWindow di
+        // ui/windows.slint. Bar dibuat baru tiap buka, jadi gaya
+        // diterapkan tiap buka (bukan sekali saat startup).
+        let _ = hide_window_from_taskbar("BMachine — Dynamic Bar");
         visible.set(true);
         if let Some(db_mutex) = db {
             if let Ok(mut guard) = db_mutex.lock() {
@@ -5535,6 +5631,10 @@ fn show_popup_list(
     if w.show().is_err() {
         return false;
     }
+    // Windows: sembunyikan dari taskbar (PR #1 abeng 30 Nov — popup
+    // PR #2 sempat muncul sebentar di taskbar). Judul harus sama
+    // dengan `title` PopupListWindow di ui/main.slint.
+    let _ = hide_window_from_taskbar("BMachine — Popup");
     // Paksa repaint penuh sesudah show + posisi: window dipakai ulang
     // antar buka (dan antar ukuran) — tanpa ini piksel dari isi lama
     // bisa tertinggal di area yang tidak dianggap rusak oleh
@@ -5800,6 +5900,9 @@ fn open_theme_popup(
         ui.set_theme_popup_open(false);
         return;
     }
+    // Windows: sembunyikan dari taskbar (PR #1). Judul harus sama
+    // dengan `title` ThemePopupWindow di ui/main.slint.
+    let _ = hide_window_from_taskbar("BMachine — Theme");
     w.window().request_redraw();
     *state_cell.borrow_mut() = Some(popup::PopupState::new(
         popup::PopupKind::Theme,
@@ -5923,6 +6026,9 @@ fn open_flyout(
     if w.show().is_err() {
         return;
     }
+    // Windows: sembunyikan dari taskbar (PR #1). Judul harus sama
+    // dengan `title` FlyoutWindow di ui/main.slint.
+    let _ = hide_window_from_taskbar("BMachine — Flyout");
     // Paksa repaint penuh sesudah show (lihat open_popup_list:
     // window dipakai ulang antar ukuran — piksel isi lama bisa
     // tertinggal tanpa ini).
@@ -7220,6 +7326,18 @@ mod radial_window_tests {
         // Di luar Windows tidak ada roda C# yang menyaingi — helper
         // harus no-op (false) dan tidak panic.
         assert!(!force_radial_to_front());
+    }
+
+    #[test]
+    fn hide_from_taskbar_is_noop_off_windows() {
+        // Di luar Windows tidak ada taskbar Windows — helper harus
+        // no-op (false) dan tidak panic, untuk semua judul window
+        // yang disembunyikan (PR #1, 30 Nov 2026).
+        assert!(!hide_window_from_taskbar("BMachine — Dynamic Bar"));
+        assert!(!hide_window_from_taskbar("BMachine Radial Menu"));
+        assert!(!hide_window_from_taskbar("BMachine — Popup"));
+        assert!(!hide_window_from_taskbar("BMachine — Theme"));
+        assert!(!hide_window_from_taskbar("BMachine — Flyout"));
     }
 }
 
@@ -17222,6 +17340,11 @@ fn main() -> Result<(), slint::PlatformError> {
                     // hotkey + posisi + ukuran yang sama — lihat
                     // force_radial_to_front).
                     let _ = force_radial_to_front();
+                    // Windows: sembunyikan dari taskbar juga (C#:
+                    // RadialMenuWindow.axaml ShowInTaskbar="False").
+                    // Judul harus sama dengan `title` RadialMenuWindow
+                    // di ui/windows.slint.
+                    let _ = hide_window_from_taskbar("BMachine Radial Menu");
                     // Baca-balik keadaan window (bukti untuk log PC:
                     // visible + ukuran + posisi nyata sesudah show).
                     let win = w.window();

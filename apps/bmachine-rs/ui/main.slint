@@ -411,7 +411,11 @@ component FlyoutMenu inherits Rectangle {
 // pemanggil, diatur Rust sebelum show); tinggi = isi (preferred).
 // ============================================================
 export component PopupListWindow inherits Window {
-    title: "BMachine";
+    // Judul UNIK (dulu "BMachine" sama seperti main window — 30 Nov
+    // 2026, PR #1): dipakai `hide_window_from_taskbar` di Rust untuk
+    // mencari HWND window ini. Window no-frame: judul tidak terlihat
+    // user di mana pun.
+    title: "BMachine — Popup";
     no-frame: true;
     always-on-top: true;
     background: transparent;
@@ -510,7 +514,8 @@ struct ThemePopupItem {
 // terbuka (sama seperti daftar lama).
 // ============================================================
 export component ThemePopupWindow inherits Window {
-    title: "BMachine";
+    // Judul UNIK — lihat komentar PopupListWindow (PR #1, 30 Nov 2026).
+    title: "BMachine — Theme";
     no-frame: true;
     always-on-top: true;
     background: transparent;
@@ -590,7 +595,8 @@ export component ThemePopupWindow inherits Window {
 // via callback (Rust yang mengubah state AppWindow).
 // ============================================================
 export component FlyoutWindow inherits Window {
-    title: "BMachine";
+    // Judul UNIK — lihat komentar PopupListWindow (PR #1, 30 Nov 2026).
+    title: "BMachine — Flyout";
     no-frame: true;
     always-on-top: true;
     background: transparent;
