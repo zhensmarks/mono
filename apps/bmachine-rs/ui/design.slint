@@ -755,19 +755,58 @@ export component TextField inherits Rectangle {
 
 // ============================================================
 // ComboBox — dropdown pilihan (C# ComboBox: LANGUAGE, dsb).
-// Field 36px (sama seperti TextField/Btn — rata atas-bawah),
-// daftar opsi 36px/item muncul di bawah field saat dibuka.
-// In-flow (bukan popup overlay — Slint tidak punya popup global);
-// daftar memakai `if` supaya tidak makan ruang saat tertutup.
-// Tutup: pilih opsi, atau klik field lagi.
+// Field 36px (sama seperti TextField/Btn — rata atas-bawah).
+// DUA MODE (30 Nov 2026, PR #2):
+// - inline (bawaan, `popup: false`): daftar opsi 36px/item muncul
+//   DI BAWAH field, in-flow — baris induk tumbuh dan mendorong
+//   konten ke bawah (lihat catatan preferred-height di bawah).
+//   Tutup: pilih opsi, atau klik field lagi. Perilaku lama, dipakai
+//   semua ComboBox kecuali yang sudah opt-in ke mode popup.
+// - popup (`popup: true`): daftar dibuka di `PopupListWindow` (OS
+//   window terpisah, di atas segalanya, BISA melewati batas window
+//   utama). Field TIDAK tumbuh (tetap 36px, tidak mendorong konten
+//   — sekaligus jawaban PR #3 untuk ComboBox yang opt-in). Buka
+//   lewat Rust (`request-popup` + anchor); hasil (pilih / batal)
+//   kembali lewat `popup-result-*` — Rust SELALU mengirim hasil
+//   saat popup ditutup (index >= 0 = dipilih, -1 = batal/Esc/
+//   klik-di-luar), jadi `open` tidak pernah nyangkut.
+//   Mode popup HANYA untuk ComboBox yang host view/window-nya
+//   mengikat `request-popup` (saat ini: Settings di AppWindow);
+//   tanpa ikatan, klik field tidak berbuat apa-apa.
 // ============================================================
 export component ComboBox inherits Rectangle {
     in-out property <[string]> model: [];
     in-out property <int> current-index: 0;
     in-out property <bool> open: false;
+    // Mode popup (OS window) — opt-in per pemakaian.
+    in property <bool> popup: false;
+    // Id unik popup ini (dipakai Rust mencocokkan hasil seleksi).
+    in property <string> popup-id: "";
+    // Kanal hasil dari Rust (diteruskan pemakai dari AppWindow):
+    // `popup-result-seq` naik tiap hasil; `popup-result-index` -1 =
+    // popup ditutup tanpa memilih.
+    in property <string> popup-result-id: "";
+    in property <int> popup-result-index: 0;
+    in property <int> popup-result-seq: 0;
     callback selected(int);
+    // Minta Rust membuka PopupListWindow di anchor ini (koordinat
+    // LOGICAL window induk): (x, y, lebar field, tinggi field,
+    // id, index saat ini).
+    callback request-popup(length, length, length, length, string, int);
 
-    // Tinggi = field 36px + (daftar bila terbuka).
+    // Hasil popup dari Rust (pilih / batal).
+    changed popup-result-seq => {
+        if (root.popup && root.popup-id != "" && root.popup-result-id == root.popup-id) {
+            root.open = false;
+            if (root.popup-result-index >= 0 && root.popup-result-index < root.model.length) {
+                root.current-index = root.popup-result-index;
+                root.selected(root.popup-result-index);
+            }
+        }
+    }
+
+    // Tinggi = field 36px + (daftar inline bila terbuka). Mode popup
+    // TIDAK PERNAH tumbuh — daftarnya di window lain.
     // `preferred-height` WAJIB sama dengan `height`: layout Slint
     // TIDAK memakai binding `height` untuk mengukur tinggi baris
     // induk — tanpa preferred-height, baris induk tetap setinggi
@@ -779,8 +818,8 @@ export component ComboBox inherits Rectangle {
     // bawahnya dan `selected` tidak pernah jalan. Dengan
     // preferred-height, baris induk tumbuh saat terbuka dan daftar
     // mendorong konten ke bawah (bukan menumpuknya).
-    height: root.open ? 36px + 4px + root.model.length * 36px : 36px;
-    preferred-height: root.open ? 36px + 4px + root.model.length * 36px : 36px;
+    height: root.open && !root.popup ? 36px + 4px + root.model.length * 36px : 36px;
+    preferred-height: root.open && !root.popup ? 36px + 4px + root.model.length * 36px : 36px;
 
     VerticalLayout {
         spacing: 4px;
@@ -795,7 +834,14 @@ export component ComboBox inherits Rectangle {
 
             field-touch := TouchArea {
                 mouse-cursor: pointer;
-                clicked => { root.open = !root.open; }
+                clicked => {
+                    if (root.popup) {
+                        root.open = true;
+                        root.request-popup(field-touch.absolute-position.x, field-touch.absolute-position.y, root.width, 36px, root.popup-id, root.current-index);
+                    } else {
+                        root.open = !root.open;
+                    }
+                }
             }
 
             Text {
@@ -817,8 +863,8 @@ export component ComboBox inherits Rectangle {
             }
         }
 
-        // Daftar opsi (hanya saat terbuka).
-        if root.open : Rectangle {
+        // Daftar opsi inline (hanya mode inline, hanya saat terbuka).
+        if root.open && !root.popup : Rectangle {
             background: Design.surface-elevated;
             border-color: Design.border-default;
             border-width: 1px;

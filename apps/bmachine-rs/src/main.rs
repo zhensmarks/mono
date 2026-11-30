@@ -23,6 +23,7 @@ mod panel_extra;
 mod petdex;
 mod photoshop;
 mod platform;
+mod popup;
 mod process_log;
 mod radial_geom;
 mod radial_slots;
@@ -5068,6 +5069,440 @@ fn sync_task_theme(ui: &AppWindow, cell: &std::rc::Rc<std::cell::RefCell<Option<
     }
 }
 
+/// Sinkronkan token Design ke popup window bila sudah dibuat
+/// (dipakai handler tema — popup punya instance Design sendiri,
+/// seperti bar/radial).
+fn sync_popup_theme(
+    ui: &AppWindow,
+    list_cell: &PopupListCell,
+    flyout_cell: &FlyoutWinCell,
+) {
+    if let Some(w) = list_cell.borrow().as_ref() {
+        theme::sync_design_to_popup_list(ui, w);
+    }
+    if let Some(w) = flyout_cell.borrow().as_ref() {
+        theme::sync_design_to_flyout(ui, w);
+    }
+}
+
+// ===== Popup window (PR #2) =====
+// Dropdown/flyout sebagai OS window terpisah supaya bisa melewati
+// batas window utama (Slint 1.19.1 me-render popup di DALAM window
+// induk dan meng-clamp ke ukurannya — lihat popup.rs).
+// Sel window + state popup yang sedang tampil dibuat sekali di
+// main() dan dishare ke callback buka/tutup + drain timer hook.
+// `close_popup_windows` = satu-satunya jalan menutup (sembunyikan
+// window + bersihkan state + kirim hasil batal ke ComboBox bila
+// daftar sedang tampil).
+type PopupListCell = std::rc::Rc<std::cell::RefCell<Option<PopupListWindow>>>;
+type FlyoutWinCell = std::rc::Rc<std::cell::RefCell<Option<FlyoutWindow>>>;
+type PopupStateCell = std::rc::Rc<std::cell::RefCell<Option<popup::PopupState>>>;
+
+/// Kirim hasil tutup PopupListWindow ke AppWindow (kanal
+/// popup-result-*): `index >= 0` = item dipilih, `-1` = batal
+/// (Esc / klik-di-luar / toggle). `seq` selalu naik supaya `changed`
+/// di ComboBox menembak walau hasil sama dengan sebelumnya.
+fn deliver_popup_result(ui: &AppWindow, id: &str, index: i32) {
+    ui.set_popup_result_id(slint::SharedString::from(id));
+    ui.set_popup_result_index(index);
+    ui.set_popup_result_seq(ui.get_popup_result_seq() + 1);
+}
+
+/// Sembunyikan semua popup window + bersihkan state + matikan
+/// `popup-open`. Mengembalikan state sebelumnya (untuk id/kind).
+/// TIDAK mengirim hasil ke ComboBox — pemanggil yang memutuskan
+/// (batal → `close_popup_windows`, pilih → `deliver_popup_result`).
+fn hide_popup_windows(
+    ui: &AppWindow,
+    list_cell: &PopupListCell,
+    flyout_cell: &FlyoutWinCell,
+    state_cell: &PopupStateCell,
+) -> Option<popup::PopupState> {
+    let prev = state_cell.borrow_mut().take();
+    if let Some(w) = list_cell.borrow().as_ref() {
+        let _ = w.hide();
+    }
+    if let Some(w) = flyout_cell.borrow().as_ref() {
+        let _ = w.hide();
+    }
+    ui.set_popup_open(false);
+    // `show-flyout` = sumber kebenaran AppWindow: matikan supaya
+    // `changed show-flyout` tidak memanggil buka lagi. Bila sudah
+    // false (tutup dari dalam FlyoutWindow), set ini no-op.
+    if matches!(
+        prev.as_ref(),
+        Some(popup::PopupState { kind: popup::PopupKind::Flyout, .. })
+    ) {
+        ui.set_show_flyout(false);
+    }
+    prev
+}
+
+/// Tutup popup apa pun yang sedang tampil. Bila daftar ComboBox
+/// sedang tampil, kirim hasil batal (-1) supaya `open` ComboBox
+/// tidak nyangkut. Idempotent (aman dipanggil saat tidak ada popup).
+fn close_popup_windows(
+    ui: &AppWindow,
+    list_cell: &PopupListCell,
+    flyout_cell: &FlyoutWinCell,
+    state_cell: &PopupStateCell,
+) {
+    let prev = hide_popup_windows(ui, list_cell, flyout_cell, state_cell);
+    if let Some(s) = prev {
+        if s.kind == popup::PopupKind::List {
+            deliver_popup_result(ui, &s.id, -1);
+        }
+    }
+}
+
+/// Buat PopupListWindow + kaitkan callback pilih/tutup-nya.
+/// `selected` = pilih item (kirim index + tutup); `closed` = Esc
+/// dari dalam window (batal).
+fn create_popup_list_window(
+    ui_weak: &slint::Weak<AppWindow>,
+    list_cell: &PopupListCell,
+    flyout_cell: &FlyoutWinCell,
+    state_cell: &PopupStateCell,
+) -> Option<PopupListWindow> {
+    let w = PopupListWindow::new().ok()?;
+    {
+        let ui_weak = ui_weak.clone();
+        let list_cell = list_cell.clone();
+        let flyout_cell = flyout_cell.clone();
+        let state_cell = state_cell.clone();
+        w.on_selected(move |idx| {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            let prev = hide_popup_windows(&ui, &list_cell, &flyout_cell, &state_cell);
+            let id = prev.map(|s| s.id).unwrap_or_default();
+            deliver_popup_result(&ui, &id, idx);
+        });
+    }
+    {
+        let ui_weak = ui_weak.clone();
+        let list_cell = list_cell.clone();
+        let flyout_cell = flyout_cell.clone();
+        let state_cell = state_cell.clone();
+        w.on_closed(move || {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            close_popup_windows(&ui, &list_cell, &flyout_cell, &state_cell);
+        });
+    }
+    Some(w)
+}
+
+/// Buat FlyoutWindow + kaitkan callback aksi-nya ke AppWindow
+/// (perilaku sama seperti handler lama di dalam AppWindow).
+fn create_flyout_window(
+    ui_weak: &slint::Weak<AppWindow>,
+    list_cell: &PopupListCell,
+    flyout_cell: &FlyoutWinCell,
+    state_cell: &PopupStateCell,
+) -> Option<FlyoutWindow> {
+    let w = FlyoutWindow::new().ok()?;
+    {
+        let ui_weak = ui_weak.clone();
+        let list_cell = list_cell.clone();
+        let flyout_cell = flyout_cell.clone();
+        let state_cell = state_cell.clone();
+        w.on_close(move || {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            close_popup_windows(&ui, &list_cell, &flyout_cell, &state_cell);
+        });
+    }
+    {
+        let ui_weak = ui_weak.clone();
+        let list_cell = list_cell.clone();
+        let flyout_cell = flyout_cell.clone();
+        let state_cell = state_cell.clone();
+        w.on_open_settings(move || {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            close_popup_windows(&ui, &list_cell, &flyout_cell, &state_cell);
+            ui.set_overlay_view(slint::SharedString::from("SETTINGS"));
+            ui.set_list_category(slint::SharedString::from(""));
+            ui.set_selected_card(slint::SharedString::from(""));
+        });
+    }
+    {
+        let ui_weak = ui_weak.clone();
+        w.on_open_report_bug(move || {
+            if let Some(ui) = ui_weak.upgrade() {
+                ui.invoke_open_report_bug();
+            }
+        });
+    }
+    {
+        let ui_weak = ui_weak.clone();
+        let list_cell = list_cell.clone();
+        let flyout_cell = flyout_cell.clone();
+        let state_cell = state_cell.clone();
+        w.on_open_update(move || {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            close_popup_windows(&ui, &list_cell, &flyout_cell, &state_cell);
+            ui.set_dialog_open(slint::SharedString::from("UPDATE"));
+        });
+    }
+    {
+        let ui_weak = ui_weak.clone();
+        let list_cell = list_cell.clone();
+        let flyout_cell = flyout_cell.clone();
+        let state_cell = state_cell.clone();
+        w.on_open_exit(move || {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            close_popup_windows(&ui, &list_cell, &flyout_cell, &state_cell);
+            ui.set_dialog_open(slint::SharedString::from("EXIT"));
+        });
+    }
+    {
+        let ui_weak = ui_weak.clone();
+        w.on_terminal_toggled(move |checked| {
+            if let Some(ui) = ui_weak.upgrade() {
+                ui.set_show_logpanel(checked);
+            }
+        });
+    }
+    {
+        let ui_weak = ui_weak.clone();
+        w.on_dynamic_bar_toggled(move |checked| {
+            if let Some(ui) = ui_weak.upgrade() {
+                if checked {
+                    ui.invoke_open_dynamic_bar();
+                } else {
+                    ui.invoke_hide_dynamic_bar();
+                }
+            }
+        });
+    }
+    Some(w)
+}
+
+/// Buka PopupListWindow untuk satu ComboBox. Anchor dalam logical px
+/// relatif window utama; posisi akhir (logical layar) dihitung
+/// `popup::popup_origin` (flip ke atas bila tidak muat di bawah,
+/// clamp ke tepi layar). Bila popup yang sama sudah tampil (klik
+/// ulang field), tutup (toggle). Gagal membuat/menampilkan window
+/// → kirim hasil batal supaya ComboBox tidak nyangkut `open`.
+#[allow(clippy::too_many_arguments)]
+fn open_popup_list(
+    ui: &AppWindow,
+    list_cell: &PopupListCell,
+    flyout_cell: &FlyoutWinCell,
+    state_cell: &PopupStateCell,
+    anchor_x: f32,
+    anchor_y: f32,
+    anchor_w: f32,
+    anchor_h: f32,
+    id: &str,
+    current_index: i32,
+) {
+    // Toggle: klik ulang field yang sama menutup popup.
+    if let Some(s) = state_cell.borrow().as_ref() {
+        if s.kind == popup::PopupKind::List && s.id == id {
+            close_popup_windows(ui, list_cell, flyout_cell, state_cell);
+            return;
+        }
+    }
+    // Satu popup tampil dalam satu waktu — tutup yang lain dulu.
+    close_popup_windows(ui, list_cell, flyout_cell, state_cell);
+    let list_borrow = list_cell.borrow();
+    let Some(w) = list_borrow.as_ref() else {
+        deliver_popup_result(ui, id, -1);
+        return;
+    };
+    let model = ui.get_combo_popup_model();
+    let items: Vec<slint::SharedString> = (0..model.row_count())
+        .map(|i| model.row_data(i).unwrap_or_default())
+        .collect();
+    let count = items.len().max(1) as f32;
+    // Baris 36px (sama dengan row di PopupListWindow .slint);
+    // lebar = lebar anchor (min 120px).
+    let popup_w = anchor_w.max(120.0);
+    let popup_h = count * 36.0;
+    let scale = ui.window().scale_factor();
+    let main_pos = ui.window().position();
+    let main_pos = (main_pos.x, main_pos.y);
+    let screen = rdev::display_size()
+        .map(|(w, h)| (w as u32, h as u32))
+        .unwrap_or((1920, 1080));
+    let (px, py) = popup::popup_origin(
+        (anchor_x, anchor_y, anchor_w, anchor_h),
+        (popup_w, popup_h),
+        main_pos,
+        scale,
+        screen,
+        true,
+    );
+    w.set_popup_width(popup_w);
+    w.set_current_index(current_index);
+    w.set_model(slint::ModelRc::new(slint::VecModel::from(items)));
+    theme::sync_design_to_popup_list(ui, w);
+    w.window()
+        .set_position(slint::PhysicalPosition::new(px, py));
+    if w.show().is_err() {
+        deliver_popup_result(ui, id, -1);
+        return;
+    }
+    // Paksa repaint penuh sesudah show + posisi: window dipakai ulang
+    // antar buka (dan antar ukuran) — tanpa ini piksel dari isi lama
+    // bisa tertinggal di area yang tidak dianggap rusak oleh
+    // pelacak damage (terlihat saat ganti gaya flyout blob →
+    // nav-expand: avatar blob lama menempel di atas menu baru).
+    w.window().request_redraw();
+    *state_cell.borrow_mut() = Some(popup::PopupState::new(
+        popup::PopupKind::List,
+        id,
+        (px, py, (popup_w * scale) as i32, (popup_h * scale) as i32),
+    ));
+    ui.set_popup_open(true);
+}
+
+/// Skala fluid AppWindow (`ui-scale` di main.slint — plain property,
+/// tidak ada getter Rust): font & padding mengikuti ukuran window;
+/// 1 = ukuran desain (grid 600x400); naik saat window membesar
+/// (maks 1.8), tidak pernah di bawah 1. Rumus SAMA dengan .slint
+/// (scale-w dari lebar, scale-h dari tinggi, keduanya logical px).
+fn app_ui_scale(ui: &AppWindow) -> f32 {
+    let size = ui.window().size().to_logical(ui.window().scale_factor());
+    let scale_w = (size.width - 40.0) / 600.0;
+    let scale_h = (size.height - 98.0) / 400.0;
+    1.0f32.max(scale_w.min(scale_h).min(1.8))
+}
+
+/// Buka FlyoutWindow di anchor avatar (logical px relatif window
+/// utama, sudah termasuk +8px di bawah avatar dari .slint).
+/// Ukuran window dibaca SETELAH show (tinggi = konten, per gaya);
+/// posisi akhir dihitung dari ukuran nyata + offset gaya (blob:
+/// kartu di (50,10) dalam window 380px). Bila ukuran belum siap
+/// (0), pakai perkiraan supaya flyout tidak muncul di (0,0).
+fn open_flyout(
+    ui: &AppWindow,
+    list_cell: &PopupListCell,
+    flyout_cell: &FlyoutWinCell,
+    state_cell: &PopupStateCell,
+    last_style_cell: &std::rc::Rc<std::cell::RefCell<String>>,
+    anchor_x: f32,
+    anchor_y: f32,
+    style: &str,
+    nav_expand_w: f32,
+) {
+    // Satu popup tampil dalam satu waktu — tutup yang lain dulu.
+    close_popup_windows(ui, list_cell, flyout_cell, state_cell);
+    // Window dibuat ULANG bila gaya berubah sejak terakhir dibuka:
+    // window dipakai ulang lintas gaya menahan piksel gaya lama di
+    // area yang tidak dicat ulang saat ukuran menyusut (blob 380px →
+    // nav-expand 283px: avatar + lingkaran blob lama menempel di atas
+    // menu baru; `request_redraw()` sesudah show TIDAK memperbaikinya
+    // — terbukti Xvfb 30 Nov 2026). Buat baru = back-buffer segar.
+    // Buka pertama sesudah startup memakai window eager (last kosong
+    // = pakai apa adanya, tanpa buat ulang). Pola sama seperti
+    // CardListWindow yang dibuat baru tiap buka-ulang.
+    {
+        let mut last = last_style_cell.borrow_mut();
+        if last.is_empty() {
+            *last = style.to_string();
+        } else if *last != style {
+            *flyout_cell.borrow_mut() = None;
+            match create_flyout_window(
+                &ui.as_weak(),
+                list_cell,
+                flyout_cell,
+                state_cell,
+            ) {
+                Some(w) => *flyout_cell.borrow_mut() = Some(w),
+                None => return,
+            }
+            *last = style.to_string();
+        }
+    }
+    let flyout_borrow = flyout_cell.borrow();
+    let Some(w) = flyout_borrow.as_ref() else {
+        return;
+    };
+    // Sync props dari AppWindow (sumber kebenaran) + tema.
+    w.set_style(slint::SharedString::from(style));
+    w.set_nav_expand_width(nav_expand_w);
+    w.set_ui_scale(app_ui_scale(ui));
+    w.set_user_name(ui.get_app_user_name());
+    w.set_greeting_text(ui.get_greeting_text());
+    w.set_has_pending_update(ui.get_has_pending_update());
+    w.set_update_latest_version(ui.get_update_latest_version());
+    w.set_app_version(ui.get_app_version());
+    w.set_logpanel_visible(ui.get_show_logpanel());
+    w.set_dynamic_bar_visible(ui.get_app_dynamic_bar_visible());
+    w.set_toggle_style(ui.get_app_toggle_style());
+    w.set_avatar_image(ui.get_app_avatar_image());
+    w.set_avatar_set(ui.get_app_avatar_set());
+    w.set_user_initial(ui.get_app_user_initial());
+    theme::sync_design_to_flyout(ui, w);
+    let scale = ui.window().scale_factor();
+    let main_pos = ui.window().position();
+    let main_pos = (main_pos.x, main_pos.y);
+    let screen = rdev::display_size()
+        .map(|(w, h)| (w as u32, h as u32))
+        .unwrap_or((1920, 1080));
+    // Perkiraan ukuran per gaya (dipakai posisi awal sebelum show;
+    // dikoreksi setelah show bila ukuran nyata berbeda).
+    let est_w = if style == "blob" {
+        380.0
+    } else if style == "nav-expand" {
+        nav_expand_w
+    } else {
+        256.0
+    };
+    let est_h = 340.0;
+    let (ox, oy) = popup::flyout_window_offset(style);
+    let (px0, py0) = popup::popup_origin(
+        (anchor_x + ox, anchor_y + oy, 0.0, 0.0),
+        (est_w, est_h),
+        main_pos,
+        scale,
+        screen,
+        true,
+    );
+    w.window()
+        .set_position(slint::PhysicalPosition::new(px0, py0));
+    if w.show().is_err() {
+        return;
+    }
+    // Paksa repaint penuh sesudah show (lihat open_popup_list:
+    // window dipakai ulang antar ukuran — piksel isi lama bisa
+    // tertinggal tanpa ini).
+    w.window().request_redraw();
+    // Ukuran nyata setelah show (tinggi = konten per gaya).
+    let win_size = w.window().size().to_logical(scale);
+    let (fw, fh) = (win_size.width, win_size.height);
+    let (fw, fh) = if fw > 0.0 && fh > 0.0 { (fw, fh) } else { (est_w, est_h) };
+    let (px, py) = popup::popup_origin(
+        (anchor_x + ox, anchor_y + oy, 0.0, 0.0),
+        (fw, fh),
+        main_pos,
+        scale,
+        screen,
+        true,
+    );
+    if (px, py) != (px0, py0) {
+        w.window()
+            .set_position(slint::PhysicalPosition::new(px, py));
+    }
+    *state_cell.borrow_mut() = Some(popup::PopupState::new(
+        popup::PopupKind::Flyout,
+        "flyout",
+        (px, py, (fw * scale) as i32, (fh * scale) as i32),
+    ));
+    ui.set_popup_open(true);
+}
+
 /// Dorong gaya chrome (style + gaya/posisi tombol) + token tema ke
 /// satu window sekunder ber-chrome. Dipakai saat window dibuat
 /// (nilai awal dari AppWindow) dan saat pengaturan chrome/tema
@@ -6053,6 +6488,12 @@ enum RadialHookEvent {
     TriggerDown,
     TriggerUp,
     Recorded(RadialShortcutConfig),
+    /// Klik mouse global (kiri/kanan) + posisi cursor saat itu
+    /// (physical px, dari LAST_MOUSE_POS) — dipakai popup window
+    /// PR #2: klik-di-luar menutup popup. Dikirim untuk SEMUA klik;
+    /// drain di main thread yang memutuskan (popup sedang tampil
+    /// + klik di luar rect + lewat masa tenggang).
+    GlobalClick { x: i32, y: i32 },
 }
 
 #[cfg(test)]
@@ -9824,6 +10265,22 @@ fn main() -> Result<(), slint::PlatformError> {
     // DocWindow terlepas (tear-off DOC, 28 Nov 2026) — pola sama dengan
     // BatchWindow; None = DOC masih di tab Panel Samping.
     let doc_win_cell: DocWinCell = std::rc::Rc::new(std::cell::RefCell::new(None));
+    // Popup window (PR #2): PopupListWindow (daftar ComboBox) +
+    // FlyoutWindow (menu profil) — dibuat EAGER di bawah (pola sama
+    // dengan radial) + state popup yang sedang tampil (satu popup
+    // dalam satu waktu; None = tidak ada popup).
+    let popup_list_cell: PopupListCell =
+        std::rc::Rc::new(std::cell::RefCell::new(None));
+    let flyout_win_cell: FlyoutWinCell =
+        std::rc::Rc::new(std::cell::RefCell::new(None));
+    let popup_state_cell: PopupStateCell =
+        std::rc::Rc::new(std::cell::RefCell::new(None));
+    // Gaya flyout saat FlyoutWindow terakhir dibuka ("" = belum
+    // pernah dibuka sesi ini) — bila gaya berubah, open_flyout
+    // membuat ulang window (piksel gaya lama bisa tertinggal bila
+    // window dipakai ulang lintas gaya + menyusut).
+    let flyout_last_style: std::rc::Rc<std::cell::RefCell<String>> =
+        std::rc::Rc::new(std::cell::RefCell::new(String::new()));
     // Waktu drag terakhir mode pet (wander tidak jalan 5 detik
     // setelah user selesai men-drag avatar).
     let pet_last_drag: Arc<Mutex<Instant>> =
@@ -11687,6 +12144,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let comment_cell_sync = comment_win_cell.clone();
         let batch_cell_sync = batch_win_cell.clone();
         let doc_cell_sync = doc_win_cell.clone();
+        let popup_list_sync = popup_list_cell.clone();
+        let flyout_sync = flyout_win_cell.clone();
         ui.on_apply_appearance(move || {
             if let Some(ui) = ui_weak.upgrade() {
                 match theme::apply_appearance(&ui) {
@@ -11698,6 +12157,7 @@ fn main() -> Result<(), slint::PlatformError> {
                         }
                         sync_bar_theme(&ui, &bar_cell_sync);
                         sync_radial_theme(&ui, &radial_cell_sync);
+                        sync_popup_theme(&ui, &popup_list_sync, &flyout_sync);
                         sync_task_theme(&ui, &task_cell_sync);
                         sync_chrome_to_windows(
                             &ui,
@@ -11728,6 +12188,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let comment_cell_sync = comment_win_cell.clone();
         let batch_cell_sync = batch_win_cell.clone();
         let doc_cell_sync = doc_win_cell.clone();
+        let popup_list_sync = popup_list_cell.clone();
+        let flyout_sync = flyout_win_cell.clone();
         ui.on_reset_appearance(move || {
             if let Some(ui) = ui_weak.upgrade() {
                 ui.set_app_color_mode(slint::SharedString::from("dark"));
@@ -11771,6 +12233,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 let _ = theme::apply_appearance(&ui);
                 sync_bar_theme(&ui, &bar_cell_sync);
                 sync_radial_theme(&ui, &radial_cell_sync);
+                sync_popup_theme(&ui, &popup_list_sync, &flyout_sync);
                 sync_task_theme(&ui, &task_cell_sync);
                 sync_chrome_to_windows(
                     &ui,
@@ -11805,6 +12268,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let comment_cell_sync = comment_win_cell.clone();
         let batch_cell_sync = batch_win_cell.clone();
         let doc_cell_sync = doc_win_cell.clone();
+        let popup_list_sync = popup_list_cell.clone();
+        let flyout_sync = flyout_win_cell.clone();
         ui.on_apply_theme_preset(move |id| {
             if let Some(ui) = ui_weak.upgrade() {
                 // Sakuga terkunci (29 Nov 2026): tanpa lisensi,
@@ -11825,6 +12290,7 @@ fn main() -> Result<(), slint::PlatformError> {
                         }
                         sync_bar_theme(&ui, &bar_cell_sync);
                         sync_radial_theme(&ui, &radial_cell_sync);
+                        sync_popup_theme(&ui, &popup_list_sync, &flyout_sync);
                         sync_task_theme(&ui, &task_cell_sync);
                         // Tema + chrome ke window sekunder yang sedang
                         // terbuka (push_chrome_to_* kini ikut dorong
@@ -11971,6 +12437,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let comment_cell_sync = comment_win_cell.clone();
         let batch_cell_sync = batch_win_cell.clone();
         let doc_cell_sync = doc_win_cell.clone();
+        let popup_list_sync = popup_list_cell.clone();
+        let flyout_sync = flyout_win_cell.clone();
         ui.on_apply_user_theme(move |id| {
             if let Some(ui) = ui_weak.upgrade() {
                 let found: Option<theme::ThemePalette> = (|| {
@@ -11992,6 +12460,7 @@ fn main() -> Result<(), slint::PlatformError> {
                                 }
                                 sync_bar_theme(&ui, &bar_cell_sync);
                                 sync_radial_theme(&ui, &radial_cell_sync);
+                                sync_popup_theme(&ui, &popup_list_sync, &flyout_sync);
                                 sync_task_theme(&ui, &task_cell_sync);
                                 // Sama seperti preset: tema ke window
                                 // sekunder yang sedang terbuka (celah #13).
@@ -16287,6 +16756,114 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
+    // Popup window (PR #2): buka/tutup dari AppWindow.
+    {
+        let list_cell = popup_list_cell.clone();
+        let flyout_cell = flyout_win_cell.clone();
+        let state_cell = popup_state_cell.clone();
+        let last_style_cell = flyout_last_style.clone();
+        let ui_weak = ui.as_weak();
+        ui.on_flyout_open_requested(move |ax, ay, style, nav_w| {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            open_flyout(
+                &ui,
+                &list_cell,
+                &flyout_cell,
+                &state_cell,
+                &last_style_cell,
+                ax,
+                ay,
+                style.as_str(),
+                nav_w,
+            );
+        });
+    }
+    {
+        let list_cell = popup_list_cell.clone();
+        let flyout_cell = flyout_win_cell.clone();
+        let state_cell = popup_state_cell.clone();
+        let ui_weak = ui.as_weak();
+        ui.on_flyout_close_requested(move || {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            // Hanya tutup bila yang tampil memang flyout (jangan
+            // kirim hasil batal ke ComboBox yang sedang tampil).
+            if matches!(
+                state_cell.borrow().as_ref(),
+                Some(popup::PopupState { kind: popup::PopupKind::Flyout, .. })
+            ) {
+                close_popup_windows(&ui, &list_cell, &flyout_cell, &state_cell);
+            }
+        });
+    }
+    {
+        let list_cell = popup_list_cell.clone();
+        let flyout_cell = flyout_win_cell.clone();
+        let state_cell = popup_state_cell.clone();
+        let ui_weak = ui.as_weak();
+        ui.on_open_combo_popup(move |ax, ay, aw, ah, id, idx| {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            open_popup_list(
+                &ui,
+                &list_cell,
+                &flyout_cell,
+                &state_cell,
+                ax,
+                ay,
+                aw,
+                ah,
+                id.as_str(),
+                idx,
+            );
+        });
+    }
+    {
+        let list_cell = popup_list_cell.clone();
+        let flyout_cell = flyout_win_cell.clone();
+        let state_cell = popup_state_cell.clone();
+        let ui_weak = ui.as_weak();
+        ui.on_close_popup_requested(move || {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            close_popup_windows(&ui, &list_cell, &flyout_cell, &state_cell);
+        });
+    }
+
+    // Popup window dibuat EAGER di sini (tersembunyi) — alasan sama
+    // dengan radial (29 Nov 2026): pembuatan window Slint deferred,
+    // `show()` saat dibuka harus bekerja pada native window yang
+    // sudah ada supaya popup muncul sinkron. Gagal di sini tidak
+    // fatal: `open_flyout` / `open_popup_list` mengirim hasil batal
+    // / tidak membuka bila window belum ada.
+    if popup_list_cell.borrow().is_none() {
+        match create_popup_list_window(
+            &ui.as_weak(),
+            &popup_list_cell,
+            &flyout_win_cell,
+            &popup_state_cell,
+        ) {
+            Some(w) => *popup_list_cell.borrow_mut() = Some(w),
+            None => eprintln!("popup: PopupListWindow::new() GAGAL — dropdown popup tidak tersedia"),
+        }
+    }
+    if flyout_win_cell.borrow().is_none() {
+        match create_flyout_window(
+            &ui.as_weak(),
+            &popup_list_cell,
+            &flyout_win_cell,
+            &popup_state_cell,
+        ) {
+            Some(w) => *flyout_win_cell.borrow_mut() = Some(w),
+            None => eprintln!("popup: FlyoutWindow::new() GAGAL — flyout popup tidak tersedia"),
+        }
+    }
+
     // Window radial dibuat EAGER di sini (tersembunyi, 29 Nov 2026):
     // dulu window baru dibuat lazy di `on_open_radial_at_cursor` —
     // native window-nya belum ada saat `show()` dipanggil, jadi Slint
@@ -20132,6 +20709,15 @@ fn main() -> Result<(), slint::PlatformError> {
                     BATCH_CTRL_HELD.store(mods & 2 != 0, Ordering::SeqCst);
                 }
                 EventType::ButtonPress(button) => {
+                    // Klik global untuk popup window (PR #2): kirim
+                    // posisi cursor terakhir — drain main thread yang
+                    // memutuskan ini klik-di-luar popup atau bukan.
+                    // Hanya kiri/kanan (tengah = trigger radial).
+                    if matches!(button, Button::Left | Button::Right) {
+                        let (x, y) =
+                            LAST_MOUSE_POS.lock().map(|p| *p).unwrap_or((0, 0));
+                        let _ = hook_tx.send(RadialHookEvent::GlobalClick { x, y });
+                    }
                     if hook_recording.load(Ordering::SeqCst) {
                         let mouse_button = match button {
                             Button::Left => 0,
@@ -20196,6 +20782,11 @@ fn main() -> Result<(), slint::PlatformError> {
     let radial_cell_poll = radial_win_cell.clone();
     let radial_last_cursor: std::rc::Rc<std::cell::Cell<Option<(i32, i32)>>> =
         std::rc::Rc::new(std::cell::Cell::new(None));
+    // Popup window (PR #2): sel + state untuk drain GlobalClick
+    // (klik-di-luar menutup popup) di closure timer di bawah.
+    let popup_list_timer = popup_list_cell.clone();
+    let flyout_timer = flyout_win_cell.clone();
+    let popup_state_timer = popup_state_cell.clone();
     let _hook_timer = slint::Timer::default();
     _hook_timer.start(
         slint::TimerMode::Repeated,
@@ -20211,6 +20802,35 @@ fn main() -> Result<(), slint::PlatformError> {
                         RadialHookEvent::TriggerUp => {
                             radial_debug_log("timer: TriggerUp → set_radial_open(false)");
                             ui.set_radial_open(false);
+                        }
+                        RadialHookEvent::GlobalClick { x, y } => {
+                            // Klik-di-luar popup (PR #2): tutup bila
+                            // klik di luar rect popup + lewat masa
+                            // tenggang 200ms (klik pembuka sendiri
+                            // tidak langsung menutup). Klik di DALAM
+                            // rect dibiarkan (ditangani window popup
+                            // itu sendiri). `should_close` dihitung
+                            // dulu supaya borrow state lepas sebelum
+                            // close (yang mengambil state itu).
+                            let should_close = popup_state_timer
+                                .borrow()
+                                .as_ref()
+                                .map(|s| {
+                                    !s.contains(x, y)
+                                        && s.opened_at.elapsed()
+                                            >= std::time::Duration::from_millis(
+                                                popup::POPUP_CLICK_GRACE_MS,
+                                            )
+                                })
+                                .unwrap_or(false);
+                            if should_close {
+                                close_popup_windows(
+                                    &ui,
+                                    &popup_list_timer,
+                                    &flyout_timer,
+                                    &popup_state_timer,
+                                );
+                            }
                         }
                         RadialHookEvent::Recorded(cfg) => {
                             if let Ok(mut current) = shortcut_for_ui.lock() {

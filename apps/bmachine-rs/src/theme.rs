@@ -1,7 +1,8 @@
 use crate::db::DatabaseService;
 use crate::{
     AppWindow, BatchWindow, CardListWindow, CommentWindow, Design, DocWindow,
-    DynamicBarWindow, RadialMenuWindow, SpreadsheetWindow, TaskManagerWindow, ToolboxWindow,
+    DynamicBarWindow, FlyoutWindow, PopupListWindow, RadialMenuWindow, SpreadsheetWindow,
+    TaskManagerWindow, ToolboxWindow,
 };
 use serde::{Deserialize, Serialize};
 use slint::{Color, ComponentHandle, Global, SharedString, VecModel};
@@ -1006,6 +1007,16 @@ pub fn sync_design_to_comment(ui: &AppWindow, w: &CommentWindow) {
 
 /// Sama seperti `sync_design_to_sheet`, untuk BatchWindow (tear-off).
 pub fn sync_design_to_batch(ui: &AppWindow, w: &BatchWindow) {
+    sync_design_tokens(&Design::get(ui), &Design::get(w));
+}
+
+/// Sama seperti `sync_design_to_sheet`, untuk PopupListWindow (PR #2).
+pub fn sync_design_to_popup_list(ui: &AppWindow, w: &PopupListWindow) {
+    sync_design_tokens(&Design::get(ui), &Design::get(w));
+}
+
+/// Sama seperti `sync_design_to_sheet`, untuk FlyoutWindow (PR #2).
+pub fn sync_design_to_flyout(ui: &AppWindow, w: &FlyoutWindow) {
     sync_design_tokens(&Design::get(ui), &Design::get(w));
 }
 

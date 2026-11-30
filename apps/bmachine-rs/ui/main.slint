@@ -397,6 +397,437 @@ component FlyoutMenu inherits Rectangle {
     }
 }
 
+// ============================================================
+// PopupListWindow — daftar opsi dropdown sebagai OS window
+// terpisah (PR #2, 30 Nov 2026). Satu-satunya cara dropdown bisa
+// MELEWATI batas window utama: Slint 1.19.1 di winit TIDAK
+// me-render popup bawaan sebagai window terpisah (dirender di dalam
+// window induk + dijepit ke ukurannya — lihat src/popup.rs).
+// Dibuat EAGER saat startup + diposisikan Rust dari anchor
+// (`absolute-position` field pemanggil). Isi = baris 36px seperti
+// daftar inline ComboBox. Tutup: pilih item (`selected`), Esc
+// (KeyBinding), klik-di-luar (Rust, hook global), atau panggil
+// `closed()` dari Rust. Ukuran: lebar = `popup-width` (lebar field
+// pemanggil, diatur Rust sebelum show); tinggi = isi (preferred).
+// ============================================================
+export component PopupListWindow inherits Window {
+    title: "BMachine";
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    default-font-family: Design.font-family;
+
+    in-out property <[string]> model: [];
+    in-out property <int> current-index: 0;
+    in property <length> popup-width: 200px;
+    callback selected(int);
+    callback closed();
+
+    width: root.popup-width;
+    height: list-layout.preferred-height;
+
+    // Esc = tutup (pola KeyBinding keys-scope AppWindow).
+    forward-focus: list-scope;
+    list-scope := FocusScope {
+        width: 100%;
+        height: 100%;
+        KeyBinding {
+            keys: @keys(Escape);
+            activated => { root.closed(); }
+        }
+
+        Rectangle {
+            width: 100%;
+            height: 100%;
+            background: Design.surface-elevated;
+            border-color: Design.border-default;
+            border-width: 1px;
+            border-radius: Design.radius-sm;
+            clip: true;
+
+            list-layout := VerticalLayout {
+                padding-top: 2px;
+                padding-bottom: 2px;
+                for item[i] in root.model : Rectangle {
+                    height: 36px;
+                    background: item-touch.has-hover ? Design.bg-hover : transparent;
+                    item-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.current-index = i;
+                            root.selected(i);
+                        }
+                    }
+                    Text {
+                        x: 10px;
+                        width: parent.width - 20px;
+                        height: 100%;
+                        text: item;
+                        font-size: Design.font-body;
+                        font-weight: root.current-index == i ? 700 : 400;
+                        color: root.current-index == i ? Design.accent : Design.text-primary;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+// ============================================================
+// FlyoutWindow — menu profil sebagai OS window terpisah
+// (PR #2, 30 Nov 2026). Isi/menu SAMA dengan FlyoutMenu yang
+// dulu hidup di AppWindow — hanya wadahnya yang pindah ke window
+// sendiri supaya BISA melewati batas window utama (di dalam
+// AppWindow, flyout terpotong di tepi bawah/kanan window —
+// laporan abeng 30 Nov 09:41). Keempat gaya (standard / blob /
+// nav-expand / profile-fill) hidup di sini, dipilih `style`;
+// ukuran window mengikuti isi (`flyout-content.preferred-height`).
+// Gaya blob: lingkarannya meluber 50px kiri + 10px atas + 40px
+// bawah dari kartu — window 380px lebar, kartu di (50, 10);
+// offset dihitung Rust (`popup::flyout_window_offset`) supaya
+// KARTU (bukan window) yang menempel anchor. Tutup: Esc
+// (KeyBinding), klik-kanan (nav-expand), `close()` dari Rust
+// (klik-di-luar via hook global). Aksi diteruskan ke AppWindow
+// via callback (Rust yang mengubah state AppWindow).
+// ============================================================
+export component FlyoutWindow inherits Window {
+    title: "BMachine";
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    default-font-family: Design.font-family;
+
+    in property <string> style: "standard";
+    in property <length> nav-expand-width: 300px;
+    in property <float> ui-scale: 1.0;
+    in property <string> user-name;
+    in property <string> greeting-text;
+    in property <bool> has-pending-update;
+    in property <string> update-latest-version;
+    in property <string> app-version;
+    in property <bool> logpanel-visible;
+    in property <bool> dynamic-bar-visible;
+    in property <string> toggle-style: "classic";
+    in property <image> avatar-image;
+    in property <bool> avatar-set;
+    in property <string> user-initial;
+    callback close();
+    callback open-settings();
+    callback open-report-bug();
+    callback open-update();
+    callback open-exit();
+    callback terminal-toggled(bool);
+    callback dynamic-bar-toggled(bool);
+
+    width: root.style == "blob" ? 380px : root.style == "nav-expand" ? root.nav-expand-width : 256px;
+    height: flyout-content.preferred-height;
+
+    // Esc = tutup (pola KeyBinding keys-scope AppWindow).
+    // focus-on-click: false supaya klik pertama ke item menu tetap
+    // sampai ke itemnya (preseden keys-scope).
+    forward-focus: flyout-scope;
+    flyout-scope := FocusScope {
+        width: 100%;
+        height: 100%;
+        focus-on-click: false;
+        KeyBinding {
+            keys: @keys(Escape);
+            activated => { root.close(); }
+        }
+
+        flyout-content := VerticalLayout {
+            // --- (a) Standar: kartu 256px seperti semula (bawaan). ---
+            if root.style == "standard" : Rectangle {
+                width: 100%;
+                height: flyout-std.preferred-height;
+                background: Design.surface-elevated;
+                border-color: Design.separator;
+                border-width: 1px;
+                border-radius: Design.radius-md;
+
+                flyout-std := FlyoutMenu {
+                    width: 100%;
+                    show-header: true;
+                    user-name: root.user-name;
+                    greeting-text: root.greeting-text;
+                    has-pending-update: root.has-pending-update;
+                    update-latest-version: root.update-latest-version;
+                    app-version: root.app-version;
+                    logpanel-visible: root.logpanel-visible;
+                    dynamic-bar-visible: root.dynamic-bar-visible;
+                    toggle-style: root.toggle-style;
+                    close() => { root.close(); }
+                    open-settings() => { root.open-settings(); }
+                    open-report-bug() => { root.open-report-bug(); }
+                    open-update() => { root.open-update(); }
+                    open-exit() => { root.open-exit(); }
+                    terminal-toggled(checked) => { root.terminal-toggled(checked); }
+                    dynamic-bar-toggled(checked) => { root.dynamic-bar-toggled(checked); }
+                }
+            }
+
+            // --- (b) Blob: gumpalan metaball (ref radial-refs/10-flyout.jpg)
+            // — lingkaran-lingkaran besar bertumpuk dengan warna isi yang
+            // sama sehingga siluetnya menyatu seperti satu blob; avatar
+            // besar (huruf pertama nama user, di atas aksen) menumpang di
+            // kiri atas. Menu tetap baris lengkap (ikon + label + saklar),
+            // bukan ikon saja. Kartu 280px di (50, 10) dalam window 380px
+            // supaya lingkaran yang meluber (50px kiri, 10px atas, 40px
+            // bawah) tetap di dalam window.
+            if root.style == "blob" : Rectangle {
+                width: 100%;
+                height: blob-card.preferred-height + 50px;
+                background: transparent;
+
+                blob-card := Rectangle {
+                    x: 50px; y: 10px;
+                    width: 280px;
+                    height: blob-content.preferred-height;
+                    background: transparent;
+
+                    // Gumpalan: lingkaran utama + 2 satelit (isi sama, tanpa
+                    // border — di mana bertumpuk, siluet menyatu).
+                    Rectangle {
+                        x: -50px; y: 60px; width: 380px; height: 380px;
+                        background: Design.surface-elevated;
+                        border-radius: 190px;
+                    }
+                    Rectangle {
+                        x: 110px; y: -10px; width: 150px; height: 150px;
+                        background: Design.surface-elevated;
+                        border-radius: 75px;
+                    }
+                    Rectangle {
+                        x: -40px; y: parent.height - 120px; width: 160px; height: 160px;
+                        background: Design.surface-elevated;
+                        border-radius: 80px;
+                    }
+
+                    blob-content := VerticalLayout {
+                        width: 100%;
+                        padding: Design.space-md;
+                        spacing: 4px;
+
+                        // Baris avatar besar + nama/sapaan.
+                        HorizontalLayout {
+                            height: 88px;
+                            spacing: 12px;
+                            Rectangle {
+                                width: 88px;
+                                height: 88px;
+                                background: Design.accent;
+                                border-radius: 44px;
+                                clip: true;
+                                Image {
+                                    width: 100%;
+                                    height: 100%;
+                                    source: root.avatar-image;
+                                    image-fit: cover;
+                                    visible: root.avatar-set;
+                                }
+                                Text {
+                                    text: root.user-initial;
+                                    font-size: 34px;
+                                    font-weight: 800;
+                                    color: #ffffff;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                    visible: !root.avatar-set;
+                                }
+                            }
+                            VerticalLayout {
+                                spacing: 2px;
+                                alignment: center;
+                                Text {
+                                    text: root.user-name;
+                                    font-size: Design.font-h3;
+                                    font-weight: 700;
+                                    color: Design.text-primary;
+                                }
+                                HorizontalLayout {
+                                    height: 18px;
+                                    spacing: 6px;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Rectangle {
+                                            width: 8px;
+                                            height: 8px;
+                                            background: Design.status-success;
+                                            border-radius: 4px;
+                                        }
+                                    }
+                                    Text {
+                                        text: root.greeting-text;
+                                        font-size: Design.font-caption;
+                                        color: Design.text-secondary;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+
+                        flyout-blob-menu := FlyoutMenu {
+                            width: 100%;
+                            show-header: false;
+                            user-name: root.user-name;
+                            greeting-text: root.greeting-text;
+                            has-pending-update: root.has-pending-update;
+                            update-latest-version: root.update-latest-version;
+                            app-version: root.app-version;
+                            logpanel-visible: root.logpanel-visible;
+                            dynamic-bar-visible: root.dynamic-bar-visible;
+                            toggle-style: root.toggle-style;
+                            close() => { root.close(); }
+                            open-settings() => { root.open-settings(); }
+                            open-report-bug() => { root.open-report-bug(); }
+                            open-update() => { root.open-update(); }
+                            open-exit() => { root.open-exit(); }
+                            terminal-toggled(checked) => { root.terminal-toggled(checked); }
+                            dynamic-bar-toggled(checked) => { root.dynamic-bar-toggled(checked); }
+                        }
+                    }
+                }
+            }
+
+            // --- (c) Nav melebar ke bawah (ide abeng 20:52): pill nav ITU
+            // SENDIRI yang melebar — panel menempel di bawah nav (lebar =
+            // avatar + gap + kapsul, dari `nav-expand-width`), latar sama
+            // dengan kapsul nav, tanpa reflow (overlay). Tutup: klik-kanan
+            // di panel, Esc.
+            if root.style == "nav-expand" : Rectangle {
+                width: 100%;
+                height: flyout-nav.preferred-height;
+                background: Design.nav-pill-bg;
+                border-color: Design.nav-pill-border;
+                border-width: 1px;
+                // Radius dibatasi setengah tinggi avatar (22px·scale):
+                // nav-pill-radius 999px hanya benar untuk pill setinggi
+                // 44px; di panel setinggi ±350px itu jadi stadion yang
+                // memakan header dan footer — diukur dari screenshot.
+                border-radius: min(Design.nav-pill-radius, 22px * root.ui-scale);
+
+                // Klik-kanan di panel = tutup (klik kiri di luar ditangkap
+                // hook global Rust).
+                nav-close-touch := TouchArea {
+                    width: 100%;
+                    height: 100%;
+                    pointer-event(ev) => {
+                        if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                            root.close();
+                        }
+                    }
+                }
+
+                flyout-nav := FlyoutMenu {
+                    width: 100%;
+                    show-header: true;
+                    close-on-right-click: true;
+                    user-name: root.user-name;
+                    greeting-text: root.greeting-text;
+                    has-pending-update: root.has-pending-update;
+                    update-latest-version: root.update-latest-version;
+                    app-version: root.app-version;
+                    logpanel-visible: root.logpanel-visible;
+                    dynamic-bar-visible: root.dynamic-bar-visible;
+                    toggle-style: root.toggle-style;
+                    close() => { root.close(); }
+                    open-settings() => { root.open-settings(); }
+                    open-report-bug() => { root.open-report-bug(); }
+                    open-update() => { root.open-update(); }
+                    open-exit() => { root.open-exit(); }
+                    terminal-toggled(checked) => { root.terminal-toggled(checked); }
+                    dynamic-bar-toggled(checked) => { root.dynamic-bar-toggled(checked); }
+                }
+            }
+
+            // --- (d) Isi profil (ref pet-refs/profile-theme-ref.jpg):
+            // kartu sama seperti standar, tapi blok header diisi warna
+            // aksen profil (Settings.Accent / preset aktif) dengan avatar
+            // bulat besar + nama + sapaan putih di atasnya.
+            if root.style == "profile-fill" : Rectangle {
+                width: 100%;
+                height: flyout-fill.preferred-height;
+                background: Design.surface-elevated;
+                border-color: Design.separator;
+                border-width: 1px;
+                border-radius: Design.radius-md;
+                clip: true;
+
+                flyout-fill := VerticalLayout {
+                    // Blok header aksen.
+                    Rectangle {
+                        background: Design.accent;
+                        HorizontalLayout {
+                            padding: Design.space-md;
+                            spacing: 12px;
+                            Rectangle {
+                                width: 48px;
+                                height: 48px;
+                                background: #ffffff;
+                                border-radius: 24px;
+                                clip: true;
+                                Image {
+                                    width: 100%;
+                                    height: 100%;
+                                    source: root.avatar-image;
+                                    image-fit: cover;
+                                    visible: root.avatar-set;
+                                }
+                                Text {
+                                    text: root.user-initial;
+                                    font-size: 20px;
+                                    font-weight: 800;
+                                    color: Design.accent;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                    visible: !root.avatar-set;
+                                }
+                            }
+                            VerticalLayout {
+                                spacing: 2px;
+                                alignment: center;
+                                Text {
+                                    text: root.user-name;
+                                    font-size: Design.font-h3;
+                                    font-weight: 700;
+                                    color: #ffffff;
+                                }
+                                Text {
+                                    text: root.greeting-text;
+                                    font-size: Design.font-caption;
+                                    color: #ffffff.with-alpha(0.85);
+                                }
+                            }
+                        }
+                    }
+                    FlyoutMenu {
+                        width: 100%;
+                        show-header: false;
+                        user-name: root.user-name;
+                        greeting-text: root.greeting-text;
+                        has-pending-update: root.has-pending-update;
+                        update-latest-version: root.update-latest-version;
+                        app-version: root.app-version;
+                        logpanel-visible: root.logpanel-visible;
+                        dynamic-bar-visible: root.dynamic-bar-visible;
+                        toggle-style: root.toggle-style;
+                        close() => { root.close(); }
+                        open-settings() => { root.open-settings(); }
+                        open-report-bug() => { root.open-report-bug(); }
+                        open-update() => { root.open-update(); }
+                        open-exit() => { root.open-exit(); }
+                        terminal-toggled(checked) => { root.terminal-toggled(checked); }
+                        dynamic-bar-toggled(checked) => { root.dynamic-bar-toggled(checked); }
+                    }
+                }
+            }
+        }
+    }
+}
+
 export component TaskManagerWindow inherits Window {
     title: "Tugas — " + Design.forja-name;
     width: 340px;
@@ -984,6 +1415,28 @@ export component AppWindow inherits Window {
     callback close-radial-window();
     callback open-toolbox-window(string);
     callback open-report-bug();
+    // Popup window (PR #2): dropdown/flyout sebagai OS window terpisah.
+    // `popup-open` = ada popup tampil (diatur Rust); Esc menutupnya
+    // (cabang pertama KeyBinding Escape di bawah).
+    in-out property <bool> popup-open: false;
+    // Kanal hasil PopupListWindow (ComboBox mode popup): Rust menulis
+    // ketiganya tiap popup ditutup (pilih: index >= 0; batal: -1);
+    // `popup-result-seq` naik tiap hasil supaya `changed` di ComboBox
+    // menembak walau id+index sama dengan hasil sebelumnya.
+    in-out property <string> popup-result-id: "";
+    in-out property <int> popup-result-index: 0;
+    in-out property <int> popup-result-seq: 0;
+    // Model PopupListWindow yang sedang dibuka (ditulis view pemanggil
+    // sebelum `open-combo-popup`; dibaca Rust di callback itu).
+    in-out property <[string]> combo-popup-model: [];
+    // Flyout profil: buka/tutup FlyoutWindow (anchor = posisi kartu
+    // flyout relatif window utama, logical px; style + lebar nav-expand).
+    callback flyout-open-requested(length, length, string, length);
+    callback flyout-close-requested();
+    // ComboBox mode popup: buka PopupListWindow (anchor + id + index).
+    callback open-combo-popup(length, length, length, length, string, int);
+    // Tutup popup apa pun yang sedang tampil (Esc AppWindow / ganti overlay).
+    callback close-popup-requested();
     // Backup / restore database (Settings → General → DATA).
     callback export-database();
     callback import-database();
@@ -1014,8 +1467,21 @@ export component AppWindow inherits Window {
         keys-scope.focus();
         // Window radial ikut tertutup bila overlay lain dibuka.
         root.radial-open = false;
+        // Popup OS window (flyout / daftar ComboBox) tidak boleh
+        // mengambang di atas overlay yang baru dibuka (PR #2).
+        root.close-popup-requested();
     }
-    changed show-flyout => { if (root.show-flyout) { keys-scope.focus(); } }
+    changed show-flyout => {
+        if (root.show-flyout) {
+            keys-scope.focus();
+            // Flyout kini FlyoutWindow (OS window, PR #2): Rust
+            // memosisikan + menampilkan window di anchor avatar
+            // (kiri avatar, bawah avatar + 8px).
+            root.flyout-open-requested(avatar-btn.absolute-position.x, avatar-btn.absolute-position.y + avatar-btn.height + 8px * root.ui-scale, root.app-flyout-style, 44px * root.ui-scale + Design.nav-gap * root.ui-scale + pill-content.preferred-width);
+        } else {
+            root.flyout-close-requested();
+        }
+    }
     // Tab Toolbox yang dibuka dari Radial Menu (submenu TOOLBOX) —
     // two-way dengan ToolboxView.tool-tab supaya radial bisa membuka
     // TOOLBOX langsung pada tab MantraNama / MantraGanda / PsdBucin.
@@ -1586,7 +2052,11 @@ export component AppWindow inherits Window {
         KeyBinding {
             keys: @keys(Escape);
             activated => {
-                if (root.dialog-open != "") {
+                if (root.popup-open) {
+                    // Popup OS window paling atas (flyout / daftar
+                    // ComboBox) — Esc menutupnya dulu (PR #2).
+                    root.close-popup-requested();
+                } else if (root.dialog-open != "") {
                     root.dialog-open = "";
                 } else if (root.overlay-view == "EXPLORER") {
                     // Prioritas Esc Explorer: dialog → tab-ctx → ctx →
@@ -2970,6 +3440,13 @@ export component AppWindow inherits Window {
         hide-dynamic-bar() => { root.hide-dynamic-bar(); }
         radial-style <=> root.app-radial-style-user;
         radial-settings-changed() => { root.radial-settings-changed(); }
+        // Popup window (PR #2): kanal hasil PopupListWindow + model
+        // yang sedang dibuka + permintaan buka popup dari ComboBox.
+        popup-result-id <=> root.popup-result-id;
+        popup-result-index <=> root.popup-result-index;
+        popup-result-seq <=> root.popup-result-seq;
+        combo-popup-model <=> root.combo-popup-model;
+        open-combo-popup(ax, ay, aw, ah, id, idx) => { root.open-combo-popup(ax, ay, aw, ah, id, idx); }
         radial-slot-ids <=> root.app-radial-slot-ids;
         radial-slot-labels <=> root.app-radial-slot-labels;
         radial-slot-shorts <=> root.app-radial-slot-shorts;
@@ -3607,333 +4084,6 @@ export component AppWindow inherits Window {
         join-path(dir, name) => { root.ex-join-path(dir, name) }
     }
 
-    // ===== Flyout profil (overlay, di bawah tombol profil) =====
-    // Posisi menempel tombol pemanggil (C#: Button.Flyout di tombol
-    // akun — bawah tombol, rata kiri): x = tepi kiri tombol avatar
-    // dan y = bawah tombol avatar + jarak 8px*scale — keduanya dari
-    // absolute-position avatar (avatar kini di tengah bar atas sejak
-    // 27 Nov 20:04 dan tingginya 44px*scale, jadi x DAN y tidak boleh
-    // hardcode lagi). DULU: x di tengah layar + y 60px — SALAH (abeng,
-    // 27 Nov 18:48: flyout muncul di tengah, harusnya di posisi
-    // tombol yang memanggilnya).
-    // ===== Flyout profil — 4 gaya (Settings → Profile, DB
-    // Settings.ProfileFlyoutStyle; lihat DESIGN_SYSTEM.md §18.3).
-    // Semua gaya menempel tombol pemanggil (C#: Button.Flyout di
-    // tombol akun — bawah tombol, rata kiri): x = tepi kiri tombol
-    // avatar dan y = bawah tombol avatar + jarak 8px*scale — dari
-    // absolute-position avatar (jangan hardcode — abeng 27 Nov
-    // 18:48: flyout muncul di tengah, harusnya di posisi tombol
-    // yang memanggilnya). Isi/menu SAMA di semua gaya (komponen
-    // FlyoutMenu di atas) — hanya wadahnya yang berubah.
-    // --- Penangkap klik-di-luar (hanya gaya nav-expand): menutup
-    // flyout saat klik kiri/kanan di area konten di bawah nav.
-    // Dinyatakan SEBELUM panel nav-expand supaya panel (z-order
-    // lebih tinggi) tetap menerima kliknya sendiri; nav bar berada
-    // di atas area ini sehingga avatar + tab HOME/BATCH tetap
-    // bisa diklik.
-    if root.show-flyout && root.overlay-view == "" && root.app-flyout-style == "nav-expand" : TouchArea {
-        x: 0;
-        y: avatar-btn.absolute-position.y + avatar-btn.height;
-        width: 100%;
-        height: root.height - (avatar-btn.absolute-position.y + avatar-btn.height);
-        pointer-event(ev) => {
-            if (ev.kind == PointerEventKind.down && (ev.button == PointerEventButton.left || ev.button == PointerEventButton.right)) {
-                root.show-flyout = false;
-            }
-        }
-    }
-
-    // --- (a) Standar: kartu 256px seperti semula (bawaan). ---
-    if root.show-flyout && root.overlay-view == "" && root.app-flyout-style == "standard" : Rectangle {
-        x: avatar-btn.absolute-position.x;
-        y: avatar-btn.absolute-position.y + avatar-btn.height + 8px * root.ui-scale;
-        width: 256px;
-        height: flyout-std.preferred-height;
-        background: Design.surface-elevated;
-        border-color: Design.separator;
-        border-width: 1px;
-        border-radius: Design.radius-md;
-
-        flyout-std := FlyoutMenu {
-            width: 100%;
-            show-header: true;
-            user-name: root.app-user-name;
-            greeting-text: root.greeting-text;
-            has-pending-update: root.has-pending-update;
-            update-latest-version: root.update-latest-version;
-            app-version: root.app-version;
-            logpanel-visible <=> root.show-logpanel;
-            dynamic-bar-visible <=> root.app-dynamic-bar-visible;
-            toggle-style: root.app-toggle-style;
-            close() => { root.show-flyout = false; }
-            open-settings() => { root.overlay-view = "SETTINGS"; root.list-category = ""; root.selected-card = ""; }
-            open-report-bug() => { root.open-report-bug(); }
-            open-update() => { root.dialog-open = "UPDATE"; }
-            open-exit() => { root.dialog-open = "EXIT"; }
-            terminal-toggled(checked) => { root.show-logpanel = checked; }
-            dynamic-bar-toggled(checked) => { if (checked) { root.open-dynamic-bar(); } else { root.hide-dynamic-bar(); } }
-        }
-    }
-
-    // --- (b) Blob: gumpalan metaball (ref radial-refs/10-flyout.jpg)
-    // — lingkaran-lingkaran besar bertumpuk dengan warna isi yang
-    // sama sehingga siluetnya menyatu seperti satu blob; avatar
-    // besar (huruf pertama nama user, di atas aksen) menumpang di
-    // kiri atas. Menu tetap baris lengkap (ikon + label + saklar),
-    // bukan ikon saja — isi flyout ada 5 item + 2 saklar, tidak
-    // muat jadi 3 ikon seperti ref.
-    if root.show-flyout && root.overlay-view == "" && root.app-flyout-style == "blob" : Rectangle {
-        x: avatar-btn.absolute-position.x;
-        y: avatar-btn.absolute-position.y + avatar-btn.height + 8px * root.ui-scale;
-        width: 280px;
-        height: blob-content.preferred-height;
-        background: transparent;
-
-        // Gumpalan: lingkaran utama + 2 satelit (isi sama, tanpa
-        // border — di mana bertumpuk, siluet menyatu). Geometri
-        // diukur dari screenshot: lingkaran utama 380px agar
-        // baris footer ("Terbaru") tidak terpotong tepinya, dan
-        // satelit atas digeser ke kiri (x 110px) agar nama user
-        // sepenuhnya di atas blob, bukan separuh di latar
-        // dashboard.
-        Rectangle {
-            x: -50px; y: 60px; width: 380px; height: 380px;
-            background: Design.surface-elevated;
-            border-radius: 190px;
-        }
-        Rectangle {
-            x: 110px; y: -10px; width: 150px; height: 150px;
-            background: Design.surface-elevated;
-            border-radius: 75px;
-        }
-        Rectangle {
-            x: -40px; y: parent.height - 120px; width: 160px; height: 160px;
-            background: Design.surface-elevated;
-            border-radius: 80px;
-        }
-
-        blob-content := VerticalLayout {
-            width: 100%;
-            padding: Design.space-md;
-            spacing: 4px;
-
-            // Baris avatar besar + nama/sapaan.
-            HorizontalLayout {
-                height: 88px;
-                spacing: 12px;
-                Rectangle {
-                    width: 88px;
-                    height: 88px;
-                    background: Design.accent;
-                    border-radius: 44px;
-                    clip: true;
-                    Image {
-                        width: 100%;
-                        height: 100%;
-                        source: root.app-avatar-image;
-                        image-fit: cover;
-                        visible: root.app-avatar-set;
-                    }
-                    Text {
-                        text: root.app-user-initial;
-                        font-size: 34px;
-                        font-weight: 800;
-                        color: #ffffff;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                        visible: !root.app-avatar-set;
-                    }
-                }
-                VerticalLayout {
-                    spacing: 2px;
-                    alignment: center;
-                    Text {
-                        text: root.app-user-name;
-                        font-size: Design.font-h3;
-                        font-weight: 700;
-                        color: Design.text-primary;
-                    }
-                    HorizontalLayout {
-                        height: 18px;
-                        spacing: 6px;
-                        VerticalLayout {
-                            alignment: center;
-                            Rectangle {
-                                width: 8px;
-                                height: 8px;
-                                background: Design.status-success;
-                                border-radius: 4px;
-                            }
-                        }
-                        Text {
-                            text: root.greeting-text;
-                            font-size: Design.font-caption;
-                            color: Design.text-secondary;
-                            vertical-alignment: center;
-                        }
-                    }
-                }
-            }
-
-            flyout-blob-menu := FlyoutMenu {
-                width: 100%;
-                show-header: false;
-                user-name: root.app-user-name;
-                greeting-text: root.greeting-text;
-                has-pending-update: root.has-pending-update;
-                update-latest-version: root.update-latest-version;
-                app-version: root.app-version;
-                logpanel-visible <=> root.show-logpanel;
-                dynamic-bar-visible <=> root.app-dynamic-bar-visible;
-                toggle-style: root.app-toggle-style;
-                close() => { root.show-flyout = false; }
-                open-settings() => { root.overlay-view = "SETTINGS"; root.list-category = ""; root.selected-card = ""; }
-                open-report-bug() => { root.open-report-bug(); }
-                open-update() => { root.dialog-open = "UPDATE"; }
-                open-exit() => { root.dialog-open = "EXIT"; }
-                terminal-toggled(checked) => { root.show-logpanel = checked; }
-                dynamic-bar-toggled(checked) => { if (checked) { root.open-dynamic-bar(); } else { root.hide-dynamic-bar(); } }
-            }
-        }
-    }
-
-    // --- (c) Nav melebar ke bawah (ide abeng 20:52): pill nav ITU
-    // SENDIRI yang melebar — panel menempel di bawah nav (x = tepi
-    // kiri avatar, lebar = avatar + gap + kapsul), latar sama dengan
-    // kapsul nav, tanpa reflow (overlay). Tutup: klik-di-luar
-    // (penangkap di atas), klik-kanan (penangkap + panel), Esc.
-    if root.show-flyout && root.overlay-view == "" && root.app-flyout-style == "nav-expand" : Rectangle {
-        x: avatar-btn.absolute-position.x;
-        y: avatar-btn.absolute-position.y + avatar-btn.height + 4px * root.ui-scale;
-        width: 44px * root.ui-scale + Design.nav-gap * root.ui-scale + pill-content.preferred-width;
-        height: flyout-nav.preferred-height;
-        background: Design.nav-pill-bg;
-        border-color: Design.nav-pill-border;
-        border-width: 1px;
-        // Radius dibatasi setengah tinggi avatar (22px·scale):
-        // nav-pill-radius 999px hanya benar untuk pill setinggi
-        // 44px; di panel setinggi ±350px itu jadi stadion yang
-        // memakan header (nama di luar panel) dan footer
-        // ("Terbaru" di luar panel) — diukur dari screenshot.
-        border-radius: min(Design.nav-pill-radius, 22px * root.ui-scale);
-
-        // Klik-kanan di panel = tutup (klik kiri di luar ditangkap
-        // penangkap di atas).
-        nav-close-touch := TouchArea {
-            width: 100%;
-            height: 100%;
-            pointer-event(ev) => {
-                if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
-                    root.show-flyout = false;
-                }
-            }
-        }
-
-        flyout-nav := FlyoutMenu {
-            width: 100%;
-            show-header: true;
-            close-on-right-click: true;
-            user-name: root.app-user-name;
-            greeting-text: root.greeting-text;
-            has-pending-update: root.has-pending-update;
-            update-latest-version: root.update-latest-version;
-            app-version: root.app-version;
-            logpanel-visible <=> root.show-logpanel;
-            dynamic-bar-visible <=> root.app-dynamic-bar-visible;
-            toggle-style: root.app-toggle-style;
-            close() => { root.show-flyout = false; }
-            open-settings() => { root.overlay-view = "SETTINGS"; root.list-category = ""; root.selected-card = ""; }
-            open-report-bug() => { root.open-report-bug(); }
-            open-update() => { root.dialog-open = "UPDATE"; }
-            open-exit() => { root.dialog-open = "EXIT"; }
-            terminal-toggled(checked) => { root.show-logpanel = checked; }
-            dynamic-bar-toggled(checked) => { if (checked) { root.open-dynamic-bar(); } else { root.hide-dynamic-bar(); } }
-        }
-    }
-
-    // --- (d) Isi profil (ref pet-refs/profile-theme-ref.jpg):
-    // kartu sama seperti standar, tapi blok header diisi warna
-    // aksen profil (Settings.Accent / preset aktif) dengan avatar
-    // bulat besar + nama + sapaan putih di atasnya.
-    if root.show-flyout && root.overlay-view == "" && root.app-flyout-style == "profile-fill" : Rectangle {
-        x: avatar-btn.absolute-position.x;
-        y: avatar-btn.absolute-position.y + avatar-btn.height + 8px * root.ui-scale;
-        width: 256px;
-        height: flyout-fill.preferred-height;
-        background: Design.surface-elevated;
-        border-color: Design.separator;
-        border-width: 1px;
-        border-radius: Design.radius-md;
-        clip: true;
-
-        flyout-fill := VerticalLayout {
-            // Blok header aksen.
-            Rectangle {
-                background: Design.accent;
-                HorizontalLayout {
-                    padding: Design.space-md;
-                    spacing: 12px;
-                    Rectangle {
-                        width: 48px;
-                        height: 48px;
-                        background: #ffffff;
-                        border-radius: 24px;
-                        clip: true;
-                        Image {
-                            width: 100%;
-                            height: 100%;
-                            source: root.app-avatar-image;
-                            image-fit: cover;
-                            visible: root.app-avatar-set;
-                        }
-                        Text {
-                            text: root.app-user-initial;
-                            font-size: 20px;
-                            font-weight: 800;
-                            color: Design.accent;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                            visible: !root.app-avatar-set;
-                        }
-                    }
-                    VerticalLayout {
-                        spacing: 2px;
-                        alignment: center;
-                        Text {
-                            text: root.app-user-name;
-                            font-size: Design.font-h3;
-                            font-weight: 700;
-                            color: #ffffff;
-                        }
-                        Text {
-                            text: root.greeting-text;
-                            font-size: Design.font-caption;
-                            color: #ffffff.with-alpha(0.85);
-                        }
-                    }
-                }
-            }
-            FlyoutMenu {
-                width: 100%;
-                show-header: false;
-                user-name: root.app-user-name;
-                greeting-text: root.greeting-text;
-                has-pending-update: root.has-pending-update;
-                update-latest-version: root.update-latest-version;
-                app-version: root.app-version;
-                logpanel-visible <=> root.show-logpanel;
-                dynamic-bar-visible <=> root.app-dynamic-bar-visible;
-                toggle-style: root.app-toggle-style;
-                close() => { root.show-flyout = false; }
-                open-settings() => { root.overlay-view = "SETTINGS"; root.list-category = ""; root.selected-card = ""; }
-                open-report-bug() => { root.open-report-bug(); }
-                open-update() => { root.dialog-open = "UPDATE"; }
-                open-exit() => { root.dialog-open = "EXIT"; }
-                terminal-toggled(checked) => { root.show-logpanel = checked; }
-                dynamic-bar-toggled(checked) => { if (checked) { root.open-dynamic-bar(); } else { root.hide-dynamic-bar(); } }
-            }
-        }
-    }
     // ===== Toast (umpan balik aksi, hilang sendiri 2,5 detik) =====
     // Sakuga (29 Nov 2026, abeng 11:17): notifikasi/toast punya style
     // Sakuga sendiri — bukan sekadar token generik: bg tint pink
