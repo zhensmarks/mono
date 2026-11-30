@@ -1,3 +1,24 @@
+## 2026-12-01 — Dex (tindak lanjut temuan agen zona-mati 1 Des 03:57) — Footer panel log TIDAK mati: temuan sebelumnya salah ukur koordinat — tanpa perubahan kode
+
+- Diubah: **tidak ada file kode** — hanya entri ini (koreksi catatan "Masih terbuka" di entri zona-mati Settings). Investigasi membuktikan footer panel log tidak pernah mati; kelima probe sebelumnya meleset dari tombolnya (bukti ukur piksel di bawah).
+- Alasan / bukti: geometri footer terukur dari screenshot (window 960×640 di (160,80), panel 288px): tombol FILES y **664–699**, KIRIM KE FORJA x **836–926**, BUKA WINDOW BARU x **~930–1009**; bar TARGET tab MASTER y **670–699**, ikon refresh tengah **(1083,681)**. Kelima probe lama vs rect itu:
+  - pr-term-09: kursor (1025,689) — **16px di kanan** tombol BUKA (x>1009, area spacer kosong); pr-term-09b: (1020,688) — 11px di kanan.
+  - pr-deadzone-72/73: kursor (995,661) — **3px di ATAS** tombol BUKA (tepi atas y=664, yang diklik = celah spacing Flickable–footer); pr-deadzone-74: (870,661) — 3px di atas tombol KIRIM.
+  - pr-deadzone-76/77: kursor (1085,663) — **~11px di atas** TouchArea refresh (y~674), di atas bar TARGET (tepi atas y=670).
+  - "Resize 960×750 tidak menghidupkan footer" juga konsisten dengan salah ukur: footer ikut turun ke y~770+ (bawah window 750px) sementara klik tetap di y~670 (area list kosong) — dan bawah window (y=830) keluar layar 800px. Dugaan Flickable `vertical-stretch: 1` (logpanel.slint:507/:621) **tidak terbukti dan tidak diperlukan**: Flickable tidak menutupi footer (footer = anak terakhir VerticalLayout, tidak tumpang tindih; hover di atas tombol langsung pointer).
+- Terverifikasi:
+  - **Build exit 0** (resep anti-OOM, 2,67 dtk no-op; 73 warning = baseline). **`cargo test` exit 0: 401 passed, 0 failed, 1 ignored (main) + 3 passed (installer)** — sama persis baseline.
+  - **GUI Xvfb :98, APPDATA terisolasi `~/workspace/appdata-logfooter`, prefix `pr-logfooter-*.png` di `~/workspace/rust-gui-contoh/`, klik nyata + ukur piksel:**
+    - Hover BUKA WINDOW BARU di tengah tombol (972,681): kursor **tangan (pointer)** + latar hover (`pr-logfooter-03`).
+    - Klik BUKA WINDOW BARU → **overlay Explorer terbuka** (DETAIL/DAFTAR/THUMB/TILES/SPLIT, Quick Access, "Folder ini kosong"), panel log tertutup — persis handler `open-explorer` di `ui/main.slint:3532` (`ex-open()` + `overlay-view="EXPLORER"` + `show-logpanel=false`) (`pr-logfooter-04`). Jadi tombol ini = Explorer, BUKAN Trello (koreksi lama).
+    - Klik KIRIM KE FORJA di tengah tombol (881,681) → tab utama pindah ke **FORJA** + toast **"Folder tidak ditemukan: "** (handler `on_batch_add_folder` — `ex-cur-path` kosong di appdata tes, jadi cabang bukan-direktori; yang dibuktikan: klik sampai ke handler Rust) (`pr-logfooter-07`).
+    - Hover refresh MASTER tepat di tengah ikon (1083,681): kursor **tangan** + latar hover `#22272B` pada kotak 22×22 — TouchArea hidup **tepat di atas ikon**; SvgIcon di atas TouchArea TIDAK menelan klik (berbeda dengan kasus OptionChip — ikon hanya 14px, bukan Rectangle penuh) (`pr-logfooter-09`). Klik refresh → panel tetap utuh di tab MASTER, tanpa crash (`pr-logfooter-10`); efeknya repush senyap (`on_mb_refresh` → `repush_panel_extra`, tree kosong) — dibuktikan lewat baca kode + hover, bukan lewat perubahan visual (tree kosong tidak berubah).
+    - Tab FILES/MASTER tetap jalan (klik MASTER ganti tab, `pr-logfooter-08`); DB tes `Dashboard.IsLogPanelOpen=True` sesudah tes.
+  - Instance tes dimatikan per PID eksplisit (20620 → 20622); tidak ada instance tertinggal.
+- Masih terbuka:
+  - **Kosmetik (bukan mati klik): label "KIRIM KE FORJA" terpotong** — tampil "KIRIM KE FORJ…" (huruf A terpotong tepi tombol) karena dua tombol harus muat di panel 288px. Perlu keputusan terpisah (pendekkan label / kecilkan font / lebarkan panel) — TIDAK diubah di sini (brief: jangan ubah tampilan).
+  - Verifikasi akhir di PC abeng — menunggu ronde RDP.
+
 ## 2026-12-01 — Dex (temuan 30 Nov 22:34 saat verifikasi Hairline) — Zona mati klik Settings: TouchArea OptionChip/ColorModeCard/FontCard pindah ke anak terakhir
 
 - Diubah (2 file, +28/−12):
