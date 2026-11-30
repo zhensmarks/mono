@@ -1,3 +1,47 @@
+## 2026-12-01 — Dex — Optimasi performa: ukur dulu, QA/pinned tabs sekali per sesi, build release GAGAL OOM di VM
+
+- Diubah (2 file, +16/−3):
+  - **`src/explorer.rs`**: field baru `ExplorerState::qa_loaded: bool` (default false).
+  - **`src/main.rs`**: `on_ex_open` hanya memanggil `ex_load_qa_pins` bila `!st.qa_loaded`; `ex_load_qa_pins` menandai `st.qa_loaded = true` sesudah muat. Instrumentasi sementara `[perf]` (eprintln di `on_save_logpanel_open` + `on_ex_open`, dipakai hanya untuk ukur) **dihapus** — tidak ada sisa `PERF-TEMP`/`[perf]` di `src/`.
+- Alasan: buka panel log = outlier lambat (lihat tabel). `ex-open()` jalan di tiap buka panel dan selama ini selalu baca ulang 2 kunci DB + parse JSON + dorong ulang 8 model QA/pinned-tabs, membangun ulang `for` Explorer tanpa alasan. Aksi pin/unpin QA memutasi `st.qa` + mendorong langsung via `ex_push_qa`; pinned tabs dikelola properti Slint sendiri (callback simpan hanya menulis DB) — jadi skip muat ulang tidak menghilangkan perubahan apa pun. Restart app = muat ulang (flag kembali false).
+- Temuan ukur (VM Linux, Xvfb :98, `SLINT_BACKEND=winit-software`, APPDATA terisolasi, sampling screenshot ~300 ms, detector settle sudah potong strip Dynamic Bar y<60):
+  - **Callback Rust BUKAN biang lambat**: `save-logpanel-open` 13–25 ms, `ex-open` 3–4 ms (diukur eprintln sementara, sudah dihapus). Sisa ~1,3 dtk buka panel ada di layout/render Slint build debug.
+  - **Buka panel = 650 ms CPU 100%** (satu core) mulai ~400 ms sesudah Ctrl+L; tutup panel = TIDAK ada burst; ganti tab FILES→MASTER = TIDAK ada burst. Jadi biaya spesifik pada transisi buka (subtree panel 0→288px + content-width 944→648px), bukan pada callback atau isi tab.
+  - **Tersangka awal (dari brief)**: (1) popup dibuat ulang tiap buka — TERBANTAH, semua popup sudah EAGER sejak startup; (2) highlight nav dianimasikan — TIDAK ADA animasi posisi, hanya fade background 150 ms; (3) relayout sidebar collapse — benar ada (collapse 849/1918 ms), tapi satu keluarga dengan buka panel; (4) build debug tidak dioptimasi — YA, ini yang terbesar (lihat sinyal release di bawah); (5) first-open panel ~4 dtk — TIDAK TERULANG di VM (buka pertama 1295–1322 ms, sama dengan buka kedua).
+  - **Koreksi pengukuran**: Ctrl+L HANYA membuka panel (`show-logpanel = true` tanpa syarat di `ui/main.slint` KeyBinding) — TIDAK pernah menutup. Pengukuran "tutup via Ctrl+L" (pr-perf-02/03/07) TIDAK VALID (yang terukur denyut Dynamic Bar, bukan panel). Tutup yang benar = tombol × / toggle TERMINAL.
+- Terverifikasi:
+  - **Build debug exit 0** (resep anti-OOM, 118 dtk incremental sesudah edit; 73 warning = baseline). **`cargo test` exit 0: 401 passed, 0 failed, 1 ignored (main) + 3 passed (installer)** — sama persis baseline.
+  - **GUI Xvfb :98, APPDATA terisolasi `~/workspace/appdata-perf`, prefix `pr-perf-27..32` di `~/workspace/rust-gui-contoh/`, klik nyata + Ctrl+L nyata:**
+    - Buka panel #1 (Ctrl+L): 1322/2398 ms; tutup (×): 470/1545 ms; buka #2 (Ctrl+L): 1315/2376 ms; nav HOME→FORJA: 476/1557 ms; flyout profil: 469/1540 ms.
+    - Overlay Explorer via BUKA WINDOW BARU tetap terbuka benar sesudah perbaikan (DETAIL/DAFTAR/THUMB/TILES/SPLIT, Quick Access, "Folder ini kosong") — `pr-perf-32-explorer.png`.
+    - Tidak ada regresi tampilan: flyout TERMINAL ON saat panel terbuka, tab FILES/MASTER/DOC utuh (`pr-perf-31-state.png`).
+  - **Build release: GAGAL 3× OOM di VM ini — TIDAK ADA angka release commit ini.** Batas VM: cgroup memori 6 GB (`sharedMemoryLimitBytes` 6442450944). Percobaan:
+    1. Resep anti-OOM (opt-3, CODEGEN_UNITS=16, gold, `-j 1`, `taskset -c 0`): rustc main crate 5,79 GB RSS → OOM-kill exit 137, 29m50s.
+    2. CODEGEN_UNITS=64 + `-Z threads=1` (`RUSTC_BOOTSTRAP=1`): OOM-kill exit 101, ~27 mnt, mati saat compile main crate.
+    3. Main crate saja opt-2 via `cargo rustc` (dep tetap opt-3/units-64 dari percobaan 2): rustc 5,08 GB RSS di menit ke-2 → OOM-kill exit 101. Turun opt-level hampir tidak mengurangi puncak memori — yang rakus = IR LLVM dari kode raksasa hasil generate Slint.
+    - Swap file 6 GB: `swapon` ditolak VM (`Operation not permitted`) — jalur ini tertutup.
+    - Deps release sudah ter-cache semua (target/release 2,8 GB); yang gagal hanya codegen+link main crate.
+  - **Sinyal release (BUKAN angka commit ini — jangan dikutip sebagai hasil release pekerjaan ini):** binary `target/release/bmachine-slint-demo` lama 29 Nov 13:51 (era commit `cb21e44`, sebelum perbaikan ini; jalur buka panel sama) diluncurkan ulang + diukur dengan harness yang sama (APPDATA `~/workspace/appdata-perf-rel`, prefix `pr-perf-r29-*`): buka panel #1 **932/1992 ms**, buka #2 **931/2012 ms**, tutup **474/1544 ms**, nav **482/1556 ms**. Jadi release mempercepat buka panel ~30% (1320→930 ms) tapi TIDAK menghilangkannya — buka panel tetap outlier 2× dari tutup/nav (~470 ms). Pengukuran r29 yang TIDAK VALID (dibuang): close1 1211 ms + open2 null + nav 478 ms pertama — window binary lama di (0,0) bukan (160,80) sehingga klik × dan pill FORJA meleset (close1 kena luar window, nav kena tombol refresh Trello); diulang dengan koordinat benar (× di (930,61), FORJA di (430,75)) → angka di atas. State akhir terverifikasi di `pr-perf-r29-final.png` (FORJA aktif, panel terbuka).
+
+### Tabel sebelum → sesudah (ms; pertama = perubahan pertama terlihat, kedua = frame stabil)
+
+| Jalur | Debug sebelum | Debug sesudah | Release (sinyal, binary 29 Nov — BUKAN commit ini) |
+|---|---|---|---|
+| Start app → window muncul | 2602 | 2744 | tidak diukur |
+| Buka panel log #1 (Ctrl+L) | 1295 / 2012 | 1322 / 2398 | 932 / 1992 |
+| Buka panel log #2 (Ctrl+L) | 1715 / 2780 | 1315 / 2376 | 931 / 2012 |
+| Tutup panel log (×) | 479–485 / 1553–1569 | 470 / 1545 | 474 / 1544 |
+| Ganti nav HOME→FORJA | 474 / 1561 | 476 / 1557 | 482 / 1556 |
+| Buka flyout profil | 474 / 1541 | 469 / 1540 | tidak diukur |
+| Buka Settings (Ctrl+,) | 921 / 2006 | tidak diukur ulang (tidak disentuh) | tidak diukur |
+| Sidebar collapse / expand | 849 / 1918 ; 500 / 1581 | tidak diukur ulang (tidak disentuh) | tidak diukur |
+
+- Masih terbuka:
+  - **Build release commit ini BELUM PERNAH selesai di VM (3× OOM, batas 6 GB).** PC abeng (RAM 31,87 GiB) bisa build release — ronde verifikasi akhir di PC WAJIB memakai build release (bukan debug seperti selama ini) dan ukur ulang buka panel di sana. Perkiraan dari sinyal binary lama: buka panel ~0,9 dtk di VM software-rendering; di PC (CPU lebih cepat + backend GPU) semestinya lebih cepat lagi, tapi itu harus diukur, bukan diasumsikan.
+  - Perbaikan QA/pinned-tabs TIDAK mengubah angka di VM (datanya kosong di appdata tes) — manfaatnya di PC dengan folder berisi file (mencegah rebuild `for` Explorer tiap buka panel).
+  - Sidebar collapse (849/1918 ms) + buka Settings (921/2006 ms) masih ~2× nav/flyout — keluarga relayout yang sama dengan buka panel; bila release di PC tidak meratakan semuanya, jadi PR lanjutan.
+  - VM reset di tengah pekerjaan (runtime restart ~21:30) sempat menghapus /tmp + Xvfb :98 + mematikan sesi cargo test tanpa hasil — dipulihkan: `sendkey2` disalin ulang dari `~/workspace/rust-gui-contoh/sendkey2`, Xvfb :98 dinyalakan ulang, cargo test diulang sampai lolos. (xdotool/xclip ternyata TIDAK hilang — keduanya bagian dari base image.)
+
 ## 2026-12-01 — Dex (tindak lanjut temuan agen zona-mati 1 Des 03:57) — Footer panel log TIDAK mati: temuan sebelumnya salah ukur koordinat — tanpa perubahan kode
 
 - Diubah: **tidak ada file kode** — hanya entri ini (koreksi catatan "Masih terbuka" di entri zona-mati Settings). Investigasi membuktikan footer panel log tidak pernah mati; kelima probe sebelumnya meleset dari tombolnya (bukti ukur piksel di bawah).

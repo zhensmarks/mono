@@ -974,6 +974,15 @@ pub struct ExplorerState {
     pub show_hidden: bool,
     /// Quick Access: (nama tampil, path penuh) — maks 8.
     pub qa: Vec<(String, String)>,
+    /// Quick Access + pinned tabs sudah dimuat dari DB (1 Des 2026,
+    /// optimasi performa): `ex-open()` jalan di tiap buka panel — muat
+    /// ulang dari DB + dorong ulang model tiap kali hanya membuat `for`
+    /// Explorer dibangun ulang tanpa alasan. Muat sekali per sesi;
+    /// aksi pin/unpin QA memutasi `st.qa` + mendorong langsung via
+    /// `ex_push_qa`, dan pinned tabs dikelola properti Slint sendiri
+    /// (callback simpan hanya menulis DB) — jadi skip muat ulang tidak
+    /// menghilangkan perubahan apa pun. Restart app = muat ulang.
+    pub qa_loaded: bool,
     /// Gerbang serial tugas file (satu tugas jalan dalam satu waktu).
     pub task_gate: Arc<Mutex<()>>,
     /// Kapan terakhir operasi KITA mengubah folder (watcher polling

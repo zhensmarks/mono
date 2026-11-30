@@ -10999,6 +10999,7 @@ fn ex_load_qa_pins(ui: &AppWindow, st: &mut explorer::ExplorerState, db: &ExDb) 
     ui.set_ex_tabs_color(slint::ModelRc::new(slint::VecModel::from_slice(&colors)));
     ui.set_ex_tab_count(count);
     ui.set_ex_active_tab(active);
+    st.qa_loaded = true;
 }
 
 /// Pekerja satu tugas file: copy (dedup "x - Copy") / move (merge bila
@@ -22201,7 +22202,13 @@ fn main() -> Result<(), slint::PlatformError> {
             let mut st = ex_state.lock().unwrap();
             st.root_path = explorer::resolve_root(|k| ex_db_get(&db_c, k));
             st.show_hidden = ex_db_get(&db_c, "Configs.Explorer.ShowHiddenFiles") == "true";
-            ex_load_qa_pins(&ui, &mut st, &db_c);
+            // Optimasi performa (1 Des 2026): QA + pinned tabs dimuat
+            // sekali per sesi (flag `qa_loaded` di ExplorerState) —
+            // muat ulang tiap buka panel hanya membangun ulang `for`
+            // Explorer tanpa alasan. Aksi pin/unpin mendorong langsung.
+            if !st.qa_loaded {
+                ex_load_qa_pins(&ui, &mut st, &db_c);
+            }
             // Panel compact (Ctrl+L) butuh folder termuat — muat root
             // bila state belum pernah dimuat; jangan reset bila pengguna
             // sudah bernavigasi di overlay.
