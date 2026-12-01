@@ -217,6 +217,46 @@ component SettingRow inherits VerticalLayout {
     }
 }
 
+// Satu baris daftar pintasan (1 Des 2026): keycap mono + aksi.
+// Keycap: lebar TETAP 140px supaya semua aksi mulai di satu garis
+// (kolom yang sama); teks keycap di tengah. Bukan tombol —
+// tidak bisa diklik, hanya referensi.
+component ShortcutRow inherits Rectangle {
+    in property <string> keys;
+    in property <string> action;
+    height: 24px;
+    HorizontalLayout {
+        spacing: 8px;
+        Rectangle {
+            width: 148px;
+            height: 20px;
+            background: Design.bg-input;
+            border-color: Design.border-default;
+            border-width: 1px;
+            border-radius: 4px;
+            key-text := Text {
+                text: root.keys;
+                font-family: "JetBrains Mono";
+                font-size: 11px;
+                font-weight: 700;
+                color: Design.text-primary;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+            }
+        }
+        Text {
+            text: root.action;
+            font-size: Design.font-body;
+            color: Design.text-secondary;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+    }
+}
+
 // Satu baris pemilih board/list Trello (PR #4, paritas C#
 // SettingsView.axaml "BOARD SYNCHRONIZATION": label 140px +
 // AutoCompleteBox board + AutoCompleteBox list; Target Move hanya
@@ -948,6 +988,13 @@ export component SettingsView inherits Rectangle {
     callback license-activate(string);
     callback copy-machine-id();
     callback save-general-settings();
+    // Simpan langsung (live, tanpa tombol SIMPAN) — lihat
+    // main.slint; dipanggil kontrol General yang toast-nya mengklaim
+    // "Disimpan:" (Bahasa, Animasi startup, Kecepatan animasi).
+    callback save-general-live();
+    // Toggle tab FILES Panel Samping diubah — tulis
+    // Settings.Dash.Explorer langsung (lihat main.slint).
+    callback dash-explorer-changed();
     // Gambar profil kustom (abeng, 29 Nov 2026): picker + hapus —
     // ditangani Rust (main.rs on_change_avatar / on_remove_avatar).
     callback change-avatar();
@@ -1376,6 +1423,11 @@ export component SettingsView inherits Rectangle {
     in-out property <string> lang: "Indonesia";
     in-out property <bool> anim-startup: true;
     in-out property <string> anim-speed: "Normal";
+    // Tab FILES (Explorer) di Panel Samping tampil atau tidak (1 Des
+    // 2026, parity C# Settings.Dash.Explorer — default true; hanya
+    // mengatur tab panel, widget dashboard port SELALU tampil per
+    // keputusan abeng 28 Nov 2026).
+    in-out property <bool> dash-explorer-visible: true;
     in-out property <string> trello-interval: "60";
     // --- General (C# SettingsView.axaml:579-660) ---
     in-out property <string> batch-file-filter: "";
@@ -3776,6 +3828,7 @@ export component SettingsView inherits Rectangle {
                                 }
                                 selected(index) => {
                                     root.lang = index == 1 ? "Indonesia" : "English";
+                                    root.save-general-live();
                                     root.toast("Disimpan: Bahasa " + root.lang);
                                 }
                             }
@@ -3862,8 +3915,14 @@ export component SettingsView inherits Rectangle {
                             stacked: root.stacked;
                             Toggle {
                                 toggle-style: root.toggle-style-effective;
-                                checked: root.anim-startup;
-                                toggled(checked) => { root.anim-startup = checked; root.toast(checked ? "Disimpan: Animasi startup nyala" : "Disimpan: Animasi startup mati"); }
+                                // Two-way + simpan langsung (1 Des 2026):
+                                // dulu one-way `checked:` + toast
+                                // "Disimpan:" padahal DB baru ditulis
+                                // bila tombol SIMPAN diklik — dan nilai
+                                // tidak pernah dimuat saat startup
+                                // (toggle selalu tampil nyala).
+                                checked <=> root.anim-startup;
+                                toggled(checked) => { root.anim-startup = checked; root.save-general-live(); root.toast(checked ? "Disimpan: Animasi startup nyala" : "Disimpan: Animasi startup mati"); }
                             }
                         }
                         SettingRow {
@@ -3876,19 +3935,19 @@ export component SettingsView inherits Rectangle {
                                     label: "LAMBAT";
                                     horizontal-stretch: 1;
                                     selected: root.anim-speed == "Lambat";
-                                    clicked => { root.anim-speed = "Lambat"; root.toast("Disimpan: Animasi Lambat"); }
+                                    clicked => { root.anim-speed = "Lambat"; root.save-general-live(); root.toast("Disimpan: Animasi Lambat"); }
                                 }
                                 OptionChip {
                                     label: "NORMAL";
                                     horizontal-stretch: 1;
                                     selected: root.anim-speed == "Normal";
-                                    clicked => { root.anim-speed = "Normal"; root.toast("Disimpan: Animasi Normal"); }
+                                    clicked => { root.anim-speed = "Normal"; root.save-general-live(); root.toast("Disimpan: Animasi Normal"); }
                                 }
                                 OptionChip {
                                     label: "CEPAT";
                                     horizontal-stretch: 1;
                                     selected: root.anim-speed == "Cepat";
-                                    clicked => { root.anim-speed = "Cepat"; root.toast("Disimpan: Animasi Cepat"); }
+                                    clicked => { root.anim-speed = "Cepat"; root.save-general-live(); root.toast("Disimpan: Animasi Cepat"); }
                                 }
                             }
                         }
@@ -3923,7 +3982,16 @@ export component SettingsView inherits Rectangle {
                             title: "Data";
                             desc: "Penyimpanan & cadangan database";
                             stacked: root.stacked;
+                            // min-width: kontrol 2-baris (Penyimpanan + ">",
+                            // EXPORT + IMPORT) butuh ~170px; tanpa lantai
+                            // ini layout Slint mengalokasikan ~108px di
+                            // window 960px — tombol terjepit 42px, label
+                            // "EXPORT"/"IMPORT" terpotong + tombol ">"
+                            // hilang di tepi kartu (temuan 1 Des 2026,
+                            // pra-ada). Di mode stacked (520px) kontrol
+                            // full-width, tak berpengaruh.
                             VerticalLayout {
+                                min-width: 176px;
                                 spacing: 6px;
                                 HorizontalLayout {
                                     spacing: 8px;
@@ -3955,6 +4023,77 @@ export component SettingsView inherits Rectangle {
                                 }
                             }
                         }
+                        // PANEL SAMPING (1 Des 2026, parity C#
+                        // SettingsView.axaml "DASHBOARD VISIBILITY"):
+                        // HANYA tab FILES Panel Samping — widget
+                        // dashboard di port SELALU tampil (keputusan
+                        // abeng 28 Nov 2026; seksi visibilitas lama
+                        // dihapus karena toggle-nya mati). Toggle di
+                        // sini hidup: mengatur tab panel, bukan
+                        // dashboard (driver C#: IsOutputExplorerVisible
+                        // → PanelNavigationLayout).
+                        Text {
+                            text: "PANEL SAMPING";
+                            font-size: Design.font-h3;
+                            font-weight: 700;
+                            color: Design.text-primary;
+                        }
+                        SettingRow {
+                            title: "Tab Explorer di Panel Samping";
+                            desc: "Tampilkan tab FILES (Explorer) di Panel Samping. Matikan untuk menyembunyikan tabnya.";
+                            stacked: root.stacked;
+                            Toggle {
+                                toggle-style: root.toggle-style-effective;
+                                checked <=> root.dash-explorer-visible;
+                                toggled(checked) => { root.dash-explorer-visible = checked; root.dash-explorer-changed(); root.toast(checked ? "Disimpan: Tab Explorer di panel tampil" : "Disimpan: Tab Explorer di panel disembunyikan"); }
+                            }
+                        }
+                        // PINTASAN KEYBOARD (1 Des 2026): daftar
+                        // pintasan yang MEMANG ADA di kode (KeyBinding
+                        // di ui/main.slint + ui/explorer.slint, hotkey
+                        // global radial, klik kanan kembali) — hanya
+                        // yang terverifikasi dari sumber, jangan tambah
+                        // yang belum ada.
+                        Text {
+                            text: "PINTASAN KEYBOARD";
+                            font-size: Design.font-h3;
+                            font-weight: 700;
+                            color: Design.text-primary;
+                        }
+                        Text {
+                            text: "GLOBAL";
+                            font-size: 11px;
+                            font-weight: 700;
+                            letter-spacing: 1px;
+                            color: Design.text-muted;
+                        }
+                        ShortcutRow { keys: "Ctrl+L"; action: "Buka Panel Samping tab FILES"; }
+                        ShortcutRow { keys: "Ctrl+,"; action: "Buka Settings"; }
+                        ShortcutRow { keys: "Esc"; action: "Tutup popup / overlay / dialog"; }
+                        ShortcutRow { keys: "Shift + klik tengah"; action: "Buka Radial Menu"; }
+                        ShortcutRow { keys: "Klik kanan"; action: "Kembali / tutup"; }
+                        Text {
+                            text: "EXPLORER";
+                            font-size: 11px;
+                            font-weight: 700;
+                            letter-spacing: 1px;
+                            color: Design.text-muted;
+                        }
+                        ShortcutRow { keys: "Alt+D"; action: "Fokus address bar"; }
+                        ShortcutRow { keys: "Ctrl+F"; action: "Cari file"; }
+                        ShortcutRow { keys: "F2"; action: "Ganti nama"; }
+                        ShortcutRow { keys: "Ctrl+C/X/V"; action: "Salin / potong / tempel"; }
+                        ShortcutRow { keys: "Ctrl+Z"; action: "Urungkan"; }
+                        ShortcutRow { keys: "Ctrl+A"; action: "Pilih semua"; }
+                        ShortcutRow { keys: "Delete"; action: "Hapus (Recycle Bin)"; }
+                        ShortcutRow { keys: "Shift+Delete"; action: "Hapus permanen"; }
+                        ShortcutRow { keys: "Ctrl+T / Ctrl+W"; action: "Tab baru / tutup tab"; }
+                        ShortcutRow { keys: "Ctrl+Tab"; action: "Tab berikut"; }
+                        ShortcutRow { keys: "Alt+Kiri/Kanan/Atas"; action: "Mundur / maju / naik"; }
+                        ShortcutRow { keys: "Ctrl+Shift+1-5"; action: "Ganti layout Explorer"; }
+                        ShortcutRow { keys: "Ctrl+Shift+N"; action: "Folder baru"; }
+                        ShortcutRow { keys: "Ctrl+Shift+C"; action: "Salin path"; }
+                        ShortcutRow { keys: "F5"; action: "Muat ulang"; }
                         HorizontalLayout {
                             alignment: end;
                             padding-top: Design.space-md;

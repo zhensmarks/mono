@@ -2706,6 +2706,10 @@ export component BatchWindow inherits Window {
     in-out property <int> batch-file-count-ext-src-idx: 0;
     in-out property <int> batch-file-count-ext-out-idx: 0;
     in-out property <[RegulerSchoolRow]> reguler-scan-rows: [];
+    // Baris terpilih Daftar (1 Des 2026: diangkat ke AppWindow
+    // supaya Rust bisa meresetnya saat root diganti; diteruskan
+    // BatchWindow → BatchView dua arah).
+    in-out property <int> reguler-selected-idx: -1;
     in-out property <string> reguler-scan-status: "";
     in-out property <string> reguler-filter: "";
     in-out property <[string]> reguler-months: ["Semua bulan"];
@@ -2924,6 +2928,7 @@ export component BatchWindow inherits Window {
                 batch-file-count-ext-src-idx <=> root.batch-file-count-ext-src-idx;
                 batch-file-count-ext-out-idx <=> root.batch-file-count-ext-out-idx;
                 reguler-scan-rows <=> root.reguler-scan-rows;
+                reguler-selected-idx <=> root.reguler-selected-idx;
                 reguler-scan-status <=> root.reguler-scan-status;
                 reguler-filter <=> root.reguler-filter;
                 reguler-months <=> root.reguler-months;
@@ -3330,11 +3335,13 @@ export component DocSettingsWindow inherits Window {
                         background: doc-settings-close-touch.has-hover ? Design.status-danger : transparent;
                         border-radius: Design.radius-sm;
 
-                        doc-settings-close-touch := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.close-window(); }
-                        }
-
+                        // 1 Des 2026 (PR #8): TouchArea × DULU tanpa
+                        // geometri eksplisit + dideklarasi SEBELUM Text
+                        // "×" — TouchArea default 0×0 sehingga klik
+                        // tidak pernah sampai (tombol tampak tapi
+                        // mati). Perbaiki: geometri eksplisit 100% +
+                        // jadi anak TERAKHIR (paling atas z-order,
+                        // pelajaran deadzone OptionChip).
                         Text {
                             text: "×";
                             font-size: 18px;
@@ -3344,6 +3351,13 @@ export component DocSettingsWindow inherits Window {
                             vertical-alignment: center;
                             width: 100%;
                             height: 100%;
+                        }
+
+                        doc-settings-close-touch := TouchArea {
+                            width: 100%;
+                            height: 100%;
+                            mouse-cursor: pointer;
+                            clicked => { root.close-window(); }
                         }
                     }
                 }
@@ -3410,23 +3424,41 @@ export component DocSettingsWindow inherits Window {
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: end;
-                    Btn {
-                        label: "DEFAULT";
-                        variant: "ghost";
-                        clicked => {
-                            root.name-text = root.default-name-text;
-                            root.address-text = root.default-address-text;
+                    // 1 Des 2026: Btn TELANJANG di footer ini me-collapse
+                    // jadi ~11px (hanya huruf pertama DEFAULT/BATAL/
+                    // SIMPAN yang kelihatan, "DBS", tak bisa diklik) —
+                    // lebar preferensi Btn tak terhitung di Window ini.
+                    // Pola ReportBugDialog (satu file): bungkus tiap Btn
+                    // dalam Rectangle lebar eksplisit.
+                    Rectangle {
+                        width: 110px; height: 36px;
+                        Btn {
+                            width: 100%; height: 100%;
+                            label: "DEFAULT";
+                            variant: "ghost";
+                            clicked => {
+                                root.name-text = root.default-name-text;
+                                root.address-text = root.default-address-text;
+                            }
                         }
                     }
-                    Btn {
-                        label: "BATAL";
-                        variant: "ghost";
-                        clicked => { root.close-window(); }
+                    Rectangle {
+                        width: 90px; height: 36px;
+                        Btn {
+                            width: 100%; height: 100%;
+                            label: "BATAL";
+                            variant: "ghost";
+                            clicked => { root.close-window(); }
+                        }
                     }
-                    Btn {
-                        label: "SIMPAN";
-                        variant: "primary";
-                        clicked => { root.save-settings(root.name-text, root.address-text); }
+                    Rectangle {
+                        width: 110px; height: 36px;
+                        Btn {
+                            width: 100%; height: 100%;
+                            label: "SIMPAN";
+                            variant: "primary";
+                            clicked => { root.save-settings(root.name-text, root.address-text); }
+                        }
                     }
                 }
             }

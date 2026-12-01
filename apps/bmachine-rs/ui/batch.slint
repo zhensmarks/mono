@@ -1594,7 +1594,15 @@ export component BatchView inherits Rectangle {
                                         width: list-scroll.width;
                                         spacing: 0px;
                                         for r[idx] in root.reguler-scan-rows : Rectangle {
-                                            height: 30px;
+                                            // Sempit (list-narrow < 650px):
+                                            // baris 46px supaya nama sekolah
+                                            // panjang membungkus 2 baris dan
+                                            // tampil utuh (1 Des 2026 — di
+                                            // 520px "26_TK PUTRA AMANAH
+                                            // (SUSULAN)" meng-elide jadi
+                                            // "…(SU…"); lebar: nama tetap
+                                            // 30px satu baris.
+                                            height: root.list-narrow ? 46px : 30px;
                                             background: root.reguler-selected-idx == idx ? Design.accent-subtle : (list-row-touch.has-hover ? Design.bg-hover : transparent);
                                             border-radius: Design.radius-sm;
                                             list-row-touch := TouchArea {
@@ -1635,6 +1643,11 @@ export component BatchView inherits Rectangle {
                                                     font-weight: 700;
                                                     color: Design.text-primary;
                                                     vertical-alignment: center;
+                                                    // Sempit: bungkus 2 baris
+                                                    // (lihat tinggi baris di
+                                                    // atas); lebar tetap
+                                                    // satu baris + elide.
+                                                    wrap: root.list-narrow ? word-wrap : no-wrap;
                                                     overflow: elide;
                                                 }
                                             }

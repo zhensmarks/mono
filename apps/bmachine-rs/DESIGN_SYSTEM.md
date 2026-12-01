@@ -617,6 +617,16 @@ scroll yang terlihat.
 - Shortcut Explorer selengkapnya: lihat §20.6.
 - Shortcut bisa direkam ulang di C# (Explorer Settings);
   di port, nilai default yang dipakai adalah yang di §20.6.
+- **Daftar lengkap di Settings → General → PINTASAN
+  KEYBOARD (1 Des 2026):** hanya pintasan yang TERBUKTI ada
+  di kode (KeyBinding `ui/main.slint` + `ui/explorer.slint`,
+  hotkey global radial, klik kanan kembali) — GLOBAL: Ctrl+L,
+  Ctrl+,, Esc, Shift + klik tengah (Radial Menu), Klik kanan
+  (kembali/tutup); EXPLORER: Alt+D, Ctrl+F, F2, Ctrl+C/X/V,
+  Ctrl+Z, Ctrl+A, Delete, Shift+Delete, Ctrl+T/W, Ctrl+Tab,
+  Alt+Kiri/Kanan/Atas, Ctrl+Shift+1-5, Ctrl+Shift+N,
+  Ctrl+Shift+C, F5. Daftar ini JUGA sumber kebenaran untuk
+  §20.6 — bila keduanya berbeda, cek kode dulu, jangan tebak.
 
 ### 10.8 Satu garis per batas
 
@@ -658,6 +668,32 @@ Forja (SOURCE + OUTPUT) SENGAJA tetap in-flow mendorong isi**
 (instruksi abeng 29 Nov, commit `48b9a68`); pertanyaan
 terbuka ke abeng: apakah overlay berlaku untuk semua
 dropdown atau hanya Settings?
+
+**TouchArea tombol × dialog HARUS punya geometri eksplisit
++ jadi anak TERAKHIR (PR #8, 1 Des 2026):** tombol × dialog
+"Pengaturan DOC" tampak tapi MATI — `TouchArea` tanpa
+geometri (default 0×0) + dideklarasi SEBELUM Text "×"
+sehingga klik tidak pernah sampai (akar terverifikasi dari
+kode + tes klik; pola sama dipakai `ReportBugDialog` —
+diduga mati juga, BELUM diperbaiki/diverifikasi). Perbaikan:
+`width/height: 100%` + pindahkan TouchArea ke anak terakhir.
+Esc dialog ini jalan (KeyBinding + FocusScope, pola sama
+dengan DocWindow). Aturan umum: SETIAP TouchArea yang
+bukan di layout WAJIB punya geometri eksplisit — tanpa itu
+ukurannya 0×0.
+
+**Tombol footer dialog (Btn telanjang) bisa me-collapse
+jadi ~11px (1 Des 2026, `DocSettingsWindow`):** footer
+DEFAULT/BATAL/SIMPAN hanya menampilkan huruf pertama
+("DBS") di tepi kanan + tidak bisa diklik — lebar
+preferensi `Btn` tidak terhitung di `Window` ini (akar
+pasti belum ditemukan; `Btn` yang sama tampil normal di
+Settings). Perbaikan: bungkus tiap `Btn` dalam
+`Rectangle { width: <N>px; height: 36px; Btn {
+width: 100%; height: 100%; ... } }` — pola yang sudah
+dipakai footer `ReportBugDialog` (BATAL 90px, KIRIM
+110px). Aturan: footer dialog Window SELALU pakai
+pembungkus lebar eksplisit, jangan `Btn` telanjang.
 
 ### 10.11 Klik kanan = kembali / tutup [MENGIKAT — abeng, 26 Nov 16:58]
 
@@ -1749,6 +1785,22 @@ Reguler masuk lewat Explorer ("Kirim ke Forja").
     sekolah/path + fingerprint mtime tiap folder bulan + waktu
     scan). Buka BATCH → daftar langsung tampil dari cache, tanpa
     menunggu scan. Filter bulan + cari jalan di atas cache.
+- **Lebar sempit (1 Des 2026):** di `list-narrow` (content-width
+  < 650px) baris Daftar 46px (bukan 30px) + teks SEKOLAH
+  `wrap: word-wrap` (maks 2 baris, elide hanya bila > 2 baris)
+  supaya nama panjang tampil utuh di lebar minimum 520px
+  (dulu "26_TK PUTRA AMANAH (SUSULAN)" meng-elide jadi
+  "…(SU…"). Kolom BULAN/MARKETING TIDAK diperkecil (akan
+  membuat kolom itu yang terpotong). Header "SEKOLAH" tetap
+  satu baris; lebar tetap baris 30px + satu baris + elide.
+- **Ganti root → seleksi baris di-reset (1 Des 2026):**
+  `reguler-selected-idx` diangkat ke AppWindow (two-way ke
+  BatchView + BatchWindow) dan di-set -1 di `apply_reguler_root`
+  SEBELUM `sync_batch_window` — dulu idx bertahan melewati
+  ganti root sehingga baris 0 tampak terpilih padahal dari
+  root lama. Reset TIDAK di `push_reguler_to_ui_inner` (itu
+  juga jalan saat scan inkremental + ganti jenis hitung —
+  akan menghapus seleksi user yang sah).
   - (b) **Refresh inkremental di background:** sesudah tampil,
     worker latar membandingkan daftar + mtime folder bulan saja
     (murah, segelintir round-trip); hanya bulan yang mtime-nya
@@ -2095,9 +2147,37 @@ tetap memakan ruang) — perbaikannya butuh `height: 0` kondisional.
 - **General**: Bahasa ("Indonesia"),
   Animasi startup, Kecepatan animasi statistik, Interval
   refresh Trello ("30"), Data (Export/Import database).
+  **Baris Data butuh `min-width: 176px` pada kontrolnya
+  (1 Des 2026):** tanpa lantai ini layout Slint hanya
+  mengalokasikan ~108px untuk kontrol 2-baris di window
+  960px — tombol EXPORT/IMPORT terjepit 42px (label
+  terpotong) + tombol ">" hilang di tepi kartu (pra-ada;
+  baris lain berkontrol 1-baris tidak kena). Di mode
+  stacked (520px) kontrol full-width, tak berpengaruh.
+  **Simpan langsung (1 Des 2026):** Bahasa, Animasi startup,
+  dan Kecepatan animasi kini ditulis ke DB SAAT diubah
+  (`save-general-live()` → `Settings.Language` /
+  `Settings.StartupAnim` / `Settings.StatSpeed`) + dimuat saat
+  startup — dulu ketiganya HANYA ditulis lewat tombol SIMPAN
+  padahal toast-nya mengklaim "Disimpan:" (toggle Animasi
+  startup bahkan tidak pernah dimuat — selalu tampil nyala).
+  Tombol SIMPAN tetap menulis semuanya (pengaman).
+  **PANEL SAMPING (1 Des 2026):** toggle "Tab Explorer di
+  Panel Samping" — HANYA mengatur tab FILES panel
+  (driver C#: `IsOutputExplorerVisible` →
+  `PanelNavigationLayout`); widget dashboard port SELALU
+  tampil (keputusan abeng 28 Nov 2026 di bawah tetap berlaku
+  untuk widget-nya — yang dihapus dulu adalah toggle
+  dashboard-nya, bukan kunci `Settings.Dash.Explorer` untuk
+  tab panel; kunci itu kini dibaca/ditulis lagi HANYA untuk
+  tab panel). **PINTASAN KEYBOARD (1 Des 2026):** seksi
+  daftar pintasan yang memang ada di kode (lihat §10.7).
   Visibilitas dashboard DIHAPUS 28 Nov 2026 (abeng) — BATCH +
   Output Explorer selalu tampil; key DB `Settings.Dash.*` tidak
   lagi dibaca/ditulis port, tapi TIDAK dihapus dari database.
+  (Koreksi 1 Des 2026: `Settings.Dash.Explorer` dibaca/ditulis
+  LAGI — khusus tab FILES panel, lihat PANEL SAMPING di atas;
+  BATCH/Locker tidak punya toggle karena tidak ada widgetnya.)
   (Smart Orb / Floating Widget DIHAPUS
   27 Nov 2026 — abeng: orb sudah dihapus penuh dari C# dan
   diganti radial menu, bukan orb lagi. Key DB lama
@@ -2152,8 +2232,10 @@ tetap memakan ruang) — perbaikannya butuh `height: 0` kondisional.
   skrip Python inti — Action JSX / radial menu / `scripts.json` / DB
   user tidak pernah di-overwrite (aturan abeng 29 Nov 10:00).
 
-Setiap perubahan field menampilkan toast "Disimpan: …"
-(mockup — belum tersimpan ke DB).
+Setiap perubahan field menampilkan toast "Disimpan: …" —
+untuk Bahasa / Animasi startup / Kecepatan animasi toast itu
+BENAR (tersimpan langsung, 1 Des 2026); field lain tetap
+disimpan lewat tombol SIMPAN grupnya.
 
 ### 17.4 Baris setting horizontal + wrap responsif (abeng, 28 Nov 09:57/09:59/10:01)
 
@@ -2406,6 +2488,39 @@ sudah ada sebelumnya (bukan dari tugas ini): klik di celah
 
 ### 18.4 Panel Samping — grup TAMBAHAN MASTER + DOKUMEN + Master Browser tree (28 Nov 2026, tree 30 Nov 2026)
 
+- **Ciutkan jadi strip ikon + visibilitas tab (1 Des 2026,
+  parity C#):** chevron › di kiri header = ciutkan (panel jadi
+  strip 44px: hanya ikon tab 40px + chevron ‹ di atas + × di
+  bawah; klik tab di strip = pilih tab + lebarkan lagi);
+  resize handle sembunyi saat ciut; `content-width` memakai
+  lebar efektif (44px saat ciut). State tersimpan di DB
+  `Dashboard.LogPanelCollapsed` (baru), persisten sesudah
+  restart. Tab mengikuti driver C# (`PanelNavigationLayout` —
+  slot tersembunyi lebar 0): tab FILES hilang bila "Tab
+  Explorer di Panel Samping" dimatikan di Settings → General
+  (`Settings.Dash.Explorer`, default true); tab DOC hilang
+  saat DOC terlepas jadi window (`show-doc-tab:
+  !doc-detached`); MASTER selalu tampil. Bila tab aktif jadi
+  tersembunyi, fallback: DOC terlepas → EXPLORER (bila
+  tampil) / MASTER; FILES dimatikan → MASTER (di Rust,
+  `detach_doc_window` + `on_dash_explorer_changed`).
+  Perhatian: "chevron expand/collapse + compact 40" di C#
+  BUKAN collapse panel (chevron itu template TreeViewItem,
+  "40" = lebar tombol nav) — strip ikon adalah desain baru
+  sesuai brief, jangan klaim "sama persis C#".
+- **Ikon arah ASLI, jangan rotasi (1 Des 2026):**
+  `transform-rotation: 180deg` di Slint ternyata TIDAK
+  memutar glyph (terbukti GUI: chevron strip tetap ›,
+  tombol Up panel tetap ⌄, Back/Up Explorer tetap ›/⌄ —
+  baik rotasi di SvgIcon langsung maupun di wrapper
+  Rectangle). Registry kini punya `chevron-left` (indeks 69)
+  + `chevron-up` (indeks 70) — cerminan path `chevron-right`
+  / `chevron-down` di paket Hairline (default) + Lucide
+  (fallback); paket lain ikut fallback Lucide (konvensi yang
+  sudah ada — mis. hexagon di heroicons). Semua flip-ikon
+  180° dihapus (strip, Up panel, Back/Up Explorer) dan
+  diganti nama ikon asli. Aturan: butuh arah lain → tambah
+  ikon ke registry, JANGAN rotasi.
 - Tab MASTER — HANYA tree (keputusan abeng 30 Nov 2026 15:30, PR #7):
   editor TAMBAHAN MASTER DICOPOT dari tab ini ("untuk tab master
   harusnya langsung tidak ada path tambah disitu, berantakan dong.

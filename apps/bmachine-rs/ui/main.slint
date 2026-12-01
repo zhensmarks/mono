@@ -1216,6 +1216,15 @@ export component AppWindow inherits Window {
     callback license-activate(string);
     callback copy-machine-id();
     callback save-general-settings();
+    // Simpan langsung (live, tanpa tombol SIMPAN) untuk kontrol General
+    // yang toast-nya mengklaim "Disimpan:" — Bahasa, Animasi startup,
+    // Kecepatan animasi (1 Des 2026: ketiganya dulu hanya menulis DB
+    // lewat SIMPAN, toast-nya berbohong).
+    callback save-general-live();
+    // Toggle "Tab Explorer di Panel Samping" diubah (Settings →
+    // General → DASHBOARD VISIBILITY): tulis Settings.Dash.Explorer
+    // langsung + pindahkan tab aktif bila tab FILES disembunyikan.
+    callback dash-explorer-changed();
     callback change-avatar();
     callback remove-avatar();
     callback save-paths-settings();
@@ -1489,6 +1498,11 @@ export component AppWindow inherits Window {
     in-out property <string> app-lang: "Indonesia";
     in-out property <bool> app-anim-startup: true;
     in-out property <string> app-anim-speed: "Normal";
+    // Tab FILES (Explorer) di Panel Samping tampil atau tidak (1 Des
+    // 2026, parity C# Settings.Dash.Explorer — default true; DASHBOARD
+    // widget-nya sendiri di port SELALU tampil per keputusan abeng
+    // 28 Nov 2026, toggle ini hanya mengatur tab panel).
+    in-out property <bool> app-dash-explorer-visible: true;
     in-out property <string> app-trello-interval: "60";
     in-out property <bool> app-trello-connected: false;
     in-out property <string> app-trello-status: "Belum tersambung ke Trello.";
@@ -1529,6 +1543,10 @@ export component AppWindow inherits Window {
     // panel. BUKAN Ctrl+L. Lebar + state buka/tutup tersimpan ke DB
     // (Dashboard.LogPanelWidth / Dashboard.IsLogPanelOpen, C#).
     in-out property <bool> show-logpanel: false;
+    // Panel diciutkan jadi strip ikon 44px (1 Des 2026): lebar efektif
+    // panel = 44px saat true, log-panel-width saat false. Tersimpan di
+    // DB Dashboard.LogPanelCollapsed, persisten sesudah restart.
+    in-out property <bool> log-panel-collapsed: false;
     // Panel dibuka (Ctrl+L / saklar Terminal) → muat state Explorer
     // (root + QA + pin + folder) supaya tab compact langsung berisi
     // daftar folder nyata, bukan kosong. Simpan state buka/tutup ke DB
@@ -1538,12 +1556,16 @@ export component AppWindow inherits Window {
         root.save-logpanel-open(root.show-logpanel);
         if (root.show-logpanel) { root.ex-open(); }
     }
+    changed log-panel-collapsed => {
+        root.save-logpanel-collapsed(root.log-panel-collapsed);
+    }
     in-out property <length> log-panel-width: 288px;
     // Lebar kolom dashboard = lebar window − margin luar 16px −
-    // (panel + celah 8px bila panel terbuka).
-    property <length> content-width: root.width - 16px - (root.show-logpanel ? root.log-panel-width + 8px : 0px);
+    // (panel + celah 8px bila panel terbuka; panel ciut = 44px).
+    property <length> content-width: root.width - 16px - (root.show-logpanel ? (root.log-panel-collapsed ? 44px : root.log-panel-width) + 8px : 0px);
     callback save-logpanel-width(length);
     callback save-logpanel-open(bool);
+    callback save-logpanel-collapsed(bool);
 
     // Fase 5: log panel live — baris konsol + status + progress,
     // diisi Rust dari ProcessLogService + watcher file progress/result.
@@ -2160,6 +2182,10 @@ export component AppWindow inherits Window {
     in-out property <bool> batch-count-psd: false;
     // Daftar sekolah hasil scan Folder Reguler (tahap 4).
     in-out property <[RegulerSchoolRow]> reguler-scan-rows: [];
+    // Baris terpilih Daftar (-1 = tidak ada; 1 Des 2026: diangkat ke
+    // AppWindow supaya Rust bisa meresetnya saat root diganti —
+    // sebelumnya properti ini hanya hidup di BatchView).
+    in-out property <int> reguler-selected-idx: -1;
     in-out property <string> reguler-scan-status: "";
     in-out property <string> reguler-filter: "";
     in-out property <[string]> reguler-months: ["Semua bulan"];
@@ -3358,6 +3384,7 @@ export component AppWindow inherits Window {
                 batch-file-count-ext-src-idx <=> root.batch-file-count-ext-src-idx;
                 batch-file-count-ext-out-idx <=> root.batch-file-count-ext-out-idx;
                 reguler-scan-rows <=> root.reguler-scan-rows;
+                reguler-selected-idx <=> root.reguler-selected-idx;
                 reguler-scan-status <=> root.reguler-scan-status;
                 reguler-filter <=> root.reguler-filter;
                 reguler-months <=> root.reguler-months;
@@ -3457,11 +3484,12 @@ export component AppWindow inherits Window {
             // kartu, bukan garis 1px. Zona drag 8px tak terlihat di
             // celah; lebar disimpan ke DB Dashboard.LogPanelWidth
             // saat drag dilepas; MinWidth 180, maks = lebar window
-            // − 200px; kursor ew-resize saat hover) -----
+            // − 200px; kursor ew-resize saat hover. Sembunyi saat
+            // panel diciutkan — strip 44px tidak bisa di-resize.)
             log-resize-handle := Rectangle {
-                width: root.show-logpanel ? 8px : 0px;
+                width: root.show-logpanel && !root.log-panel-collapsed ? 8px : 0px;
                 height: 100%;
-                visible: root.show-logpanel;
+                visible: root.show-logpanel && !root.log-panel-collapsed;
                 background: transparent;
                 handle-touch := TouchArea {
                     mouse-cursor: ew-resize;
@@ -3486,13 +3514,24 @@ export component AppWindow inherits Window {
             }
 
             // ----- LOG PANEL (sidebar kanan; lebar 0 saat tertutup,
-            // visible:false tetap makan ruang jadi lebar yang mengatur) -----
+            // 44px saat diciutkan jadi strip ikon, log-panel-width
+            // saat terbuka penuh; visible:false tetap makan ruang
+            // jadi lebar yang mengatur) -----
             log-panel := LogPanelView {
-                width: root.show-logpanel ? root.log-panel-width : 0px;
+                width: root.show-logpanel ? (root.log-panel-collapsed ? 44px : root.log-panel-width) : 0px;
                 height: 100%;
                 visible: root.show-logpanel;
                 flat: root.chrome-wrapped;
-                panel-tab: root.logpanel-tab;
+                collapsed: root.log-panel-collapsed;
+                toggle-collapsed() => { root.log-panel-collapsed = !root.log-panel-collapsed; }
+                show-explorer-tab: root.app-dash-explorer-visible;
+                show-doc-tab: !root.doc-detached;
+                // Two-way (1 Des 2026): klik tab di panel memperbarui
+                // logpanel-tab AppWindow, dan sebaliknya — fallback tab
+                // dari Rust (DOC terlepas / tab FILES dimatikan) harus
+                // sampai ke panel walau user sudah klik tab sebelumnya
+                // (binding satu arah putus saat pertama diklik).
+                panel-tab <=> root.logpanel-tab;
                 master-search <=> root.master-search;
                 mb-rows: root.mb-rows;
                 mb-colors: root.mb-colors;
@@ -3622,6 +3661,9 @@ export component AppWindow inherits Window {
         lang <=> root.app-lang;
         anim-startup <=> root.app-anim-startup;
         anim-speed <=> root.app-anim-speed;
+        dash-explorer-visible <=> root.app-dash-explorer-visible;
+        dash-explorer-changed() => { root.dash-explorer-changed(); }
+        save-general-live() => { root.save-general-live(); }
         trello-interval <=> root.app-trello-interval;
         batch-file-filter <=> root.batch-file-filter;
         batch-count-jpg <=> root.batch-count-jpg;

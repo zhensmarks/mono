@@ -1789,21 +1789,17 @@ export component ExplorerView inherits Rectangle {
                     spacing: 6px;
                     padding-left: 8px; padding-right: 8px;
                     // Tombol navigasi vektor (1 Des 2026) — C# pakai
-                    // chevron (Back = chevron-right diputar 180°,
-                    // Up = chevron-down diputar 180°); glyph teks
-                    // "← → ↑ ↻" diganti SvgIcon. Wrapper 36px yang
-                    // diputar 180° = persegi yang sama persis, jadi
-                    // area klik tidak berubah.
-                    Rectangle {
-                        width: 36px; height: 36px;
-                        transform-rotation: 180deg;
-                        transform-origin: { x: 18px, y: 18px };
-                        IconBtn {
-                            icon: "chevron-right";
-                            variant: "ghost"; size: 36px;
-                            opacity: root.back-count > 0 ? 1 : 0.35;
-                            clicked => { root.go-back(); }
-                        }
+                    // chevron. Ikon arah ASLI dari registry
+                    // ("chevron-left"/"chevron-up", 1 Des 2026):
+                    // rotasi 180° di Slint ternyata TIDAK memutar
+                    // glyph (terbukti GUI: Back tetap ›, Up tetap ⌄),
+                    // jadi wrapper-rotasi dihapus — jangan rotasi
+                    // ikon arah lagi.
+                    IconBtn {
+                        icon: "chevron-left";
+                        variant: "ghost"; size: 36px;
+                        opacity: root.back-count > 0 ? 1 : 0.35;
+                        clicked => { root.go-back(); }
                     }
                     IconBtn {
                         icon: "chevron-right";
@@ -1811,16 +1807,11 @@ export component ExplorerView inherits Rectangle {
                         opacity: root.fwd-count > 0 ? 1 : 0.35;
                         clicked => { root.go-forward(); }
                     }
-                    Rectangle {
-                        width: 36px; height: 36px;
-                        transform-rotation: 180deg;
-                        transform-origin: { x: 18px, y: 18px };
-                        IconBtn {
-                            icon: "chevron-down";
-                            variant: "ghost"; size: 36px;
-                            opacity: root.can-up ? 1 : 0.35;
-                            clicked => { root.go-up(); }
-                        }
+                    IconBtn {
+                        icon: "chevron-up";
+                        variant: "ghost"; size: 36px;
+                        opacity: root.can-up ? 1 : 0.35;
+                        clicked => { root.go-up(); }
                     }
                     IconBtn {
                         icon: "refresh";

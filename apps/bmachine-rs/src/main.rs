@@ -8329,6 +8329,7 @@ fn sync_batch_window(w: &BatchWindow, ui: &AppWindow) {
     w.set_locker_target_name(ui.get_locker_target_name());
     w.set_locker_password(ui.get_locker_password());
     w.set_reguler_scan_rows(ui.get_reguler_scan_rows());
+    w.set_reguler_selected_idx(ui.get_reguler_selected_idx());
     w.set_reguler_scan_status(ui.get_reguler_scan_status());
     w.set_reguler_filter(ui.get_reguler_filter());
     w.set_reguler_months(ui.get_reguler_months());
@@ -9141,6 +9142,12 @@ fn apply_reguler_root(
             push_batch_to_ui_inner(&ui, &s);
             let sc = scan.lock().unwrap();
             push_reguler_to_ui_inner(&ui, &s, &sc, handle.is_running());
+            // Ganti root → Daftar berisi sekolah root BARU; baris
+            // yang tadinya terpilih tidak lagi bermakna — reset
+            // seleksi (1 Des 2026: dulu idx bertahan, baris 0
+            // tampak terpilih padahal dari root lama). SEBELUM
+            // sync_batch_window supaya window terlepas ikut -1.
+            ui.set_reguler_selected_idx(-1);
             if let Some(w) = batch_win_weak.as_ref().and_then(|w| w.upgrade()) {
                 sync_batch_window(&w, &ui);
             }
@@ -10032,6 +10039,18 @@ fn detach_doc_window(
         let _ = w.show();
     }
     ui.set_doc_detached(true);
+    // Tab DOC hilang dari panel (show-doc-tab = !doc-detached) —
+    // bila tab aktif adalah DOC, pindahkan ke tab yang masih
+    // terlihat (1 Des 2026): EXPLORER bila tampil, kalau tidak
+    // MASTER. Tanpa ini panel menampilkan tab tersembunyi.
+    if ui.get_logpanel_tab() == "DOC" {
+        let target = if ui.get_app_dash_explorer_visible() {
+            "EXPLORER"
+        } else {
+            "MASTER"
+        };
+        ui.set_logpanel_tab(slint::SharedString::from(target));
+    }
 }
 
 /// Kembalikan DOC ke tab panel: sembunyikan + buang window terlepas
@@ -11822,6 +11841,18 @@ fn main() -> Result<(), slint::PlatformError> {
                     ui.set_show_logpanel(v == "True" || v == "true");
                 }
             }
+            // Strip ikon (1 Des 2026): Dashboard.LogPanelCollapsed —
+            // default lebar penuh (false) bila belum pernah disimpan.
+            if let Some(v) = db_guard.get("Dashboard.LogPanelCollapsed") {
+                ui.set_log_panel_collapsed(v.eq_ignore_ascii_case("true") || v == "1");
+            }
+            // Tab FILES Panel Samping (1 Des 2026):
+            // Settings.Dash.Explorer — default tampil (true).
+            if let Some(v) = db_guard.get("Settings.Dash.Explorer") {
+                ui.set_app_dash_explorer_visible(
+                    !(v.eq_ignore_ascii_case("false") || v == "0"),
+                );
+            }
         }
     }
 
@@ -12627,6 +12658,18 @@ fn main() -> Result<(), slint::PlatformError> {
             }
             if let Some(v) = db_guard.get("Settings.Language") {
                 ui.set_app_lang(slint::SharedString::from(v));
+            }
+            // Animasi startup + kecepatan animasi (1 Des 2026): dulu
+            // tidak pernah dimuat saat startup (toggle selalu tampil
+            // nyala, kecepatan selalu "Normal") — kini pulihkan dari
+            // DB; nilai tak dikenal diabaikan (pakai default).
+            if let Some(v) = db_guard.get("Settings.StartupAnim") {
+                ui.set_app_anim_startup(!(v.eq_ignore_ascii_case("false") || v == "0"));
+            }
+            if let Some(v) = db_guard.get("Settings.StatSpeed") {
+                if matches!(v.as_str(), "Lambat" | "Normal" | "Cepat") {
+                    ui.set_app_anim_speed(slint::SharedString::from(v));
+                }
             }
             if let Some(v) = db_guard.get("Settings.Batch.Filter") {
                 ui.set_batch_file_filter(slint::SharedString::from(v));
@@ -14237,7 +14280,71 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         });
     }
-    // Gambar profil kustom (abeng, 29 Nov 2026): "Ganti Gambar" di
+    // Simpan langsung kontrol General (1 Des 2026): Bahasa, Animasi
+    // startup, Kecepatan animasi — ketiganya dulu hanya ditulis ke
+    // DB lewat tombol SIMPAN, padahal toast-nya mengklaim "Disimpan:"
+    // saat kontrol diubah (toggle Animasi startup bahkan tidak
+    // pernah dimuat saat startup — selalu tampil nyala). Dipanggil
+    // dari save-general-live() di SettingsView.
+    {
+        let ui_weak = ui.as_weak();
+        let db_clone = db.clone();
+        ui.on_save_general_live(move || {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            if let Some(ref db_mutex) = db_clone {
+                if let Ok(mut db_guard) = db_mutex.lock() {
+                    let _ = db_guard.set(
+                        "Settings.Language",
+                        ui.get_app_lang().as_str(),
+                        "String",
+                    );
+                    let _ = db_guard.set(
+                        "Settings.StartupAnim",
+                        if ui.get_app_anim_startup() {
+                            "true"
+                        } else {
+                            "false"
+                        },
+                        "Bool",
+                    );
+                    let _ = db_guard.set(
+                        "Settings.StatSpeed",
+                        ui.get_app_anim_speed().as_str(),
+                        "String",
+                    );
+                }
+            }
+        });
+    }
+    // Toggle "Tab Explorer di Panel Samping" diubah (1 Des 2026):
+    // tulis Settings.Dash.Explorer langsung + bila tab FILES
+    // disembunyikan sementara tab aktif adalah EXPLORER, pindahkan
+    // tab aktif ke MASTER (tab DOC tidak dipakai sebagai fallback
+    // di sini — DOC bisa hilang sendiri saat floating).
+    {
+        let ui_weak = ui.as_weak();
+        let db_clone = db.clone();
+        ui.on_dash_explorer_changed(move || {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            let visible = ui.get_app_dash_explorer_visible();
+            if let Some(ref db_mutex) = db_clone {
+                if let Ok(mut db_guard) = db_mutex.lock() {
+                    let _ = db_guard.set(
+                        "Settings.Dash.Explorer",
+                        if visible { "True" } else { "False" },
+                        "Bool",
+                    );
+                }
+            }
+            if !visible && ui.get_logpanel_tab() == "EXPLORER" {
+                ui.set_logpanel_tab(slint::SharedString::from("MASTER"));
+            }
+        });
+    }
     // Settings → Profile. File dipilih lewat picker OS, divalidasi
     // (harus JPG/PNG yang bisa di-decode), DISALIN ke folder data
     // aplikasi (satu folder dengan BMachine.db), path salinan
@@ -16393,6 +16500,23 @@ fn main() -> Result<(), slint::PlatformError> {
             // = no-op, tidak ada loop).
             if let Some(w) = flyout_sync.borrow().as_ref() {
                 w.set_logpanel_visible(open);
+            }
+        });
+    }
+    // ---- Log Panel diciutkan (1 Des 2026): simpan state strip ikon
+    // ke DB Dashboard.LogPanelCollapsed (baru) — dipanggil dari
+    // watcher `changed log-panel-collapsed` di .slint. ----
+    {
+        let db_clone = db.clone();
+        ui.on_save_logpanel_collapsed(move |collapsed| {
+            if let Some(ref db_mutex) = db_clone {
+                if let Ok(mut db_guard) = db_mutex.lock() {
+                    let _ = db_guard.set(
+                        "Dashboard.LogPanelCollapsed",
+                        if collapsed { "True" } else { "False" },
+                        "Bool",
+                    );
+                }
             }
         });
     }

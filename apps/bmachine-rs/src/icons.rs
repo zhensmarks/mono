@@ -61,7 +61,7 @@ pub fn path_for(pack: &str, name: &str) -> &'static str {
 /// All icon names the app uses (SvgIcon `name:` values across ui/*.slint,
 // incl. the radial-menu icon arrays). Used by tests to prove every
 /// pack renders every icon.
-pub const ALL_ICON_NAMES: [&str; 69] = [
+pub const ALL_ICON_NAMES: [&str; 71] = [
     "arrow-left", "arrow-right", "bell", "book-open", "calendar", "check",
     "chevron-down", "copy", "crop", "download", "droplet", "edit-3",
     "external-link", "file-text", "folder", "folder-open", "grid",
@@ -80,6 +80,12 @@ pub const ALL_ICON_NAMES: [&str; 69] = [
     "chevron-right", "circle", "circle-dot", "clock", "coffee",
     "grip-vertical", "headphones", "menu", "message-circle", "music",
     "pause", "play", "rotate-ccw", "skip-back", "skip-forward", "target",
+    // Perfection pass (1 Des 2026): chevron-left + chevron-up — rotasi
+    // 180° di Slint ternyata TIDAK memutar glyph (terbukti GUI:
+    // chevron strip tetap ›, tombol Up tetap ⌄, tombol Back Explorer
+    // tetap ›). Ikon arah asli lebih benar daripada rotasi.
+    // DITAMBAH DI AKHIR supaya indeks 0-68 tidak bergeser.
+    "chevron-left", "chevron-up",
 ];
 
 #[cfg(test)]

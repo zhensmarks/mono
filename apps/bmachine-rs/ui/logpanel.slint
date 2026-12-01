@@ -14,6 +14,9 @@ component PanelTab inherits Rectangle {
     in property <string> label;
     in property <string> icon-name;
     in property <bool> selected;
+    // Ikon saja (strip panel ciut, 1 Des 2026): label disembunyikan,
+    // hanya ikon yang tampil — lebar tab = lebar strip.
+    in property <bool> icon-only: false;
     callback clicked();
 
     height: 32px;
@@ -42,7 +45,7 @@ component PanelTab inherits Rectangle {
             }
         }
 
-        Text {
+        if !root.icon-only : Text {
             text: label;
             font-size: 11px;
             font-weight: 800;
@@ -306,6 +309,20 @@ export component LogPanelView inherits Rectangle {
     // Tab aktif panel: "EXPLORER" | "MASTER" | "DOC"
     // (tab LOG dihapus 28 Nov 2026, keputusan abeng 07:05).
     in-out property <string> panel-tab: "EXPLORER";
+    // Panel diciutkan jadi strip ikon (1 Des 2026, parity C#):
+    // hanya ikon tab yang tampil; lebar strip 44px diatur AppWindow
+    // (bukan log-panel-width 288px). State tersimpan di DB
+    // Dashboard.LogPanelCollapsed, persisten sesudah restart.
+    in property <bool> collapsed: false;
+    callback toggle-collapsed();
+    // Visibilitas tab mengikuti driver C# (PanelNavigationLayout —
+    // slot tab yang disembunyikan jadi lebar 0, bukan ruang kosong):
+    // tab FILES hilang bila "Tab Explorer di Panel Samping" dimatikan
+    // di Settings → General (DB Settings.Dash.Explorer, default true);
+    // tab DOC hilang saat DOC terlepas jadi window sendiri
+    // (BatchVM.IsDocFloating di C#). MASTER selalu tampil.
+    in property <bool> show-explorer-tab: true;
+    in property <bool> show-doc-tab: true;
     // Folder terpilih di daftar compact (untuk Kirim ke BATCH).
     in-out property <string> ex-sel-path: "";
     // Isi Explorer compact dari Rust (array sejajar ex-it-* AppWindow).
@@ -325,18 +342,11 @@ export component LogPanelView inherits Rectangle {
     // berubah — layout butuh satu tick, jadi via timer 50ms (pola
     // focus-timer di explorer.slint). Tanpa ini Flickable menampilkan
     // pangkal path dan folder aktif terpotong (terukur 1 Des 2026).
+    // Timer-nya tinggal DI DALAM cabang `if !root.collapsed` (di
+    // bawah) — id p-crumb-flick/p-crumb-row hanya terlihat di dalam
+    // cabang itu; Timer di level root tidak bisa mengaksesnya
+    // (Slint: "Cannot access id", 1 Des 2026).
     property <bool> crumb-scroll-pending: false;
-    crumb-scroll-timer := Timer {
-        interval: 50ms;
-        running: root.crumb-scroll-pending;
-        triggered => {
-            root.crumb-scroll-pending = false;
-            // content-x = posisi konten relatif Flickable — NEGATIF
-            // untuk menampilkan ujung (viewport-x positif ter-clamp
-            // ke 0, terbukti 1 Des 2026: breadcrumb tetap di pangkal).
-            p-crumb-flick.content-x = -max(0px, p-crumb-row.width - p-crumb-flick.width);
-        }
-    }
     changed ex-crumb-names => { root.crumb-scroll-pending = true; }
     in property <string> ex-root-error: "";
     // Mode datar: panel di dalam kartu wrapped luar — tanpa kartu
@@ -395,15 +405,110 @@ export component LogPanelView inherits Rectangle {
     VerticalLayout {
         width: 100%;
         height: 100%;
-        padding: Design.space-md;
+        // Diciutkan: padding 2px saja supaya strip 44px muat ikon 40px.
+        padding: root.collapsed ? 2px : Design.space-md;
         spacing: Design.space-sm;
 
-        // ----- Header: 4 Tab Navigasi + Tombol Tutup -----
-        HorizontalLayout {
+        // ----- Header: Tab Navigasi + Tombol Tutup -----
+        // Diciutkan (1 Des 2026): strip vertikal ikon saja — chevron
+        // ‹ di atas untuk melebarkan lagi, ikon tab di tengah (klik
+        // tab = pilih tab + lebarkan panel, pola activity bar),
+        // × di bawah untuk menutup panel.
+        if root.collapsed : VerticalLayout {
+            height: 100%;
+            spacing: 2px;
+
+            Rectangle {
+                width: 40px;
+                height: 32px;
+                background: col-touch.has-hover ? Design.bg-hover : transparent;
+                border-radius: Design.radius-sm;
+                col-touch := TouchArea {
+                    x: 0; y: 0; width: 100%; height: 100%;
+                    mouse-cursor: pointer;
+                    clicked => { root.toggle-collapsed(); }
+                }
+                SvgIcon {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    // Ikon asli "chevron-left" (registry, 1 Des 2026):
+                    // "chevron-left" dulu TIDAK ADA (tombol pelebar
+                    // kosong), lalu chevron-right + rotasi 180° —
+                    // ternyata rotasi TIDAK memutar glyph (terbukti
+                    // GUI: tetap ›). Jangan rotasi ikon arah lagi.
+                    name: "chevron-left";
+                    size: 14px;
+                    icon-color: Design.text-secondary;
+                }
+            }
+            if root.show-explorer-tab : PanelTab {
+                icon-name: "folder";
+                icon-only: true;
+                height: 40px;
+                selected: root.panel-tab == "EXPLORER";
+                clicked => { root.panel-tab = "EXPLORER"; root.toggle-collapsed(); }
+            }
+            PanelTab {
+                icon-name: "layers";
+                icon-only: true;
+                height: 40px;
+                selected: root.panel-tab == "MASTER";
+                clicked => { root.panel-tab = "MASTER"; root.toggle-collapsed(); }
+            }
+            if root.show-doc-tab : PanelTab {
+                icon-name: "file-text";
+                icon-only: true;
+                height: 40px;
+                selected: root.panel-tab == "DOC";
+                clicked => { root.panel-tab = "DOC"; root.toggle-collapsed(); }
+            }
+
+            Rectangle { vertical-stretch: 1; }
+
+            Rectangle {
+                width: 40px;
+                height: 32px;
+                background: cx-touch.has-hover ? Design.bg-hover : transparent;
+                border-radius: Design.radius-sm;
+                cx-touch := TouchArea {
+                    x: 0; y: 0; width: 100%; height: 100%;
+                    mouse-cursor: pointer;
+                    clicked => { root.close(); }
+                }
+                SvgIcon {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    name: "x";
+                    size: 14px;
+                    icon-color: Design.text-secondary;
+                }
+            }
+        }
+
+        if !root.collapsed : HorizontalLayout {
             height: 32px;
             spacing: 2px;
 
-            PanelTab {
+            // Chevron ciutkan (› = panel menghilang ke tepi kanan).
+            Rectangle {
+                width: 28px;
+                height: 32px;
+                background: cc-touch.has-hover ? Design.bg-hover : transparent;
+                border-radius: Design.radius-sm;
+                cc-touch := TouchArea {
+                    x: 0; y: 0; width: 100%; height: 100%;
+                    mouse-cursor: pointer;
+                    clicked => { root.toggle-collapsed(); }
+                }
+                SvgIcon {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    name: "chevron-right";
+                    size: 14px;
+                    icon-color: Design.text-secondary;
+                }
+            }
+            if root.show-explorer-tab : PanelTab {
                 label: "FILES";
                 icon-name: "folder";
                 horizontal-stretch: 1;
@@ -417,7 +522,7 @@ export component LogPanelView inherits Rectangle {
                 selected: root.panel-tab == "MASTER";
                 clicked => { root.panel-tab = "MASTER"; }
             }
-            PanelTab {
+            if root.show-doc-tab : PanelTab {
                 label: "DOC";
                 icon-name: "file-text";
                 horizontal-stretch: 1;
@@ -447,11 +552,27 @@ export component LogPanelView inherits Rectangle {
             }
         }
 
-        HSeparator { }
+        if !root.collapsed : HSeparator { }
 
-        // ----- Isi Konten Panel -----
-        Rectangle {
+        // ----- Isi Konten Panel (sembunyi saat diciutkan) -----
+        if !root.collapsed : Rectangle {
             vertical-stretch: 1;
+
+            // Timer scroll breadcrumb (lihat properti
+            // crumb-scroll-pending di atas): WAJIB di dalam cabang
+            // ini — id p-crumb-* hanya terlihat di sini.
+            crumb-scroll-timer := Timer {
+                interval: 50ms;
+                running: root.crumb-scroll-pending;
+                triggered => {
+                    root.crumb-scroll-pending = false;
+                    // content-x = posisi konten relatif Flickable —
+                    // NEGATIF untuk menampilkan ujung (viewport-x
+                    // positif ter-clamp ke 0, terbukti 1 Des 2026:
+                    // breadcrumb tetap di pangkal).
+                    p-crumb-flick.content-x = -max(0px, p-crumb-row.width - p-crumb-flick.width);
+                }
+            }
 
             // ===== 2. Tab EXPLORER: Mini Explorer Compact =====
             // Rumah utama Explorer (keputusan abeng 28 Nov 08:11):
@@ -494,11 +615,14 @@ export component LogPanelView inherits Rectangle {
                             SvgIcon {
                                 x: (parent.width - self.width) / 2;
                                 y: (parent.height - self.height) / 2;
-                                name: "chevron-down";
+                                // Ikon asli "chevron-up" (registry,
+                                // 1 Des 2026): chevron-down + rotasi
+                                // 180° ternyata TIDAK memutar glyph
+                                // (terbukti GUI: tombol Up tetap ⌄).
+                                // Jangan rotasi ikon arah lagi.
+                                name: "chevron-up";
                                 size: 12px;
                                 icon-color: Design.text-secondary;
-                                transform-rotation: 180deg;
-                                transform-origin: { x: 6px, y: 6px };
                             }
                         }
 
