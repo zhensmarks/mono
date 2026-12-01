@@ -8333,7 +8333,6 @@ fn sync_batch_window(w: &BatchWindow, ui: &AppWindow) {
     w.set_reguler_filter(ui.get_reguler_filter());
     w.set_reguler_months(ui.get_reguler_months());
     w.set_reguler_month_idx(ui.get_reguler_month_idx());
-    w.set_reguler_root_path(ui.get_reguler_root_path());
     w.set_batch_scripts(ui.get_batch_scripts());
     w.set_batch_running(ui.get_batch_running());
 }
@@ -8730,7 +8729,7 @@ fn spawn_reguler_incremental(
     batch_win: BatchWinCell,
 ) {
     // Weak (Send) — Rc di BatchWinCell tidak boleh masuk thread
-    // (pola sama seperti handler pick-folder).
+    // (pola sama seperti apply_reguler_root).
     let batch_w = batch_win.borrow().as_ref().map(|w| w.as_weak());
     std::thread::spawn(move || {
         {
@@ -9005,10 +9004,6 @@ fn push_reguler_to_ui_inner(
         .collect();
     let row_count = rows.len();
     ui.set_reguler_scan_rows(slint::ModelRc::new(slint::VecModel::from(rows)));
-    // Root yang tersimpan (= yang di-scan; 1 Des 2026, aturan abeng)
-    // — tampil di header Daftar supaya user melihat link path root
-    // yang dipakai dropdown Bulan.
-    ui.set_reguler_root_path(slint::SharedString::from(scan.dir.as_str()));
     let mut months = vec!["Semua bulan".to_string()];
     months.extend(batch::reguler_months(&scan.all));
     let month = effective_reguler_month(scan);
@@ -9033,6 +9028,126 @@ fn push_reguler_to_ui_inner(
         format!("{} sekolah", row_count)
     };
     ui.set_reguler_scan_status(slint::SharedString::from(status.as_str()));
+}
+
+/// Terapkan root Folder Reguler baru dari Settings → Paths (browse
+/// BROWSE maupun ketik + Enter — 1 Des 2026, abeng: pengaturan path
+/// pindah dari tampilan Forja ke Settings → Paths).
+///
+/// SATU-SATUNYA jalan ganti root (tombol Pilih Folder di header Daftar
+/// dihapus beserta handler `on_batch_pick_folder`); kunci DB tetap
+/// `Batch.FolderReguler.Active` (data lama kebaca tanpa setting ulang).
+/// Perilaku sama seperti Pilih Folder dulu: root baru MENGGANTIKAN root
+/// lama (bukan menambah), dropdown Bulan + filter ikut reset, rescan
+/// root, toast konfirmasi.
+///
+/// Validasi: folder harus ADA + berisi folder Bulan
+/// (`batch::is_reguler_root`). Folder yang bukan root DITOLAK dengan
+/// toast jujur + field Settings dikembalikan ke root saat ini — supaya
+/// salah ketik/pilih tidak mengosongkan Daftar diam-diam (root lama
+/// tetap dipakai). Dipanggil dari thread dialog (browse) maupun UI
+/// thread (save-paths): state + DB + scan dikerjakan di thread
+/// pemanggil, dorong UI lewat event loop (pola handler pick-folder
+/// lama). Working set TIDAK berubah di sini (tidak ada add_folder),
+/// jadi tidak ada persist_working_set.
+fn apply_reguler_root(
+    path: String,
+    ui_weak: slint::Weak<AppWindow>,
+    st: Arc<Mutex<batch::BatchState>>,
+    db: Option<Arc<Mutex<DatabaseService>>>,
+    scan: Arc<Mutex<RegulerScanState>>,
+    rx_holder: Arc<
+        Mutex<Option<std::sync::mpsc::Receiver<(String, Vec<batch::RegulerRow>)>>>,
+    >,
+    batch_win_weak: Option<slint::Weak<BatchWindow>>,
+    handle: Arc<batch_exec::BatchRunHandle>,
+) {
+    let p = std::path::PathBuf::from(&path);
+    let current = st.lock().unwrap().reguler_active.clone();
+    // Field dikosongkan: belum ada root → konsisten, diam; ada root
+    // → kembalikan field ke root itu (root tidak bisa dikosongkan
+    // dari Settings — Daftar butuh satu root).
+    if path.trim().is_empty() {
+        if !current.is_empty() {
+            let cur = current.clone();
+            let _ = ui_weak.upgrade_in_event_loop(move |ui| {
+                ui.set_app_path_reguler(slint::SharedString::from(cur.as_str()));
+                ui.set_toast(slint::SharedString::from(
+                    "Folder Reguler kosong — root lama tetap dipakai",
+                ));
+            });
+        }
+        return;
+    }
+    // Validasi dulu (sebelum menyentuh state apa pun) — tolak +
+    // kembalikan field ke root saat ini.
+    if !p.is_dir() {
+        let cur = current.clone();
+        let _ = ui_weak.upgrade_in_event_loop(move |ui| {
+            ui.set_app_path_reguler(slint::SharedString::from(cur.as_str()));
+            ui.set_toast(slint::SharedString::from(format!(
+                "Bukan folder: {} — root lama tetap dipakai",
+                path
+            )));
+        });
+        return;
+    }
+    if !batch::is_reguler_root(&p) {
+        let cur = current.clone();
+        let _ = ui_weak.upgrade_in_event_loop(move |ui| {
+            ui.set_app_path_reguler(slint::SharedString::from(cur.as_str()));
+            ui.set_toast(slint::SharedString::from(
+                "Folder ini tidak berisi folder Bulan — bukan root Folder Reguler, root lama tetap dipakai",
+            ));
+        });
+        return;
+    }
+    let same = current.to_ascii_lowercase() == path.to_ascii_lowercase();
+    {
+        let mut s = st.lock().unwrap();
+        // Root TUNGGAL (1 Des 2026): menggantikan root lama.
+        s.reguler_dirs = vec![batch::RegulerDir::new(&path)];
+        s.reguler_active = path.clone();
+        persist_reguler_dirs(&db, &s.reguler_dirs);
+        if let Some(ref dbm) = db {
+            if let Ok(mut g) = dbm.lock() {
+                let _ = g.set("Batch.FolderReguler.Active", &path, "String");
+            }
+        }
+    }
+    {
+        let mut sc = scan.lock().unwrap();
+        sc.dir = path.clone();
+        sc.all.clear();
+        // Ganti root → filter bulan lama tidak berlaku lagi (root
+        // baru belum tentu punya bulan itu) — reset ke "Semua bulan".
+        sc.month = String::new();
+        sc.scanning = true;
+    }
+    if let Some(ref dbm) = db {
+        if let Ok(mut g) = dbm.lock() {
+            let _ = g.set("Batch.FolderReguler.Month", "", "String");
+        }
+    }
+    spawn_reguler_scan(&path, &rx_holder, master_lib_dirs(&db));
+    let msg = if same {
+        format!("Root Folder Reguler: {} — memindai ulang", path)
+    } else {
+        format!("Root Folder Reguler: {} — memindai…", path)
+    };
+    let _ = ui_weak.upgrade_in_event_loop(move |ui| {
+        {
+            let s = st.lock().unwrap();
+            push_batch_to_ui_inner(&ui, &s);
+            let sc = scan.lock().unwrap();
+            push_reguler_to_ui_inner(&ui, &s, &sc, handle.is_running());
+            if let Some(w) = batch_win_weak.as_ref().and_then(|w| w.upgrade()) {
+                sync_batch_window(&w, &ui);
+            }
+        }
+        ui.set_app_path_reguler(slint::SharedString::from(path.as_str()));
+        ui.set_toast(slint::SharedString::from(msg));
+    });
 }
 
 /// Dorong daftar tugas Task Manager ke Slint (dipanggil dari
@@ -9265,12 +9380,6 @@ fn ensure_batch_window(
         w.on_batch_toast(move |t| {
             if let Some(ui) = ui_weak.upgrade() {
                 ui.set_toast(t);
-            }
-        });
-        let ui_weak = ui.as_weak();
-        w.on_batch_pick_folder(move || {
-            if let Some(ui) = ui_weak.upgrade() {
-                ui.invoke_batch_pick_folder();
             }
         });
         let ui_weak = ui.as_weak();
@@ -12458,6 +12567,12 @@ fn main() -> Result<(), slint::PlatformError> {
             if let Some(v) = db_guard.get("Paths.Photoshop") {
                 ui.set_app_path_photoshop(slint::SharedString::from(v));
             }
+            // Folder Reguler (1 Des 2026): root yang di-scan Forja —
+            // kunci SAMA (`Batch.FolderReguler.Active`) supaya data
+            // lama abeng tetap kebaca; tampil di Settings → Paths.
+            if let Some(v) = db_guard.get("Batch.FolderReguler.Active") {
+                ui.set_app_path_reguler(slint::SharedString::from(v));
+            }
             // Path master template (PR abeng #5): kunci C# didahulukan,
             // kunci port lama hanya fallback (migrasi — lihat
             // `master_db_get`). Guard sudah dipegang di sini, jadi baca
@@ -14237,8 +14352,42 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         let ui_weak = ui.as_weak();
         let db_clone = db.clone();
+        let st_clone = batch_state.clone();
+        let scan_clone = reguler_scan_state.clone();
+        let rx_clone = reguler_scan_rx.clone();
+        let batch_win_clone = batch_win_cell.clone();
+        let handle_clone = batch_run_handle.clone();
         ui.on_save_paths_settings(move || {
             if let Some(ui) = ui_weak.upgrade() {
+                // Folder Reguler (1 Des 2026): nilai field dibanding
+                // root aktif saat ini — berubah → jalankan alur ganti
+                // root (validasi + reset bulan + rescan + toast);
+                // `apply_reguler_root` yang menulis
+                // `Batch.FolderReguler.Active` (hanya bila valid) +
+                // mengembalikan field bila ditolak. Nilai lain tetap
+                // ditulis seperti sebelumnya di bawah.
+                let new_reguler = ui.get_app_path_reguler().to_string();
+                let reguler_changed = {
+                    let s = st_clone.lock().unwrap();
+                    new_reguler.to_ascii_lowercase()
+                        != s.reguler_active.to_ascii_lowercase()
+                };
+                if reguler_changed {
+                    let batch_w = batch_win_clone
+                        .borrow()
+                        .as_ref()
+                        .map(|w| w.as_weak());
+                    apply_reguler_root(
+                        new_reguler,
+                        ui_weak.clone(),
+                        st_clone.clone(),
+                        db_clone.clone(),
+                        scan_clone.clone(),
+                        rx_clone.clone(),
+                        batch_w,
+                        handle_clone.clone(),
+                    );
+                }
                 if let Some(ref db_mutex) = db_clone {
                     if let Ok(mut db_guard) = db_mutex.lock() {
                         let _ = db_guard.set(
@@ -14418,9 +14567,23 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         let ui_weak = ui.as_weak();
         let db_clone = db.clone();
+        let st_clone = batch_state.clone();
+        let scan_clone = reguler_scan_state.clone();
+        let rx_clone = reguler_scan_rx.clone();
+        let batch_win_clone = batch_win_cell.clone();
+        let handle_clone = batch_run_handle.clone();
         ui.on_browse_path(move |target| {
             let ui_w = ui_weak.clone();
             let db_c = db_clone.clone();
+            let st_c = st_clone.clone();
+            let scan_c = scan_clone.clone();
+            let rx_c = rx_clone.clone();
+            let handle_c = handle_clone.clone();
+            // Weak (Send) — Rc di BatchWinCell tidak boleh masuk thread.
+            let batch_w = batch_win_clone
+                .borrow()
+                .as_ref()
+                .map(|w| w.as_weak());
             let kind = target.to_string();
             std::thread::spawn(move || {
                 let picked = match kind.as_str() {
@@ -14440,6 +14603,17 @@ fn main() -> Result<(), slint::PlatformError> {
                 // Settings mati total tanpa toast di PC Windows).
                 match picked {
                     platform::PickResult::Picked(path) => {
+                        // Folder Reguler (1 Des 2026): BUKAN tulis DB
+                        // generik — jalankan alur ganti root (validasi
+                        // folder Bulan + reset bulan + rescan + toast);
+                        // ditolak → field kembali ke root lama.
+                        if kind == "reguler" {
+                            apply_reguler_root(
+                                path, ui_w, st_c, db_c, scan_c, rx_c, batch_w,
+                                handle_c,
+                            );
+                            return;
+                        }
                         let _ = ui_w.upgrade_in_event_loop(move |ui| {
                             let p = slint::SharedString::from(&path);
                             match kind.as_str() {
@@ -14543,158 +14717,6 @@ fn main() -> Result<(), slint::PlatformError> {
         let card_store_test = trello_card_store.clone();
         let drag_state_test = trello_drag_state.clone();
     // ================= BATCH callbacks (Stage 2 + stub tahap 3/4/5) =================
-    {
-        // -- Tambah folder: dialog folder (thread, blocking) --
-        // (29 Nov 2026, abeng — popup Kelola dihapus, manajemen
-        // direktori lewat "Pilih Folder"; 1 Des 2026, aturan abeng:
-        // yang disimpan = SATU root scan): bila folder yang dipilih
-        // berisi folder bulan (tampak seperti root Reguler), SIMPAN
-        // sebagai root (menggantikan root lama) + pindai, supaya
-        // sekolah di dalamnya muncul di Daftar + dropdown Bulan
-        // terisi dari root itu. Root TIDAK dibuka sebagai SOURCE.
-        // Folder sekolah biasa (DOC/MENTAHAN/PILIHAN, tanpa folder
-        // bulan) tidak didaftarkan — hanya jadi SOURCE seperti
-        // sebelumnya.
-        let ui_weak = ui.as_weak();
-        let batch_c = batch_win_cell.clone();
-        let st = batch_state.clone();
-        let db_c = db.clone();
-        let scan_c = reguler_scan_state.clone();
-        let rxh = reguler_scan_rx.clone();
-        let handle_c = batch_run_handle.clone();
-        ui.on_batch_pick_folder(move || {
-            let ui_w = ui_weak.clone();
-            let st_c = st.clone();
-            let db_cc = db_c.clone();
-            let scan_cc = scan_c.clone();
-            let rxh_c = rxh.clone();
-            let handle_cc = handle_c.clone();
-            // Weak (Send) — Rc di BatchWinCell tidak boleh masuk thread.
-            let batch_w = batch_c.borrow().as_ref().map(|w| w.as_weak());
-            std::thread::spawn(move || {
-                match platform::pick_folder("Pilih Folder Sumber") {
-                    platform::PickResult::Picked(path) => {
-                        let p = std::path::PathBuf::from(&path);
-                        let (msg, registered) = {
-                            let mut s = st_c.lock().unwrap();
-                            if !p.is_dir() {
-                                (format!("Bukan folder: {}", path), false)
-                            } else if batch::is_reguler_root(&p) {
-                                // ROOT Folder Reguler (1 Des 2026, aturan
-                                // abeng): yang disimpan = SATU link path
-                                // root yang di-scan — MENGGANTIKAN root
-                                // lama (bukan menambah daftar). Root
-                                // TIDAK dibuka sebagai SOURCE (bukan
-                                // sekolah); sekolah di dalamnya muncul
-                                // di Daftar sesudah dipindai, klik
-                                // sekolahnya yang membuka tree.
-                                let same = s
-                                    .reguler_dirs
-                                    .first()
-                                    .map(|d| {
-                                        d.path.to_ascii_lowercase()
-                                            == path.to_ascii_lowercase()
-                                    })
-                                    .unwrap_or(false);
-                                s.reguler_dirs = vec![batch::RegulerDir::new(&path)];
-                                s.reguler_active = path.clone();
-                                persist_reguler_dirs(&db_cc, &s.reguler_dirs);
-                                // Active = root tunggal (1 Des 2026):
-                                // tanpa ini DB menyimpan Active lama
-                                // (root sebelumnya) selamanya.
-                                if let Some(ref dbm) = db_cc {
-                                    if let Ok(mut g) = dbm.lock() {
-                                        let _ = g.set(
-                                            "Batch.FolderReguler.Active",
-                                            &path,
-                                            "String",
-                                        );
-                                    }
-                                }
-                                let m = if same {
-                                    format!("Root Folder Reguler: {} — memindai ulang", path)
-                                } else {
-                                    format!("Root Folder Reguler: {} — memindai…", path)
-                                };
-                                (m, true)
-                            } else {
-                                s.add_folder(&p);
-                                let out = s
-                                    .roots
-                                    .first()
-                                    .map(|r| r.output_path.display().to_string())
-                                    .unwrap_or_default();
-                                (
-                                    format!(
-                                        "SOURCE: {}  →  Output: {}",
-                                        p.file_name()
-                                            .map(|n| n.to_string_lossy().into_owned())
-                                            .unwrap_or(path.clone()),
-                                        out
-                                    ),
-                                    false,
-                                )
-                            }
-                        };
-                        if registered {
-                            {
-                                let mut sc = scan_cc.lock().unwrap();
-                                sc.dir = path.clone();
-                                sc.all.clear();
-                                // Ganti root → filter bulan lama tidak
-                                // berlaku lagi (root baru belum tentu
-                                // punya bulan itu) — reset ke "Semua
-                                // bulan", else Daftar kosong sampai
-                                // user pilih ulang.
-                                sc.month = String::new();
-                                sc.scanning = true;
-                            }
-                            if let Some(ref dbm) = db_cc {
-                                if let Ok(mut g) = dbm.lock() {
-                                    let _ = g.set("Batch.FolderReguler.Month", "", "String");
-                                }
-                            }
-                            spawn_reguler_scan(&path, &rxh_c, master_lib_dirs(&db_cc));
-                        }
-                        // Working set ikut berubah (add_folder mencatat
-                        // sumber baru) — klon SEBELUM st_c dipindah ke
-                        // closure event-loop di bawah.
-                        let ws = st_c.lock().unwrap().working_set.clone();
-                        let scan_ccc = scan_cc.clone();
-                        let _ = ui_w.upgrade_in_event_loop(move |ui| {
-                            {
-                                let s = st_c.lock().unwrap();
-                                push_batch_to_ui_inner(&ui, &s);
-                                let sc = scan_ccc.lock().unwrap();
-                                push_reguler_to_ui_inner(
-                                    &ui,
-                                    &s,
-                                    &sc,
-                                    handle_cc.is_running(),
-                                );
-                                if let Some(w) =
-                                    batch_w.as_ref().and_then(|w| w.upgrade())
-                                {
-                                    sync_batch_window(&w, &ui);
-                                }
-                            }
-                            ui.set_toast(slint::SharedString::from(msg));
-                        });
-                        persist_working_set(&db_cc, &ws);
-                    }
-                    platform::PickResult::Cancelled => {}
-                    platform::PickResult::Unavailable(e) => {
-                        let _ = ui_w.upgrade_in_event_loop(move |ui| {
-                            ui.set_toast(slint::SharedString::from(format!(
-                                "Pemilih folder tidak tersedia: {}",
-                                e
-                            )));
-                        });
-                    }
-                }
-            });
-        });
-    }
     {
         // -- Dari Explorer: kirim folder ke BATCH (satu argumen = full path) --
         let ui_weak = ui.as_weak();

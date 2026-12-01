@@ -1376,13 +1376,15 @@ AppWindow embedded + BatchWindow terlepas):
    marketing kecil redup baris 2 (contoh: `12_PAUD TERPADU NUR
    INDAH` / `02 Agustus 2026 · CIREBON (RANGGA)`); tanpa nomor
    urut. Baris 2 juga menampilkan angka isi file ("· N jpg",
-   §16.2) bila cache sudah punya hitungan. Header padat: kotak
-   cari paling menonjol (filter-as-you-type; daftar bisa 3203
+   §16.2) bila cache sudah punya hitungan. **TABEL = fokus utama
+   (1 Des 2026, abeng):** header setipis mungkin — satu baris:
+   kotak cari paling menonjol (filter-as-you-type; daftar bisa 3203
    sekolah) + dropdown bulan kecil + tombol Refresh ↻ + aksi
-   (Pilih Folder / Kelola… / ☰ Tugas / ⧉ Lepas). Baris path + deskripsi panjang
-   pindah ke Kelola. Klik satu kali baris sekolah = pilih
-   sekolah itu dan pindah ke treeview. Rapi di 520px (satu
-   kolom, nama kebaca penuh, tidak ada kolom kepotong).
+   (Kelola… / ☰ Tugas / ⧉ Lepas); TIDAK ada baris path — root
+   diatur di Settings → Paths, bukan di tampilan Forja. Klik satu
+   kali baris sekolah = pilih sekolah itu dan pindah ke treeview.
+   Rapi di 520px (satu kolom, nama kebaca penuh, tidak ada kolom
+   kepotong).
 2. **Treeview (SOURCE/OUTPUT sekolah terpilih).** Header SATU
    baris (29 Nov 13:25, abeng — dulu dua baris: baris 1 HANYA
    aksi rata kanan, baris 2 pemilih sekolah; grip ⋮⋮ + judul
@@ -1395,17 +1397,16 @@ AppWindow embedded + BatchWindow terlepas):
    Daftar)]. Dropdown "Hitung" TIDAK lagi di baris ini —
    tiap panel punya Hitung sendiri di header kartunya
    (§16.2, abeng 29 Nov 14:02). Di bawahnya dua panel: SOURCE (kiri) dan OUTPUT
-   (kanan). Di bawah panel: footer SATU BARIS (§16.6):
-   Master + BUAT MASTER + Replace + strip chip script (scroll)
-   + Stop + ↻ + ×.
+   (kanan). Di bawah panel: footer DUA BARIS (§16.6):
+   baris 1 = Master + BUAT MASTER + KIRIM + Replace + Stop + ↻ + ×;
+   baris 2 = strip chip script selebar penuh.
 
 **Aturan header 36px (perbaikan 28 Nov 2026, laporan abeng
 15:39 — tombol menggantung ~14px di bawah garis tengah
 field):** SEMUA kontrol header daftar + treeview tingginya
 36px, `scale: 1` (tidak ikut ui-scale), teks/glyph terpusat
 vertikal — TextField cari, ComboBox bulan, ComboBox
-working-set, ComboBox "Hitung:", Btn teks (Pilih Folder /
-Kelola… / ☰ Tugas / ⧉ Lepas / ‹ Daftar), IconBtn ↻.
+working-set, ComboBox "Hitung:", Btn teks (Kelola… / ☰ Tugas / ⧉ Lepas / ‹ Daftar), IconBtn ↻.
 (Grip ⋮⋮ + judul header sudah dihapus — Daftar 29 Nov 2026,
 tree 29 Nov 13:06.) Diukur dari pixel di 1280×800, 960×640,
 520px: field tepat 36px, garis tengah semua kontrol sejajar
@@ -1413,12 +1414,14 @@ tree 29 Nov 13:06.) Diukur dari pixel di 1280×800, 960×640,
 tetap tanpa tinggi baris tetap — daftar pilihan yang terbuka
 mendorong konten ke bawah (bukan overlay).
 
-Responsif (`narrow` bila content-width < 1000px): header daftar
-membungkus ke dua baris (baris 2 = aksi rata kanan); header
-treeview juga membungkus ke dua baris (baris 2 = aksi ‹ Daftar /
-☰ Tugas / ⧉ Lepas rata kanan, pola header Daftar — 29 Nov
-13:25); sempit hanya memendekkan teks indikator Master footer
-("✓/✗ Master"); semua tombol tetap terjangkau di 1280×800,
+Responsif: header daftar membungkus ke dua baris hanya bila
+content-width < 650px (`list-narrow` — 1 Des 2026, ambang lama
+1000px membuat tombol turun di jendela 960px padahal sebaris masih
+muat, dan baris 2 itu menelan ruang tabel); header treeview juga
+membungkus ke dua baris bila < 650px (`tree-narrow` — baris 2 =
+aksi ‹ Daftar / ☰ Tugas / ⧉ Lepas rata kanan, pola header Daftar
+— 29 Nov 13:25); sempit hanya memendekkan teks indikator Master
+footer ("✓/✗ Master"); semua tombol tetap terjangkau di 1280×800,
 960×640, dan 520px (terbukti 28 Nov 2026 — dulu "+ Tambah
 Folder" terpotong di 1280px, "Folder Reguler…" / "☰ Tugas" tak
 terjangkau di 520px, footer ↻/× tak terjangkau di 960×640 /
@@ -1541,7 +1544,7 @@ nama subfolder baru (`newfolder-*`) tersedia di kedua panel.
 ### 16.4 Dua fase master
 
 Indikator Master (● merah "Master: belum dibuat" / ● hijau
-"Master: sudah dibuat") — di FOOTER satu baris, di samping BUAT MASTER
+"Master: sudah dibuat") — di FOOTER dua baris (baris 1), di samping BUAT MASTER
 (dipindah dari "Baris A" 29 Nov 2026, rombak layout tree; sempit:
 teks pendek "✗/✓ Master"). Label "Manifest" diganti "Master"
 29 Nov 13:19 (abeng — kata Manifest terlalu teknis buat user);
@@ -1589,21 +1592,29 @@ via klik-toggle (Shift-click tidak diimplementasi — Slint tidak
 mengekspos modifier key di TouchArea; toggle-click mencapai hasil
 yang sama untuk mockup).
 
-### 16.6 Footer — SATU BARIS (polish 29 Nov 2026)
+### 16.6 Footer — DUA BARIS (1 Des 2026)
 
-Footer = SATU baris (Card 56px; polish 29 Nov 2026, abeng
-13:06 — dulu SATU bar aksi dua baris: manifest + BUAT MASTER +
-Replace + ↻ + × di baris 1, chip script + Stop di baris 2;
-kini semua dalam satu baris supaya tidak acak-acakan).
-Urutan: indikator Master (● + "Master: sudah dibuat/belum dibuat";
+Footer = DUA baris (Card 100px; 1 Des 2026 — dulu SATU baris:
+tombol BUAT MASTER/KIRIM/REPLACE melebar sampai ~240px tiap
+tombol karena lebar preferred Btn tidak terhitung (layout dalam
+Btn `width: 100%`) dan mendesak strip chip script sampai hanya
+"AP" yang mengintip; header tree pun sama: ‹ DAFTAR/TUGAS/LEPAS
+tersebar jarak ~90px dan kolom cari menyusut ke ~190px).
+Baris 1: indikator Master (● + "Master: sudah dibuat/belum dibuat";
 sempit: "✓/✗ Master") + tombol ⧉ BUAT MASTER (§16.4, fase 2)
 + tombol → KIRIM (jalankan snap.bat sekolah aktif — SNAP PORTAL,
 kirim folder output ke OKE BASE; abeng 29 Nov 13:52) +
-tombol Replace (§16.5) + strip chip script (scroll horizontal
-ala Master Creator) + ■ Stop (hanya saat batch jalan) + Refresh
+tombol Replace (§16.5) + ■ Stop (hanya saat batch jalan) + Refresh
 ↻ IconBtn (scan ulang SOURCE & OUTPUT, toast) + Clear × merah
 IconBtn (kosongkan SEMUA folder → kembali ke daftar Folder
-Reguler; file tetap ada di disk).
+Reguler; file tetap ada di disk). Baris 2: strip chip script
+selebar penuh (scroll horizontal ala Master Creator bila melebihi
+lebar). **Pelajaran: lebar tombol di header/footer Forja WAJIB
+eksplisit** (BUAT MASTER 160px, KIRIM/REPLACE 110px, KELOLA 95px,
+TUGAS/LEPAS/‹ DAFTAR 105–110px — label + padding 32px + ikon;
+tombol di-inline, BUKAN komponen HorizontalLayout) — Btn tanpa
+lebar eksplisit ikut melebar di layout dan menyebar; kolom
+cari/dropdown (stretch) yang mengambil sisa ruang.
 KIRIM hanya aktif bila `<output>/snap.bat` ada di disk
 (`BatchState::snap_bat_path`, dicek tiap push ke UI; handler Rust
 memverifikasi ulang sebelum menjalankan). Windows: `cmd /C call`
@@ -1686,9 +1697,15 @@ tampilan daftar utama: filter ketik ("Cari nama sekolah…",
 filter-as-you-type, substring case-insensitive atas nama sekolah
 atau marketing) + dropdown bulan + tombol Refresh ↻. Klik satu
 kali baris sekolah = jadikan SOURCE + pindah ke treeview (jalur
-cepat, seperti pilih direktori di master_creator). Folder dadakan
-di luar Folder Reguler: tombol kecil "Pilih Folder" di header
-daftar (jalan masuk sekunder; asumsi — abeng belum menolaknya).
+cepat, seperti pilih direktori di master_creator). **Root diatur
+di Settings → Paths (1 Des 2026, abeng):** seksi "FORJA REGULER"
++ field "Folder Reguler" + BROWSE; kunci DB tetap
+`Batch.FolderReguler.Active` (data lama kebaca). Ganti root →
+dropdown Bulan + filter ikut reset, rescan, toast. Folder yang
+bukan root (tidak berisi folder Bulan) DITOLAK + field kembali ke
+root lama. Tombol "Pilih Folder" di header Daftar DIHAPUS
+(1 Des 2026) beserta rantainya; folder dadakan di luar Folder
+Reguler masuk lewat Explorer ("Kirim ke Forja").
 
 - **Working set.** Sekolah yang sudah dipilih tersimpan sebagai
   working set (max 20, terbaru dulu, dedup path case-insensitive,

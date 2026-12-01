@@ -48,6 +48,16 @@ langsung tahu apa yang diubah, tanpa menebak.**
   nama keysym, bukan karakter) — huruf/angka bisa dites GUI,
   path ber-slash TIDAK bisa diketik. `xdotool type` tetap tidak
   sampai ke app Slint di Xvfb Linux.
+- **Koreksi 1 Des 2026 (Forja Reguler): `sendkey2` BISA salah
+  sasaran** — `find_app`-nya mengambil window "BMachine" PERTAMA
+  di urutan XQueryTree, dan saat ini window itu "BMachine Radial
+  Menu" (0x2003e6), BUKAN window utama (yang terakhir di urutan).
+  Akibatnya semua tombol `sendkey2` (esc/type/dll.) masuk ke
+  Radial Menu + `XSetInputFocus`-nya mencuri fokus dari app utama.
+  Tanda: output "terkirim ke 0x2003e6". Jalan yang terbukti:
+  klik dulu ke app (fokus kembali), lalu ketik huruf per huruf
+  via `xdotool key f o r ...` (sampai; `xdotool key ctrl+a` juga
+  sampai). Jangan pakai `sendkey2` selama window Radial Menu ada.
 - Matikan instance tes berdasarkan window ID saja
   (`xdotool windowkill <id>`), JANGAN `pkill -f bmachine`.
 2. **Tulis entri di `PERUBAHAN.md`** (format di bawah) — apa yang diubah,

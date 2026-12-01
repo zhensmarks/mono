@@ -1499,6 +1499,9 @@ export component AppWindow inherits Window {
     in-out property <string> app-path-local: "";
     in-out property <string> app-path-okebase: "";
     in-out property <string> app-path-photoshop: "";
+    // Folder Reguler (1 Des 2026): folder ROOT Forja — diatur di
+    // Settings → Paths; kunci DB `Batch.FolderReguler.Active`.
+    in-out property <string> app-path-reguler: "";
     in-out property <string> app-path-pasfoto: "";
     in-out property <string> app-path-manasik: "";
     // Master 10RP = `app-path-manasik` / `app-path-wisuda` /
@@ -1630,8 +1633,8 @@ export component AppWindow inherits Window {
     callback import-database();
 
     // (restore-batch-source DIHAPUS 28 Nov 2026 — dataset contoh
-    // sudah dikosongkan; pilih folder kini lewat batch-pick-folder()
-    // → dialog folder beneran + scan disk di Rust.)
+    // sudah dikosongkan; tambah folder kini lewat Explorer "Kirim
+    // ke Forja", root Reguler lewat Settings → Paths.)
 
     // Overlay layar penuh (Settings/Toolbox/Sheets/Leaderboard/
     // Explorer/Trello-Window): "" = dashboard tampil (pill nav
@@ -2161,9 +2164,6 @@ export component AppWindow inherits Window {
     in-out property <string> reguler-filter: "";
     in-out property <[string]> reguler-months: ["Semua bulan"];
     in-out property <int> reguler-month-idx: 0;
-    // Link path ROOT Folder Reguler yang tersimpan (= yang di-scan;
-    // 1 Des 2026, aturan abeng) — tampil di header Daftar.
-    in-out property <string> reguler-root-path: "";
     // Panel Task Manager (tahap 5) — dock kanan di tab BATCH.
     in-out property <bool> task-manager-open: false;
     in-out property <[TaskRow]> task-rows: [];
@@ -2172,7 +2172,6 @@ export component AppWindow inherits Window {
     in-out property <string> batch-selected-script: "AUTO";
     in-out property <bool> batch-running: false;
     // Callbacks BATCH → Rust (src/batch.rs + src/batch_exec.rs).
-    callback batch-pick-folder();
     callback batch-add-folder(string);
     callback batch-row-clicked(string, string);
     callback batch-row-right-down(string, string);
@@ -3363,7 +3362,6 @@ export component AppWindow inherits Window {
                 reguler-filter <=> root.reguler-filter;
                 reguler-months <=> root.reguler-months;
                 reguler-month-idx <=> root.reguler-month-idx;
-                reguler-root-path <=> root.reguler-root-path;
                 batch-scripts <=> root.batch-scripts;
                 batch-selected-script <=> root.batch-selected-script;
                 batch-running <=> root.batch-running;
@@ -3375,7 +3373,6 @@ export component AppWindow inherits Window {
                 popup-result-seq <=> root.popup-result-seq;
                 combo-popup-model <=> root.combo-popup-model;
                 open-combo-popup(ax, ay, aw, ah, id, idx) => { root.open-combo-popup(ax, ay, aw, ah, id, idx); }
-                batch-pick-folder() => { root.batch-pick-folder(); }
                 batch-add-folder(path) => { root.batch-add-folder(path); }
                 batch-row-clicked(panel, id) => { root.batch-row-clicked(panel, id); }
                 batch-row-right-down(panel, id) => { root.batch-row-right-down(panel, id); }
@@ -3725,6 +3722,7 @@ export component AppWindow inherits Window {
         path-local <=> root.app-path-local;
         path-okebase <=> root.app-path-okebase;
         path-photoshop <=> root.app-path-photoshop;
+        path-reguler <=> root.app-path-reguler;
         path-pasfoto <=> root.app-path-pasfoto;
         path-manasik <=> root.app-path-manasik;
         path-manasik-8r <=> root.app-path-manasik-8r;

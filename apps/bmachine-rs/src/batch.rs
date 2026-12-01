@@ -1485,8 +1485,8 @@ pub fn reguler_has_months(path: &Path) -> bool {
 
 /// Apakah path ini tampak seperti ROOT Folder Reguler (bahan scan):
 /// punya minimal satu folder bulan langsung di bawahnya. Dipakai
-/// "Pilih Folder" untuk memutuskan: root (disimpan + dipindai) atau
-/// folder sekolah biasa (dibuka sebagai SOURCE saja). Sama dengan
+/// `apply_reguler_root` (Settings → Paths) untuk memutuskan: root
+/// (disimpan + dipindai) atau bukan (ditolak). Sama dengan
 /// `reguler_has_months`, nama saja yang membedakan maksudnya
 /// (1 Des 2026, aturan abeng: yang disimpan = link path ROOT).
 pub fn is_reguler_root(path: &Path) -> bool {

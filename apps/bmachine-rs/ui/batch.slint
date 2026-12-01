@@ -75,7 +75,22 @@ component BatchScriptChip inherits Rectangle {
     in property <bool> selected: false;
     callback run-script(string);
 
-    width: root.glyph == "" ? chip-btn.preferred-width : 36px * root.scale;
+    // Lebar chip = lebar teks + padding (1 Des 2026): lebar Btn
+    // tidak terhitung (layout dalam Btn width: 100% — lihat komentar
+    // footer), sehingga `chip-btn.preferred-width` ≈ 0 dan kelima chip
+    // terjepit ke ~7px (hanya "AP" yang mengintip — terbukti screenshot
+    // footer lama + footer dua baris sebelum perbaikan ini). Ukur teks
+    // lewat Text pengukur (font sama seperti label Btn small: 11px,
+    // weight 700 sebagai tengah antara 600 normal / 800 Sakuga) +
+    // padding 24px; Text-nya tidak dirender (visible: false tetap
+    // makan tempat di layout — lebarnya tetap terhitung).
+    measure := Text {
+        text: root.script-name;
+        font-size: 11px * root.scale;
+        font-weight: 700;
+        visible: false;
+    }
+    width: root.glyph == "" ? measure.preferred-width + 24px * root.scale : 36px * root.scale;
     height: 36px * root.scale;
 
     chip-btn := Btn {
@@ -481,83 +496,21 @@ component BatchCtxMenu inherits Card {
     }
 }
 
-// Aksi header tampilan DAFTAR Folder Reguler — dipakai dua kali
-// (baris 1 saat lebar, baris 2 saat sempit); satu definisi supaya
-// label + callback tidak dobel dan tidak drift (28 Nov 2026).
-component BatchListActions inherits HorizontalLayout {
-    in property <float> scale: 1;
-    in property <bool> show-tear-off: true;
-    callback pick-folder();
-    callback reguler-manage();
-    callback open-task-manager();
-    callback tear-off-center();
-    spacing: 8px * root.scale;
-    Btn {
-        label: "PILIH FOLDER";
-        variant: "ghost";
-        scale: root.scale;
-        clicked => { root.pick-folder(); }
-    }
-    Btn {
-        label: "KELOLA";
-        variant: "ghost";
-        scale: root.scale;
-        clicked => { root.reguler-manage(); }
-    }
-    Btn {
-        label: "TUGAS";
-        icon: "menu";
-        variant: "ghost";
-        scale: root.scale;
-        clicked => { root.open-task-manager(); }
-    }
-    Btn {
-        label: "LEPAS";
-        icon: "copy";
-        variant: "ghost";
-        scale: root.scale;
-        visible: root.show-tear-off;
-        clicked => { root.tear-off-center(); }
-    }
-}
+// Aksi header DAFTAR + TREEVIEW — tombol DIINLINE di tiap header
+// (1 Des 2026, bukan komponen layout lagi): Btn tidak punya lebar
+// preferred yang terhitung (layout dalam Btn width: 100% — lihat
+// komentar footer di bawah), sehingga di dalam komponen
+// HorizontalLayout ia ikut melebar + menyebar memenuhi ruang dan
+// mendesak kolom cari / dropdown sekolah (terbukti screenshot:
+// tombol tersebar dengan jarak ~90px, kolom cari menyusut ke ~190px).
+// Lebar eksplisit per tombol (label tetap + padding 32px + ikon)
+// membuat header deterministis; kolom cari/dropdown yang stretch
+// mengambil sisanya. Bila label berubah, sesuaikan lebarnya.
 
-// Aksi header TREEVIEW — dipakai dua kali (baris 1 saat lebar,
-// baris 2 saat sempit). "‹ Daftar" = kembali ke daftar Folder
-// Reguler (tanpa tombol "← Kembali" — ini aksi navigasi daftar,
-// bukan tombol kembali umum).
-component BatchTreeActions inherits HorizontalLayout {
-    in property <float> scale: 1;
-    in property <bool> show-tear-off: true;
-    callback back-to-list();
-    callback open-task-manager();
-    callback tear-off-center();
-    spacing: 8px * root.scale;
-    Btn {
-        label: "‹ DAFTAR";
-        variant: "ghost";
-        scale: root.scale;
-        clicked => { root.back-to-list(); }
-    }
-    Btn {
-        label: "TUGAS";
-        icon: "menu";
-        variant: "ghost";
-        scale: root.scale;
-        clicked => { root.open-task-manager(); }
-    }
-    // "⧉ Lepas" = tear-off via tombol (29 Nov 13:06 — grip ⋮⋮
-    // header tree dihapus; tear-off tetap ada lewat tombol ini,
-    // pola Daftar: grip Daftar dihapus 29 Nov 2026 karena dobel
-    // dengan Lepas). Sembunyi bila sudah terlepas.
-    Btn {
-        label: "LEPAS";
-        icon: "copy";
-        variant: "ghost";
-        scale: root.scale;
-        visible: root.show-tear-off;
-        clicked => { root.tear-off-center(); }
-    }
-}
+// (BatchTreeActions DIHAPUS 1 Des 2026 — alasan sama seperti di
+// atas: tombol ‹ DAFTAR / TUGAS / LEPAS di-inline di header treeview
+// dengan lebar eksplisit, supaya tidak menyebar + mendesak dropdown
+// sekolah.)
 
 export component BatchView inherits Rectangle {
     // Host: skala UI + lebar konten (dihitung host). Tinggi panel
@@ -580,6 +533,15 @@ export component BatchView inherits Rectangle {
     // `narrow` (1000px) TIDAK diubah: Daftar + footer tetap pakai
     // ambang lama.
     property <bool> tree-narrow: root.content-width < 650px;
+    // Sempit KHUSUS header DAFTAR (1 Des 2026): dengan tombol PILIH
+    // FOLDER dihapus, satu baris cukup untuk cari + bulan + ↻ +
+    // KELOLA/TUGAS/LEPAS sampai 650px; di bawah itu aksi turun ke
+    // baris 2 rata kanan (pola header tree). Ambang lama 1000px
+    // (`narrow`) membuat tombol turun di jendela 960px padahal
+    // sebaris masih muat — dan baris 2 itu yang menelan ruang tabel.
+    // Tabel Daftar = fokus utama tampilan ini, jadi header dibuat
+    // setipis mungkin: satu baris 36px + satu baris status.
+    property <bool> list-narrow: root.content-width < 650px;
 
     // Data BATCH beneran (Rust, src/batch.rs) — model flat rows.
     // SOURCE/OUTPUT dirender sebagai DAFTAR DATAR (parallel arrays):
@@ -651,9 +613,6 @@ export component BatchView inherits Rectangle {
     in-out property <int> reguler-selected-idx: -1;
     in-out property <[string]> reguler-months: ["Semua bulan"];
     in-out property <int> reguler-month-idx: 0;
-    // Link path ROOT Folder Reguler yang tersimpan (= yang di-scan;
-    // 1 Des 2026, aturan abeng) — tampil di header Daftar.
-    in-out property <string> reguler-root-path: "";
     // Footer: tombol script dari scripts.json (atau default 5);
     // "AUTO" = buat_master.py (dispatcher), selalu chip pertama.
     in-out property <[string]> batch-scripts: ["AUTO", "manasik", "wisuda", "pasfoto", "profesi"];
@@ -672,7 +631,6 @@ export component BatchView inherits Rectangle {
     // menerima (nama, panel) sebagai argumen — handler Rust TIDAK
     // boleh membaca newfolder-name dari AppWindow, karena saat
     // terlepas nilainya hidup di BatchWindow (bukan AppWindow).
-    callback batch-pick-folder();
     callback batch-add-folder(string);
     callback batch-row-clicked(string, string);
     callback batch-row-right-down(string, string);
@@ -823,23 +781,63 @@ export component BatchView inherits Rectangle {
                             // sendiri dan bisa meleset).
                             height: 36px;
                         }
-                        if !root.tree-narrow : BatchTreeActions {
+                        // Tombol aksi di-inline dengan lebar eksplisit
+                        // (lihat catatan di atas BatchView): di dalam
+                        // komponen layout Btn ikut melebar + menyebar
+                        // dan mendesak dropdown sekolah.
+                        if !root.tree-narrow : Btn {
+                            label: "‹ DAFTAR";
+                            variant: "ghost";
                             scale: 1;
-                            show-tear-off: root.show-tear-off;
-                            back-to-list() => { root.batch-back-to-list(); }
-                            open-task-manager() => { root.batch-open-task-manager(); }
-                            tear-off-center() => { root.batch-tear-off-center(); }
+                            width: 105px;
+                            clicked => { root.batch-back-to-list(); }
+                        }
+                        if !root.tree-narrow : Btn {
+                            label: "TUGAS";
+                            icon: "menu";
+                            variant: "ghost";
+                            scale: 1;
+                            width: 110px;
+                            clicked => { root.batch-open-task-manager(); }
+                        }
+                        // "⧉ Lepas" = tear-off via tombol (29 Nov
+                        // 13:06 — grip ⋮⋮ header tree dihapus;
+                        // tear-off tetap ada lewat tombol ini).
+                        // Sembunyi bila sudah terlepas.
+                        if !root.tree-narrow && root.show-tear-off : Btn {
+                            label: "LEPAS";
+                            icon: "copy";
+                            variant: "ghost";
+                            scale: 1;
+                            width: 110px;
+                            clicked => { root.batch-tear-off-center(); }
                         }
                     }
                     if root.tree-narrow : HorizontalLayout {
                         alignment: end;
                         spacing: 8px;
-                        BatchTreeActions {
+                        Btn {
+                            label: "‹ DAFTAR";
+                            variant: "ghost";
                             scale: 1;
-                            show-tear-off: root.show-tear-off;
-                            back-to-list() => { root.batch-back-to-list(); }
-                            open-task-manager() => { root.batch-open-task-manager(); }
-                            tear-off-center() => { root.batch-tear-off-center(); }
+                            width: 105px;
+                            clicked => { root.batch-back-to-list(); }
+                        }
+                        Btn {
+                            label: "TUGAS";
+                            icon: "menu";
+                            variant: "ghost";
+                            scale: 1;
+                            width: 110px;
+                            clicked => { root.batch-open-task-manager(); }
+                        }
+                        if root.show-tear-off : Btn {
+                            label: "LEPAS";
+                            icon: "copy";
+                            variant: "ghost";
+                            scale: 1;
+                            width: 110px;
+                            clicked => { root.batch-tear-off-center(); }
                         }
                     }
                 }
@@ -1229,99 +1227,123 @@ export component BatchView inherits Rectangle {
                     }
                 }
 
-                // Footer (dokumen §3.5 + §16.6): SATU BARIS
-                // (polish 29 Nov 2026, abeng 13:06 — dulu SATU BAR
-                // AKSI dua baris: manifest + BUAT MASTER + Replace +
-                // ↻ + × di baris 1, chip script + Stop di baris 2;
-                // kini semua dalam SATU baris supaya tidak
-                // acak-acakan). Urutan: indikator Master (status
-                // manifest: sudah/belum dibuat — label "Manifest"
-                // diganti "Master" 29 Nov 13:19, kata Manifest
-                // terlalu teknis buat user; logika `has-manifest`
-                // + file manifest JSON TIDAK berubah) + ⧉ BUAT
-                // MASTER (fase 2, butuh manifest) + Replace + strip
-                // chip script (Flickable horizontal, scroll ala
-                // Master Creator — chip di luar lebar tampil jadi
-                // scroll, bukan terpotong/menumpuk) + ■ Stop (saat
-                // jalan) + ↻ + ×. ▤ (placeholder Master File
-                // Browser) DIHAPUS dari tree — rumahnya nanti di
-                // side panel / log panel sesuai rencana awal (bukan
-                // di footer tree).
-                // ↻ + × SELALU di ujung kanan — JANGAN pakai spacer
-                // Rectangle kosong sebelum keduanya (spacer itu yang
-                // membuat keduanya hilang di 1280/960/520px,
-                // 28 Nov 2026); yang stretch adalah strip chip
-                // (Flickable), bukan grup kosong.
+                // Footer (dokumen §3.5 + §16.6): DUA BARIS (1 Des 2026
+                // — dulu SATU baris: tombol BUAT MASTER/KIRIM/REPLACE
+                // melebar (Btn tanpa lebar preferred, lihat catatan di
+                // atas) sampai ~240px tiap tombol dan mendesak strip
+                // chip script sampai hanya "AP" yang mengintip; header
+                // tree pun sama: ‹ DAFTAR/TUGAS/LEPAS tersebar dengan
+                // jarak ~90px). Baris 1 = indikator Master + BUAT
+                // MASTER + KIRIM + REPLACE + ■ Stop (saat jalan) + ↻ +
+                // × di ujung kanan; baris 2 = strip chip script
+                // selebar penuh (semua chip kelihatan tanpa scroll di
+                // 960px+). Lebar tombol eksplisit supaya tidak melebar.
+                // ↻ + × SELALU di ujung kanan — spacer Rectangle di
+                // baris 1 kini AMAN karena lebar tombol sudah dipatok
+                // (dulu spacer membuat keduanya hilang, 28 Nov 2026 —
+                // tombol yang melebar mendorongnya keluar; terverifikasi
+                // ulang di screenshot sesudah perubahan ini).
                 Card {
-                    height: 56px * root.ui-scale;
-                    HorizontalLayout {
+                    height: 100px * root.ui-scale;
+                    VerticalLayout {
                         x: 0;
-                        y: 10px * root.ui-scale;
+                        y: 0;
                         width: 100%;
-                        height: 36px * root.ui-scale;
+                        height: 100%;
                         padding-left: Design.space-sm * root.ui-scale;
                         padding-right: Design.space-sm * root.ui-scale;
-                        spacing: 6px * root.ui-scale;
+                        padding-top: 10px * root.ui-scale;
+                        padding-bottom: 10px * root.ui-scale;
+                        spacing: 8px * root.ui-scale;
                         HorizontalLayout {
+                            height: 36px * root.ui-scale;
                             spacing: 6px * root.ui-scale;
-                            Text {
-                                text: "●";
-                                font-size: 10px * root.ui-scale;
-                                color: root.has-manifest ? Design.status-success : Design.status-danger;
-                                vertical-alignment: center;
+                            HorizontalLayout {
+                                spacing: 6px * root.ui-scale;
+                                Text {
+                                    text: "●";
+                                    font-size: 10px * root.ui-scale;
+                                    color: root.has-manifest ? Design.status-success : Design.status-danger;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    // Sempit: teks pendek (✓/✗) supaya
+                                    // baris tetap muat di 520px.
+                                    text: root.narrow ? (root.has-manifest ? "✓ Master" : "✗ Master") : (root.has-manifest ? "Master: sudah dibuat" : "Master: belum dibuat");
+                                    font-size: 12px * root.ui-scale;
+                                    color: Design.text-secondary;
+                                    vertical-alignment: center;
+                                }
                             }
-                            Text {
-                                // Sempit: teks pendek (✓/✗) supaya
-                                // baris tetap muat di 520px.
-                                text: root.narrow ? (root.has-manifest ? "✓ Master" : "✗ Master") : (root.has-manifest ? "Master: sudah dibuat" : "Master: belum dibuat");
-                                font-size: 12px * root.ui-scale;
-                                color: Design.text-secondary;
-                                vertical-alignment: center;
+                            Btn {
+                                label: "BUAT MASTER";
+                                icon: "copy";
+                                variant: "secondary";
+                                scale: root.ui-scale;
+                                width: 160px * root.ui-scale;
+                                enabled: !root.batch-running;
+                                clicked => { root.batch-copy-master(); }
+                            }
+                            // KIRIM = jalankan snap.bat sekolah aktif
+                            // (SNAP PORTAL — kirim folder output ke OKE
+                            // BASE; abeng 29 Nov 2026, 13:52). Hanya aktif
+                            // bila snap.bat ada di folder output (tombol
+                            // nonaktif + toast bila diklik tanpa file —
+                            // handler Rust memverifikasi ulang). Label CAPS
+                            // mengikuti aturan teks app 29 Nov 13:54
+                            // (semua tombol capslock).
+                            Btn {
+                                label: "→ KIRIM";
+                                variant: "secondary";
+                                scale: root.ui-scale;
+                                width: 110px * root.ui-scale;
+                                enabled: root.batch-has-snap && !root.batch-running;
+                                clicked => { root.batch-run-snap(); }
+                            }
+                            Btn {
+                                label: "REPLACE";
+                                variant: "secondary";
+                                scale: root.ui-scale;
+                                width: 110px * root.ui-scale;
+                                // Nonaktif bila tidak ada yang dipilih —
+                                // Replace (Auto) butuh seleksi folder
+                                // (28 Nov 2026: klik tanpa seleksi hanya
+                                // toast "Pilih folder dulu" yang mudah
+                                // terlewat, dikira tombol mati).
+                                enabled: root.batch-sel-count > 0;
+                                clicked => { root.batch-replace-auto(); }
+                            }
+                            if root.batch-running : Btn {
+                                label: "■ STOP";
+                                variant: "danger";
+                                scale: root.ui-scale;
+                                small: true;
+                                width: 80px * root.ui-scale;
+                                clicked => { root.batch-stop(); }
+                            }
+                            // Spacer: dorong ↻ + × ke ujung kanan.
+                            Rectangle { horizontal-stretch: 1; }
+                            IconBtn {
+                                glyph: "↻";
+                                variant: "ghost";
+                                scale: root.ui-scale;
+                                size: 36px;
+                                clicked => { root.batch-refresh(); }
+                            }
+                            IconBtn {
+                                glyph: "×";
+                                variant: "danger";
+                                scale: root.ui-scale;
+                                size: 36px;
+                                clicked => { root.batch-clear(); }
                             }
                         }
-                        // BUAT MASTER langsung anak baris (pola
-                        // Replace lama): Btn di dalam grup stretch
-                        // ikut melebar (350px — lebar preferred-nya
-                        // tak terhitung karena layout dalam Btn
-                        // width: 100%). Di luar grup, lebarnya
-                        // preferred normal.
-                        Btn {
-                            label: "BUAT MASTER";
-        icon: "copy";
-                            variant: "secondary";
-                            scale: root.ui-scale;
-                            enabled: !root.batch-running;
-                            clicked => { root.batch-copy-master(); }
-                        }
-                        // KIRIM = jalankan snap.bat sekolah aktif
-                        // (SNAP PORTAL — kirim folder output ke OKE
-                        // BASE; abeng 29 Nov 2026, 13:52). Hanya aktif
-                        // bila snap.bat ada di folder output (tombol
-                        // nonaktif + toast bila diklik tanpa file —
-                        // handler Rust memverifikasi ulang). Label CAPS
-                        // mengikuti aturan teks app 29 Nov 13:54
-                        // (semua tombol capslock).
-                        Btn {
-                            label: "→ KIRIM";
-                            variant: "secondary";
-                            scale: root.ui-scale;
-                            enabled: root.batch-has-snap && !root.batch-running;
-                            clicked => { root.batch-run-snap(); }
-                        }
-                        Btn {
-                            label: "REPLACE";
-                            variant: "secondary";
-                            scale: root.ui-scale;
-                            // Nonaktif bila tidak ada yang dipilih —
-                            // Replace (Auto) butuh seleksi folder
-                            // (28 Nov 2026: klik tanpa seleksi hanya
-                            // toast "Pilih folder dulu" yang mudah
-                            // terlewat, dikira tombol mati).
-                            enabled: root.batch-sel-count > 0;
-                            clicked => { root.batch-replace-auto(); }
-                        }
+                        // Baris 2: strip chip script selebar penuh
+                        // (scroll ala Master Creator bila chip melebihi
+                        // lebar — chip di luar lebar tampil jadi scroll,
+                        // bukan terpotong/menumpuk).
                         chips-flick := Flickable {
-                            horizontal-stretch: 1;
+                            height: 36px * root.ui-scale;
                             // Lebar konten = lebar baris chip (bukan
                             // lebar Flickable): chip di luar lebar
                             // tampil jadi scroll, bukan terpotong.
@@ -1342,27 +1364,6 @@ export component BatchView inherits Rectangle {
                                     }
                             }
                         }
-                        if root.batch-running : Btn {
-                            label: "■ STOP";
-                            variant: "danger";
-                            scale: root.ui-scale;
-                            small: true;
-                            clicked => { root.batch-stop(); }
-                        }
-                        IconBtn {
-                            glyph: "↻";
-                            variant: "ghost";
-                            scale: root.ui-scale;
-                            size: 36px;
-                            clicked => { root.batch-refresh(); }
-                        }
-                        IconBtn {
-                            glyph: "×";
-                            variant: "danger";
-                            scale: root.ui-scale;
-                            size: 36px;
-                            clicked => { root.batch-clear(); }
-                        }
                     }
                 }
             }
@@ -1377,7 +1378,7 @@ export component BatchView inherits Rectangle {
             // treeview. Daftar tampil instan dari cache scan terakhir
             // (DB) + refresh inkremental per bulan di latar; tombol ↻
             // memaksa scan penuh. Folder dadakan di luar Folder
-            // Reguler: tombol kecil "Pilih Folder" di header.
+            // Reguler: kirim lewat Explorer ("Kirim ke Forja").
             Rectangle {
                 x: 0; y: 0;
                 width: 100%; height: 100%;
@@ -1390,17 +1391,30 @@ export component BatchView inherits Rectangle {
                     padding-bottom: Design.space-xl;
                     spacing: 8px * root.ui-scale;
 
-                    // Header daftar: BATCH + cari (paling
-                    // menonjol, filter-as-you-type) + bulan + ↻.
-                    // (Grip tear-off dihapus 29 Nov 2026 — dobel
-                    // dengan tombol "Lepas"; grip treeview tetap.)
-                    // Sempit: baris 2 = aksi (Pilih Folder, Kelola,
-                    // ☰ Tugas, Lepas) rata kanan.
+                    // Header daftar — SATU BARIS, TABEL YANG
+                    // MENDOMINASI (1 Des 2026, abeng: tabel Daftar =
+                    // fokus utama; toolbar sekunder, rapih, tidak
+                    // boleh menggeser tabel): kotak cari paling
+                    // menonjol (filter-as-you-type) + bulan + ↻ +
+                    // KELOLA/TUGAS/LEPAS. Baris 2 hanya bila
+                    // list-narrow (< 650px). Baris "Root: <path>"
+                    // DIHAPUS — path diatur di Settings → Paths
+                    // (1 Des 2026), tampilan Forja tidak lagi
+                    // menampilkan path apa pun. Folder dadakan di
+                    // luar Folder Reguler: kirim lewat Explorer
+                    // ("Kirim ke Forja") — tombol Pilih Folder di
+                    // header ini dihapus bersama rantainya.
                     // SEMUA kontrol 36px, skala 1 (28 Nov 2026 —
                     // sama seperti header treeview: dulu tombol di
                     // sini 36px*ui-scale ≈63px sementara kotak cari
                     // + dropdown bulan tetap 36px, teks tombol
                     // menggantung ~14px di bawah garis tengah field).
+                    // Tombol aksi di-inline dengan lebar eksplisit
+                    // (lihat catatan di atas BatchView): di dalam
+                    // komponen layout Btn ikut melebar + menyebar
+                    // dan mendesak kolom cari (terbukti screenshot
+                    // 1 Des 2026: kolom cari menyusut ke ~190px,
+                    // tombol tersebar jarak ~90px).
                     VerticalLayout {
                         spacing: 8px * root.ui-scale;
                         HorizontalLayout {
@@ -1439,37 +1453,56 @@ export component BatchView inherits Rectangle {
                                 size: 36px;
                                 clicked => { root.reguler-selected-idx = -1; root.batch-reguler-refresh(); }
                             }
-                            if !root.narrow : BatchListActions {
+                            if !root.list-narrow : Btn {
+                                label: "KELOLA";
+                                variant: "ghost";
                                 scale: 1;
-                                show-tear-off: root.show-tear-off;
-                                pick-folder() => { root.batch-pick-folder(); }
-                                reguler-manage() => { root.batch-reguler-manage(); }
-                                open-task-manager() => { root.batch-open-task-manager(); }
-                                tear-off-center() => { root.batch-tear-off-center(); }
+                                width: 95px;
+                                clicked => { root.batch-reguler-manage(); }
+                            }
+                            if !root.list-narrow : Btn {
+                                label: "TUGAS";
+                                icon: "menu";
+                                variant: "ghost";
+                                scale: 1;
+                                width: 110px;
+                                clicked => { root.batch-open-task-manager(); }
+                            }
+                            if !root.list-narrow && root.show-tear-off : Btn {
+                                label: "LEPAS";
+                                icon: "copy";
+                                variant: "ghost";
+                                scale: 1;
+                                width: 110px;
+                                clicked => { root.batch-tear-off-center(); }
                             }
                         }
-                        if root.narrow : HorizontalLayout {
+                        if root.list-narrow : HorizontalLayout {
                             alignment: end;
                             spacing: 8px;
-                            BatchListActions {
+                            Btn {
+                                label: "KELOLA";
+                                variant: "ghost";
                                 scale: 1;
-                                show-tear-off: root.show-tear-off;
-                                pick-folder() => { root.batch-pick-folder(); }
-                                reguler-manage() => { root.batch-reguler-manage(); }
-                                open-task-manager() => { root.batch-open-task-manager(); }
-                                tear-off-center() => { root.batch-tear-off-center(); }
+                                width: 95px;
+                                clicked => { root.batch-reguler-manage(); }
                             }
-                        }
-                        // Root tersimpan (1 Des 2026, aturan abeng):
-                        // link path root yang di-scan — dropdown Bulan
-                        // terisi dari root ini; ganti root lewat
-                        // Pilih Folder (root baru menggantikan lama).
-                        Text {
-                            text: root.reguler-root-path == "" ? "Root Folder Reguler belum dipilih — pilih lewat Pilih Folder." : "Root: " + root.reguler-root-path;
-                            font-size: 11px * root.ui-scale;
-                            color: Design.text-muted;
-                            vertical-alignment: center;
-                            overflow: elide;
+                            Btn {
+                                label: "TUGAS";
+                                icon: "menu";
+                                variant: "ghost";
+                                scale: 1;
+                                width: 110px;
+                                clicked => { root.batch-open-task-manager(); }
+                            }
+                            if root.show-tear-off : Btn {
+                                label: "LEPAS";
+                                icon: "copy";
+                                variant: "ghost";
+                                scale: 1;
+                                width: 110px;
+                                clicked => { root.batch-tear-off-center(); }
+                            }
                         }
                     }
 
@@ -1626,7 +1659,7 @@ export component BatchView inherits Rectangle {
                                 horizontal-alignment: center;
                             }
                             if root.reguler-scan-status == "Pilih direktori dulu" : Text {
-                                text: "Pilih folder ROOT (berisi folder Bulan, mis. 01 JULI 2026) lewat Pilih Folder — dropdown Bulan terisi dari root itu.";
+                                text: "Atur folder ROOT (berisi folder Bulan, mis. 01 JULI 2026) di Settings → Paths — dropdown Bulan terisi dari root itu.";
                                 font-size: 12px * root.ui-scale;
                                 color: Design.text-muted;
                                 horizontal-alignment: center;

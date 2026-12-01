@@ -2710,7 +2710,6 @@ export component BatchWindow inherits Window {
     in-out property <string> reguler-filter: "";
     in-out property <[string]> reguler-months: ["Semua bulan"];
     in-out property <int> reguler-month-idx: 0;
-    in-out property <string> reguler-root-path: "";
     in-out property <[string]> batch-scripts: ["AUTO", "manasik", "wisuda", "pasfoto", "profesi"];
     in-out property <string> batch-selected-script: "AUTO";
     in-out property <bool> batch-running: false;
@@ -2726,7 +2725,6 @@ export component BatchWindow inherits Window {
     // Toast diteruskan ke AppWindow (toast hanya ada di dashboard).
     callback batch-toast(string);
     // Callbacks BATCH -> Rust (diteruskan ke AppWindow via invoke_*).
-    callback batch-pick-folder();
     callback batch-add-folder(string);
     callback batch-row-clicked(string, string);
     callback batch-row-right-down(string, string);
@@ -2940,7 +2938,6 @@ export component BatchWindow inherits Window {
                 popup-result-seq <=> root.popup-result-seq;
                 combo-popup-model <=> root.combo-popup-model;
                 open-combo-popup(ax, ay, aw, ah, id, idx) => { root.open-combo-popup(ax, ay, aw, ah, id, idx); }
-                batch-pick-folder() => { root.batch-pick-folder(); }
                 batch-add-folder(path) => { root.batch-add-folder(path); }
                 batch-row-clicked(panel, id) => { root.batch-row-clicked(panel, id); }
                 batch-row-right-down(panel, id) => { root.batch-row-right-down(panel, id); }

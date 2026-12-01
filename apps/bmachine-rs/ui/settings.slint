@@ -1390,6 +1390,11 @@ export component SettingsView inherits Rectangle {
     in-out property <string> path-local: "";
     in-out property <string> path-okebase: "";
     in-out property <string> path-photoshop: "";
+    // Folder Reguler (1 Des 2026, abeng): folder ROOT yang di-scan
+    // Forja (berisi folder Bulan) — SATU-SATUNYA tempat mengatur root
+    // (tombol Pilih Folder + baris "Root:" di tampilan Forja dihapus).
+    // Kunci DB tetap `Batch.FolderReguler.Active` (data lama kebaca).
+    in-out property <string> path-reguler: "";
     in-out property <string> path-pasfoto: "";
     // Master template per grup + ukuran (PR abeng #5, paritas C#
     // `PathSettingsView.axaml`): `path-manasik` / `path-wisuda` /
@@ -4094,6 +4099,45 @@ export component SettingsView inherits Rectangle {
                                             }
                                         }
                                     }
+                                }
+                            }
+                        }
+                        // Grup Folder Reguler (1 Des 2026, abeng):
+                        // folder ROOT yang di-scan Forja — SATU-SATUNYA
+                        // tempat mengatur root. Ganti root → dropdown
+                        // Bulan + filter ikut reset, rescan, toast
+                        // (perilaku sama seperti Pilih Folder dulu).
+                        Text {
+                            text: "FORJA REGULER";
+                            font-size: Design.font-h3;
+                            font-weight: 700;
+                            color: Design.text-primary;
+                        }
+                        SettingRow {
+                            title: "Folder Reguler";
+                            desc: "Folder ROOT Folder Reguler (berisi folder Bulan, mis. 01 JULI 2026). Daftar + dropdown Bulan di Forja diisi dari folder ini.";
+                            stacked: root.stacked;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                width: root.stacked ? parent.width : 420px;
+                                TextField {
+                                    horizontal-stretch: 1;
+                                    // Two-way (bukan one-way + edited):
+                                    // field ini DIPULIHKAN dari Rust bila
+                                    // path ditolak/dikosongkan — one-way
+                                    // putus sesudah user mengetik (Slint:
+                                    // set langsung mengganti binding),
+                                    // sehingga restore tidak sampai ke
+                                    // tampilan; `<=>` membuat restore
+                                    // Rust mengalir balik ke field.
+                                    text <=> root.path-reguler;
+                                    placeholder: "Folder ROOT Folder Reguler";
+                                    accepted(text) => { root.save-paths-settings(); }
+                                }
+                                Btn {
+                                    label: "BROWSE";
+                                    variant: "secondary";
+                                    clicked => { root.browse-path("reguler"); }
                                 }
                             }
                         }
