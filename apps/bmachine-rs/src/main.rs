@@ -1234,7 +1234,7 @@ fn read_bar_position(db: &Option<Arc<Mutex<DatabaseService>>>) -> Option<(i32, i
 /// Geometri window utama tersimpan (C#: MainWindowViewModel.
 /// GetSavedWindowState + App.axaml.cs pre-show + MainWindow.axaml.cs
 /// OnOpened). W/H dibaca sebagai f64 (C# double.TryParse); valid bila
-/// W > MinWidth port (520 — sama seperti C# MinWidth) dan H > 0.
+/// W >= MinWidth port (520 — sama seperti C# MinWidth) dan H > 0.
 /// Ukuran di-clamp ke [520, 3840] x [500, 2160]: C# App.axaml.cs
 /// meng-clamp [800, 3840] x [500, 2160], tapi floor lebar 800
 /// bertentangan dengan MinWidth 520 port (keputusan abeng 27 Nov
@@ -1243,7 +1243,7 @@ fn read_bar_position(db: &Option<Arc<Mutex<DatabaseService>>>) -> Option<(i32, i
 fn parse_saved_window_size(w: &str, h: &str) -> Option<(u32, u32)> {
     let wf: f64 = w.trim().parse().ok()?;
     let hf: f64 = h.trim().parse().ok()?;
-    if wf <= 520.0 || hf <= 0.0 {
+    if wf < 520.0 || hf <= 0.0 {
         return None;
     }
     Some((
@@ -4366,7 +4366,7 @@ mod radial_settings_tests {
         assert_eq!(parse_saved_window_size("800.0", "600.0"), Some((800, 600)));
         assert_eq!(parse_saved_window_size("5000", "3000"), Some((3840, 2160)));
         assert_eq!(parse_saved_window_size("600", "100"), Some((600, 500)));
-        assert_eq!(parse_saved_window_size("520", "640"), None); // W harus > 520
+        assert_eq!(parse_saved_window_size("520", "640"), Some((520, 640))); // W == MinWidth 520 diterima (>=, 1 Des 2026)
         assert_eq!(parse_saved_window_size("960", "0"), None);
         assert_eq!(parse_saved_window_size("abc", "640"), None);
         assert_eq!(parse_saved_window_size("960", ""), None);

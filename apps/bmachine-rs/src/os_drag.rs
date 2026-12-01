@@ -77,7 +77,12 @@ mod imp {
     pub fn begin_os_drag(win: &slint::Window) {
         // HWND window Slint — butuh fitur Slint `raw-window-handle-06`
         // (Cargo.toml). Belum tersedia sebelum window tampil.
-        let Ok(handle) = win.window_handle().window_handle() else {
+        // `win.window_handle()` mengembalikan temporary — harus diikat dulu
+        // supaya `handle` tidak meminjam nilai yang sudah dibebaskan
+        // (borrow error, hanya ketahuan saat build Windows; di Linux
+        // kode ini di-cfg-out sehingga build VM lolos).
+        let binding = win.window_handle();
+        let Ok(handle) = binding.window_handle() else {
             return;
         };
         let RawWindowHandle::Win32(h) = handle.as_raw() else {

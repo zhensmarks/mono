@@ -553,6 +553,17 @@ export component ReportBugDialog inherits Window {
     }
 
 
+    // Esc menutup dialog (1 Des 2026): FocusScope + KeyBinding,
+    // pola DocSettingsWindow — win-bg tetap di luar scope.
+    forward-focus: bug-keys;
+    bug-keys := FocusScope {
+        width: 100%; height: 100%;
+        focus-on-click: false;
+        KeyBinding {
+            keys: @keys(Escape);
+            activated => { root.close-window(); }
+        }
+
     VerticalLayout {
         padding: 0;
         spacing: 0;
@@ -589,11 +600,12 @@ export component ReportBugDialog inherits Window {
                     background: bug-close-touch.has-hover ? Design.status-danger : transparent;
                     border-radius: Design.radius-sm;
 
-                    bug-close-touch := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { root.close-window(); }
-                    }
-
+                    // "×" — TouchArea default 0×0 sehingga klik
+                    // tidak pernah sampai (tombol tampak tapi
+                    // mati). Perbaiki (1 Des 2026): geometri eksplisit
+                    // 100% + jadi anak TERAKHIR (paling atas z-order,
+                    // pelajaran deadzone OptionChip) — pola sama
+                    // seperti dialog Pengaturan DOC.
                     Text {
                         text: "×";
                         font-size: 18px;
@@ -603,6 +615,13 @@ export component ReportBugDialog inherits Window {
                         vertical-alignment: center;
                         width: 100%;
                         height: 100%;
+                    }
+
+                    bug-close-touch := TouchArea {
+                        width: 100%;
+                        height: 100%;
+                        mouse-cursor: pointer;
+                        clicked => { root.close-window(); }
                     }
                 }
             }
@@ -690,6 +709,7 @@ export component ReportBugDialog inherits Window {
                 }
             }
         }
+    }
     }
 }
 

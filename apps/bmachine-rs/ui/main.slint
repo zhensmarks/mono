@@ -1543,6 +1543,11 @@ export component AppWindow inherits Window {
     // panel. BUKAN Ctrl+L. Lebar + state buka/tutup tersimpan ke DB
     // (Dashboard.LogPanelWidth / Dashboard.IsLogPanelOpen, C#).
     in-out property <bool> show-logpanel: false;
+    // State panel sebelum Explorer penuh dibuka (1 Des 2026):
+    // open-explorer menyembunyikan panel sementara; close() Explorer
+    // mengembalikannya (bukan preferensi baru — watcher
+    // show-logpanel mem-persist tiap perubahan ke DB).
+    in-out property <bool> logpanel-open-before-explorer: false;
     // Panel diciutkan jadi strip ikon 44px (1 Des 2026): lebar efektif
     // panel = 44px saat true, log-panel-width saat false. Tersimpan di
     // DB Dashboard.LogPanelCollapsed, persisten sesudah restart.
@@ -2311,10 +2316,13 @@ export component AppWindow inherits Window {
                     // tutup overlay (esc-pressed di explorer.slint).
                     explorer-view.esc-pressed();
                 } else if (root.overlay-view == "SETTINGS") {
-                    // Esc TIDAK menutup Settings (C#: Esc tidak berbuat
-                    // apa-apa di Settings; kembali hanya via klik kanan
-                    // NavigateBack — settings-back-touch di settings.slint).
-                    // Sengaja kosong.
+                    // Esc MENUTUP Settings (1 Des 2026, persetujuan
+                    // eksplisit abeng — PENYIMPANGAN YANG DISENGAJA dari
+                    // C#: di C# Esc tidak berbuat apa-apa di Settings,
+                    // kembali hanya via klik kanan. Di port: Esc =
+                    // kembali, efek sama seperti klik-kanan NavigateBack
+                    // (settings-back-touch di settings.slint → back()).
+                    root.overlay-view = "";
                 } else if (root.overlay-view != "") {
                     if (root.overlay-view == "TRELLO-WINDOW") {
                         if (root.detail-panel != "") {
@@ -2458,10 +2466,6 @@ export component AppWindow inherits Window {
                 // (cover — foto persegi panjang di-crop tengah);
                 // clip memotongnya mengikuti border-radius.
                 clip: true;
-                account-touch := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.show-flyout = !root.show-flyout; }
-                }
                 Image {
                     width: 100%;
                     height: 100%;
@@ -2476,6 +2480,19 @@ export component AppWindow inherits Window {
                     size: 18px * root.ui-scale;
                     icon-color: root.show-flyout ? Design.accent : Design.text-secondary;
                     visible: !root.app-avatar-set;
+                }
+                // TouchArea HARUS anak terakhir + geometri 100% — tanpa
+                // geometri ia 0x0 dan klik tidak pernah sampai; kalau
+                // dideklarasi sebelum Image/SvgIcon, sibling di atasnya
+                // yang menelan klik. Pola yang sama dengan × dialog DOC
+                // (219071b) dan × ReportBugDialog (sisa kecil). Ditemukan
+                // saat tes RDP 1 Des 17:16 — avatar diklik 4x (tengah,
+                // tepi, tahan) flyout tidak pernah terbuka.
+                account-touch := TouchArea {
+                    width: 100%;
+                    height: 100%;
+                    mouse-cursor: pointer;
+                    clicked => { root.show-flyout = !root.show-flyout; }
                 }
             }
 
@@ -3595,6 +3612,10 @@ export component AppWindow inherits Window {
                     root.ex-open();
                     root.ex-start-path = path == "" ? root.ex-resolve-root() : path;
                     root.overlay-view = "EXPLORER";
+                    // Simpan dulu state panel — disembunyikan sementara
+                    // supaya Explorer dapat lebar penuh; close() Explorer
+                    // mengembalikannya (1 Des 2026).
+                    root.logpanel-open-before-explorer = root.show-logpanel;
                     root.show-logpanel = false;
                     explorer-view.focus-list();
                 }
@@ -4324,7 +4345,16 @@ export component AppWindow inherits Window {
         local-only <=> root.ex-view-local-only;
         ex-can-up: root.ex-can-up;
         toast(text) => { root.toast = text; }
-        close() => { root.overlay-view = ""; }
+        close() => {
+            root.overlay-view = "";
+            // Kembalikan panel seperti sebelum Explorer dibuka
+            // (1 Des 2026) — hanya bila panel masih tertutup saat
+            // tutup (bila user sempat menyalakannya via flyout
+            // selagi Explorer terbuka, jangan timpa pilihan itu).
+            if (!root.show-logpanel) {
+                root.show-logpanel = root.logpanel-open-before-explorer;
+            }
+        }
         // Kirim folder ke BATCH (toolbar "Kirim ke BATCH"): SOURCE
         // diganti (seperti AddFolders), manifest fase 1 dianggap ada,
         // OUTPUT lama dikosongkan (stale), pindah ke tab BATCH.
