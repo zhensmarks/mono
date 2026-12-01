@@ -3596,8 +3596,16 @@ export component AppWindow inherits Window {
                 ex-crumb-names: root.ex-crumb-names;
                 ex-crumb-paths: root.ex-crumb-paths;
                 ex-root-error: root.ex-root-error;
+                // Quick Access — satu sumber dengan Explorer penuh
+                // (AppWindow ex-qa-*, didorong Rust dari
+                // Configs.Explorer.QuickAccess).
+                ex-qa-paths: root.ex-qa-paths;
+                ex-qa-labels: root.ex-qa-labels;
+                ex-qa-icons: root.ex-qa-icons;
                 ex-nav(path) => { root.ex-load-folder(path); }
                 ex-nav-up() => { root.ex-nav-up(); }
+                ex-qa-remove(i) => { root.ex-qa-remove(i) }
+                ex-open-settings() => { root.overlay-view = "EXPLORER-SETTINGS"; }
                 ex-open-file(path) => { root.ex-open-file(path, ""); }
                 ex-send-batch(path) => {
                     root.batch-add-folder(path);

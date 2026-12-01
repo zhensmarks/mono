@@ -305,6 +305,12 @@ export component LogPanelView inherits Rectangle {
     callback ex-nav-up();
     callback ex-open-file(string);
     callback ex-send-batch(string);
+    // Quick Access di sidebar tab FILES (1 Des 2026) — hapus pin
+    // (jalur Rust yang sama dengan Explorer penuh: AppWindow
+    // ex-qa-remove → on_ex_qa_remove) + buka Pengaturan Explorer
+    // (tombol "⚙ EXPLORER" di bawah sidebar).
+    callback ex-qa-remove(int) -> bool;
+    callback ex-open-settings();
 
     // Tab aktif panel: "EXPLORER" | "MASTER" | "DOC"
     // (tab LOG dihapus 28 Nov 2026, keputusan abeng 07:05).
@@ -338,6 +344,23 @@ export component LogPanelView inherits Rectangle {
     // Breadcrumb (1 Des 2026) — sejajar: "This PC" › drive › folder.
     in property <[string]> ex-crumb-names: [];
     in property <[string]> ex-crumb-paths: [];
+    // Quick Access (1 Des 2026) — data YANG SAMA dengan Explorer
+    // penuh (AppWindow ex-qa-*, satu sumber:
+    // Configs.Explorer.QuickAccess); tambah/hapus di satu tempat
+    // tercermin di tempat lain (ex_push_qa mendorong ke AppWindow,
+    // panel mengikat satu arah dari sana — tanpa Rust baru).
+    in property <[string]> ex-qa-paths: [];
+    in property <[string]> ex-qa-labels: [];
+    in property <[string]> ex-qa-icons: [];
+    // Sidebar Quick Access hanya tampil bila panel cukup lebar
+    // (1 Des 2026): di 288px default, sidebar 104px akan menelan
+    // kolom nama daftar file (nama tinggal ~0px — terukur dari
+    // ExplorerRow: padding 12 + ikon 14 + spacing 18 + size 56 +
+    // date 76 = 176px kolom tetap, file area tinggal ~152px);
+    // tampil bila lebar panel >= 380px (file area ~244px, nama
+    // ~68px). Bila panel dipersempit, sidebar hilang dan daftar
+    // file kembali selebar penuh seperti sebelumnya.
+    property <bool> show-qa-sidebar: root.width >= 380px;
     // Scroll breadcrumb ke ujung (folder aktif terlihat) sesudah crumbs
     // berubah — layout butuh satu tick, jadi via timer 50ms (pola
     // focus-timer di explorer.slint). Tanpa ini Flickable menampilkan
@@ -580,10 +603,117 @@ export component LogPanelView inherits Rectangle {
             // new window lagi (window penuh tetap ada via tombol).
             // Stack Back/Forward tidak ada di mode compact (state-nya
             // hanya hidup di Explorer overlay) — batasan yang dicatat.
-            VerticalLayout {
+            // Sidebar Quick Access (1 Des 2026, abeng: sidebar
+            // Explorer penuh harus tampil juga di tab FILES;
+            // contohnya = sidebar Explorer Rust, ui/explorer.slint
+            // ~2048 — BUKAN jiplak C#; C# LogPanelSidebar memang
+            // menanam OutputExplorerView utuh, jadi tab FILES C#
+            // selalu punya sidebar). Sidebar hanya tampil bila panel
+            // cukup lebar (show-qa-sidebar di atas).
+            HorizontalLayout {
                 x: 0; y: 0; width: 100%; height: 100%;
                 visible: root.panel-tab == "EXPLORER";
                 spacing: Design.space-sm;
+
+                if root.show-qa-sidebar : Rectangle {
+                    width: 104px;
+                    background: Design.card-bg;
+                    border-radius: Design.radius-sm;
+                    VerticalLayout {
+                        width: 100%; height: 100%;
+                        spacing: 0;
+                        padding: 8px;
+                        Text {
+                            text: "QUICK ACCESS";
+                            // 10px tanpa letter-spacing (1 Des 2026):
+                            // 11px + spacing 1px = ~101px, tidak muat
+                            // di lebar konten sidebar 88px — header
+                            // terpotong jadi "QUICK ACCES" (terbukti
+                            // GUI). 10px ≈ 78px, muat.
+                            font-size: 10px; font-weight: 800; color: Design.text-muted;
+                            height: 20px;
+                        }
+                        for i in 8 : Rectangle {
+                            height: root.ex-qa-paths[i] != "" ? 28px : 0px;
+                            visible: root.ex-qa-paths[i] != "";
+                            // Hover = baris ATAU tombol ×-nya (1 Des
+                            // 2026): × menutupi qa-touch, jadi saat
+                            // kursor di atas ×, qa-touch.has-hover
+                            // jadi false — bila visible/highlight
+                            // hanya ikut qa-touch, × menghilang
+                            // tepat saat mau diklik (terbukti GUI:
+                            // × tidak bisa diklik). OR dengan
+                            // qa-x-touch.has-hover memperbaikinya.
+                            background: (qa-touch.has-hover || qa-x-touch.has-hover) ? Design.bg-hover : transparent;
+                            border-radius: Design.radius-sm;
+                            HorizontalLayout {
+                                width: 100%; height: 100%;
+                                spacing: 4px;
+                                padding-left: 6px; padding-right: 4px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    SvgIcon {
+                                        name: root.ex-qa-icons[i] == "" ? "folder" : root.ex-qa-icons[i];
+                                        size: 16px;
+                                        icon-color: Design.accent;
+                                    }
+                                }
+                                Text {
+                                    text: root.ex-qa-labels[i];
+                                    font-size: 12px;
+                                    color: root.ex-cur-path == root.ex-qa-paths[i] ? Design.accent : Design.text-primary;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                }
+                                // Ruang untuk tombol × (overlay di atas
+                                // TouchArea baris).
+                                Rectangle { width: 18px; }
+                            }
+                            // TouchArea baris + geometri penuh (pola
+                            // explorer.slint): dideklarasi sesudah
+                            // HorizontalLayout supaya di atas; tombol
+                            // × overlay sesudahnya supaya tetap bisa
+                            // diklik.
+                            qa-touch := TouchArea {
+                                width: 100%; height: 100%;
+                                mouse-cursor: pointer;
+                                clicked => { root.ex-nav(root.ex-qa-paths[i]); }
+                            }
+                            Rectangle {
+                                width: 16px; height: 16px;
+                                x: parent.width - 20px; y: 6px;
+                                // Lihat komentar hover di background
+                                // baris di atas: tanpa OR ini ×
+                                // menghilang saat kursor di atasnya.
+                                visible: qa-touch.has-hover || qa-x-touch.has-hover;
+                                Text {
+                                    text: "×";
+                                    font-size: 12px; color: Design.text-muted;
+                                    horizontal-alignment: center; vertical-alignment: center;
+                                    width: 100%; height: 100%;
+                                }
+                                qa-x-touch := TouchArea {
+                                    width: 100%; height: 100%;
+                                    mouse-cursor: pointer;
+                                    clicked => { root.ex-qa-remove(i); }
+                                }
+                            }
+                        }
+                        HSeparator { }
+                        Btn {
+                            label: "EXPLORER";
+                            icon: "settings";
+                            small: true; variant: "ghost";
+                            clicked => { root.ex-open-settings(); }
+                        }
+                        Rectangle { vertical-stretch: 1; }
+                    }
+                }
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: Design.space-sm;
 
                 // Path Bar Ringkas: naik + path + muat ulang.
                 Rectangle {
@@ -768,6 +898,7 @@ export component LogPanelView inherits Rectangle {
                         clicked => { root.open-explorer(root.ex-cur-path); }
                     }
                     Rectangle { horizontal-stretch: 1; }
+                }
                 }
             }
 

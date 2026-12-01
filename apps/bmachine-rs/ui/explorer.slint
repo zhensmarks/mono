@@ -2063,7 +2063,16 @@ export component ExplorerView inherits Rectangle {
                         for i in 8 : Rectangle {
                             height: root.qa-paths[i] != "" ? 28px : 0px;
                             visible: root.qa-paths[i] != "";
-                            background: qa-touch.has-hover ? Design.bg-hover : transparent;
+                            // Hover = baris ATAU tombol ×-nya (1 Des
+                            // 2026): × menutupi qa-touch, jadi saat
+                            // kursor di atas ×, qa-touch.has-hover
+                            // jadi false — bila visible/highlight
+                            // hanya ikut qa-touch, × menghilang
+                            // tepat saat mau diklik (terbukti GUI di
+                            // sidebar panel FILES; pola yang sama di
+                            // sini). OR dengan qa-x-touch.has-hover
+                            // memperbaikinya.
+                            background: (qa-touch.has-hover || qa-x-touch.has-hover) ? Design.bg-hover : transparent;
                             border-radius: Design.radius-sm;
                             HorizontalLayout {
                                 width: 100%; height: 100%;
@@ -2104,7 +2113,10 @@ export component ExplorerView inherits Rectangle {
                             Rectangle {
                                 width: 16px; height: 16px;
                                 x: parent.width - 20px; y: 6px;
-                                visible: qa-touch.has-hover;
+                                // Lihat komentar hover di background
+                                // baris di atas: tanpa OR ini ×
+                                // menghilang saat kursor di atasnya.
+                                visible: qa-touch.has-hover || qa-x-touch.has-hover;
                                 Text {
                                     text: "×";
                                     font-size: 12px; color: Design.text-muted;

@@ -1793,6 +1793,22 @@ Reguler masuk lewat Explorer ("Kirim ke Forja").
   "…(SU…"). Kolom BULAN/MARKETING TIDAK diperkecil (akan
   membuat kolom itu yang terpotong). Header "SEKOLAH" tetap
   satu baris; lebar tetap baris 30px + satu baris + elide.
+- **Dobel-klik HANYA kolom SEKOLAH (1 Des 2026, abeng: "forja tree
+  itu khusus sekolah bukan marketingnya"):** dobel-klik sel
+  SEKOLAH = buka sekolah (masuk working set → treeview);
+  dobel-klik sel BULAN / MARKETING tidak berbuat apa-apa.
+  Klik-satu di mana saja di baris tetap menandai baris
+  (`reguler-selected-idx`). Implementasi: TouchArea baris hanya
+  `clicked` (tanpa `double-clicked`); sel SEKOLAH punya
+  TouchArea sendiri (anak terakhir + geometri 100%) dengan
+  `clicked` (tandai) + `double-clicked`
+  (`batch-list-open-school`); hover baris =
+  `list-row-touch.has-hover || school-touch.has-hover`.
+  Wiring callback tidak berubah (`batch.slint:661` →
+  `main.slint:2231/3445` → Rust `on_batch_list_open_school`).
+  Jalur dobel-klik tree (Rust `batch_handle_double_click`,
+  deteksi di `on_batch_row_clicked`) TIDAK kena — itu jalur
+  tree SOURCE/OUTPUT, bukan Daftar.
 - **Ganti root → seleksi baris di-reset (1 Des 2026):**
   `reguler-selected-idx` diangkat ke AppWindow (two-way ke
   BatchView + BatchWindow) dan di-set -1 di `apply_reguler_root`
@@ -2508,6 +2524,31 @@ sudah ada sebelumnya (bukan dari tugas ini): klik di celah
   BUKAN collapse panel (chevron itu template TreeViewItem,
   "40" = lebar tombol nav) — strip ikon adalah desain baru
   sesuai brief, jangan klaim "sama persis C#".
+- **Tab FILES: sidebar Quick Access (1 Des 2026, abeng:
+  "harusnya di files panel samping tuh harusnya tampil dong
+  sidebar tersebut", contoh = Explorer penuh):** tab FILES kini
+  punya sidebar kiri Quick Access 104px (judul "QUICK ACCESS",
+  maks 8 baris 28px: ikon + label elide, klik = navigasi
+  daftar file panel, × saat hover = hapus pin; tombol
+  "EXPLORER" + ikon settings di bawah = buka Pengaturan
+  Explorer) — pola yang sama dengan sidebar Explorer penuh
+  (`ui/explorer.slint` ~2048). Data SATU sumber dengan
+  Explorer penuh (AppWindow `ex-qa-*`, didorong Rust dari
+  `Configs.Explorer.QuickAccess`); tambah/hapus di satu
+  tempat tercermin di tempat lain; tanpa Rust baru (panel
+  mengikat satu arah dari AppWindow). **Ambang lebar:** sidebar
+  HANYA tampil bila lebar panel >= 380px (`show-qa-sidebar`):
+  di 288px default, sidebar 104px akan menelan kolom nama
+  daftar file (nama tinggal ~0px — terukur: kolom tetap
+  ExplorerRow 176px vs file area ~152px); bila panel
+  dipersempit, sidebar hilang dan daftar file kembali selebar
+  penuh. Konsekuensi jujur: di lebar default 288px sidebar
+  TIDAK terlihat — muncul sesudah panel dilebarkan (>= 380px)
+  via handle drag (lebar tersimpan `Dashboard.LogPanelWidth`).
+  C# memang menanam OutputExplorerView utuh di tab FILES
+  (sidebar lebar 25% panel, maks 160px, min 32px) — port
+  memakai ambang tampil/sembunyi karena baris file panel
+  (size 56px + date 76px) lebih lebar daripada baris C#.
 - **Ikon arah ASLI, jangan rotasi (1 Des 2026):**
   `transform-rotation: 180deg` di Slint ternyata TIDAK
   memutar glyph (terbukti GUI: chevron strip tetap ›,

@@ -1603,14 +1603,26 @@ export component BatchView inherits Rectangle {
                                             // "…(SU…"); lebar: nama tetap
                                             // 30px satu baris.
                                             height: root.list-narrow ? 46px : 30px;
-                                            background: root.reguler-selected-idx == idx ? Design.accent-subtle : (list-row-touch.has-hover ? Design.bg-hover : transparent);
+                                            background: root.reguler-selected-idx == idx ? Design.accent-subtle : (list-row-touch.has-hover || school-touch.has-hover ? Design.bg-hover : transparent);
                                             border-radius: Design.radius-sm;
+                                            // Klik-satu di mana saja di baris
+                                            // = tandai baris; DOBEL-KLIK
+                                            // HANYA di sel SEKOLAH (1 Des
+                                            // 2026, abeng: "forja tree itu
+                                            // khusus sekolah bukan
+                                            // marketingnya"). Karena itu
+                                            // TouchArea baris ini TIDAK
+                                            // punya double-clicked —
+                                            // dobel-klik hidup di
+                                            // school-touch (sel Sekolah)
+                                            // di bawah; dobel-klik Bulan /
+                                            // Marketing tidak berbuat
+                                            // apa-apa.
                                             list-row-touch := TouchArea {
                                                 width: parent.width;
                                                 height: parent.height;
                                                 mouse-cursor: pointer;
                                                 clicked => { root.reguler-selected-idx = idx; }
-                                                double-clicked => { root.batch-list-open-school(idx); }
                                             }
                                             HorizontalLayout {
                                                 x: 0; y: 0; width: 100%; height: 100%;
@@ -1635,20 +1647,44 @@ export component BatchView inherits Rectangle {
                                                     vertical-alignment: center;
                                                     overflow: elide;
                                                 }
-                                                Text {
-                                                    text: r.sekolah;
+                                                // Sel SEKOLAH: Text dibungkus
+                                                // Rectangle supaya ada
+                                                // TouchArea sendiri (anak
+                                                // terakhir + geometri 100%
+                                                // — pola fix avatar
+                                                // 1838319; tanpa geometri
+                                                // TouchArea 0x0 dan klik
+                                                // tidak pernah sampai).
+                                                // Klik-satu di sel ini ikut
+                                                // menandai baris (TouchArea
+                                                // baris tertutup sel ini,
+                                                // jadi tanpa ini klik
+                                                // Sekolah tidak menandai).
+                                                Rectangle {
                                                     horizontal-stretch: 1;
                                                     height: 100%;
-                                                    font-size: 13px * root.ui-scale;
-                                                    font-weight: 700;
-                                                    color: Design.text-primary;
-                                                    vertical-alignment: center;
-                                                    // Sempit: bungkus 2 baris
-                                                    // (lihat tinggi baris di
-                                                    // atas); lebar tetap
-                                                    // satu baris + elide.
-                                                    wrap: root.list-narrow ? word-wrap : no-wrap;
-                                                    overflow: elide;
+                                                    Text {
+                                                        text: r.sekolah;
+                                                        width: 100%;
+                                                        height: 100%;
+                                                        font-size: 13px * root.ui-scale;
+                                                        font-weight: 700;
+                                                        color: Design.text-primary;
+                                                        vertical-alignment: center;
+                                                        // Sempit: bungkus 2 baris
+                                                        // (lihat tinggi baris di
+                                                        // atas); lebar tetap
+                                                        // satu baris + elide.
+                                                        wrap: root.list-narrow ? word-wrap : no-wrap;
+                                                        overflow: elide;
+                                                    }
+                                                    school-touch := TouchArea {
+                                                        width: 100%;
+                                                        height: 100%;
+                                                        mouse-cursor: pointer;
+                                                        clicked => { root.reguler-selected-idx = idx; }
+                                                        double-clicked => { root.batch-list-open-school(idx); }
+                                                    }
                                                 }
                                             }
                                         }
