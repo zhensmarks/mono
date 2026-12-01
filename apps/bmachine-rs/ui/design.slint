@@ -202,7 +202,7 @@ export component SvgIcon inherits Rectangle {
     // Indeks nama ke icons::ALL_ICON_NAMES (urutan SAMA — jangan
     // ubah satu sisi saja). Path diambil dari Design.icon-paths
     // yang diisi Rust per paket aktif; -1 = nama tak dikenal.
-    property <int> icon-index: root.name == "arrow-left" ? 0 : root.name == "arrow-right" ? 1 : root.name == "bell" ? 2 : root.name == "book-open" ? 3 : root.name == "calendar" ? 4 : root.name == "check" ? 5 : root.name == "chevron-down" ? 6 : root.name == "copy" ? 7 : root.name == "crop" ? 8 : root.name == "download" ? 9 : root.name == "droplet" ? 10 : root.name == "edit-3" ? 11 : root.name == "external-link" ? 12 : root.name == "file-text" ? 13 : root.name == "folder" ? 14 : root.name == "folder-open" ? 15 : root.name == "grid" ? 16 : root.name == "hard-drive" ? 17 : root.name == "hash" ? 18 : root.name == "hexagon" ? 19 : root.name == "home" ? 20 : root.name == "image" ? 21 : root.name == "info" ? 22 : root.name == "layers" ? 23 : root.name == "lock" ? 24 : root.name == "maximize" ? 25 : root.name == "minimize" ? 26 : root.name == "more-horizontal" ? 27 : root.name == "palette" ? 28 : root.name == "plus" ? 29 : root.name == "puzzle" ? 30 : root.name == "refresh" ? 31 : root.name == "rotate-cw" ? 32 : root.name == "save" ? 33 : root.name == "search" ? 34 : root.name == "settings" ? 35 : root.name == "sun" ? 36 : root.name == "terminal" ? 37 : root.name == "trash" ? 38 : root.name == "user" ? 39 : root.name == "volume" ? 40 : root.name == "volume-x" ? 41 : root.name == "wrench" ? 42 : root.name == "x" ? 43 : root.name == "zap" ? 44 : root.name == "bookmark" ? 45 : root.name == "box" ? 46 : root.name == "folder-filled" ? 47 : root.name == "heart" ? 48 : root.name == "heart-filled" ? 49 : root.name == "home-2" ? 50 : root.name == "star" ? 51 : root.name == "star-filled" ? 52 : root.name == "chevron-right" ? 53 : root.name == "circle" ? 54 : root.name == "circle-dot" ? 55 : root.name == "clock" ? 56 : root.name == "coffee" ? 57 : root.name == "grip-vertical" ? 58 : root.name == "headphones" ? 59 : root.name == "menu" ? 60 : root.name == "message-circle" ? 61 : root.name == "music" ? 62 : root.name == "pause" ? 63 : root.name == "play" ? 64 : root.name == "rotate-ccw" ? 65 : root.name == "skip-back" ? 66 : root.name == "skip-forward" ? 67 : root.name == "target" ? 68 : root.name == "chevron-left" ? 69 : root.name == "chevron-up" ? 70 : -1;
+    property <int> icon-index: root.name == "arrow-left" ? 0 : root.name == "arrow-right" ? 1 : root.name == "bell" ? 2 : root.name == "book-open" ? 3 : root.name == "calendar" ? 4 : root.name == "check" ? 5 : root.name == "chevron-down" ? 6 : root.name == "copy" ? 7 : root.name == "crop" ? 8 : root.name == "download" ? 9 : root.name == "droplet" ? 10 : root.name == "edit-3" ? 11 : root.name == "external-link" ? 12 : root.name == "file-text" ? 13 : root.name == "folder" ? 14 : root.name == "folder-open" ? 15 : root.name == "grid" ? 16 : root.name == "hard-drive" ? 17 : root.name == "hash" ? 18 : root.name == "hexagon" ? 19 : root.name == "home" ? 20 : root.name == "image" ? 21 : root.name == "info" ? 22 : root.name == "layers" ? 23 : root.name == "lock" ? 24 : root.name == "maximize" ? 25 : root.name == "minimize" ? 26 : root.name == "more-horizontal" ? 27 : root.name == "palette" ? 28 : root.name == "plus" ? 29 : root.name == "puzzle" ? 30 : root.name == "refresh" ? 31 : root.name == "rotate-cw" ? 32 : root.name == "save" ? 33 : root.name == "search" ? 34 : root.name == "settings" ? 35 : root.name == "sun" ? 36 : root.name == "terminal" ? 37 : root.name == "trash" ? 38 : root.name == "user" ? 39 : root.name == "volume" ? 40 : root.name == "volume-x" ? 41 : root.name == "wrench" ? 42 : root.name == "x" ? 43 : root.name == "zap" ? 44 : root.name == "bookmark" ? 45 : root.name == "box" ? 46 : root.name == "folder-filled" ? 47 : root.name == "heart" ? 48 : root.name == "heart-filled" ? 49 : root.name == "home-2" ? 50 : root.name == "star" ? 51 : root.name == "star-filled" ? 52 : root.name == "chevron-right" ? 53 : root.name == "circle" ? 54 : root.name == "circle-dot" ? 55 : root.name == "clock" ? 56 : root.name == "coffee" ? 57 : root.name == "grip-vertical" ? 58 : root.name == "headphones" ? 59 : root.name == "menu" ? 60 : root.name == "message-circle" ? 61 : root.name == "music" ? 62 : root.name == "pause" ? 63 : root.name == "play" ? 64 : root.name == "rotate-ccw" ? 65 : root.name == "skip-back" ? 66 : root.name == "skip-forward" ? 67 : root.name == "target" ? 68 : root.name == "chevron-left" ? 69 : root.name == "chevron-up" ? 70 : root.name == "scissors" ? 71 : root.name == "folder-plus" ? 72 : root.name == "file-plus" ? 73 : root.name == "clipboard-paste" ? 74 : -1;
 
     // Nama *-filled = varian isi C# (IconFolderFilled dkk.) — dirender
     // ISI (fill) di paket apa pun, supaya tampak padat seperti di C#,
@@ -400,6 +400,11 @@ export component IconBtn inherits Rectangle {
     in property <string> variant: "secondary";
     in property <float> scale: 1;
     in property <length> size: 32px;
+    // Nonaktif (1 Des 2026, command bar Win11): tombol operasi
+    // file redup + tidak menerima klik saat tidak ada seleksi
+    // (Cut/Copy/Rename/Delete) atau clipboard kosong (Paste).
+    // Default true — semua pemakai lama tidak berubah.
+    in property <bool> enabled: true;
     callback clicked();
     // Tooltip (1 Des 2026): teks singkat bila tombol ikon-saja ini
     // butuh penjelasan (lihat komponen Tooltip di bawah); "" =
@@ -415,6 +420,7 @@ export component IconBtn inherits Rectangle {
 
     width: size * scale;
     height: size * scale;
+    opacity: root.enabled ? 1 : 0.4;
 
     // Sakuga (PR #13): sama seperti Btn — outline tebal + shadow
     // offset + squash saat ditekan. Root jadi wadah transparan
@@ -474,6 +480,7 @@ export component IconBtn inherits Rectangle {
     // lebih dulu (terbukti verifikasi GUI 30 Nov 2026).
     touch := TouchArea {
         width: 100%; height: 100%;
+        enabled: root.enabled;
         mouse-cursor: pointer;
         clicked => { root.hide-tip(); root.clicked(); }
         changed has-hover => {

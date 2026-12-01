@@ -82,6 +82,15 @@
    "phosphor": "caret-down",
    "tabler": "chevron-down"
   },
+  "chevron-left": {
+   "feather": null,
+   "hairline": "chevron-left",
+   "heroicons": null,
+   "lucide": "chevron-left",
+   "material": null,
+   "phosphor": null,
+   "tabler": null
+  },
   "chevron-right": {
    "feather": "chevron-right",
    "hairline": "chevron-right",
@@ -90,6 +99,15 @@
    "material": "chevron_right",
    "phosphor": "caret-right",
    "tabler": "chevron-right"
+  },
+  "chevron-up": {
+   "feather": null,
+   "hairline": "chevron-up",
+   "heroicons": null,
+   "lucide": "chevron-up",
+   "material": null,
+   "phosphor": null,
+   "tabler": null
   },
   "circle": {
    "feather": "circle",
@@ -108,6 +126,15 @@
    "material": "radio_button_checked",
    "phosphor": "radio-button",
    "tabler": "circle-dot"
+  },
+  "clipboard-paste": {
+   "feather": null,
+   "hairline": "clipboard-paste",
+   "heroicons": "clipboard",
+   "lucide": "clipboard-paste",
+   "material": "content_paste",
+   "phosphor": "clipboard",
+   "tabler": "clipboard"
   },
   "clock": {
    "feather": "clock",
@@ -181,6 +208,15 @@
    "phosphor": "arrow-square-out",
    "tabler": "external-link"
   },
+  "file-plus": {
+   "feather": "file-plus",
+   "hairline": "file-plus",
+   "heroicons": "document-plus",
+   "lucide": "file-plus",
+   "material": "note_add",
+   "phosphor": "file-plus",
+   "tabler": "file-plus"
+  },
   "file-text": {
    "feather": "file-text",
    "hairline": "file",
@@ -231,6 +267,15 @@
    "material": "folder_open",
    "phosphor": "folder-open",
    "tabler": "folder-open"
+  },
+  "folder-plus": {
+   "feather": "folder-plus",
+   "hairline": "folder-plus",
+   "heroicons": "folder-plus",
+   "lucide": "folder-plus",
+   "material": "create_new_folder",
+   "phosphor": "folder-plus",
+   "tabler": "folder-plus"
   },
   "grid": {
    "feather": "grid",
@@ -512,6 +557,15 @@
    "material": "save",
    "phosphor": "floppy-disk",
    "tabler": "device-floppy"
+  },
+  "scissors": {
+   "feather": "scissors",
+   "hairline": "scissors",
+   "heroicons": "scissors",
+   "lucide": "scissors",
+   "material": "content_cut",
+   "phosphor": "scissors",
+   "tabler": "scissors"
   },
   "search": {
    "feather": "search",

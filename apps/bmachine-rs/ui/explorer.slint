@@ -401,6 +401,10 @@ component ExpCard inherits Rectangle {
 // ---------- Baris menu konteks ----------
 component CtxItem inherits Rectangle {
     in property <string> label;
+    // Ikon vektor opsional di kiri label (1 Des 2026, menu
+    // dropdown command bar Win11: Folder/File di menu New).
+    // "" = tanpa ikon (semua pemakai lama tidak berubah).
+    in property <string> icon: "";
     in property <bool> danger;
     in property <bool> bold;
     in property <bool> disabled;
@@ -419,15 +423,77 @@ component CtxItem inherits Rectangle {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
+    if root.icon != "" : VerticalLayout {
+        x: 10px; height: 100%;
+        alignment: center;
+        SvgIcon {
+            name: root.icon;
+            size: 14px;
+            icon-color: Design.text-primary;
+        }
+    }
     Text {
         text: label;
         font-size: 12px;
         font-weight: bold ? 700 : 400;
         color: danger ? Design.status-danger : Design.text-primary;
         vertical-alignment: center;
-        x: 10px;
-        width: parent.width - 20px;
+        x: root.icon != "" ? 32px : 10px;
+        width: parent.width - (root.icon != "" ? 42px : 20px);
         overflow: elide;
+    }
+}
+
+// ---------- Tombol dropdown command bar (ala Win11) ----------
+// Tombol kecil 32px: label (+ ikon opsional) + chevron-down.
+// Dipakai New / Sort / View / Group di command bar Explorer penuh.
+// Menu-nya = Rectangle mengambang di bawah tombol (bukan ComboBox
+// inline — itu mendorong konten ke bawah, PR #3; bukan PopupWindow
+// — menu ini ringan + tidak butuh wiring window Rust).
+component CmdDropBtn inherits Rectangle {
+    in property <string> icon: "";
+    in property <string> label;
+    in property <bool> open: false;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: 32px;
+    opacity: root.enabled ? 1 : 0.4;
+    background: (root.open || db-touch.has-hover) ? Design.bg-hover : transparent;
+    border-radius: Design.radius-sm;
+    HorizontalLayout {
+        width: 100%;
+        height: 100%;
+        spacing: 4px;
+        padding-left: 8px; padding-right: 8px;
+        if root.icon != "" : VerticalLayout {
+            alignment: center;
+            SvgIcon {
+                name: root.icon;
+                size: 14px;
+                icon-color: Design.text-primary;
+            }
+        }
+        Text {
+            text: root.label;
+            font-size: 12px; font-weight: 600;
+            color: Design.text-primary;
+            vertical-alignment: center;
+        }
+        VerticalLayout {
+            alignment: center;
+            SvgIcon {
+                name: "chevron-down";
+                size: 10px;
+                icon-color: Design.text-muted;
+            }
+        }
+    }
+    db-touch := TouchArea {
+        width: 100%; height: 100%;
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
     }
 }
 
@@ -1565,6 +1631,58 @@ export component ExplorerView inherits Rectangle {
         root.toast("Group: " + root.ex-group);
         root.view-changed-req();
     }
+
+    // Command bar Win11 (1 Des 2026): menu dropdown mana yang
+    // terbuka ("" = tidak ada). Satu string saja — hanya satu menu
+    // dalam satu waktu; scrim menutupnya saat klik di luar, Esc
+    // menutupnya (lihat esc-pressed).
+    property <string> cmd-menu: "";
+    // Label View aktif ("Detail" untuk Vertical — nama layout lain
+    // sama dengan labelnya).
+    property <string> layout-label: root.layout == "Vertical" ? "Detail" : root.layout == "Horizontal" ? "Daftar" : root.layout;
+
+    // Set langsung (dari menu dropdown) — toast + pemuatan ulang
+    // sama seperti cycle-*/toggle-desc di atas.
+    callback set-sort(string);
+    set-sort(s) => {
+        root.ex-sort = s;
+        root.toast("Sort: " + root.ex-sort + (root.ex-desc ? " (Menurun)" : " (Menaik)"));
+        root.view-changed-req();
+    }
+    callback set-desc(bool);
+    set-desc(d) => {
+        root.ex-desc = d;
+        root.toast("Urutan: " + (root.ex-desc ? "Menurun" : "Menaik"));
+        root.view-changed-req();
+    }
+    callback set-group(string);
+    set-group(g) => {
+        root.ex-group = g;
+        root.toast("Group: " + root.ex-group);
+        root.view-changed-req();
+    }
+    // Klik header kolom (Detail): kolom sama = balik arah, kolom
+    // lain = sort kolom itu menaik. UKURAN tidak bisa diklik —
+    // tidak ada sort Size di Rust (lihat PERUBAHAN.md).
+    callback header-sort(string);
+    header-sort(col) => {
+        if (root.ex-sort == col) {
+            root.toggle-desc();
+        } else {
+            root.ex-sort = col;
+            root.ex-desc = false;
+            root.toast("Sort: " + col + " (Menaik)");
+            root.view-changed-req();
+        }
+    }
+    // Rename dari command bar (sama seperti F2): satu item saja,
+    // bukan drive (This PC).
+    callback do-rename-cmd();
+    do-rename-cmd() => {
+        if (root.sel-count == 1 && root.cur-path != "This PC") {
+            root.start-rename(root.single-name, root.single-ext, root.single-base);
+        }
+    }
     callback set-layout(string);
     set-layout(mode) => {
         root.layout = mode;
@@ -1636,7 +1754,9 @@ export component ExplorerView inherits Rectangle {
         root.typeahead-request(root.cur-path, root.ta-buffer);
     }
     esc-pressed() => {
-        if (root.dialog-open) {
+        if (root.cmd-menu != "") {
+            root.cmd-menu = "";
+        } else if (root.dialog-open) {
             root.dialog-open = false;
         } else if (root.tab-ctx >= 0) {
             root.tab-ctx = -1;
@@ -1971,18 +2091,9 @@ export component ExplorerView inherits Rectangle {
                         }
                     }
                     }
-                    Text {
-                        text: root.shown-count + " items" + (root.sel-count > 0 ? ", " + root.sel-count + " selected" : "");
-                        font-size: Design.font-body; font-weight: 700;
-                        color: Design.text-primary;
-                        vertical-alignment: center;
-                        horizontal-alignment: right;
-                        // Di layar sempit saat search terbuka, status
-                        // disembunyikan (lebar 0) supaya field search
-                        // tetap muat dan tidak terpotong di 520px.
-                        width: root.search-open && root.width < 700px ? 0px : 180px;
-                        visible: !(root.search-open && root.width < 700px);
-                    }
+                    // (Status "N items" PINDAH ke bar bawah, 1 Des
+                    // 2026, command bar Win11 — lihat akhir
+                    // VerticalLayout root.)
                     VerticalLayout {
                         alignment: center;
                     Btn {
@@ -2031,89 +2142,142 @@ export component ExplorerView inherits Rectangle {
                 }
             }
 
-            // ---------- Toolbar ----------
-            Rectangle {
+            // ---------- Command bar (ala Win11) ----------
+            // Bar ramping 40px: New (dropdown Folder/File) +
+            // Cut/Copy/Paste/Rename/Delete (ikon) + Sort/View/Group
+            // (dropdown) + KIRIM KE FORJA di ujung (tetap — panel
+            // tidak punya tombol kirim sejak 1017c22). Hanya operasi
+            // yang SUDAH ADA (wiring ke callback yang sama); tidak
+            // ada tombol mati. Dropdown = menu Rectangle mengambang
+            // di bawah tombol (bukan ComboBox inline — mendorong
+            // konten, PR #3; bukan PopupWindow — tidak butuh wiring
+            // window Rust). Tombol ikon ber-tooltip nama + shortcut
+            // (ala Win11), di bawah tombol.
+            cmd-toolbar := Rectangle {
                 width: 100%; height: 40px;
                 background: Design.app-bg;
                 // Scroll horizontal di layar sempit (520px): semua
                 // tombol tetap ada + label state utuh, digeser saja.
-                Flickable {
+                cmd-flick := Flickable {
                     width: 100%; height: 100%;
                     HorizontalLayout {
                         height: 100%;
                         spacing: 5px;
                         padding-left: 8px; padding-right: 8px;
-                    // PUSAT VERTIKAL (1 Des 2026): Btn 36px di toolbar 40px
-                    // menempel ATAS — terukur piksel: tombol 196–231
-                    // (pusat 213.5) vs pusat toolbar 215.5. Tiap Btn +
-                    // separator dibungkus VerticalLayout alignment: center
-                    // (pola sama dengan bar breadcrumb panel). Teks
-                    // "Mencari…" tidak dibungkus (ter-stretch + sudah
-                    // sejajar).
-                    VerticalLayout {
+                    // PUSAT VERTIKAL (1 Des 2026): anak HorizontalLayout
+                    // ber-height eksplisit (IconBtn/CmdDropBtn 32px di
+                    // toolbar 40px) menempel ATAS bila tidak dibungkus
+                    // — terukur piksel di toolbar lama (Btn 36px:
+                    // pusat 213.5 vs pusat toolbar 215.5). Tiap tombol
+                    // + separator dibungkus VerticalLayout alignment:
+                    // center (pola sama dengan bar breadcrumb panel).
+                    // Teks "Mencari…" tidak dibungkus (ter-stretch +
+                    // sudah sejajar).
+                    new-wrap := VerticalLayout {
                         alignment: center;
-                    Btn {
-                        label: "DETAIL"; small: true;
-                        variant: root.layout == "Vertical" ? "accent" : "secondary";
-                        clicked => { root.set-layout("Vertical"); }
+                        CmdDropBtn {
+                            icon: "folder-plus";
+                            label: "New";
+                            open: root.cmd-menu == "new";
+                            // Di This PC tidak ada folder untuk dibuat
+                            // (menu konteks juga menyembunyikan NEW
+                            // FOLDER/NEW FILE di sana).
+                            enabled: root.cur-path != "This PC";
+                            clicked => { root.cmd-menu = root.cmd-menu == "new" ? "" : "new"; }
+                        }
                     }
-                    }
-                    VerticalLayout {
+                    cut-wrap := VerticalLayout {
                         alignment: center;
-                    Btn {
-                        label: "DAFTAR"; small: true;
-                        variant: root.layout == "Horizontal" ? "accent" : "secondary";
-                        clicked => { root.set-layout("Horizontal"); }
+                        IconBtn {
+                            icon: "scissors";
+                            variant: "ghost";
+                            size: 32px;
+                            enabled: root.sel-count > 0;
+                            tip: "Cut (Ctrl+X)";
+                            show-tip(t) => { ex-tip.show-tip(t, cut-wrap.x + cmd-flick.content-x + 16px, cmd-toolbar.y + cmd-toolbar.height, "below", 32px); }
+                            hide-tip() => { ex-tip.hide-tip(); }
+                            clicked => { root.do-cut(); }
+                        }
                     }
-                    }
-                    VerticalLayout {
+                    copy-wrap := VerticalLayout {
                         alignment: center;
-                    Btn {
-                        label: "THUMB"; small: true;
-                        variant: root.layout == "Thumbnail" ? "accent" : "secondary";
-                        clicked => { root.set-layout("Thumbnail"); }
+                        IconBtn {
+                            icon: "copy";
+                            variant: "ghost";
+                            size: 32px;
+                            enabled: root.sel-count > 0;
+                            tip: "Copy (Ctrl+C)";
+                            show-tip(t) => { ex-tip.show-tip(t, copy-wrap.x + cmd-flick.content-x + 16px, cmd-toolbar.y + cmd-toolbar.height, "below", 32px); }
+                            hide-tip() => { ex-tip.hide-tip(); }
+                            clicked => { root.do-copy(); }
+                        }
                     }
-                    }
-                    VerticalLayout {
+                    paste-wrap := VerticalLayout {
                         alignment: center;
-                    Btn {
-                        label: "TILES"; small: true;
-                        variant: root.layout == "Tiles" ? "accent" : "secondary";
-                        clicked => { root.set-layout("Tiles"); }
+                        IconBtn {
+                            icon: "clipboard-paste";
+                            variant: "ghost";
+                            size: 32px;
+                            enabled: root.cb-count > 0;
+                            tip: "Paste (Ctrl+V)";
+                            show-tip(t) => { ex-tip.show-tip(t, paste-wrap.x + cmd-flick.content-x + 16px, cmd-toolbar.y + cmd-toolbar.height, "below", 32px); }
+                            hide-tip() => { ex-tip.hide-tip(); }
+                            clicked => { root.do-paste(); }
+                        }
                     }
-                    }
-                    VerticalLayout {
+                    rename-wrap := VerticalLayout {
                         alignment: center;
-                    Btn {
-                        label: "SPLIT"; small: true;
-                        variant: root.layout == "Split" ? "accent" : "secondary";
-                        clicked => { root.set-layout("Split"); }
+                        IconBtn {
+                            icon: "edit-3";
+                            variant: "ghost";
+                            size: 32px;
+                            enabled: root.sel-count == 1 && root.cur-path != "This PC";
+                            tip: "Rename (F2)";
+                            show-tip(t) => { ex-tip.show-tip(t, rename-wrap.x + cmd-flick.content-x + 16px, cmd-toolbar.y + cmd-toolbar.height, "below", 32px); }
+                            hide-tip() => { ex-tip.hide-tip(); }
+                            clicked => { root.do-rename-cmd(); }
+                        }
                     }
+                    delete-wrap := VerticalLayout {
+                        alignment: center;
+                        IconBtn {
+                            icon: "trash";
+                            variant: "ghost";
+                            size: 32px;
+                            enabled: root.sel-count > 0;
+                            tip: "Delete (Del)";
+                            show-tip(t) => { ex-tip.show-tip(t, delete-wrap.x + cmd-flick.content-x + 16px, cmd-toolbar.y + cmd-toolbar.height, "below", 32px); }
+                            hide-tip() => { ex-tip.hide-tip(); }
+                            clicked => { root.do-delete(); }
+                        }
                     }
                     VerticalLayout {
                         alignment: center;
                     Rectangle { width: 1px; height: 24px; background: Design.separator; }
                     }
-                    VerticalLayout {
+                    sort-wrap := VerticalLayout {
                         alignment: center;
-                    Btn {
-                        label: "SORT: " + root.ex-sort; small: true;
-                        clicked => { root.cycle-sort(); }
+                        CmdDropBtn {
+                            label: "Sort: " + root.ex-sort + (root.ex-desc ? " ↓" : " ↑");
+                            open: root.cmd-menu == "sort";
+                            clicked => { root.cmd-menu = root.cmd-menu == "sort" ? "" : "sort"; }
+                        }
                     }
-                    }
-                    VerticalLayout {
+                    view-wrap := VerticalLayout {
                         alignment: center;
-                    Btn {
-                        label: root.ex-desc ? "↓ Z-A" : "↑ A-Z"; small: true;
-                        clicked => { root.toggle-desc(); }
+                        CmdDropBtn {
+                            label: "View: " + root.layout-label;
+                            open: root.cmd-menu == "view";
+                            clicked => { root.cmd-menu = root.cmd-menu == "view" ? "" : "view"; }
+                        }
                     }
-                    }
-                    VerticalLayout {
+                    group-wrap := VerticalLayout {
                         alignment: center;
-                    Btn {
-                        label: "GROUP: " + root.ex-group; small: true;
-                        clicked => { root.cycle-group(); }
-                    }
+                        CmdDropBtn {
+                            label: "Group: " + root.ex-group;
+                            open: root.cmd-menu == "group";
+                            clicked => { root.cmd-menu = root.cmd-menu == "group" ? "" : "group"; }
+                        }
                     }
                     Text {
                         text: "Mencari…";
@@ -2273,16 +2437,49 @@ export component ExplorerView inherits Rectangle {
                         // 28 Nov 2026).
                         Rectangle { vertical-stretch: 1; }
                         HSeparator { }
-                        ex-gear := IconBtn {
-                            icon: "settings";
-                            variant: "ghost";
-                            size: 32px;
-                            // Tooltip (1 Des 2026, C# "Explorer
-                            // Settings"): di kanan ikon, seperti QA.
-                            tip: "Explorer Settings";
-                            show-tip(t) => { ex-tip.show-tip(t, ex-body.x + ex-sidebar.width, ex-body.y + self.y + self.height / 2, "right", self.height); }
-                            hide-tip() => { ex-tip.hide-tip(); }
-                            clicked => { root.open-settings-explorer(); }
+                        // Baris berlabel "Settings" (1 Des 2026,
+                        // abeng): gear saja tidak cukup jelas —
+                        // gaya baris QA (ikon 16px + label 12px),
+                        // tetap menempel bawah + buka overlay
+                        // EXPLORER-SETTINGS. Tooltip tetap ada.
+                        ex-gear-row := Rectangle {
+                            height: 28px;
+                            background: gear-touch.has-hover ? Design.bg-hover : transparent;
+                            border-radius: Design.radius-sm;
+                            HorizontalLayout {
+                                width: 100%; height: 100%;
+                                spacing: 4px;
+                                padding-left: 6px; padding-right: 4px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    SvgIcon {
+                                        name: "settings";
+                                        size: 16px;
+                                        icon-color: Design.text-secondary;
+                                    }
+                                }
+                                Text {
+                                    text: "Settings";
+                                    font-size: 12px;
+                                    color: Design.text-primary;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                }
+                            }
+                            gear-touch := TouchArea {
+                                width: 100%; height: 100%;
+                                mouse-cursor: pointer;
+                                clicked => { ex-tip.hide-tip(); root.open-settings-explorer(); }
+                                // Tooltip (1 Des 2026, C# "Explorer
+                                // Settings"): di kanan baris, seperti QA.
+                                changed has-hover => {
+                                    if (self.has-hover) {
+                                        ex-tip.show-tip("Explorer Settings", ex-body.x + ex-sidebar.width, ex-body.y + ex-gear-row.y + 14px, "right", 28px);
+                                    } else {
+                                        ex-tip.hide-tip();
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -2308,11 +2505,26 @@ export component ExplorerView inherits Rectangle {
                                     text: "";
                                     width: 14px;
                                 }
-                                Text {
-                                    text: "NAMA";
-                                    font-size: 11px; font-weight: 800; color: Design.text-muted;
-                                    vertical-alignment: center;
+                                // Header bisa diklik untuk sort (1 Des
+                                // 2026, ala Win11): kolom sama = balik
+                                // arah, panah ↑/↓ menandai kolom aktif.
+                                // UKURAN tidak bisa diklik — tidak ada
+                                // sort Size di Rust.
+                                Rectangle {
                                     horizontal-stretch: 1;
+                                    background: hdr-name-touch.has-hover ? Design.bg-hover : transparent;
+                                    border-radius: Design.radius-sm;
+                                    Text {
+                                        text: "NAMA" + (root.ex-sort == "Name" ? (root.ex-desc ? " ↓" : " ↑") : "");
+                                        font-size: 11px; font-weight: 800; color: root.ex-sort == "Name" ? Design.text-primary : Design.text-muted;
+                                        vertical-alignment: center;
+                                        x: 0px; width: 100%; height: 100%;
+                                    }
+                                    hdr-name-touch := TouchArea {
+                                        width: 100%; height: 100%;
+                                        mouse-cursor: pointer;
+                                        clicked => { root.header-sort("Name"); }
+                                    }
                                 }
                                 Text {
                                     text: "UKURAN";
@@ -2320,11 +2532,21 @@ export component ExplorerView inherits Rectangle {
                                     vertical-alignment: center;
                                     width: 70px; horizontal-alignment: right;
                                 }
-                                Text {
-                                    text: "TANGGAL";
-                                    font-size: 11px; font-weight: 800; color: Design.text-muted;
-                                    vertical-alignment: center;
+                                Rectangle {
                                     width: 90px;
+                                    background: hdr-date-touch.has-hover ? Design.bg-hover : transparent;
+                                    border-radius: Design.radius-sm;
+                                    Text {
+                                        text: "TANGGAL" + (root.ex-sort == "Date" ? (root.ex-desc ? " ↓" : " ↑") : "");
+                                        font-size: 11px; font-weight: 800; color: root.ex-sort == "Date" ? Design.text-primary : Design.text-muted;
+                                        vertical-alignment: center;
+                                        x: 0px; width: 100%; height: 100%;
+                                    }
+                                    hdr-date-touch := TouchArea {
+                                        width: 100%; height: 100%;
+                                        mouse-cursor: pointer;
+                                        clicked => { root.header-sort("Date"); }
+                                    }
                                 }
                                 Text {
                                     text: "LOKASI";
@@ -2773,6 +2995,23 @@ export component ExplorerView inherits Rectangle {
                     }
                 }
             }
+
+            // ---------- Status bar (ala Win11) ----------
+            // "N items" pindah dari bar alamat (1 Des 2026) —
+            // Win11 menampilkan hitungan di bar bawah. Pil seleksi
+            // + type-ahead + Task Monitor digeser naik 28px supaya
+            // tidak menutupi bar ini (lihat bawah).
+            HSeparator { }
+            Rectangle {
+                width: 100%; height: 28px;
+                background: Design.card-bg;
+                Text {
+                    text: root.shown-count + " items" + (root.sel-count > 0 ? "   •   " + root.sel-count + " selected" : "");
+                    font-size: 12px; color: Design.text-muted;
+                    vertical-alignment: center;
+                    x: 12px; width: parent.width - 24px; height: 100%;
+                }
+            }
         }
 
         // ---------- Keyboard ----------
@@ -2995,11 +3234,12 @@ export component ExplorerView inherits Rectangle {
     }
 
     // ---------- Pil seleksi (bawah-tengah, bila > 1 terpilih) ----------
+    // y -80px (bukan -52px): status bar 28px di bawah (1 Des 2026).
     Rectangle {
         visible: root.sel-count > 1;
         width: 220px; height: 36px;
         x: (parent.width - self.width) / 2;
-        y: parent.height - 52px;
+        y: parent.height - 80px;
         background: Design.card-bg;
         border-color: Design.separator;
         border-width: 1px;
@@ -3013,11 +3253,12 @@ export component ExplorerView inherits Rectangle {
     }
 
     // ---------- Pil type-ahead (di atas pil seleksi) ----------
+    // y -124px (bukan -96px): status bar 28px di bawah (1 Des 2026).
     Rectangle {
         visible: root.ta-buffer != "";
         width: 120px; height: 32px;
         x: (parent.width - self.width) / 2;
-        y: parent.height - 96px;
+        y: parent.height - 124px;
         background: Design.accent;
         border-radius: 16px;
         Text {
@@ -3035,8 +3276,10 @@ export component ExplorerView inherits Rectangle {
         // 92px = padding 12x2 + header 24 + footer 36 + spacing 8x2;
         // per kartu 148px = kartu 140 + spacing 8.
         height: 92px + (root.tm-status[0] != "" ? 148px : 0px) + (root.tm-status[1] != "" ? 148px : 0px) + (root.tm-status[2] != "" ? 148px : 0px);
+        // y -44px dari bawah (bukan -16px): status bar 28px di bawah
+        // (1 Des 2026) — Task Monitor tidak boleh menutupi bar itu.
         x: parent.width - self.width - 16px;
-        y: parent.height - self.height - 16px;
+        y: parent.height - self.height - 44px;
         background: Design.card-bg;
         border-color: Design.separator;
         border-width: 1px;
@@ -3090,8 +3333,10 @@ export component ExplorerView inherits Rectangle {
     }
 
     // ---------- Scrim menu konteks (klik di luar = tutup menu) ----------
+    // Juga menutup menu dropdown command bar (cmd-menu) — scrim yang
+    // sama, supaya klik di luar menu menutup semuanya.
     Rectangle {
-        visible: root.ctx-open || root.tab-ctx >= 0;
+        visible: root.ctx-open || root.tab-ctx >= 0 || root.cmd-menu != "";
         width: 100%; height: 100%;
         background: transparent;
         ctx-scrim-touch := TouchArea {
@@ -3099,11 +3344,13 @@ export component ExplorerView inherits Rectangle {
             clicked => {
                 root.ctx-open = false;
                 root.tab-ctx = -1;
+                root.cmd-menu = "";
             }
             pointer-event(e) => {
                 if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
                     root.ctx-open = false;
                     root.tab-ctx = -1;
+                    root.cmd-menu = "";
                 }
             }
         }
@@ -3309,6 +3556,141 @@ export component ExplorerView inherits Rectangle {
             CtxItem {
                 label: "CLOSE TAB";
                 clicked => { root.close-tab(root.tab-ctx); }
+            }
+        }
+    }
+
+    // ---------- Menu dropdown command bar (New / Sort / View / Group) ----------
+    // Rectangle mengambang di bawah tombolnya (x = tombol + scroll
+    // Flickable toolbar, y = bawah toolbar + 4px) — di atas scrim
+    // (dideklarasi sesudahnya) supaya itemnya bisa diklik. Tutup:
+    // klik item, klik di luar (scrim), atau Esc. Pindah antar menu
+    // butuh 2 klik (klik pertama = scrim menutup menu lama — sama
+    // seperti menu konteks).
+    Rectangle {
+        visible: root.cmd-menu == "new";
+        width: 200px;
+        height: 12px + 2 * 32px;
+        x: new-wrap.x + cmd-flick.content-x;
+        y: cmd-toolbar.y + cmd-toolbar.height + 4px;
+        background: Design.card-bg;
+        border-color: Design.separator;
+        border-width: 1px;
+        border-radius: Design.radius-md;
+        VerticalLayout {
+            width: 100%;
+            spacing: 0;
+            padding: 6px;
+            CtxItem {
+                icon: "folder-plus";
+                label: "Folder";
+                clicked => { root.cmd-menu = ""; root.do-new-folder(); }
+            }
+            CtxItem {
+                icon: "file-plus";
+                label: "File";
+                clicked => { root.cmd-menu = ""; root.do-new-file(); }
+            }
+        }
+    }
+    Rectangle {
+        visible: root.cmd-menu == "sort";
+        width: 200px;
+        height: 12px + 3 * 32px + 1px + 2 * 32px;
+        x: sort-wrap.x + cmd-flick.content-x;
+        y: cmd-toolbar.y + cmd-toolbar.height + 4px;
+        background: Design.card-bg;
+        border-color: Design.separator;
+        border-width: 1px;
+        border-radius: Design.radius-md;
+        VerticalLayout {
+            width: 100%;
+            spacing: 0;
+            padding: 6px;
+            CtxItem {
+                label: (root.ex-sort == "Name" ? "✓ " : "") + "Name";
+                clicked => { root.cmd-menu = ""; root.set-sort("Name"); }
+            }
+            CtxItem {
+                label: (root.ex-sort == "Date" ? "✓ " : "") + "Date";
+                clicked => { root.cmd-menu = ""; root.set-sort("Date"); }
+            }
+            CtxItem {
+                label: (root.ex-sort == "Type" ? "✓ " : "") + "Type";
+                clicked => { root.cmd-menu = ""; root.set-sort("Type"); }
+            }
+            Rectangle { height: 1px; background: Design.separator; }
+            CtxItem {
+                label: (!root.ex-desc ? "✓ " : "") + "Ascending";
+                clicked => { root.cmd-menu = ""; root.set-desc(false); }
+            }
+            CtxItem {
+                label: (root.ex-desc ? "✓ " : "") + "Descending";
+                clicked => { root.cmd-menu = ""; root.set-desc(true); }
+            }
+        }
+    }
+    Rectangle {
+        visible: root.cmd-menu == "view";
+        width: 200px;
+        height: 12px + 5 * 32px;
+        x: view-wrap.x + cmd-flick.content-x;
+        y: cmd-toolbar.y + cmd-toolbar.height + 4px;
+        background: Design.card-bg;
+        border-color: Design.separator;
+        border-width: 1px;
+        border-radius: Design.radius-md;
+        VerticalLayout {
+            width: 100%;
+            spacing: 0;
+            padding: 6px;
+            CtxItem {
+                label: (root.layout == "Vertical" ? "✓ " : "") + "Detail";
+                clicked => { root.cmd-menu = ""; root.set-layout("Vertical"); }
+            }
+            CtxItem {
+                label: (root.layout == "Horizontal" ? "✓ " : "") + "Daftar";
+                clicked => { root.cmd-menu = ""; root.set-layout("Horizontal"); }
+            }
+            CtxItem {
+                label: (root.layout == "Thumbnail" ? "✓ " : "") + "Thumbnail";
+                clicked => { root.cmd-menu = ""; root.set-layout("Thumbnail"); }
+            }
+            CtxItem {
+                label: (root.layout == "Tiles" ? "✓ " : "") + "Tiles";
+                clicked => { root.cmd-menu = ""; root.set-layout("Tiles"); }
+            }
+            CtxItem {
+                label: (root.layout == "Split" ? "✓ " : "") + "Split";
+                clicked => { root.cmd-menu = ""; root.set-layout("Split"); }
+            }
+        }
+    }
+    Rectangle {
+        visible: root.cmd-menu == "group";
+        width: 160px;
+        height: 12px + 3 * 32px;
+        x: group-wrap.x + cmd-flick.content-x;
+        y: cmd-toolbar.y + cmd-toolbar.height + 4px;
+        background: Design.card-bg;
+        border-color: Design.separator;
+        border-width: 1px;
+        border-radius: Design.radius-md;
+        VerticalLayout {
+            width: 100%;
+            spacing: 0;
+            padding: 6px;
+            CtxItem {
+                label: (root.ex-group == "None" ? "✓ " : "") + "None";
+                clicked => { root.cmd-menu = ""; root.set-group("None"); }
+            }
+            CtxItem {
+                label: (root.ex-group == "Date" ? "✓ " : "") + "Date";
+                clicked => { root.cmd-menu = ""; root.set-group("Date"); }
+            }
+            CtxItem {
+                label: (root.ex-group == "Type" ? "✓ " : "") + "Type";
+                clicked => { root.cmd-menu = ""; root.set-group("Type"); }
             }
         }
     }

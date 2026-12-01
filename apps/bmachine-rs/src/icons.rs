@@ -61,7 +61,7 @@ pub fn path_for(pack: &str, name: &str) -> &'static str {
 /// All icon names the app uses (SvgIcon `name:` values across ui/*.slint,
 // incl. the radial-menu icon arrays). Used by tests to prove every
 /// pack renders every icon.
-pub const ALL_ICON_NAMES: [&str; 71] = [
+pub const ALL_ICON_NAMES: [&str; 75] = [
     "arrow-left", "arrow-right", "bell", "book-open", "calendar", "check",
     "chevron-down", "copy", "crop", "download", "droplet", "edit-3",
     "external-link", "file-text", "folder", "folder-open", "grid",
@@ -86,6 +86,14 @@ pub const ALL_ICON_NAMES: [&str; 71] = [
     // tetap ›). Ikon arah asli lebih benar daripada rotasi.
     // DITAMBAH DI AKHIR supaya indeks 0-68 tidak bergeser.
     "chevron-left", "chevron-up",
+    // Command bar Win11 (1 Des 2026): 4 ikon baru untuk tombol
+    // operasi file Explorer (New/Cut/Paste + item menu New File) —
+    // DITAMBAH DI AKHIR supaya indeks 0-70 tidak bergeser.
+    // Mapping + path data: tools/icons-mapping.json + gen_icons.py
+    // (chevron-left/up ikut dimasukkan ke mapping di ronde yang
+    // sama — sebelumnya hanya ada di icons_data.rs, regenerasi
+    // akan menghapusnya).
+    "scissors", "folder-plus", "file-plus", "clipboard-paste",
 ];
 
 #[cfg(test)]
