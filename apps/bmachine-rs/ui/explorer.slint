@@ -2130,19 +2130,21 @@ export component ExplorerView inherits Rectangle {
                                 }
                             }
                         }
-                        // Catatan 28 Nov 2026: tombol "⚙ Explorer" sempat
-                        // dikira hilang — ternyata selalu tampil (varian ghost:
-                        // bg transparan, hanya label terlihat); yang terlihat
-                        // seperti item QA "⊙ Explorer" adalah label tombol ini,
-                        // karena daftar QA memang kosong di DB uji.
+                        // Roda gigi ikon-saja di bawah sidebar (1 Des
+                        // 2026, abeng): tanpa label "EXPLORER" + selalu
+                        // menempel bawah (stretch DI ATAS tombol, bukan
+                        // di bawah) — tidak peduli daftar QA pendek
+                        // atau panjang. Dulu Btn berlabel (ghost);
+                        // labelnya sempat dikira item QA ("⊙ Explorer",
+                        // 28 Nov 2026).
+                        Rectangle { vertical-stretch: 1; }
                         HSeparator { }
-                        Btn {
-                            label: "EXPLORER";
+                        IconBtn {
                             icon: "settings";
-                            small: true; variant: "ghost";
+                            variant: "ghost";
+                            size: 32px;
                             clicked => { root.open-settings-explorer(); }
                         }
-                        Rectangle { vertical-stretch: 1; }
                     }
                 }
 
@@ -2718,11 +2720,13 @@ export component ExplorerView inherits Rectangle {
             enabled: !root.text-editing;
             activated => { root.close-tab(root.active-tab); }
         }
-        // Shortcut C# §4.4 yang belum ada (28 Nov 2026). Ctrl+L TIDAK
-        // ditambahkan: di port ini Ctrl+L = buka/tutup Log Panel (aliran
-        // abeng), sedangkan C# memakai Ctrl+L untuk Focus Address Bar —
-        // address bar sudah bisa via Alt+D. Ctrl+N = tab baru (port
-        // satu window; C# New Window tidak ada padanannya di sini).
+        // Shortcut C# §4.4 (28 Nov 2026). Ctrl+L TIDAK ditambahkan:
+        // di port ini Ctrl+L = buka/tutup Log Panel (aliran abeng),
+        // sedangkan C# memakai Ctrl+L untuk Focus Address Bar —
+        // address bar sudah bisa via Alt+D. Ctrl+N TIDAK di sini:
+        // sejak 1 Des 2026 Ctrl+N = window Explorer baru (parity C#
+        // ShortcutNewWindowGesture), di keys-scope global main.slint
+        // — bukan tab baru lagi (itu Ctrl+T).
         KeyBinding {
             keys: @keys(Control + Shift + N);
             enabled: !root.text-editing;
@@ -2732,11 +2736,6 @@ export component ExplorerView inherits Rectangle {
             keys: @keys(Control + Shift + T);
             enabled: !root.text-editing;
             activated => { root.do-new-file(); }
-        }
-        KeyBinding {
-            keys: @keys(Control + N);
-            enabled: !root.text-editing;
-            activated => { root.add-tab(root.resolve-root-req()); }
         }
         KeyBinding {
             keys: @keys(F5);

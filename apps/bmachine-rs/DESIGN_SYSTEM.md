@@ -623,7 +623,7 @@ scroll yang terlihat.
   hotkey global radial, klik kanan kembali) — GLOBAL: Ctrl+L,
   Ctrl+,, Esc, Shift + klik tengah (Radial Menu), Klik kanan
   (kembali/tutup); EXPLORER: Alt+D, Ctrl+F, F2, Ctrl+C/X/V,
-  Ctrl+Z, Ctrl+A, Delete, Shift+Delete, Ctrl+T/W, Ctrl+Tab,
+  Ctrl+Z, Ctrl+A, Delete, Shift+Delete, Ctrl+N, Ctrl+T/W, Ctrl+Tab,
   Alt+Kiri/Kanan/Atas, Ctrl+Shift+1-5, Ctrl+Shift+N,
   Ctrl+Shift+C, F5. Daftar ini JUGA sumber kebenaran untuk
   §20.6 — bila keduanya berbeda, cek kode dulu, jangan tebak.
@@ -2529,9 +2529,10 @@ sudah ada sebelumnya (bukan dari tugas ini): klik di celah
   sidebar tersebut", contoh = Explorer penuh):** tab FILES kini
   punya sidebar kiri Quick Access 104px (judul "QUICK ACCESS",
   maks 8 baris 28px: ikon + label elide, klik = navigasi
-  daftar file panel, × saat hover = hapus pin; tombol
-  "EXPLORER" + ikon settings di bawah = buka Pengaturan
-  Explorer) — pola yang sama dengan sidebar Explorer penuh
+  daftar file panel, × saat hover = hapus pin; roda gigi
+  ikon-saja (tanpa label) yang selalu menempel di bawah
+  sidebar = buka Pengaturan Explorer) — pola yang sama dengan
+  sidebar Explorer penuh
   (`ui/explorer.slint` ~2048). Data SATU sumber dengan
   Explorer penuh (AppWindow `ex-qa-*`, didorong Rust dari
   `Configs.Explorer.QuickAccess`); tambah/hapus di satu
@@ -2549,6 +2550,27 @@ sudah ada sebelumnya (bukan dari tugas ini): klik di celah
   (sidebar lebar 25% panel, maks 160px, min 32px) — port
   memakai ambang tampil/sembunyi karena baris file panel
   (size 56px + date 76px) lebih lebar daripada baris C#.
+  **Roda gigi ikon-saja + bawah (1 Des 2026, abeng):** tombol
+  "EXPLORER" berlabel diganti `IconBtn` roda gigi 32px tanpa
+  teks, di KEDUA tempat (sidebar panel + sidebar Explorer
+  penuh); stretch dipindah ke ATAS tombol supaya roda gigi
+  selalu menempel bawah sidebar — tidak peduli daftar QA
+  pendek/panjang. Fungsi tetap (buka Pengaturan Explorer);
+  isi overlay settings tidak diubah. C#: tidak ada tombol
+  settings di sidebar — settings dibuka lewat
+  `OpenSettings_Click` (`OutputExplorerView.axaml.cs:188`,
+  jendela `ExplorerSettingsWindow` terpisah).
+  **Footer tab FILES tanpa tombol (1 Des 2026, abeng):**
+  "KIRIM KE FORJA" + "Buka Window Baru" dihapus dari panel —
+  di C# panel tidak punya keduanya (`LogPanelSidebar.axaml` /
+  `OutputExplorerView.axaml` tidak ada tombol Kirim); kirim
+  tetap lewat toolbar Explorer penuh, window baru lewat
+  Ctrl+N (global, keys-scope `ui/main.slint` — parity C#
+  `ShortcutNewWindowGesture`; rute keyboard = callback
+  `open-explorer` panel; bila overlay EXPLORER sudah terbuka
+  Ctrl+N tidak berbuat apa-apa — port satu window). Ctrl+T
+  tetap tab baru (duplikat lama Ctrl+N = tab baru dihapus
+  dari `ui/explorer.slint`).
 - **Ikon arah ASLI, jangan rotasi (1 Des 2026):**
   `transform-rotation: 180deg` di Slint ternyata TIDAK
   memutar glyph (terbukti GUI: chevron strip tetap ›,
@@ -3630,6 +3652,7 @@ item ter-cut opacity 0.45 dan bertahan lintas tab.
 | Delete (Recycle Bin) | Delete |
 | Permanent delete (konfirmasi) | Shift+Delete |
 | Layout Vertical/Horizontal/Thumbnail/Tiles/Split | Ctrl+Shift+1..5 |
+| New Window | Ctrl+N (global, `keys-scope` `main.slint`; bila overlay EXPLORER sudah terbuka, tidak berbuat apa-apa — port satu window) |
 | New Tab / Close Tab | Ctrl+T / Ctrl+W |
 | Back / Forward / Up | Alt+Left / Alt+Right / Alt+Up |
 | Esc (prioritas) | dialog → tab-ctx → ctx → rename → addr-edit → search → buffer type-ahead → tutup overlay |

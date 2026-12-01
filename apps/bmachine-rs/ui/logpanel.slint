@@ -299,16 +299,17 @@ export component LogPanelView inherits Rectangle {
     callback doc-copy-logo(int);
     callback doc-send-logo(int);
     callback doc-paste-logo(int);
-    // Navigasi Explorer compact: muat folder / naik / buka file /
-    // kirim folder ke BATCH — diikat AppWindow ke callback Rust.
+    // Navigasi Explorer compact: muat folder / naik / buka file —
+    // diikat AppWindow ke callback Rust. (ex-send-batch + tombol
+    // footer KIRIM dihapus 1 Des 2026 — kirim ke BATCH hanya lewat
+    // toolbar Explorer penuh.)
     callback ex-nav(string);
     callback ex-nav-up();
     callback ex-open-file(string);
-    callback ex-send-batch(string);
     // Quick Access di sidebar tab FILES (1 Des 2026) — hapus pin
     // (jalur Rust yang sama dengan Explorer penuh: AppWindow
     // ex-qa-remove → on_ex_qa_remove) + buka Pengaturan Explorer
-    // (tombol "⚙ EXPLORER" di bawah sidebar).
+    // (roda gigi ikon-saja di bawah sidebar).
     callback ex-qa-remove(int) -> bool;
     callback ex-open-settings();
 
@@ -700,14 +701,19 @@ export component LogPanelView inherits Rectangle {
                                 }
                             }
                         }
+                        Rectangle { vertical-stretch: 1; }
                         HSeparator { }
-                        Btn {
-                            label: "EXPLORER";
+                        // Roda gigi ikon-saja di bawah sidebar (1 Des
+                        // 2026, abeng): tanpa label "EXPLORER" + selalu
+                        // menempel bawah (stretch DI ATAS tombol, bukan
+                        // di bawah) — tidak peduli daftar QA pendek
+                        // atau panjang.
+                        IconBtn {
                             icon: "settings";
-                            small: true; variant: "ghost";
+                            variant: "ghost";
+                            size: 32px;
                             clicked => { root.ex-open-settings(); }
                         }
-                        Rectangle { vertical-stretch: 1; }
                     }
                 }
 
@@ -871,34 +877,11 @@ export component LogPanelView inherits Rectangle {
                     }
                 }
 
-                HorizontalLayout {
-                    spacing: 6px;
-                    Btn {
-                        label: "KIRIM KE " + Design.forja-name-upper;
-                        variant: "secondary";
-                        small: true;
-                        clicked => {
-                            if (root.ex-sel-path != "") {
-                                root.ex-send-batch(root.ex-sel-path);
-                            } else {
-                                root.ex-send-batch(root.ex-cur-path);
-                            }
-                        }
-                    }
-                    // Buka Window Baru = tombol IKON (1 Des 2026,
-                    // prinsip abeng 07:05: teks panjang jangan dipaksa
-                    // ke ruang sempit — makna "buka di window baru"
-                    // sudah jelas dari ikon external-link. Slint tidak
-                    // punya tooltip, jadi tidak ada teks hover; hasil
-                    // klik langsung terlihat (overlay Explorer).
-                    IconBtn {
-                        icon: "external-link";
-                        variant: "secondary";
-                        size: 36px;
-                        clicked => { root.open-explorer(root.ex-cur-path); }
-                    }
-                    Rectangle { horizontal-stretch: 1; }
-                }
+                // Footer TANPA tombol (1 Des 2026, abeng): tombol
+                // "KIRIM KE FORJA" + "Buka Window Baru" DIHAPUS dari
+                // panel — di C# panel tidak punya keduanya; "KIRIM KE
+                // FORJA" tetap di toolbar Explorer penuh, window baru
+                // lewat Ctrl+N (global, keys-scope main.slint).
                 }
             }
 

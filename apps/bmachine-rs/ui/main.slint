@@ -2300,6 +2300,25 @@ export component AppWindow inherits Window {
             }
         }
         KeyBinding {
+            keys: @keys(Control + N);
+            activated => {
+                // Ctrl+N = Explorer window baru (parity C# §4.4:
+                // ShortcutNewWindowGesture, default "Ctrl+N"; dulu
+                // tab baru — duplikat Ctrl+T). Rute: callback
+                // open-explorer panel (log-panel) — logika buka yang
+                // sama dengan tombol external-link yang dihapus
+                // (1 Des 2026); path = folder panel saat ini, atau
+                // root default bila kosong. Bila overlay EXPLORER
+                // sudah terbuka, tidak berbuat apa-apa (port satu
+                // window; C# membuka window OS kedua — tidak ada
+                // padanannya di sini).
+                if (root.overlay-view != "EXPLORER") {
+                    root.show-flyout = false;
+                    log-panel.open-explorer(root.ex-cur-path == "" ? root.ex-resolve-root() : root.ex-cur-path);
+                }
+            }
+        }
+        KeyBinding {
             keys: @keys(Escape);
             activated => {
                 if (root.popup-open || root.theme-popup-open) {
@@ -3607,12 +3626,6 @@ export component AppWindow inherits Window {
                 ex-qa-remove(i) => { root.ex-qa-remove(i) }
                 ex-open-settings() => { root.overlay-view = "EXPLORER-SETTINGS"; }
                 ex-open-file(path) => { root.ex-open-file(path, ""); }
-                ex-send-batch(path) => {
-                    root.batch-add-folder(path);
-                    // Seperti send-to-batch overlay: pindah ke tab BATCH
-                    // (panel tetap terbuka — sidebar, bukan overlay).
-                    root.current-tab = "BATCH";
-                }
                 toast(text) => { root.toast = text; }
                 close() => { root.show-logpanel = false; }
                 open-explorer(path) => {
