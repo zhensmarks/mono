@@ -39,8 +39,12 @@ fn kind_rank(kind: &str) -> u8 {
 pub struct FsItem {
     /// Nama tampil (dengan ekstensi).
     pub name: String,
-    /// "folder" | "link" | "file".
+    /// "folder" | "link" | "file" | "drive".
     pub kind: String,
+    /// Nama ikon vektor dari registry 69 ikon (SvgIcon) untuk item ini
+    /// — dihitung dari kind + ekstensi (bukan ikon shell Windows asli;
+    /// C# memakai SHGetFileInfo, port memakai vektor).
+    pub icon: String,
     /// Ekstensi lowercase dengan titik (".jpg"), "" untuk folder/link-ke-folder.
     pub ext: String,
     /// Nama tanpa ekstensi (folder: nama penuh).
@@ -216,9 +220,11 @@ pub fn read_folder(path: &Path, show_hidden: bool) -> Vec<FsItem> {
             }
         };
         let (bucket, days_ago) = date_bucket(mtime);
+        let icon = icon_for(&kind, &ext);
         out.push(FsItem {
             name,
             kind,
+            icon: icon.to_string(),
             ext,
             base,
             size,
@@ -254,6 +260,198 @@ pub fn base_of(name: &str) -> String {
         Some(i) if i > 0 => name[..i].to_string(),
         _ => name.to_string(),
     }
+}
+
+/// Lokasi virtual "This PC" — daftar drive (bukan folder nyata di disk).
+/// Dipakai sebagai cur-path saat menampilkan drive; navigasi Up dari
+/// root drive kembali ke sini (akses penuh, 1 Des 2026 — C# mengunci
+/// Up di atas RootPath, abeng minta Explorer bisa akses semua drive).
+pub const THIS_PC: &str = "This PC";
+
+pub fn is_this_pc(path: &Path) -> bool {
+    path.as_os_str() == THIS_PC
+}
+
+/// Ikon vektor per tipe item (registry 69 ikon SvgIcon — SEMUA nama di
+/// sini WAJIB ada di icons::ALL_ICON_NAMES; nama tak dikenal dirender
+/// kosong). Pemetaan ini meniru ikon shell Windows yang dipakai C#
+/// (SystemIconService / SHGetFileInfo) dengan ikon vektor yang tersedia
+/// — BUKAN ikon shell asli.
+pub fn icon_for(kind: &str, ext: &str) -> &'static str {
+    match kind {
+        "folder" => "folder",
+        "drive" => "hard-drive",
+        "link" => "external-link",
+        _ => match ext {
+            ".jpg" | ".jpeg" | ".png" | ".gif" | ".bmp" | ".webp" | ".tif" | ".tiff"
+            | ".svg" | ".heic" | ".avif" => "image",
+            ".psd" | ".ai" | ".xd" | ".fig" => "palette",
+            ".mp3" | ".wav" | ".flac" | ".ogg" | ".m4a" | ".aac" | ".wma" => "music",
+            ".mp4" | ".mkv" | ".mov" | ".avi" | ".webm" | ".wmv" | ".flv" => "play",
+            ".pdf" => "book-open",
+            ".xls" | ".xlsx" | ".ods" => "grid",
+            ".ppt" | ".pptx" | ".odp" => "layers",
+            ".zip" | ".rar" | ".7z" | ".tar" | ".gz" | ".bz2" | ".xz" => "box",
+            ".exe" | ".msi" => "settings",
+            ".bat" | ".cmd" | ".ps1" | ".sh" | ".py" | ".js" | ".ts" | ".rs" | ".cs"
+            | ".java" | ".c" | ".cpp" | ".h" | ".css" | ".html" | ".go" => "terminal",
+            ".dll" | ".so" | ".dylib" => "box",
+            _ => "file-text",
+        },
+    }
+}
+
+/// Ikon untuk satu path (dipakai Quick Access): root drive → hard-drive,
+/// folder → folder, file → icon_for dari ekstensinya.
+pub fn icon_for_path(path: &Path) -> &'static str {
+    if is_this_pc(path) {
+        return "hard-drive";
+    }
+    if path.is_dir() {
+        match path.parent() {
+            Some(par) if !par.as_os_str().is_empty() => "folder",
+            _ => "hard-drive",
+        }
+    } else {
+        icon_for("file", &ext_of(&path.to_string_lossy()))
+    }
+}
+
+/// Daftar drive sebagai item (kind "drive") untuk tampilan This PC.
+/// Windows: huruf C:..Z: yang ada (A:/B: floppy dilewati — probe-nya
+/// bisa lambat/memunculkan dialog). Linux: "/" (+ $HOME bila beda).
+pub fn list_drives() -> Vec<FsItem> {
+    let mut out: Vec<FsItem> = Vec::new();
+    #[cfg(windows)]
+    {
+        for c in b'C'..=b'Z' {
+            let p = format!("{}:\\", c as char);
+            if Path::new(&p).is_dir() {
+                out.push(drive_item(&format!("{}:", c as char), &p));
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        out.push(drive_item("/", "/"));
+        if let Ok(home) = std::env::var("HOME") {
+            if !home.is_empty() && home != "/" && Path::new(&home).is_dir() {
+                out.push(drive_item("Home", &home));
+            }
+        }
+    }
+    out
+}
+
+fn drive_item(name: &str, path: &str) -> FsItem {
+    FsItem {
+        name: name.to_string(),
+        kind: "drive".to_string(),
+        icon: "hard-drive".to_string(),
+        ext: String::new(),
+        base: name.to_string(),
+        size: 0,
+        size_display: String::new(),
+        mtime: UNIX_EPOCH,
+        date_display: String::new(),
+        days_ago: 0,
+        bucket: String::new(),
+        path: PathBuf::from(path),
+        is_dir: true,
+    }
+}
+
+/// Induk untuk tombol Up: parent biasa, atau This PC bila sudah di root
+/// drive ("/" / "C:\") — None hanya bila sudah di This PC sendiri.
+pub fn parent_or_this_pc(path: &Path) -> Option<PathBuf> {
+    if is_this_pc(path) {
+        return None;
+    }
+    match path.parent() {
+        Some(par) if !par.as_os_str().is_empty() => Some(par.to_path_buf()),
+        _ => Some(PathBuf::from(THIS_PC)),
+    }
+}
+
+/// Breadcrumb ala C# (EXPLORER_SPEC.md §2.3): crumb pertama "This PC",
+/// lalu drive (lokal: "C:", UNC: "Server\Share" digabung — tanpa
+/// awalan `\\`), lalu tiap subfolder. Mengembalikan (nama, path).
+/// Diparse dari string (bukan Path::components — pemisah `\` Windows
+/// bukan pemisah di Linux, padahal path UNC/drive harus diuji di VM).
+pub fn compute_crumbs(path: &Path) -> Vec<(String, String)> {
+    let mut crumbs: Vec<(String, String)> =
+        vec![("This PC".to_string(), THIS_PC.to_string())];
+    if is_this_pc(path) {
+        return crumbs;
+    }
+    let s = path.to_string_lossy().into_owned();
+    // UNC: \\Server\Share\...
+    if let Some(rest) = s.strip_prefix("\\\\") {
+        let mut parts = rest.split('\\');
+        let server = parts.next().unwrap_or("");
+        let share = parts.next().unwrap_or("");
+        let mut cur = format!("\\\\{}\\{}", server, share);
+        crumbs.push((format!("{}\\{}", server, share), cur.clone()));
+        for part in parts {
+            if part.is_empty() {
+                continue;
+            }
+            cur.push('\\');
+            cur.push_str(part);
+            crumbs.push((part.to_string(), cur.clone()));
+        }
+        return crumbs;
+    }
+    // Drive Windows: C:\... / C:/...
+    let bytes = s.as_bytes();
+    if bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && (bytes[2] == b'\\' || bytes[2] == b'/')
+    {
+        let drive = s[..2].to_string();
+        let mut cur = format!("{}\\", drive);
+        crumbs.push((drive, cur.clone()));
+        for part in s[3..].split(['\\', '/']) {
+            if part.is_empty() {
+                continue;
+            }
+            cur.push_str(part);
+            cur.push('\\');
+            let p = cur.trim_end_matches('\\').to_string();
+            crumbs.push((part.to_string(), p));
+        }
+        return crumbs;
+    }
+    // Absolut Unix: /home/...
+    if s.starts_with('/') {
+        let mut cur = "/".to_string();
+        crumbs.push(("/".to_string(), "/".to_string()));
+        for part in s.split('/') {
+            if part.is_empty() {
+                continue;
+            }
+            if cur != "/" {
+                cur.push('/');
+            }
+            cur.push_str(part);
+            crumbs.push((part.to_string(), cur.clone()));
+        }
+        return crumbs;
+    }
+    // Relatif (jaga-jaga): pecah di kedua pemisah.
+    let mut cur = String::new();
+    for part in s.split(['\\', '/']) {
+        if part.is_empty() {
+            continue;
+        }
+        if !cur.is_empty() {
+            cur.push(std::path::MAIN_SEPARATOR);
+        }
+        cur.push_str(part);
+        crumbs.push((part.to_string(), cur.clone()));
+    }
+    crumbs
 }
 
 /// Semua urutan tampilan untuk satu folder (indeks ke items urutan kanonis).
@@ -370,9 +568,36 @@ pub fn compute_orders(items: &[FsItem]) -> DisplayOrders {
                 .push(if j == 0 { b.to_string() } else { String::new() });
         }
     }
+    // Drive (This PC) tidak punya bucket tanggal (mtime kosong) —
+    // tanpa ini This PC tampil kosong saat Group = Date (terbukti
+    // 1 Des 2026: status "2 items", daftar kosong). Grup sendiri
+    // di akhir, header "Drives".
+    {
+        let mut grp: Vec<i32> = canon
+            .iter()
+            .copied()
+            .filter(|&i| items[i as usize].kind == "drive")
+            .collect();
+        grp.sort_by(|&a, &b| natural_cmp(&items[a as usize].name, &items[b as usize].name));
+        for (j, i) in grp.iter().enumerate() {
+            o.grp_date.push(*i);
+            o.grp_date_hdr
+                .push(if j == 0 { "Drives".to_string() } else { String::new() });
+        }
+    }
 
     // Group Type: Folders -> Shortcut -> "XXX Files" alfabetis.
     let mut groups: Vec<(String, Vec<i32>)> = Vec::new();
+    // Drive dulu (kontainer tingkat atas, ala This PC) — tanpa ini
+    // This PC tampil kosong saat Group = Type (1 Des 2026).
+    let drives: Vec<i32> = canon
+        .iter()
+        .copied()
+        .filter(|&i| items[i as usize].kind == "drive")
+        .collect();
+    if !drives.is_empty() {
+        groups.push(("Drives".to_string(), drives));
+    }
     let folders: Vec<i32> = canon
         .iter()
         .copied()
@@ -465,6 +690,8 @@ pub fn compute_orders(items: &[FsItem]) -> DisplayOrders {
 pub struct SearchHit {
     pub name: String,
     pub kind: String,
+    /// Nama ikon vektor (lihat FsItem.icon).
+    pub icon: String,
     pub ext: String,
     pub base: String,
     pub size_display: String,
@@ -552,9 +779,11 @@ pub fn search_recursive(root: &Path, query: &str, show_hidden: bool) -> (Vec<Sea
                     .file_name()
                     .map(|s| s.to_string_lossy().into_owned())
                     .unwrap_or_default();
+                let icon = icon_for(&kind, &ext);
                 hits.push(SearchHit {
                     name,
                     kind,
+                    icon: icon.to_string(),
                     ext,
                     base,
                     size_display,
@@ -1221,6 +1450,106 @@ mod tests {
         let expect = base64::engine::general_purpose::STANDARD
             .encode("c:\\data\\sekolah".as_bytes());
         assert_eq!(k, expect);
+    }
+
+    #[test]
+    fn icon_for_known_types() {
+        // Semua nama hasil HARUS ada di icons::ALL_ICON_NAMES (69 ikon)
+        // — nama tak dikenal dirender kosong oleh SvgIcon.
+        for (kind, ext, want) in [
+            ("folder", "", "folder"),
+            ("drive", "", "hard-drive"),
+            ("link", "", "external-link"),
+            ("file", ".jpg", "image"),
+            ("file", ".png", "image"),
+            ("file", ".psd", "palette"),
+            ("file", ".mp3", "music"),
+            ("file", ".mp4", "play"),
+            ("file", ".pdf", "book-open"),
+            ("file", ".xlsx", "grid"),
+            ("file", ".pptx", "layers"),
+            ("file", ".zip", "box"),
+            ("file", ".exe", "settings"),
+            ("file", ".py", "terminal"),
+            ("file", ".txt", "file-text"),
+            ("file", ".xyz-unknown", "file-text"),
+        ] {
+            let got = icon_for(kind, ext);
+            assert_eq!(got, want, "icon_for({kind}, {ext})");
+            assert!(
+                crate::icons::ALL_ICON_NAMES.contains(&got),
+                "ikon {got} tidak ada di registry"
+            );
+        }
+    }
+
+    #[test]
+    fn read_folder_sets_icon_per_type() {
+        let d = TestDir::new("t");
+        let root = d.path();
+        fs::create_dir(root.join("sub")).unwrap();
+        fs::write(root.join("foto.jpg"), b"").unwrap();
+        fs::write(root.join("lagu.mp3"), b"").unwrap();
+        fs::write(root.join("catatan.txt"), b"").unwrap();
+        let items = read_folder(root, false);
+        let by_name = |n: &str| items.iter().find(|i| i.name == n).unwrap();
+        assert_eq!(by_name("sub").icon, "folder");
+        assert_eq!(by_name("foto.jpg").icon, "image");
+        assert_eq!(by_name("lagu.mp3").icon, "music");
+        assert_eq!(by_name("catatan.txt").icon, "file-text");
+    }
+
+    #[test]
+    fn this_pc_drives_and_up() {
+        // Linux (VM): This PC berisi "/" (+ $HOME bila beda).
+        let drives = list_drives();
+        assert!(!drives.is_empty());
+        assert!(drives.iter().any(|d| d.kind == "drive" && d.icon == "hard-drive"));
+        assert!(drives.iter().all(|d| d.is_dir));
+        // Up dari root drive -> This PC; dari This PC -> mentok.
+        assert_eq!(
+            parent_or_this_pc(Path::new("/")),
+            Some(PathBuf::from(THIS_PC))
+        );
+        assert_eq!(
+            parent_or_this_pc(Path::new("/home/x")),
+            Some(PathBuf::from("/home"))
+        );
+        assert_eq!(parent_or_this_pc(Path::new(THIS_PC)), None);
+        assert!(is_this_pc(Path::new(THIS_PC)));
+    }
+
+    #[test]
+    fn crumbs_linux_and_unc() {
+        let c = compute_crumbs(Path::new("/home/abeng/data"));
+        assert_eq!(c[0], ("This PC".to_string(), THIS_PC.to_string()));
+        assert_eq!(c[1], ("/".to_string(), "/".to_string()));
+        assert_eq!(c[2], ("home".to_string(), "/home".to_string()));
+        assert_eq!(c[4], ("data".to_string(), "/home/abeng/data".to_string()));
+        // UNC: server\share jadi satu crumb pertama (ala C#).
+        let u = compute_crumbs(Path::new("\\\\delapanmataair\\Editor 5\\a"));
+        assert_eq!(u[1].0, "delapanmataair\\Editor 5");
+        assert_eq!(u[2], ("a".to_string(), "\\\\delapanmataair\\Editor 5\\a".to_string()));
+        // This PC sendiri: hanya satu crumb.
+        assert_eq!(compute_crumbs(Path::new(THIS_PC)).len(), 1);
+    }
+
+    #[test]
+    fn grouped_orders_include_drives() {
+        // Regresi 1 Des 2026: This PC tampil kosong di overlay saat
+        // Group = Date/Type — drive tidak punya bucket tanggal dan
+        // bukan folder/link/file, jadi tidak masuk grup mana pun.
+        let drives = list_drives();
+        assert!(!drives.is_empty());
+        let o = compute_orders(&drives);
+        assert_eq!(o.grp_date.len(), drives.len());
+        assert_eq!(o.grp_date_hdr[0], "Drives");
+        assert_eq!(o.grp_type.len(), drives.len());
+        assert_eq!(o.grp_type_hdr[0], "Drives");
+        // Sort biasa tetap memuat drive (kind_rank drive = 2).
+        assert_eq!(o.name_asc.len(), drives.len());
+        assert_eq!(o.date_asc.len(), drives.len());
+        assert_eq!(o.type_asc.len(), drives.len());
     }
 
     #[test]

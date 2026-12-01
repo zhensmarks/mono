@@ -19,7 +19,10 @@ import { Design, Card, HSeparator, Btn, IconBtn, SvgIcon } from "design.slint";
 // saat rename inline (hanya bagian nama yang di-select, ekstensi tidak).
 component ExpRow inherits Rectangle {
     in property <string> name;
-    in property <string> kind; // folder | link | file
+    in property <string> kind; // folder | link | file | drive
+    // Nama ikon vektor dari Rust (icon_for) — folder/drive/gambar/
+    // musik/video/dokumen/...; "" = fallback "file-text".
+    in property <string> icon;
     in property <string> size;
     in property <string> date;
     in property <string> loc;
@@ -83,16 +86,9 @@ component ExpRow inherits Rectangle {
             padding-right: Design.space-sm;
             // Lebar ikon TETAP 14px (sama dengan gutter header kolom)
             // supaya teks Nama baris sejajar dengan header "Nama".
-            // PR #12: "▸"/"▤" tidak ada di Inter → tofu; folder/file
-            // kini vektor. "↪" (link) ADA di Inter — tetap teks.
-            if kind == "folder" : VerticalLayout {
-                alignment: center;
-                SvgIcon {
-                    name: "folder";
-                    size: 14px;
-                    icon-color: Design.accent;
-                }
-            }
+            // Ikon per tipe (1 Des 2026): nama ikon didorong Rust
+            // (icon_for, src/explorer.rs) — vektor, bukan ikon shell
+            // Windows asli. "↪" (link) ADA di Inter — tetap teks.
             if kind == "link" : Text {
                 text: "↪";
                 width: 14px;
@@ -102,12 +98,12 @@ component ExpRow inherits Rectangle {
                 color: Design.text-muted;
                 vertical-alignment: center;
             }
-            if kind != "folder" && kind != "link" : VerticalLayout {
+            if kind != "link" : VerticalLayout {
                 alignment: center;
                 SvgIcon {
-                    name: "file-text";
+                    name: root.icon == "" ? "file-text" : root.icon;
                     size: 14px;
-                    icon-color: Design.text-muted;
+                    icon-color: kind == "folder" || kind == "drive" ? Design.accent : Design.text-muted;
                 }
             }
             // Nama (atau editor rename inline di atasnya).
@@ -210,6 +206,8 @@ component ExpCard inherits Rectangle {
     in property <string> name;
     in property <string> kind;
     in property <string> ext;
+    // Nama ikon vektor dari Rust (icon_for) — lihat ExpRow.
+    in property <string> icon;
     in property <bool> selected;
     in property <bool> cut;
     callback clicked();
@@ -274,19 +272,20 @@ component ExpCard inherits Rectangle {
     // Glyph thumbnail — SAUDARA kotak tinted, bukan anaknya: opacity
     // 0.18 pada kotak ikut meredupkan anaknya (DESIGN_SYSTEM.md §11.1),
     // jadi glyph diletakkan di atas kotak sebagai overlay.
-    // Glyph thumbnail vektor — PR #12: "▸"/"▤" tidak ada di Inter.
+    // Glyph thumbnail vektor per tipe (1 Des 2026, icon_for Rust).
     Rectangle {
         visible: root.mode == "thumbnail";
         x: 8px; y: 8px; width: parent.width - 16px; height: 124px;
-        if kind == "folder" : SvgIcon {
-            name: "folder";
-            size: 32px;
-            icon-color: root.thumb-color;
+        if kind == "link" : Text {
+            text: "↪";
+            font-size: 32px;
+            font-weight: 700;
+            color: root.thumb-color;
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
         }
-        if kind != "folder" : SvgIcon {
-            name: "file-text";
+        if kind != "link" : SvgIcon {
+            name: root.icon == "" ? "file-text" : root.icon;
             size: 32px;
             icon-color: root.thumb-color;
             x: (parent.width - self.width) / 2;
@@ -299,16 +298,7 @@ component ExpCard inherits Rectangle {
         padding-left: 10px;
         padding-right: 10px;
         spacing: 10px;
-        // PR #12: "▸"/"▤" tidak ada di Inter → tofu; folder/file
-        // kini vektor. "↪" (link) ADA di Inter — tetap teks.
-        if kind == "folder" : VerticalLayout {
-            alignment: center;
-            SvgIcon {
-                name: "folder";
-                size: 18px;
-                icon-color: Design.accent;
-            }
-        }
+        // Ikon per tipe (1 Des 2026). "↪" (link) ADA di Inter.
         if kind == "link" : Text {
             text: "↪";
             font-size: 18px;
@@ -316,12 +306,12 @@ component ExpCard inherits Rectangle {
             color: Design.text-muted;
             vertical-alignment: center;
         }
-        if kind != "folder" && kind != "link" : VerticalLayout {
+        if kind != "link" : VerticalLayout {
             alignment: center;
             SvgIcon {
-                name: "file-text";
+                name: root.icon == "" ? "file-text" : root.icon;
                 size: 18px;
-                icon-color: Design.text-muted;
+                icon-color: kind == "folder" || kind == "drive" ? Design.accent : Design.text-muted;
             }
         }
         Text {
@@ -356,16 +346,7 @@ component ExpCard inherits Rectangle {
         padding: 8px;
         spacing: 4px;
         alignment: center;
-        // PR #12: "▸"/"▤" tidak ada di Inter → tofu; folder/file
-        // kini vektor. "↪" (link) ADA di Inter — tetap teks.
-        if kind == "folder" : VerticalLayout {
-            alignment: center;
-            SvgIcon {
-                name: "folder";
-                size: 18px;
-                icon-color: Design.accent;
-            }
-        }
+        // Ikon per tipe (1 Des 2026). "↪" (link) ADA di Inter.
         if kind == "link" : Text {
             text: "↪";
             font-size: 18px;
@@ -373,12 +354,12 @@ component ExpCard inherits Rectangle {
             color: Design.text-muted;
             horizontal-alignment: center;
         }
-        if kind != "folder" && kind != "link" : VerticalLayout {
+        if kind != "link" : VerticalLayout {
             alignment: center;
             SvgIcon {
-                name: "file-text";
+                name: root.icon == "" ? "file-text" : root.icon;
                 size: 18px;
-                icon-color: Design.text-muted;
+                icon-color: kind == "folder" || kind == "drive" ? Design.accent : Design.text-muted;
             }
         }
         Text {
@@ -681,6 +662,8 @@ export component ExplorerView inherits Rectangle {
     in-out property <[string]> sr-previews: [];
     in-out property <[string]> sr-locs: [];
     in-out property <[string]> sr-paths: [];
+    // Ikon per tipe hasil search (1 Des 2026) — sejajar sr-*.
+    in-out property <[string]> sr-icons: [];
     in-out property <int> sr-half: 0;
     in-out property <bool> sr-truncated: false;
     in-out property <int> ta-index: -1;
@@ -729,6 +712,11 @@ export component ExplorerView inherits Rectangle {
     in-out property <[string]> it-previews: [];
     in-out property <[string]> it-paths: [];
     in-out property <[bool]> it-isdir: [];
+    // Ikon per tipe (1 Des 2026, Explorer redesign) — sejajar it-*.
+    in-out property <[string]> it-icons: [];
+    // Breadcrumb (1 Des 2026): sejajar — "This PC" › drive › folder.
+    in-out property <[string]> crumb-names: [];
+    in-out property <[string]> crumb-paths: [];
     in-out property <[string]> back-paths: ["", "", "", "", "", "", "", "", "", ""];
     in-out property <[string]> back-names: ["", "", "", "", "", "", "", "", "", ""];
     in-out property <int> back-count: 0;
@@ -812,6 +800,8 @@ export component ExplorerView inherits Rectangle {
     // ----- Quick Access (kosong — user tambah folder sendiri) -----
     in-out property <[string]> qa-paths: [];
     in-out property <[string]> qa-labels: [];
+    // Ikon Quick Access (1 Des 2026) — sejajar qa-* (folder/drive).
+    in-out property <[string]> qa-icons: [];
 
     // ----- undo: stack hidup di Rust (maks 50, C# UndoStack) -----
 
@@ -859,6 +849,8 @@ export component ExplorerView inherits Rectangle {
     property <[string]> view-previews: root.searching-results ? root.sr-previews : root.it-previews;
     property <[string]> view-locs: root.searching-results ? root.sr-locs : root.no-locs;
     property <[string]> view-paths: root.searching-results ? root.sr-paths : root.it-paths;
+    // Ikon gabungan (1 Des 2026) — sejajar view-*.
+    property <[string]> view-icons: root.searching-results ? root.sr-icons : root.it-icons;
     property <[int]> view-order: root.searching-results ? [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63] : root.disp-order;
     property <[string]> view-headers: root.searching-results ? root.no-headers : root.disp-headers;
     property <int> view-count: root.view-names.length;
@@ -1089,7 +1081,8 @@ export component ExplorerView inherits Rectangle {
     // ============================================================
     callback open-item(string, string, string, string);
     open-item(name, kind, ext, full-path) => {
-        if (kind == "folder" || (kind == "link" && root.is-dir(full-path))) {
+        // Drive (This PC, 1 Des 2026) = navigasi seperti folder.
+        if (kind == "folder" || kind == "drive" || (kind == "link" && root.is-dir(full-path))) {
             root.nav-to-path(full-path);
         } else {
             // File (termasuk shortcut-ke-file): buka via Rust
@@ -1338,6 +1331,13 @@ export component ExplorerView inherits Rectangle {
     callback commit-rename();
     commit-rename() => {
         if (root.renaming == "") {
+        } else if (root.cur-path == "This PC") {
+            // Drive tidak bisa di-rename (1 Des 2026) — pengaman bila
+            // rename dipicu jalur lain (menu konteks sudah disembunyikan).
+            root.toast("Drive tidak bisa diganti nama.");
+            root.renaming = "";
+            root.rename-draft = "";
+            root.focus-list();
         } else if (root.rename-draft == "") {
             root.toast("Nama tidak boleh kosong.");
         } else {
@@ -1788,30 +1788,53 @@ export component ExplorerView inherits Rectangle {
                     width: 100%; height: 100%;
                     spacing: 6px;
                     padding-left: 8px; padding-right: 8px;
-                    IconBtn {
-                        glyph: "←";
-                        variant: "ghost"; size: 36px;
-                        opacity: root.back-count > 0 ? 1 : 0.35;
-                        clicked => { root.go-back(); }
+                    // Tombol navigasi vektor (1 Des 2026) — C# pakai
+                    // chevron (Back = chevron-right diputar 180°,
+                    // Up = chevron-down diputar 180°); glyph teks
+                    // "← → ↑ ↻" diganti SvgIcon. Wrapper 36px yang
+                    // diputar 180° = persegi yang sama persis, jadi
+                    // area klik tidak berubah.
+                    Rectangle {
+                        width: 36px; height: 36px;
+                        transform-rotation: 180deg;
+                        transform-origin: { x: 18px, y: 18px };
+                        IconBtn {
+                            icon: "chevron-right";
+                            variant: "ghost"; size: 36px;
+                            opacity: root.back-count > 0 ? 1 : 0.35;
+                            clicked => { root.go-back(); }
+                        }
                     }
                     IconBtn {
-                        glyph: "→";
+                        icon: "chevron-right";
                         variant: "ghost"; size: 36px;
                         opacity: root.fwd-count > 0 ? 1 : 0.35;
                         clicked => { root.go-forward(); }
                     }
-                    IconBtn {
-                        glyph: "↑";
-                        variant: "ghost"; size: 36px;
-                        opacity: root.can-up ? 1 : 0.35;
-                        clicked => { root.go-up(); }
+                    Rectangle {
+                        width: 36px; height: 36px;
+                        transform-rotation: 180deg;
+                        transform-origin: { x: 18px, y: 18px };
+                        IconBtn {
+                            icon: "chevron-down";
+                            variant: "ghost"; size: 36px;
+                            opacity: root.can-up ? 1 : 0.35;
+                            clicked => { root.go-up(); }
+                        }
                     }
                     IconBtn {
-                        glyph: "↻";
+                        icon: "refresh";
                         variant: "ghost"; size: 36px;
                         clicked => { root.refresh(); }
                     }
-                    // Address bar dual-mode.
+                    // Address bar dual-mode: breadcrumb klikabel
+                    // (1 Des 2026) — This PC › drive › folder; klik
+                    // segmen = navigasi, klik ruang kosong / Alt+D =
+                    // mode edit (teks path mentah). C# aslinya segmen
+                    // TIDAK bisa diklik — sengaja diperbaiki supaya
+                    // "terjangkau" (abeng, 1 Des 2026). Path sangat
+                    // dalam terpotong di ujung (tanpa scroll) — nama
+                    // folder aktif tetap tampil di judul di atas.
                     Rectangle {
                         horizontal-stretch: 1;
                         height: 36px;
@@ -1820,15 +1843,65 @@ export component ExplorerView inherits Rectangle {
                         border-width: 1px;
                         border-radius: Design.radius-sm;
                         clip: true;
-                        Text {
+                        // Klik permukaan (di luar segmen) = mode edit.
+                        // Dideklarasi PERTAMA (paling bawah) supaya
+                        // TouchArea tiap segmen yang di atasnya tetap
+                        // menerima kliknya (aturan TouchArea).
+                        addr-touch := TouchArea {
                             visible: !root.addr-editing;
-                            x: 8px; width: parent.width - 16px; height: 100%;
-                            text: root.cur-path;
-                            font-family: "JetBrains Mono";
-                            font-size: 13px;
-                            color: Design.text-primary;
-                            vertical-alignment: center;
-                            overflow: elide;
+                            width: 100%; height: 100%;
+                            mouse-cursor: text;
+                            clicked => { root.start-addr-edit(); }
+                        }
+                        HorizontalLayout {
+                            visible: !root.addr-editing;
+                            x: 0; y: 0; width: 100%; height: 100%;
+                            spacing: 0;
+                            padding-left: 4px;
+                            for i in root.crumb-names.length : Rectangle {
+                                height: 100%;
+                                background: crumb-touch.has-hover ? Design.bg-hover : transparent;
+                                border-radius: Design.radius-sm;
+                                HorizontalLayout {
+                                    spacing: 2px;
+                                    padding-left: 4px; padding-right: 4px;
+                                    if i == 0 : VerticalLayout {
+                                        alignment: center;
+                                        SvgIcon {
+                                            name: "hard-drive";
+                                            size: 12px;
+                                            icon-color: Design.text-muted;
+                                        }
+                                    }
+                                    Text {
+                                        text: root.crumb-names[i];
+                                        font-size: 13px;
+                                        font-weight: i == root.crumb-names.length - 1 ? 700 : 400;
+                                        color: i == root.crumb-names.length - 1 ? Design.text-primary : Design.text-secondary;
+                                        vertical-alignment: center;
+                                    }
+                                    if i < root.crumb-names.length - 1 : VerticalLayout {
+                                        alignment: center;
+                                        SvgIcon {
+                                            name: "chevron-right";
+                                            size: 10px;
+                                            icon-color: Design.text-muted;
+                                        }
+                                    }
+                                }
+                                crumb-touch := TouchArea {
+                                    width: 100%; height: 100%;
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        if (root.crumb-paths[i] != root.cur-path) {
+                                            root.load-folder(root.crumb-paths[i], root.crumb-names[i], true);
+                                        }
+                                    }
+                                }
+                            }
+                            // Ruang kosong = klik untuk edit (via
+                            // addr-touch di bawah).
+                            Rectangle { horizontal-stretch: 1; }
                         }
                         addr-input := TextInput {
                             visible: root.addr-editing;
@@ -1841,11 +1914,6 @@ export component ExplorerView inherits Rectangle {
                             selection-background-color: Design.accent;
                             vertical-alignment: center;
                             accepted => { root.commit-addr(); }
-                        }
-                        addr-touch := TouchArea {
-                            visible: !root.addr-editing;
-                            mouse-cursor: text;
-                            clicked => { root.start-addr-edit(); }
                         }
                     }
                     Text {
@@ -1912,7 +1980,7 @@ export component ExplorerView inherits Rectangle {
                     width: 100%; height: 100%;
                     HorizontalLayout {
                         height: 100%;
-                        spacing: 6px;
+                        spacing: 5px;
                         padding-left: 8px; padding-right: 8px;
                     Btn {
                         label: "DETAIL"; small: true;
@@ -1956,9 +2024,20 @@ export component ExplorerView inherits Rectangle {
                         text: "Mencari…";
                         font-size: 12px; color: Design.text-muted;
                         vertical-alignment: center;
+                        // `visible: false` tetap makan ruang layout —
+                        // tanpa ikatan lebar, teks tersembunyi ini
+                        // mendorong KIRIM ~60px ke kanan sampai
+                        // terpotong di 960px (1 Des 2026).
+                        width: root.searching ? self.preferred-width : 0px;
                         visible: root.searching;
                     }
-                    Rectangle { horizontal-stretch: 1; }
+                    // Tanpa spacer stretch (1 Des 2026): spacer mendorong
+                    // KIRIM ke tepi kanan konten, tapi total toolbar >
+                    // viewport 960px sehingga KIRIM terpotong ~45px
+                    // ("KIRIM KE FOR…") — aksi utama tidak boleh
+                    // setengah tersembunyi. KIRIM kini ikut alur
+                    // (selalu tampil penuh); Flickable tetap ada
+                    // untuk layar sangat sempit.
                     Btn {
                         label: "KIRIM KE " + Design.forja-name-upper;
                         small: true; variant: "primary";
@@ -1995,14 +2074,20 @@ export component ExplorerView inherits Rectangle {
                             visible: root.qa-paths[i] != "";
                             background: qa-touch.has-hover ? Design.bg-hover : transparent;
                             border-radius: Design.radius-sm;
-                            qa-touch := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => { root.nav-to-path(root.qa-paths[i]); }
-                            }
                             HorizontalLayout {
                                 width: 100%; height: 100%;
                                 spacing: 4px;
                                 padding-left: 6px; padding-right: 4px;
+                                // Ikon per tipe (1 Des 2026): folder /
+                                // drive root (hard-drive) dari Rust.
+                                VerticalLayout {
+                                    alignment: center;
+                                    SvgIcon {
+                                        name: root.qa-icons[i] == "" ? "folder" : root.qa-icons[i];
+                                        size: 16px;
+                                        icon-color: Design.accent;
+                                    }
+                                }
                                 Text {
                                     text: root.qa-labels[i];
                                     font-size: 12px;
@@ -2011,19 +2096,34 @@ export component ExplorerView inherits Rectangle {
                                     horizontal-stretch: 1;
                                     overflow: elide;
                                 }
-                                Rectangle {
-                                    width: 16px; height: 16px;
-                                    visible: qa-touch.has-hover;
-                                    Text {
-                                        text: "×";
-                                        font-size: 12px; color: Design.text-muted;
-                                        horizontal-alignment: center; vertical-alignment: center;
-                                        width: 100%; height: 100%;
-                                    }
-                                    qa-x-touch := TouchArea {
-                                        mouse-cursor: pointer;
-                                        clicked => { root.remove-qa(i); }
-                                    }
+                                // Ruang untuk tombol × (overlay di atas
+                                // TouchArea baris).
+                                Rectangle { width: 18px; }
+                            }
+                            // TouchArea baris + geometri penuh (1 Des
+                            // 2026): sebelumnya dideklarasi pertama
+                            // TANPA geometri — klik baris QA belum tentu
+                            // sampai. Tombol × overlay sesudahnya supaya
+                            // tetap bisa diklik.
+                            qa-touch := TouchArea {
+                                width: 100%; height: 100%;
+                                mouse-cursor: pointer;
+                                clicked => { root.nav-to-path(root.qa-paths[i]); }
+                            }
+                            Rectangle {
+                                width: 16px; height: 16px;
+                                x: parent.width - 20px; y: 6px;
+                                visible: qa-touch.has-hover;
+                                Text {
+                                    text: "×";
+                                    font-size: 12px; color: Design.text-muted;
+                                    horizontal-alignment: center; vertical-alignment: center;
+                                    width: 100%; height: 100%;
+                                }
+                                qa-x-touch := TouchArea {
+                                    width: 100%; height: 100%;
+                                    mouse-cursor: pointer;
+                                    clicked => { root.remove-qa(i); }
                                 }
                             }
                         }
@@ -2119,6 +2219,7 @@ export component ExplorerView inherits Rectangle {
                                     visible: pos < root.view-order.length && root.view-names[root.view-order[pos]] != "";
                                     name: root.view-names[root.view-order[pos]];
                                     kind: root.view-kinds[root.view-order[pos]];
+                                    icon: root.view-icons[root.view-order[pos]];
                                     size: root.view-sizes[root.view-order[pos]];
                                     date: root.view-dates[root.view-order[pos]];
                                     loc: root.view-locs[root.view-order[pos]];
@@ -2130,13 +2231,13 @@ export component ExplorerView inherits Rectangle {
                                     ext-len: root.view-exts[root.view-order[pos]].character-count;
                                     rename-draft <=> root.rename-draft;
                                     modifiers(c) => { root.ctrl-held = c; }
-                                    clicked => { if (root.ctrl-held) { root.select-toggle(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.searching-results ? root.sr-paths[pos] : root.join-path(root.cur-path, root.view-names[root.view-order[pos]])); } else { root.select-only(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.searching-results ? root.sr-paths[pos] : root.join-path(root.cur-path, root.view-names[root.view-order[pos]])); } }
-                                    open => { root.open-item(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.searching-results ? root.sr-paths[pos] : root.join-path(root.cur-path, root.view-names[root.view-order[pos]])); }
+                                    clicked => { if (root.ctrl-held) { root.select-toggle(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.view-paths[root.view-order[pos]]); } else { root.select-only(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.view-paths[root.view-order[pos]]); } }
+                                    open => { root.open-item(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-paths[root.view-order[pos]]); }
                                     menu => {
                                     if (!(root.view-names[root.view-order[pos]] == root.sel-names[0] || root.view-names[root.view-order[pos]] == root.sel-names[1] || root.view-names[root.view-order[pos]] == root.sel-names[2] || root.view-names[root.view-order[pos]] == root.sel-names[3] || root.view-names[root.view-order[pos]] == root.sel-names[4] || root.view-names[root.view-order[pos]] == root.sel-names[5] || root.view-names[root.view-order[pos]] == root.sel-names[6] || root.view-names[root.view-order[pos]] == root.sel-names[7] || root.view-names[root.view-order[pos]] == root.sel-names[8] || root.view-names[root.view-order[pos]] == root.sel-names[9] || root.view-names[root.view-order[pos]] == root.sel-names[10] || root.view-names[root.view-order[pos]] == root.sel-names[11])) {
-                                    root.select-only(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.searching-results ? root.sr-paths[pos] : root.join-path(root.cur-path, root.view-names[root.view-order[pos]]));
+                                    root.select-only(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.view-paths[root.view-order[pos]]);
                                     }
-                                    root.open-ctx(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.searching-results ? root.sr-paths[pos] : root.join-path(root.cur-path, root.view-names[root.view-order[pos]]), root.layout != "Thumbnail" && root.layout != "Tiles");
+                                    root.open-ctx(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-paths[root.view-order[pos]], root.layout != "Thumbnail" && root.layout != "Tiles");
                                     }
                                     back => { root.go-back(); }
                                     forward => { root.go-forward(); }
@@ -2187,17 +2288,18 @@ export component ExplorerView inherits Rectangle {
                                     visible: pos < root.view-order.length && root.view-names[root.view-order[pos]] != "";
                                     name: root.view-names[root.view-order[pos]];
                                     kind: root.view-kinds[root.view-order[pos]];
+                                    icon: root.view-icons[root.view-order[pos]];
                                     ext: root.view-exts[root.view-order[pos]];
                                     selected: (root.view-names[root.view-order[pos]] == root.sel-names[0] || root.view-names[root.view-order[pos]] == root.sel-names[1] || root.view-names[root.view-order[pos]] == root.sel-names[2] || root.view-names[root.view-order[pos]] == root.sel-names[3] || root.view-names[root.view-order[pos]] == root.sel-names[4] || root.view-names[root.view-order[pos]] == root.sel-names[5] || root.view-names[root.view-order[pos]] == root.sel-names[6] || root.view-names[root.view-order[pos]] == root.sel-names[7] || root.view-names[root.view-order[pos]] == root.sel-names[8] || root.view-names[root.view-order[pos]] == root.sel-names[9] || root.view-names[root.view-order[pos]] == root.sel-names[10] || root.view-names[root.view-order[pos]] == root.sel-names[11]);
                                     cut: root.cut-folder == root.cur-key && (root.view-names[root.view-order[pos]] == root.cut-names[0] || root.view-names[root.view-order[pos]] == root.cut-names[1] || root.view-names[root.view-order[pos]] == root.cut-names[2] || root.view-names[root.view-order[pos]] == root.cut-names[3] || root.view-names[root.view-order[pos]] == root.cut-names[4] || root.view-names[root.view-order[pos]] == root.cut-names[5] || root.view-names[root.view-order[pos]] == root.cut-names[6] || root.view-names[root.view-order[pos]] == root.cut-names[7] || root.view-names[root.view-order[pos]] == root.cut-names[8] || root.view-names[root.view-order[pos]] == root.cut-names[9] || root.view-names[root.view-order[pos]] == root.cut-names[10] || root.view-names[root.view-order[pos]] == root.cut-names[11]);
                                     modifiers(c) => { root.ctrl-held = c; }
-                                    clicked => { if (root.ctrl-held) { root.select-toggle(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.searching-results ? root.sr-paths[pos] : root.join-path(root.cur-path, root.view-names[root.view-order[pos]])); } else { root.select-only(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.searching-results ? root.sr-paths[pos] : root.join-path(root.cur-path, root.view-names[root.view-order[pos]])); } }
-                                    open => { root.open-item(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.searching-results ? root.sr-paths[pos] : root.join-path(root.cur-path, root.view-names[root.view-order[pos]])); }
+                                    clicked => { if (root.ctrl-held) { root.select-toggle(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.view-paths[root.view-order[pos]]); } else { root.select-only(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.view-paths[root.view-order[pos]]); } }
+                                    open => { root.open-item(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-paths[root.view-order[pos]]); }
                                     menu => {
                                     if (!(root.view-names[root.view-order[pos]] == root.sel-names[0] || root.view-names[root.view-order[pos]] == root.sel-names[1] || root.view-names[root.view-order[pos]] == root.sel-names[2] || root.view-names[root.view-order[pos]] == root.sel-names[3] || root.view-names[root.view-order[pos]] == root.sel-names[4] || root.view-names[root.view-order[pos]] == root.sel-names[5] || root.view-names[root.view-order[pos]] == root.sel-names[6] || root.view-names[root.view-order[pos]] == root.sel-names[7] || root.view-names[root.view-order[pos]] == root.sel-names[8] || root.view-names[root.view-order[pos]] == root.sel-names[9] || root.view-names[root.view-order[pos]] == root.sel-names[10] || root.view-names[root.view-order[pos]] == root.sel-names[11])) {
-                                    root.select-only(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.searching-results ? root.sr-paths[pos] : root.join-path(root.cur-path, root.view-names[root.view-order[pos]]));
+                                    root.select-only(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.view-paths[root.view-order[pos]]);
                                     }
-                                    root.open-ctx(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.searching-results ? root.sr-paths[pos] : root.join-path(root.cur-path, root.view-names[root.view-order[pos]]), root.layout != "Thumbnail" && root.layout != "Tiles");
+                                    root.open-ctx(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-paths[root.view-order[pos]], root.layout != "Thumbnail" && root.layout != "Tiles");
                                     }
                                     back => { root.go-back(); }
                                     forward => { root.go-forward(); }
@@ -2246,17 +2348,18 @@ export component ExplorerView inherits Rectangle {
                                     visible: pos < root.view-order.length && root.view-names[root.view-order[pos]] != "";
                                     name: root.view-names[root.view-order[pos]];
                                     kind: root.view-kinds[root.view-order[pos]];
+                                    icon: root.view-icons[root.view-order[pos]];
                                     ext: root.view-exts[root.view-order[pos]];
                                     selected: (root.view-names[root.view-order[pos]] == root.sel-names[0] || root.view-names[root.view-order[pos]] == root.sel-names[1] || root.view-names[root.view-order[pos]] == root.sel-names[2] || root.view-names[root.view-order[pos]] == root.sel-names[3] || root.view-names[root.view-order[pos]] == root.sel-names[4] || root.view-names[root.view-order[pos]] == root.sel-names[5] || root.view-names[root.view-order[pos]] == root.sel-names[6] || root.view-names[root.view-order[pos]] == root.sel-names[7] || root.view-names[root.view-order[pos]] == root.sel-names[8] || root.view-names[root.view-order[pos]] == root.sel-names[9] || root.view-names[root.view-order[pos]] == root.sel-names[10] || root.view-names[root.view-order[pos]] == root.sel-names[11]);
                                     cut: root.cut-folder == root.cur-key && (root.view-names[root.view-order[pos]] == root.cut-names[0] || root.view-names[root.view-order[pos]] == root.cut-names[1] || root.view-names[root.view-order[pos]] == root.cut-names[2] || root.view-names[root.view-order[pos]] == root.cut-names[3] || root.view-names[root.view-order[pos]] == root.cut-names[4] || root.view-names[root.view-order[pos]] == root.cut-names[5] || root.view-names[root.view-order[pos]] == root.cut-names[6] || root.view-names[root.view-order[pos]] == root.cut-names[7] || root.view-names[root.view-order[pos]] == root.cut-names[8] || root.view-names[root.view-order[pos]] == root.cut-names[9] || root.view-names[root.view-order[pos]] == root.cut-names[10] || root.view-names[root.view-order[pos]] == root.cut-names[11]);
                                     modifiers(c) => { root.ctrl-held = c; }
-                                    clicked => { if (root.ctrl-held) { root.select-toggle(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.searching-results ? root.sr-paths[pos] : root.join-path(root.cur-path, root.view-names[root.view-order[pos]])); } else { root.select-only(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.searching-results ? root.sr-paths[pos] : root.join-path(root.cur-path, root.view-names[root.view-order[pos]])); } }
-                                    open => { root.open-item(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.searching-results ? root.sr-paths[pos] : root.join-path(root.cur-path, root.view-names[root.view-order[pos]])); }
+                                    clicked => { if (root.ctrl-held) { root.select-toggle(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.view-paths[root.view-order[pos]]); } else { root.select-only(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.view-paths[root.view-order[pos]]); } }
+                                    open => { root.open-item(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-paths[root.view-order[pos]]); }
                                     menu => {
                                     if (!(root.view-names[root.view-order[pos]] == root.sel-names[0] || root.view-names[root.view-order[pos]] == root.sel-names[1] || root.view-names[root.view-order[pos]] == root.sel-names[2] || root.view-names[root.view-order[pos]] == root.sel-names[3] || root.view-names[root.view-order[pos]] == root.sel-names[4] || root.view-names[root.view-order[pos]] == root.sel-names[5] || root.view-names[root.view-order[pos]] == root.sel-names[6] || root.view-names[root.view-order[pos]] == root.sel-names[7] || root.view-names[root.view-order[pos]] == root.sel-names[8] || root.view-names[root.view-order[pos]] == root.sel-names[9] || root.view-names[root.view-order[pos]] == root.sel-names[10] || root.view-names[root.view-order[pos]] == root.sel-names[11])) {
-                                    root.select-only(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.searching-results ? root.sr-paths[pos] : root.join-path(root.cur-path, root.view-names[root.view-order[pos]]));
+                                    root.select-only(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.view-paths[root.view-order[pos]]);
                                     }
-                                    root.open-ctx(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.searching-results ? root.sr-paths[pos] : root.join-path(root.cur-path, root.view-names[root.view-order[pos]]), root.layout != "Thumbnail" && root.layout != "Tiles");
+                                    root.open-ctx(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-paths[root.view-order[pos]], root.layout != "Thumbnail" && root.layout != "Tiles");
                                     }
                                     back => { root.go-back(); }
                                     forward => { root.go-forward(); }
@@ -2305,17 +2408,18 @@ export component ExplorerView inherits Rectangle {
                                     visible: pos < root.view-order.length && root.view-names[root.view-order[pos]] != "";
                                     name: root.view-names[root.view-order[pos]];
                                     kind: root.view-kinds[root.view-order[pos]];
+                                    icon: root.view-icons[root.view-order[pos]];
                                     ext: root.view-exts[root.view-order[pos]];
                                     selected: (root.view-names[root.view-order[pos]] == root.sel-names[0] || root.view-names[root.view-order[pos]] == root.sel-names[1] || root.view-names[root.view-order[pos]] == root.sel-names[2] || root.view-names[root.view-order[pos]] == root.sel-names[3] || root.view-names[root.view-order[pos]] == root.sel-names[4] || root.view-names[root.view-order[pos]] == root.sel-names[5] || root.view-names[root.view-order[pos]] == root.sel-names[6] || root.view-names[root.view-order[pos]] == root.sel-names[7] || root.view-names[root.view-order[pos]] == root.sel-names[8] || root.view-names[root.view-order[pos]] == root.sel-names[9] || root.view-names[root.view-order[pos]] == root.sel-names[10] || root.view-names[root.view-order[pos]] == root.sel-names[11]);
                                     cut: root.cut-folder == root.cur-key && (root.view-names[root.view-order[pos]] == root.cut-names[0] || root.view-names[root.view-order[pos]] == root.cut-names[1] || root.view-names[root.view-order[pos]] == root.cut-names[2] || root.view-names[root.view-order[pos]] == root.cut-names[3] || root.view-names[root.view-order[pos]] == root.cut-names[4] || root.view-names[root.view-order[pos]] == root.cut-names[5] || root.view-names[root.view-order[pos]] == root.cut-names[6] || root.view-names[root.view-order[pos]] == root.cut-names[7] || root.view-names[root.view-order[pos]] == root.cut-names[8] || root.view-names[root.view-order[pos]] == root.cut-names[9] || root.view-names[root.view-order[pos]] == root.cut-names[10] || root.view-names[root.view-order[pos]] == root.cut-names[11]);
                                     modifiers(c) => { root.ctrl-held = c; }
-                                    clicked => { if (root.ctrl-held) { root.select-toggle(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.searching-results ? root.sr-paths[pos] : root.join-path(root.cur-path, root.view-names[root.view-order[pos]])); } else { root.select-only(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.searching-results ? root.sr-paths[pos] : root.join-path(root.cur-path, root.view-names[root.view-order[pos]])); } }
-                                    open => { root.open-item(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.searching-results ? root.sr-paths[pos] : root.join-path(root.cur-path, root.view-names[root.view-order[pos]])); }
+                                    clicked => { if (root.ctrl-held) { root.select-toggle(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.view-paths[root.view-order[pos]]); } else { root.select-only(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.view-paths[root.view-order[pos]]); } }
+                                    open => { root.open-item(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-paths[root.view-order[pos]]); }
                                     menu => {
                                     if (!(root.view-names[root.view-order[pos]] == root.sel-names[0] || root.view-names[root.view-order[pos]] == root.sel-names[1] || root.view-names[root.view-order[pos]] == root.sel-names[2] || root.view-names[root.view-order[pos]] == root.sel-names[3] || root.view-names[root.view-order[pos]] == root.sel-names[4] || root.view-names[root.view-order[pos]] == root.sel-names[5] || root.view-names[root.view-order[pos]] == root.sel-names[6] || root.view-names[root.view-order[pos]] == root.sel-names[7] || root.view-names[root.view-order[pos]] == root.sel-names[8] || root.view-names[root.view-order[pos]] == root.sel-names[9] || root.view-names[root.view-order[pos]] == root.sel-names[10] || root.view-names[root.view-order[pos]] == root.sel-names[11])) {
-                                    root.select-only(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.searching-results ? root.sr-paths[pos] : root.join-path(root.cur-path, root.view-names[root.view-order[pos]]));
+                                    root.select-only(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.view-paths[root.view-order[pos]]);
                                     }
-                                    root.open-ctx(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.searching-results ? root.sr-paths[pos] : root.join-path(root.cur-path, root.view-names[root.view-order[pos]]), root.layout != "Thumbnail" && root.layout != "Tiles");
+                                    root.open-ctx(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-paths[root.view-order[pos]], root.layout != "Thumbnail" && root.layout != "Tiles");
                                     }
                                     back => { root.go-back(); }
                                     forward => { root.go-forward(); }
@@ -2362,6 +2466,7 @@ export component ExplorerView inherits Rectangle {
                                             visible: (root.searching-results ? pos < root.split-mid : pos < root.ord-split-l.length) && root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] != "";
                                             name: root.view-names[root.searching-results ? pos : root.ord-split-l[pos]];
                                             kind: root.view-kinds[root.searching-results ? pos : root.ord-split-l[pos]];
+                                            icon: root.view-icons[root.searching-results ? pos : root.ord-split-l[pos]];
                                             size: root.view-sizes[root.searching-results ? pos : root.ord-split-l[pos]];
                                             date: root.view-dates[root.searching-results ? pos : root.ord-split-l[pos]];
                                             loc: "";
@@ -2373,13 +2478,13 @@ export component ExplorerView inherits Rectangle {
                                             ext-len: root.view-exts[root.searching-results ? pos : root.ord-split-l[pos]].character-count;
                                             rename-draft <=> root.rename-draft;
                                             modifiers(c) => { root.ctrl-held = c; }
-                                            clicked => { if (root.ctrl-held) { root.select-toggle(root.view-names[root.searching-results ? pos : root.ord-split-l[pos]], root.view-kinds[root.searching-results ? pos : root.ord-split-l[pos]], root.view-exts[root.searching-results ? pos : root.ord-split-l[pos]], root.view-bases[root.searching-results ? pos : root.ord-split-l[pos]], root.view-sizes[root.searching-results ? pos : root.ord-split-l[pos]], root.view-dates[root.searching-results ? pos : root.ord-split-l[pos]], root.view-previews[root.searching-results ? pos : root.ord-split-l[pos]], root.searching-results ? root.sr-paths[pos] : root.join-path(root.cur-path, root.view-names[root.searching-results ? pos : root.ord-split-l[pos]])); } else { root.select-only(root.view-names[root.searching-results ? pos : root.ord-split-l[pos]], root.view-kinds[root.searching-results ? pos : root.ord-split-l[pos]], root.view-exts[root.searching-results ? pos : root.ord-split-l[pos]], root.view-bases[root.searching-results ? pos : root.ord-split-l[pos]], root.view-sizes[root.searching-results ? pos : root.ord-split-l[pos]], root.view-dates[root.searching-results ? pos : root.ord-split-l[pos]], root.view-previews[root.searching-results ? pos : root.ord-split-l[pos]], root.searching-results ? root.sr-paths[pos] : root.join-path(root.cur-path, root.view-names[root.searching-results ? pos : root.ord-split-l[pos]])); } }
-                                            open => { root.open-item(root.view-names[root.searching-results ? pos : root.ord-split-l[pos]], root.view-kinds[root.searching-results ? pos : root.ord-split-l[pos]], root.view-exts[root.searching-results ? pos : root.ord-split-l[pos]], root.searching-results ? root.sr-paths[pos] : root.join-path(root.cur-path, root.view-names[root.searching-results ? pos : root.ord-split-l[pos]])); }
+                                            clicked => { if (root.ctrl-held) { root.select-toggle(root.view-names[root.searching-results ? pos : root.ord-split-l[pos]], root.view-kinds[root.searching-results ? pos : root.ord-split-l[pos]], root.view-exts[root.searching-results ? pos : root.ord-split-l[pos]], root.view-bases[root.searching-results ? pos : root.ord-split-l[pos]], root.view-sizes[root.searching-results ? pos : root.ord-split-l[pos]], root.view-dates[root.searching-results ? pos : root.ord-split-l[pos]], root.view-previews[root.searching-results ? pos : root.ord-split-l[pos]], root.view-paths[root.searching-results ? pos : root.ord-split-l[pos]]); } else { root.select-only(root.view-names[root.searching-results ? pos : root.ord-split-l[pos]], root.view-kinds[root.searching-results ? pos : root.ord-split-l[pos]], root.view-exts[root.searching-results ? pos : root.ord-split-l[pos]], root.view-bases[root.searching-results ? pos : root.ord-split-l[pos]], root.view-sizes[root.searching-results ? pos : root.ord-split-l[pos]], root.view-dates[root.searching-results ? pos : root.ord-split-l[pos]], root.view-previews[root.searching-results ? pos : root.ord-split-l[pos]], root.view-paths[root.searching-results ? pos : root.ord-split-l[pos]]); } }
+                                            open => { root.open-item(root.view-names[root.searching-results ? pos : root.ord-split-l[pos]], root.view-kinds[root.searching-results ? pos : root.ord-split-l[pos]], root.view-exts[root.searching-results ? pos : root.ord-split-l[pos]], root.view-paths[root.searching-results ? pos : root.ord-split-l[pos]]); }
                                             menu => {
                                             if (!(root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[0] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[1] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[2] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[3] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[4] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[5] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[6] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[7] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[8] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[9] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[10] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[11])) {
-                                            root.select-only(root.view-names[root.searching-results ? pos : root.ord-split-l[pos]], root.view-kinds[root.searching-results ? pos : root.ord-split-l[pos]], root.view-exts[root.searching-results ? pos : root.ord-split-l[pos]], root.view-bases[root.searching-results ? pos : root.ord-split-l[pos]], root.view-sizes[root.searching-results ? pos : root.ord-split-l[pos]], root.view-dates[root.searching-results ? pos : root.ord-split-l[pos]], root.view-previews[root.searching-results ? pos : root.ord-split-l[pos]], root.searching-results ? root.sr-paths[pos] : root.join-path(root.cur-path, root.view-names[root.searching-results ? pos : root.ord-split-l[pos]]));
+                                            root.select-only(root.view-names[root.searching-results ? pos : root.ord-split-l[pos]], root.view-kinds[root.searching-results ? pos : root.ord-split-l[pos]], root.view-exts[root.searching-results ? pos : root.ord-split-l[pos]], root.view-bases[root.searching-results ? pos : root.ord-split-l[pos]], root.view-sizes[root.searching-results ? pos : root.ord-split-l[pos]], root.view-dates[root.searching-results ? pos : root.ord-split-l[pos]], root.view-previews[root.searching-results ? pos : root.ord-split-l[pos]], root.view-paths[root.searching-results ? pos : root.ord-split-l[pos]]);
                                             }
-                                            root.open-ctx(root.view-names[root.searching-results ? pos : root.ord-split-l[pos]], root.view-kinds[root.searching-results ? pos : root.ord-split-l[pos]], root.view-exts[root.searching-results ? pos : root.ord-split-l[pos]], root.view-bases[root.searching-results ? pos : root.ord-split-l[pos]], root.searching-results ? root.sr-paths[pos] : root.join-path(root.cur-path, root.view-names[root.searching-results ? pos : root.ord-split-l[pos]]), true);
+                                            root.open-ctx(root.view-names[root.searching-results ? pos : root.ord-split-l[pos]], root.view-kinds[root.searching-results ? pos : root.ord-split-l[pos]], root.view-exts[root.searching-results ? pos : root.ord-split-l[pos]], root.view-bases[root.searching-results ? pos : root.ord-split-l[pos]], root.view-paths[root.searching-results ? pos : root.ord-split-l[pos]], true);
                                             }
                                             back => { root.go-back(); }
                                             forward => { root.go-forward(); }
@@ -2396,6 +2501,7 @@ export component ExplorerView inherits Rectangle {
                                             visible: (root.searching-results ? pos + root.split-mid < root.view-count : pos < root.ord-split-r.length) && root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] != "";
                                             name: root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]];
                                             kind: root.view-kinds[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]];
+                                            icon: root.view-icons[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]];
                                             size: root.view-sizes[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]];
                                             date: root.view-dates[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]];
                                             loc: "";
@@ -2407,13 +2513,13 @@ export component ExplorerView inherits Rectangle {
                                             ext-len: root.view-exts[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]].character-count;
                                             rename-draft <=> root.rename-draft;
                                             modifiers(c) => { root.ctrl-held = c; }
-                                            clicked => { if (root.ctrl-held) { root.select-toggle(root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-kinds[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-exts[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-bases[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-sizes[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-dates[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-previews[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.searching-results ? root.sr-paths[pos + root.split-mid] : root.join-path(root.cur-path, root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]])); } else { root.select-only(root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-kinds[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-exts[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-bases[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-sizes[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-dates[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-previews[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.searching-results ? root.sr-paths[pos + root.split-mid] : root.join-path(root.cur-path, root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]])); } }
-                                            open => { root.open-item(root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-kinds[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-exts[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.searching-results ? root.sr-paths[pos + root.split-mid] : root.join-path(root.cur-path, root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]])); }
+                                            clicked => { if (root.ctrl-held) { root.select-toggle(root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-kinds[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-exts[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-bases[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-sizes[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-dates[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-previews[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-paths[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]]); } else { root.select-only(root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-kinds[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-exts[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-bases[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-sizes[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-dates[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-previews[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-paths[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]]); } }
+                                            open => { root.open-item(root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-kinds[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-exts[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-paths[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]]); }
                                             menu => {
                                             if (!(root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[0] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[1] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[2] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[3] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[4] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[5] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[6] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[7] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[8] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[9] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[10] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[11])) {
-                                            root.select-only(root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-kinds[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-exts[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-bases[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-sizes[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-dates[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-previews[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.searching-results ? root.sr-paths[pos + root.split-mid] : root.join-path(root.cur-path, root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]]));
+                                            root.select-only(root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-kinds[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-exts[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-bases[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-sizes[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-dates[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-previews[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-paths[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]]);
                                             }
-                                            root.open-ctx(root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-kinds[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-exts[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-bases[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.searching-results ? root.sr-paths[pos + root.split-mid] : root.join-path(root.cur-path, root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]]), true);
+                                            root.open-ctx(root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-kinds[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-exts[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-bases[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-paths[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], true);
                                             }
                                             back => { root.go-back(); }
                                             forward => { root.go-forward(); }
@@ -2514,7 +2620,8 @@ export component ExplorerView inherits Rectangle {
             keys: @keys(F2);
             enabled: !root.text-editing;
             activated => {
-                if (root.sel-count == 1) {
+                // Drive (This PC) tidak bisa di-rename (1 Des 2026).
+                if (root.sel-count == 1 && root.cur-path != "This PC") {
                     root.start-rename(root.single-name, root.single-ext, root.single-base);
                 }
             }
@@ -2834,7 +2941,10 @@ export component ExplorerView inherits Rectangle {
     Rectangle {
         visible: root.ctx-open && !root.ctx-is-bg;
         width: 240px;
-        height: 12px + 352px + (root.ctx-kind == "folder" ? 64px : 0px) + (root.ctx-show-batch ? 33px : 0px);
+        // Tinggi mengikuti item yang tampil (1 Des 2026): drive hanya
+        // OPEN / OPEN IN NEW TAB / PIN / COPY PATH / COPY NAME — 8 item
+        // mutasi (COPY..BATCH RENAME, 8x32px) disembunyikan.
+        height: 12px + 352px + (root.ctx-kind == "folder" || root.ctx-kind == "drive" ? 64px : 0px) - (root.ctx-kind == "drive" ? 256px : 0px) + (root.ctx-show-batch && root.ctx-kind != "drive" ? 33px : 0px);
         x: parent.width - 280px;
         y: 160px;
         background: Design.card-bg;
@@ -2851,41 +2961,48 @@ export component ExplorerView inherits Rectangle {
             }
             CtxItem {
                 label: "OPEN IN NEW TAB";
-                visible: root.ctx-kind == "folder";
+                visible: root.ctx-kind == "folder" || root.ctx-kind == "drive";
                 clicked => { root.open-in-new-tab(root.ctx-path); }
             }
             CtxItem {
                 label: "PIN TO SIDEBAR";
-                visible: root.ctx-kind == "folder";
+                visible: root.ctx-kind == "folder" || root.ctx-kind == "drive";
                 clicked => { root.ctx-open = false; root.qa-add-req(root.ctx-path); }
             }
             CtxItem {
                 label: "COPY";
+                visible: root.ctx-kind != "drive";
                 clicked => { root.ctx-open = false; root.do-copy(); }
             }
             CtxItem {
                 label: "CUT";
+                visible: root.ctx-kind != "drive";
                 clicked => { root.ctx-open = false; root.do-cut(); }
             }
             CtxItem {
                 label: "PASTE";
+                visible: root.ctx-kind != "drive";
                 disabled: root.cb-count == 0;
                 clicked => { root.ctx-open = false; root.do-paste(); }
             }
             CtxItem {
                 label: "RENAME";
+                visible: root.ctx-kind != "drive";
                 clicked => { root.start-rename(root.ctx-name, root.ctx-ext, root.ctx-base); }
             }
             CtxItem {
                 label: "DUPLICATE";
+                visible: root.ctx-kind != "drive";
                 clicked => { root.ctx-open = false; root.do-duplicate(); }
             }
             CtxItem {
                 label: "DELETE";
+                visible: root.ctx-kind != "drive";
                 clicked => { root.ctx-open = false; root.do-delete(); }
             }
             CtxItem {
                 label: "PERMANENT DELETE";
+                visible: root.ctx-kind != "drive";
                 danger: true;
                 clicked => {
                     root.ctx-open = false;
@@ -2905,28 +3022,31 @@ export component ExplorerView inherits Rectangle {
             }
             CtxItem {
                 label: "BATCH RENAME DARI CLIPBOARD";
+                visible: root.ctx-kind != "drive";
                 disabled: root.sel-count == 0;
                 clicked => { root.ctx-open = false; root.do-batch-rename(); }
             }
             Rectangle {
-                visible: root.ctx-show-batch;
-                height: root.ctx-show-batch ? 1px : 0px;
+                visible: root.ctx-show-batch && root.ctx-kind != "drive";
+                height: root.ctx-show-batch && root.ctx-kind != "drive" ? 1px : 0px;
                 background: Design.separator;
             }
             CtxItem {
                 label: "BUAT MASTER";
                 bold: true;
-                visible: root.ctx-show-batch;
+                visible: root.ctx-show-batch && root.ctx-kind != "drive";
                 clicked => { root.buat-master-ctx(); }
             }
         }
     }
 
     // ---------- Menu konteks background ----------
+    // Di This PC (1 Des 2026): hanya SELECT ALL + REFRESH — NEW FOLDER /
+    // NEW FILE / PASTE / "This Folder Only" tidak bermakna di daftar drive.
     Rectangle {
         visible: root.ctx-open && root.ctx-is-bg;
         width: 240px;
-        height: 205px;
+        height: root.cur-path == "This PC" ? 76px : 205px;
         x: parent.width - 280px;
         y: 160px;
         background: Design.card-bg;
@@ -2939,14 +3059,17 @@ export component ExplorerView inherits Rectangle {
             padding: 6px;
             CtxItem {
                 label: "NEW FOLDER";
+                visible: root.cur-path != "This PC";
                 clicked => { root.do-new-folder(); }
             }
             CtxItem {
                 label: "NEW FILE";
+                visible: root.cur-path != "This PC";
                 clicked => { root.do-new-file(); }
             }
             CtxItem {
                 label: "PASTE";
+                visible: root.cur-path != "This PC";
                 disabled: root.cb-count == 0;
                 clicked => { root.ctx-open = false; root.do-paste(); }
             }
@@ -2958,8 +3081,9 @@ export component ExplorerView inherits Rectangle {
                 label: "REFRESH";
                 clicked => { root.ctx-open = false; root.refresh(); }
             }
-            HSeparator { }
+            HSeparator { visible: root.cur-path != "This PC"; height: root.cur-path != "This PC" ? 1px : 0px; }
             CtxItem {
+                visible: root.cur-path != "This PC";
                 label: (root.local-only ? "✓ " : "") + "This Folder Only";
                 clicked => {
                     root.local-only = !root.local-only;

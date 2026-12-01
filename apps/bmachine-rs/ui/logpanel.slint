@@ -5,7 +5,7 @@
 // nyata dari Rust — rumah utama Explorer, 08:11).
 // Menggunakan token Design dan ikon vektor Lucide.
 
-import { Design, Card, HSeparator, Btn, TextField, SvgIcon } from "design.slint";
+import { Design, Card, HSeparator, Btn, IconBtn, TextField, SvgIcon } from "design.slint";
 import { DocView } from "doc.slint";
 import { BatchRow } from "batch.slint";
 
@@ -65,71 +65,82 @@ component PanelTab inherits Rectangle {
 }
 
 
-// Satu baris file ringkas di tab EXPLORER (mode compact).
-// Baris mengikuti ref sidepanel-ref.jpg: separator tipis antar baris,
-// ikon status di kiri, chevron ">" di kanan, padding lega.
+// Satu baris file detail di tab EXPLORER (mode compact) — 26px satu
+// baris ala C# Details (1 Des 2026): ikon per tipe 16px + nama +
+// ukuran (56px, kanan) + tanggal modifikasi (76px, kanan). Tanpa
+// chevron, tanpa baris detail kedua (dulu 44px dua baris: nama +
+// "size · date"). CATATAN: baris 26px sempat diduga tidak menerima
+// klik (MasterTreeRow, 30 Nov) — ExpRow overlay 26px TERBUKTI bisa
+// diklik; baris ini dites klik nyata sesudah diubah (lihat PERUBAHAN).
 export component ExplorerRow inherits Rectangle {
     in property <string> name;
-    in property <bool> is-folder;
+    in property <string> kind; // folder | link | file | drive
+    in property <string> icon; // nama ikon vektor dari Rust (icon_for)
+    in property <string> size;
+    in property <string> date;
     in property <bool> selected;
-    in property <string> detail;
     callback clicked();
     callback double-clicked();
 
-    height: 44px;
+    height: 26px;
     background: root.selected ? Design.accent-subtle : (row-touch.has-hover ? Design.bg-hover : transparent);
     border-radius: Design.radius-sm;
 
     row-touch := TouchArea {
+        x: 0; y: 0; width: 100%; height: 100%;
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
         double-clicked => { root.double-clicked(); }
     }
 
     HorizontalLayout {
-        padding-left: Design.space-sm;
-        padding-right: Design.space-sm;
-        spacing: Design.space-sm;
-
-        VerticalLayout {
+        // Rapat (1 Des 2026): padding/spacing 6px (bukan 8) + ikon 14px
+        // — nama file dapat ~88px di panel 288px ("dokumen.pdf" muat;
+        // kolom size 56px + date 76px tetap sesuai spek).
+        padding-left: 6px;
+        padding-right: 6px;
+        spacing: 6px;
+        // Ikon per tipe (1 Des 2026). "↪" (link) ADA di Inter.
+        if kind == "link" : Text {
+            text: "↪";
+            width: 14px;
+            horizontal-alignment: center;
+            font-size: Design.font-button;
+            font-weight: 700;
+            color: Design.text-muted;
+            vertical-alignment: center;
+        }
+        if kind != "link" : VerticalLayout {
             alignment: center;
             SvgIcon {
-                name: root.is-folder ? "folder" : "file";
+                name: root.icon == "" ? "file-text" : root.icon;
                 size: 14px;
-                icon-color: root.is-folder ? Design.accent : Design.text-muted;
+                icon-color: kind == "folder" || kind == "drive" ? Design.accent : Design.text-muted;
             }
         }
-
-        VerticalLayout {
+        Text {
+            text: root.name;
+            font-size: Design.font-body;
+            font-weight: kind == "folder" || kind == "drive" ? 700 : 400;
+            color: Design.text-primary;
+            vertical-alignment: center;
             horizontal-stretch: 1;
-            alignment: center;
-            spacing: 1px;
-            Text {
-                text: root.name;
-                font-size: Design.font-body;
-                font-weight: root.is-folder ? 700 : 400;
-                color: Design.text-primary;
-                vertical-alignment: center;
-                horizontal-stretch: 1;
-                overflow: elide;
-            }
-            if root.detail != "" : Text {
-                text: root.detail;
-                font-size: Design.font-caption;
-                color: Design.text-muted;
-                vertical-alignment: center;
-                horizontal-stretch: 1;
-                overflow: elide;
-            }
+            overflow: elide;
         }
-
-        VerticalLayout {
-            alignment: center;
-            SvgIcon {
-                name: "chevron-right";
-                size: 14px;
-                icon-color: Design.text-muted;
-            }
+        Text {
+            text: root.size;
+            font-size: 12px;
+            color: Design.text-secondary;
+            vertical-alignment: center;
+            width: 56px;
+            horizontal-alignment: right;
+        }
+        Text {
+            text: root.date;
+            font-size: 12px;
+            color: Design.text-secondary;
+            vertical-alignment: center;
+            width: 76px;
         }
     }
 
@@ -301,10 +312,32 @@ export component LogPanelView inherits Rectangle {
     in property <string> ex-cur-path: "";
     in property <[string]> ex-it-names: [];
     in property <[string]> ex-it-kinds: [];
+    // Ikon per tipe (1 Des 2026) — sejajar ex-it-*.
+    in property <[string]> ex-it-icons: [];
     in property <[string]> ex-it-sizes: [];
     in property <[string]> ex-it-dates: [];
     in property <[string]> ex-it-paths: [];
     in property <[bool]> ex-it-isdir: [];
+    // Breadcrumb (1 Des 2026) — sejajar: "This PC" › drive › folder.
+    in property <[string]> ex-crumb-names: [];
+    in property <[string]> ex-crumb-paths: [];
+    // Scroll breadcrumb ke ujung (folder aktif terlihat) sesudah crumbs
+    // berubah — layout butuh satu tick, jadi via timer 50ms (pola
+    // focus-timer di explorer.slint). Tanpa ini Flickable menampilkan
+    // pangkal path dan folder aktif terpotong (terukur 1 Des 2026).
+    property <bool> crumb-scroll-pending: false;
+    crumb-scroll-timer := Timer {
+        interval: 50ms;
+        running: root.crumb-scroll-pending;
+        triggered => {
+            root.crumb-scroll-pending = false;
+            // content-x = posisi konten relatif Flickable — NEGATIF
+            // untuk menampilkan ujung (viewport-x positif ter-clamp
+            // ke 0, terbukti 1 Des 2026: breadcrumb tetap di pangkal).
+            p-crumb-flick.content-x = -max(0px, p-crumb-row.width - p-crumb-flick.width);
+        }
+    }
+    changed ex-crumb-names => { root.crumb-scroll-pending = true; }
     in property <string> ex-root-error: "";
     // Mode datar: panel di dalam kartu wrapped luar — tanpa kartu
     // sendiri ("bungkus di dalam bungkus" dilarang abeng 27 Nov 22:03).
@@ -444,32 +477,89 @@ export component LogPanelView inherits Rectangle {
                         padding-right: 6px;
                         spacing: 4px;
 
-                        // Tombol naik (Up) — tidak di atas root.
+                        // Tombol naik (Up) — redup di This PC / kosong.
+                        // Ikon vektor (1 Des 2026): "arrow-up" TIDAK ADA
+                        // di registry 69 ikon (tombol lama tidak terlihat)
+                        // — diganti chevron-down diputar 180° (ala C#).
                         Rectangle {
                             width: 22px; height: 22px;
                             background: up-touch.has-hover ? Design.bg-hover : transparent;
                             border-radius: 4px;
+                            opacity: root.ex-cur-path == "" || root.ex-cur-path == "This PC" ? 0.35 : 1;
                             up-touch := TouchArea {
+                                x: 0; y: 0; width: 100%; height: 100%;
                                 mouse-cursor: pointer;
                                 clicked => { root.ex-nav-up(); }
                             }
                             SvgIcon {
                                 x: (parent.width - self.width) / 2;
                                 y: (parent.height - self.height) / 2;
-                                name: "arrow-up";
+                                name: "chevron-down";
                                 size: 12px;
                                 icon-color: Design.text-secondary;
+                                transform-rotation: 180deg;
+                                transform-origin: { x: 6px, y: 6px };
                             }
                         }
 
-                        Text {
-                            text: root.ex-cur-path == "" ? "—" : root.ex-cur-path;
-                            font-size: 11px;
-                            font-family: "JetBrains Mono";
-                            color: Design.text-primary;
-                            vertical-alignment: center;
+                        // Breadcrumb klikabel (1 Des 2026) — This PC ›
+                        // drive › folder; klik segmen = navigasi (dulu
+                        // teks path mentah monospace yang meng-elide).
+                        // Segmen terakhir (folder aktif) tebal; path
+                        // dalam di-scroll horizontal.
+                        p-crumb-flick := Flickable {
                             horizontal-stretch: 1;
-                            overflow: elide;
+                            height: 100%;
+                            // Tanpa viewport-width: lebar konten =
+                            // lebar natural baris crumb (pola Flickable
+                            // vertikal file-area di explorer.slint) —
+                            // mengikatnya ke lebar anak = binding loop.
+                            p-crumb-row := HorizontalLayout {
+                                spacing: 0;
+                                height: 100%;
+                                for i in root.ex-crumb-names.length : Rectangle {
+                                    height: 100%;
+                                    background: p-crumb-touch.has-hover ? Design.bg-hover : transparent;
+                                    border-radius: 4px;
+                                    HorizontalLayout {
+                                        spacing: 1px;
+                                        padding-left: 3px; padding-right: 3px;
+                                        if i == 0 : VerticalLayout {
+                                            alignment: center;
+                                            SvgIcon {
+                                                name: "hard-drive";
+                                                size: 10px;
+                                                icon-color: Design.text-muted;
+                                            }
+                                        }
+                                        Text {
+                                            text: root.ex-crumb-names[i];
+                                            font-size: 11px;
+                                            font-family: "JetBrains Mono";
+                                            font-weight: i == root.ex-crumb-names.length - 1 ? 700 : 400;
+                                            color: i == root.ex-crumb-names.length - 1 ? Design.text-primary : Design.text-secondary;
+                                            vertical-alignment: center;
+                                        }
+                                        if i < root.ex-crumb-names.length - 1 : VerticalLayout {
+                                            alignment: center;
+                                            SvgIcon {
+                                                name: "chevron-right";
+                                                size: 9px;
+                                                icon-color: Design.text-muted;
+                                            }
+                                        }
+                                    }
+                                    p-crumb-touch := TouchArea {
+                                        width: 100%; height: 100%;
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            if (root.ex-crumb-paths[i] != root.ex-cur-path) {
+                                                root.ex-nav(root.ex-crumb-paths[i]);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
 
                         Rectangle {
@@ -510,8 +600,10 @@ export component LogPanelView inherits Rectangle {
                         spacing: 0px;
                         for item[i] in root.ex-it-names : ExplorerRow {
                             name: item;
-                            is-folder: root.ex-it-isdir[i];
-                            detail: root.ex-it-sizes[i] == "" ? root.ex-it-dates[i] : root.ex-it-sizes[i] + " · " + root.ex-it-dates[i];
+                            kind: root.ex-it-kinds[i];
+                            icon: root.ex-it-icons[i];
+                            size: root.ex-it-sizes[i];
+                            date: root.ex-it-dates[i];
                             selected: root.ex-sel-path == root.ex-it-paths[i];
                             clicked => { root.ex-sel-path = root.ex-it-paths[i]; }
                             double-clicked => {
@@ -539,10 +631,16 @@ export component LogPanelView inherits Rectangle {
                             }
                         }
                     }
-                    Btn {
-                        label: "BUKA WINDOW BARU";
+                    // Buka Window Baru = tombol IKON (1 Des 2026,
+                    // prinsip abeng 07:05: teks panjang jangan dipaksa
+                    // ke ruang sempit — makna "buka di window baru"
+                    // sudah jelas dari ikon external-link. Slint tidak
+                    // punya tooltip, jadi tidak ada teks hover; hasil
+                    // klik langsung terlihat (overlay Explorer).
+                    IconBtn {
+                        icon: "external-link";
                         variant: "secondary";
-                        small: true;
+                        size: 36px;
                         clicked => { root.open-explorer(root.ex-cur-path); }
                     }
                     Rectangle { horizontal-stretch: 1; }

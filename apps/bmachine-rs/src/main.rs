@@ -10713,6 +10713,10 @@ fn ex_push_folder(ui: &AppWindow, st: &explorer::ExplorerState, db: &ExDb) {
         .map(|i| slint::SharedString::from(i.path.to_string_lossy().into_owned()))
         .collect();
     let isdir: Vec<bool> = items.iter().map(|i| i.is_dir).collect();
+    let icons: Vec<slint::SharedString> = items
+        .iter()
+        .map(|i| slint::SharedString::from(i.icon.as_str()))
+        .collect();
     let o = explorer::compute_orders(items);
     ui.set_ex_it_names(slint::ModelRc::new(slint::VecModel::from_slice(&names)));
     ui.set_ex_it_kinds(slint::ModelRc::new(slint::VecModel::from_slice(&kinds)));
@@ -10723,6 +10727,26 @@ fn ex_push_folder(ui: &AppWindow, st: &explorer::ExplorerState, db: &ExDb) {
     ui.set_ex_it_previews(slint::ModelRc::new(slint::VecModel::from_slice(&previews)));
     ui.set_ex_it_paths(slint::ModelRc::new(slint::VecModel::from_slice(&paths)));
     ui.set_ex_it_isdir(slint::ModelRc::new(slint::VecModel::from_slice(&isdir)));
+    ui.set_ex_it_icons(slint::ModelRc::new(slint::VecModel::from_slice(&icons)));
+    // Breadcrumb ala C# (This PC › drive › folder) — dipakai path bar
+    // overlay + panel compact.
+    {
+        let crumbs = explorer::compute_crumbs(&st.cur_path);
+        let crumb_names: Vec<slint::SharedString> = crumbs
+            .iter()
+            .map(|(n, _)| slint::SharedString::from(n.as_str()))
+            .collect();
+        let crumb_paths: Vec<slint::SharedString> = crumbs
+            .iter()
+            .map(|(_, p)| slint::SharedString::from(p.as_str()))
+            .collect();
+        ui.set_ex_crumb_names(slint::ModelRc::new(slint::VecModel::from_slice(
+            &crumb_names,
+        )));
+        ui.set_ex_crumb_paths(slint::ModelRc::new(slint::VecModel::from_slice(
+            &crumb_paths,
+        )));
+    }
     ui.set_ex_ord_name_asc(slint::ModelRc::new(slint::VecModel::from_slice(&o.name_asc)));
     ui.set_ex_ord_name_desc(slint::ModelRc::new(slint::VecModel::from_slice(&o.name_desc)));
     ui.set_ex_ord_date_asc(slint::ModelRc::new(slint::VecModel::from_slice(&o.date_asc)));
@@ -10744,9 +10768,10 @@ fn ex_push_folder(ui: &AppWindow, st: &explorer::ExplorerState, db: &ExDb) {
     ));
     ui.set_ex_root_missing(st.root_missing);
     ui.set_ex_root_error(slint::SharedString::from(st.root_error.as_str()));
+    // Up boleh ke mana saja sampai This PC (akses penuh, 1 Des 2026) —
+    // dulu dikunci di root Explorer (C# Up); root kini hanya titik awal.
     let can_up = !st.cur_path.as_os_str().is_empty()
-        && !st.root_path.as_os_str().is_empty()
-        && st.cur_path != st.root_path;
+        && !explorer::is_this_pc(&st.cur_path);
     ui.set_ex_can_up(can_up);
     let (sort, desc, group, layout, local_only) = ex_view_settings(db, &st.cur_path);
     ui.set_ex_view_sort(slint::SharedString::from(sort));
@@ -10775,6 +10800,26 @@ fn ex_load_folder(ui: &AppWindow, st: &mut explorer::ExplorerState, db: &ExDb, p
             ex_push_folder(ui, st, db);
             ui.set_ex_cur_path(slint::SharedString::from(""));
             return true;
+        }
+    }
+    // This PC (virtual, 1 Des 2026): daftar drive, bukan folder nyata.
+    if explorer::is_this_pc(&p) {
+        st.root_missing = false;
+        st.root_error = String::new();
+        st.cur_path = PathBuf::from(explorer::THIS_PC);
+        st.items = explorer::list_drives();
+        st.cur_mtime = None;
+        st.last_own_change = Some(std::time::Instant::now());
+        ex_push_folder(ui, st, db);
+        ui.set_ex_cur_path(slint::SharedString::from(explorer::THIS_PC));
+        return true;
+    }
+    // "C:" (tanpa backslash) -> "C:\" supaya is_dir + breadcrumb benar.
+    {
+        let s = p.to_string_lossy().into_owned();
+        let b = s.as_bytes();
+        if b.len() == 2 && b[0].is_ascii_alphabetic() && b[1] == b':' {
+            p = PathBuf::from(format!("{}\\", s));
         }
     }
     if !p.is_dir() {
@@ -10889,15 +10934,20 @@ fn tm_task_idx(st: &explorer::ExplorerState, display_i: usize) -> Option<usize> 
 fn ex_push_qa(ui: &AppWindow, st: &explorer::ExplorerState) {
     let mut paths = vec![String::new(); 8];
     let mut labels = vec![String::new(); 8];
+    let mut icons = vec![String::new(); 8];
     for (i, (name, path)) in st.qa.iter().take(8).enumerate() {
         paths[i] = path.clone();
         labels[i] = name.clone();
+        icons[i] = explorer::icon_for_path(Path::new(path.as_str())).to_string();
     }
     ui.set_ex_qa_paths(slint::ModelRc::new(slint::VecModel::from_slice(
         &ex_shared_vec(&paths),
     )));
     ui.set_ex_qa_labels(slint::ModelRc::new(slint::VecModel::from_slice(
         &ex_shared_vec(&labels),
+    )));
+    ui.set_ex_qa_icons(slint::ModelRc::new(slint::VecModel::from_slice(
+        &ex_shared_vec(&icons),
     )));
 }
 
@@ -20042,6 +20092,10 @@ fn main() -> Result<(), slint::PlatformError> {
                         .iter()
                         .map(|h| slint::SharedString::from(h.path.to_string_lossy().into_owned()))
                         .collect();
+                    let icons: Vec<slint::SharedString> = hits
+                        .iter()
+                        .map(|h| slint::SharedString::from(h.icon.as_str()))
+                        .collect();
                     let half = (names.len() + 1) / 2;
                     ui.set_ex_sr_names(slint::ModelRc::new(slint::VecModel::from_slice(&names)));
                     ui.set_ex_sr_kinds(slint::ModelRc::new(slint::VecModel::from_slice(&kinds)));
@@ -20054,6 +20108,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     )));
                     ui.set_ex_sr_locs(slint::ModelRc::new(slint::VecModel::from_slice(&locs)));
                     ui.set_ex_sr_paths(slint::ModelRc::new(slint::VecModel::from_slice(&paths)));
+                    ui.set_ex_sr_icons(slint::ModelRc::new(slint::VecModel::from_slice(&icons)));
                     ui.set_ex_sr_half(half as i32);
                     ui.set_ex_sr_truncated(truncated);
                 });
@@ -20111,32 +20166,35 @@ fn main() -> Result<(), slint::PlatformError> {
             };
             let mut st = ex_state_up.lock().unwrap();
             let cur = st.cur_path.clone();
-            let root = st.root_path.clone();
-            if cur.as_os_str().is_empty() || cur == root {
+            if cur.as_os_str().is_empty() {
                 return;
             }
-            if let Some(par) = cur.parent() {
-                if !par.as_os_str().is_empty() {
-                    let par = par.to_path_buf();
-                    ex_load_folder(&ui, &mut st, &db_c_up, &par);
-                }
+            // Akses penuh (1 Des 2026): Up boleh naik di atas root
+            // Explorer sampai This PC — dulu dikunci di root (C# Up).
+            if let Some(par) = explorer::parent_or_this_pc(&cur) {
+                ex_load_folder(&ui, &mut st, &db_c_up, &par);
             }
         });
     }
     ui.on_ex_parent(move |path| {
-        let p = Path::new(path.as_str());
-        match p.parent() {
-            Some(par) if !par.as_os_str().is_empty() => {
-                slint::SharedString::from(par.to_string_lossy().into_owned())
-            }
-            _ => slint::SharedString::new(),
+        // Up dari root drive ("/" / "C:\") -> This PC; dari This PC -> "".
+        match explorer::parent_or_this_pc(Path::new(path.as_str())) {
+            Some(par) => slint::SharedString::from(par.to_string_lossy().into_owned()),
+            None => slint::SharedString::new(),
         }
     });
     ui.on_ex_base_name(move |path| {
+        if explorer::is_this_pc(Path::new(path.as_str())) {
+            return slint::SharedString::from(explorer::THIS_PC);
+        }
         let p = Path::new(path.as_str());
         match p.file_name() {
             Some(n) => slint::SharedString::from(n.to_string_lossy().into_owned()),
-            None => slint::SharedString::from(path.as_str()),
+            // Root drive: "C:\" -> "C:", "/" -> "/" (nama tab + crumb).
+            None => {
+                let s = path.as_str().trim_end_matches(['/', '\\']);
+                slint::SharedString::from(if s.is_empty() { "/" } else { s })
+            }
         }
     });
     ui.on_ex_is_dir(move |path| Path::new(path.as_str()).is_dir());
@@ -23956,6 +24014,19 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         },
     );
+
+    // Panel dipulihkan terbuka (Dashboard.IsLogPanelOpen=True): muat
+    // Explorer sekali — `changed show-logpanel` di .slint jalan saat
+    // set awal di atas (sebelum callback ex-open didaftarkan di sini),
+    // jadi panel yang pulih terbuka tampil kosong sampai di-toggle
+    // (terbukti 1 Des 2026: launch tanpa tombol → "Folder ini kosong").
+    // Toggle false→true TIDAK bisa dipakai di sini: dua set sebelum
+    // event loop ter-coalesce jadi "tak ada perubahan", `changed`
+    // tidak jalan (terbukti log 1 Des 2026). Jadi panggil callback
+    // ex-open langsung — callback sudah terdaftar di titik ini.
+    if ui.get_show_logpanel() {
+        ui.invoke_ex_open();
+    }
 
     // ui.run() mengambil alih event loop; show() sudah dipanggil di atas.
     ui.run()?;

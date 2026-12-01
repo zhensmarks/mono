@@ -1412,7 +1412,11 @@ export component BatchView inherits Rectangle {
                                 horizontal-stretch: 1;
                             }
                             ComboBox {
-                                width: root.narrow ? 140px : 160px;
+                                // Lebar 180/200px (1 Des 2026): "03
+                                // SEPTEMBER 2026" (16 karakter) meng-elide
+                                // di 140/160px — popup ikut melebar
+                                // (lebar popup = lebar ComboBox, min 120).
+                                width: root.narrow ? 180px : 200px;
                                 model: root.reguler-months;
                                 current-index <=> root.reguler-month-idx;
                                 // Mode popup (PR #3): daftar bulan overlay
@@ -1513,7 +1517,7 @@ export component BatchView inherits Rectangle {
                                     spacing: 8px;
                                     Text {
                                         text: "BULAN";
-                                        width: 116px;
+                                        width: 130px * root.ui-scale;
                                         height: 100%;
                                         font-size: 11px * root.ui-scale;
                                         font-weight: 700;
@@ -1523,7 +1527,7 @@ export component BatchView inherits Rectangle {
                                     }
                                     Text {
                                         text: "MARKETING";
-                                        width: 68px;
+                                        width: 110px * root.ui-scale;
                                         height: 100%;
                                         font-size: 11px * root.ui-scale;
                                         font-weight: 700;
@@ -1574,7 +1578,7 @@ export component BatchView inherits Rectangle {
                                                 spacing: 8px;
                                                 Text {
                                                     text: r.bulan;
-                                                    width: 116px;
+                                                    width: 130px * root.ui-scale;
                                                     height: 100%;
                                                     font-size: 12px * root.ui-scale;
                                                     color: Design.text-secondary;
@@ -1583,7 +1587,7 @@ export component BatchView inherits Rectangle {
                                                 }
                                                 Text {
                                                     text: r.marketing != "" ? r.marketing : "–";
-                                                    width: 68px;
+                                                    width: 110px * root.ui-scale;
                                                     height: 100%;
                                                     font-size: 12px * root.ui-scale;
                                                     color: Design.text-secondary;

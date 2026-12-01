@@ -1682,6 +1682,8 @@ export component AppWindow inherits Window {
     in-out property <[string]> ex-sr-previews: [];
     in-out property <[string]> ex-sr-locs: [];
     in-out property <[string]> ex-sr-paths: [];
+    // Ikon per tipe hasil search (1 Des 2026) — sejajar ex-sr-*.
+    in-out property <[string]> ex-sr-icons: [];
     in-out property <int> ex-sr-half: 0;
     in-out property <bool> ex-sr-truncated: false;
     in-out property <int> ex-ta-index: -1;
@@ -1707,6 +1709,14 @@ export component AppWindow inherits Window {
     in-out property <[string]> ex-it-previews: [];
     in-out property <[string]> ex-it-paths: [];
     in-out property <[bool]> ex-it-isdir: [];
+    // Ikon per tipe (1 Des 2026, Explorer redesign): nama ikon registry
+    // sejajar ex-it-* — "folder"/"hard-drive"/"image"/"music"/"play"/
+    // "file-text"/... (vektor, bukan ikon shell Windows asli).
+    in-out property <[string]> ex-it-icons: [];
+    // Breadcrumb ala C# (1 Des 2026): sejajar — "This PC" › drive ›
+    // folder; ex-crumb-paths = path penuh tiap segmen (klik = navigasi).
+    in-out property <[string]> ex-crumb-names: [];
+    in-out property <[string]> ex-crumb-paths: [];
     in-out property <[int]> ex-ord-name-asc: [];
     in-out property <[int]> ex-ord-name-desc: [];
     in-out property <[int]> ex-ord-date-asc: [];
@@ -1731,6 +1741,8 @@ export component AppWindow inherits Window {
     in-out property <int> ex-cb-count: 0;
     in-out property <[string]> ex-qa-paths: [];
     in-out property <[string]> ex-qa-labels: [];
+    // Ikon Quick Access (1 Des 2026) — sejajar ex-qa-*.
+    in-out property <[string]> ex-qa-icons: [];
     in-out property <[string]> ex-tabs-path: [];
     in-out property <[string]> ex-tabs-name: [];
     in-out property <[bool]> ex-tabs-pinned: [];
@@ -3513,10 +3525,13 @@ export component AppWindow inherits Window {
                 ex-cur-path: root.ex-cur-path;
                 ex-it-names: root.ex-it-names;
                 ex-it-kinds: root.ex-it-kinds;
+                ex-it-icons: root.ex-it-icons;
                 ex-it-sizes: root.ex-it-sizes;
                 ex-it-dates: root.ex-it-dates;
                 ex-it-paths: root.ex-it-paths;
                 ex-it-isdir: root.ex-it-isdir;
+                ex-crumb-names: root.ex-crumb-names;
+                ex-crumb-paths: root.ex-crumb-paths;
                 ex-root-error: root.ex-root-error;
                 ex-nav(path) => { root.ex-load-folder(path); }
                 ex-nav-up() => { root.ex-nav-up(); }
@@ -4196,6 +4211,7 @@ export component AppWindow inherits Window {
         sr-previews: root.ex-sr-previews;
         sr-locs: root.ex-sr-locs;
         sr-paths: root.ex-sr-paths;
+        sr-icons: root.ex-sr-icons;
         sr-half: root.ex-sr-half;
         sr-truncated: root.ex-sr-truncated;
         ta-index: root.ex-ta-index;
@@ -4208,6 +4224,9 @@ export component AppWindow inherits Window {
         it-previews: root.ex-it-previews;
         it-paths: root.ex-it-paths;
         it-isdir: root.ex-it-isdir;
+        it-icons: root.ex-it-icons;
+        crumb-names: root.ex-crumb-names;
+        crumb-paths: root.ex-crumb-paths;
         ord-name-asc: root.ex-ord-name-asc;
         ord-name-desc: root.ex-ord-name-desc;
         ord-date-asc: root.ex-ord-date-asc;
@@ -4230,6 +4249,7 @@ export component AppWindow inherits Window {
         cb-count: root.ex-cb-count;
         qa-paths: root.ex-qa-paths;
         qa-labels: root.ex-qa-labels;
+        qa-icons: root.ex-qa-icons;
         tabs-path <=> root.ex-tabs-path;
         tabs-name <=> root.ex-tabs-name;
         tabs-pinned <=> root.ex-tabs-pinned;
