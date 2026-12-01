@@ -348,6 +348,22 @@ dengan `VerticalLayout { alignment: center; ... }`. Berlaku di
 semua tampilan (nav, tombol, search field, baris Settings/panel,
 judul window, item radial).
 
+**Perluasan aturan (1 Des 2026, keluhan abeng "selalu tidak
+sejajar"):** aturan di atas berlaku untuk SEMUA anak ber-height
+eksplisit di `HorizontalLayout`, bukan cuma SvgIcon — `Rectangle`,
+`IconBtn`, `Btn`, Rect alamat. Mekanisme yang sama (anak
+ber-height eksplisit tidak di-stretch → menempel atas; anak tanpa
+height seperti `Text`/`Flickable` ter-stretch + menengah sendiri)
+terbukti di empat bar: breadcrumb panel 5px, TARGET 4px, alamat
+Explorer 2px, toolbar Explorer 2px — semua diperbaiki dengan
+bungkus `VerticalLayout { alignment: center; }` yang sama (tanpa
+height, ikut ter-stretch setinggi baris). Jangan ubah anak yang
+sudah sejajar (teks ter-stretch, dot yang sudah terbungkus).
+Ukuran: pusat-y diukur dari piksel screenshot (ambang lum>40 di
+latar gelap); optik font ±1px (teks 13px terukur +1px) dan optik
+glyph ±0.5px BUKAN misalignment — jangan "memperbaiki" yang
+sudah dalam toleransi ≤1px.
+
 **Paket ikon (28 Nov 2026; diperluas 30 Nov 2026, PR #12; Hairline 1 Des 2026):** `SvgIcon`
 tidak lagi menyimpan path di `.slint` — path tiap ikon (69 nama,
 urutan `icons::ALL_ICON_NAMES`) diambil dari `Design.icon-paths`,
@@ -2233,8 +2249,8 @@ tetap memakan ruang) — perbaikannya butuh `height: 0` kondisional.
   di tiap folder `Adobe Photoshop * Settings` supaya Photoshop tidak
   lagi menampilkan peringatan script saat JSX dijalankan (perlu restart
   Photoshop sekali); di Linux/macOS klik menampilkan toast jujur
-  Windows-only. Slint tidak punya tooltip — fungsinya dijelaskan di
-  `desc` baris itu.
+  Windows-only. Fungsinya dijelaskan di `desc` baris itu (bukan
+  tooltip — tooltip hanya untuk tombol ikon-saja, §22.2).
 - **About**: versi + info aplikasi. Menampilkan "v" + versi port dari
   `Cargo.toml` (mis. v0.2.0) + "Port Rust/Slint" + asal C#. **Pembaruan
   (29 Nov 2026):** field "Folder update (LAN)" (TextField, lebar
@@ -2681,8 +2697,9 @@ sudah ada sebelumnya (bukan dari tugas ini): klik di celah
   `MasterBrowserTargetPath` (node batch terpilih); port tidak punya
   target per-node, jadi target = output root Forja aktif pertama, dan
   folder output dibuat bila belum ada (C# menolak bila target tidak
-  ada). Teks TARGET 11px (C# 9px); Slint tidak punya tooltip jadi path
-  lengkap tidak tampil di bar TARGET (muncul di toast hasil salin). Guard: target harus absolut — bila LocalOutput belum diatur,
+  ada). Teks TARGET 11px (C# 9px); path lengkap tidak tampil di bar
+  TARGET — tooltip nama TARGET belum dipasang (kandidat, lihat
+  PERUBAHAN.md 1 Des 2026; muncul di toast hasil salin). Guard: target harus absolut — bila LocalOutput belum diatur,
   `predict_output_path` mengembalikan path relatif (tergantung CWD);
   salin ditolak dengan toast "Folder output lokal belum diatur — atur
   di Settings → Paths dulu" (pernah membuat folder `sekolah-src` di
@@ -3956,7 +3973,8 @@ jelas), ringan, tidak menutupi kerja.
 **Yang TIDAK ada di port (dicatat jujur):** checkbox/radio/
 slider/rating tidak ada sebagai komponen bersama di port
 (checkbox ad-hoc 16px di list kartu Trello + spreadsheet tidak
-diubah PR ini); tooltip tidak ada (Slint tidak punya tooltip);
+diubah PR ini); tooltip ADA sejak 1 Des 2026 (komponen generik
+§22.2, gaya Sakuga §22.1);
 slider/volume di notch tidak di-restlye Sakuga.
 
 **Pelajaran Slint (bug burst tak terlihat, 28 Nov 2026 —
@@ -3981,6 +3999,82 @@ Binding `<=>` WAJIB di situs AppWindow (`burst-active` ditulis
 Timer internal komponen saat animasi selesai — binding satu arah
 akan putus saat komponen menulis, jebakan Slint yang sama seperti
 kasus Trello `sub-panel`/`added-count`).
+
+## 22.2. Tooltip — komponen generik pertama (abeng, 1 Des 2026)
+
+Slint tidak punya tooltip bawaan; port ini membangunnya sendiri
+(`ui/design.slint:517`, export `Tooltip`) — SATU overlay bersama +
+callback, BUKAN satu Timer/animasi per baris (pelajaran OOM efek
+per-instance). Dipakai panel (`tip`, `ui/logpanel.slint`) + Explorer
+penuh (`ex-tip`, `ui/explorer.slint`); ronde berikut tinggal pasang
+di main/batch/windows (komponen sudah generik).
+
+**Keputusan arsitektur — floating Rectangle, BUKAN PopupWindow.**
+`src/popup.rs` PopupWindow adalah window OS terpisah (dropdown/menu,
+click-outside-dismiss + grace 200ms); tooltip harus muncul/hilang
+mengikuti hover dan TIDAK PERNAH menelan klik — Rectangle ringan di
+dalam view melakukan itu tanpa wiring window Rust baru, efek fokus,
+atau klik tertelan. Satu instance per view (di akhir view, di atas
+semua tab/overlay); tanpa TouchArea (klik menembus).
+
+**Perilaku.** Muncul sesudah hover ~500ms (Timer single-shot di
+dalam komponen; bila sudah tampil, pindah langsung tanpa jeda);
+hilang saat mouse pergi / klik / scroll (`changed content-y` di tiap
+Flickable daftar). `place`: "right" (di kanan ikon, tidak menutupi
+ikon), "below" (di bawah baris/tombol), "above" (di atas tombol bila
+di bawah tidak muat). Posisi di-clamp ke tepi view (below
+diutamakan, flip above, clamp horizontal). Lebar
+`min(preferred-width + 16px, host-width - 8px)`, teks panjang
+membungkus.
+
+**Gaya mengikuti tema AKTIF lewat Design.* (jangan hardcode).**
+Sakuga aktif (`Design.sk-active`): body `sk-paper`, border `sk-ink`
+2px, shadow offset Rectangle `sk-shadow` di (2px,3px) — penerapan
+pertama bahasa galeri §22.1 ke tooltip. Bukan Sakuga: body
+`Design.card-bg`, border `Design.border-default` 1px.
+
+**Cakupan (keputusan abeng 1 Des 19:21, mengikat).** Hanya (a) yang
+C# punya `ToolTip.Tip`-nya, dan (b) tombol ikon-saja yang fungsinya
+tidak ketebak dari ikonnya saja. JANGAN beri tooltip pada: tombol
+berlabel teks, kontrol yang sudah jelas (× tutup, chevron ciutkan
+panel, pill tab, tombol KIRIM). Bila ragu, JANGAN pasang — catat
+sebagai kandidat di PERUBAHAN.md. `IconBtn` mendukung tooltip
+(`tip: ""` + callback `show-tip(string)`/`hide-tip()`; `clicked`
+memanggil `hide-tip()` dulu); host mengisi callback dengan anchor
+dari posisi instance.
+
+**Pola anchor baris — y LOKAL + host menambahkan base di badan
+callback (ATURAN, 1 Des 2026).** Baris di dalam Flickable hanya
+meneruskan y lokal di dalam konten Flickable (`root.y + root.height`,
+atau `i * 26px + 26px`); host menambahkan posisi atas Flickable +
+scroll (`content-y`) di BADAN callback `show-tip` (event handler —
+dibaca saat hover). **JANGAN PERNAH baca `content-y`/`content-x`
+Flickable di binding properti elemen di dalam konten Flickable itu:**
+binding baris → content → geometri Flickable → layout → baris
+adalah siklus layout. `content-y` hanya boleh dibaca di badan
+callback, handler `changed content-y` (hide saat scroll), atau
+WRITE scroll (mis. `vert-flick.content-y = -(idx * 26px)`).
+
+**Aturan Slint yang terbukti saat membangun Tooltip.**
+(1) Elemen root komponen TIDAK bisa membaca `parent` (error
+"Cannot access id 'parent'") — ukuran host harus properti `in`
+(`host-width`/`host-height`) yang diisi host saat instansiasi.
+(2) Nilai alignment Slint adalah `start`, bukan `begin`.
+(3) Komponen lintas file harus di-import eksplisit (lupa import →
+"Unknown property").
+
+**Flickable berisi `for` TIDAK men-stretch (Slint 1.19.1, terbukti
+GUI 1 Des 2026).** `Flickable { vertical-stretch: 1; }` yang isinya
+`for` mengambil tinggi konten (bar TARGET tab MASTER ikut konten
+saat tree terisi, tapi menempel bawah saat tree kosong); isinya
+statis men-stretch normal. Perbaikan: bungkus Flickable dengan
+`Rectangle { vertical-stretch: 1; }` — Rectangle polos-lah yang
+men-stretch, Flickable mengambil `height: 100%` darinya (contoh:
+`mb-flick-wrap`, `ui/logpanel.slint`). Jangan kembalikan
+`vertical-stretch` ke Flickable berisi `for` tanpa tes elemen
+menempel bawah + konten terisi. Pola yang sama (latent) di
+`ex-file-flick` (panel FILES) + `vert-flick`/`split-flick`
+(Explorer) — belum diperbaiki karena belum ada gejala terlihat.
 
 ## 23. Window Chrome — gaya chrome + tombol kontrol + "wrapped" (abeng, 27 Nov 20:28, 20:34, 21:08, 22:03)
 

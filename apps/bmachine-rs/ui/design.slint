@@ -401,6 +401,14 @@ export component IconBtn inherits Rectangle {
     in property <float> scale: 1;
     in property <length> size: 32px;
     callback clicked();
+    // Tooltip (1 Des 2026): teks singkat bila tombol ikon-saja ini
+    // butuh penjelasan (lihat komponen Tooltip di bawah); "" =
+    // tanpa tooltip. Host mengisi show-tip/hide-tip — anchor
+    // dihitung host dari posisi instance ini (IconBtn tidak tahu
+    // posisinya di view). Klik juga menyembunyikan tooltip.
+    in property <string> tip: "";
+    callback show-tip(string);
+    callback hide-tip();
 
     property <bool> is-ghost: variant == "ghost";
     property <bool> is-danger: variant == "danger";
@@ -467,7 +475,138 @@ export component IconBtn inherits Rectangle {
     touch := TouchArea {
         width: 100%; height: 100%;
         mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+        clicked => { root.hide-tip(); root.clicked(); }
+        changed has-hover => {
+            if (self.has-hover && root.tip != "") {
+                root.show-tip(root.tip);
+            } else {
+                root.hide-tip();
+            }
+        }
+    }
+}
+
+// ============================================================
+// Tooltip — tooltip generik PERTAMA di port (1 Des 2026, abeng:
+// "harus ada tooltips" + "gimana orang bisa tau itu icon tombol
+// apa jika itu icon nya aneh bagi user").
+// SATU instance per view (panel / Explorer penuh) — overlay
+// bersama + callback, BUKAN satu Timer/animasi per baris/tombol
+// (pelajaran OOM efek per-instance, PERUBAHAN.md:459). BUKAN
+// PopupWindow (src/popup.rs): PopupWindow = window OS terpisah
+// untuk dropdown/menu dengan click-outside-dismiss + grace period
+// 200ms — tooltip harus muncul/hilang mengikuti hover ~500ms dan
+// TIDAK PERNAH menelan klik; Rectangle mengambang di dalam view
+// melakukan itu tanpa wiring window Rust baru, tanpa efek samping
+// fokus, tanpa klik tertelan. Tanpa TouchArea: klik menembus ke
+// elemen di bawahnya.
+// API: host memanggil show-tip(teks, ax, ay, tempat, tinggi-target)
+//   / hide-tip(). Anchor dalam koordinat view (induk Tooltip);
+//   komponen hanya meng-clamp supaya tidak keluar tepi view.
+//   tempat: "right"  — (ax, ay) = tengah-kanan target (ax = tepi
+//     kanan target); tooltip di kanan, tengah vertikal ikut ay.
+//   "below" — (ax, ay) = tengah-bawah target (ay = tepi bawah);
+//     di bawah target; bila tidak muat, balik ke atas target.
+//   "above" — (ax, ay) = tengah-atas target (ay = tepi atas).
+//   tinggi-target dipakai flip "below" (tooltip naik setinggi
+//   target + dirinya sendiri + celah).
+// Gaya mengikuti tema AKTIF lewat Design.* (termasuk Sakuga:
+// outline tebal + shadow offset, bahasa galeri §22.1 — penerapan
+// pertama bahasa galeri ke tooltip).
+// ============================================================
+export component Tooltip inherits Rectangle {
+    callback show-tip(string, length, length, string, length);
+    callback hide-tip();
+
+    // Ukuran view tempat Tooltip ditanam — diisi host saat
+    // instansiasi (elemen root komponen tidak bisa membaca
+    // `parent`; lihat DESIGN_SYSTEM.md).
+    in property <length> host-width: 0px;
+    in property <length> host-height: 0px;
+
+    property <string> tip-text: "";
+    property <length> anchor-x: 0px;
+    property <length> anchor-y: 0px;
+    property <string> place: "below";
+    property <length> anchor-h: 26px;
+    property <bool> shown: false;
+
+    show-tip(t, ax, ay, p, ah) => {
+        self.tip-text = t;
+        self.anchor-x = ax;
+        self.anchor-y = ay;
+        self.place = p;
+        self.anchor-h = ah;
+        if (root.shown) {
+            // Sudah tampil (hover pindah antar ikon berdekatan):
+            // pindah langsung tanpa jeda lagi.
+            delay-timer.running = false;
+        } else {
+            self.shown = false;
+            delay-timer.running = true;
+            delay-timer.restart();
+        }
+    }
+    hide-tip() => {
+        delay-timer.running = false;
+        self.shown = false;
+    }
+
+    delay-timer := Timer {
+        interval: 500ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.shown = true;
+        }
+    }
+
+    property <bool> sk: Design.sk-active;
+
+    visible: root.shown && root.tip-text != "";
+
+    // Lebar ikut teks (+ padding 16px), dibatasi lebar view - 8px;
+    // teks panjang (path lengkap) membungkus ke baris berikut.
+    width: min(tip-label.preferred-width + 16px, root.host-width - 8px);
+    height: tip-label.preferred-height + 10px;
+
+    // Posisi: clamp ke tepi view (host-width/host-height). "below"
+    // yang tidak muat balik ke atas target.
+    x: root.place == "right" ? min(root.anchor-x + 4px, root.host-width - self.width - 4px)
+        : clamp(root.anchor-x - self.width / 2, 4px, root.host-width - self.width - 4px);
+    y: root.place == "right" ? clamp(root.anchor-y - self.height / 2, 4px, root.host-height - self.height - 4px)
+        : root.place == "above" ? root.anchor-y - self.height - 4px
+        : root.anchor-y + 4px + self.height <= root.host-height ? root.anchor-y + 4px
+        : root.anchor-y - root.anchor-h - self.height - 4px;
+
+    // Shadow offset Sakuga (di belakang, mengintip 3px — sama
+    // seperti Btn/IconBtn §22.1).
+    if root.sk : Rectangle {
+        x: 2px;
+        y: 3px;
+        width: 100%;
+        height: 100%;
+        background: Design.sk-shadow;
+        border-radius: Design.radius-sm;
+    }
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: root.sk ? Design.sk-paper : Design.card-bg;
+        border-width: root.sk ? 2px : 1px;
+        border-color: root.sk ? Design.sk-ink : Design.border-default;
+        border-radius: Design.radius-sm;
+        tip-label := Text {
+            x: 8px;
+            y: 5px;
+            width: parent.width - 16px;
+            text: root.tip-text;
+            font-size: 12px;
+            color: root.sk ? Design.sk-ink : Design.text-primary;
+            wrap: word-wrap;
+            vertical-alignment: center;
+        }
     }
 }
 

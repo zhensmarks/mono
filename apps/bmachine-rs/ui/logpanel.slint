@@ -5,7 +5,7 @@
 // nyata dari Rust — rumah utama Explorer, 08:11).
 // Menggunakan token Design dan ikon vektor Lucide.
 
-import { Design, Card, HSeparator, Btn, IconBtn, TextField, SvgIcon } from "design.slint";
+import { Design, Card, HSeparator, Btn, IconBtn, TextField, SvgIcon, Tooltip } from "design.slint";
 import { DocView } from "doc.slint";
 import { BatchRow } from "batch.slint";
 
@@ -81,6 +81,26 @@ export component ExplorerRow inherits Rectangle {
     in property <string> icon; // nama ikon vektor dari Rust (icon_for)
     in property <string> size;
     in property <string> date;
+    // Sembunyikan kolom tanggal (1 Des 2026, abeng opsi 3): panel
+    // sempit (< 380px) — kolom SIZE tetap tampil, tanggal hilang
+    // supaya nama file dapat ~116px di 288px. Default true (mode
+    // lebar + semua pemakai lain tetap tampilkan tanggal).
+    in property <bool> show-date: true;
+    // Tooltip (1 Des 2026): teks + anchor diisi tempat instance
+    // dibuat — baris tidak tahu posisinya di panel. tip-y HANYA y
+    // lokal di dalam konten Flickable (tepi bawah baris); host yang
+    // menambahkan posisi + scroll Flickable di badan callback
+    // show-tip. JANGAN baca `content-y` Flickable di binding
+    // properti baris — itu mematahkan stretch Flickable (TARGET tab
+    // MASTER ikut konten, bukan menempel bawah; terbukti GUI 1 Des
+    // 2026): binding baris → content-y → geometri Flickable →
+    // layout → baris adalah siklus layout. show-tip/hide-tip
+    // diteruskan host ke Tooltip tunggal view.
+    in property <string> tip: "";
+    in property <length> tip-x: 0px;
+    in property <length> tip-y: 0px;
+    callback show-tip(string, length, length, string, length);
+    callback hide-tip();
     in property <bool> selected;
     callback clicked();
     callback double-clicked();
@@ -92,8 +112,15 @@ export component ExplorerRow inherits Rectangle {
     row-touch := TouchArea {
         x: 0; y: 0; width: 100%; height: 100%;
         mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+        clicked => { root.hide-tip(); root.clicked(); }
         double-clicked => { root.double-clicked(); }
+        changed has-hover => {
+            if (self.has-hover && root.tip != "") {
+                root.show-tip(root.tip, root.tip-x, root.tip-y, "below", 26px);
+            } else {
+                root.hide-tip();
+            }
+        }
     }
 
     HorizontalLayout {
@@ -138,7 +165,7 @@ export component ExplorerRow inherits Rectangle {
             width: 56px;
             horizontal-alignment: right;
         }
-        Text {
+        if root.show-date : Text {
             text: root.date;
             font-size: 12px;
             color: Design.text-secondary;
@@ -176,6 +203,19 @@ component MasterTreeRow inherits Rectangle {
     in property <string> row-icon: "";
     callback row-clicked(string);
     callback row-toggle-expand(string);
+    // Tooltip (1 Des 2026, C# LogPanelSidebar:120 ToolTip.Tip =
+    // Name): teks = nama baris; anchor-x diisi tempat instance
+    // dibuat; anchor-y yang diteruskan callback HANYA y lokal baris
+    // di dalam konten Flickable (root.y + root.height) — host yang
+    // menambahkan posisi + scroll Flickable saat hover (di badan
+    // callback, BUKAN binding). JANGAN baca `content-y` Flickable di
+    // binding properti baris — itu mematahkan stretch Flickable
+    // (TARGET ikut konten, bukan menempel bawah; terbukti GUI 1 Des
+    // 2026): binding baris → content-y → geometri Flickable →
+    // layout → baris adalah siklus layout.
+    in property <length> tip-x: 0px;
+    callback show-tip(string, length, length, string, length);
+    callback hide-tip();
 
     // Baris folder 36px, baris file 28px — BUKAN 26px seperti
     // BatchTreeRow (TERBUKTI GUI 30 Nov 2026: baris file 26px TIDAK
@@ -193,7 +233,14 @@ component MasterTreeRow inherits Rectangle {
     row-touch := TouchArea {
         x: 0; y: 0; width: 100%; height: 100%;
         mouse-cursor: pointer;
-        clicked => { root.row-clicked(root.row-id); }
+        clicked => { root.hide-tip(); root.row-clicked(root.row-id); }
+        changed has-hover => {
+            if (self.has-hover && root.row-name != "") {
+                root.show-tip(root.row-name, root.tip-x, root.y + root.height, "below", root.height);
+            } else {
+                root.hide-tip();
+            }
+        }
     }
 
     HorizontalLayout {
@@ -353,15 +400,14 @@ export component LogPanelView inherits Rectangle {
     in property <[string]> ex-qa-paths: [];
     in property <[string]> ex-qa-labels: [];
     in property <[string]> ex-qa-icons: [];
-    // Sidebar Quick Access hanya tampil bila panel cukup lebar
-    // (1 Des 2026): di 288px default, sidebar 104px akan menelan
-    // kolom nama daftar file (nama tinggal ~0px — terukur dari
-    // ExplorerRow: padding 12 + ikon 14 + spacing 18 + size 56 +
-    // date 76 = 176px kolom tetap, file area tinggal ~152px);
-    // tampil bila lebar panel >= 380px (file area ~244px, nama
-    // ~68px). Bila panel dipersempit, sidebar hilang dan daftar
-    // file kembali selebar penuh seperti sebelumnya.
-    property <bool> show-qa-sidebar: root.width >= 380px;
+    // Sidebar Quick Access SELALU tampil (1 Des 2026, abeng opsi 3):
+    // di panel sempit (< 380px) sidebar ciut jadi 40px IKON SAJA +
+    // kolom TANGGAL daftar file disembunyikan (nama ~116px di 288px);
+    // di panel lebar (>= 380px) tetap 104px + label + tanggal tampil.
+    // Ambang 380px kini pemisah MODE, bukan syarat tampil — dulu
+    // `show-qa-sidebar: root.width >= 380px` menyembunyikan sidebar
+    // sepenuhnya di 288px default.
+    property <bool> qa-compact: root.width < 380px;
     // Scroll breadcrumb ke ujung (folder aktif terlihat) sesudah crumbs
     // berubah — layout butuh satu tick, jadi via timer 50ms (pola
     // focus-timer di explorer.slint). Tanpa ini Flickable menampilkan
@@ -609,22 +655,26 @@ export component LogPanelView inherits Rectangle {
             // contohnya = sidebar Explorer Rust, ui/explorer.slint
             // ~2048 — BUKAN jiplak C#; C# LogPanelSidebar memang
             // menanam OutputExplorerView utuh, jadi tab FILES C#
-            // selalu punya sidebar). Sidebar hanya tampil bila panel
-            // cukup lebar (show-qa-sidebar di atas).
-            HorizontalLayout {
+            // selalu punya sidebar). Sidebar SELALU tampil (opsi 3):
+            // 40px ikon-saja di panel sempit, 104px + label di
+            // panel lebar (qa-compact di atas).
+            ex-tab := HorizontalLayout {
                 x: 0; y: 0; width: 100%; height: 100%;
                 visible: root.panel-tab == "EXPLORER";
                 spacing: Design.space-sm;
 
-                if root.show-qa-sidebar : Rectangle {
-                    width: 104px;
+                // Sidebar Quick Access SELALU tampil (1 Des 2026, abeng
+                // opsi 3): mode sempit (< 380px) = 40px IKON SAJA,
+                // mode lebar = 104px + label (perilaku lama).
+                Rectangle {
+                    width: root.qa-compact ? 40px : 104px;
                     background: Design.card-bg;
                     border-radius: Design.radius-sm;
                     VerticalLayout {
                         width: 100%; height: 100%;
                         spacing: 0;
                         padding: 8px;
-                        Text {
+                        if !root.qa-compact : Text {
                             text: "QUICK ACCESS";
                             // 10px tanpa letter-spacing (1 Des 2026):
                             // 11px + spacing 1px = ~101px, tidak muat
@@ -634,7 +684,7 @@ export component LogPanelView inherits Rectangle {
                             font-size: 10px; font-weight: 800; color: Design.text-muted;
                             height: 20px;
                         }
-                        for i in 8 : Rectangle {
+                        for i in 8 : qa-row := Rectangle {
                             height: root.ex-qa-paths[i] != "" ? 28px : 0px;
                             visible: root.ex-qa-paths[i] != "";
                             // Hover = baris ATAU tombol ×-nya (1 Des
@@ -650,7 +700,13 @@ export component LogPanelView inherits Rectangle {
                             HorizontalLayout {
                                 width: 100%; height: 100%;
                                 spacing: 4px;
-                                padding-left: 6px; padding-right: 4px;
+                                padding-left: root.qa-compact ? 0px : 6px;
+                                padding-right: root.qa-compact ? 0px : 4px;
+                                // Mode ikon-saja: ikon di tengah baris
+                                // (label + spacer disembunyikan di
+                                // bawah via `if` — `visible: false`
+                                // tetap makan ruang layout).
+                                alignment: root.qa-compact ? center : start;
                                 VerticalLayout {
                                     alignment: center;
                                     SvgIcon {
@@ -659,7 +715,7 @@ export component LogPanelView inherits Rectangle {
                                         icon-color: Design.accent;
                                     }
                                 }
-                                Text {
+                                if !root.qa-compact : Text {
                                     text: root.ex-qa-labels[i];
                                     font-size: 12px;
                                     color: root.ex-cur-path == root.ex-qa-paths[i] ? Design.accent : Design.text-primary;
@@ -669,7 +725,7 @@ export component LogPanelView inherits Rectangle {
                                 }
                                 // Ruang untuk tombol × (overlay di atas
                                 // TouchArea baris).
-                                Rectangle { width: 18px; }
+                                if !root.qa-compact : Rectangle { width: 18px; }
                             }
                             // TouchArea baris + geometri penuh (pola
                             // explorer.slint): dideklarasi sesudah
@@ -679,15 +735,32 @@ export component LogPanelView inherits Rectangle {
                             qa-touch := TouchArea {
                                 width: 100%; height: 100%;
                                 mouse-cursor: pointer;
-                                clicked => { root.ex-nav(root.ex-qa-paths[i]); }
+                                clicked => { tip.hide-tip(); root.ex-nav(root.ex-qa-paths[i]); }
+                                // Tooltip (1 Des 2026, C# sidebar
+                                // ToolTip = Name): di kanan ikon,
+                                // tidak menutupi ikon. Label yang
+                                // ter-elide ("Sep…") tetap butuh ini
+                                // meski di mode label.
+                                changed has-hover => {
+                                    if (self.has-hover) {
+                                        tip.show-tip(root.ex-qa-labels[i], ex-tab.x + (root.qa-compact ? 40px : 104px), ex-tab.y + qa-row.y + 14px, "right", 28px);
+                                    } else {
+                                        tip.hide-tip();
+                                    }
+                                }
                             }
+                            // × HANYA di mode label (1 Des 2026, opsi
+                            // 3): di 40px ikon-saja, × di tepi kanan
+                            // akan menutupi ikon 16px yang di tengah;
+                            // pin tetap bisa dihapus di mode lebar
+                            // atau di Explorer penuh.
                             Rectangle {
                                 width: 16px; height: 16px;
                                 x: parent.width - 20px; y: 6px;
                                 // Lihat komentar hover di background
                                 // baris di atas: tanpa OR ini ×
                                 // menghilang saat kursor di atasnya.
-                                visible: qa-touch.has-hover || qa-x-touch.has-hover;
+                                visible: !root.qa-compact && (qa-touch.has-hover || qa-x-touch.has-hover);
                                 Text {
                                     text: "×";
                                     font-size: 12px; color: Design.text-muted;
@@ -707,17 +780,24 @@ export component LogPanelView inherits Rectangle {
                         // 2026, abeng): tanpa label "EXPLORER" + selalu
                         // menempel bawah (stretch DI ATAS tombol, bukan
                         // di bawah) — tidak peduli daftar QA pendek
-                        // atau panjang.
-                        IconBtn {
+                        // atau panjang. 24px di mode ikon-saja (lebar
+                        // konten sidebar 40-16=24px), 32px di mode
+                        // label.
+                        qa-gear := IconBtn {
                             icon: "settings";
                             variant: "ghost";
-                            size: 32px;
+                            size: root.qa-compact ? 24px : 32px;
+                            // Tooltip (1 Des 2026, C# "Explorer
+                            // Settings"): di kanan ikon, seperti QA.
+                            tip: "Explorer Settings";
+                            show-tip(t) => { tip.show-tip(t, ex-tab.x + (root.qa-compact ? 40px : 104px), ex-tab.y + self.y + self.height / 2, "right", self.height); }
+                            hide-tip() => { tip.hide-tip(); }
                             clicked => { root.ex-open-settings(); }
                         }
                     }
                 }
 
-                VerticalLayout {
+                ex-file-col := VerticalLayout {
                     horizontal-stretch: 1;
                     spacing: Design.space-sm;
 
@@ -738,27 +818,50 @@ export component LogPanelView inherits Rectangle {
                         // Ikon vektor (1 Des 2026): "arrow-up" TIDAK ADA
                         // di registry 69 ikon (tombol lama tidak terlihat)
                         // — diganti chevron-down diputar 180° (ala C#).
-                        Rectangle {
-                            width: 22px; height: 22px;
-                            background: up-touch.has-hover ? Design.bg-hover : transparent;
-                            border-radius: 4px;
-                            opacity: root.ex-cur-path == "" || root.ex-cur-path == "This PC" ? 0.35 : 1;
-                            up-touch := TouchArea {
-                                x: 0; y: 0; width: 100%; height: 100%;
-                                mouse-cursor: pointer;
-                                clicked => { root.ex-nav-up(); }
-                            }
-                            SvgIcon {
-                                x: (parent.width - self.width) / 2;
-                                y: (parent.height - self.height) / 2;
-                                // Ikon asli "chevron-up" (registry,
-                                // 1 Des 2026): chevron-down + rotasi
-                                // 180° ternyata TIDAK memutar glyph
-                                // (terbukti GUI: tombol Up tetap ⌄).
-                                // Jangan rotasi ikon arah lagi.
-                                name: "chevron-up";
-                                size: 12px;
-                                icon-color: Design.text-secondary;
+                        // PUSAT VERTIKAL (1 Des 2026): anak HorizontalLayout
+                        // ber-height eksplisit (22px) tidak di-stretch —
+                        // ia menempel ATAS bar 32px sehingga ikon ~5px
+                        // lebih tinggi dari teks (terukur piksel: ikon
+                        // 187.5 vs teks/bar 192.5). Bungkus VerticalLayout
+                        // alignment: center (tanpa height — ikut ter-stretch
+                        // setinggi bar) supaya Rect 22px terpusat; pola yang
+                        // sama dengan dot TARGET (lihat bawah).
+                        up-wrap := VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 22px; height: 22px;
+                                background: up-touch.has-hover ? Design.bg-hover : transparent;
+                                border-radius: 4px;
+                                opacity: root.ex-cur-path == "" || root.ex-cur-path == "This PC" ? 0.35 : 1;
+                                up-touch := TouchArea {
+                                    x: 0; y: 0; width: 100%; height: 100%;
+                                    mouse-cursor: pointer;
+                                    clicked => { tip.hide-tip(); root.ex-nav-up(); }
+                                    // Tooltip (1 Des 2026, C# "Up
+                                    // (Alt+Up)"): di bawah tombol.
+                                    changed has-hover => {
+                                        if (self.has-hover) {
+                                            tip.show-tip("Up (Alt+Up)", ex-tab.x + ex-file-col.x + up-wrap.x + 11px, ex-tab.y + ex-file-col.y + 32px, "below", 32px);
+                                        } else {
+                                            tip.hide-tip();
+                                        }
+                                    }
+                                }
+                                SvgIcon {
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2;
+                                    // Ikon asli "chevron-up" (registry,
+                                    // 1 Des 2026): chevron-down + rotasi
+                                    // 180° ternyata TIDAK memutar glyph
+                                    // (terbukti GUI: tombol Up tetap ⌄).
+                                    // Jangan rotasi ikon arah lagi.
+                                    // Ukuran 14px (bukan 12px): glyph chevron
+                                    // hanya ~25% tinggi viewBox — di 12px
+                                    // yang terlihat cuma apex 6×4px.
+                                    name: "chevron-up";
+                                    size: 14px;
+                                    icon-color: Design.text-secondary;
+                                }
                             }
                         }
 
@@ -822,20 +925,35 @@ export component LogPanelView inherits Rectangle {
                             }
                         }
 
-                        Rectangle {
-                            width: 22px; height: 22px;
-                            background: ref-touch.has-hover ? Design.bg-hover : transparent;
-                            border-radius: 4px;
-                            ref-touch := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => { root.ex-nav(root.ex-cur-path); }
-                            }
-                            SvgIcon {
-                                x: (parent.width - self.width) / 2;
-                                y: (parent.height - self.height) / 2;
-                                name: "rotate-cw";
-                                size: 12px;
-                                icon-color: Design.text-secondary;
+                        // Refresh: bungkus VerticalLayout alignment: center
+                        // (alasan sama dengan tombol Up di atas — tanpa ini
+                        // Rect 22px menempel atas bar, ikon ~5px tinggi).
+                        ref-wrap := VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 22px; height: 22px;
+                                background: ref-touch.has-hover ? Design.bg-hover : transparent;
+                                border-radius: 4px;
+                                ref-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { tip.hide-tip(); root.ex-nav(root.ex-cur-path); }
+                                    // Tooltip (1 Des 2026, C# "Refresh
+                                    // (F5)"): di bawah tombol.
+                                    changed has-hover => {
+                                        if (self.has-hover) {
+                                            tip.show-tip("Refresh (F5)", ex-tab.x + ex-file-col.x + ref-wrap.x + 11px, ex-tab.y + ex-file-col.y + 32px, "below", 32px);
+                                        } else {
+                                            tip.hide-tip();
+                                        }
+                                    }
+                                }
+                                SvgIcon {
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2;
+                                    name: "rotate-cw";
+                                    size: 12px;
+                                    icon-color: Design.text-secondary;
+                                }
                             }
                         }
                     }
@@ -854,8 +972,11 @@ export component LogPanelView inherits Rectangle {
                     color: Design.text-muted;
                     horizontal-alignment: center;
                 }
-                if root.ex-root-error == "" : Flickable {
+                if root.ex-root-error == "" : ex-file-flick := Flickable {
                     vertical-stretch: 1;
+                    // Tooltip hilang saat scroll (1 Des 2026): baris
+                    // bergerak, anchor tooltip jadi basi.
+                    changed content-y => { tip.hide-tip(); }
                     VerticalLayout {
                         spacing: 0px;
                         for item[i] in root.ex-it-names : ExplorerRow {
@@ -864,6 +985,18 @@ export component LogPanelView inherits Rectangle {
                             icon: root.ex-it-icons[i];
                             size: root.ex-it-sizes[i];
                             date: root.ex-it-dates[i];
+                            // Tanggal hilang di panel sempit (opsi 3).
+                            show-date: !root.qa-compact;
+                            // Tooltip (1 Des 2026, C# DisplayTooltip):
+                            // panel tidak punya mode cari, jadi teks =
+                            // nama saja. tip-y = tepi bawah baris di
+                            // dalam konten Flickable; host menambahkan
+                            // posisi + scroll di badan callback.
+                            tip: item;
+                            tip-x: ex-tab.x + ex-file-col.x + ex-file-col.width / 2;
+                            tip-y: i * 26px + 26px;
+                            show-tip(t, ax, ay, p, ah) => { tip.show-tip(t, ax, ex-tab.y + ex-file-flick.y + ex-file-flick.content-y + ay, p, ah); }
+                            hide-tip() => { tip.hide-tip(); }
                             selected: root.ex-sel-path == root.ex-it-paths[i];
                             clicked => { root.ex-sel-path = root.ex-it-paths[i]; }
                             double-clicked => {
@@ -886,7 +1019,7 @@ export component LogPanelView inherits Rectangle {
             }
 
             // ===== 3. Tab MASTER: Daftar Template PSD =====
-            VerticalLayout {
+            mb-tab := VerticalLayout {
                 x: 0; y: 0; width: 100%; height: 100%;
                 visible: root.panel-tab == "MASTER";
                 spacing: Design.space-sm;
@@ -954,36 +1087,58 @@ export component LogPanelView inherits Rectangle {
                 // 30 Nov 2026 — komponen MasterExtraRow kini di
                 // ui/master_extra.slint, dipakai SettingsView).
                 // Search di atas memfilter tree.
-                Flickable {
+                // Pembungkus stretch (1 Des 2026): Flickable yang
+                // isinya `for` TIDAK men-stretch — TARGET ikut konten
+                // saat tree terisi, tapi menempel bawah saat tree
+                // kosong (terbukti GUI). Rectangle polos-lah yang
+                // men-stretch; Flickable mengambil height: 100%
+                // darinya. Jangan kembalikan vertical-stretch ke
+                // Flickable tanpa tes TARGET + tree terisi.
+                mb-flick-wrap := Rectangle {
                     vertical-stretch: 1;
-                    VerticalLayout {
-                        spacing: Design.space-sm;
+                    mb-flick := Flickable {
+                        x: 0; y: 0; width: 100%; height: 100%;
+                        // Tooltip hilang saat scroll (alasan sama dengan
+                        // daftar file tab FILES di atas).
+                        changed content-y => { tip.hide-tip(); }
+                        VerticalLayout {
+                            spacing: Design.space-sm;
 
-                        // ----- Master Browser tree (C# BatchVM.MasterNodes) -----
-                        // Root = tiap path tambahan + path master utama;
-                        // anak dimuat lazy saat di-expand; filter dari
-                        // search di atas; klik ganda file .psd/.psb
-                        // menyalin ke folder output Forja aktif.
-                        if root.mb-rows.length == 0 : Text {
-                            text: "Belum ada template master";
-                            font-size: Design.font-body;
-                            color: Design.text-muted;
-                            horizontal-alignment: center;
-                        }
+                            // ----- Master Browser tree (C# BatchVM.MasterNodes) -----
+                            // Root = tiap path tambahan + path master utama;
+                            // anak dimuat lazy saat di-expand; filter dari
+                            // search di atas; klik ganda file .psd/.psb
+                            // menyalin ke folder output Forja aktif.
+                            if root.mb-rows.length == 0 : Text {
+                                text: "Belum ada template master";
+                                font-size: Design.font-body;
+                                color: Design.text-muted;
+                                horizontal-alignment: center;
+                            }
 
-                        for row[i] in root.mb-rows : MasterTreeRow {
-                            row-id: row.id;
-                            row-name: row.name;
-                            row-depth: row.depth;
-                            row-is-dir: row.is-dir;
-                            row-expanded: row.expanded;
-                            row-has-kids: row.has-kids;
-                            row-selected: row.selected;
-                            row-is-root: row.is-root;
-                            row-color: root.mb-colors[i];
-                            row-icon: root.mb-icons[i];
-                            row-clicked(id) => { root.mb-row-clicked(id); }
-                            row-toggle-expand(id) => { root.mb-toggle-expand(id); }
+                            for row[i] in root.mb-rows : MasterTreeRow {
+                                row-id: row.id;
+                                row-name: row.name;
+                                row-depth: row.depth;
+                                row-is-dir: row.is-dir;
+                                row-expanded: row.expanded;
+                                row-has-kids: row.has-kids;
+                                row-selected: row.selected;
+                                row-is-root: row.is-root;
+                                row-color: root.mb-colors[i];
+                                row-icon: root.mb-icons[i];
+                                // Tooltip = nama baris (C# ToolTip.Tip =
+                                // Name); anchor-x = tengah tab.
+                                tip-x: mb-tab.x + mb-tab.width / 2;
+                                // ay = tepi bawah baris di dalam konten
+                                // Flickable; host menambahkan posisi atas
+                                // Flickable + scroll saat hover (di badan
+                                // callback — aman, bukan binding).
+                                show-tip(t, ax, ay, p, ah) => { tip.show-tip(t, ax, mb-tab.y + mb-flick-wrap.y + mb-flick.content-y + ay, p, ah); }
+                                hide-tip() => { tip.hide-tip(); }
+                                row-clicked(id) => { root.mb-row-clicked(id); }
+                                row-toggle-expand(id) => { root.mb-toggle-expand(id); }
+                            }
                         }
                     }
                 }
@@ -993,12 +1148,13 @@ export component LogPanelView inherits Rectangle {
                 // folder tujuan + tombol refresh. Menempel di bawah
                 // tab (di luar Flickable) — tidak ikut scroll.
                 // Adaptasi dari C#: teks 11px (C# 9px — terlalu kecil
-                // di lebar panel ini); Slint tidak punya tooltip jadi
-                // path lengkap tidak tampil di sini (muncul di toast
-                // hasil salin); dot hijau = target absolut siap
-                // disalin, abu-abu = belum ada target (C# dot =
-                // StatusColor proses, bukan keadaan target).
-                Rectangle {
+                // di lebar panel ini); nama TARGET tidak diberi tooltip
+                // ronde ini (kandidat — lihat PERUBAHAN.md 1 Des 2026:
+                // path lengkap tetap muncul di toast hasil salin);
+                // dot hijau = target absolut siap disalin, abu-abu =
+                // belum ada target (C# dot = StatusColor proses,
+                // bukan keadaan target).
+                mb-target-bar := Rectangle {
                     height: 30px;
                     background: Design.card-bg;
                     border-color: Design.separator;
@@ -1039,6 +1195,16 @@ export component LogPanelView inherits Rectangle {
                             horizontal-stretch: 1;
                             overflow: elide;
                         }
+                        // Refresh: bungkus VerticalLayout alignment: center
+                        // (PUSAT VERTIKAL 1 Des 2026 — pola sama dengan
+                        // breadcrumb panel: Rect 22px ber-height eksplisit
+                        // menempel ATAS bar 30px, ikon terukur 4px lebih
+                        // tinggi: glyph 680.5 vs bar/dot/teks 684.5.
+                        // Dot di sebelahnya sudah pakai bungkus ini dan
+                        // terpusat; teks ter-stretch + vertical-alignment:
+                        // center jadi sudah sejajar — jangan ubah keduanya.)
+                        mb-ref-wrap := VerticalLayout {
+                            alignment: center;
                         Rectangle {
                             width: 22px;
                             height: 22px;
@@ -1049,7 +1215,18 @@ export component LogPanelView inherits Rectangle {
                                 // atas): tanpa ini TouchArea 0×0.
                                 x: 0; y: 0; width: 100%; height: 100%;
                                 mouse-cursor: pointer;
-                                clicked => { root.mb-refresh(); }
+                                clicked => { tip.hide-tip(); root.mb-refresh(); }
+                                // Tooltip (1 Des 2026, C# ToolTip.Tip
+                                // = "Refresh"): di ATAS tombol — bar
+                                // TARGET menempel bawah tab, tooltip
+                                // di bawah tidak muat.
+                                changed has-hover => {
+                                    if (self.has-hover) {
+                                        tip.show-tip("Refresh", mb-tab.x + mb-target-bar.x + mb-ref-wrap.x + 11px, mb-tab.y + mb-target-bar.y, "above", 30px);
+                                    } else {
+                                        tip.hide-tip();
+                                    }
+                                }
                             }
                             SvgIcon {
                                 x: (parent.width - self.width) / 2;
@@ -1058,6 +1235,7 @@ export component LogPanelView inherits Rectangle {
                                 size: 14px;
                                 icon-color: Design.text-secondary;
                             }
+                        }
                         }
                     }
                 }
@@ -1086,7 +1264,7 @@ export component LogPanelView inherits Rectangle {
                 }
             }
 
-            if root.panel-tab == "DOC" && !root.doc-detached : DocView {
+            if root.panel-tab == "DOC" && !root.doc-detached : doc-view := DocView {
                 x: 0; y: 0; width: 100%; height: 100%;
                 show-tear-off: true;
                 two-col: false;
@@ -1099,6 +1277,12 @@ export component LogPanelView inherits Rectangle {
                 doc-logo2-path <=> root.doc-logo2-path;
                 doc-logo-exists: root.doc-logo-exists;
                 doc-logo2-exists: root.doc-logo2-exists;
+                // Tooltip DOC (1 Des 2026): DocView di (0,0) selebar
+                // konten, jadi anchor lokal-DocView = anchor view —
+                // tetap ditambah posisi instance supaya benar bila
+                // layout bergeser.
+                show-tip(t, ax, ay, p, ah) => { tip.show-tip(t, self.x + ax, self.y + ay, p, ah); }
+                hide-tip() => { tip.hide-tip(); }
                 doc-open-settings() => { root.doc-open-settings(); }
                 doc-pop-out() => { root.doc-pop-out(); }
                 doc-toggle-second-logo() => { root.doc-toggle-second-logo(); }
@@ -1114,6 +1298,17 @@ export component LogPanelView inherits Rectangle {
                 doc-copy-logo(n) => { root.doc-copy-logo(n); }
                 doc-send-logo(n) => { root.doc-send-logo(n); }
                 doc-paste-logo(n) => { root.doc-paste-logo(n); }
+            }
+
+            // Tooltip SATU per view (1 Des 2026): overlay bersama
+            // untuk semua kontrol ikon-saja panel (lihat komponen
+            // Tooltip di design.slint). Dideklarasi PALING AKHIR
+            // supaya di atas semua tab; hidup di dalam cabang
+            // `if !root.collapsed` yang sama dengan semua call
+            // site-nya.
+            tip := Tooltip {
+                host-width: parent.width;
+                host-height: parent.height;
             }
         }
     }

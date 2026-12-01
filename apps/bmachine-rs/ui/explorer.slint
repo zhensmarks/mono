@@ -12,7 +12,7 @@
 //    (hanya dari event handler) — cek membership ditulis inline.
 // ============================================================
 
-import { Design, Card, HSeparator, Btn, IconBtn, SvgIcon } from "design.slint";
+import { Design, Card, HSeparator, Btn, IconBtn, SvgIcon, Tooltip } from "design.slint";
 
 // ---------- Baris detail (layout Vertical) ----------
 // 26px; 44px bila ada header grup di atasnya. Nama bisa jadi TextInput
@@ -42,6 +42,20 @@ component ExpRow inherits Rectangle {
     callback rename-commit();
     callback rename-cancel();
     callback rename-edited(string);
+    // Tooltip (1 Des 2026, C# DisplayTooltip): nama saja, atau
+    // nama + baris lokasi (path induk) saat hasil cari (show-loc).
+    // Anchor-x diisi tempat instance dibuat; anchor-y yang
+    // diteruskan callback HANYA y lokal baris di dalam konten
+    // Flickable (root.y + root.height) — host menambahkan posisi +
+    // scroll Flickable saat hover (di badan callback, BUKAN
+    // binding). JANGAN baca `content-y` Flickable di binding
+    // properti baris — itu mematahkan stretch Flickable (terbukti
+    // GUI panel 1 Des 2026: binding baris → content-y → geometri
+    // Flickable → layout → baris adalah siklus layout).
+    property <string> tip-text: root.show-loc && root.loc != "" ? root.name + "\n" + root.loc : root.name;
+    in property <length> tip-x: 0px;
+    callback show-tip(string, length, length, string, length);
+    callback hide-tip();
 
     height: header == "" ? 26px : 44px;
     background: selected ? Design.accent-subtle : (row-touch.has-hover ? Design.bg-hover : transparent);
@@ -50,7 +64,7 @@ component ExpRow inherits Rectangle {
 
     row-touch := TouchArea {
         mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+        clicked => { root.hide-tip(); root.clicked(); }
         double-clicked => { root.open(); }
         pointer-event(e) => {
             root.modifiers(e.modifiers.control);
@@ -62,6 +76,15 @@ component ExpRow inherits Rectangle {
             }
             if (e.button == PointerEventButton.forward && e.kind == PointerEventKind.up) {
                 root.forward();
+            }
+        }
+        // Tooltip (1 Des 2026): di bawah baris, tengah baris.
+        // Tidak tampil saat rename inline (input sedang dipakai).
+        changed has-hover => {
+            if (self.has-hover && !root.renaming && root.name != "") {
+                root.show-tip(root.tip-text, root.tip-x, root.y + root.height, "below", root.height);
+            } else {
+                root.hide-tip();
             }
         }
     }
@@ -1780,7 +1803,7 @@ export component ExplorerView inherits Rectangle {
             }
 
             // ---------- Path bar ----------
-            Rectangle {
+            ex-path-bar := Rectangle {
                 width: 100%; height: root.ex-show-pathbar ? 40px : 0px;
                 visible: root.ex-show-pathbar;
                 background: Design.app-bg;
@@ -1795,28 +1818,66 @@ export component ExplorerView inherits Rectangle {
                     // glyph (terbukti GUI: Back tetap ›, Up tetap ⌄),
                     // jadi wrapper-rotasi dihapus — jangan rotasi
                     // ikon arah lagi.
+                    // PUSAT VERTIKAL (1 Des 2026): keempat IconBtn 36px +
+                    // Rect alamat 36px + Btn CARI + field search di bawah
+                    // ini ber-height eksplisit — di HorizontalLayout 40px
+                    // mereka menempel ATAS, terukur ~2px lebih tinggi dari
+                    // teks ("3 items" 175.0 vs glyph nav 173.5; pusat bar
+                    // 175.5). Teks sudah sejajar (ter-stretch +
+                    // vertical-alignment: center) — jangan ubah. Tiap anak
+                    // ber-height eksplisit dibungkus VerticalLayout
+                    // alignment: center (tanpa height — ikut ter-stretch
+                    // setinggi bar), pola sama dengan breadcrumb panel.
+                    nav-back-wrap := VerticalLayout {
+                        alignment: center;
                     IconBtn {
                         icon: "chevron-left";
                         variant: "ghost"; size: 36px;
                         opacity: root.back-count > 0 ? 1 : 0.35;
+                        // Tooltip (1 Des 2026, C# "Back (Alt+Left)").
+                        tip: "Back (Alt+Left)";
+                        show-tip(t) => { ex-tip.show-tip(t, ex-path-bar.x + nav-back-wrap.x + 18px, ex-path-bar.y + 40px, "below", 36px); }
+                        hide-tip() => { ex-tip.hide-tip(); }
                         clicked => { root.go-back(); }
                     }
+                    }
+                    nav-fwd-wrap := VerticalLayout {
+                        alignment: center;
                     IconBtn {
                         icon: "chevron-right";
                         variant: "ghost"; size: 36px;
                         opacity: root.fwd-count > 0 ? 1 : 0.35;
+                        // Tooltip (1 Des 2026, C# "Forward (Alt+Right)").
+                        tip: "Forward (Alt+Right)";
+                        show-tip(t) => { ex-tip.show-tip(t, ex-path-bar.x + nav-fwd-wrap.x + 18px, ex-path-bar.y + 40px, "below", 36px); }
+                        hide-tip() => { ex-tip.hide-tip(); }
                         clicked => { root.go-forward(); }
                     }
+                    }
+                    nav-up-wrap := VerticalLayout {
+                        alignment: center;
                     IconBtn {
                         icon: "chevron-up";
                         variant: "ghost"; size: 36px;
                         opacity: root.can-up ? 1 : 0.35;
+                        // Tooltip (1 Des 2026, C# "Up (Alt+Up)").
+                        tip: "Up (Alt+Up)";
+                        show-tip(t) => { ex-tip.show-tip(t, ex-path-bar.x + nav-up-wrap.x + 18px, ex-path-bar.y + 40px, "below", 36px); }
+                        hide-tip() => { ex-tip.hide-tip(); }
                         clicked => { root.go-up(); }
                     }
+                    }
+                    nav-ref-wrap := VerticalLayout {
+                        alignment: center;
                     IconBtn {
                         icon: "refresh";
                         variant: "ghost"; size: 36px;
+                        // Tooltip (1 Des 2026, C# "Refresh (F5)").
+                        tip: "Refresh (F5)";
+                        show-tip(t) => { ex-tip.show-tip(t, ex-path-bar.x + nav-ref-wrap.x + 18px, ex-path-bar.y + 40px, "below", 36px); }
+                        hide-tip() => { ex-tip.hide-tip(); }
                         clicked => { root.refresh(); }
+                    }
                     }
                     // Address bar dual-mode: breadcrumb klikabel
                     // (1 Des 2026) — This PC › drive › folder; klik
@@ -1826,6 +1887,8 @@ export component ExplorerView inherits Rectangle {
                     // "terjangkau" (abeng, 1 Des 2026). Path sangat
                     // dalam terpotong di ujung (tanpa scroll) — nama
                     // folder aktif tetap tampil di judul di atas.
+                    VerticalLayout {
+                        alignment: center;
                     Rectangle {
                         horizontal-stretch: 1;
                         height: 36px;
@@ -1907,6 +1970,7 @@ export component ExplorerView inherits Rectangle {
                             accepted => { root.commit-addr(); }
                         }
                     }
+                    }
                     Text {
                         text: root.shown-count + " items" + (root.sel-count > 0 ? ", " + root.sel-count + " selected" : "");
                         font-size: Design.font-body; font-weight: 700;
@@ -1919,11 +1983,16 @@ export component ExplorerView inherits Rectangle {
                         width: root.search-open && root.width < 700px ? 0px : 180px;
                         visible: !(root.search-open && root.width < 700px);
                     }
+                    VerticalLayout {
+                        alignment: center;
                     Btn {
                         label: "CARI";
                         variant: "ghost"; small: true;
                         clicked => { root.open-search(); }
                     }
+                    }
+                    VerticalLayout {
+                        alignment: center;
                     Rectangle {
                         width: root.search-open ? (root.width < 700px ? 140px : 220px) : 0px;
                         visible: root.search-open;
@@ -1958,6 +2027,7 @@ export component ExplorerView inherits Rectangle {
                             }
                         }
                     }
+                    }
                 }
             }
 
@@ -1973,43 +2043,77 @@ export component ExplorerView inherits Rectangle {
                         height: 100%;
                         spacing: 5px;
                         padding-left: 8px; padding-right: 8px;
+                    // PUSAT VERTIKAL (1 Des 2026): Btn 36px di toolbar 40px
+                    // menempel ATAS — terukur piksel: tombol 196–231
+                    // (pusat 213.5) vs pusat toolbar 215.5. Tiap Btn +
+                    // separator dibungkus VerticalLayout alignment: center
+                    // (pola sama dengan bar breadcrumb panel). Teks
+                    // "Mencari…" tidak dibungkus (ter-stretch + sudah
+                    // sejajar).
+                    VerticalLayout {
+                        alignment: center;
                     Btn {
                         label: "DETAIL"; small: true;
                         variant: root.layout == "Vertical" ? "accent" : "secondary";
                         clicked => { root.set-layout("Vertical"); }
                     }
+                    }
+                    VerticalLayout {
+                        alignment: center;
                     Btn {
                         label: "DAFTAR"; small: true;
                         variant: root.layout == "Horizontal" ? "accent" : "secondary";
                         clicked => { root.set-layout("Horizontal"); }
                     }
+                    }
+                    VerticalLayout {
+                        alignment: center;
                     Btn {
                         label: "THUMB"; small: true;
                         variant: root.layout == "Thumbnail" ? "accent" : "secondary";
                         clicked => { root.set-layout("Thumbnail"); }
                     }
+                    }
+                    VerticalLayout {
+                        alignment: center;
                     Btn {
                         label: "TILES"; small: true;
                         variant: root.layout == "Tiles" ? "accent" : "secondary";
                         clicked => { root.set-layout("Tiles"); }
                     }
+                    }
+                    VerticalLayout {
+                        alignment: center;
                     Btn {
                         label: "SPLIT"; small: true;
                         variant: root.layout == "Split" ? "accent" : "secondary";
                         clicked => { root.set-layout("Split"); }
                     }
+                    }
+                    VerticalLayout {
+                        alignment: center;
                     Rectangle { width: 1px; height: 24px; background: Design.separator; }
+                    }
+                    VerticalLayout {
+                        alignment: center;
                     Btn {
                         label: "SORT: " + root.ex-sort; small: true;
                         clicked => { root.cycle-sort(); }
                     }
+                    }
+                    VerticalLayout {
+                        alignment: center;
                     Btn {
                         label: root.ex-desc ? "↓ Z-A" : "↑ A-Z"; small: true;
                         clicked => { root.toggle-desc(); }
                     }
+                    }
+                    VerticalLayout {
+                        alignment: center;
                     Btn {
                         label: "GROUP: " + root.ex-group; small: true;
                         clicked => { root.cycle-group(); }
+                    }
                     }
                     Text {
                         text: "Mencari…";
@@ -2029,24 +2133,27 @@ export component ExplorerView inherits Rectangle {
                     // setengah tersembunyi. KIRIM kini ikut alur
                     // (selalu tampil penuh); Flickable tetap ada
                     // untuk layar sangat sempit.
+                    VerticalLayout {
+                        alignment: center;
                     Btn {
                         label: "KIRIM KE " + Design.forja-name-upper;
                         small: true; variant: "primary";
                         enabled: root.sel-count > 0;
                         clicked => { root.send-selected-to-batch(); }
                     }
+                    }
                 }
                 }
             }
 
             // ---------- Body: sidebar + file area + preview ----------
-            HorizontalLayout {
+            ex-body := HorizontalLayout {
                 width: 100%;
                 vertical-stretch: 1;
                 spacing: 0;
 
                 // ----- Sidebar Quick Access (sembunyi bila < 700px) -----
-                Rectangle {
+                ex-sidebar := Rectangle {
                     width: root.width >= 700px ? 120px : 0px;
                     visible: root.width >= 700px;
                     background: Design.card-bg;
@@ -2060,7 +2167,7 @@ export component ExplorerView inherits Rectangle {
                             letter-spacing: 1px;
                             height: 20px;
                         }
-                        for i in 8 : Rectangle {
+                        for i in 8 : ex-qa-row := Rectangle {
                             height: root.qa-paths[i] != "" ? 28px : 0px;
                             visible: root.qa-paths[i] != "";
                             // Hover = baris ATAU tombol ×-nya (1 Des
@@ -2108,7 +2215,17 @@ export component ExplorerView inherits Rectangle {
                             qa-touch := TouchArea {
                                 width: 100%; height: 100%;
                                 mouse-cursor: pointer;
-                                clicked => { root.nav-to-path(root.qa-paths[i]); }
+                                clicked => { ex-tip.hide-tip(); root.nav-to-path(root.qa-paths[i]); }
+                                // Tooltip (1 Des 2026, C# sidebar
+                                // ToolTip = Name): di kanan ikon,
+                                // tidak menutupi ikon.
+                                changed has-hover => {
+                                    if (self.has-hover) {
+                                        ex-tip.show-tip(root.qa-labels[i], ex-body.x + ex-sidebar.width, ex-body.y + ex-qa-row.y + 14px, "right", 28px);
+                                    } else {
+                                        ex-tip.hide-tip();
+                                    }
+                                }
                             }
                             Rectangle {
                                 width: 16px; height: 16px;
@@ -2139,10 +2256,15 @@ export component ExplorerView inherits Rectangle {
                         // 28 Nov 2026).
                         Rectangle { vertical-stretch: 1; }
                         HSeparator { }
-                        IconBtn {
+                        ex-gear := IconBtn {
                             icon: "settings";
                             variant: "ghost";
                             size: 32px;
+                            // Tooltip (1 Des 2026, C# "Explorer
+                            // Settings"): di kanan ikon, seperti QA.
+                            tip: "Explorer Settings";
+                            show-tip(t) => { ex-tip.show-tip(t, ex-body.x + ex-sidebar.width, ex-body.y + self.y + self.height / 2, "right", self.height); }
+                            hide-tip() => { ex-tip.hide-tip(); }
                             clicked => { root.open-settings-explorer(); }
                         }
                     }
@@ -2152,7 +2274,7 @@ export component ExplorerView inherits Rectangle {
                 file-area := Rectangle {
                     horizontal-stretch: 1;
                     background: Design.app-bg;
-                    VerticalLayout {
+                    ex-file-col := VerticalLayout {
                         width: 100%; height: 100%;
                         spacing: 0;
                         // Header kolom (hanya layout Vertical).
@@ -2198,7 +2320,7 @@ export component ExplorerView inherits Rectangle {
                             }
                         }
                         // Area scroll (5 layout, 1 terlihat).
-                        Rectangle {
+                        ex-scroll := Rectangle {
                             width: 100%;
                             vertical-stretch: 1;
                             // Empty state (di belakang Flickable).
@@ -2214,6 +2336,9 @@ export component ExplorerView inherits Rectangle {
                             vert-flick := Flickable {
                                 visible: root.layout == "Vertical";
                                 width: 100%; height: 100%;
+                                // Tooltip hilang saat scroll (alasan
+                                // sama dengan daftar file panel).
+                                changed content-y => { ex-tip.hide-tip(); }
                                 VerticalLayout {
                                     width: file-area.width;
                                     x: 0;
@@ -2229,6 +2354,14 @@ export component ExplorerView inherits Rectangle {
                                     date: root.view-dates[root.view-order[pos]];
                                     loc: root.view-locs[root.view-order[pos]];
                                     show-loc: root.searching-results;
+                                    // Tooltip (1 Des 2026): anchor-x =
+                                    // tengah file area; ay = tepi bawah
+                                    // baris di dalam konten Flickable,
+                                    // host menambahkan posisi + scroll
+                                    // di badan callback.
+                                    tip-x: file-area.x + file-area.width / 2;
+                                    show-tip(t, ax, ay, p, ah) => { ex-tip.show-tip(t, ax, ex-body.y + file-area.y + ex-scroll.y + vert-flick.content-y + ay, p, ah); }
+                                    hide-tip() => { ex-tip.hide-tip(); }
                                     selected: (root.view-names[root.view-order[pos]] == root.sel-names[0] || root.view-names[root.view-order[pos]] == root.sel-names[1] || root.view-names[root.view-order[pos]] == root.sel-names[2] || root.view-names[root.view-order[pos]] == root.sel-names[3] || root.view-names[root.view-order[pos]] == root.sel-names[4] || root.view-names[root.view-order[pos]] == root.sel-names[5] || root.view-names[root.view-order[pos]] == root.sel-names[6] || root.view-names[root.view-order[pos]] == root.sel-names[7] || root.view-names[root.view-order[pos]] == root.sel-names[8] || root.view-names[root.view-order[pos]] == root.sel-names[9] || root.view-names[root.view-order[pos]] == root.sel-names[10] || root.view-names[root.view-order[pos]] == root.sel-names[11]);
                                     cut: root.cut-folder == root.cur-key && (root.view-names[root.view-order[pos]] == root.cut-names[0] || root.view-names[root.view-order[pos]] == root.cut-names[1] || root.view-names[root.view-order[pos]] == root.cut-names[2] || root.view-names[root.view-order[pos]] == root.cut-names[3] || root.view-names[root.view-order[pos]] == root.cut-names[4] || root.view-names[root.view-order[pos]] == root.cut-names[5] || root.view-names[root.view-order[pos]] == root.cut-names[6] || root.view-names[root.view-order[pos]] == root.cut-names[7] || root.view-names[root.view-order[pos]] == root.cut-names[8] || root.view-names[root.view-order[pos]] == root.cut-names[9] || root.view-names[root.view-order[pos]] == root.cut-names[10] || root.view-names[root.view-order[pos]] == root.cut-names[11]);
                                     header: root.view-headers[pos];
@@ -2452,9 +2585,11 @@ export component ExplorerView inherits Rectangle {
                             }
 
                             // -- Split (dua kolom, satu scroll) --
-                            Flickable {
+                            split-flick := Flickable {
                                 visible: root.layout == "Split";
                                 width: 100%; height: 100%;
+                                // Tooltip hilang saat scroll.
+                                changed content-y => { ex-tip.hide-tip(); }
                                 VerticalLayout {
                                     width: file-area.width;
                                     x: 0;
@@ -2476,6 +2611,15 @@ export component ExplorerView inherits Rectangle {
                                             date: root.view-dates[root.searching-results ? pos : root.ord-split-l[pos]];
                                             loc: "";
                                             show-loc: false;
+                                            // Tooltip (1 Des 2026):
+                                            // tengah kolom kiri; ay =
+                                            // tepi bawah baris di dalam
+                                            // konten, host menambahkan
+                                            // posisi + scroll di badan
+                                            // callback.
+                                            tip-x: file-area.x + 8px + (file-area.width - 24px) / 4;
+                                            show-tip(t, ax, ay, p, ah) => { ex-tip.show-tip(t, ax, ex-body.y + file-area.y + ex-scroll.y + split-flick.content-y + 8px + ay, p, ah); }
+                                            hide-tip() => { ex-tip.hide-tip(); }
                                             selected: (root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[0] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[1] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[2] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[3] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[4] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[5] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[6] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[7] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[8] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[9] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[10] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[11]);
                                             cut: root.cut-folder == root.cur-key && (root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.cut-names[0] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.cut-names[1] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.cut-names[2] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.cut-names[3] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.cut-names[4] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.cut-names[5] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.cut-names[6] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.cut-names[7] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.cut-names[8] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.cut-names[9] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.cut-names[10] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.cut-names[11]);
                                             header: "";
@@ -2511,6 +2655,15 @@ export component ExplorerView inherits Rectangle {
                                             date: root.view-dates[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]];
                                             loc: "";
                                             show-loc: false;
+                                            // Tooltip (1 Des 2026):
+                                            // tengah kolom kanan; ay =
+                                            // tepi bawah baris di dalam
+                                            // konten, host menambahkan
+                                            // posisi + scroll di badan
+                                            // callback.
+                                            tip-x: file-area.x + 16px + 3 * (file-area.width - 24px) / 4;
+                                            show-tip(t, ax, ay, p, ah) => { ex-tip.show-tip(t, ax, ex-body.y + file-area.y + ex-scroll.y + split-flick.content-y + 8px + ay, p, ah); }
+                                            hide-tip() => { ex-tip.hide-tip(); }
                                             selected: (root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[0] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[1] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[2] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[3] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[4] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[5] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[6] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[7] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[8] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[9] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[10] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[11]);
                                             cut: root.cut-folder == root.cur-key && (root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.cut-names[0] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.cut-names[1] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.cut-names[2] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.cut-names[3] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.cut-names[4] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.cut-names[5] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.cut-names[6] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.cut-names[7] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.cut-names[8] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.cut-names[9] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.cut-names[10] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.cut-names[11]);
                                             header: "";
@@ -3238,5 +3391,14 @@ export component ExplorerView inherits Rectangle {
                 }
             }
         }
+    }
+
+    // Tooltip SATU per view (1 Des 2026): overlay bersama untuk
+    // semua kontrol ikon-saja Explorer penuh (lihat komponen Tooltip
+    // di design.slint). Dideklarasi PALING AKHIR supaya di atas
+    // semua overlay (dialog, Task Monitor, preview).
+    ex-tip := Tooltip {
+        host-width: parent.width;
+        host-height: parent.height;
     }
 }

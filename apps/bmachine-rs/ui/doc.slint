@@ -100,6 +100,13 @@ component DocToolBtn inherits Rectangle {
     in property <color> icon-color: Design.text-secondary;
     in property <color> frame-color: Design.border-default;
     callback clicked();
+    // Tooltip (1 Des 2026): teks singkat bila fungsi tombol tidak
+    // ketebak dari ikonnya saja; "" = tanpa tooltip (gear + pop-out
+    // sudah jelas). Anchor dihitung dari posisi tombol ini di dalam
+    // DocView; host (panel) meneruskan ke Tooltip tunggalnya.
+    in property <string> tip: "";
+    callback show-tip(string, length, length, string, length);
+    callback hide-tip();
 
     width: 32px;
     height: 32px;
@@ -109,8 +116,18 @@ component DocToolBtn inherits Rectangle {
     border-radius: Design.radius-sm;
 
     btn-touch := TouchArea {
+        // Geometri eksplisit (pola panel/Explorer): tanpa ini
+        // hover tidak terdeteksi andal.
+        x: 0; y: 0; width: 100%; height: 100%;
         mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+        clicked => { root.hide-tip(); root.clicked(); }
+        changed has-hover => {
+            if (self.has-hover && root.tip != "") {
+                root.show-tip(root.tip, root.x + root.width / 2, root.y + root.height, "below", root.height);
+            } else {
+                root.hide-tip();
+            }
+        }
     }
 
     if root.icon-name != "" : SvgIcon {
@@ -363,6 +380,11 @@ export component DocView inherits Rectangle {
     callback doc-pop-out();
     callback doc-toggle-second-logo();
     callback doc-reset();
+    // Tooltip (1 Des 2026): diteruskan host (panel) ke Tooltip
+    // tunggalnya; anchor dalam koordinat DocView. DocWindow tidak
+    // mengisi callback ini (no-op) — tooltip DOC hanya di panel.
+    callback show-tip(string, length, length, string, length);
+    callback hide-tip();
     callback doc-tab-add();
     callback doc-tab-select(int);
     callback doc-tab-close(int);
@@ -408,12 +430,23 @@ export component DocView inherits Rectangle {
                 icon-name: "circle";
                 overlay-icon: "plus";
                 icon-color: Design.accent;
+                // Tooltip (1 Des 2026): ikon lingkaran-plus tidak
+                // menjelaskan fungsinya (tambah/hapus logo kedua).
+                tip: "Tambah/hapus logo kedua";
+                show-tip(t, ax, ay, p, ah) => { root.show-tip(t, ax, ay, p, ah); }
+                hide-tip() => { root.hide-tip(); }
                 clicked => { root.doc-toggle-second-logo(); }
             }
             DocToolBtn {
                 icon-name: "trash";
                 icon-color: Design.status-danger;
                 frame-color: Design.status-danger;
+                // Tooltip (1 Des 2026): ikon tong sampah tidak
+                // menjelaskan fungsinya (reset SEMUA field, bukan
+                // hapus satu item).
+                tip: "Reset Semua";
+                show-tip(t, ax, ay, p, ah) => { root.show-tip(t, ax, ay, p, ah); }
+                hide-tip() => { root.hide-tip(); }
                 clicked => { root.doc-reset(); }
             }
         }
