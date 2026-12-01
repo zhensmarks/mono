@@ -625,7 +625,7 @@ export component LogPanelView inherits Rectangle {
         if !root.collapsed : HSeparator { }
 
         // ----- Isi Konten Panel (sembunyi saat diciutkan) -----
-        if !root.collapsed : Rectangle {
+        if !root.collapsed : content-rect := Rectangle {
             vertical-stretch: 1;
 
             // Timer scroll breadcrumb (lihat properti
@@ -658,150 +658,18 @@ export component LogPanelView inherits Rectangle {
             // selalu punya sidebar). Sidebar SELALU tampil (opsi 3):
             // 40px ikon-saja di panel sempit, 104px + label di
             // panel lebar (qa-compact di atas).
-            ex-tab := HorizontalLayout {
+            // Bar breadcrumb FULL-WIDTH (1 Des 2026, abeng): di atas
+            // sidebar (bukan hanya selebar kolom file) — header
+            // "QUICK ACCESS" dihapus, sidebar mulai sejajar dengan
+            // daftar file (ikon QA = baris file, pitch 28px).
+            ex-tab := VerticalLayout {
                 x: 0; y: 0; width: 100%; height: 100%;
                 visible: root.panel-tab == "EXPLORER";
                 spacing: Design.space-sm;
-
-                // Sidebar Quick Access SELALU tampil (1 Des 2026, abeng
-                // opsi 3): mode sempit (< 380px) = 40px IKON SAJA,
-                // mode lebar = 104px + label (perilaku lama).
-                Rectangle {
-                    width: root.qa-compact ? 40px : 104px;
-                    background: Design.card-bg;
-                    border-radius: Design.radius-sm;
-                    VerticalLayout {
-                        width: 100%; height: 100%;
-                        spacing: 0;
-                        padding: 8px;
-                        if !root.qa-compact : Text {
-                            text: "QUICK ACCESS";
-                            // 10px tanpa letter-spacing (1 Des 2026):
-                            // 11px + spacing 1px = ~101px, tidak muat
-                            // di lebar konten sidebar 88px — header
-                            // terpotong jadi "QUICK ACCES" (terbukti
-                            // GUI). 10px ≈ 78px, muat.
-                            font-size: 10px; font-weight: 800; color: Design.text-muted;
-                            height: 20px;
-                        }
-                        for i in 8 : qa-row := Rectangle {
-                            height: root.ex-qa-paths[i] != "" ? 28px : 0px;
-                            visible: root.ex-qa-paths[i] != "";
-                            // Hover = baris ATAU tombol ×-nya (1 Des
-                            // 2026): × menutupi qa-touch, jadi saat
-                            // kursor di atas ×, qa-touch.has-hover
-                            // jadi false — bila visible/highlight
-                            // hanya ikut qa-touch, × menghilang
-                            // tepat saat mau diklik (terbukti GUI:
-                            // × tidak bisa diklik). OR dengan
-                            // qa-x-touch.has-hover memperbaikinya.
-                            background: (qa-touch.has-hover || qa-x-touch.has-hover) ? Design.bg-hover : transparent;
-                            border-radius: Design.radius-sm;
-                            HorizontalLayout {
-                                width: 100%; height: 100%;
-                                spacing: 4px;
-                                padding-left: root.qa-compact ? 0px : 6px;
-                                padding-right: root.qa-compact ? 0px : 4px;
-                                // Mode ikon-saja: ikon di tengah baris
-                                // (label + spacer disembunyikan di
-                                // bawah via `if` — `visible: false`
-                                // tetap makan ruang layout).
-                                alignment: root.qa-compact ? center : start;
-                                VerticalLayout {
-                                    alignment: center;
-                                    SvgIcon {
-                                        name: root.ex-qa-icons[i] == "" ? "folder" : root.ex-qa-icons[i];
-                                        size: 16px;
-                                        icon-color: Design.accent;
-                                    }
-                                }
-                                if !root.qa-compact : Text {
-                                    text: root.ex-qa-labels[i];
-                                    font-size: 12px;
-                                    color: root.ex-cur-path == root.ex-qa-paths[i] ? Design.accent : Design.text-primary;
-                                    vertical-alignment: center;
-                                    horizontal-stretch: 1;
-                                    overflow: elide;
-                                }
-                                // Ruang untuk tombol × (overlay di atas
-                                // TouchArea baris).
-                                if !root.qa-compact : Rectangle { width: 18px; }
-                            }
-                            // TouchArea baris + geometri penuh (pola
-                            // explorer.slint): dideklarasi sesudah
-                            // HorizontalLayout supaya di atas; tombol
-                            // × overlay sesudahnya supaya tetap bisa
-                            // diklik.
-                            qa-touch := TouchArea {
-                                width: 100%; height: 100%;
-                                mouse-cursor: pointer;
-                                clicked => { tip.hide-tip(); root.ex-nav(root.ex-qa-paths[i]); }
-                                // Tooltip (1 Des 2026, C# sidebar
-                                // ToolTip = Name): di kanan ikon,
-                                // tidak menutupi ikon. Label yang
-                                // ter-elide ("Sep…") tetap butuh ini
-                                // meski di mode label.
-                                changed has-hover => {
-                                    if (self.has-hover) {
-                                        tip.show-tip(root.ex-qa-labels[i], ex-tab.x + (root.qa-compact ? 40px : 104px), ex-tab.y + qa-row.y + 14px, "right", 28px);
-                                    } else {
-                                        tip.hide-tip();
-                                    }
-                                }
-                            }
-                            // × HANYA di mode label (1 Des 2026, opsi
-                            // 3): di 40px ikon-saja, × di tepi kanan
-                            // akan menutupi ikon 16px yang di tengah;
-                            // pin tetap bisa dihapus di mode lebar
-                            // atau di Explorer penuh.
-                            Rectangle {
-                                width: 16px; height: 16px;
-                                x: parent.width - 20px; y: 6px;
-                                // Lihat komentar hover di background
-                                // baris di atas: tanpa OR ini ×
-                                // menghilang saat kursor di atasnya.
-                                visible: !root.qa-compact && (qa-touch.has-hover || qa-x-touch.has-hover);
-                                Text {
-                                    text: "×";
-                                    font-size: 12px; color: Design.text-muted;
-                                    horizontal-alignment: center; vertical-alignment: center;
-                                    width: 100%; height: 100%;
-                                }
-                                qa-x-touch := TouchArea {
-                                    width: 100%; height: 100%;
-                                    mouse-cursor: pointer;
-                                    clicked => { root.ex-qa-remove(i); }
-                                }
-                            }
-                        }
-                        Rectangle { vertical-stretch: 1; }
-                        HSeparator { }
-                        // Roda gigi ikon-saja di bawah sidebar (1 Des
-                        // 2026, abeng): tanpa label "EXPLORER" + selalu
-                        // menempel bawah (stretch DI ATAS tombol, bukan
-                        // di bawah) — tidak peduli daftar QA pendek
-                        // atau panjang. 24px di mode ikon-saja (lebar
-                        // konten sidebar 40-16=24px), 32px di mode
-                        // label.
-                        qa-gear := IconBtn {
-                            icon: "settings";
-                            variant: "ghost";
-                            size: root.qa-compact ? 24px : 32px;
-                            // Tooltip (1 Des 2026, C# "Explorer
-                            // Settings"): di kanan ikon, seperti QA.
-                            tip: "Explorer Settings";
-                            show-tip(t) => { tip.show-tip(t, ex-tab.x + (root.qa-compact ? 40px : 104px), ex-tab.y + self.y + self.height / 2, "right", self.height); }
-                            hide-tip() => { tip.hide-tip(); }
-                            clicked => { root.ex-open-settings(); }
-                        }
-                    }
-                }
-
-                ex-file-col := VerticalLayout {
-                    horizontal-stretch: 1;
-                    spacing: Design.space-sm;
-
-                // Path Bar Ringkas: naik + path + muat ulang.
+                // Path Bar Ringkas FULL-WIDTH (1 Des 2026, abeng):
+                // naik + path + muat ulang; menembus sampai tepi kiri
+                // panel, di atas sidebar QA (dulu hanya selebar kolom
+                // file — ikon QA jadi tidak sejajar dengan isi).
                 Rectangle {
                     height: 32px;
                     background: Design.bg-input;
@@ -841,7 +709,7 @@ export component LogPanelView inherits Rectangle {
                                     // (Alt+Up)"): di bawah tombol.
                                     changed has-hover => {
                                         if (self.has-hover) {
-                                            tip.show-tip("Up (Alt+Up)", ex-tab.x + ex-file-col.x + up-wrap.x + 11px, ex-tab.y + ex-file-col.y + 32px, "below", 32px);
+                                            tip.show-tip("Up (Alt+Up)", ex-tab.x + up-wrap.x + 11px, ex-tab.y + 32px, "below", 32px);
                                         } else {
                                             tip.hide-tip();
                                         }
@@ -941,7 +809,7 @@ export component LogPanelView inherits Rectangle {
                                     // (F5)"): di bawah tombol.
                                     changed has-hover => {
                                         if (self.has-hover) {
-                                            tip.show-tip("Refresh (F5)", ex-tab.x + ex-file-col.x + ref-wrap.x + 11px, ex-tab.y + ex-file-col.y + 32px, "below", 32px);
+                                            tip.show-tip("Refresh (F5)", ex-tab.x + ref-wrap.x + 11px, ex-tab.y + 32px, "below", 32px);
                                         } else {
                                             tip.hide-tip();
                                         }
@@ -959,62 +827,232 @@ export component LogPanelView inherits Rectangle {
                     }
                 }
 
-                // Daftar folder nyata (scroll) — dari Rust.
-                if root.ex-root-error != "" : Text {
-                    text: root.ex-root-error;
-                    font-size: Design.font-body;
-                    color: Design.text-muted;
-                    wrap: word-wrap;
-                }
-                if root.ex-root-error == "" && root.ex-it-names.length == 0 : Text {
-                    text: "Folder ini kosong";
-                    font-size: Design.font-body;
-                    color: Design.text-muted;
-                    horizontal-alignment: center;
-                }
-                if root.ex-root-error == "" : ex-file-flick := Flickable {
+                ex-body := HorizontalLayout {
+                    spacing: Design.space-sm;
                     vertical-stretch: 1;
-                    // Tooltip hilang saat scroll (1 Des 2026): baris
-                    // bergerak, anchor tooltip jadi basi.
-                    changed content-y => { tip.hide-tip(); }
-                    VerticalLayout {
-                        spacing: 0px;
-                        for item[i] in root.ex-it-names : ExplorerRow {
-                            name: item;
-                            kind: root.ex-it-kinds[i];
-                            icon: root.ex-it-icons[i];
-                            size: root.ex-it-sizes[i];
-                            date: root.ex-it-dates[i];
-                            // Tanggal hilang di panel sempit (opsi 3).
-                            show-date: !root.qa-compact;
-                            // Tooltip (1 Des 2026, C# DisplayTooltip):
-                            // panel tidak punya mode cari, jadi teks =
-                            // nama saja. tip-y = tepi bawah baris di
-                            // dalam konten Flickable; host menambahkan
-                            // posisi + scroll di badan callback.
-                            tip: item;
-                            tip-x: ex-tab.x + ex-file-col.x + ex-file-col.width / 2;
-                            tip-y: i * 26px + 26px;
-                            show-tip(t, ax, ay, p, ah) => { tip.show-tip(t, ax, ex-tab.y + ex-file-flick.y + ex-file-flick.content-y + ay, p, ah); }
-                            hide-tip() => { tip.hide-tip(); }
-                            selected: root.ex-sel-path == root.ex-it-paths[i];
-                            clicked => { root.ex-sel-path = root.ex-it-paths[i]; }
-                            double-clicked => {
-                                if (root.ex-it-isdir[i]) {
-                                    root.ex-nav(root.ex-it-paths[i]);
-                                } else {
-                                    root.ex-open-file(root.ex-it-paths[i]);
+
+                    // Sidebar Quick Access SELALU tampil (1 Des 2026, abeng
+                    // opsi 3): mode sempit (< 380px) = 40px IKON SAJA,
+                    // mode lebar = 104px + label (perilaku lama).
+                    Rectangle {
+                        width: root.qa-compact ? 40px : 104px;
+                        // Tinggi sidebar WAJIB eksplisit dari
+                        // content-rect (1 Des 2026, regresi pathbar
+                        // full-width): `height: 100%` TIDAK jalan di
+                        // anak HorizontalLayout — terukur jadi tinggi
+                        // konten saja (~88px: baris QA + gear), gear
+                        // menempel di bawah baris QA (y 286, bukan
+                        // 679) saat daftar file pendek; begitu daftar
+                        // panjang, tinggi ikut kolom file dan gear
+                        // kembali ke bawah. Diagnostik warna (merah/
+                        // hijau/biru) membuktikan content-rect TINGGI
+                        // penuh (y 209-699) sementara sidebar
+                        // `height: 100%` tetap pendek — persentase
+                        // tidak ter-resolve ke tinggi ex-body. Rumus:
+                        // tinggi content-rect − bar breadcrumb 32px
+                        // − spacing ex-tab 8px = tinggi ex-body.
+                        height: content-rect.height - 40px;
+                        background: Design.card-bg;
+                        border-radius: Design.radius-sm;
+                        VerticalLayout {
+                            width: 100%; height: 100%;
+                            spacing: 0;
+                            // Header "QUICK ACCESS" DIHAPUS (1 Des 2026,
+                            // abeng): bar breadcrumb kini full-width di
+                            // atas sidebar, jadi tidak ada lagi ruang
+                            // header — dan sidebar harus mulai SEJAJAR
+                            // dengan daftar file. Label per item QA di
+                            // mode lebar TETAP ada (itu isi, bukan header).
+                            // padding-top 0 = ikon QA sejajar baris file:
+                            // baris file 1 tengah = bar 32 + spacing 8 +
+                            // 13 = 53; QA1 tengah = 32 + 8 + 0 + 14 = 54
+                            // (selisih 1px, toleransi); pitch SAMA 28px
+                            // (QA 28, file 26 + spacing 2) jadi baris
+                            // ke-2 dst. ikut sejajar.
+                            padding-top: 0px;
+                            padding-bottom: 8px;
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            for i in 8 : qa-row := Rectangle {
+                                height: root.ex-qa-paths[i] != "" ? 28px : 0px;
+                                visible: root.ex-qa-paths[i] != "";
+                                // Hover = baris ATAU tombol ×-nya (1 Des
+                                // 2026): × menutupi qa-touch, jadi saat
+                                // kursor di atas ×, qa-touch.has-hover
+                                // jadi false — bila visible/highlight
+                                // hanya ikut qa-touch, × menghilang
+                                // tepat saat mau diklik (terbukti GUI:
+                                // × tidak bisa diklik). OR dengan
+                                // qa-x-touch.has-hover memperbaikinya.
+                                background: (qa-touch.has-hover || qa-x-touch.has-hover) ? Design.bg-hover : transparent;
+                                border-radius: Design.radius-sm;
+                                HorizontalLayout {
+                                    width: 100%; height: 100%;
+                                    spacing: 4px;
+                                    padding-left: root.qa-compact ? 0px : 6px;
+                                    padding-right: root.qa-compact ? 0px : 4px;
+                                    // Mode ikon-saja: ikon di tengah baris
+                                    // (label + spacer disembunyikan di
+                                    // bawah via `if` — `visible: false`
+                                    // tetap makan ruang layout).
+                                    alignment: root.qa-compact ? center : start;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        SvgIcon {
+                                            name: root.ex-qa-icons[i] == "" ? "folder" : root.ex-qa-icons[i];
+                                            size: 16px;
+                                            icon-color: Design.accent;
+                                        }
+                                    }
+                                    if !root.qa-compact : Text {
+                                        text: root.ex-qa-labels[i];
+                                        font-size: 12px;
+                                        color: root.ex-cur-path == root.ex-qa-paths[i] ? Design.accent : Design.text-primary;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                        overflow: elide;
+                                    }
+                                    // Ruang untuk tombol × (overlay di atas
+                                    // TouchArea baris).
+                                    if !root.qa-compact : Rectangle { width: 18px; }
+                                }
+                                // TouchArea baris + geometri penuh (pola
+                                // explorer.slint): dideklarasi sesudah
+                                // HorizontalLayout supaya di atas; tombol
+                                // × overlay sesudahnya supaya tetap bisa
+                                // diklik.
+                                qa-touch := TouchArea {
+                                    width: 100%; height: 100%;
+                                    mouse-cursor: pointer;
+                                    clicked => { tip.hide-tip(); root.ex-nav(root.ex-qa-paths[i]); }
+                                    // Tooltip (1 Des 2026, C# sidebar
+                                    // ToolTip = Name): di kanan ikon,
+                                    // tidak menutupi ikon. Label yang
+                                    // ter-elide ("Sep…") tetap butuh ini
+                                    // meski di mode label.
+                                    changed has-hover => {
+                                        if (self.has-hover) {
+                                            tip.show-tip(root.ex-qa-labels[i], ex-tab.x + (root.qa-compact ? 40px : 104px), ex-tab.y + ex-body.y + qa-row.y + 14px, "right", 28px);
+                                        } else {
+                                            tip.hide-tip();
+                                        }
+                                    }
+                                }
+                                // × HANYA di mode label (1 Des 2026, opsi
+                                // 3): di 40px ikon-saja, × di tepi kanan
+                                // akan menutupi ikon 16px yang di tengah;
+                                // pin tetap bisa dihapus di mode lebar
+                                // atau di Explorer penuh.
+                                Rectangle {
+                                    width: 16px; height: 16px;
+                                    x: parent.width - 20px; y: 6px;
+                                    // Lihat komentar hover di background
+                                    // baris di atas: tanpa OR ini ×
+                                    // menghilang saat kursor di atasnya.
+                                    visible: !root.qa-compact && (qa-touch.has-hover || qa-x-touch.has-hover);
+                                    Text {
+                                        text: "×";
+                                        font-size: 12px; color: Design.text-muted;
+                                        horizontal-alignment: center; vertical-alignment: center;
+                                        width: 100%; height: 100%;
+                                    }
+                                    qa-x-touch := TouchArea {
+                                        width: 100%; height: 100%;
+                                        mouse-cursor: pointer;
+                                        clicked => { root.ex-qa-remove(i); }
+                                    }
+                                }
+                            }
+                            Rectangle { vertical-stretch: 1; }
+                            HSeparator { }
+                            // Roda gigi ikon-saja di bawah sidebar (1 Des
+                            // 2026, abeng): tanpa label "EXPLORER" + selalu
+                            // menempel bawah (stretch DI ATAS tombol, bukan
+                            // di bawah) — tidak peduli daftar QA pendek
+                            // atau panjang. 24px di mode ikon-saja (lebar
+                            // konten sidebar 40-16=24px), 32px di mode
+                            // label.
+                            qa-gear := IconBtn {
+                                icon: "settings";
+                                variant: "ghost";
+                                size: root.qa-compact ? 24px : 32px;
+                                // Tooltip (1 Des 2026, C# "Explorer
+                                // Settings"): di kanan ikon, seperti QA.
+                                tip: "Explorer Settings";
+                                show-tip(t) => { tip.show-tip(t, ex-tab.x + (root.qa-compact ? 40px : 104px), ex-tab.y + ex-body.y + self.y + self.height / 2, "right", self.height); }
+                                hide-tip() => { tip.hide-tip(); }
+                                clicked => { root.ex-open-settings(); }
+                            }
+                        }
+                    }
+
+                    ex-file-col := VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: Design.space-sm;
+
+                    // Daftar folder nyata (scroll) — dari Rust.
+                    if root.ex-root-error != "" : Text {
+                        text: root.ex-root-error;
+                        font-size: Design.font-body;
+                        color: Design.text-muted;
+                        wrap: word-wrap;
+                    }
+                    if root.ex-root-error == "" && root.ex-it-names.length == 0 : Text {
+                        text: "Folder ini kosong";
+                        font-size: Design.font-body;
+                        color: Design.text-muted;
+                        horizontal-alignment: center;
+                    }
+                    if root.ex-root-error == "" : ex-file-flick := Flickable {
+                        vertical-stretch: 1;
+                        // Tooltip hilang saat scroll (1 Des 2026): baris
+                        // bergerak, anchor tooltip jadi basi.
+                        changed content-y => { tip.hide-tip(); }
+                        VerticalLayout {
+                            // Pitch 28px = pitch baris QA (1 Des 2026):
+                            // baris file 26px + spacing 2px, supaya ikon QA
+                            // sejajar baris file ke-1, ke-2, dst. (bukan
+                            // cuma baris pertama — pitch harus SAMA, kalau
+                            // tidak meleset 2px tiap baris). Pola yang sama
+                            // dengan daftar file Explorer penuh (spacing 2px).
+                            spacing: 2px;
+                            for item[i] in root.ex-it-names : ExplorerRow {
+                                name: item;
+                                kind: root.ex-it-kinds[i];
+                                icon: root.ex-it-icons[i];
+                                size: root.ex-it-sizes[i];
+                                date: root.ex-it-dates[i];
+                                // Tanggal hilang di panel sempit (opsi 3).
+                                show-date: !root.qa-compact;
+                                // Tooltip (1 Des 2026, C# DisplayTooltip):
+                                // panel tidak punya mode cari, jadi teks =
+                                // nama saja. tip-y = tepi bawah baris di
+                                // dalam konten Flickable; host menambahkan
+                                // posisi + scroll di badan callback.
+                                tip: item;
+                                tip-x: ex-tab.x + ex-file-col.x + ex-file-col.width / 2;
+                                tip-y: i * 28px + 26px;
+                                show-tip(t, ax, ay, p, ah) => { tip.show-tip(t, ax, ex-tab.y + ex-body.y + ex-file-flick.y + ex-file-flick.content-y + ay, p, ah); }
+                                hide-tip() => { tip.hide-tip(); }
+                                selected: root.ex-sel-path == root.ex-it-paths[i];
+                                clicked => { root.ex-sel-path = root.ex-it-paths[i]; }
+                                double-clicked => {
+                                    if (root.ex-it-isdir[i]) {
+                                        root.ex-nav(root.ex-it-paths[i]);
+                                    } else {
+                                        root.ex-open-file(root.ex-it-paths[i]);
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                // Footer TANPA tombol (1 Des 2026, abeng): tombol
-                // "KIRIM KE FORJA" + "Buka Window Baru" DIHAPUS dari
-                // panel — di C# panel tidak punya keduanya; "KIRIM KE
-                // FORJA" tetap di toolbar Explorer penuh, window baru
-                // lewat Ctrl+N (global, keys-scope main.slint).
+                    // Footer TANPA tombol (1 Des 2026, abeng): tombol
+                    // "KIRIM KE FORJA" + "Buka Window Baru" DIHAPUS dari
+                    // panel — di C# panel tidak punya keduanya; "KIRIM KE
+                    // FORJA" tetap di toolbar Explorer penuh, window baru
+                    // lewat Ctrl+N (global, keys-scope main.slint).
+                    }
                 }
             }
 

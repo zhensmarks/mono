@@ -2160,13 +2160,30 @@ export component ExplorerView inherits Rectangle {
                     VerticalLayout {
                         width: 100%; height: 100%;
                         spacing: 0;
-                        padding: 8px;
-                        Text {
-                            text: "QUICK ACCESS";
-                            font-size: 11px; font-weight: 800; color: Design.text-muted;
-                            letter-spacing: 1px;
-                            height: 20px;
-                        }
+                        // Header "QUICK ACCESS" DIHAPUS (1 Des 2026,
+                        // abeng): path bar Explorer SUDAH full-width di
+                        // atas sidebar — sidebar harus mulai SEJAJAR
+                        // dengan daftar file. padding-top 28px = pengganti
+                        // header 20px + padding 8px: baris file 1 tengah
+                        // = header kolom 24 + padding flick 4 + 13 = 41;
+                        // QA1 tengah = 28 + 14 = 42 (selisih 1px,
+                        // toleransi); pitch SAMA 28px (QA 28, file 26 +
+                        // spacing 2) jadi baris ke-2 dst. ikut sejajar.
+                        // +18px bila baris pertama ber-header grup
+                        // (GROUP Date/Type aktif — default): baris
+                        // ber-header 44px vs 26px tanpa header, jadi
+                        // isi baris 1 turun 18px (terukur: QA1 277,5
+                        // vs baris 1 294,5, Δ17px, sebelum perbaikan).
+                        // view-headers[0] != "" = baris pertama punya
+                        // header (array selalu 64 entri; "" bila tanpa
+                        // grup / saat mencari). (Hanya layout
+                        // Vertical/DETAIL — layout lain tidak punya
+                        // header kolom 24px, jadi offsetnya beda;
+                        // lihat PERUBAHAN.md.)
+                        padding-top: root.view-headers[0] != "" ? 46px : 28px;
+                        padding-bottom: 8px;
+                        padding-left: 8px;
+                        padding-right: 8px;
                         for i in 8 : ex-qa-row := Rectangle {
                             height: root.qa-paths[i] != "" ? 28px : 0px;
                             visible: root.qa-paths[i] != "";
