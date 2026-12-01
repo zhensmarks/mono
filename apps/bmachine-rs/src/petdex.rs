@@ -33,10 +33,11 @@ pub const ATLAS_COLS: u32 = 8;
 pub const FRAME_W: u32 = 192;
 pub const FRAME_H: u32 = 208;
 
-/// Folder pets BMachine — di samping DB (`<APPDATA>/BMachine/Pets/`).
+/// Folder pets BMachine — di samping DB Rust (`<APPDATA>/BMachine-Rust/Pets/`).
+/// DIPISAH dari C# (keputusan abeng 1 Des 2026): folder data port di
+/// `BMachine-Rust`, bukan lagi `BMachine` yang dipakai bersama C#.
 pub fn pets_dir() -> PathBuf {
-    let app_data = std::env::var("APPDATA").unwrap_or_else(|_| ".".to_string());
-    Path::new(&app_data).join("BMachine").join("Pets")
+    crate::db::rust_app_data_dir().join("Pets")
 }
 
 pub fn pet_page_url(slug: &str) -> String {

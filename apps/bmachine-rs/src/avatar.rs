@@ -3,16 +3,16 @@
 //! Model mengikuti C# (`SettingsViewModel.cs`, `User.Avatar`):
 //! `"default"` | `"preset:<nama-file>"` | `"custom:<path>"`.
 //! Port ini hanya memakai `custom:` — file gambar DIPILIH user lewat
-//! file picker lalu DISALIN ke folder data aplikasi (`<APPDATA>/BMachine`,
-//! satu folder dengan `BMachine.db`) supaya avatar tetap tampil walau
+//! file picker lalu DISALIN ke folder data aplikasi (`<APPDATA>/BMachine-Rust`,
+//! satu folder dengan `BMachine.db` port) supaya avatar tetap tampil walau
 //! file aslinya dipindah/dihapus. C# sendiri hanya menyimpan referensi
 //! path (`custom:path` tanpa salin); penyalinan ini penyimpangan sadar
 //! dari C# sesuai instruksi abeng ("file gambar DISALIN ke folder data
 //! aplikasi").
 //!
 //! Format nilai `custom:` tetap sama seperti C# (`custom:<path absolut>`)
-//! sehingga DB tetap bisa dibaca C# (path salinan ada di folder data
-//! yang sama dengan yang dipakai C#).
+//! sehingga file DB port tetap bisa dibaca C# (format sama — hanya
+//! lokasinya beda sejak pemisahan 1 Des 2026).
 //!
 //! Decode memakai crate `image` (fitur `png` + `jpeg`, pola yang sama
 //! dengan `petdex::decode_sheet`) lalu dibungkus jadi `slint::Image`

@@ -11355,7 +11355,9 @@ fn main() -> Result<(), slint::PlatformError> {
         _sim_timers.push(sim_up);
     }
 
-    // Inisialisasi Database SQLite BMachine.db nyata di AppData/BMachine
+    // Inisialisasi Database SQLite BMachine.db nyata di
+    // AppData/BMachine-Rust (TERPISAH dari C# yang di AppData/BMachine
+    // — keputusan abeng 1 Des 2026; di-seed sekali dari DB C#)
     let db = match DatabaseService::init() {
         Ok(d) => Some(Arc::new(Mutex::new(d))),
         Err(e) => {
@@ -19966,9 +19968,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let proc_log_w = Arc::clone(&proc_log);
         ui.on_copy_log(move || {
             let lines = proc_log_w.lock().unwrap().get_display_lines(1000);
-            let dir = std::env::var("APPDATA")
-                .map(|a| std::path::PathBuf::from(a).join("BMachine"))
-                .unwrap_or_else(|_| std::env::temp_dir());
+            let dir = crate::db::rust_app_data_dir();
+            let _ = std::fs::create_dir_all(&dir);
             let path = dir.join("bmachine_log.txt");
             match std::fs::write(&path, lines.join("\n")) {
                 Ok(_) => {

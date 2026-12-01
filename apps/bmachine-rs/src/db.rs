@@ -21,12 +21,167 @@ pub struct DatabaseService {
     pub database_path: PathBuf,
 }
 
+/// Folder data port Rust — DIPISAH dari C# (keputusan abeng 1 Des 2026,
+/// 08:14–08:15): C# tetap `%APPDATA%\BMachine`, port Rust
+/// `%APPDATA%\BMachine-Rust`. Nama file (`BMachine.db`) dan format
+/// (KeyValueStore) SAMA — hanya lokasinya beda, supaya pengaturan di
+/// satu aplikasi tidak mengubah aplikasi lain.
+pub fn rust_app_data_dir() -> PathBuf {
+    let app_data = std::env::var("APPDATA").unwrap_or_else(|_| ".".to_string());
+    Path::new(&app_data).join("BMachine-Rust")
+}
+
+/// Path database C# (`%APPDATA%\BMachine\BMachine.db`) — HANYA dibaca
+/// sekali saat seed pertama (lihat `seed_from_csharp`). Port TIDAK
+/// PERNAH menulis ke file ini.
+pub fn csharp_db_path() -> PathBuf {
+    let app_data = std::env::var("APPDATA").unwrap_or_else(|_| ".".to_string());
+    Path::new(&app_data).join("BMachine").join("BMachine.db")
+}
+
+/// Seed SEKALI dari instalasi C# ke folder Rust: DB + file pendamping
+/// milik port yang sudah ada di folder lama. Kedua path eksplisit
+/// (bukan baca env di dalam) supaya bisa dites tanpa ubah APPDATA.
+/// Dipanggil `init()` hanya bila `BMachine-Rust/BMachine.db` belum
+/// ada; tidak pernah menimpa DB Rust yang sudah ada, dan tidak pernah
+/// menulis apa pun ke folder C#. Semua kegagalan bersifat best-effort
+/// (dicatat ke stderr, lalu mulai dari DB kosong) — seed yang gagal
+/// tidak boleh menggagalkan startup aplikasi.
+fn seed_from_csharp(rust_dir: &Path, csharp_db: &Path) {
+    let _ = fs::create_dir_all(rust_dir);
+    let dest = rust_dir.join("BMachine.db");
+    if dest.exists() {
+        return; // sudah pernah di-seed / sudah ada → jangan timpa
+    }
+    if !csharp_db.exists() {
+        return;
+    }
+    // Validasi dulu: harus SQLite + tabel KeyValueStore (bila file
+    // C# rusak/bukan DB BMachine, mulai dari kosong saja).
+    if let Err(e) = DatabaseService::validate_bmachine_db(csharp_db) {
+        eprintln!("Seed DB dari C# dilewati: {}", e);
+        return;
+    }
+    // VACUUM INTO = salinan konsisten (snapshot) meski C# sedang
+    // jalan dan WAL-nya belum di-checkpoint; salin file mentah bisa
+    // kehilangan tulisan yang masih di -wal. Sumber dibuka read-only.
+    let seeded = (|| -> std::result::Result<(), String> {
+        let src = Connection::open_with_flags(
+            &csharp_db,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .map_err(|e| format!("tidak bisa membuka DB C#: {}", e))?;
+        let _ = src.execute_batch("PRAGMA busy_timeout=15000;");
+        src.execute(
+            "VACUUM INTO ?1",
+            params![dest.to_string_lossy().to_string()],
+        )
+        .map_err(|e| format!("VACUUM INTO gagal: {}", e))?;
+        Ok(())
+    })();
+    match seeded {
+        Ok(()) => {
+            eprintln!(
+                "Seed DB: menyalin database C# ke {} (sekali saja)",
+                dest.display()
+            );
+        }
+        Err(e) => {
+            // Fallback: salin file mentah (terbaik yang bisa dilakukan
+            // bila VACUUM INTO ditolak — mis. DB C# terkunci). Bila
+            // ini pun gagal, mulai dari DB kosong.
+            eprintln!("Seed DB via VACUUM INTO gagal ({}); coba salin file", e);
+            if fs::copy(&csharp_db, &dest).is_err() {
+                eprintln!("Seed DB gagal — mulai dari database kosong");
+                return;
+            }
+        }
+    }
+    // File pendamping (best-effort, hanya bila tujuan belum ada):
+    // - avatar: salin file yang dirujuk kunci `User.Avatar`
+    //   (`custom:<path>`), lalu arahkan kunci itu ke salinan baru
+    //   supaya avatar tidak terus menunjuk folder C#.
+    // - `mantra-nama-settings.json`: pengaturan Toolbox.
+    // - `Pets/`: data PetDex milik port.
+    // TIDAK disalin: `applied_hot_version.txt` (versi hot-update C#
+    // dan Rust berbeda jalurnya — marker tiap aplikasi harus mulai
+    // dari kosong di foldernya sendiri) dan `bmachine_log.txt`
+    // (log lama tidak perlu dibawa).
+    let old_dir = csharp_db
+        .parent()
+        .map(|p| p.to_path_buf())
+        .unwrap_or_else(|| PathBuf::from("."));
+    if let Ok(conn) = Connection::open(&dest) {
+        let avatar_key: Option<String> = conn
+            .query_row(
+                "SELECT Value FROM KeyValueStore WHERE Key = 'User.Avatar'",
+                [],
+                |row| row.get(0),
+            )
+            .ok()
+            .map(|v: String| unquote_db_string(&v));
+        if let Some(val) = avatar_key {
+            if let Some(old_path) = val.strip_prefix("custom:") {
+                let old_path = Path::new(old_path);
+                if old_path.starts_with(&old_dir) {
+                    if let Some(name) = old_path.file_name() {
+                        let new_path = rust_dir.join(name);
+                        if !new_path.exists() && fs::copy(old_path, &new_path).is_ok() {
+                            let _ = conn.execute(
+                                "UPDATE KeyValueStore SET Value = ?1 WHERE Key = 'User.Avatar'",
+                                params![format!("custom:{}", new_path.display())],
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let mantra_src = old_dir.join("mantra-nama-settings.json");
+    let mantra_dst = rust_dir.join("mantra-nama-settings.json");
+    if mantra_src.exists() && !mantra_dst.exists() {
+        let _ = fs::copy(&mantra_src, &mantra_dst);
+    }
+    let pets_src = old_dir.join("Pets");
+    let pets_dst = rust_dir.join("Pets");
+    if pets_src.is_dir() && !pets_dst.exists() {
+        copy_dir_recursive(&pets_src, &pets_dst);
+    }
+}
+
+/// Salin direktori secara rekursif (best-effort: file yang gagal
+/// disalin dilewati, sisanya tetap disalin).
+fn copy_dir_recursive(src: &Path, dst: &Path) {
+    let Ok(entries) = fs::read_dir(src) else {
+        return;
+    };
+    let _ = fs::create_dir_all(dst);
+    for entry in entries.flatten() {
+        let from = entry.path();
+        let to = dst.join(entry.file_name());
+        if from.is_dir() {
+            copy_dir_recursive(&from, &to);
+        } else {
+            let _ = fs::copy(&from, &to);
+        }
+    }
+}
+
 impl DatabaseService {
     pub fn init() -> Result<Self> {
-        let app_data = std::env::var("APPDATA").unwrap_or_else(|_| ".".to_string());
-        let dir = Path::new(&app_data).join("BMachine");
+        let dir = rust_app_data_dir();
         let _ = fs::create_dir_all(&dir);
         let db_path = dir.join("BMachine.db");
+
+        // Seed SEKALI dari DB C# (keputusan abeng 1 Des 2026, 08:14–
+        // 08:15): bila DB Rust belum ada tapi DB C# ada, salin isinya
+        // supaya Trello, path master, dan semua pengaturan lama kebawa
+        // tanpa setting ulang. Sesudah seed, kedua DB sepenuhnya
+        // independen — tulis di Rust tidak pernah menyentuh file C#,
+        // dan sebaliknya. DB Rust yang sudah ada TIDAK PERNAH ditimpa.
+        if !db_path.exists() {
+            seed_from_csharp(&dir, &csharp_db_path());
+        }
 
         let conn = Connection::open(&db_path)?;
 
@@ -637,5 +792,192 @@ mod tests {
         // File asli tidak berubah (hanya dibaca + disalin).
         assert_eq!(fs::metadata(&src_path).unwrap().len(), orig_len);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Skenario seed lengkap (pemakaian `seed_from_csharp` langsung,
+    /// tanpa ubah env APPDATA — aman paralel): folder C# palsu berisi
+    /// DB (mode WAL) + avatar + mantra + Pets + marker hot-version.
+    /// Mengembalikan folder C# + koneksi DB C# yang MASIH TERBUKA —
+    /// simulasi C# sedang jalan saat seed dibaca.
+    fn fake_csharp_folder(dir: &Path) -> (PathBuf, DatabaseService) {
+        let old_dir = dir.join("BMachine");
+        let _ = fs::create_dir_all(&old_dir);
+        // DB C# dengan satu kunci penanda + kunci avatar.
+        let csharp_db = old_dir.join("BMachine.db");
+        let mut db = open_test_db(&csharp_db);
+        db.conn
+            .execute_batch("PRAGMA journal_mode=WAL;")
+            .unwrap();
+        db.set("Seed.Test.Marker", "dari-C#", "String").unwrap();
+        db.set(
+            "User.Avatar",
+            &format!("custom:{}", old_dir.join("avatar.png").display()),
+            "String",
+        )
+        .unwrap();
+        fs::write(old_dir.join("avatar.png"), b"palsu-png").unwrap();
+        fs::write(
+            old_dir.join("mantra-nama-settings.json"),
+            b"{\"use_regex\":true}",
+        )
+        .unwrap();
+        let pets = old_dir.join("Pets").join("kucing");
+        let _ = fs::create_dir_all(&pets);
+        fs::write(pets.join("sprite.png"), b"palsu-sprite").unwrap();
+        fs::write(old_dir.join("applied_hot_version.txt"), b"15.15").unwrap();
+        (old_dir, db)
+    }
+
+    #[test]
+    fn seed_copies_csharp_db_and_sidecars_once() {
+        let dir = test_dir("seed-once");
+        let (old_dir, _csharp_live) = fake_csharp_folder(&dir);
+        let csharp_db = old_dir.join("BMachine.db");
+        let before = fs::read(&csharp_db).unwrap();
+        let rust_dir = dir.join("BMachine-Rust");
+
+        // Seed pertama: DB + sidecar tersalin, file C# utuh.
+        // (`_csharp_live` masih terbuka — C# sedang jalan.)
+        seed_from_csharp(&rust_dir, &csharp_db);
+        let rust_db = rust_dir.join("BMachine.db");
+        assert!(rust_db.exists(), "DB Rust hasil seed harus ada");
+        let live = open_existing_db(&rust_db);
+        assert_eq!(
+            live.get("Seed.Test.Marker").as_deref(),
+            Some("dari-C#"),
+            "kunci penanda C# harus ikut tersalin"
+        );
+        assert_eq!(
+            fs::read(&csharp_db).unwrap(),
+            before,
+            "file DB C# tidak boleh berubah oleh seed"
+        );
+        // Avatar tersalin + kunci diarahkan ke salinan baru.
+        assert_eq!(
+            fs::read(rust_dir.join("avatar.png")).unwrap(),
+            b"palsu-png"
+        );
+        assert_eq!(
+            live.get("User.Avatar").as_deref(),
+            Some(&format!("custom:{}", rust_dir.join("avatar.png").display())[..]),
+            "kunci avatar harus menunjuk salinan di folder Rust"
+        );
+        // Mantra + Pets tersalin; marker hot-version TIDAK ikut.
+        assert_eq!(
+            fs::read_to_string(rust_dir.join("mantra-nama-settings.json")).unwrap(),
+            "{\"use_regex\":true}"
+        );
+        assert_eq!(
+            fs::read(rust_dir.join("Pets").join("kucing").join("sprite.png")).unwrap(),
+            b"palsu-sprite"
+        );
+        assert!(
+            !rust_dir.join("applied_hot_version.txt").exists(),
+            "marker hot-version C# tidak boleh ikut (versi tiap aplikasi beda)"
+        );
+        drop(live);
+
+        // Seed KEDUA tidak boleh menimpa: ubah DB Rust + tambah kunci
+        // baru di C# sesudah seed pertama → Rust tetap seperti semula.
+        {
+            let mut live = open_existing_db(&rust_db);
+            live.set("Seed.Test.Marker", "diubah-di-Rust", "String")
+                .unwrap();
+        }
+        {
+            let mut csharp = open_existing_db(&csharp_db);
+            csharp
+                .set("Seed.Test.Baru", "muncul-belakangan", "String")
+                .unwrap();
+        }
+        seed_from_csharp(&rust_dir, &csharp_db);
+        let live = open_existing_db(&rust_db);
+        assert_eq!(
+            live.get("Seed.Test.Marker").as_deref(),
+            Some("diubah-di-Rust"),
+            "seed kedua tidak boleh menimpa DB Rust"
+        );
+        assert_eq!(
+            live.get("Seed.Test.Baru"),
+            None,
+            "kunci C# yang muncul sesudah seed tidak boleh ikut tersalin"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn seed_does_not_overwrite_existing_rust_db() {
+        let dir = test_dir("seed-keep");
+        let (old_dir, _csharp_live) = fake_csharp_folder(&dir);
+        let rust_dir = dir.join("BMachine-Rust");
+        let _ = fs::create_dir_all(&rust_dir);
+        let rust_db = rust_dir.join("BMachine.db");
+        {
+            let mut live = open_test_db(&rust_db);
+            live.set("Seed.Test.Marker", "punya-Rust", "String")
+                .unwrap();
+        }
+        seed_from_csharp(&rust_dir, &old_dir.join("BMachine.db"));
+        let live = open_existing_db(&rust_db);
+        assert_eq!(
+            live.get("Seed.Test.Marker").as_deref(),
+            Some("punya-Rust"),
+            "DB Rust yang sudah ada tidak boleh ditimpa seed"
+        );
+        // File C# tetap utuh meski seed dilewati.
+        assert!(old_dir.join("BMachine.db").exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn seed_skips_invalid_csharp_db() {
+        let dir = test_dir("seed-invalid");
+        let old_dir = dir.join("BMachine");
+        let _ = fs::create_dir_all(&old_dir);
+        fs::write(old_dir.join("BMachine.db"), b"bukan-sqlite").unwrap();
+        let rust_dir = dir.join("BMachine-Rust");
+        seed_from_csharp(&rust_dir, &old_dir.join("BMachine.db"));
+        assert!(
+            !rust_dir.join("BMachine.db").exists(),
+            "DB C# tidak valid → mulai kosong, jangan salin sampah"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn seed_skips_when_no_csharp_db() {
+        let dir = test_dir("seed-none");
+        let rust_dir = dir.join("BMachine-Rust");
+        seed_from_csharp(&rust_dir, &dir.join("BMachine").join("BMachine.db"));
+        assert!(
+            !rust_dir.join("BMachine.db").exists(),
+            "tanpa DB C# → tidak ada yang di-seed"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rust_and_csharp_db_paths_are_split() {
+        // Tanpa ubah env: nama folder tujuan selalu terpisah.
+        assert_eq!(
+            rust_app_data_dir().file_name().and_then(|s| s.to_str()),
+            Some("BMachine-Rust")
+        );
+        assert_eq!(
+            csharp_db_path().file_name().and_then(|s| s.to_str()),
+            Some("BMachine.db")
+        );
+        assert_eq!(
+            csharp_db_path()
+                .parent()
+                .and_then(|p| p.file_name())
+                .and_then(|s| s.to_str()),
+            Some("BMachine")
+        );
+        assert_ne!(
+            rust_app_data_dir(),
+            csharp_db_path().parent().unwrap().to_path_buf(),
+            "folder Rust dan folder C# harus berbeda"
+        );
     }
 }

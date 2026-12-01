@@ -718,9 +718,13 @@ impl LocalUpdateService {
 // Versi hot-apply (C# AppliedHotVersionFile)
 // ---------------------------------------------------------------------------
 
+/// Penanda versi hot-update port Rust — DIPISAH dari C# (keputusan
+/// abeng 1 Des 2026): C# memakai file yang sama namanya di
+/// `%APPDATA%\BMachine`, jadi marker di folder bersama bisa dibaca
+/// silang dan membuat salah satu aplikasi melewatkan update-nya
+/// sendiri. Marker port tinggal di `%APPDATA%\BMachine-Rust`.
 fn applied_hot_file() -> PathBuf {
-    let app_data = std::env::var("APPDATA").unwrap_or_else(|_| ".".to_string());
-    Path::new(&app_data).join("BMachine").join("applied_hot_version.txt")
+    crate::db::rust_app_data_dir().join("applied_hot_version.txt")
 }
 
 pub fn read_applied_hot_version() -> Option<String> {

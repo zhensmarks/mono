@@ -922,12 +922,12 @@ impl Default for NamaSettings {
     }
 }
 
-/// Path file pengaturan (C# `SettingsPath`).
+/// Path file pengaturan (C# `SettingsPath` — nama file sama, tapi
+/// DIPISAH dari C# (keputusan abeng 1 Des 2026): port menyimpan di
+/// `%APPDATA%\BMachine-Rust`, bukan lagi folder `BMachine` bersama;
+/// isi lama di-seed sekali dari folder C# saat pertama jalan).
 pub fn nama_settings_path() -> PathBuf {
-    let appdata = std::env::var("APPDATA").unwrap_or_else(|_| ".".to_string());
-    Path::new(&appdata)
-        .join("BMachine")
-        .join("mantra-nama-settings.json")
+    crate::db::rust_app_data_dir().join("mantra-nama-settings.json")
 }
 
 pub fn load_nama_settings() -> NamaSettings {
