@@ -1360,8 +1360,10 @@ export component AutoCompleteBox inherits Rectangle {
 //   lingkaran solid 16px.
 // - "sakuga" (hanya sebagai gaya EFEKTIF saat preset Sakuga
 //   aktif — lihat theme.rs::apply_appearance; tidak ditawarkan
-//   di picker): track pink saat ON, thumb KOTAK kuning impact
-//   saat ON / putih saat OFF, sudut tajam.
+//   di picker): track PIL + knob PUTIH (galeri sakuga-vfx:
+//   "track pil + knob putih, flip on = knob melenting"), track
+//   membanjir pink saat ON, outline tebal sk-ink. Knob MELENTING
+//   (spring overshoot, galeri).
 // Animasi geser knob 250ms (anim-slow, ease-in-out) di semua gaya.
 // ============================================================
 export component Toggle inherits Rectangle {
@@ -1386,7 +1388,9 @@ export component Toggle inherits Rectangle {
     // ikut bikin rustc OOM di VM); knob spring dipertahankan.
     border-color: root.toggle-style == "outline" ? (checked ? Design.accent : #555555) : root.toggle-style == "sakuga" ? Design.sk-ink : transparent;
     border-width: root.toggle-style == "outline" ? 2px : root.toggle-style == "sakuga" ? 2px : 0px;
-    border-radius: root.toggle-style == "sakuga" ? Design.radius-sm : Design.radius-xl;
+    // Sakuga = track PIL seperti galeri (dulu radius-sm tajam —
+    // tidak cocok dengan "track pil" galeri, 1 Des 2026).
+    border-radius: Design.radius-xl;
 
     animate background { duration: Design.anim-slow; easing: ease-in-out; }
     animate border-color { duration: Design.anim-slow; easing: ease-in-out; }
@@ -1453,17 +1457,18 @@ export component Toggle inherits Rectangle {
         animate background { duration: Design.anim-slow; easing: ease-in-out; }
     }
 
-    // Sakuga: thumb kotak tajam 18px — kuning impact saat ON
-    // (cat-revision = #FFC700 di Sakuga), putih saat OFF.
-    // Knob MELENTING (spring overshoot, galeri) — bukan ease-in-out
+    // Sakuga: knob PUTIH bulat 18px (galeri: "knob putih") — dulu
+    // kotak kuning impact, tidak cocok dengan galeri, 1 Des 2026.
+    // Track membanjir pink saat ON (background di atas). Knob
+    // MELENTING (spring overshoot, galeri) — bukan ease-in-out
     // seperti gaya lain.
     if root.toggle-style == "sakuga" : Rectangle {
         width: 18px;
         height: 18px;
         x: checked ? parent.width - 21px : 3px;
         y: 3px;
-        background: checked ? Design.cat-revision : white;
-        border-radius: Design.radius-xs;
+        background: white;
+        border-radius: 9px;
 
         animate x { duration: 250ms; easing: spring(0.5); }
         animate background { duration: Design.anim-slow; easing: ease-in-out; }

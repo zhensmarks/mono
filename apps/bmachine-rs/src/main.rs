@@ -19,6 +19,7 @@ mod master_tree;
 mod mc_scan;
 mod notch_geom;
 mod notch_state;
+mod os_drag;
 mod panel_extra;
 mod petdex;
 mod photoshop;
@@ -3927,6 +3928,18 @@ fn open_toolbox_window(
     }
     if opt.is_none() {
         if let Ok(w) = ToolboxWindow::new() {
+            // Ukuran awal 1024x730 (1 Des 2026): .slint kini hanya
+            // memegang min-width/min-height supaya window bisa
+            // di-resize — ukuran awal di-set di sini, pola AppWindow
+            // (Slint melarang width + min-width pada satu Window).
+            w.window().set_size(slint::PhysicalSize::new(1024, 730));
+            // Drag titlebar lewat OS (1 Des 2026, snap/FancyZones).
+            let w_weak_drag = w.as_weak();
+            w.on_drag_start(move || {
+                if let Some(w) = w_weak_drag.upgrade() {
+                    os_drag::begin_os_drag(w.window());
+                }
+            });
             let w_weak = w.as_weak();
             let vis_close = visible.clone();
             w.on_close_window(move || {
@@ -5178,6 +5191,12 @@ fn sync_popup_theme(
     }
     if let Some(w) = flyout_cell.borrow().as_ref() {
         theme::sync_design_to_flyout(ui, w);
+        // Gaya toggle EFEKTIF (1 Des 2026): sync_design_to_flyout
+        // hanya menyalin token Design — `toggle-style` adalah
+        // properti FlyoutWindow sendiri, jadi harus didorong eksplisit
+        // di sini (bukan hanya saat flyout dibuka) supaya ganti gaya
+        // toggle / aktif Sakuga langsung terlihat tanpa buka-tutup.
+        w.set_toggle_style(ui.get_app_toggle_style());
     }
 }
 
@@ -7158,6 +7177,16 @@ fn ensure_comment_window(
         return;
     }
     if let Ok(w) = CommentWindow::new() {
+        // Ukuran awal 400x600 (1 Des 2026): .slint kini hanya memegang
+        // min-width/min-height supaya window bisa di-resize — pola AppWindow.
+        w.window().set_size(slint::PhysicalSize::new(400, 600));
+        // Drag titlebar lewat OS (1 Des 2026, snap/FancyZones).
+        let w_weak_drag = w.as_weak();
+        w.on_drag_start(move || {
+            if let Some(w) = w_weak_drag.upgrade() {
+                os_drag::begin_os_drag(w.window());
+            }
+        });
         let w_weak = w.as_weak();
         let vis_close = vis.clone();
         let source_close = source.clone();
@@ -9187,6 +9216,16 @@ fn ensure_batch_window(
         return;
     }
     if let Ok(w) = BatchWindow::new() {
+        // Ukuran awal 1100x700 (1 Des 2026): .slint kini hanya memegang
+        // min-width/min-height supaya window bisa di-resize — pola AppWindow.
+        w.window().set_size(slint::PhysicalSize::new(1100, 700));
+        // Drag titlebar lewat OS (1 Des 2026, snap/FancyZones).
+        let w_weak_drag = w.as_weak();
+        w.on_drag_start(move || {
+            if let Some(w) = w_weak_drag.upgrade() {
+                os_drag::begin_os_drag(w.window());
+            }
+        });
         // --- Chrome window (pola CardListWindow). ---
         let ui_weak = ui.as_weak();
         let cell_c = cell.clone();
@@ -9666,6 +9705,16 @@ fn ensure_doc_window(
         return;
     }
     if let Ok(w) = DocWindow::new() {
+        // Ukuran awal 560x640 (1 Des 2026): .slint kini hanya memegang
+        // min-width/min-height supaya window bisa di-resize — pola AppWindow.
+        w.window().set_size(slint::PhysicalSize::new(560, 640));
+        // Drag titlebar lewat OS (1 Des 2026, snap/FancyZones).
+        let w_weak_drag = w.as_weak();
+        w.on_drag_start(move || {
+            if let Some(w) = w_weak_drag.upgrade() {
+                os_drag::begin_os_drag(w.window());
+            }
+        });
         // --- Chrome window (pola BatchWindow). ---
         let ui_weak = ui.as_weak();
         let cell_c = cell.clone();
@@ -9913,6 +9962,28 @@ fn open_doc_settings_window(
     let Ok(w) = DocSettingsWindow::new() else {
         return;
     };
+    // Ukuran awal 520x460 (1 Des 2026): .slint kini hanya memegang
+    // min-width/min-height supaya window bisa di-resize — pola AppWindow.
+    w.window().set_size(slint::PhysicalSize::new(520, 460));
+    // Drag titlebar (baru 1 Des 2026 — dialog ini sebelumnya tidak bisa
+    // dipindah) + drag lewat OS (snap/FancyZones).
+    let w_weak_drag = w.as_weak();
+    w.on_drag_start(move || {
+        if let Some(w) = w_weak_drag.upgrade() {
+            os_drag::begin_os_drag(w.window());
+        }
+    });
+    let w_weak_move = w.as_weak();
+    w.on_move_window(move |dx, dy| {
+        if let Some(w) = w_weak_move.upgrade() {
+            let scale = w.window().scale_factor();
+            let pos = w.window().position();
+            w.window().set_position(slint::PhysicalPosition::new(
+                pos.x + (dx * scale) as i32,
+                pos.y + (dy * scale) as i32,
+            ));
+        }
+    });
     {
         let mgr = doc_mgr.lock().unwrap();
         w.set_name_text(slint::SharedString::from(mgr.name_sources.join("\n")));
@@ -16251,6 +16322,17 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         });
     }
+    {
+        // Drag titlebar lewat OS (1 Des 2026, keluhan snap/FancyZones):
+        // Windows = drag loop OS (snap + FancyZones jalan); Linux =
+        // no-op, drag manual `win-move` di atas tetap dipakai.
+        let ui_weak = ui.as_weak();
+        ui.on_win_drag_start(move || {
+            if let Some(ui) = ui_weak.upgrade() {
+                os_drag::begin_os_drag(ui.window());
+            }
+        });
+    }
 
     // ---- Log Panel: simpan lebar + state buka/tutup ke DB (C#
     // Dashboard.LogPanelWidth / Dashboard.IsLogPanelOpen; lebar
@@ -16335,6 +16417,17 @@ fn main() -> Result<(), slint::PlatformError> {
             }
             if opt.is_none() {
                 if let Ok(w) = SpreadsheetWindow::new() {
+                    // Ukuran awal 1000x600 (1 Des 2026): .slint kini hanya
+                    // memegang min-width/min-height supaya window bisa
+                    // di-resize — pola AppWindow.
+                    w.window().set_size(slint::PhysicalSize::new(1000, 600));
+                    // Drag titlebar lewat OS (1 Des 2026, snap/FancyZones).
+                    let w_weak_drag = w.as_weak();
+                    w.on_drag_start(move || {
+                        if let Some(w) = w_weak_drag.upgrade() {
+                            os_drag::begin_os_drag(w.window());
+                        }
+                    });
                     let w_weak = w.as_weak();
                     let db_clone2 = db_clone.clone();
                     let vis_close = sheet_visible.clone();
@@ -17076,6 +17169,17 @@ fn main() -> Result<(), slint::PlatformError> {
             }
             if opt.is_none() {
                 if let Ok(w) = CardListWindow::new() {
+                    // Ukuran awal 450x600 (1 Des 2026): .slint kini hanya
+                    // memegang min-width/min-height supaya window bisa
+                    // di-resize — pola AppWindow.
+                    w.window().set_size(slint::PhysicalSize::new(450, 600));
+                    // Drag titlebar lewat OS (1 Des 2026, snap/FancyZones).
+                    let w_weak_drag = w.as_weak();
+                    w.on_drag_start(move || {
+                        if let Some(w) = w_weak_drag.upgrade() {
+                            os_drag::begin_os_drag(w.window());
+                        }
+                    });
                     let w_weak = w.as_weak();
                     let vis_close = card_visible.clone();
                     let ui_weak_close = ui_weak.clone();

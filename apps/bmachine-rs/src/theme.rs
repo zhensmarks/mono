@@ -188,6 +188,14 @@ pub fn bundled_font_family(raw: &str) -> String {
     }
 }
 
+/// Daftar font yang bisa dipilih user (dropdown font Settings, 1 Des
+/// 2026) — SATU sumber kebenaran: hanya font bundle di atas. C# tidak
+/// punya pemilih font (Settings C# hanya memakai `FontPrimary`
+/// tunggal), jadi daftar ini milik port saja.
+pub fn available_fonts() -> [&'static str; 3] {
+    ["Inter", "JetBrains Mono", "Sakuga Manga"]
+}
+
 impl ThemePalette {
     fn new(
         id: &str,
@@ -1691,6 +1699,19 @@ mod tests {
         assert_eq!(bundled_font_family("Arial"), "Inter");
         assert_eq!(bundled_font_family(""), "Inter");
         assert_eq!(bundled_font_family("  "), "Inter");
+    }
+
+    #[test]
+    fn available_fonts_are_all_bundled() {
+        // Daftar dropdown font (1 Des 2026): tiap entri harus lolos
+        // bundled_font_family apa adanya (tidak di-fallback).
+        for f in available_fonts() {
+            assert_eq!(bundled_font_family(f), f);
+        }
+        assert_eq!(
+            available_fonts(),
+            ["Inter", "JetBrains Mono", "Sakuga Manga"]
+        );
     }
 
     #[test]

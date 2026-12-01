@@ -568,6 +568,7 @@ dependencies = [
  "flate2",
  "image",
  "libc",
+ "raw-window-handle",
  "rdev",
  "regex",
  "reqwest",
@@ -4603,6 +4604,7 @@ dependencies = [
  "i-slint-renderer-software",
  "once_cell",
  "pin-weak",
+ "raw-window-handle",
  "slint-macros",
  "vtable",
 ]

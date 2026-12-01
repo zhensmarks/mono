@@ -1038,6 +1038,11 @@ export component AppWindow inherits Window {
     // custom 28px (app-chrome). Tampilan yang hilang/terpotong di ukuran
     // sangat kecil itu wajar — user menyesuaikan sendiri.
     min-width: Design.window-min-width;
+    // Zona resize tepi (1 Des 2026, keluhan snap/resize): Slint
+    // 1.19.1 sudah menangani resize window frameless, tapi lebar zona
+    // dibaca dari properti ini yang default-nya 0 — tanpa ini resize
+    // dari tepi/sudut tidak pernah terpicu walau window resizable.
+    resize-border-width: 8px;
     title: "BMachine";
     // Icon aplikasi (bunglon, abeng 29 Nov 2026): tampil di titlebar
     // + taskbar. Path relatif terhadap file .slint ini.
@@ -1227,6 +1232,11 @@ export component AppWindow inherits Window {
     callback win-minimize();
     callback win-maximize();
     callback win-move(length, length);
+    // Drag titlebar lewat OS (1 Des 2026): diteruskan ke
+    // `os_drag::begin_os_drag` di Rust supaya Windows Snap +
+    // FancyZones bekerja dengan chrome custom (drag manual
+    // `set_position` tidak dikenali OS sebagai caption drag).
+    callback win-drag-start();
     callback open-new-sheet-window();
     callback open-new-card-window(string);
     // Buka komentar kartu terpilih di CommentWindow (window OS
@@ -4427,6 +4437,11 @@ export component AppWindow inherits Window {
                     self.press-x = self.mouse-x;
                     self.press-y = self.mouse-y;
                     self.dragging = true;
+                    // OS drag dulu (Windows: snap/FancyZones); drag
+                    // manual di bawah tetap jalan sebagai fallback
+                    // (Linux) dan tidak melawan OS drag — selama loop
+                    // drag OS berjalan tidak ada event move ke sini.
+                    root.win-drag-start();
                 } else if (ev.kind == PointerEventKind.up) {
                     self.dragging = false;
                 } else if (ev.kind == PointerEventKind.move && self.dragging) {
@@ -4499,6 +4514,7 @@ export component AppWindow inherits Window {
                 self.press-x = self.mouse-x;
                 self.press-y = self.mouse-y;
                 self.dragging = true;
+                root.win-drag-start();
             } else if (ev.kind == PointerEventKind.up) {
                 self.dragging = false;
             } else if (ev.kind == PointerEventKind.move && self.dragging) {

@@ -128,11 +128,17 @@ export component RadialMenuWindow inherits Window {
 export component ToolboxWindow inherits Window {
     title: "BMachine Toolbox";
     icon: @image-url("../assets/icon/chameleon_128.png");
-    width: 1024px;
-    height: 730px;
-    // C# Min 680x580 tidak bisa dipasang bersama width/height di
-    // Slint (satu Window tidak boleh punya width + min-width) —
-    // ukuran buka 1024x730 tetap sama; lantai resize tidak ditegakkan.
+    // Ukuran window BISA di-resize (1 Des 2026, keluhan window
+    // baru ke-stuck): width/height tetap di Slint = min==max
+    // sehingga backend menandai window non-resizable (tanpa
+    // WS_SIZEBOX: tanpa snap, tanpa resize, maximize mati).
+    // Ukuran awal 1024x730 di-set dari Rust (set_size) — pola AppWindow.
+    min-width: 680px;
+    min-height: 580px;
+    // Zona resize tepi (lihat ui/main.slint AppWindow).
+    resize-border-width: 8px;
+    // C# Min 680x580 (dulu tidak bisa dipasang bersama width/height
+    // di Slint — kini min-width/min-height + ukuran awal dari Rust).
     background: transparent;
     default-font-family: Design.font-family;
     // Chrome window (lihat DESIGN_SYSTEM.md §23): "native" = chrome
@@ -150,6 +156,10 @@ export component ToolboxWindow inherits Window {
     callback minimize-window();
     callback maximize-window();
     callback move-window(length, length);
+    // Drag titlebar lewat OS (1 Des 2026): diteruskan ke
+    // `os_drag::begin_os_drag` di Rust supaya Windows Snap +
+    // FancyZones bekerja dengan chrome custom.
+    callback drag-start();
     callback toast(string);
     in-out property <string> tool-tab: "MantraNama";
     // Overlay popup terbuka atau grid launcher tampil — Rust menutup
@@ -293,6 +303,7 @@ export component ToolboxWindow inherits Window {
                 self.press-x = self.mouse-x;
                 self.press-y = self.mouse-y;
                 self.dragging = true;
+                root.drag-start();
             } else if (ev.kind == PointerEventKind.up) {
                 self.dragging = false;
             } else if (ev.kind == PointerEventKind.move && self.dragging) {
@@ -332,6 +343,7 @@ export component ToolboxWindow inherits Window {
                         self.press-x = self.mouse-x;
                         self.press-y = self.mouse-y;
                         self.dragging = true;
+                        root.drag-start();
                     } else if (ev.kind == PointerEventKind.up) {
                         self.dragging = false;
                     } else if (ev.kind == PointerEventKind.move && self.dragging) {
@@ -687,8 +699,15 @@ export component ReportBugDialog inherits Window {
 export component SpreadsheetWindow inherits Window {
     title: "BMachine — Spreadsheet Editor";
     icon: @image-url("../assets/icon/chameleon_128.png");
-    width: 1000px;
-    height: 600px;
+    // Ukuran window BISA di-resize (1 Des 2026, keluhan window
+    // baru ke-stuck): width/height tetap di Slint = min==max
+    // sehingga backend menandai window non-resizable (tanpa
+    // WS_SIZEBOX: tanpa snap, tanpa resize, maximize mati).
+    // Ukuran awal 1000x600 di-set dari Rust (set_size) — pola AppWindow.
+    min-width: 640px;
+    min-height: 400px;
+    // Zona resize tepi (lihat ui/main.slint AppWindow).
+    resize-border-width: 8px;
     background: transparent;
     default-font-family: Design.font-family;
     // Chrome window (lihat DESIGN_SYSTEM.md §23): "native" = chrome
@@ -756,6 +775,10 @@ export component SpreadsheetWindow inherits Window {
     // Drag window (C# SpreadsheetWindow.axaml: drag handle 46px di kiri,
     // Margin 0,0,420,0 — kanan 420px bebas untuk toolbar/tombol close).
     callback move-window(length, length);
+    // Drag titlebar lewat OS (1 Des 2026): diteruskan ke
+    // `os_drag::begin_os_drag` di Rust supaya Windows Snap +
+    // FancyZones bekerja dengan chrome custom.
+    callback drag-start();
 
     // Latar window membulat (§23, 28 Nov 2026): Window transparan +
     // Rectangle ini yang memberi warna latar + radius sudut luar
@@ -782,6 +805,7 @@ export component SpreadsheetWindow inherits Window {
                 self.press-x = self.mouse-x;
                 self.press-y = self.mouse-y;
                 self.dragging = true;
+                root.drag-start();
             } else if (ev.kind == PointerEventKind.up) {
                 self.dragging = false;
             } else if (ev.kind == PointerEventKind.move && self.dragging) {
@@ -821,6 +845,7 @@ export component SpreadsheetWindow inherits Window {
                         self.press-x = self.mouse-x;
                         self.press-y = self.mouse-y;
                         self.dragging = true;
+                        root.drag-start();
                     } else if (ev.kind == PointerEventKind.up) {
                         self.dragging = false;
                     } else if (ev.kind == PointerEventKind.move && self.dragging) {
@@ -1012,8 +1037,15 @@ export component CardListWindow inherits Window {
     // Rust via center_over_main). Isi tetap list + splitter 6px +
     // panel detail 400 (UnifiedTrelloView.axaml:13-17) — hanya ukuran
     // yang disamakan, struktur tidak diubah.
-    width: 450px;
-    height: 600px;
+    // Ukuran window BISA di-resize (1 Des 2026, keluhan window
+    // baru ke-stuck): width/height tetap di Slint = min==max
+    // sehingga backend menandai window non-resizable (tanpa
+    // WS_SIZEBOX: tanpa snap, tanpa resize, maximize mati).
+    // Ukuran awal 450x600 di-set dari Rust (set_size) — pola AppWindow.
+    min-width: 360px;
+    min-height: 400px;
+    // Zona resize tepi (lihat ui/main.slint AppWindow).
+    resize-border-width: 8px;
     background: transparent;
     default-font-family: Design.font-family;
     // Chrome window (lihat DESIGN_SYSTEM.md §23): "native" = chrome
@@ -1151,6 +1183,10 @@ export component CardListWindow inherits Window {
     callback minimize-window();
     callback maximize-window();
     callback move-window(length, length);
+    // Drag titlebar lewat OS (1 Des 2026): diteruskan ke
+    // `os_drag::begin_os_drag` di Rust supaya Windows Snap +
+    // FancyZones bekerja dengan chrome custom.
+    callback drag-start();
     // Resize via grip sudut kanan-bawah (chrome kustom = frameless,
     // tepi OS tidak bisa diseret — 30 Nov 2026). Dikerjakan SEPENUHNYA
     // di Slint (properti root.width/height); tidak ada callback Rust —
@@ -1206,6 +1242,7 @@ export component CardListWindow inherits Window {
                 self.press-x = self.mouse-x;
                 self.press-y = self.mouse-y;
                 self.dragging = true;
+                root.drag-start();
             } else if (ev.kind == PointerEventKind.up) {
                 self.dragging = false;
             } else if (ev.kind == PointerEventKind.move && self.dragging) {
@@ -1245,6 +1282,7 @@ export component CardListWindow inherits Window {
                         self.press-x = self.mouse-x;
                         self.press-y = self.mouse-y;
                         self.dragging = true;
+                        root.drag-start();
                     } else if (ev.kind == PointerEventKind.up) {
                         self.dragging = false;
                     } else if (ev.kind == PointerEventKind.move && self.dragging) {
@@ -1830,8 +1868,15 @@ export component CardListWindow inherits Window {
 export component CommentWindow inherits Window {
     title: "Comments";
     icon: @image-url("../assets/icon/chameleon_128.png");
-    width: 400px;
-    height: 600px;
+    // Ukuran window BISA di-resize (1 Des 2026, keluhan window
+    // baru ke-stuck): width/height tetap di Slint = min==max
+    // sehingga backend menandai window non-resizable (tanpa
+    // WS_SIZEBOX: tanpa snap, tanpa resize, maximize mati).
+    // Ukuran awal 400x600 di-set dari Rust (set_size) — pola AppWindow.
+    min-width: 320px;
+    min-height: 400px;
+    // Zona resize tepi (lihat ui/main.slint AppWindow).
+    resize-border-width: 8px;
     background: transparent;
     default-font-family: Design.font-family;
     // C# Topmost=true.
@@ -1868,6 +1913,10 @@ export component CommentWindow inherits Window {
     callback minimize-window();
     callback maximize-window();
     callback move-window(length, length);
+    // Drag titlebar lewat OS (1 Des 2026): diteruskan ke
+    // `os_drag::begin_os_drag` di Rust supaya Windows Snap +
+    // FancyZones bekerja dengan chrome custom.
+    callback drag-start();
     callback toast(string);
     callback send-comment();
     // Komentar baru dikirim (dipicu send-comment setelah slot lokal
@@ -1920,6 +1969,7 @@ export component CommentWindow inherits Window {
                 self.press-x = self.mouse-x;
                 self.press-y = self.mouse-y;
                 self.dragging = true;
+                root.drag-start();
             } else if (ev.kind == PointerEventKind.up) {
                 self.dragging = false;
             } else if (ev.kind == PointerEventKind.move && self.dragging) {
@@ -1979,6 +2029,7 @@ export component CommentWindow inherits Window {
                         self.press-x = self.mouse-x;
                         self.press-y = self.mouse-y;
                         self.dragging = true;
+                        root.drag-start();
                     } else if (ev.kind == PointerEventKind.up) {
                         self.dragging = false;
                     } else if (ev.kind == PointerEventKind.move && self.dragging) {
@@ -2599,11 +2650,16 @@ export component DynamicBarWindow inherits Window {
 export component BatchWindow inherits Window {
     title: "BMachine — " + Design.forja-name;
     icon: @image-url("../assets/icon/chameleon_128.png");
-    width: 1100px;
-    height: 700px;
-    // Lebar minimum 520px (seperti AppWindow) tidak bisa dipasang
-    // bersama width/height di Slint — lantai resize tidak ditegakkan
-    // (pola sama seperti ToolboxWindow); konten tetap rapi di 520px.
+    // Ukuran window BISA di-resize (1 Des 2026, keluhan window
+    // baru ke-stuck): width/height tetap di Slint = min==max
+    // sehingga backend menandai window non-resizable (tanpa
+    // WS_SIZEBOX: tanpa snap, tanpa resize, maximize mati).
+    // Ukuran awal 1100x700 di-set dari Rust (set_size) — pola AppWindow.
+    min-width: 520px;
+    min-height: 400px;
+    // Zona resize tepi (lihat ui/main.slint AppWindow).
+    resize-border-width: 8px;
+    // Lebar minimum 520px (seperti AppWindow); konten tetap rapi di 520px.
     background: transparent;
     default-font-family: Design.font-family;
     // Chrome window (lihat DESIGN_SYSTEM.md §23): "native" = chrome
@@ -2663,6 +2719,10 @@ export component BatchWindow inherits Window {
     callback minimize-window();
     callback maximize-window();
     callback move-window(length, length);
+    // Drag titlebar lewat OS (1 Des 2026): diteruskan ke
+    // `os_drag::begin_os_drag` di Rust supaya Windows Snap +
+    // FancyZones bekerja dengan chrome custom.
+    callback drag-start();
     // Toast diteruskan ke AppWindow (toast hanya ada di dashboard).
     callback batch-toast(string);
     // Callbacks BATCH -> Rust (diteruskan ke AppWindow via invoke_*).
@@ -2739,6 +2799,7 @@ export component BatchWindow inherits Window {
                 self.press-x = self.mouse-x;
                 self.press-y = self.mouse-y;
                 self.dragging = true;
+                root.drag-start();
             } else if (ev.kind == PointerEventKind.up) {
                 self.dragging = false;
             } else if (ev.kind == PointerEventKind.move && self.dragging) {
@@ -2789,6 +2850,7 @@ export component BatchWindow inherits Window {
                             self.press-x = self.mouse-x;
                             self.press-y = self.mouse-y;
                             self.dragging = true;
+                            root.drag-start();
                         } else if (ev.kind == PointerEventKind.up) {
                             self.dragging = false;
                         } else if (ev.kind == PointerEventKind.move && self.dragging) {
@@ -2930,8 +2992,15 @@ export component BatchWindow inherits Window {
 export component DocWindow inherits Window {
     title: "BMachine — DOC";
     icon: @image-url("../assets/icon/chameleon_128.png");
-    width: 560px;
-    height: 640px;
+    // Ukuran window BISA di-resize (1 Des 2026, keluhan window
+    // baru ke-stuck): width/height tetap di Slint = min==max
+    // sehingga backend menandai window non-resizable (tanpa
+    // WS_SIZEBOX: tanpa snap, tanpa resize, maximize mati).
+    // Ukuran awal 560x640 di-set dari Rust (set_size) — pola AppWindow.
+    min-width: 480px;
+    min-height: 480px;
+    // Zona resize tepi (lihat ui/main.slint AppWindow).
+    resize-border-width: 8px;
     background: transparent;
     default-font-family: Design.font-family;
     // Chrome window (§23): "native" = chrome bawaan OS, lainnya
@@ -2961,6 +3030,10 @@ export component DocWindow inherits Window {
     callback minimize-window();
     callback maximize-window();
     callback move-window(length, length);
+    // Drag titlebar lewat OS (1 Des 2026): diteruskan ke
+    // `os_drag::begin_os_drag` di Rust supaya Windows Snap +
+    // FancyZones bekerja dengan chrome custom.
+    callback drag-start();
     // Toast diteruskan ke AppWindow (toast hanya ada di dashboard).
     callback doc-toast(string);
     // Callbacks DOC -> Rust (diteruskan ke AppWindow via invoke_*).
@@ -3004,6 +3077,7 @@ export component DocWindow inherits Window {
                 self.press-x = self.mouse-x;
                 self.press-y = self.mouse-y;
                 self.dragging = true;
+                root.drag-start();
             } else if (ev.kind == PointerEventKind.up) {
                 self.dragging = false;
             } else if (ev.kind == PointerEventKind.move && self.dragging) {
@@ -3062,6 +3136,7 @@ export component DocWindow inherits Window {
                             self.press-x = self.mouse-x;
                             self.press-y = self.mouse-y;
                             self.dragging = true;
+                            root.drag-start();
                         } else if (ev.kind == PointerEventKind.up) {
                             self.dragging = false;
                         } else if (ev.kind == PointerEventKind.move && self.dragging) {
@@ -3155,8 +3230,15 @@ export component DocWindow inherits Window {
 export component DocSettingsWindow inherits Window {
     title: "Pengaturan DOC";
     icon: @image-url("../assets/icon/chameleon_128.png");
-    width: 520px;
-    height: 460px;
+    // Ukuran window BISA di-resize (1 Des 2026, keluhan window
+    // baru ke-stuck): width/height tetap di Slint = min==max
+    // sehingga backend menandai window non-resizable (tanpa
+    // WS_SIZEBOX: tanpa snap, tanpa resize, maximize mati).
+    // Ukuran awal 520x460 di-set dari Rust (set_size) — pola AppWindow.
+    min-width: 420px;
+    min-height: 360px;
+    // Zona resize tepi (lihat ui/main.slint AppWindow).
+    resize-border-width: 8px;
     background: transparent;
     no-frame: true;
     default-font-family: Design.font-family;
@@ -3164,6 +3246,8 @@ export component DocSettingsWindow inherits Window {
     callback close-window();
     callback save-settings(string, string);
     callback toast(string);
+    callback move-window(length, length);
+    callback drag-start();
 
     in-out property <string> name-text: "";
     in-out property <string> address-text: "";
@@ -3202,6 +3286,30 @@ export component DocSettingsWindow inherits Window {
                 border-top-right-radius: Design.radius-xl;
                 border-color: Design.separator;
                 border-width: 0.5px;
+
+                // Drag titlebar (1 Des 2026): dialog ini sebelumnya
+                // tidak bisa dipindah sama sekali (tanpa TouchArea
+                // drag). Pola sama seperti window sekunder lain.
+                doc-settings-drag := TouchArea {
+                    x: 0; y: 0;
+                    width: parent.width - 48px;
+                    height: 100%;
+                    property <length> press-x: 0px;
+                    property <length> press-y: 0px;
+                    property <bool> dragging: false;
+                    pointer-event(ev) => {
+                        if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                            self.press-x = self.mouse-x;
+                            self.press-y = self.mouse-y;
+                            self.dragging = true;
+                            root.drag-start();
+                        } else if (ev.kind == PointerEventKind.up) {
+                            self.dragging = false;
+                        } else if (ev.kind == PointerEventKind.move && self.dragging) {
+                            root.move-window(self.mouse-x - self.press-x, self.mouse-y - self.press-y);
+                        }
+                    }
+                }
 
                 HorizontalLayout {
                     padding-left: 22px;

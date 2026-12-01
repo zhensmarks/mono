@@ -2402,6 +2402,33 @@ export component SettingsView inherits Rectangle {
                                 title: "Font";
                                 desc: "Set the font for menus and controls — hanya font dengan keluarga weight lengkap";
                             }
+                            // Dropdown pilih font (1 Des 2026, permintaan
+                            // abeng — dulu ditunda "NANTI" 30 Nov). Daftar
+                            // = font bundle (theme.rs::available_fonts):
+                            // Inter, JetBrains Mono, Sakuga Manga. C# tidak
+                            // punya pemilih font (hanya FontPrimary).
+                            // Mode popup (PR #3): daftar overlay, tidak
+                            // mendorong konten. Kartu di bawah tetap ada
+                            // sebagai pratinjau weight.
+                            ComboBox {
+                                width: root.stacked ? parent.width : 260px;
+                                model: ["Inter", "JetBrains Mono", "Sakuga Manga"];
+                                current-index: root.font-choice == "JetBrains Mono" ? 1 : root.font-choice == "Sakuga Manga" ? 2 : 0;
+                                popup: true;
+                                popup-id: "settings-font";
+                                popup-result-id: root.popup-result-id;
+                                popup-result-index: root.popup-result-index;
+                                popup-result-seq: root.popup-result-seq;
+                                request-popup(ax, ay, aw, ah, id, idx) => {
+                                    root.combo-popup-model = ["Inter", "JetBrains Mono", "Sakuga Manga"];
+                                    root.open-combo-popup(ax, ay, aw, ah, id, idx);
+                                }
+                                selected(index) => {
+                                    root.font-choice = index == 1 ? "JetBrains Mono" : index == 2 ? "Sakuga Manga" : "Inter";
+                                    root.appearance-changed();
+                                    root.toast("Font " + root.font-choice + " diterapkan");
+                                }
+                            }
                             HorizontalLayout {
                                 spacing: Design.space-sm;
                                 FontCard {
