@@ -1,3 +1,14 @@
+## 2026-12-02 — Dex (laporan abeng 18:16, uji build rilis di PC) — Radial pindah halaman cukup hover (dwell), tanpa klik
+
+- Diubah:
+  - `ui/radial.slint`: nav MORE/BACK kini pindah halaman dengan HOVER 300ms (dwell), tidak perlu diklik lagi — laporan abeng 18:16 ("pindah page 2 masa harus diklik"). Timer baru `nav-dwell-timer` (300ms) jalan saat `hovered-kind == "nav"`; saat picu, halaman pindah (logika sama seperti cabang nav di `execute-current`, tapi roda TETAP terbuka — tanpa reset/back). Anti ping-pong MORE↔BACK di posisi sama: `nav-dwell-armed` dimatikan saat halaman pindah, dihidupkan lagi saat hover meninggalkan nav (di `resolve-sector` + deadzone `update-pointer`) — satu pindah per masuk-hover. Halaman tujuan kosong = toast saja. Jalur klik tetap jalan (fallback).
+- Alasan: laporan abeng 18:16 — pindah page 2 harus diklik; submenu sudah buka otomatis saat hover, nav seharusnya sama.
+- Terverifikasi: `cargo check` VM exit 0 (2m20s, 73 warning pra-ada, jumlah sama seperti sebelum perubahan — tidak ada warning baru).
+- Masih terbuka:
+  - Verifikasi GUI Windows (hover MORE 300ms → pindah page 2, roda tetap terbuka; hover BACK → kembali page 1; tidak ping-pong saat kursor diam di nav; klik MORE tetap jalan) — butuh build + jalan di PC (RDP berikutnya).
+  - Radial HOLD (mekanisme TriggerDown/Up sudah ada — perlu tes PC kenapa terasa sekali panggil), Radial Sakuga (ungu + comic + efek hover), Toggle Sakuga ala galeri — belum dikerjakan.
+  - Upload GitHub rilis BETA ditahan — menunggu konfirmasi abeng soal secret lisensi Sakuga PLACEHOLDER.
+
 ## 2026-12-02 — Dex (laporan abeng 18:08, 18:23–18:24, uji build rilis di PC) — Scroll Radial Menu, dashboard window pendek, COMMENT Sakuga, chrome window lepas, drag kartu buka detail
 
 - Diubah:

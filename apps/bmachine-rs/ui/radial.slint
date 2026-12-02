@@ -220,6 +220,37 @@ export component RadialMenuView inherits Rectangle {
     in-out property <string> hovered-kind: "";
     in-out property <bool> hovered-has-sub: false;
 
+    // Dwell nav MORE/BACK (2 Des 2026): pindah halaman cukup
+    // dengan hover 300ms (seperti submenu), tidak perlu klik.
+    // `nav-dwell-armed` = boleh picu sekali per masuk-hover;
+    // dimatikan saat halaman pindah (cegah ping-pong MORE↔BACK
+    // di posisi sama), dihidupkan lagi saat hover meninggalkan nav.
+    property <bool> nav-dwell-armed: true;
+    nav-dwell-timer := Timer {
+        interval: 300ms;
+        running: root.hovered-kind == "nav" && root.nav-dwell-armed;
+        triggered => {
+            // Pindah halaman (logika sama seperti cabang nav di
+            // execute-current, tapi roda TETAP terbuka — tanpa
+            // reset/back). Halaman tujuan kosong = toast saja.
+            let target: int = root.current-page == 0 ? 1 : 0;
+            let target-count: int = target == 0 ? root.p1-count : root.p2-count;
+            if (target-count == 0) {
+                root.toast("Halaman " + (target + 1) + " kosong — tambah slot di Settings");
+                root.nav-dwell-armed = false;
+                return;
+            }
+            root.current-page = target;
+            root.hovered-sector = -1;
+            root.hovered-id = "";
+            root.hovered-kind = "";
+            root.center-title = target == 0 ? "PAGE 1" : "PAGE 2";
+            root.center-subtitle = "SELECT";
+            root.page-changed(target);
+            root.nav-dwell-armed = false;
+        }
+    }
+
     // Submenu aktif: "" | id slot grup/submenu (mis. "toolbox",
     // "send-logo"). Item luar didorong Rust (open-submenu):
     // label / ikon / skrip (path JSX anggota grup, atau
@@ -391,6 +422,10 @@ export component RadialMenuView inherits Rectangle {
         root.hovered-has-sub = root.hovered-kind == "submenu" || root.hovered-kind == "grup";
         root.center-title = root.hovered-name;
         root.center-subtitle = root.hovered-has-sub ? "HOLD FOR SUBMENU" : "SELECT";
+        // Dwell nav: uzur (re-arm) saat hover meninggalkan nav.
+        if (root.hovered-kind != "nav") {
+            root.nav-dwell-armed = true;
+        }
     }
 
     // Pelacak pointer polar: mouse-x, mouse-y relatif terhadap kanvas 320x320
@@ -408,6 +443,8 @@ export component RadialMenuView inherits Rectangle {
             root.hovered-name = "";
             root.hovered-kind = "";
             root.hovered-has-sub = false;
+            // Dwell nav: uzur saat hover meninggalkan nav (deadzone).
+            root.nav-dwell-armed = true;
             root.hovered-outer-idx = -1;
             root.center-title = root.current-page == 0 ? "B-MACHINE" : "PAGE 2";
             root.center-subtitle = "SELECT";
