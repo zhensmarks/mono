@@ -1,3 +1,13 @@
+## 2026-12-02 — Dex (full test 2 Des 2026; abeng: "lah iya dong" — perbaiki bug) — T-5: tooltip tab panel FILES/MASTER/DOC
+
+- Diubah (`ui/logpanel.slint`, komponen `PanelTab` + 3 tab header):
+  - **Hasil investigasi (koreksi laporan): tooltip command bar SEBENARNYA JALAN.** Screenshot bukti T-5 agen 3 (`rdp-fulltest3-126-copytip.png`) dengan jelas menampilkan tooltip "Copy (Ctrl+C)" di bawah tombol Copy — klaim "hover Copy 3 detik → TIDAK ada tooltip" di laporan itu SALAH (kemungkinan agen tidak melihatnya / tooltip muncul sesudah ia mencatat). Rantai tooltip Explorer lengkap dan benar (`IconBtn.tip` + `show-tip` → `ex-tip`, delay 500ms, `Tooltip` di `design.slint:517`). TIDAK ADA yang diubah di jalur itu.
+  - **Celah yang nyata: tab panel tidak punya tooltip.** `PanelTab` (tab FILES/MASTER/DOC di header panel) tidak punya `tip` / `show-tip` / `hide-tip` sama sekali — hover tab DOC memang tidak memunculkan apa pun. Perbaikan: `PanelTab` kini punya `tip` + callback `show-tip`/`hide-tip` + `tab-touch` dipindah jadi anak TERAKHIR dengan geometri 100% + handler hover (pola `IconBtn`); ketiga tab header diisi tooltip deskriptif ("FILES — Explorer", "MASTER — Template Master", "DOC — Instan Redaksi") dengan anchor tengah tab, di bawah header.
+  - **Instance `tip-header` terpisah.** `tip` yang sudah ada hidup DI DALAM `content-rect` sehingga tidak terlihat dari tab header (saudara content-rect) — Slint menolak referensi id lintas cabang `if` (terbukti error compile saat dicoba). `tip-header` adalah instance `Tooltip` kedua, anak LANGSUNG root `LogPanelView` (di luar VerticalLayout, tidak makan ruang layout), dideklarasi paling akhir; anchor dalam koordinat root panel.
+- Alasan: T-5 (ringan): tooltip tidak muncul di tombol DOC + command bar Explorer + Copy. Yang terbukti hilang hanya tooltip tab panel; command bar sudah jalan.
+- Terverifikasi: `cargo check` VM exit 0 (2m17s, 73 warning yang SUDAH ADA). `cargo test` belum jalan (menyusul per batch; link binary test OOM di VM — lihat entri T-20). Verifikasi GUI PC PENDING.
+- Masih terbuka: hover tab FILES/MASTER/DOC di panel (tooltip muncul di bawah header sesudah ~500ms) + hover Copy command bar (konfirmasi ulang, sudah terbukti di screenshot 126) harus dites di PC. Tooltip tab strip saat panel diciutkan (ikon saja, 44px) BELUM diperbaiki — tooltip tidak bisa keluar dari strip yang ter-clip; butuh mekanisme berbeda (di luar cakupan ini).
+
 ## 2026-12-02 — Dex (full test 2 Des 2026; abeng: "lah iya dong" — perbaiki bug) — T-1: Rename inline jalan di Thumbnail/Tiles/Horizontal
 
 - Diubah (`ui/explorer.slint`, komponen `ExpCard` + 3 situs instansiasi):

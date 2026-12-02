@@ -18,6 +18,13 @@ component PanelTab inherits Rectangle {
     // hanya ikon yang tampil — lebar tab = lebar strip.
     in property <bool> icon-only: false;
     callback clicked();
+    // Tooltip (T-5, full test 2 Des 2026): sebelumnya PanelTab TIDAK
+    // punya tooltip sama sekali — hover tab DOC (dan FILES/MASTER)
+    // tidak memunculkan apa pun. Pola IconBtn: `tip` + show-tip /
+    // hide-tip diisi host (anchor dihitung host dari posisi instance).
+    in property <string> tip: "";
+    callback show-tip(string);
+    callback hide-tip();
 
     height: 32px;
     background: selected ? Design.accent-subtle : (tab-touch.has-hover ? Design.bg-hover : transparent);
@@ -26,11 +33,6 @@ component PanelTab inherits Rectangle {
     border-color: selected ? Design.accent : transparent;
     border-width: 1px;
     border-radius: Design.radius-sm;
-
-    tab-touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
 
     HorizontalLayout {
         alignment: center;
@@ -64,6 +66,22 @@ component PanelTab inherits Rectangle {
         background: Design.accent;
         border-radius: 1.5px;
         visible: selected;
+    }
+
+    // TouchArea PALING AKHIR (pola IconBtn/Btn): geometri eksplisit
+    // 100% + hover memicu tooltip. Sebelumnya TouchArea tanpa
+    // geometri di awal komponen (di bawah HorizontalLayout).
+    tab-touch := TouchArea {
+        width: 100%; height: 100%;
+        mouse-cursor: pointer;
+        clicked => { root.hide-tip(); root.clicked(); }
+        changed has-hover => {
+            if (self.has-hover && root.tip != "") {
+                root.show-tip(root.tip);
+            } else {
+                root.hide-tip();
+            }
+        }
     }
 }
 
@@ -569,7 +587,7 @@ export component LogPanelView inherits Rectangle {
             }
         }
 
-        if !root.collapsed : HorizontalLayout {
+        if !root.collapsed : tab-header := HorizontalLayout {
             height: 32px;
             spacing: 2px;
 
@@ -592,26 +610,35 @@ export component LogPanelView inherits Rectangle {
                     icon-color: Design.text-secondary;
                 }
             }
-            if root.show-explorer-tab : PanelTab {
+            if root.show-explorer-tab : tab-files := PanelTab {
                 label: "FILES";
                 icon-name: "folder";
                 horizontal-stretch: 1;
                 selected: root.panel-tab == "EXPLORER";
                 clicked => { root.panel-tab = "EXPLORER"; }
+                tip: "FILES — Explorer";
+                show-tip(t) => { tip-header.show-tip(t, tab-header.x + tab-files.x + tab-files.width / 2, tab-header.y + 32px, "below", 32px); }
+                hide-tip() => { tip-header.hide-tip(); }
             }
-            PanelTab {
+            tab-master := PanelTab {
                 label: "MASTER";
                 icon-name: "layers";
                 horizontal-stretch: 1;
                 selected: root.panel-tab == "MASTER";
                 clicked => { root.panel-tab = "MASTER"; }
+                tip: "MASTER — Template Master";
+                show-tip(t) => { tip-header.show-tip(t, tab-header.x + tab-master.x + tab-master.width / 2, tab-header.y + 32px, "below", 32px); }
+                hide-tip() => { tip-header.hide-tip(); }
             }
-            if root.show-doc-tab : PanelTab {
+            if root.show-doc-tab : tab-doc := PanelTab {
                 label: "DOC";
                 icon-name: "file-text";
                 horizontal-stretch: 1;
                 selected: root.panel-tab == "DOC";
                 clicked => { root.panel-tab = "DOC"; }
+                tip: "DOC — Instan Redaksi";
+                show-tip(t) => { tip-header.show-tip(t, tab-header.x + tab-doc.x + tab-doc.width / 2, tab-header.y + 32px, "below", 32px); }
+                hide-tip() => { tip-header.hide-tip(); }
             }
 
             // Tombol Tutup Panel (×)
@@ -1401,5 +1428,17 @@ export component LogPanelView inherits Rectangle {
                 host-height: parent.height;
             }
         }
+    }
+
+    // Tooltip KHUSUS header tab (T-5): `tip` di atas hidup di dalam
+    // content-rect sehingga TIDAK terlihat dari tab header (saudara
+    // content-rect, di luar cabangnya) — Slint tidak mengizinkan
+    // referensi id lintas cabang `if`. Instance ini anak LANGSUNG
+    // root (di luar VerticalLayout, tidak makan ruang layout),
+    // dideklarasi PALING AKHIR supaya di atas semua tab; koordinat
+    // dalam sistem root panel (bukan content-rect).
+    tip-header := Tooltip {
+        host-width: parent.width;
+        host-height: parent.height;
     }
 }
