@@ -1,3 +1,15 @@
+## 2026-12-02 — Dex (prinsip abeng 2 Des 12:01: Forja Reguler khusus search folder saja) — Working set jadi HANYA SESI, tidak lagi disimpan sebagai history
+
+- Diubah (`src/main.rs`, `src/batch.rs`):
+  - **Working set TIDAK lagi disimpan ke DB.** Fungsi `persist_working_set` dihapus; kedua pemanggilnya dihapus (`load_school_as_source` — dobel-klik sekolah di Daftar Forja; `on_batch_add_folder` — kirim folder dari Explorer). `let db_c = db.clone()` di `on_batch_add_folder` ikut dihapus (hanya dipakai persist itu).
+  - **Startup TIDAK lagi memuat `Batch.WorkingSet`.** Blok load dihapus; sebagai gantinya kunci `Batch.WorkingSet` lama DIHAPUS dari DB saat startup (`g.delete("Batch.WorkingSet")`, memakai `DatabaseService::delete` yang sudah ada) — migrasi yang sama polanya dengan penyatuan ke satu root (1 Des).
+  - **Working set tetap ada di memori (sesi saja).** `working_set_add`, dropdown treeview, tombol "Kelola" (pakai entri terbaru), dan fallback Daftar (tampil bila scan kosong) TIDAK diubah — semuanya jalan dalam sesi. Restart app = working set kosong.
+  - Komentar diperbarui: `WorkingSetEntry` + field `working_set` di `src/batch.rs`, doc `apply_reguler_root` (referensi `persist_working_set` yang sudah tidak ada diperbaiki).
+- Alasan: prinsip abeng (binding, 2 Des 12:01) — tampilan Forja Reguler KHUSUS untuk search folder saja, TIDAK menyimpan history direktori yang dimasukkan/dibuka. Working set (`Batch.WorkingSet`, JSON array maks 20 sekolah yang dibuka sebagai SOURCE, persisten antar-restart) ADALAH history itu. Root (`Batch.FolderReguler` + `Batch.FolderReguler.Active`, satu root sebagai setting), cache scan (`Batch.FolderReguler.Cache`), dan filter bulan (`Batch.FolderReguler.Month`) SENGAJA dipertahankan — itu bukan history direktori yang dimasukkan.
+- Keputusan yang dicatat: working set DIPAKAI juga di luar Forja (dropdown treeview Batch, "Kelola", fallback Daftar) — karena itu fiturnya tidak dihapus, hanya persistensinya yang dihentikan (sesuai batasan: bila dipakai di luar Forja, batasi pada sisi penyimpanan). Tidak ada UI history direktori di tampilan Forja yang perlu dihapus — dropdown working set ada di area treeview Batch, bukan di Daftar Forja; Daftar hanya menampilkan hasil scan (+ fallback working set sesi bila scan kosong).
+- Terverifikasi: `cargo check` VM exit 0 (1m17s, 73 warning yang SUDAH ADA — jumlah sama seperti sebelum perubahan, tidak ada warning baru); `cargo check --tests` VM exit 0 (38 warning yang SUDAH ADA). Test unit `working_set_add` (in-memory) tidak berubah — belum dieksekusi (`cargo test` OOM link di VM); wajib jalan di PC.
+- Masih terbuka: verifikasi GUI PC — (1) buka sekolah dari Daftar Forja lalu restart app → dropdown treeview kosong + Daftar tidak menampilkan sekolah lama (tidak ada sisa history); (2) dalam satu sesi, buka 2 sekolah → dropdown berisi keduanya + "Kelola" buka yang terbaru + fallback Daftar jalan bila scan kosong; (3) DB lama yang berisi `Batch.WorkingSet` terhapus kuncinya saat startup (cek via sqlite).
+
 ## 2026-12-02 — Dex (abeng: "ya gas" — bangun wiring GitHub Issues untuk LAPORKAN BUG) — Laporan bug terkirim sebagai GitHub Issue
 
 - Diubah:

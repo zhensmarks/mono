@@ -8713,16 +8713,6 @@ fn persist_reguler_dirs(db: &Option<Arc<Mutex<DatabaseService>>>, dirs: &[batch:
     }
 }
 
-/// Simpan working set (dropdown treeview) ke DB `Batch.WorkingSet`.
-fn persist_working_set(db: &Option<Arc<Mutex<DatabaseService>>>, set: &[batch::WorkingSetEntry]) {
-    let Some(dbm) = db else { return };
-    if let Ok(mut g) = dbm.lock() {
-        if let Ok(json) = serde_json::to_string(set) {
-            let _ = g.set("Batch.WorkingSet", &json, "String");
-        }
-    }
-}
-
 /// State scan popup Kelola Folder Reguler (tahap 4).
 struct RegulerScanState {
     dir: String,
@@ -8930,8 +8920,9 @@ fn load_school_as_source(
             }
         }
     }
-    let ws = st.lock().unwrap().working_set.clone();
-    persist_working_set(db, &ws);
+    // Working set HANYA SESI (2 Des 2026, prinsip abeng: Forja Reguler
+    // khusus search folder saja, TIDAK menyimpan history direktori yang
+    // dimasukkan/dibuka) — tidak lagi disimpan ke DB `Batch.WorkingSet`.
     push_batch_to_ui(ui, &st.lock().unwrap(), batch_win);
     sync_batch_to_open_window(batch_win, ui);
     ui.set_toast(slint::SharedString::from(msg));
@@ -9109,8 +9100,8 @@ fn push_reguler_to_ui_inner(
 /// tetap dipakai). Dipanggil dari thread dialog (browse) maupun UI
 /// thread (save-paths): state + DB + scan dikerjakan di thread
 /// pemanggil, dorong UI lewat event loop (pola handler pick-folder
-/// lama). Working set TIDAK berubah di sini (tidak ada add_folder),
-/// jadi tidak ada persist_working_set.
+/// lama). Working set TIDAK berubah di sini (tidak ada add_folder) —
+/// dan working set memang HANYA SESI sejak 2 Des 2026 (tidak disimpan).
 fn apply_reguler_root(
     path: String,
     ui_weak: slint::Weak<AppWindow>,
@@ -12026,15 +12017,11 @@ fn main() -> Result<(), slint::PlatformError> {
                 if let Some(v) = g.get("Batch.FolderReguler.Active") {
                     st.reguler_active = v.clone();
                 }
-                if let Some(v) = g.get("Batch.WorkingSet") {
-                    if let Ok(list) = serde_json::from_str::<Vec<batch::WorkingSetEntry>>(v.as_str()) {
-                        st.working_set = list
-                            .into_iter()
-                            .filter(|e| !e.path.trim().is_empty())
-                            .take(batch::WORKING_SET_MAX)
-                            .collect();
-                    }
-                }
+                // Working set TIDAK lagi dimuat dari DB (2 Des 2026,
+                // prinsip abeng: Forja Reguler khusus search folder saja,
+                // TIDAK menyimpan history direktori yang dimasukkan/
+                // dibuka) — `st.working_set` mulai kosong tiap jalankan
+                // app; kunci `Batch.WorkingSet` lama dihapus di bawah.
             }
             // SATU root Folder Reguler (1 Des 2026, aturan abeng:
             // yang disimpan = link path folder ROOT yang di-scan).
@@ -12078,6 +12065,13 @@ fn main() -> Result<(), slint::PlatformError> {
                         }
                     }
                 }
+            }
+            // 2 Des 2026 (prinsip abeng: Forja Reguler khusus search
+            // folder saja, TIDAK menyimpan history direktori yang
+            // dimasukkan/dibuka) — hapus kunci `Batch.WorkingSet` lama
+            // supaya tidak ada sisa history; working set HANYA SESI.
+            if let Ok(mut g) = dbm.lock() {
+                let _ = g.delete("Batch.WorkingSet");
             }
         }
     }
@@ -14897,7 +14891,6 @@ fn main() -> Result<(), slint::PlatformError> {
         let ui_weak = ui.as_weak();
         let batch_c = batch_win_cell.clone();
         let st = batch_state.clone();
-        let db_c = db.clone();
         ui.on_batch_add_folder(move |path| {
             let p = std::path::PathBuf::from(path.to_string());
             let fname = ui_weak
@@ -14919,9 +14912,8 @@ fn main() -> Result<(), slint::PlatformError> {
                     )
                 }
             };
-            // Working set ikut berubah — simpan.
-            let ws = st.lock().unwrap().working_set.clone();
-            persist_working_set(&db_c, &ws);
+            // Working set HANYA SESI (2 Des 2026, prinsip abeng) — tidak
+            // lagi disimpan ke DB `Batch.WorkingSet`.
             if let Some(ui) = ui_weak.upgrade() {
                 push_batch_to_ui(&ui, &st.lock().unwrap(), &batch_c);
                 ui.set_toast(slint::SharedString::from(msg));

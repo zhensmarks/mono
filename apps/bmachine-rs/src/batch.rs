@@ -1415,7 +1415,10 @@ impl RegulerDir {
 // Folder Reguler, Pilih Folder, kirim dari Explorer). Tampil di dropdown
 // direktori di atas treeview (ala "Direktori :" master_creator):
 // ganti dropdown = ganti sekolah di treeview. Terbaru dulu, maks 20.
-// Disimpan di DB `Batch.WorkingSet` sebagai JSON array.
+// HANYA SESI (2 Des 2026, prinsip abeng: tampilan Forja Reguler khusus
+// search folder saja, TIDAK menyimpan history direktori yang dimasukkan/
+// dibuka) — TIDAK lagi disimpan ke DB `Batch.WorkingSet`; kunci lama
+// dihapus saat startup (main.rs). Restart app = working set kosong.
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -1819,7 +1822,8 @@ pub struct BatchState {
     pub reguler_dirs: Vec<RegulerDir>,
     pub reguler_active: String,
     /// Working set: sekolah/folder yang sudah dibuka sebagai SOURCE
-    /// (DB `Batch.WorkingSet`, JSON array). Dropdown di atas treeview.
+    /// (HANYA SESI sejak 2 Des 2026 — tidak disimpan ke DB).
+    /// Dropdown di atas treeview.
     pub working_set: Vec<WorkingSetEntry>,
     /// Tugas Task Manager (terbaru dulu, maks 8 — lihat `push_task`).
     pub tasks: Vec<BatchTask>,
