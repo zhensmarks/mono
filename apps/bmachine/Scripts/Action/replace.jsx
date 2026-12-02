@@ -8,6 +8,9 @@ var DEFAULT_BASE_MASTER = "";
 // atau paksa ekstensi tertentu: "jpg" | "png" | "psd".
 var CURRENT_INPUT_EXT_MODE = "auto";
 
+// Ukuran sesi terakhir untuk "REPLACE SESI" (dipakai sebagai saran jumlah & lanjutan otomatis).
+var CURRENT_SESSION_CHUNK = 30;
+
 function normalizeExtMode(m) {
     m = String(m || "").toLowerCase();
     if (m === "jpg" || m === "jpeg") return "jpg";
@@ -42,32 +45,306 @@ function loadSettings() {
             if (data.baseMasterServer === null) data.baseMasterServer = "";
             data.inputExtMode = normalizeExtMode(data.inputExtMode);
             CURRENT_INPUT_EXT_MODE = data.inputExtMode;
+            data.sessionChunk = parseInt(data.sessionChunk, 10);
+            if (!data.sessionChunk || data.sessionChunk <= 0) data.sessionChunk = 30;
+            CURRENT_SESSION_CHUNK = data.sessionChunk;
             return data;
         } catch (e) { }
     }
     CURRENT_INPUT_EXT_MODE = "auto";
+    CURRENT_SESSION_CHUNK = 30;
     return {
         x: -1, y: -1,
         autoDetect: false,
         baseInputServer: DEFAULT_BASE_INPUT,
         baseMasterServer: DEFAULT_BASE_MASTER,
-        inputExtMode: "auto"
+        inputExtMode: "auto",
+        sessionChunk: 30
     };
 }
 
-function saveSettings(x, y, autoDetect, baseInputServer, baseMasterServer, inputExtMode) {
+function saveSettings(x, y, autoDetect, baseInputServer, baseMasterServer, inputExtMode, sessionChunk) {
     var settingsFile = new File(Folder.userData + "/replacer_settings_v2.json");
     try {
         if (inputExtMode === null || inputExtMode === undefined) inputExtMode = CURRENT_INPUT_EXT_MODE;
         inputExtMode = normalizeExtMode(inputExtMode);
+        if (sessionChunk === null || sessionChunk === undefined) sessionChunk = CURRENT_SESSION_CHUNK;
+        sessionChunk = parseInt(sessionChunk, 10);
+        if (!sessionChunk || sessionChunk <= 0) sessionChunk = 30;
+        CURRENT_SESSION_CHUNK = sessionChunk;
         var base = (baseInputServer === null || baseInputServer === undefined) ? "" : baseInputServer;
         var escapedBase = base.replace(/\\/g, "\\\\").replace(/"/g, '\\\\"');
         var masterBase = (baseMasterServer === null || baseMasterServer === undefined) ? "" : baseMasterServer;
         var escapedMaster = masterBase.replace(/\\/g, "\\\\").replace(/"/g, '\\\\"');
         settingsFile.open("w");
-        settingsFile.write('{"x":' + x + ',"y":' + y + ',"autoDetect":' + (autoDetect ? "true" : "false") + ',"baseInputServer":"' + escapedBase + '","baseMasterServer":"' + escapedMaster + '","inputExtMode":"' + inputExtMode + '"}');
+        settingsFile.write('{"x":' + x + ',"y":' + y + ',"autoDetect":' + (autoDetect ? "true" : "false") + ',"baseInputServer":"' + escapedBase + '","baseMasterServer":"' + escapedMaster + '","inputExtMode":"' + inputExtMode + '","sessionChunk":' + sessionChunk + '}');
         settingsFile.close();
     } catch (e) { }
+}
+
+// === Replace Sesi (replace bertahap + history) ===
+// Logika: user menentukan berapa file yang diproses DULU (mis. 30 dari 70).
+// Sisa file disimpan di file history supaya bisa dilanjutkan kapan saja
+// (klik 2x di daftar SESI TERSIMPAN pada dialog Replace).
+var SESSION_HISTORY_FILE = "/replacer_session_history_v1.json";
+
+function jsonEscapeString(s) {
+    return String(s === null || s === undefined ? "" : s)
+        .replace(/\\/g, "\\\\")
+        .replace(/"/g, '\\"')
+        .replace(/\r?\n/g, "\\n");
+}
+
+function makeSessionId(offset) {
+    return String((new Date()).getTime()) + "-" + (offset || 0);
+}
+
+function sessionPathKey(p) {
+    return normalizePath(p).toLowerCase();
+}
+
+function sameSessionJob(a, b) {
+    return sessionPathKey(a.master) === sessionPathKey(b.master) &&
+        sessionPathKey(a.input) === sessionPathKey(b.input);
+}
+
+function loadSessionHistory() {
+    var list = [];
+    try {
+        var f = new File(Folder.userData + SESSION_HISTORY_FILE);
+        if (!f.exists) return list;
+        f.open("r");
+        var raw = f.read();
+        f.close();
+        var data = eval("(" + raw + ")");
+        if (data && data.sessions && data.sessions.length > 0) {
+            for (var i = 0; i < data.sessions.length; i++) {
+                var s = data.sessions[i];
+                if (!s || !s.master || !s.input) continue;
+                list.push({
+                    id: String(s.id || makeSessionId(i)),
+                    master: String(s.master),
+                    input: String(s.input),
+                    total: parseInt(s.total, 10) || 0,
+                    offset: parseInt(s.offset, 10) || 0,
+                    createdAt: s.createdAt ? String(s.createdAt) : ""
+                });
+            }
+        }
+    } catch (e) { }
+    return list;
+}
+
+function saveSessionHistory(list) {
+    try {
+        var f = new File(Folder.userData + SESSION_HISTORY_FILE);
+        f.encoding = "UTF-8";
+        f.open("w");
+        var arr = [];
+        for (var i = 0; i < list.length; i++) {
+            var s = list[i];
+            arr.push('{"id":"' + jsonEscapeString(s.id) +
+                '","master":"' + jsonEscapeString(s.master) +
+                '","input":"' + jsonEscapeString(s.input) +
+                '","total":' + (parseInt(s.total, 10) || 0) +
+                ',"offset":' + (parseInt(s.offset, 10) || 0) +
+                ',"createdAt":"' + jsonEscapeString(s.createdAt) + '"}');
+        }
+        f.write('{"sessions":[' + arr.join(",") + ']}');
+        f.close();
+    } catch (e) { }
+}
+
+// Simpan sisa sesi SEBELUM sesi dijalankan (aman kalau Photoshop crash/ditutup),
+// atau hapus entri bila sesi sudah habis. Return jumlah sisa file.
+function persistSessionRemainder(plan) {
+    var nextOffset = plan.start + plan.count;
+    if (nextOffset > plan.total) nextOffset = plan.total;
+    var remaining = plan.total - nextOffset;
+    if (!plan.sessionId) plan.sessionId = makeSessionId(plan.start);
+
+    var list = loadSessionHistory();
+    var kept = [];
+    for (var i = 0; i < list.length; i++) {
+        var s = list[i];
+        if (s.id === plan.sessionId) continue;
+        if (sameSessionJob(s, plan)) continue;
+        kept.push(s);
+    }
+    if (remaining > 0) {
+        kept.push({
+            id: plan.sessionId,
+            master: plan.master,
+            input: plan.input,
+            total: plan.total,
+            offset: nextOffset,
+            createdAt: (new Date()).toString()
+        });
+    }
+    saveSessionHistory(kept);
+    return remaining;
+}
+
+// Dialog tanya jumlah file untuk satu sesi. Return angka, atau null kalau Batal.
+function askSessionCount(totalTemplates, suggested) {
+    var d = new Window("dialog", "Replace Sesi");
+    d.orientation = "column";
+    d.alignChildren = ["fill", "top"];
+    d.spacing = 10;
+    d.margins = 16;
+    d.preferredSize.width = 440;
+
+    var lbl = d.add("statictext", undefined,
+        "Total file .psd di Master: " + totalTemplates + " file.\n\n" +
+        "Mau replace berapa file dulu pada sesi ini?\n" +
+        "Sisanya disimpan di History dan bisa dilanjutkan kapan saja (klik 2x).",
+        { multiline: true });
+    lbl.preferredSize.width = 410;
+
+    var grpNum = d.add("group");
+    grpNum.orientation = "row";
+    grpNum.alignChildren = ["left", "center"];
+    var lblNum = grpNum.add("statictext", undefined, "Jumlah file:");
+    lblNum.preferredSize.width = 80;
+    var txtNum = grpNum.add("edittext", undefined, String(suggested || totalTemplates));
+    txtNum.preferredSize.width = 90;
+    grpNum.add("statictext", undefined, "dari " + totalTemplates + " file");
+
+    var grpQuick = d.add("group");
+    grpQuick.orientation = "row";
+    grpQuick.alignChildren = ["left", "center"];
+    grpQuick.spacing = 6;
+    grpQuick.add("statictext", undefined, "Cepat:");
+    var quickValues = [10, 20, 30, 50];
+    for (var qi = 0; qi < quickValues.length; qi++) {
+        (function (val) {
+            var btnQ = grpQuick.add("button", undefined, String(val));
+            btnQ.preferredSize = [50, 24];
+            btnQ.enabled = (val <= totalTemplates);
+            btnQ.onClick = function () { txtNum.text = String(val); };
+        })(quickValues[qi]);
+    }
+    var btnAll = grpQuick.add("button", undefined, "Semua");
+    btnAll.preferredSize = [64, 24];
+    btnAll.onClick = function () { txtNum.text = String(totalTemplates); };
+
+    var grpBtn = d.add("group");
+    grpBtn.alignment = "right";
+    grpBtn.spacing = 8;
+    var btnOk = grpBtn.add("button", undefined, "Mulai Sesi", { name: "ok" });
+    btnOk.preferredSize = [110, 30];
+    var btnCancel = grpBtn.add("button", undefined, "Batal", { name: "cancel" });
+    btnCancel.preferredSize = [80, 30];
+
+    var chosen = null;
+    btnOk.onClick = function () {
+        var v = parseInt(String(txtNum.text).replace(/[^0-9]/g, ""), 10);
+        if (!v || v <= 0) {
+            alert("Masukkan jumlah file yang valid (angka lebih dari 0).");
+            return;
+        }
+        if (v > totalTemplates) v = totalTemplates;
+        chosen = v;
+        d.close(1);
+    };
+    btnCancel.onClick = function () {
+        chosen = null;
+        d.close(0);
+    };
+
+    txtNum.active = true;
+    d.center();
+    d.show();
+    return chosen;
+}
+
+// Jalankan daftar sesi berurutan, lapor gabungan, lalu tawarkan lanjutan.
+function runSessionQueue(items) {
+    if (!items || items.length === 0) return;
+
+    // Simpan sisa dulu: kalau Photoshop ditutup/crash, history tetap ada.
+    var remainders = [];
+    for (var i = 0; i < items.length; i++) {
+        remainders.push(persistSessionRemainder(items[i]));
+    }
+
+    var results = [];
+    var previousDisplayDialogs = app.displayDialogs;
+    app.displayDialogs = DialogModes.NO;
+    try {
+        for (var j = 0; j < items.length; j++) {
+            var it = items[j];
+            var mFolder = new Folder(it.master);
+            var iFolder = new Folder(it.input);
+            if (!mFolder.exists || !iFolder.exists) {
+                alert("Folder Master/Input sesi tidak ditemukan:\nMaster: " + it.master + "\nInput: " + it.input);
+                continue;
+            }
+            var res = runReplacementLogic(mFolder, iFolder, true, false, it.start, it.count);
+            if (res) results.push(res);
+        }
+    } catch (e) {
+        alert("Replace Sesi gagal:\n" + e.message);
+    } finally {
+        app.displayDialogs = previousDisplayDialogs;
+    }
+
+    if (results.length > 0) showCombinedReport(results, "standard");
+
+    for (var k = 0; k < items.length; k++) {
+        offerSessionContinue(items[k], remainders[k]);
+    }
+}
+
+function offerSessionContinue(plan, remaining) {
+    if (remaining <= 0) {
+        alert("Sesi selesai. Semua " + plan.total + " file pada Master ini sudah diproses.");
+        return;
+    }
+    var chunk = CURRENT_SESSION_CHUNK > 0 ? CURRENT_SESSION_CHUNK : remaining;
+    if (chunk > remaining) chunk = remaining;
+
+    var d = new Window("dialog", "Lanjut Sesi?");
+    d.orientation = "column";
+    d.alignChildren = ["fill", "top"];
+    d.spacing = 12;
+    d.margins = 16;
+    d.preferredSize.width = 440;
+
+    var lbl = d.add("statictext", undefined,
+        "Sesi selesai untuk Master ini.\n\n" +
+        "Sisa belum diproses : " + remaining + " dari " + plan.total + " file\n" +
+        "Lanjutan berikutnya : " + chunk + " file\n\n" +
+        "Tips: simpan/tutup PSD yang sudah selesai dulu supaya Photoshop tetap ringan.\n" +
+        "Kalau pilih 'Nanti', sisa sesi tetap tersimpan di History dan bisa\n" +
+        "dilanjutkan dengan klik 2x pada daftar SESI TERSIMPAN.",
+        { multiline: true });
+    lbl.preferredSize.width = 410;
+
+    var grpBtn = d.add("group");
+    grpBtn.alignment = "center";
+    grpBtn.spacing = 10;
+    var btnNow = grpBtn.add("button", undefined, "Lanjutkan " + chunk + " File");
+    btnNow.preferredSize = [170, 32];
+    var btnLater = grpBtn.add("button", undefined, "Nanti (Simpan di History)", { name: "cancel" });
+    btnLater.preferredSize = [180, 32];
+
+    var go = false;
+    btnNow.onClick = function () { go = true; d.close(1); };
+    btnLater.onClick = function () { go = false; d.close(0); };
+
+    d.center();
+    d.show();
+    if (!go) return;
+
+    runSessionQueue([{
+        master: plan.master,
+        input: plan.input,
+        start: plan.start + plan.count,
+        count: chunk,
+        total: plan.total,
+        sessionId: plan.sessionId
+    }]);
 }
 
 // === Path Helpers & Auto-Detect Logic ===
@@ -821,6 +1098,129 @@ function main() {
     }
 
     // ==========================================
+    // SESI TERSIMPAN (HISTORY) — sisa dari "REPLACE SESI"
+    // ==========================================
+    var sessionRunQueue = []; // sesi yang dijalankan pada invocation ini
+    var sessionHistory = loadSessionHistory();
+    var grpHistory = null;
+    var listHistory = null;
+
+    function historyRemaining(item) {
+        var r = (item.total || 0) - (item.offset || 0);
+        return r > 0 ? r : 0;
+    }
+
+    function historyItemLabel(item) {
+        var mName = new Folder(item.master).name || item.master;
+        var iName = new Folder(item.input).name || item.input;
+        return "Sisa " + historyRemaining(item) + " / " + item.total + " file  |  " + mName + "  |  " + iName;
+    }
+
+    function historyListHeight() {
+        var h = sessionHistory.length * 22 + 12;
+        if (h < 46) h = 46;
+        if (h > 160) h = 160;
+        return h;
+    }
+
+    function refreshHistoryPanel() {
+        if (!grpHistory) return;
+        if (sessionHistory.length === 0) {
+            w.remove(grpHistory);
+            grpHistory = null;
+            listHistory = null;
+            refreshQueueLayout();
+            return;
+        }
+        while (listHistory.items.length > 0) listHistory.remove(0);
+        for (var hi = 0; hi < sessionHistory.length; hi++) {
+            listHistory.add("item", historyItemLabel(sessionHistory[hi]));
+        }
+        grpHistory.text = " SESI TERSIMPAN [" + sessionHistory.length + "] ";
+        listHistory.preferredSize.height = historyListHeight();
+        refreshQueueLayout();
+    }
+
+    function continueHistorySession(askCount) {
+        if (!listHistory || !listHistory.selection) {
+            alert("Pilih sesi yang mau dilanjutkan dulu.");
+            return;
+        }
+        var item = sessionHistory[listHistory.selection.index];
+        var rem = historyRemaining(item);
+        if (rem <= 0) {
+            alert("Sesi ini sudah selesai.");
+            return;
+        }
+        var mOk = new Folder(item.master).exists;
+        var iOk = new Folder(item.input).exists;
+        if (!mOk || !iOk) {
+            alert("Folder Master/Input sesi ini tidak ditemukan:\nMaster: " + item.master + "\nInput: " + item.input);
+            return;
+        }
+        var n = rem;
+        if (askCount) {
+            var suggested = CURRENT_SESSION_CHUNK > 0 ? CURRENT_SESSION_CHUNK : rem;
+            if (suggested > rem) suggested = rem;
+            n = askSessionCount(rem, suggested);
+            if (n === null) return;
+            CURRENT_SESSION_CHUNK = n;
+        }
+        sessionRunQueue.push({
+            master: item.master,
+            input: item.input,
+            start: item.offset,
+            count: n,
+            total: item.total,
+            sessionId: item.id
+        });
+        w.close(3); // SESSION RUN
+    }
+
+    function ensureHistoryPanel() {
+        if (grpHistory || sessionHistory.length === 0) return;
+
+        grpHistory = w.add("panel", undefined, " SESI TERSIMPAN [" + sessionHistory.length + "] ");
+        grpHistory.orientation = "column";
+        grpHistory.alignChildren = ["fill", "top"];
+        grpHistory.spacing = 6;
+        grpHistory.margins = 10;
+
+        grpHistory.add("statictext", undefined, "Klik 2x untuk melanjutkan semua sisa, atau pilih jumlah sendiri:");
+        listHistory = grpHistory.add("listbox", undefined, []);
+        listHistory.preferredSize.width = 500;
+        listHistory.preferredSize.height = historyListHeight();
+        for (var hi = 0; hi < sessionHistory.length; hi++) {
+            listHistory.add("item", historyItemLabel(sessionHistory[hi]));
+        }
+
+        var grpHistBtn = grpHistory.add("group");
+        grpHistBtn.orientation = "row";
+        grpHistBtn.alignChildren = ["left", "center"];
+        grpHistBtn.spacing = 8;
+
+        var btnHistContinue = grpHistBtn.add("button", undefined, "Lanjutkan Sebagian...");
+        btnHistContinue.size = [150, 25];
+        btnHistContinue.helpTip = "Pilih berapa file untuk sesi lanjutan (sisanya tetap tersimpan di History).";
+        var btnHistDelete = grpHistBtn.add("button", undefined, "Hapus dari History");
+        btnHistDelete.size = [140, 25];
+
+        listHistory.onDoubleClick = function () { continueHistorySession(false); };
+        btnHistContinue.onClick = function () { continueHistorySession(true); };
+        btnHistDelete.onClick = function () {
+            if (!listHistory.selection) {
+                alert("Pilih sesi yang mau dihapus dulu.");
+                return;
+            }
+            sessionHistory.splice(listHistory.selection.index, 1);
+            saveSessionHistory(sessionHistory);
+            refreshHistoryPanel();
+        };
+    }
+
+    ensureHistoryPanel();
+
+    // ==========================================
     // TOMBOL AKSI UTAMA
     // ==========================================
     var grpBtn = w.add("group");
@@ -828,11 +1228,21 @@ function main() {
     grpBtn.spacing = 12;
 
     var btnRun = grpBtn.add("button", undefined, "REPLACE", { name: "ok" });
-    btnRun.preferredSize = [130, 32];
+    btnRun.preferredSize = [140, 32];
     var btnRevisi = grpBtn.add("button", undefined, "REPLACE REVISI");
-    btnRevisi.preferredSize = [140, 32];
-    var btnCancel = grpBtn.add("button", undefined, "Batal", { name: "cancel" });
-    btnCancel.preferredSize = [80, 32];
+    btnRevisi.preferredSize = [150, 32];
+
+    // Baris kedua: REPLACE SESI (replace bertahap) + Batal
+    var grpBtn2 = w.add("group");
+    grpBtn2.alignment = "center";
+    grpBtn2.spacing = 12;
+
+    var btnSession = grpBtn2.add("button", undefined, "REPLACE SESI");
+    btnSession.preferredSize = [170, 30];
+    btnSession.helpTip = "Replace sebagian dulu (mis. 30 dari 70 file). Sisa file disimpan di History dan bisa dilanjutkan dengan klik 2x di daftar SESI TERSIMPAN.";
+
+    var btnCancel = grpBtn2.add("button", undefined, "Batal", { name: "cancel" });
+    btnCancel.preferredSize = [80, 30];
 
     // Logic Add Queue
     // Panel antrian TIDAK dibuat di awal supaya tidak ada ruang kosong.
@@ -956,6 +1366,46 @@ function main() {
         w.close(2); // Revisi Run
     };
 
+    // === REPLACE SESI ===
+    // Replace bertahap: user tentukan berapa file DULU, sisanya masuk History.
+    btnSession.onClick = function () {
+        if (txtMaster.text != "" && txtInput.text == "") {
+            triggerMasterRefresh();
+        }
+        if (txtMaster.text == "" || txtInput.text == "") {
+            alert("Isi Folder Master dan Input dulu!");
+            return;
+        }
+        var mFolder = new Folder(txtMaster.text);
+        var iFolder = new Folder(txtInput.text);
+        if (!mFolder.exists || !iFolder.exists) {
+            alert("Folder Master atau Input tidak ditemukan.\nMaster: " + txtMaster.text + "\nInput: " + txtInput.text);
+            return;
+        }
+        var totalTemplates = scanFolderForFiles(mFolder, /\.(psd|psb)$/i).length;
+        if (totalTemplates == 0) {
+            alert("Tidak ada file .psd di folder Master.");
+            return;
+        }
+        var suggested = CURRENT_SESSION_CHUNK > 0 ? CURRENT_SESSION_CHUNK : totalTemplates;
+        if (suggested > totalTemplates) suggested = totalTemplates;
+        var n = askSessionCount(totalTemplates, suggested);
+        if (n === null) return;
+        CURRENT_SESSION_CHUNK = n;
+        saveSettings(w.location.x, w.location.y, chkAutoDetect.value === true,
+            settings.baseInputServer || "", settings.baseMasterServer || "", CURRENT_INPUT_EXT_MODE, CURRENT_SESSION_CHUNK);
+
+        sessionRunQueue.push({
+            master: txtMaster.text,
+            input: txtInput.text,
+            start: 0,
+            count: n,
+            total: totalTemplates,
+            sessionId: null
+        });
+        w.close(3); // SESSION RUN
+    };
+
     btnCancel.onClick = function () {
         w.close(0);
     };
@@ -980,8 +1430,15 @@ function main() {
         chkAutoDetect.value === true,
         settings.baseInputServer || "",
         settings.baseMasterServer || "",
-        CURRENT_INPUT_EXT_MODE
+        CURRENT_INPUT_EXT_MODE,
+        CURRENT_SESSION_CHUNK
     );
+
+    // === REPLACE SESI: jalankan sesi yang diminta, lalu tawarkan lanjutan ===
+    if (result == 3) {
+        runSessionQueue(sessionRunQueue);
+        return;
+    }
 
     if (result != 1 && result != 2) return; // Cancel
 
@@ -1063,7 +1520,7 @@ main();
 // ==========================================
 // suppressAlert = true -> tidak menampilkan alert per-job (dipakai mode antrian),
 // melainkan mengembalikan objek hasil untuk digabung di satu alert akhir.
-function runReplacementLogic(templateFolder, inputFolder, suppressAlert, autoBatch) {
+function runReplacementLogic(templateFolder, inputFolder, suppressAlert, autoBatch, startIndex, maxTemplates) {
 
     // --- Scan Files ---
     var templateFiles = scanFolderForFiles(templateFolder, /\.(psd|psb)$/i);
@@ -1094,14 +1551,32 @@ function runReplacementLogic(templateFolder, inputFolder, suppressAlert, autoBat
     templateFiles.sort(sortByNumberInFilename);
     inputFiles.sort(sortByNumberInFilename);
 
+    // === Sesi (chunked replace) ===
+    // startIndex & maxTemplates membatasi template yang diproses pada SATU sesi.
+    // Tanpa parameter (undefined) -> perilaku lama: semua template diproses.
+    var grandTotalTemplates = templateFiles.length;
+    var sessionStart = (startIndex && startIndex > 0) ? Math.floor(startIndex) : 0;
+    if (sessionStart > grandTotalTemplates) sessionStart = grandTotalTemplates;
+    var sessionEnd = grandTotalTemplates;
+    if (maxTemplates && maxTemplates > 0) {
+        sessionEnd = sessionStart + Math.floor(maxTemplates);
+        if (sessionEnd > grandTotalTemplates) sessionEnd = grandTotalTemplates;
+    }
+    templateFiles = templateFiles.slice(sessionStart, sessionEnd);
+
     var templateCount = templateFiles.length;
     var inputCount = inputFiles.length;
 
     if (templateCount == 0 || inputCount == 0) {
-        var skipMsg = "Job Skipped (No files).\nMaster: " + templateCount + "\nInput: " + inputCount;
+        var skipMsg;
+        if (templateCount == 0 && grandTotalTemplates > 0) {
+            skipMsg = "Job Skipped (Sesi sudah habis).\nSemua " + grandTotalTemplates + " file Master sudah diproses.";
+        } else {
+            skipMsg = "Job Skipped (No files).\nMaster: " + templateCount + "\nInput: " + inputCount;
+        }
         if (autoBatch) writeReplaceErrorResult(skipMsg);
         if (!suppressAlert) alert(skipMsg);
-        return { type: "standard", masterName: decodeURI(templateFolder.name), success: [], fail: [], skipped: true, skipMsg: skipMsg };
+        return { type: "standard", masterName: decodeURI(templateFolder.name), success: [], fail: [], skipped: true, skipMsg: skipMsg, sessionStart: sessionStart, sessionTotal: grandTotalTemplates };
     }
 
     // --- Processing Loop ---
@@ -1349,6 +1824,9 @@ function runReplacementLogic(templateFolder, inputFolder, suppressAlert, autoBat
     var report = [];
     report.push("Master: " + (templateFiles.length > 0 ? templateFiles[0].name : "-"));
     report.push("Total: " + templateFiles.length);
+    if (sessionStart > 0 || sessionEnd < grandTotalTemplates) {
+        report.push("Sesi: file " + (sessionStart + 1) + "-" + sessionEnd + " dari " + grandTotalTemplates);
+    }
     report.push("Processed: " + successList.length);
     report.push("Failed: " + failList.length);
 
@@ -1382,7 +1860,9 @@ function runReplacementLogic(templateFolder, inputFolder, suppressAlert, autoBat
         masterName: decodeURI(templateFolder.name),
         success: successList,
         fail: failList,
-        skipped: false
+        skipped: false,
+        sessionStart: sessionStart,
+        sessionTotal: grandTotalTemplates
     };
 }
 
