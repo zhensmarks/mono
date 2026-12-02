@@ -1890,8 +1890,13 @@ export component NavTab inherits Rectangle {
     }
 
     height: 40px * scale;
-    // Terangkat 1px saat terpilih (Sakuga saja).
-    y: (Design.sk-active && selected) ? -1px * scale : 0px;
+    // Terangkat saat terpilih (Sakuga saja) — galeri sakuga-tabs:
+    // tab aktif adalah pelat terangkat yang menonjol ke atas strip
+    // (naik ~5px). Dulu hanya 1px (terlalu halus, abeng 19:23:
+    // "kenapa ga di terapin?") — kini 4px supaya benar-benar
+    // terlihat menonjol. Host nav (44px) tidak clip, jadi tab
+    // menonjol 2px di atas kapsul — efek pelat terangkat galeri.
+    y: (Design.sk-active && selected) ? -4px * scale : 0px;
     // Rounded active highlight is a capsule nested inside the capsule nav host.
     // Sakuga (29 Nov 2026, abeng 11:20): highlight terpilih HARUS
     // se-bentuk kapsul luar — kapsul luar Sakuga 6px (nav-pill-radius)
@@ -2081,6 +2086,20 @@ export component StatWidget inherits Rectangle {
     // cukup) → lapisan luar transparan.
     background: root.show-top-bar ? accent : transparent;
     border-radius: Design.radius-xl;
+
+    // Bayangan keras Sakuga (galeri: 6px kanan / 7px bawah, lavender
+    // padat, tanpa blur) — di belakang permukaan, hanya di mode
+    // Sakuga. Inilah yang membuat bentuk widget Sakuga beda dari
+    // yang biasa (2 Des 2026, abeng: bentuk widget harus benar-benar
+    // sakuga). Tanpa ini kartu Sakuga cuma kotak ber-outline.
+    if Design.sk-active : Rectangle {
+        x: 6px * scale;
+        y: 7px * scale;
+        width: parent.width - 6px * scale;
+        height: parent.height - 7px * scale;
+        background: Design.sk-shadow;
+        border-radius: Design.radius-xl;
+    }
 
     // Lapisan dalam = permukaan kartu. Digeser ke bawah setebal garis
     // aksen, sehingga aksen hanya terlihat sebagai garis di tepi atas
