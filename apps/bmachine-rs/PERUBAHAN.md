@@ -1,3 +1,18 @@
+## 2026-12-02 — Dex (abeng 21:21–21:22) — Aplikasi generator kode Sakuga (klik 2x) + kunci password
+
+- Diubah:
+  - `tools/license-gen/keygen.html` (BARU): aplikasi generator kode Sakuga — dobel-klik file, buka di browser. Tempel ID komputer pembeli → Generate → salin kode; ada tombol Kode Admin. Algoritma SAMA PERSIS dengan gen_license.py (SHA-256 + HMAC-SHA256 + Crockford base32, murni JS) — terverifikasi cocok: admin SAKUGA-ADMIN-78SN-9RZ5 + 3 ID contoh (R3C5-NSJZ-1VYY, 2G7K-M6MQ-0VK8, YQQM-8QS4-PAKD).
+  - `tools/license-gen/keygen.html`: KUNCI PASSWORD (abeng 21:22) — aplikasi minta password yang abeng setting; bila ada yang menyalin file, tetap tidak bisa memakai tanpa password. 3x salah → terkunci 15 menit (localStorage + hitung mundur). Password TIDAK disimpan polos — hanya salt + hash PBKDF2-HMAC-SHA256, 600.000 iterasi (OWASP), verifikasi via WebCrypto (native). "Encryptnya gila-gilaan" sesuai permintaan abeng.
+  - `tools/license-gen/set_password.py` (BARU): ganti password generator — minta password baru 2x (tersembunyi), generate salt acak + hash PBKDF2, tulis ke keygen.html.
+  - `tools/license-gen/README.md`: dokumentasi aplikasi + kunci password + status secret (sudah asli sejak 2 Des).
+  - Password awal generator: `vQ9xK2mP7wR4tY8z` (acak 16 karakter, diberikan ke abeng; ganti via set_password.py).
+- Alasan: abeng 21:21 — "cara membuat key tema sakuga bisa dibuatkan untuk aplikasinya atau saya tinggal klik 2x gitu dan masukan dari user" (Dex tawarkan aplikasi GUI, abeng: "ya boleh apapun itu"); abeng 21:22 — aplikasi harus minta password yang dia setting (3x percobaan) + "password harus benar-benar encryptnya gila-gilaan" ("aga lebay tapi ya gimana").
+- Terverifikasi: Node.js — kode admin + 3 buyer cocok dengan gen_license.py (Python, ground truth); password benar → true, password salah/kosong → false. UI browser (tampilan + alur kunci) BELUM dites visual — butuh buka file di browser.
+- Masih terbuka:
+  - Abeng ganti password generator ke pilihannya sendiri via set_password.py (password awal di atas hanya sementara).
+  - File keygen.html berisi secret lisensi + hash password — JANGAN dibagikan; repo harus di-private (abeng).
+  - Ronde RDP 7 sedang jalan (banding Rust vs C# + RAM/lag) — terpisah dari pekerjaan ini.
+
 ## 2026-12-02 — Dex (abeng 19:49) — Secret lisensi Sakuga dicantumkan + Back Explorer ala Windows + HRM dibatalkan
 
 - Diubah:

@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Generator Kode Lisensi Sakuga</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    background: #0E0E13; color: #F5F5F5; font-family: "Segoe UI", system-ui, sans-serif; }
+  .card { width: min(560px, 92vw); background: #fff; color: #1d1a4a; border: 3px solid #1d1a4a;
+    border-radius: 15px; box-shadow: 6px 7px 0 #b8b3ff; padding: 28px 28px 24px; }
+  h1 { margin: 0 0 4px; font-size: 22px; }
+  p.sub { margin: 0 0 20px; color: #8580b0; font-size: 13px; }
+  label { display: block; font-size: 12px; font-weight: 700; letter-spacing: .04em; margin: 14px 0 6px; }
+  input[type=text], input[type=password] { width: 100%; padding: 11px 12px; font-size: 15px; border: 2px solid #1d1a4a;
+    border-radius: 10px; outline: none; font-family: ui-monospace, Consolas, monospace; }
+  input[type=text]:focus, input[type=password]:focus { border-color: #8f8df7; box-shadow: 0 0 0 3px #b8b3ff; }
+  .hidden { display: none !important; }
+  #lockMsg { margin-top: 12px; font-size: 13px; color: #c0392b; min-height: 18px; text-align: center; }
+  #lockMsg.ok { color: #1d7a3a; }
+  .row { display: flex; gap: 10px; margin-top: 16px; }
+  button { flex: 1; padding: 12px; font-size: 14px; font-weight: 700; cursor: pointer;
+    border: 2px solid #1d1a4a; border-radius: 10px; background: #8f8df7; color: #1d1a4a; }
+  button:hover { filter: brightness(1.06); }
+  button:active { transform: translate(2px, 2px); }
+  button.ghost { background: #fff; }
+  #out { margin-top: 18px; padding: 14px; border: 2px dashed #8580b0; border-radius: 10px;
+    font-family: ui-monospace, Consolas, monospace; font-size: 19px; font-weight: 700;
+    text-align: center; min-height: 52px; display: flex; align-items: center; justify-content: center;
+    word-break: break-all; }
+  #out.empty { color: #8580b0; font-size: 13px; font-weight: 400; }
+  #copyBtn { width: 100%; margin-top: 10px; display: none; }
+  .warn { margin-top: 18px; font-size: 11px; color: #8580b0; line-height: 1.5; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Generator Kode Lisensi Sakuga</h1>
+  <p class="sub">Offline — hanya untuk abeng. Jangan dibagikan ke pembeli.</p>
+
+  <!-- Layar kunci: password (3x percobaan, lalu terkunci 15 menit). -->
+  <div id="lockScreen">
+    <label for="pw">PASSWORD GENERATOR</label>
+    <input id="pw" type="password" placeholder="Masukkan password" autocomplete="off">
+    <div class="row">
+      <button id="unlockBtn">Buka Generator</button>
+    </div>
+    <div id="lockMsg"></div>
+    <p class="warn">Aplikasi ini terkunci dengan password. Bila ada yang menyalin file ini,
+    mereka tetap tidak bisa memakai tanpa password (3x salah → terkunci 15 menit).
+    Ganti password dengan: <b>python3 set_password.py</b></p>
+  </div>
+
+  <!-- Generator (tersembunyi sampai terbuka). -->
+  <div id="genScreen" class="hidden">
+  <label for="mid">ID KOMPUTER PEMBELI</label>
+  <input id="mid" type="text" placeholder="cth: AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE" autocomplete="off" spellcheck="false">
+  <div class="row">
+    <button id="genBuyer">Generate Kode Pembeli</button>
+    <button id="genAdmin" class="ghost">Kode Admin</button>
+  </div>
+
+  <div id="out" class="empty">Kode muncul di sini</div>
+  <button id="copyBtn">Salin Kode</button>
+
+  <p class="warn">Pembeli mengirim "ID Komputer Saya" (Settings → Tema → Aktivasi Sakuga) ke kamu.
+  Tempel ID itu di atas, klik Generate, kirim kodenya ke pembeli. Kode hanya jalan di komputer itu.
+  Kode Admin membuka Sakuga di komputer mana saja — khusus kamu.
+  Ganti password generator: <b>python3 set_password.py</b></p>
+  </div>
+</div>
+<script>
+"use strict";
+// Secret lisensi — SAMA dengan src/license.rs + gen_license.py (DEFAULT_SECRET).
+// JANGAN sebarkan file ini. Repo akan di-private.
+var SECRET = "P0Aj7Dn3f2pYGMXOFzNEuNyzqhz8Qa3kaDz4jvBavxnfZ4Zw";
+// Password generator — HANYA salt + hash PBKDF2-HMAC-SHA256 (600.000 iterasi)
+// yang disimpan di sini, BUKAN password polos. Diatur via set_password.py.
+// Password awal (2 Des 2026): vQ9xK2mP7wR4tY8z — ganti dengan set_password.py.
+var PW_SALT = "55ab82013b66e6489a6834677650cf02";
+var PW_HASH = "f808d2f32db20d873cfad19db6dc89199bba9376eb3442f50d15d2e32e160750";
+var PW_ITERATIONS = 600000;
+var CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+// ---------- SHA-256 (murni JS, sama dengan hashlib.sha256) ----------
+var K = [
+0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+function rotr(x, n) { return (x >>> n) | (x << (32 - n)); }
+function sha256Bytes(msg) {
+  var h0=0x6a09e667,h1=0xbb67ae85,h2=0x3c6ef372,h3=0xa54ff53a,
+      h4=0x510e527f,h5=0x9b05688c,h6=0x1f83d9ab,h7=0x5be0cd19;
+  var bitLen = msg.length * 8;
+  // Padding: 0x80 + nol + panjang 64-bit, total kelipatan 64 byte.
+  var paddedLen = Math.ceil((msg.length + 1 + 8) / 64) * 64;
+  var bytes = new Uint8Array(paddedLen);
+  bytes.set(msg, 0);
+  bytes[msg.length] = 0x80;
+  // panjang bit 64-bit big-endian (cukup 32-bit bawah untuk input pendek)
+  var dv = new DataView(bytes.buffer);
+  dv.setUint32(bytes.length - 4, bitLen >>> 0, false);
+  dv.setUint32(bytes.length - 8, Math.floor(bitLen / 4294967296), false);
+  var w = new Array(64);
+  for (var off = 0; off < bytes.length; off += 64) {
+    for (var i = 0; i < 16; i++) {
+      w[i] = dv.getUint32(off + i * 4, false);
+    }
+    for (var t = 16; t < 64; t++) {
+      var s0 = rotr(w[t-15],7) ^ rotr(w[t-15],18) ^ (w[t-15] >>> 3);
+      var s1 = rotr(w[t-2],17) ^ rotr(w[t-2],19) ^ (w[t-2] >>> 10);
+      w[t] = (w[t-16] + s0 + w[t-7] + s1) | 0;
+    }
+    var a=h0,b=h1,c=h2,d=h3,e=h4,f=h5,g=h6,hh=h7;
+    for (var t2 = 0; t2 < 64; t2++) {
+      var S1 = rotr(e,6) ^ rotr(e,11) ^ rotr(e,25);
+      var ch = (e & f) ^ ((~e) & g);
+      var temp1 = (hh + S1 + ch + K[t2] + w[t2]) | 0;
+      var S0 = rotr(a,2) ^ rotr(a,13) ^ rotr(a,22);
+      var maj = (a & b) ^ (a & c) ^ (b & c);
+      var temp2 = (S0 + maj) | 0;
+      hh=g; g=f; f=e; e=(d+temp1)|0; d=c; c=b; b=a; a=(temp1+temp2)|0;
+    }
+    h0=(h0+a)|0; h1=(h1+b)|0; h2=(h2+c)|0; h3=(h3+d)|0;
+    h4=(h4+e)|0; h5=(h5+f)|0; h6=(h6+g)|0; h7=(h7+hh)|0;
+  }
+  var out = new Uint8Array(32);
+  var o = new DataView(out.buffer);
+  o.setUint32(0,h0,false); o.setUint32(4,h1,false); o.setUint32(8,h2,false); o.setUint32(12,h3,false);
+  o.setUint32(16,h4,false); o.setUint32(20,h5,false); o.setUint32(24,h6,false); o.setUint32(28,h7,false);
+  return out;
+}
+function hmacSha256(keyStr, msgStr) {
+  var enc = new TextEncoder();
+  var key = enc.encode(keyStr), msg = enc.encode(msgStr);
+  var block = new Uint8Array(64);
+  if (key.length > 64) { key = sha256Bytes(key); }
+  block.set(key, 0);
+  var ipad = new Uint8Array(64), opad = new Uint8Array(64);
+  for (var i = 0; i < 64; i++) { ipad[i] = block[i] ^ 0x36; opad[i] = block[i] ^ 0x5c; }
+  var inner = new Uint8Array(64 + msg.length);
+  inner.set(ipad, 0); inner.set(msg, 64);
+  var innerHash = sha256Bytes(inner);
+  var outer = new Uint8Array(64 + 32);
+  outer.set(opad, 0); outer.set(innerHash, 64);
+  return sha256Bytes(outer);
+}
+// ---------- Crockford base32 (sama dengan gen_license.py) ----------
+function crockfordBits(data, nbits) {
+  var out = "", acc = 0, accBits = 0;
+  for (var i = 0; i < data.length && out.length < nbits / 5; i++) {
+    acc = (acc << 8) | data[i];
+    accBits += 8;
+    while (accBits >= 5 && out.length < nbits / 5) {
+      var shift = accBits - 5;
+      out += CROCKFORD[(acc >> shift) & 0x1F];
+      accBits -= 5;
+      acc &= (1 << accBits) - 1;
+    }
+  }
+  return out;
+}
+function normalizeMid(raw) {
+  return raw.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+function buyerCode(rawMid) {
+  var mid = normalizeMid(rawMid);
+  if (!mid) throw new Error("ID komputer kosong");
+  var enc = new TextEncoder();
+  var fp = crockfordBits(sha256Bytes(enc.encode(mid)), 20);
+  var tag = hmacSha256(SECRET, "sakuga-license-v1:" + mid);
+  var t = crockfordBits(tag, 40);
+  return "SAKUGA-" + fp + "-" + t.slice(0, 4) + "-" + t.slice(4);
+}
+function adminCode() {
+  var t = crockfordBits(hmacSha256(SECRET, "sakuga-license-admin-v1"), 40);
+  return "SAKUGA-ADMIN-" + t.slice(0, 4) + "-" + t.slice(4);
+}
+// ---------- Kunci password (PBKDF2-HMAC-SHA256, 600.000 iterasi) ----------
+// Password TIDAK disimpan polos — hanya salt + hash. Verifikasi pakai
+// WebCrypto (native, cepat). 3x salah → terkunci 15 menit (localStorage).
+var LS_ATTEMPTS = "sakuga-keygen-attempts";
+var LS_LOCKUNTIL = "sakuga-keygen-lockuntil";
+var MAX_ATTEMPTS = 3;
+var LOCK_MS = 15 * 60 * 1000;
+function hexToBytes(hex) {
+  var out = new Uint8Array(hex.length / 2);
+  for (var i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
+  return out;
+}
+function bytesToHex(bytes) {
+  var out = "";
+  for (var i = 0; i < bytes.length; i++) {
+    var h = bytes[i].toString(16);
+    out += (h.length < 2 ? "0" : "") + h;
+  }
+  return out;
+}
+function constantTimeEqual(a, b) {
+  if (a.length !== b.length) return false;
+  var diff = 0;
+  for (var i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+async function verifyPassword(pw) {
+  if (!window.crypto || !crypto.subtle) {
+    throw new Error("Browser ini tidak mendukung WebCrypto — buka file ini di Chrome / Edge / Firefox terbaru.");
+  }
+  var enc = new TextEncoder();
+  var key = await crypto.subtle.importKey("raw", enc.encode(pw), "PBKDF2", false, ["deriveBits"]);
+  var bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt: hexToBytes(PW_SALT), iterations: PW_ITERATIONS, hash: "SHA-256" },
+    key, 256);
+  return constantTimeEqual(bytesToHex(new Uint8Array(bits)), PW_HASH);
+}
+function getAttempts() {
+  try { return parseInt(localStorage.getItem(LS_ATTEMPTS) || "0", 10) || 0; } catch (e) { return 0; }
+}
+function setAttempts(n) {
+  try { localStorage.setItem(LS_ATTEMPTS, String(n)); } catch (e) {}
+}
+function getLockUntil() {
+  try { return parseInt(localStorage.getItem(LS_LOCKUNTIL) || "0", 10) || 0; } catch (e) { return 0; }
+}
+function setLockUntil(t) {
+  try { localStorage.setItem(LS_LOCKUNTIL, String(t)); } catch (e) {}
+}
+function lockRemainingMs() {
+  return Math.max(0, getLockUntil() - Date.now());
+}
+function fmtCountdown(ms) {
+  var s = Math.ceil(ms / 1000);
+  return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+}
+var lockTimer = null;
+function showLock(msg, isOk) {
+  var el = document.getElementById("lockMsg");
+  el.textContent = msg;
+  el.className = isOk ? "ok" : "";
+  el.id = "lockMsg";
+}
+function updateLockState() {
+  var remaining = lockRemainingMs();
+  var pwInput = document.getElementById("pw");
+  var btn = document.getElementById("unlockBtn");
+  if (remaining > 0) {
+    pwInput.disabled = true;
+    btn.disabled = true;
+    showLock("Terkunci — coba lagi dalam " + fmtCountdown(remaining) + " (3x percobaan salah).");
+    if (!lockTimer) {
+      lockTimer = setInterval(function () {
+        if (lockRemainingMs() <= 0) {
+          clearInterval(lockTimer); lockTimer = null;
+          setAttempts(0);
+          pwInput.disabled = false;
+          btn.disabled = false;
+          showLock("Kunci dibuka — kamu punya 3x percobaan lagi.");
+        } else {
+          showLock("Terkunci — coba lagi dalam " + fmtCountdown(lockRemainingMs()) + " (3x percobaan salah).");
+        }
+      }, 1000);
+    }
+    return true;
+  }
+  pwInput.disabled = false;
+  btn.disabled = false;
+  return false;
+}
+async function tryUnlock() {
+  var pwInput = document.getElementById("pw");
+  var btn = document.getElementById("unlockBtn");
+  if (updateLockState()) return;
+  var pw = pwInput.value;
+  if (!pw) { showLock("Masukkan password dulu."); return; }
+  btn.disabled = true;
+  btn.textContent = "Memverifikasi…";
+  try {
+    var ok = await verifyPassword(pw);
+    if (ok) {
+      setAttempts(0);
+      document.getElementById("lockScreen").classList.add("hidden");
+      document.getElementById("genScreen").classList.remove("hidden");
+      document.getElementById("mid").focus();
+    } else {
+      var n = getAttempts() + 1;
+      setAttempts(n);
+      pwInput.value = "";
+      pwInput.focus();
+      if (n >= MAX_ATTEMPTS) {
+        setLockUntil(Date.now() + LOCK_MS);
+        updateLockState();
+      } else {
+        showLock("Password salah — sisa " + (MAX_ATTEMPTS - n) + "x percobaan.");
+      }
+    }
+  } catch (e) {
+    showLock(e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Buka Generator";
+    updateLockState();
+  }
+}
+document.getElementById("unlockBtn").addEventListener("click", tryUnlock);
+document.getElementById("pw").addEventListener("keydown", function (e) {
+  if (e.key === "Enter") tryUnlock();
+});
+// Saat dibuka: bila masih terkunci, tampilkan hitung mundur.
+updateLockState();
+if (lockRemainingMs() <= 0 && getAttempts() > 0) {
+  showLock("Sisa " + (MAX_ATTEMPTS - getAttempts()) + "x percobaan.");
+}
+
+// ---------- UI ----------
+var outEl = document.getElementById("out");
+var copyBtn = document.getElementById("copyBtn");
+function show(code) {
+  outEl.textContent = code;
+  outEl.classList.remove("empty");
+  copyBtn.style.display = "block";
+}
+function showErr(msg) {
+  outEl.textContent = msg;
+  outEl.classList.add("empty");
+  copyBtn.style.display = "none";
+}
+document.getElementById("genBuyer").addEventListener("click", function () {
+  try { show(buyerCode(document.getElementById("mid").value)); }
+  catch (e) { showErr(e.message); }
+});
+document.getElementById("genAdmin").addEventListener("click", function () {
+  try { show(adminCode()); } catch (e) { showErr(e.message); }
+});
+document.getElementById("mid").addEventListener("keydown", function (e) {
+  if (e.key === "Enter") document.getElementById("genBuyer").click();
+});
+copyBtn.addEventListener("click", function () {
+  var code = outEl.textContent;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(code).then(function () { copyBtn.textContent = "Tersalin ✓"; });
+  } else {
+    var ta = document.createElement("textarea");
+    ta.value = code; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); copyBtn.textContent = "Tersalin ✓"; } catch (e) {}
+    document.body.removeChild(ta);
+  }
+  setTimeout(function () { copyBtn.textContent = "Salin Kode"; }, 1500);
+});
+</script>
+</body>
+</html>

@@ -3,7 +3,24 @@
 Tool offline untuk abeng — membuat kode lisensi tema Sakuga.
 **Jangan dibagikan ke pembeli, jangan dimasukkan ke binary app.**
 
-## Cara pakai
+## Aplikasi (klik 2x) — `keygen.html`
+
+Dobel-klik `keygen.html` (buka di Chrome / Edge / Firefox) → masukkan
+**password generator** → tempel ID komputer pembeli → klik Generate →
+salin kodenya. Ada juga tombol Kode Admin.
+
+- **Terkunci password:** aplikasi minta password yang abeng setting.
+  Bila ada yang menyalin file ini, mereka tetap tidak bisa memakai
+  tanpa password. 3x salah → terkunci 15 menit.
+- **Password dienkripsi gila-gilaan:** password TIDAK disimpan polos —
+  hanya salt + hash **PBKDF2-HMAC-SHA256, 600.000 iterasi** (OWASP).
+  Verifikasi pakai WebCrypto (native). Ganti password dengan:
+  `python3 set_password.py` (minta password baru 2x, lalu
+  `keygen.html` diperbarui).
+- Kode yang dihasilkan SAMA PERSIS dengan `gen_license.py` (sudah
+  diverifikasi: admin + 3 ID komputer contoh cocok).
+
+## CLI — `gen_license.py`
 
 ```bash
 # Kode pembeli (nempel ke satu komputer):
@@ -24,17 +41,15 @@ lain").
 ## Secret
 
 Secret dibaca dari env `BMACHINE_LICENSE_SECRET`. Bila tidak diset,
-dipakai placeholder yang sama dengan `src/license.rs`
-(`DEFAULT_LICENSE_SECRET`).
-
-**WAJIB sebelum rilis:** set secret sendiri (string panjang acak),
-pakai nilai yang SAMA saat:
-1. Build app (`BMACHINE_LICENSE_SECRET=... cargo build`), dan
-2. Generate kode (`BMACHINE_LICENSE_SECRET=... python3 gen_license.py ...`).
+dipakai default yang sama dengan `src/license.rs`
+(`DEFAULT_LICENSE_SECRET`) — **sejak 2 Des 2026 default itu sudah
+secret ASLI** (bukan placeholder lagi; abeng: "cantumkan saja karena
+nantinya github akan di private").
 
 Mengganti secret membatalkan **semua** kode yang sudah diterbitkan
 (pembeli + admin) — jadi ganti sekali sebelum rilis, lalu jangan
 diubah. Jangan tulis secret di repo / chat / screenshot.
+**Repo masih publik saat secret dicantumkan — segera private-kan.**
 
 ## Batasan (jujur)
 
