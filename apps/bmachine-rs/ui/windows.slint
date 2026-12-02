@@ -306,6 +306,8 @@ export component ToolboxWindow inherits Window {
                 root.drag-start();
             } else if (ev.kind == PointerEventKind.up) {
                 self.dragging = false;
+            } else if (ev.kind == PointerEventKind.cancel) {
+                self.dragging = false;
             } else if (ev.kind == PointerEventKind.move && self.dragging) {
                 root.move-window(self.mouse-x - self.press-x, self.mouse-y - self.press-y);
             }
@@ -345,6 +347,8 @@ export component ToolboxWindow inherits Window {
                         self.dragging = true;
                         root.drag-start();
                     } else if (ev.kind == PointerEventKind.up) {
+                        self.dragging = false;
+                    } else if (ev.kind == PointerEventKind.cancel) {
                         self.dragging = false;
                     } else if (ev.kind == PointerEventKind.move && self.dragging) {
                         root.move-window(self.mouse-x - self.press-x, self.mouse-y - self.press-y);
@@ -828,6 +832,8 @@ export component SpreadsheetWindow inherits Window {
                 root.drag-start();
             } else if (ev.kind == PointerEventKind.up) {
                 self.dragging = false;
+            } else if (ev.kind == PointerEventKind.cancel) {
+                self.dragging = false;
             } else if (ev.kind == PointerEventKind.move && self.dragging) {
                 root.move-window(self.mouse-x - self.press-x, self.mouse-y - self.press-y);
             }
@@ -867,6 +873,8 @@ export component SpreadsheetWindow inherits Window {
                         self.dragging = true;
                         root.drag-start();
                     } else if (ev.kind == PointerEventKind.up) {
+                        self.dragging = false;
+                    } else if (ev.kind == PointerEventKind.cancel) {
                         self.dragging = false;
                     } else if (ev.kind == PointerEventKind.move && self.dragging) {
                         root.move-window(self.mouse-x - self.press-x, self.mouse-y - self.press-y);
@@ -1270,6 +1278,8 @@ export component CardListWindow inherits Window {
                 root.drag-start();
             } else if (ev.kind == PointerEventKind.up) {
                 self.dragging = false;
+            } else if (ev.kind == PointerEventKind.cancel) {
+                self.dragging = false;
             } else if (ev.kind == PointerEventKind.move && self.dragging) {
                 root.move-window(self.mouse-x - self.press-x, self.mouse-y - self.press-y);
             }
@@ -1309,6 +1319,8 @@ export component CardListWindow inherits Window {
                         self.dragging = true;
                         root.drag-start();
                     } else if (ev.kind == PointerEventKind.up) {
+                        self.dragging = false;
+                    } else if (ev.kind == PointerEventKind.cancel) {
                         self.dragging = false;
                     } else if (ev.kind == PointerEventKind.move && self.dragging) {
                         root.move-window(self.mouse-x - self.press-x, self.mouse-y - self.press-y);
@@ -1997,6 +2009,8 @@ export component CommentWindow inherits Window {
                 root.drag-start();
             } else if (ev.kind == PointerEventKind.up) {
                 self.dragging = false;
+            } else if (ev.kind == PointerEventKind.cancel) {
+                self.dragging = false;
             } else if (ev.kind == PointerEventKind.move && self.dragging) {
                 root.move-window(self.mouse-x - self.press-x, self.mouse-y - self.press-y);
             }
@@ -2056,6 +2070,8 @@ export component CommentWindow inherits Window {
                         self.dragging = true;
                         root.drag-start();
                     } else if (ev.kind == PointerEventKind.up) {
+                        self.dragging = false;
+                    } else if (ev.kind == PointerEventKind.cancel) {
                         self.dragging = false;
                     } else if (ev.kind == PointerEventKind.move && self.dragging) {
                         root.move-window(self.mouse-x - self.press-x, self.mouse-y - self.press-y);
@@ -2829,6 +2845,8 @@ export component BatchWindow inherits Window {
                 root.drag-start();
             } else if (ev.kind == PointerEventKind.up) {
                 self.dragging = false;
+            } else if (ev.kind == PointerEventKind.cancel) {
+                self.dragging = false;
             } else if (ev.kind == PointerEventKind.move && self.dragging) {
                 root.move-window(self.mouse-x - self.press-x, self.mouse-y - self.press-y);
             }
@@ -2879,6 +2897,8 @@ export component BatchWindow inherits Window {
                             self.dragging = true;
                             root.drag-start();
                         } else if (ev.kind == PointerEventKind.up) {
+                            self.dragging = false;
+                        } else if (ev.kind == PointerEventKind.cancel) {
                             self.dragging = false;
                         } else if (ev.kind == PointerEventKind.move && self.dragging) {
                             root.move-window(self.mouse-x - self.press-x, self.mouse-y - self.press-y);
@@ -3107,6 +3127,8 @@ export component DocWindow inherits Window {
                 root.drag-start();
             } else if (ev.kind == PointerEventKind.up) {
                 self.dragging = false;
+            } else if (ev.kind == PointerEventKind.cancel) {
+                self.dragging = false;
             } else if (ev.kind == PointerEventKind.move && self.dragging) {
                 root.move-window(self.mouse-x - self.press-x, self.mouse-y - self.press-y);
             }
@@ -3165,6 +3187,8 @@ export component DocWindow inherits Window {
                             self.dragging = true;
                             root.drag-start();
                         } else if (ev.kind == PointerEventKind.up) {
+                            self.dragging = false;
+                        } else if (ev.kind == PointerEventKind.cancel) {
                             self.dragging = false;
                         } else if (ev.kind == PointerEventKind.move && self.dragging) {
                             root.move-window(self.mouse-x - self.press-x, self.mouse-y - self.press-y);
@@ -3331,6 +3355,8 @@ export component DocSettingsWindow inherits Window {
                             self.dragging = true;
                             root.drag-start();
                         } else if (ev.kind == PointerEventKind.up) {
+                            self.dragging = false;
+                        } else if (ev.kind == PointerEventKind.cancel) {
                             self.dragging = false;
                         } else if (ev.kind == PointerEventKind.move && self.dragging) {
                             root.move-window(self.mouse-x - self.press-x, self.mouse-y - self.press-y);

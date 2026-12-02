@@ -3987,12 +3987,7 @@ fn open_toolbox_window(
             let w_weak_move = w.as_weak();
             w.on_move_window(move |dx, dy| {
                 if let Some(w) = w_weak_move.upgrade() {
-                    let scale = w.window().scale_factor();
-                    let pos = w.window().position();
-                    w.window().set_position(slint::PhysicalPosition::new(
-                        pos.x + (dx * scale) as i32,
-                        pos.y + (dy * scale) as i32,
-                    ));
+                    os_drag::move_window_manual(w.window(), dx, dy);
                 }
             });
             if let Some(ui) = ui_weak.upgrade() {
@@ -7276,12 +7271,7 @@ fn ensure_comment_window(
         let w_weak_move = w.as_weak();
         w.on_move_window(move |dx, dy| {
             if let Some(w) = w_weak_move.upgrade() {
-                let scale = w.window().scale_factor();
-                let pos = w.window().position();
-                w.window().set_position(slint::PhysicalPosition::new(
-                    pos.x + (dx * scale) as i32,
-                    pos.y + (dy * scale) as i32,
-                ));
+                os_drag::move_window_manual(w.window(), dx, dy);
             }
         });
         // Komentar baru dikirim dari CommentWindow (trello2, item 4):
@@ -9425,12 +9415,7 @@ fn ensure_batch_window(
         let w_weak2 = w.as_weak();
         w.on_move_window(move |dx, dy| {
             if let Some(w) = w_weak2.upgrade() {
-                let scale = w.window().scale_factor();
-                let pos = w.window().position();
-                let nx = pos.x + (dx * scale) as i32;
-                let ny = pos.y + (dy * scale) as i32;
-                w.window()
-                    .set_position(slint::PhysicalPosition::new(nx, ny));
+                os_drag::move_window_manual(w.window(), dx, dy);
             }
         });
         // Toast diteruskan ke AppWindow (toast hanya ada di dashboard).
@@ -9908,12 +9893,7 @@ fn ensure_doc_window(
         let w_weak2 = w.as_weak();
         w.on_move_window(move |dx, dy| {
             if let Some(w) = w_weak2.upgrade() {
-                let scale = w.window().scale_factor();
-                let pos = w.window().position();
-                let nx = pos.x + (dx * scale) as i32;
-                let ny = pos.y + (dy * scale) as i32;
-                w.window()
-                    .set_position(slint::PhysicalPosition::new(nx, ny));
+                os_drag::move_window_manual(w.window(), dx, dy);
             }
         });
         // Toast diteruskan ke AppWindow (toast hanya ada di dashboard).
@@ -10155,12 +10135,7 @@ fn open_doc_settings_window(
     let w_weak_move = w.as_weak();
     w.on_move_window(move |dx, dy| {
         if let Some(w) = w_weak_move.upgrade() {
-            let scale = w.window().scale_factor();
-            let pos = w.window().position();
-            w.window().set_position(slint::PhysicalPosition::new(
-                pos.x + (dx * scale) as i32,
-                pos.y + (dy * scale) as i32,
-            ));
+            os_drag::move_window_manual(w.window(), dx, dy);
         }
     });
     {
@@ -16502,12 +16477,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let ui_weak = ui.as_weak();
         ui.on_win_move(move |dx, dy| {
             if let Some(ui) = ui_weak.upgrade() {
-                let scale = ui.window().scale_factor();
-                let pos = ui.window().position();
-                let nx = pos.x + (dx * scale) as i32;
-                let ny = pos.y + (dy * scale) as i32;
-                ui.window()
-                    .set_position(slint::PhysicalPosition::new(nx, ny));
+                os_drag::move_window_manual(ui.window(), dx, dy);
             }
         });
     }
@@ -16650,12 +16620,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     let w_weak2 = w.as_weak();
                     w.on_move_window(move |dx, dy| {
                         if let Some(w) = w_weak2.upgrade() {
-                            let scale = w.window().scale_factor();
-                            let pos = w.window().position();
-                            let nx = pos.x + (dx * scale) as i32;
-                            let ny = pos.y + (dy * scale) as i32;
-                            w.window()
-                                .set_position(slint::PhysicalPosition::new(nx, ny));
+                            os_drag::move_window_manual(w.window(), dx, dy);
                         }
                     });
                     // Tombol kontrol chrome (min/max) + gaya chrome
@@ -17951,12 +17916,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     let w_weak_move = w.as_weak();
                     w.on_move_window(move |dx, dy| {
                         if let Some(w) = w_weak_move.upgrade() {
-                            let scale = w.window().scale_factor();
-                            let pos = w.window().position();
-                            w.window().set_position(slint::PhysicalPosition::new(
-                                pos.x + (dx * scale) as i32,
-                                pos.y + (dy * scale) as i32,
-                            ));
+                            os_drag::move_window_manual(w.window(), dx, dy);
                         }
                     });
                     // Resize via grip sudut kanan-bawah: SEPENUHNYA di

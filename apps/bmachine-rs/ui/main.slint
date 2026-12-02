@@ -4535,6 +4535,8 @@ export component AppWindow inherits Window {
                     root.win-drag-start();
                 } else if (ev.kind == PointerEventKind.up) {
                     self.dragging = false;
+                } else if (ev.kind == PointerEventKind.cancel) {
+                    self.dragging = false;
                 } else if (ev.kind == PointerEventKind.move && self.dragging) {
                     root.win-move(self.mouse-x - self.press-x, self.mouse-y - self.press-y);
                 }
@@ -4607,6 +4609,8 @@ export component AppWindow inherits Window {
                 self.dragging = true;
                 root.win-drag-start();
             } else if (ev.kind == PointerEventKind.up) {
+                self.dragging = false;
+            } else if (ev.kind == PointerEventKind.cancel) {
                 self.dragging = false;
             } else if (ev.kind == PointerEventKind.move && self.dragging) {
                 root.win-move(self.mouse-x - self.press-x, self.mouse-y - self.press-y);
