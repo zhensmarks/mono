@@ -4583,17 +4583,17 @@ export component AppWindow inherits Window {
         // merespons (bug klik mati sesudah resize/FancyZone, ronde 8).
         // WindowMoveArea dikelola backend Slint (drag OS + snap /
         // FancyZones tetap jalan, state dibersihkan saat release);
-        // klik biasa tidak menggeser window; TouchArea anak tetap
-        // interaktif (dobel-klik untuk maximize).
+        // klik biasa tidak menggeser window.
+        // CATATAN 3 Des 05:15: TouchArea anak untuk dobel-klik
+        // DICABUT — diduga menutupi tombol × (ronde 9: × tidak
+        // merespons 4 klik, hover jalan, Alt+F4 menutup). Dobel-klik
+        // titlebar untuk maximize jadi tidak jalan sementara;
+        // maximize tetap via tombol maximize / Win+Up.
         title-drag := WindowMoveArea {
             x: root.app-chrome-button-position == "left" ? 130px : 0px;
             y: 0;
             width: parent.width - (root.app-chrome-button-position == "left" ? 130px : 108px);
             height: 100%;
-            TouchArea {
-                width: 100%; height: 100%;
-                double-clicked => { root.win-maximize(); }
-            }
         }
 
         HorizontalLayout {
@@ -4650,14 +4650,12 @@ export component AppWindow inherits Window {
     // Drag via WindowMoveArea (Slint bawaan, 2 Des 2026) — alasan
     // sama seperti title-drag di atas (TouchArea manual + OS drag
     // menelan button-up → klik kiri mati sesudah resize/FancyZone).
+    // TouchArea anak dobel-klik DICABUT 3 Des 05:15 (dugaan menutupi
+    // tombol ×, ronde 9); maximize tetap via tombol / Win+Up.
     if root.app-chrome == "headless" && root.app-stage == "main" : WindowMoveArea {
         x: 0; y: 0;
         width: 100%;
         height: 28px;
-        TouchArea {
-            width: 100%; height: 100%;
-            double-clicked => { root.win-maximize(); }
-        }
     }
 
     // ===== FASE 5: DIALOG MODAL & SPLASH SCREEN =====

@@ -3683,3 +3683,23 @@ atau orang lain — langsung tahu apa saja yang diubah tanpa menebak.
   tombol y238–274 (tengah 256). Klik di y=256 → toast "Folder master
   dipilih (contoh)." Tombol sehat, tidak ada bug. Pelajaran sudah masuk
   `LANJUTKAN.md` §4.
+
+## 2026-12-03 05:15 — Cabut TouchArea dobel-klik dari WindowMoveArea (tombol × mati)
+- Ronde RDP 9 (2 Des 23:23) memverifikasi fix klik WindowMoveArea (9b38efc)
+  BERHASIL: klik sesudah Win+Up/Down merespons 2/2, klik sesudah
+  drag-resize merespons, HEADLESS juga; drag + dobel-klik maximize +
+  min/max jalan. TEMUAN BARU: tombol × custom chrome TIDAK merespons —
+  4 klik di tengah terukur (910,462), hover highlight ungu muncul,
+  window tidak tertutup; Alt+F4 menutup.
+- Dugaan: TouchArea transparan anak (dobel-klik → win-maximize) di dalam
+  WindowMoveArea menutupi tombol ×. Meski geometri title-drag
+  (parent.width - 108px) seharusnya tidak menutupi area tombol, hover
+  jalan tapi klik tidak — konsisten dengan press yang ditelan filter
+  WindowMoveArea / TouchArea anak.
+- Perbaikan: cabut TouchArea anak dari KEDUA WindowMoveArea (title-drag
+  main.slint + pita headless 28px). Konsekuensi: dobel-klik titlebar
+  untuk maximize TIDAK jalan sementara; maximize tetap via tombol
+  maximize / Win+Up. Bila × terverifikasi jalan, dobel-klik bisa
+  dipikirkan ulang dengan cara lain (mis. deteksi dobel-klik di Rust).
+- cargo check VM exit 0 (73 warning pra-ada). Verifikasi × di PC
+  BELUM (butuh build rilis baru + RDP).
