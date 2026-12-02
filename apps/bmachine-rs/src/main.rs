@@ -20842,6 +20842,19 @@ fn main() -> Result<(), slint::PlatformError> {
                 for s in &srcs {
                     if let Some(n) = s.file_name() {
                         let t = dst.join(n);
+                        // T-20 (full test 2 Des 2026): cek PASTI per item
+                        // — tujuan (dst + nama) SAMA dengan sumber =
+                        // tidak ada yang dipindah. Penjaga
+                        // `src_folder == dst` di atas membandingkan
+                        // folder asal clipboard dan bisa lolos bila
+                        // path-nya ternormalisasi berbeda (huruf
+                        // besar/kecil, trailing separator); bila lolos,
+                        // move_one menghapus sumber tanpa jejak. Cek ini
+                        // tidak bergantung pada clipboard_src.
+                        if explorer::paths_equal(s, &t) {
+                            ui.set_toast(slint::SharedString::from("Sudah di folder ini"));
+                            return false;
+                        }
                         if t.exists() {
                             let both_dir = s.is_dir() && t.is_dir();
                             let both_file = s.is_file() && t.is_file();

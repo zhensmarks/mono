@@ -1129,7 +1129,38 @@ pub fn copy_recursive(
     copy_file_progress(src, dst, cancel, paused, progress)
 }
 
+/// Samakan dua path untuk perbandingan "apakah ini path yang sama"
+/// (T-20, full test 2 Des 2026): huruf besar/kecil tidak penting di
+/// Windows, dan trailing separator (`\` di akhir) membuat PathBuf
+/// tampak beda padahal folder yang sama. Bandingkan bentuk
+/// ternormalisasi supaya penjaga "sudah di folder ini" tidak lolos.
+pub fn paths_equal(a: &Path, b: &Path) -> bool {
+    fn norm(p: &Path) -> String {
+        let s = p.to_string_lossy();
+        let s = s.trim_end_matches(['/', '\\']);
+        #[cfg(windows)]
+        {
+            s.to_lowercase()
+        }
+        #[cfg(not(windows))]
+        {
+            s.to_string()
+        }
+    }
+    norm(a) == norm(b)
+}
+
 /// Pindah satu path: rename cepat bila satu volume, fallback copy+delete.
+/// T-20 (full test 2 Des 2026, KEHILANGAN DATA): JANGAN PERNAH
+/// menghapus sumber bila tujuan = sumber itu sendiri (Cut lalu Paste
+/// ke folder yang sama) atau tujuan ada DI DALAM sumber. Rename ke
+/// path yang sama gagal di Windows, lalu copy_recursive (no-op untuk
+/// folder kosong) + delete_recursive menghapus folder sumber TANPA
+/// JEJAK dan tanpa error — persis yang terjadi pada `TESTDEX3 - Copy`.
+/// Tolak dengan error jelas; pemanggil menampilkan tugas "failed",
+/// bukan "done". Pertahanan lapis-terdalam: penjaga di handler paste
+/// saja tidak cukup (perbandingan path bisa lolos karena huruf /
+/// trailing separator), jadi penjaga ini ada di level operasi file.
 pub fn move_one(
     src: &Path,
     dst: &Path,
@@ -1138,6 +1169,45 @@ pub fn move_one(
     progress: &Arc<Mutex<Progress>>,
 ) -> Result<(), String> {
     wait_if_paused(paused, cancel)?;
+    if paths_equal(src, dst) {
+        return Err("Tidak bisa memindahkan ke dirinya sendiri.".to_string());
+    }
+    // Tujuan di dalam sumber (pindah folder ke subfoldernya sendiri)
+    // — copy+delete akan merusak sumber. Bandingkan ternormalisasi
+    // (huruf besar/kecil di Windows).
+    {
+        let src_n = {
+            let s = src.to_string_lossy();
+            let s = s.trim_end_matches(['/', '\\']);
+            #[cfg(windows)]
+            {
+                s.to_lowercase()
+            }
+            #[cfg(not(windows))]
+            {
+                s.to_string()
+            }
+        };
+        let dst_n = {
+            let s = dst.to_string_lossy();
+            let s = s.trim_end_matches(['/', '\\']);
+            #[cfg(windows)]
+            {
+                s.to_lowercase()
+            }
+            #[cfg(not(windows))]
+            {
+                s.to_string()
+            }
+        };
+        let src_pb = PathBuf::from(&src_n);
+        let dst_pb = PathBuf::from(&dst_n);
+        if dst_pb.starts_with(&src_pb) {
+            return Err(
+                "Tidak bisa memindahkan folder ke dalam dirinya sendiri.".to_string(),
+            );
+        }
+    }
     if fs::rename(src, dst).is_ok() {
         if let Ok(mut p) = progress.lock() {
             p.add(dir_size(dst));
@@ -1430,6 +1500,40 @@ mod tests {
         assert_eq!(fs::read(root.join("dst").join("a.txt")).unwrap(), b"hello");
         delete_recursive(&root.join("dst"), &cancel, &paused, &prog).unwrap();
         assert!(!root.join("dst").exists());
+    }
+
+    // T-20 (full test 2 Des 2026, KEHILANGAN DATA): Cut lalu Paste ke
+    // folder yang sama (tujuan = sumber) TIDAK BOLEH menghapus sumber.
+    // Sebelum perbaikan, rename ke path yang sama gagal, copy_recursive
+    // no-op, lalu delete_recursive menghapus folder kosong tanpa jejak.
+    #[test]
+    fn move_one_refuses_self_and_descendant() {
+        let d = TestDir::new("t");
+        let root = d.path();
+        fs::create_dir(root.join("src")).unwrap();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let paused = AtomicBool::new(false);
+        let prog = Arc::new(Mutex::new(Progress::new(5)));
+        // Pindah ke dirinya sendiri: ditolak, sumber TETAP ADA.
+        let err = move_one(&root.join("src"), &root.join("src"), &cancel, &paused, &prog)
+            .unwrap_err();
+        assert!(err.contains("dirinya sendiri"));
+        assert!(root.join("src").exists());
+        // Pindah ke subfoldernya sendiri: ditolak, sumber TETAP ADA.
+        let err2 = move_one(
+            &root.join("src"),
+            &root.join("src").join("sub"),
+            &cancel,
+            &paused,
+            &prog,
+        )
+        .unwrap_err();
+        assert!(err2.contains("dirinya sendiri"));
+        assert!(root.join("src").exists());
+        // Pindah normal tetap jalan.
+        move_one(&root.join("src"), &root.join("dst"), &cancel, &paused, &prog).unwrap();
+        assert!(!root.join("src").exists());
+        assert!(root.join("dst").exists());
     }
 
     #[test]
