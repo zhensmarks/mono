@@ -3734,3 +3734,28 @@ atau orang lain — langsung tahu apa saja yang diubah tanpa menebak.
 - cargo check VM exit 0 (73 warning pra-ada). Verifikasi di PC BELUM
   (butuh build rilis baru + RDP: buka Leaderboard, pastikan baris +
   total terisi dari Sheets).
+
+## 2026-12-03 06:25 — Settings bulk save ANTI-HAPUS (ronde 11: path master terhapus)
+- Akar masalah: `on_save_paths_settings` menulis SEMUA field sekaligus
+  tanpa peduli kosong — field yang tampil kosong (kunci port `Paths.*`
+  tidak ada / belum ter-seed di DB TES) menimpa nilai `Configs.Master.*`
+  yang bagus jadi '' + kunci port dihapus, jadi nilainya hilang total.
+  Ronde 11: `Configs.Master.Manasik8R`/`Wisuda10RP` jadi '', kunci
+  `OkeBase`/`LocalOutput` terhapus (sudah dipulihkan via Python oleh
+  agen ronde 11). Juga: paste ke field menyisakan `\r` di akhir nilai.
+- Perbaikan (src/main.rs, handler yang sama): hanya tulis field yang
+  BERISI (setelah trim — sekaligus membuang `\r` sisa paste) DAN
+  BERBEDA dari nilai DB saat ini (baca via precedence yang sama:
+  `master_db_get` untuk master, `get` untuk kunci port). Kunci port
+  (`Paths.*`) hanya dihapus bila nilai C# baru berhasil ditulis.
+  Field kosong dilewati (DB dipertahankan) — path master tidak pernah
+  sengaja dikosongkan. Efek samping yang disengaja: user tidak bisa
+  mengosongkan path via Settings (bila benar-benar perlu, hapus via DB).
+- Catatan: handler ini TIDAK menyentuh kunci Google.* — jadi POINTS 0
+  + Leaderboard kosong di ronde 11 BUKAN akibat save ini; penyebabnya
+  masih diselidiki (kemungkinan `Leaderboard.Range` kosong di DB TES /
+  fetch gagal). Ronde 12 akan cek kunci Google.* + Leaderboard.Range
+  di DB TES + pulihkan dari DB C# bila hilang.
+- cargo check VM exit 0 (73 warning pra-ada). Verifikasi di PC BELUM
+  (butuh build rilis baru + RDP: ubah satu field path, pastikan field
+  lain tidak kehapus).

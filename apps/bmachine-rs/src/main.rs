@@ -14721,76 +14721,91 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
                 if let Some(ref db_mutex) = db_clone {
                     if let Ok(mut db_guard) = db_mutex.lock() {
-                        let _ = db_guard.set(
-                            "Paths.LocalOutput",
-                            ui.get_app_path_local().as_str(),
-                            "String",
-                        );
-                        let _ = db_guard.set(
-                            "Paths.OkeBase",
-                            ui.get_app_path_okebase().as_str(),
-                            "String",
-                        );
-                        let _ = db_guard.set(
-                            "Paths.Photoshop",
-                            ui.get_app_path_photoshop().as_str(),
-                            "String",
-                        );
+                        // ANTI-HAPUS (3 Des 2026, ronde 11): save ini dulu
+                        // menulis SEMUA field sekaligus tanpa peduli kosong
+                        // — field yang tampil kosong (kunci port `Paths.*`
+                        // tidak ada / belum ter-seed) menimpa nilai
+                        // `Configs.Master.*` yang bagus jadi '' + kunci
+                        // port dihapus, jadi nilainya hilang total.
+                        // Sekarang: hanya tulis field yang BERISI (setelah
+                        // trim — sekaligus membuang `\r` sisa paste) DAN
+                        // BERBEDA dari nilai DB saat ini; kunci port hanya
+                        // dihapus bila nilai C# baru berhasil ditulis.
+                        // Field kosong dilewati (DB dipertahankan) — path
+                        // master tidak pernah sengaja dikosongkan.
+                        let cur = |g: &DatabaseService, k: &str| -> String {
+                            g.get(k).unwrap_or_default()
+                        };
+                        let cur_master =
+                            |g: &DatabaseService, csharp_key: &str, port_key: &str| -> String {
+                                g.get(csharp_key)
+                                    .filter(|v| !v.trim().is_empty())
+                                    .or_else(|| g.get(port_key))
+                                    .unwrap_or_default()
+                            };
+                        // Kunci port (Local Output / OKE BASE / Photoshop).
+                        for (key, ui_val) in [
+                            ("Paths.LocalOutput", ui.get_app_path_local().to_string()),
+                            ("Paths.OkeBase", ui.get_app_path_okebase().to_string()),
+                            ("Paths.Photoshop", ui.get_app_path_photoshop().to_string()),
+                        ] {
+                            let v = ui_val.trim().to_string();
+                            if !v.is_empty() && v != cur(&db_guard, key) {
+                                let _ = db_guard.set(key, &v, "String");
+                            }
+                        }
                         // Path master template (PR abeng #5): simpan ke
                         // kunci C# (`Configs.Master.*`, paritas C#) +
-                        // hapus kunci port lama (`Paths.*`) supaya nilai
-                        // lama tidak menutupi nilai C# yang baru (baca
-                        // lama-dulu di tempat lain). Local Output / OKE
-                        // BASE / Photoshop bukan path master — tetap kunci
-                        // port lama seperti sebelumnya.
-                        let _ = db_guard.set(
-                            "Configs.Master.PasFoto",
-                            ui.get_app_path_pasfoto().as_str(),
-                            "String",
-                        );
-                        let _ = db_guard.delete("Paths.PasFoto");
-                        let _ = db_guard.set(
-                            "Configs.Master.Manasik10RP",
-                            ui.get_app_path_manasik().as_str(),
-                            "String",
-                        );
-                        let _ = db_guard.delete("Paths.Manasik");
-                        let _ = db_guard.set(
-                            "Configs.Master.Manasik8R",
-                            ui.get_app_path_manasik_8r().as_str(),
-                            "String",
-                        );
-                        let _ = db_guard.delete("Paths.Manasik8R");
-                        let _ = db_guard.set(
-                            "Configs.Master.Wisuda10RP",
-                            ui.get_app_path_wisuda().as_str(),
-                            "String",
-                        );
-                        let _ = db_guard.delete("Paths.Wisuda");
-                        let _ = db_guard.set(
-                            "Configs.Master.Wisuda8R",
-                            ui.get_app_path_wisuda_8r().as_str(),
-                            "String",
-                        );
-                        let _ = db_guard.delete("Paths.Wisuda8R");
-                        let _ = db_guard.set(
-                            "Configs.Master.Profesi",
-                            ui.get_app_path_profesi().as_str(),
-                            "String",
-                        );
-                        let _ = db_guard.delete("Paths.Profesi");
-                        let _ = db_guard.set(
-                            "Configs.Master.Profesi8R",
-                            ui.get_app_path_profesi_8r().as_str(),
-                            "String",
-                        );
-                        let _ = db_guard.delete("Paths.Profesi8R");
-                        let _ = db_guard.set(
-                            "Configs.Master.Sporty",
-                            ui.get_app_path_sporty().as_str(),
-                            "String",
-                        );
-                        let _ = db_guard.delete("Paths.Sporty");
+                        // hapus kunci port lama (`Paths.*`) — HANYA bila
+                        // nilai baru berisi (lihat ANTI-HAPUS di atas).
+                        for (csharp_key, port_key, ui_val) in [
+                            (
+                                "Configs.Master.PasFoto",
+                                "Paths.PasFoto",
+                                ui.get_app_path_pasfoto().to_string(),
+                            ),
+                            (
+                                "Configs.Master.Manasik10RP",
+                                "Paths.Manasik",
+                                ui.get_app_path_manasik().to_string(),
+                            ),
+                            (
+                                "Configs.Master.Manasik8R",
+                                "Paths.Manasik8R",
+                                ui.get_app_path_manasik_8r().to_string(),
+                            ),
+                            (
+                                "Configs.Master.Wisuda10RP",
+                                "Paths.Wisuda",
+                                ui.get_app_path_wisuda().to_string(),
+                            ),
+                            (
+                                "Configs.Master.Wisuda8R",
+                                "Paths.Wisuda8R",
+                                ui.get_app_path_wisuda_8r().to_string(),
+                            ),
+                            (
+                                "Configs.Master.Profesi",
+                                "Paths.Profesi",
+                                ui.get_app_path_profesi().to_string(),
+                            ),
+                            (
+                                "Configs.Master.Profesi8R",
+                                "Paths.Profesi8R",
+                                ui.get_app_path_profesi_8r().to_string(),
+                            ),
+                            (
+                                "Configs.Master.Sporty",
+                                "Paths.Sporty",
+                                ui.get_app_path_sporty().to_string(),
+                            ),
+                        ] {
+                            let v = ui_val.trim().to_string();
+                            if !v.is_empty() && v != cur_master(&db_guard, csharp_key, port_key) {
+                                let _ = db_guard.set(csharp_key, &v, "String");
+                                let _ = db_guard.delete(port_key);
+                            }
+                        }
                     }
                 }
                 ui.set_toast(slint::SharedString::from(
