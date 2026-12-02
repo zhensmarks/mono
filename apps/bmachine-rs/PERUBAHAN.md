@@ -1,3 +1,10 @@
+## 2026-12-02 — Dex (full test 2 Des 2026; abeng: "lah iya dong" — perbaiki bug) — BUG-1: tab Trello EDITING/REVISI/SUSULAN bisa diklik
+
+- Diubah (`ui/windows.slint`, komponen `TrelloTab` saja): `tab-touch` TouchArea diberi geometri eksplisit `width: 100%; height: 100%` + dipindah jadi anak TERAKHIR komponen (di atas label + indikator) — pola yang sama dengan `Btn`/`IconBtn` di `ui/design.slint`.
+- Alasan: full test agen 1 (BUG-1, serius): 4 klik presisi ke tab REVISI/SUSULAN semuanya gagal, tanpa hover-highlight. Akar terverifikasi di sumber: `TouchArea` tanpa geometri = 0×0, klik tidak pernah sampai. Dipakai dashboard (AppWindow) DAN CardListWindow — satu perbaikan menutup keduanya.
+- Terverifikasi: `cargo check` VM exit 0 (3m09s, 73 warning yang SUDAH ADA — bukan dari perubahan ini). `cargo test` belum jalan (menyusul per batch). Verifikasi GUI PC PENDING (RDP habis 08:00, tidak ada password).
+- Masih terbuka: klik tab EDITING/REVISI/SUSULAN di dashboard + CardListWindow harus dites klik sungguhan di PC (RDP berikutnya).
+
 ## 2026-12-01 — Dex (abeng 1 Des 22:02, via WhatsApp, screenshot Explorer dilingkari) — Command bar ala Win11 di Explorer penuh + gear "Settings" berlabel
 
 - Diubah (7 file; Slint + wiring callback yang ada; TANPA Rust baru kecuali registry ikon):

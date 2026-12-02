@@ -1012,11 +1012,6 @@ export component TrelloTab inherits Rectangle {
     background: selected ? Design.accent-subtle : (tab-touch.has-hover ? Design.bg-hover : transparent);
     border-radius: Design.radius-sm;
 
-    tab-touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-
     // Label di tengah (padding ala C# CompactTab 12,5 — lebar tab =
     // teks + padding).
     HorizontalLayout {
@@ -1044,6 +1039,16 @@ export component TrelloTab inherits Rectangle {
         background: Design.accent;
         border-radius: 1.5px * scale;
         visible: root.selected;
+    }
+
+    // TouchArea PALING AKHIR + geometri eksplisit 100% (BUG-1,
+    // full test 2 Des 2026: tanpa geometri TouchArea 0×0 sehingga
+    // tab EDITING/REVISI/SUSULAN tidak pernah menerima klik; pola
+    // yang sama dengan Btn di ui/design.slint).
+    tab-touch := TouchArea {
+        width: 100%; height: 100%;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
     }
 }
 
