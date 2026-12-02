@@ -33,6 +33,14 @@ pub struct ThemePalette {
     /// tanpa field ini) tetap terbaca — default "solid".
     #[serde(default = "default_widget_style")]
     pub widget_style: String,
+    /// Pola dekorasi latar widget ("doodle" | "dots" | "impulse" |
+    /// "seigaiha" | "none"). `None` = preset ini tidak mengatur pola
+    /// (pilihan user dipertahankan). `Some` = preset mengatur pola
+    /// saat diaktifkan (Sakuga → "seigaiha", 2 Des 2026 — background
+    /// widget Sakuga harus benar-benar jejepangan). `#[serde(default)]`
+    /// supaya tema user lama (JSON tanpa field ini) tetap terbaca.
+    #[serde(default)]
+    pub widget_bg: Option<String>,
 }
 
 /// Gaya latar widget default (tema user lama tanpa field ini).
@@ -48,6 +56,17 @@ pub fn valid_widget_style(raw: &str) -> String {
         "outline" => "outline".to_string(),
         "gauge" => "gauge".to_string(),
         _ => "solid".to_string(),
+    }
+}
+
+/// Validasi pola dekorasi latar widget — nilai tak dikenal → None
+/// (preset tidak mengatur pola, pilihan user dipertahankan).
+pub fn valid_widget_bg(raw: &str) -> Option<String> {
+    match unquote(raw).as_str() {
+        "doodle" | "dots" | "impulse" | "seigaiha" | "none" => {
+            Some(unquote(raw))
+        }
+        _ => None,
     }
 }
 
@@ -221,6 +240,7 @@ impl ThemePalette {
             late: late.to_string(),
             points: points.to_string(),
             widget_style: default_widget_style(),
+            widget_bg: None,
         }
     }
 
@@ -228,6 +248,13 @@ impl ThemePalette {
     /// Nilai divalidasi — tak dikenal → "solid".
     fn with_widget_style(mut self, style: &str) -> Self {
         self.widget_style = valid_widget_style(style);
+        self
+    }
+
+    /// Pola dekorasi latar widget preset ini (rantai setelah `new`).
+    /// Nilai divalidasi — tak dikenal → None (tidak mengatur pola).
+    fn with_widget_bg(mut self, bg: &str) -> Self {
+        self.widget_bg = valid_widget_bg(bg);
         self
     }
 }
@@ -350,8 +377,15 @@ pub fn builtin_presets() -> Vec<ThemePalette> {
             "#10B981",
         ),
         // Sakuga (28 Nov 2026, abeng "gas" 27 Nov 19:45): tema ala
-        // animasi sakuga — tinta hitam, aksen pink panas, kuning
-        // impact, cyan kristal. Gaya latar widget "gradient" (tinta
+        // animasi sakuga — tinta hitam, aksen ungu violet, kuning
+        // impact, cyan kristal. Aksen UNGU dipakai sebagai aksen
+        // SAJA (tombol, highlight, status aktif) — bukan warna
+        // penuh/solid di permukaan besar (dynamic bar tetap warna
+        // pill kustom, bukan ungu solid — 2 Des 2026, abeng: ungu
+        // solid di dynamic bar aneh). Pink panas #FF2E63 diganti
+        // ungu violet #8B5CF6 (2 Des 2026, abeng: pink terlalu
+        // menor/norak; warna diserahkan ke Dex, yang penting tidak
+        // norak + aesthetic). Gaya latar widget "gradient" (tinta
         // aksen memudar, terasa bergerak). Efeknya (burst asap/kristal
         // + onomatopoeia + spring) hidup di `SakugaBurst`
         // (ui/design.slint) dan hanya menyala saat preset ini aktif —
@@ -360,38 +394,42 @@ pub fn builtin_presets() -> Vec<ThemePalette> {
             "sakuga",
             "Sakuga",
             "dark",
-            "#FF2E63",
+            "#8B5CF6",
             "#0E0E13",
             "#F5F5F0",
-            "#FF2E63",
+            "#8B5CF6",
             "#FFC700",
             "#FF3B30",
             "#22D3EE",
         )
-        .with_widget_style("gradient"),
+        .with_widget_style("gradient")
+        .with_widget_bg("seigaiha"),
         // Sakuga Light (29 Nov 2026, abeng): estetika Sakuga yang
         // SAMA di atas latar terang — bukan sekadar invert. Latar
         // putih hangat (#FDFDFB, senada kertas #F5F5F0 varian dark),
-        // teks tinta (#14141A), permukaan kartu putih. Aksen tetap
-        // pink panas #FF2E63 + kuning impact + cyan kristal, jadi
-        // widget gradient + burst + semua override gaya Sakuga
-        // (lihat `apply_appearance`) berlaku sama di kedua varian.
-        // Kategori: editing pink, revision kuning, late merah,
+        // teks tinta (#14141A), permukaan kartu putih. Aksen ungu
+        // violet #8B5CF6 + kuning impact + cyan kristal (pink
+        // #FF2E63 diganti ungu 2 Des 2026 — terlalu menor; ungu
+        // sebagai aksen saja, bukan solid), jadi widget gradient +
+        // burst + semua override gaya Sakuga (lihat
+        // `apply_appearance`) berlaku sama di kedua varian.
+        // Kategori: editing ungu, revision kuning, late merah,
         // points cyan — sama seperti dark, supaya kartu Trello +
         // widget tetap terbaca di permukaan terang.
         ThemePalette::new(
             "sakuga-light",
             "Sakuga Light",
             "light",
-            "#FF2E63",
+            "#8B5CF6",
             "#FDFDFB",
             "#14141A",
-            "#FF2E63",
+            "#8B5CF6",
             "#FFC700",
             "#FF3B30",
             "#22D3EE",
         )
-        .with_widget_style("gradient"),
+        .with_widget_style("gradient")
+        .with_widget_bg("seigaiha"),
     ]
 }
 
@@ -1160,6 +1198,12 @@ pub fn apply_preset(ui: &AppWindow, id: &str) -> Result<(), String> {
     ui.set_app_color_mode(SharedString::from(p.mode.clone()));
     ui.set_app_theme_preset(SharedString::from(p.id.clone()));
     ui.set_widget_style(SharedString::from(p.widget_style.clone()));
+    // Pola latar widget dari preset (2 Des 2026): hanya bila preset
+    // mendefinisikannya (Sakuga → "seigaiha"); preset lain (None)
+    // tidak mengubah pilihan pola user.
+    if let Some(bg) = &p.widget_bg {
+        ui.set_widget_bg(SharedString::from(bg.clone()));
+    }
     set_hex_pair(ui, "accent", &p.accent);
     set_hex_pair(ui, "bg", &p.bg);
     set_hex_pair(ui, "fg", &p.fg);
@@ -1326,6 +1370,7 @@ pub fn snapshot_current_as_user_theme(ui: &AppWindow, name: &str) -> Result<Them
         late: ui.get_app_widget_late_hex_good().to_string(),
         points: ui.get_app_widget_points_hex_good().to_string(),
         widget_style: valid_widget_style(&ui.get_widget_style().to_string()),
+        widget_bg: valid_widget_bg(&ui.get_widget_bg().to_string()),
     })
 }
 

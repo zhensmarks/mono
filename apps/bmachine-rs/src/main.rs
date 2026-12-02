@@ -24604,6 +24604,7 @@ mod tests {
             late: "#778899".to_string(),
             points: "#AABBCC".to_string(),
             widget_style: "solid".to_string(),
+            widget_bg: None,
         }];
         let custom_sw = (
             slint::Color::from_rgb_u8(1, 2, 3),

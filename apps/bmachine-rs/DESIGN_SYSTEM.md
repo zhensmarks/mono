@@ -3903,9 +3903,11 @@ header (avatar 48px + nama + sapaan jam), grup APLIKASI
 ## 22.1. Tema spesial Sakuga — preset ke-9 + burst (abeng, 27 Nov 19:45 "gas")
 
 Preset `sakuga` (mode dark, widget-style gradient): aksen
-`#FF2E63` (pink), bg `#0E0E13`, fg `#F5F5F0`, EDITING `#FF2E63`,
-REVISION `#FFC700` (kuning), LATE `#FF3B30`, POINTS `#22D3EE`
-(cyan). Dipilih seperti preset lain (Settings → Appearance →
+`#8B5CF6` (ungu violet — dulu pink `#FF2E63`, diganti 2 Des 2026
+karena pink terlalu menor; ungu sebagai aksen saja, bukan warna
+penuh/solid — dynamic bar tetap warna pill kustom), bg `#0E0E13`,
+fg `#F5F5F0`, EDITING `#8B5CF6`, REVISION `#FFC700` (kuning),
+LATE `#FF3B30`, POINTS `#22D3EE` (cyan). Dipilih seperti preset lain (Settings → Appearance →
 dropdown tema), berlaku langsung tanpa restart, tersimpan di
 `Settings.ThemePreset` + `Appearance.Palette` dan bertahan setelah
 restart (terverifikasi GUI 28 Nov 2026).

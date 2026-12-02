@@ -1,3 +1,18 @@
+## 2026-12-02 — Dex (abeng 18:45–18:54, soal warna Sakuga) — Aksen Sakuga pink → ungu violet + pola widget seigaiha
+
+- Diubah:
+  - `src/theme.rs` (palet Sakuga): aksen + kategori EDITING kedua varian Sakuga (dark + light) dari pink panas `#FF2E63` → ungu violet `#8B5CF6`. Alasan abeng 18:45: pink "terlalu menor"; 18:51: ungu HANYA sebagai accent saja, bukan full/solid (dynamic bar warna solid ungu aneh); 18:54: abeng bingung pilih warna, diserahkan ke Dex ("bebas yang penting tidak norak, dan bisa terlihat bagus aesthetic"). Ungu dipakai sebagai aksen saja (tombol/highlight/status aktif, sama seperti pink dulu) — dynamic bar tetap warna pill kustom (hitam default, `pill-color` di notch.slint, bukan aksen), jadi tidak ada permukaan besar yang jadi ungu solid. `#FF2E63` kini hanya tersisa di komentar dokumentasi perubahan. Kategori lain tetap: REVISION kuning `#FFC700`, LATE merah `#FF3B30`, POINTS cyan `#22D3EE`.
+  - `ui/design.slint` (StatWidget): pola dekorasi baru "seigaiha" (gelombang Jepang — busur-busur konsentris dari sudut kartu). Alasan abeng 18:54: "background dari widget juga kalo style tema sakuga ya benar benar jejepangan banget". 3 busur sudut kanan bawah + 2 busur sudut kiri atas (border-only warna aksen, opacity 0.15–0.22, `clip: true` supaya tidak meluber keluar kartu). Komentar properti `bg` diperbarui.
+  - `ui/settings.slint`: pilihan "SEIGAIHA" ditambahkan ke "Pola latar widget" (di samping DOODLE/DOTS/IMPULSE/NONE).
+  - `src/theme.rs` (ThemePalette): field baru `widget_bg: Option<String>` (serde default None — tema user lama tetap terbaca) + `with_widget_bg` + `valid_widget_bg`; kedua preset Sakuga memakai `.with_widget_bg("seigaiha")`; `apply_preset` mengatur `widget-bg` hanya bila preset mendefinisikannya (preset lain tidak mengubah pola user). Dua konstruksi literal ThemePalette diperbarui (main.rs test + theme.rs tema user dari state UI).
+  - `DESIGN_SYSTEM.md` §22.1: dokumentasi palet Sakuga diperbarui (ungu violet, pink diganti 2 Des 2026).
+- Alasan: arahan warna Sakuga dari abeng (18:45 pink terlalu menor → 18:51 ungu accent-only → 18:54 warna diserahkan ke Dex + widget Sakuga harus benar-benar jejepangan).
+- Terverifikasi: `cargo check` VM exit 0 (1m55s, 73 warning pra-ada, jumlah sama seperti sebelum perubahan — tidak ada warning baru). Sempat gagal 1 error (field `widget_bg` belum ada di 2 konstruksi literal ThemePalette) — diperbaiki, check ulang lolos.
+- Masih terbuka:
+  - Verifikasi GUI Windows (tema Sakuga kini ungu violet, tidak norak; widget dashboard berpola seigaiha saat Sakuga aktif; dynamic bar tetap hitam, bukan ungu solid; pola SEIGAIHA bisa dipilih manual di Settings) — butuh build + jalan di PC (RDP berikutnya).
+  - Radial Sakuga: warna aktif/border kini ungu (ikut Design.accent) — tapi efek hover comic yang "benar-benar Sakuga" (bukan sekadar warna) belum dikerjakan; Toggle Sakuga ala galeri juga belum.
+  - Upload GitHub rilis BETA ditahan — menunggu konfirmasi abeng soal secret lisensi Sakuga PLACEHOLDER.
+
 ## 2026-12-02 — Dex (laporan abeng 18:41, uji build rilis di PC) — Explorer context menu + Back/Forward, pathbar, garis QA, Trello headless drag + panel samping
 
 - Diubah:

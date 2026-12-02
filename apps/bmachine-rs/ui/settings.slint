@@ -2561,6 +2561,12 @@ export component SettingsView inherits Rectangle {
                                     clicked => { root.widget-bg = "impulse"; root.appearance-changed(); root.toast("Widget background: impulse"); }
                                 }
                                 OptionChip {
+                                    label: "SEIGAIHA";
+                                    horizontal-stretch: 1;
+                                    selected: root.widget-bg == "seigaiha";
+                                    clicked => { root.widget-bg = "seigaiha"; root.appearance-changed(); root.toast("Widget background: seigaiha (gelombang Jepang)"); }
+                                }
+                                OptionChip {
                                     label: "NONE";
                                     horizontal-stretch: 1;
                                     selected: root.widget-bg == "none";
