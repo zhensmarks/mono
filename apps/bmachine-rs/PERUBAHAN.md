@@ -1,3 +1,15 @@
+## 2026-12-02 — Dex (abeng 19:20, soal teks input Sakuga) — DocTextField + ComboBox ikut gaya Sakuga
+
+- Diubah:
+  - `ui/design.slint` (TextField utama): SUDAH Sakuga sejak PR #13 — outline navy tebal 2px (`sk-ink`) + ring ungu (`accent`) saat fokus. Tidak diubah. Puff ungu kecil di pojok memang sengaja dihapus (revisi hemat memori OOM; galeri sendiri bilang efek input "sangat kecil").
+  - `ui/doc.slint` (DocTextField, field teks di jendela Dokumen): SEBELUMNYA tanpa cabang Sakuga (border 1px transparan/`border-focus` di semua tema). Kini di mode Sakuga: outline navy tebal 2px + ring ungu saat fokus — sama seperti TextField utama.
+  - `ui/design.slint` (ComboBox, field dropdown): SEBELUMNYA tanpa cabang Sakuga (border 1px `border-focus`/`border-default`). Kini di mode Sakuga: outline navy tebal 2px + ring ungu saat terbuka — sama seperti TextField.
+- Alasan: pertanyaan abeng 19:20 — "teks input juga harusnya style sakuga ga sih? atau sudah?" Jawaban: TextField utama sudah, tapi DocTextField + ComboBox belum — kini ketiganya konsisten.
+- Terverifikasi: `cargo check` VM exit 0 (2m40s, 73 warning pra-ada, jumlah sama seperti sebelum perubahan — tidak ada warning baru).
+- Masih terbuka:
+  - Verifikasi GUI Windows (field teks di jendela Dokumen + dropdown di mode Sakuga: outline navy tebal + ring ungu) — butuh build + jalan di PC (RDP berikutnya).
+  - Studi galeri sakuga-vfx (abeng 19:23) untuk progress bar, splashscreen, bentuk widget, dan navigasi/tabs Sakuga — sedang dikerjakan terpisah.
+
 ## 2026-12-02 — Dex (abeng 18:16, soal radial Sakuga) — Hover sektor radial Sakuga: outline tinta tebal (gaya komik)
 
 - Diubah:

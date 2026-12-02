@@ -170,8 +170,12 @@ component DocTextField inherits Rectangle {
 
     height: root.field-height;
     background: field-input.has-focus ? Design.bg-input : transparent;
-    border-color: field-input.has-focus ? Design.border-focus : transparent;
-    border-width: 1px;
+    // Sakuga (2 Des 2026, abeng: teks input harusnya style Sakuga)
+    // — sama seperti TextField utama: outline navy tebal 2px +
+    // ring ungu saat fokus. Sebelumnya tanpa cabang Sakuga (border
+    // 1px transparan/border-focus di semua tema).
+    border-color: Design.sk-active ? (field-input.has-focus ? Design.accent : Design.sk-ink) : field-input.has-focus ? Design.border-focus : transparent;
+    border-width: Design.sk-active ? 2px : 1px;
     border-radius: Design.radius-sm;
     clip: true;
 
