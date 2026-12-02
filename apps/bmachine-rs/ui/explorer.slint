@@ -68,13 +68,13 @@ component ExpRow inherits Rectangle {
         double-clicked => { root.open(); }
         pointer-event(e) => {
             root.modifiers(e.modifiers.control);
-            if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
+            if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
                 root.menu(row-touch.mouse-x + root.x, row-touch.mouse-y + root.y);
             }
-            if (e.button == PointerEventButton.back && e.kind == PointerEventKind.up) {
+            if (e.button == PointerEventButton.back && e.kind == PointerEventKind.down) {
                 root.back();
             }
-            if (e.button == PointerEventButton.forward && e.kind == PointerEventKind.up) {
+            if (e.button == PointerEventButton.forward && e.kind == PointerEventKind.down) {
                 root.forward();
             }
         }
@@ -267,13 +267,13 @@ component ExpCard inherits Rectangle {
         double-clicked => { root.open(); }
         pointer-event(e) => {
             root.modifiers(e.modifiers.control);
-            if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
+            if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
                 root.menu(card-touch.mouse-x + root.x, card-touch.mouse-y + root.y);
             }
-            if (e.button == PointerEventButton.back && e.kind == PointerEventKind.up) {
+            if (e.button == PointerEventButton.back && e.kind == PointerEventKind.down) {
                 root.back();
             }
-            if (e.button == PointerEventButton.forward && e.kind == PointerEventKind.up) {
+            if (e.button == PointerEventButton.forward && e.kind == PointerEventKind.down) {
                 root.forward();
             }
         }
@@ -1958,7 +1958,7 @@ export component ExplorerView inherits Rectangle {
                             mouse-cursor: pointer;
                             clicked => { root.switch-tab(i); }
                             pointer-event(e) => {
-                                if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
+                                if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
                                     root.open-tab-ctx(i, tab-rect.x);
                                 }
                             }
@@ -2533,7 +2533,7 @@ export component ExplorerView inherits Rectangle {
                                 // (sidebar x=0 di ex-body; baris y
                                 // layout — cermin rumus tooltip).
                                 pointer-event(e) => {
-                                    if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
+                                    if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
                                         ex-tip.hide-tip();
                                         root.open-qa-ctx(i, ex-body.x + ex-qa-row.x + qa-touch.mouse-x, ex-body.y + ex-qa-row.y + qa-touch.mouse-y);
                                     }
@@ -2622,6 +2622,18 @@ export component ExplorerView inherits Rectangle {
                                 }
                             }
                         }
+                    }
+                    // Garis pemisah kanan sidebar (2 Des 2026, abeng):
+                    // "tidak ada garis pemisah antara sidebar quick
+                    // access dan isi" — sidebar card-bg vs isi app-bg
+                    // nyaris sama warnanya, jadi tepi kanan sidebar
+                    // diberi garis 1px Design.separator yang selalu
+                    // terlihat, sepanjang tinggi sidebar.
+                    Rectangle {
+                        x: parent.width - 1px;
+                        width: 1px;
+                        height: 100%;
+                        background: Design.separator;
                     }
                 }
 
@@ -2769,13 +2781,13 @@ export component ExplorerView inherits Rectangle {
                                     mouse-cursor: pointer;
                                     clicked => { root.clear-selection(); }
                                     pointer-event(e) => {
-                                    if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
+                                    if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
                                     root.open-bg-ctx(file-area.x + bg-area-v.x + bg-touch-v.mouse-x, ex-body.y + file-area.y + ex-scroll.y + vert-flick.content-y + bg-area-v.y + bg-touch-v.mouse-y);
                                     }
-                                    if (e.button == PointerEventButton.back && e.kind == PointerEventKind.up) {
+                                    if (e.button == PointerEventButton.back && e.kind == PointerEventKind.down) {
                                         root.go-back();
                                     }
-                                    if (e.button == PointerEventButton.forward && e.kind == PointerEventKind.up) {
+                                    if (e.button == PointerEventButton.forward && e.kind == PointerEventKind.down) {
                                         root.go-forward();
                                     }
                                     }
@@ -2835,13 +2847,13 @@ export component ExplorerView inherits Rectangle {
                                     mouse-cursor: pointer;
                                     clicked => { root.clear-selection(); }
                                     pointer-event(e) => {
-                                    if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
+                                    if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
                                     root.open-bg-ctx(file-area.x + bg-area-h.x + bg-touch-horizontal.mouse-x, ex-body.y + file-area.y + ex-scroll.y + horiz-flick.content-y + bg-area-h.y + bg-touch-horizontal.mouse-y);
                                     }
-                                    if (e.button == PointerEventButton.back && e.kind == PointerEventKind.up) {
+                                    if (e.button == PointerEventButton.back && e.kind == PointerEventKind.down) {
                                         root.go-back();
                                     }
-                                    if (e.button == PointerEventButton.forward && e.kind == PointerEventKind.up) {
+                                    if (e.button == PointerEventButton.forward && e.kind == PointerEventKind.down) {
                                         root.go-forward();
                                     }
                                     }
@@ -2901,13 +2913,13 @@ export component ExplorerView inherits Rectangle {
                                     mouse-cursor: pointer;
                                     clicked => { root.clear-selection(); }
                                     pointer-event(e) => {
-                                    if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
+                                    if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
                                     root.open-bg-ctx(file-area.x + bg-area-thumb.x + bg-touch-thumbnail.mouse-x, ex-body.y + file-area.y + ex-scroll.y + thumb-flick.content-y + bg-area-thumb.y + bg-touch-thumbnail.mouse-y);
                                     }
-                                    if (e.button == PointerEventButton.back && e.kind == PointerEventKind.up) {
+                                    if (e.button == PointerEventButton.back && e.kind == PointerEventKind.down) {
                                         root.go-back();
                                     }
-                                    if (e.button == PointerEventButton.forward && e.kind == PointerEventKind.up) {
+                                    if (e.button == PointerEventButton.forward && e.kind == PointerEventKind.down) {
                                         root.go-forward();
                                     }
                                     }
@@ -2967,13 +2979,13 @@ export component ExplorerView inherits Rectangle {
                                     mouse-cursor: pointer;
                                     clicked => { root.clear-selection(); }
                                     pointer-event(e) => {
-                                    if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
+                                    if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
                                     root.open-bg-ctx(file-area.x + bg-area-tiles.x + bg-touch-tiles.mouse-x, ex-body.y + file-area.y + ex-scroll.y + tiles-flick.content-y + bg-area-tiles.y + bg-touch-tiles.mouse-y);
                                     }
-                                    if (e.button == PointerEventButton.back && e.kind == PointerEventKind.up) {
+                                    if (e.button == PointerEventButton.back && e.kind == PointerEventKind.down) {
                                         root.go-back();
                                     }
-                                    if (e.button == PointerEventButton.forward && e.kind == PointerEventKind.up) {
+                                    if (e.button == PointerEventButton.forward && e.kind == PointerEventKind.down) {
                                         root.go-forward();
                                     }
                                     }
@@ -3091,13 +3103,13 @@ export component ExplorerView inherits Rectangle {
                                     mouse-cursor: pointer;
                                     clicked => { root.clear-selection(); }
                                     pointer-event(e) => {
-                                    if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
+                                    if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
                                     root.open-bg-ctx(file-area.x + bg-area-s.x + bg-touch-s.mouse-x, ex-body.y + file-area.y + ex-scroll.y + split-flick.content-y + bg-area-s.y + bg-touch-s.mouse-y);
                                     }
-                                    if (e.button == PointerEventButton.back && e.kind == PointerEventKind.up) {
+                                    if (e.button == PointerEventButton.back && e.kind == PointerEventKind.down) {
                                         root.go-back();
                                     }
-                                    if (e.button == PointerEventButton.forward && e.kind == PointerEventKind.up) {
+                                    if (e.button == PointerEventButton.forward && e.kind == PointerEventKind.down) {
                                         root.go-forward();
                                     }
                                     }
@@ -3330,6 +3342,20 @@ export component ExplorerView inherits Rectangle {
             enabled: !root.text-editing;
             activated => { root.go-back(); }
         }
+        // Backspace = Back (Windows Explorer, 2 Des 2026): abeng
+        // minta back pakai Backspace seperti Explorer biasa — selama
+        // ini hanya Alt+Left yang jalan. Shift+Backspace = Forward
+        // (pasangan Backspace, mengikuti Alt+Right).
+        KeyBinding {
+            keys: @keys(Backspace);
+            enabled: !root.text-editing;
+            activated => { root.go-back(); }
+        }
+        KeyBinding {
+            keys: @keys(Shift + Backspace);
+            enabled: !root.text-editing;
+            activated => { root.go-forward(); }
+        }
         KeyBinding {
             keys: @keys(Alt + RightArrow);
             enabled: !root.text-editing;
@@ -3508,7 +3534,7 @@ export component ExplorerView inherits Rectangle {
                 root.qa-ctx = -1;
             }
             pointer-event(e) => {
-                if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
+                if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
                     root.ctx-open = false;
                     root.ctx-sub = "";
                     root.tab-ctx = -1;

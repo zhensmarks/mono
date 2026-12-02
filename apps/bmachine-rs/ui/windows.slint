@@ -1096,10 +1096,17 @@ export component CardListWindow inherits Window {
     in-out property <bool> trello-connected: false;
     // -1 = belum ada kartu dipilih → tampil daftar (C# compact mode:
     // IsListScreenVisible). >= 0 = kartu dipilih → tampil detail
-    // layar penuh (IsPanelScreenVisible). Window 450px selalu compact
-    // (CompactThreshold 800 di C#) — daftar/detail TIDAK PERNAH
-    // berdampingan di window ini.
+    // (IsPanelScreenVisible). Aturan compact/samping mengikuti lebar
+    // window (single-view, 2 Des 2026) — bukan lagi "selalu compact".
     in-out property <int> selected-idx: -1;
+    // Aturan tampil detail SAMA dengan app utama (2 Des 2026,
+    // abeng): sempit = single view (daftar ATAU detail penuh),
+    // lebar = panel samping (daftar + detail berdampingan).
+    // Dulu window ini SELALU compact (single view) walau sudah
+    // dilebarkan — padahal app utama di ukuran yang sama sudah
+    // buka detail sebagai panel samping. Ambang 520px = sama
+    // dengan trello-single-view di AppWindow.
+    property <bool> single-view: root.width <= 520px;
     // Komentar detail (in-out supaya Rust bisa membaca/menulis draft
     // saat CommentWindow dibuka/ditutup — sinkronisasi bolak-balik,
     // sama seperti AppWindow.detail-draft-*).
@@ -1290,6 +1297,38 @@ export component CardListWindow inherits Window {
         padding: 0;
         spacing: 0;
 
+        // Drag strip mode "headless" (2 Des 2026, abeng): saat
+        // headless TIDAK ADA titlebar sama sekali, jadi window tidak
+        // bisa di-move/drag — tidak ada area grab. Strip tipis 20px
+        // transparan di puncak window ini jadi gagang drag-nya
+        // (pola sama card-drag di titlebar: drag-start saat tekan,
+        // move-window saat geser). Tetap transparan supaya tampilan
+        // headless bersih; kursor grab memberi tahu bisa ditarik.
+        if root.chrome-style == "headless" : Rectangle {
+            height: 20px;
+            background: transparent;
+            headless-drag := TouchArea {
+                mouse-cursor: grab;
+                property <length> press-x: 0px;
+                property <length> press-y: 0px;
+                property <bool> dragging: false;
+                pointer-event(ev) => {
+                    if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                        self.press-x = self.mouse-x;
+                        self.press-y = self.mouse-y;
+                        self.dragging = true;
+                        root.drag-start();
+                    } else if (ev.kind == PointerEventKind.up) {
+                        self.dragging = false;
+                    } else if (ev.kind == PointerEventKind.cancel) {
+                        self.dragging = false;
+                    } else if (ev.kind == PointerEventKind.move && self.dragging) {
+                        root.move-window(self.mouse-x - self.press-x, self.mouse-y - self.press-y);
+                    }
+                }
+            }
+        }
+
         // Custom Titlebar Card List Window (hanya saat chrome
         // "custom" / "wrapped"; saat "native" titlebar OS yang
         // tampil, saat "headless" tidak ada titlebar sama sekali).
@@ -1424,8 +1463,12 @@ export component CardListWindow inherits Window {
             // daftar dashboard — tab EDITING / REVISI / SUSULAN di
             // atas, baris kartu di bawah; search bar lama dihapus,
             // 30 Nov 2026: tidak memfilter apa pun + tidak ada di
-            // mockup abeng / dashboard).
-            if root.selected-idx < 0 : VerticalLayout {
+            // mockup abeng / dashboard). Daftar tampil saat belum
+            // ada kartu dipilih ATAU saat lebar (panel samping) —
+            // di mode sempit (single view) daftar sembunyi saat
+            // detail dibuka, supaya detail tidak menutupi/memaksakan
+            // daftar jadi sepotong (2 Des 2026).
+            if root.selected-idx < 0 || !root.single-view : VerticalLayout {
                 horizontal-stretch: 1;
                 spacing: Design.space-sm;
 

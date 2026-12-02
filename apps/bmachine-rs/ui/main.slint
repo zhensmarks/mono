@@ -4374,7 +4374,16 @@ export component AppWindow inherits Window {
         ex-root-path: root.ex-root-path;
         ex-root-error: root.ex-root-error;
         ex-preview-text: root.ex-preview-text;
-        ex-show-pathbar: root.ex-show-pathbar;
+        // Pathbar mengikuti nilai Settings LANGSUNG (ex-set-showbar),
+        // bukan via Rust ex-show-pathbar (2 Des 2026): toggle "Show
+        // path bar" dimatikan tapi pathbar tetap tampil — rantai
+        // Rust (save-explorer-settings → set_ex_show_pathbar) entah
+        // tidak jalan / baca nilai basi di build rilis. ex-set-
+        // showbar diikat dua-arah ke toggle, jadi perubahan toggle
+        // langsung menyembunyikan/menampilkan pathbar tanpa restart
+        // dan tanpa menunggu callback Rust. Rust tetap menyimpan ke
+        // DB + set ex-show-pathbar (dipakai window Explorer lepas).
+        ex-show-pathbar: root.ex-set-showbar;
         ex-font: root.ex-font;
         ex-paste-path <=> root.ex-paste-path;
         ex-undo-select <=> root.ex-undo-select;
