@@ -1172,7 +1172,14 @@ export component ExplorerView inherits Rectangle {
         if (!root.load-folder-req(path)) {
             return;
         }
-        if (push) {
+        // Dorong lokasi sekarang ke tumpukan Back (ala Explorer Windows:
+        // SEMUA navigasi — dobel-klik folder, Quick Access, address bar,
+        // naik ke induk — mendorong history; Back/Forward jalan sesudah
+        // navigasi mana pun). Jangan dorong bila cur-path masih kosong
+        // (Explorer baru dibuka, belum ada lokasi — mendorong "" membuat
+        // Back gagal karena back-paths[0] == "" dibaca "tidak ada halaman
+        // sebelumnya"). Refresh + ganti tab TIDAK mendorong (push=false).
+        if (push && root.cur-path != "") {
             root.back-paths = [root.cur-path, root.back-paths[0], root.back-paths[1], root.back-paths[2], root.back-paths[3], root.back-paths[4], root.back-paths[5], root.back-paths[6], root.back-paths[7], root.back-paths[8]];
             root.back-names = [root.cur-name, root.back-names[0], root.back-names[1], root.back-names[2], root.back-names[3], root.back-names[4], root.back-names[5], root.back-names[6], root.back-names[7], root.back-names[8]];
             root.back-count = min(root.back-count + 1, 10);

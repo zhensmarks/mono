@@ -1,3 +1,17 @@
+## 2026-12-02 — Dex (abeng 19:49) — Secret lisensi Sakuga dicantumkan + Back Explorer ala Windows + HRM dibatalkan
+
+- Diubah:
+  - `src/license.rs` + `tools/license-gen/gen_license.py`: `DEFAULT_LICENSE_SECRET` kini secret ASLI (48 karakter acak), menggantikan PLACEHOLDER. Env `BMACHINE_LICENSE_SECRET` saat build tetap menang bila diset. Generator + app memakai default yang sama supaya cocok.
+  - `tools/license-gen/gen_license.py`: cek peringatan placeholder diperbaiki — bandingkan dengan literal placeholder lama, bukan `DEFAULT_SECRET` (yang kini secret asli, jadi cek lama false alarm).
+  - `ui/explorer.slint` (`load-folder`): dorong history Back HANYA bila `cur-path != ""` — Explorer baru dibuka (cur-path masih kosong) tidak lagi mendorong "" yang membuat Back gagal ("tidak ada halaman sebelumnya"). Semua navigasi (dobel-klik folder, Quick Access, address bar, naik ke induk) tetap mendorong history + membersihkan Forward, persis Explorer Windows; Refresh + ganti tab tetap tidak mendorong.
+  - Kode admin abeng digenerate ulang dengan secret baru: `SAKUGA-ADMIN-78SN-9RZ5` (kode lama dari placeholder TIDAK berlaku lagi — mengganti secret membatalkan semua kode lama).
+- Alasan: abeng 19:49 — (1) "secret lisensi sakuga cantumkan saja karena nantinya github akan di private" → upload rilis BETA kini TIDAK ditahan lagi; (2) "lakukan seperti explorer biasa saja… files atau explorer kita harus benar-benar punya logika seperti explorer atau files bawaan pada OS umumnya" → Back/Forward ala Explorer Windows; (3) "lupakan absensi HRM" → HRM dibatalkan (dicatat di MEMORY.md, jangan ditanyakan lagi); (4) "file kredensial google biar user yang atur" → abeng restore sendiri, Dex tidak ikut campur.
+- PERINGATAN: repo zhensmarks/mono MASIH PUBLIK saat commit ini — secret kini ada di history git publik. Abeng harus segera private-kan repo; sesudah private, secret hanya terlihat kolaborator. Bila secret sempat bocor luas, generate secret baru + ganti di kedua file + generate ulang semua kode.
+- Terverifikasi: `cargo check` VM exit 0 (2m28s, 73 warning pra-ada).
+- Masih terbuka:
+  - Verifikasi GUI Windows (aktivasi Sakuga pakai kode admin baru; Back sesudah navigasi QA; Back/Forward semua jalur) — butuh build baru + RDP.
+  - Private-kan repo GitHub (abeng).
+
 ## 2026-12-02 — Dex (abeng 19:42, soal radial HOLD) — Klik sekali cepat tidak menutup (race open/close)
 
 - Diubah:

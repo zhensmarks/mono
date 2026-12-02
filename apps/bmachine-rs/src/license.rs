@@ -59,7 +59,7 @@ pub const LICENSE_KIND_KEY: &str = "License.Sakuga.Kind";
 /// (tools/license-gen/) memakai default yang sama bila env
 /// tidak diset, supaya build dev + generator cocok.
 pub const DEFAULT_LICENSE_SECRET: &str =
-    "BMACHINE-LICENSE-PLACEHOLDER-REPLACE-BEFORE-RELEASE";
+    "P0Aj7Dn3f2pYGMXOFzNEuNyzqhz8Qa3kaDz4jvBavxnfZ4Zw";
 
 /// Secret aktif: env build-time, fallback placeholder.
 pub fn license_secret() -> String {

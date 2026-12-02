@@ -36,7 +36,7 @@ import hmac
 import os
 import sys
 
-DEFAULT_SECRET = "BMACHINE-LICENSE-PLACEHOLDER-REPLACE-BEFORE-RELEASE"
+DEFAULT_SECRET = "P0Aj7Dn3f2pYGMXOFzNEuNyzqhz8Qa3kaDz4jvBavxnfZ4Zw"
 CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
 
@@ -91,7 +91,10 @@ def main() -> int:
                    help="buat kode ADMIN (buka di komputer mana saja)")
     args = p.parse_args()
     sec = secret()
-    if sec == DEFAULT_SECRET:
+    # Peringatan hanya bila secret masih PLACEHOLDER lama (2 Des 2026:
+    # DEFAULT_SECRET kini secret ASLI — cek pakai literal placeholder,
+    # bukan DEFAULT_SECRET, supaya tidak false alarm).
+    if sec == "BMACHINE-LICENSE-PLACEHOLDER-REPLACE-BEFORE-RELEASE":
         print("PERINGATAN: memakai secret PLACEHOLDER — ganti sebelum rilis!",
               file=sys.stderr)
     if args.admin:
