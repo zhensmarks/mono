@@ -3703,3 +3703,34 @@ atau orang lain — langsung tahu apa saja yang diubah tanpa menebak.
   dipikirkan ulang dengan cara lain (mis. deteksi dobel-klik di Rust).
 - cargo check VM exit 0 (73 warning pra-ada). Verifikasi × di PC
   BELUM (butuh build rilis baru + RDP).
+
+## 2026-12-03 05:44 — Leaderboard live dari Sheets (dulu selalu kosong)
+- Akar masalah (abeng: "Leaderboard masih 'Belum ada data' padahal POINTS
+  648"): `load_leaderboard()` hanya membaca `Lb.Row.1..10` dari DB, tapi
+  TIDAK ADA kode yang pernah menulis `Lb.Row.N` — jadi Leaderboard selalu
+  kosong. C# `PointLeaderboardViewModel.LoadData` mengambil LIVE dari
+  Sheets (`{Google.SheetName}!{Leaderboard.Range}` + MonthlyRange),
+  bukan dari DB. POINTS jalan karena dibaca live dari satu sel (J14).
+- Perbaikan (src/main.rs, meniru C#): `fetch_leaderboard_live()` —
+  baca CredsPath/SheetId/SheetName/Leaderboard.Range dari DB, fetch
+  `{SheetName}!{Range}` via SheetsClient::get_values (sudah ada), parse
+  [nama, poin] (lewati header otomatis bila kolom poin bukan angka /
+  berisi TOTAL/POIN; poin format Indonesia titik/koma = pemisah ribuan;
+  maks 10 baris). `request_leaderboard_fetch()` jalan di thread latar.
+  Pesan inbox baru `SheetsInboxMsg::LeaderboardLive(Vec<(String,i64)>)`
+  (+ LeaderboardFailed): handler menyimpan ke DB `Lb.Row.N` =
+  "nama\tpoin" (baris lama kelebihan dihapus) lalu `load_leaderboard()`
+  — jadi tampil + bertahan offline. Dipicu saat startup (bila live
+  ready) + refresh FAB (toast diubah jadi "memuat data live dari
+  Sheets"). Gagal fetch = data lama dipertahankan, diam-diam (alasan
+  kredensial/ID sudah diberitahu lewat fetch POINTS).
+- Cakupan: HARIAN saja (tab default). BULANAN belum — toggle period di
+  UI hanya ganti label + toast, tidak reload data; butuh model bulanan
+  terpisah (ikuti C# Items vs MonthlyItems) bila mau.
+- Dobel-klik titlebar untuk maximize TETAP MATI (dampak f0d9c41) — tidak
+  dikembalikan: TouchArea apa pun di atas WindowMoveArea berisiko
+  menutupi tombol × lagi / merusak drag. Maximize tetap via tombol /
+  Win+Up.
+- cargo check VM exit 0 (73 warning pra-ada). Verifikasi di PC BELUM
+  (butuh build rilis baru + RDP: buka Leaderboard, pastikan baris +
+  total terisi dari Sheets).

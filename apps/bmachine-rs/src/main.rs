@@ -2296,6 +2296,15 @@ enum SheetsInboxMsg {
     SyncFailed(String),
     /// Konfigurasi belum lengkap — mode lokal, status jujur.
     SyncOffline,
+    /// Fetch leaderboard harian berhasil (nama + poin, maks 10 baris).
+    /// C# PointLeaderboardViewModel.LoadData: ambil live dari
+    /// `{Google.SheetName}!{Leaderboard.Range}` — Rust sebelumnya
+    /// hanya membaca Lb.Row.N dari DB yang TIDAK PERNAH ditulis
+    /// siapa pun, jadi Leaderboard selalu kosong meski POINTS jalan
+    /// (3 Des 2026).
+    LeaderboardLive(Vec<(String, i64)>),
+    /// Fetch leaderboard gagal (Leaderboard lama dipertahankan).
+    LeaderboardFailed(String),
     /// Fresh fetch untuk Simpan berhasil (grid penuh ikut serta).
     SaveFresh {
         live: sheets_api::LiveSheet,
@@ -2336,6 +2345,128 @@ fn request_live_fetch(
             Err(e) => {
                 let _ = tx.send(SheetsInboxMsg::SyncFailed(e));
             }
+        }
+    });
+}
+
+/// Fetch leaderboard HARIAN live dari Sheets (C# LoadData / LoadRangeInto).
+/// Range: `{Google.SheetName}!{Leaderboard.Range}` (default tab EDITOR
+/// HARIAN, range default A2:C10). Baris = [nama, poin, ...]; baris header
+/// dilewati otomatis (kolom poin bukan angka / berisi TOTAL/POIN).
+/// Poin memakai format Indonesia (titik/koma = pemisah ribuan).
+/// Mengembalikan Err bila kredensial/ID/range tidak lengkap atau API gagal;
+/// pemanggil mengirim LeaderboardFailed (data lama dipertahankan).
+fn fetch_leaderboard_live(
+    db: &Option<Arc<Mutex<DatabaseService>>>,
+) -> Result<Vec<(String, i64)>, String> {
+    let (creds_path, sheet_id, points_sheet, range, api_base, token_url) = {
+        let mut creds_path = String::new();
+        let mut sheet_id = String::new();
+        let mut points_sheet = "EDITOR HARIAN".to_string();
+        let mut range = String::new();
+        let mut api_base = sheets_api::DEFAULT_API_BASE.to_string();
+        let mut token_url = sheets_api::DEFAULT_TOKEN_URL.to_string();
+        if let Some(db_mutex) = db.as_ref() {
+            if let Ok(g) = db_mutex.lock() {
+                let get = |k: &str| g.get(k).filter(|s| !s.is_empty());
+                if let Some(v) = get("Google.CredsPath") {
+                    creds_path = v;
+                }
+                if let Some(v) = get("Google.SheetId") {
+                    sheet_id = v;
+                }
+                if let Some(v) = get("Google.SheetName") {
+                    points_sheet = v;
+                }
+                if let Some(v) = get("Leaderboard.Range") {
+                    range = v;
+                }
+                if let Some(v) = get("Google.ApiBase") {
+                    api_base = v;
+                }
+                if let Some(v) = get("Google.TokenUrl") {
+                    token_url = v;
+                }
+            }
+        }
+        (creds_path, sheet_id, points_sheet, range, api_base, token_url)
+    };
+    if creds_path.is_empty() || sheet_id.is_empty() || range.is_empty() {
+        return Err("Leaderboard belum dikonfigurasi (kredensial / SheetId / Leaderboard.Range kosong)".to_string());
+    }
+    if !std::path::Path::new(&creds_path).is_file() {
+        return Err(format!(
+            "File kredensial Google tidak ditemukan: {}",
+            creds_path
+        ));
+    }
+    let creds = sheets_api::ServiceAccount::from_file(&creds_path)?;
+    let mut client = sheets_api::SheetsClient::new(creds).with_bases(&api_base, &token_url);
+    let full_range = format!("{}!{}", points_sheet, range);
+    let values = client.get_values(&sheet_id, &full_range)?;
+    let mut out: Vec<(String, i64)> = vec![];
+    let mut first = true;
+    for row in values {
+        if row.is_empty() {
+            continue;
+        }
+        let name = row[0].trim().to_string();
+        let points_raw = row.get(1).map(|s| s.trim().to_string()).unwrap_or_default();
+        // Lewati baris header (C#): kolom poin baris pertama bukan angka
+        // atau berisi TOTAL/POIN.
+        if first {
+            first = false;
+            let upper = points_raw.to_uppercase();
+            if points_raw.is_empty()
+                || upper.contains("TOTAL")
+                || upper.contains("POIN")
+                || points_raw
+                    .chars()
+                    .next()
+                    .map(|c| !c.is_ascii_digit())
+                    .unwrap_or(true)
+            {
+                continue;
+            }
+        }
+        if name.is_empty() {
+            continue;
+        }
+        // Poin format Indonesia: "10.713" = 10713; "10,713" = 10713.
+        let cleaned: String = points_raw
+            .chars()
+            .filter(|c| *c != ' ' && *c != '.' && *c != ',')
+            .collect();
+        let points: i64 = cleaned
+            .parse::<i64>()
+            .ok()
+            .or_else(|| {
+                points_raw
+                    .replace(',', ".")
+                    .parse::<f64>()
+                    .ok()
+                    .map(|f| f.round() as i64)
+            })
+            .unwrap_or(0);
+        out.push((name, points));
+        if out.len() >= 10 {
+            break;
+        }
+    }
+    Ok(out)
+}
+
+/// Minta fetch leaderboard live di thread latar (startup + refresh FAB).
+fn request_leaderboard_fetch(
+    db: Option<Arc<Mutex<DatabaseService>>>,
+    tx: mpsc::Sender<SheetsInboxMsg>,
+) {
+    std::thread::spawn(move || match fetch_leaderboard_live(&db) {
+        Ok(rows) => {
+            let _ = tx.send(SheetsInboxMsg::LeaderboardLive(rows));
+        }
+        Err(e) => {
+            let _ = tx.send(SheetsInboxMsg::LeaderboardFailed(e));
         }
     });
 }
@@ -12961,6 +13092,9 @@ fn main() -> Result<(), slint::PlatformError> {
             ));
             *sheets_op_deadline.borrow_mut() = Some(Instant::now());
             request_live_fetch(db.clone(), (*sheets_tx).clone());
+            // Leaderboard live juga (C# LoadData saat startup) — thread
+            // terpisah; hasil masuk inbox LeaderboardLive → Lb.Row.N.
+            request_leaderboard_fetch(db.clone(), (*sheets_tx).clone());
         } else {
             let st = sheet_state.borrow();
             ui.set_sheet_status_text(slint::SharedString::from(offline_sheet_status(&st)));
@@ -16605,16 +16739,19 @@ fn main() -> Result<(), slint::PlatformError> {
     }
 
     // ---- Leaderboard: refresh FAB (C# LoadDataCommand) — muat ulang
-    // baris + total dari DB. Status "Loading..." 600ms diatur Timer
-    // di .slint sebelum callback ini dipanggil. ----
+    // live dari Sheets (dulu: hanya dari DB, padahal Lb.Row.N tidak
+    // pernah ditulis siapa pun → selalu kosong). Status "Loading..."
+    // 600ms diatur Timer di .slint sebelum callback ini dipanggil. ----
     {
         let ui_weak = ui.as_weak();
         let db_clone = db.clone();
+        let tx_lb = sheets_tx.clone();
         ui.on_refresh_leaderboard(move || {
             if let Some(ui) = ui_weak.upgrade() {
                 load_leaderboard(&ui, &db_clone);
+                request_leaderboard_fetch(db_clone.clone(), (*tx_lb).clone());
                 ui.set_toast(slint::SharedString::from(
-                    "Leaderboard di-refresh — data dimuat dari database",
+                    "Leaderboard di-refresh — memuat data live dari Sheets",
                 ));
             }
         });
@@ -23549,6 +23686,40 @@ fn main() -> Result<(), slint::PlatformError> {
                             set_sheet_status_both(&ui, &sheet_cell_inbox, &status);
                             apply_live_points(&ui, &db_inbox, fetch.points);
                             *deadline_inbox.borrow_mut() = None;
+                        }
+                        SheetsInboxMsg::LeaderboardLive(rows) => {
+                            let Some(ui) = ui_weak.upgrade() else {
+                                continue;
+                            };
+                            // Simpan ke DB (Lb.Row.N = "nama\tpoin") supaya
+                            // load_leaderboard() yang sudah ada memakainya
+                            // + bertahan sesudah restart (C# tidak
+                            // menyimpan — Rust menyimpan agar offline tetap
+                            // tampil). Baris lama yang kelebihan dihapus.
+                            if let Some(ref db_mutex) = db_inbox {
+                                if let Ok(mut db_guard) = db_mutex.lock() {
+                                    for i in 1..=10 {
+                                        let key = format!("Lb.Row.{}", i);
+                                        if i <= rows.len() {
+                                            let (name, points) = &rows[i - 1];
+                                            let _ = db_guard.set(
+                                                &key,
+                                                &format!("{}\t{}", name, points),
+                                                "String",
+                                            );
+                                        } else {
+                                            let _ = db_guard.delete(&key);
+                                        }
+                                    }
+                                }
+                            }
+                            load_leaderboard(&ui, &db_inbox);
+                        }
+                        SheetsInboxMsg::LeaderboardFailed(_e) => {
+                            // Data lama dipertahankan; Leaderboard kosong
+                            // tetap kosong (alasan ada di log, bukan toast
+                            // — fetch POINTS sudah memberi tahu bila
+                            // kredensial/ID bermasalah).
                         }
                         SheetsInboxMsg::SyncFailed(e) => {
                             let Some(ui) = ui_weak.upgrade() else {
