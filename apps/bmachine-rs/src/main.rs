@@ -9,6 +9,7 @@ mod doc_manager;
 mod executor;
 mod explorer;
 mod fullscreen;
+mod github_issue;
 mod icons;
 mod license;
 mod local_update;
@@ -7624,6 +7625,9 @@ fn open_report_bug_window(
                     }
                     return;
                 }
+                // Simpan lokal dulu — SELALU jalan, apa pun yang terjadi
+                // dengan GitHub (laporan tidak boleh hilang karena
+                // jaringan/token).
                 if let Some(ref db_mutex) = db_clone {
                     if let Ok(mut db_guard) = db_mutex.lock() {
                         let user = ui_weak2
@@ -7636,6 +7640,49 @@ fn open_report_bug_window(
                             &summary,
                             detail.as_str(),
                         );
+                    }
+                }
+                // Kirim ke GitHub sebagai Issue di thread latar bila
+                // build ini punya token (release build; debug/VM tanpa
+                // token = lewati diam-diam, laporan tetap tersimpan
+                // lokal). UI tidak diblokir (blocking reqwest 15 dtk —
+                // pola fetch Trello). Toast "Laporan terkirim" di bawah
+                // tampil segera (simpan lokal berhasil); bila POST
+                // gagal, toast ditimpa pesan gagal di UI thread.
+                match github_issue::issue_token() {
+                    Some(_) => {
+                        let title = summary.clone();
+                        let detail_owned = detail.to_string();
+                        let ui_weak_gh = ui_weak2.clone();
+                        std::thread::spawn(move || {
+                            match github_issue::submit_issue(
+                                &title,
+                                &detail_owned,
+                                APP_VERSION_FULL,
+                            ) {
+                                Ok(()) => {
+                                    eprintln!(
+                                        "Laporan bug terkirim sebagai GitHub Issue."
+                                    );
+                                }
+                                Err(e) => {
+                                    eprintln!(
+                                        "Gagal kirim laporan bug ke GitHub: {}",
+                                        e
+                                    );
+                                    let _ = ui_weak_gh.upgrade_in_event_loop(
+                                        move |ui| {
+                                            ui.set_toast(slint::SharedString::from(
+                                                "Gagal kirim ke GitHub, tersimpan lokal",
+                                            ));
+                                        },
+                                    );
+                                }
+                            }
+                        });
+                    }
+                    None => {
+                        eprintln!("Laporan bug: token GitHub tidak ada di build ini, hanya tersimpan lokal.");
                     }
                 }
                 if let Some(ui) = ui_weak2.upgrade() {
