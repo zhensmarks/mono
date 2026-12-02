@@ -1778,6 +1778,8 @@ export component AppWindow inherits Window {
     in-out property <string> ex-cur-path: "";
     in-out property <string> ex-preview-text: "";
     in-out property <string> ex-undo-select: "";
+    // Undo tersedia (Rust: undo stack tidak kosong — C# CanUndo).
+    in-out property <bool> ex-can-undo: false;
     in-out property <int> ex-cb-count: 0;
     in-out property <[string]> ex-qa-paths: [];
     in-out property <[string]> ex-qa-labels: [];
@@ -1920,6 +1922,8 @@ export component AppWindow inherits Window {
     callback ex-paste() -> bool;
     callback ex-undo() -> bool;
     callback ex-open-file(string, string) -> bool;
+    // "Open with…" (Windows: dialog pilih aplikasi).
+    callback ex-open-with(string) -> bool;
     callback ex-copy-path(string) -> bool;
     callback ex-copy-name(string) -> bool;
     callback ex-paste-path-req();
@@ -4338,6 +4342,7 @@ export component AppWindow inherits Window {
         ex-font: root.ex-font;
         ex-paste-path <=> root.ex-paste-path;
         ex-undo-select <=> root.ex-undo-select;
+        ex-can-undo: root.ex-can-undo;
         cb-count: root.ex-cb-count;
         qa-paths: root.ex-qa-paths;
         qa-labels: root.ex-qa-labels;
@@ -4426,6 +4431,7 @@ export component AppWindow inherits Window {
         paste-req() => { root.ex-paste() }
         undo-req() => { root.ex-undo() }
         open-file-req(path, ext) => { root.ex-open-file(path, ext) }
+        open-with-req(path) => { root.ex-open-with(path) }
         copy-path-req(text) => { root.ex-copy-path(text) }
         copy-name-req(text) => { root.ex-copy-name(text) }
         paste-path-req() => { root.ex-paste-path-req() }

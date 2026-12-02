@@ -12,7 +12,7 @@
 //    (hanya dari event handler) — cek membership ditulis inline.
 // ============================================================
 
-import { Design, Card, HSeparator, Btn, IconBtn, SvgIcon, Tooltip } from "design.slint";
+import { Design, Card, HSeparator, Btn, IconBtn, SvgIcon, Tooltip, CtxMenu, CtxItem } from "design.slint";
 
 // ---------- Baris detail (layout Vertical) ----------
 // 26px; 44px bila ada header grup di atasnya. Nama bisa jadi TextInput
@@ -35,7 +35,7 @@ component ExpRow inherits Rectangle {
     in-out property <string> rename-draft;
     callback clicked();
     callback open();
-    callback menu();
+    callback menu(length, length);
     callback back();
     callback forward();
     callback modifiers(bool);
@@ -69,7 +69,7 @@ component ExpRow inherits Rectangle {
         pointer-event(e) => {
             root.modifiers(e.modifiers.control);
             if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
-                root.menu();
+                root.menu(row-touch.mouse-x + root.x, row-touch.mouse-y + root.y);
             }
             if (e.button == PointerEventButton.back && e.kind == PointerEventKind.up) {
                 root.back();
@@ -195,7 +195,7 @@ component ExpRow inherits Rectangle {
                 variant: "ghost";
                 scale: 1;
                 size: 24px;
-                clicked => { root.menu(); }
+                clicked => { root.menu(root.x + root.width - 24px, root.y + root.height / 2); }
             }
         }
     }
@@ -246,7 +246,7 @@ component ExpCard inherits Rectangle {
     callback rename-edited(string);
     callback clicked();
     callback open();
-    callback menu();
+    callback menu(length, length);
     callback back();
     callback forward();
     callback modifiers(bool);
@@ -268,7 +268,7 @@ component ExpCard inherits Rectangle {
         pointer-event(e) => {
             root.modifiers(e.modifiers.control);
             if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
-                root.menu();
+                root.menu(card-touch.mouse-x + root.x, card-touch.mouse-y + root.y);
             }
             if (e.button == PointerEventButton.back && e.kind == PointerEventKind.up) {
                 root.back();
@@ -452,12 +452,12 @@ component ExpCard inherits Rectangle {
                 }
             }
         }
-        Rectangle {
+        card-menu-rect := Rectangle {
             width: 20px;
             height: 20px;
             card-menu-touch := TouchArea {
                 mouse-cursor: pointer;
-                clicked => { root.menu(); }
+                clicked => { root.menu(root.x + card-menu-rect.x + 10px, root.y + card-menu-rect.y + 10px); }
             }
             // PR #12: "⋯" tidak ada di Inter → tofu; vektor.
             SvgIcon {
@@ -526,52 +526,6 @@ component ExpCard inherits Rectangle {
                 accepted => { root.rename-commit(); }
             }
         }
-    }
-}
-
-// ---------- Baris menu konteks ----------
-component CtxItem inherits Rectangle {
-    in property <string> label;
-    // Ikon vektor opsional di kiri label (1 Des 2026, menu
-    // dropdown command bar Win11: Folder/File di menu New).
-    // "" = tanpa ikon (semua pemakai lama tidak berubah).
-    in property <string> icon: "";
-    in property <bool> danger;
-    in property <bool> bold;
-    in property <bool> disabled;
-    callback clicked();
-
-    // Tinggi 0 saat disembunyikan: visible:false saja TETAP memakan
-    // ruang layout (§11.1) — tanpa ini item menu yang tersembunyi
-    // (mis. "Open in New Tab" untuk file) membuat isi menu meluber
-    // keluar dari tinggi kartu menu yang dihitung eksplisit.
-    height: root.visible ? 32px : 0px;
-    background: disabled ? transparent : (ci-touch.has-hover ? Design.bg-hover : transparent);
-    border-radius: Design.radius-sm;
-    opacity: disabled ? 0.4 : 1;
-    ci-touch := TouchArea {
-        enabled: !root.disabled;
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-    if root.icon != "" : VerticalLayout {
-        x: 10px; height: 100%;
-        alignment: center;
-        SvgIcon {
-            name: root.icon;
-            size: 14px;
-            icon-color: Design.text-primary;
-        }
-    }
-    Text {
-        text: label;
-        font-size: 12px;
-        font-weight: bold ? 700 : 400;
-        color: danger ? Design.status-danger : Design.text-primary;
-        vertical-alignment: center;
-        x: root.icon != "" ? 32px : 10px;
-        width: parent.width - (root.icon != "" ? 42px : 20px);
-        overflow: elide;
     }
 }
 
@@ -846,6 +800,9 @@ export component ExplorerView inherits Rectangle {
     callback paste-req() -> bool;
     callback undo-req() -> bool;
     callback open-file-req(string, string) -> bool;
+    // "Open with…" (C# item menu, file saja): dialog pilih aplikasi
+    // (Windows) — di platform lain toast (lihat ex-open-with).
+    callback open-with-req(string) -> bool;
     callback copy-path-req(string) -> bool;
     callback copy-name-req(string) -> bool;
     callback paste-path-req();
@@ -897,6 +854,8 @@ export component ExplorerView inherits Rectangle {
     in-out property <int> tab-count: 1;
     in-out property <int> active-tab: 0;
     in-out property <int> tab-ctx: -1;
+    // Posisi x menu tab (di bawah tab yang diklik).
+    in-out property <length> tab-ctx-x: 0px;
     property <[color]> pin-palette: [#F97316, #8B5CF6, #10B981, #3B82F6, #F43F5E, #FBBF24, #06B6D4, #EC4899];
     property <bool> any-pinned: root.tabs-pinned[0] || root.tabs-pinned[1] || root.tabs-pinned[2] || root.tabs-pinned[3];
     property <bool> show-tabbar: root.tab-count > 1 || root.any-pinned;
@@ -958,6 +917,9 @@ export component ExplorerView inherits Rectangle {
     // Jumlah item di clipboard Rust (didorong ex-cb-count) — dipakai
     // enable/disable menu Paste. Data clipboard hidup di Rust.
     in-out property <int> cb-count: 0;
+    // Undo tersedia (didorong ex-can-undo dari Rust: undo stack
+    // tidak kosong — C# CanUndo). Dipakai menu background Undo.
+    in property <bool> ex-can-undo: false;
     in-out property <string> rename-ext: "";
     in-out property <string> rename-new: "";
     property <int> sel-count: (root.sel-names[0] != "" ? 1 : 0) + (root.sel-names[1] != "" ? 1 : 0) + (root.sel-names[2] != "" ? 1 : 0) + (root.sel-names[3] != "" ? 1 : 0) + (root.sel-names[4] != "" ? 1 : 0) + (root.sel-names[5] != "" ? 1 : 0) + (root.sel-names[6] != "" ? 1 : 0) + (root.sel-names[7] != "" ? 1 : 0) + (root.sel-names[8] != "" ? 1 : 0) + (root.sel-names[9] != "" ? 1 : 0) + (root.sel-names[10] != "" ? 1 : 0) + (root.sel-names[11] != "" ? 1 : 0);
@@ -1015,6 +977,17 @@ export component ExplorerView inherits Rectangle {
     in-out property <string> ctx-ext: "";
     in-out property <string> ctx-base: "";
     in-out property <string> ctx-path: "";
+    // Posisi menu (di dekat kursor, di-clamp supaya tidak keluar
+    // layar — lihat x/y tiap menu) + submenu yang terbuka
+    // (""/"sort"/"group"/"new"). Sebelumnya menu selalu di
+    // parent.width-280, y=160 (posisi tetap, bukan kursor).
+    in-out property <length> ctx-x: 0px;
+    in-out property <length> ctx-y: 0px;
+    in-out property <string> ctx-sub: "";
+    // Menu konteks Quick Access: indeks baris (-1 = tutup).
+    in-out property <int> qa-ctx: -1;
+    in-out property <length> qa-ctx-x: 0px;
+    in-out property <length> qa-ctx-y: 0px;
     in-out property <string> ta-buffer: "";
 
     // ----- Quick Access (kosong — user tambah folder sendiri) -----
@@ -1738,10 +1711,13 @@ export component ExplorerView inherits Rectangle {
             root.toast("Label tidak boleh kosong.");
         }
     }
-    callback open-tab-ctx(int);
-    open-tab-ctx(i) => {
+    callback open-tab-ctx(int, length);
+    open-tab-ctx(i, x) => {
         root.tab-ctx = i;
+        root.tab-ctx-x = x;
         root.ctx-open = false;
+        root.ctx-sub = "";
+        root.qa-ctx = -1;
     }
 
     callback cycle-sort();
@@ -1834,29 +1810,49 @@ export component ExplorerView inherits Rectangle {
     commit-addr() => { root.addr-editing = false; root.nav-to-path(root.addr-text); root.focus-list(); }
     callback cancel-addr();
     cancel-addr() => { root.addr-editing = false; root.addr-text = ""; root.focus-list(); }
-    callback open-ctx(string, string, string, string, string, bool);
-    open-ctx(name, kind, ext, base, full-path, show-batch) => {
+    callback open-ctx(string, string, string, string, string, bool, length, length);
+    open-ctx(name, kind, ext, base, full-path, show-batch, x, y) => {
         root.ctx-open = true;
-        root.ctx-is-bg = false;
+        // C# (OutputExplorerView): Thumbnail/Tiles TIDAK punya menu
+        // item — klik-kanan item jatuh ke BackgroundMenu list-nya.
+        root.ctx-is-bg = root.layout == "Thumbnail" || root.layout == "Tiles";
         root.ctx-name = name;
         root.ctx-kind = kind;
         root.ctx-ext = ext;
         root.ctx-base = base;
         root.ctx-path = full-path;
         root.ctx-show-batch = show-batch;
+        root.ctx-x = x;
+        root.ctx-y = y;
+        root.ctx-sub = "";
         root.tab-ctx = -1;
+        root.qa-ctx = -1;
     }
-    callback open-bg-ctx();
-    open-bg-ctx() => {
+    callback open-bg-ctx(length, length);
+    open-bg-ctx(x, y) => {
         root.ctx-open = true;
         root.ctx-is-bg = true;
         root.ctx-name = "";
         root.ctx-kind = "";
         root.ctx-show-batch = false;
+        root.ctx-x = x;
+        root.ctx-y = y;
+        root.ctx-sub = "";
         root.tab-ctx = -1;
+        root.qa-ctx = -1;
     }
     callback close-ctx();
-    close-ctx() => { root.ctx-open = false; }
+    close-ctx() => { root.ctx-open = false; root.ctx-sub = ""; }
+    // Menu konteks Quick Access (C#: satu item "Remove Pin").
+    callback open-qa-ctx(int, length, length);
+    open-qa-ctx(i, x, y) => {
+        root.qa-ctx = i;
+        root.qa-ctx-x = x;
+        root.qa-ctx-y = y;
+        root.ctx-open = false;
+        root.ctx-sub = "";
+        root.tab-ctx = -1;
+    }
     callback send-selected-to-batch();
     send-selected-to-batch() => {
         if (root.sel-count == 0) {
@@ -1893,6 +1889,9 @@ export component ExplorerView inherits Rectangle {
             root.tab-ctx = -1;
         } else if (root.ctx-open) {
             root.ctx-open = false;
+            root.ctx-sub = "";
+        } else if (root.qa-ctx >= 0) {
+            root.qa-ctx = -1;
         } else if (root.renaming != "") {
             root.cancel-rename();
         } else if (root.addr-editing) {
@@ -1949,7 +1948,7 @@ export component ExplorerView inherits Rectangle {
                     width: 100%; height: 100%;
                     spacing: 4px;
                     padding-left: 8px; padding-right: 8px;
-                    for i in 8 : Rectangle {
+                    for i in 8 : tab-rect := Rectangle {
                         width: i < root.tab-count ? (root.tabs-pinned[i] ? 30px : 150px) : 0px;
                         visible: i < root.tab-count;
                         height: 36px;
@@ -1960,7 +1959,7 @@ export component ExplorerView inherits Rectangle {
                             clicked => { root.switch-tab(i); }
                             pointer-event(e) => {
                                 if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
-                                    root.open-tab-ctx(i);
+                                    root.open-tab-ctx(i, tab-rect.x);
                                 }
                             }
                         }
@@ -2528,6 +2527,17 @@ export component ExplorerView inherits Rectangle {
                                 width: 100%; height: 100%;
                                 mouse-cursor: pointer;
                                 clicked => { ex-tip.hide-tip(); root.nav-to-path(root.qa-paths[i]); }
+                                // Klik kanan = menu konteks (C#:
+                                // satu item "Remove Pin"). Posisi =
+                                // posisi klik di dalam ExplorerView
+                                // (sidebar x=0 di ex-body; baris y
+                                // layout — cermin rumus tooltip).
+                                pointer-event(e) => {
+                                    if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
+                                        ex-tip.hide-tip();
+                                        root.open-qa-ctx(i, ex-body.x + ex-qa-row.x + qa-touch.mouse-x, ex-body.y + ex-qa-row.y + qa-touch.mouse-y);
+                                    }
+                                }
                                 // Tooltip (1 Des 2026, C# sidebar
                                 // ToolTip = Name): di kanan ikon,
                                 // tidak menutupi ikon.
@@ -2741,11 +2751,11 @@ export component ExplorerView inherits Rectangle {
                                     modifiers(c) => { root.ctrl-held = c; }
                                     clicked => { if (root.ctrl-held) { root.select-toggle(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.view-paths[root.view-order[pos]]); } else { root.select-only(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.view-paths[root.view-order[pos]]); } }
                                     open => { root.open-item(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-paths[root.view-order[pos]]); }
-                                    menu => {
+                                    menu(mx, my) => {
                                     if (!(root.view-names[root.view-order[pos]] == root.sel-names[0] || root.view-names[root.view-order[pos]] == root.sel-names[1] || root.view-names[root.view-order[pos]] == root.sel-names[2] || root.view-names[root.view-order[pos]] == root.sel-names[3] || root.view-names[root.view-order[pos]] == root.sel-names[4] || root.view-names[root.view-order[pos]] == root.sel-names[5] || root.view-names[root.view-order[pos]] == root.sel-names[6] || root.view-names[root.view-order[pos]] == root.sel-names[7] || root.view-names[root.view-order[pos]] == root.sel-names[8] || root.view-names[root.view-order[pos]] == root.sel-names[9] || root.view-names[root.view-order[pos]] == root.sel-names[10] || root.view-names[root.view-order[pos]] == root.sel-names[11])) {
                                     root.select-only(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.view-paths[root.view-order[pos]]);
                                     }
-                                    root.open-ctx(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-paths[root.view-order[pos]], root.layout != "Thumbnail" && root.layout != "Tiles");
+                                    root.open-ctx(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-paths[root.view-order[pos]], root.layout != "Thumbnail" && root.layout != "Tiles", file-area.x + mx, ex-body.y + file-area.y + ex-scroll.y + vert-flick.content-y + my);
                                     }
                                     back => { root.go-back(); }
                                     forward => { root.go-forward(); }
@@ -2753,14 +2763,14 @@ export component ExplorerView inherits Rectangle {
                                     rename-cancel => { root.cancel-rename(); }
                                     rename-edited(text) => { root.rename-draft = text; }
                                     }
-                                    Rectangle {
+                                    bg-area-v := Rectangle {
                                     height: 300px;
                                     bg-touch-v := TouchArea {
                                     mouse-cursor: pointer;
                                     clicked => { root.clear-selection(); }
                                     pointer-event(e) => {
                                     if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
-                                    root.open-bg-ctx();
+                                    root.open-bg-ctx(file-area.x + bg-area-v.x + bg-touch-v.mouse-x, ex-body.y + file-area.y + ex-scroll.y + vert-flick.content-y + bg-area-v.y + bg-touch-v.mouse-y);
                                     }
                                     if (e.button == PointerEventButton.back && e.kind == PointerEventKind.up) {
                                         root.go-back();
@@ -2775,7 +2785,7 @@ export component ExplorerView inherits Rectangle {
                             }
 
                             // -- Horizontal (kartu ringkas) --
-                            Flickable {
+                            horiz-flick := Flickable {
                                 visible: root.layout == "Horizontal";
                                 width: 100%; height: 100%;
                                 VerticalLayout {
@@ -2806,11 +2816,11 @@ export component ExplorerView inherits Rectangle {
                                     modifiers(c) => { root.ctrl-held = c; }
                                     clicked => { if (root.ctrl-held) { root.select-toggle(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.view-paths[root.view-order[pos]]); } else { root.select-only(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.view-paths[root.view-order[pos]]); } }
                                     open => { root.open-item(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-paths[root.view-order[pos]]); }
-                                    menu => {
+                                    menu(mx, my) => {
                                     if (!(root.view-names[root.view-order[pos]] == root.sel-names[0] || root.view-names[root.view-order[pos]] == root.sel-names[1] || root.view-names[root.view-order[pos]] == root.sel-names[2] || root.view-names[root.view-order[pos]] == root.sel-names[3] || root.view-names[root.view-order[pos]] == root.sel-names[4] || root.view-names[root.view-order[pos]] == root.sel-names[5] || root.view-names[root.view-order[pos]] == root.sel-names[6] || root.view-names[root.view-order[pos]] == root.sel-names[7] || root.view-names[root.view-order[pos]] == root.sel-names[8] || root.view-names[root.view-order[pos]] == root.sel-names[9] || root.view-names[root.view-order[pos]] == root.sel-names[10] || root.view-names[root.view-order[pos]] == root.sel-names[11])) {
                                     root.select-only(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.view-paths[root.view-order[pos]]);
                                     }
-                                    root.open-ctx(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-paths[root.view-order[pos]], root.layout != "Thumbnail" && root.layout != "Tiles");
+                                    root.open-ctx(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-paths[root.view-order[pos]], root.layout != "Thumbnail" && root.layout != "Tiles", file-area.x + mx, ex-body.y + file-area.y + ex-scroll.y + horiz-flick.content-y + my);
                                     }
                                     back => { root.go-back(); }
                                     forward => { root.go-forward(); }
@@ -2819,14 +2829,14 @@ export component ExplorerView inherits Rectangle {
                                     rename-edited(text) => { root.rename-draft = text; }
                                     }
                                     }
-                                    Rectangle {
+                                    bg-area-h := Rectangle {
                                     height: 300px;
                                     bg-touch-horizontal := TouchArea {
                                     mouse-cursor: pointer;
                                     clicked => { root.clear-selection(); }
                                     pointer-event(e) => {
                                     if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
-                                    root.open-bg-ctx();
+                                    root.open-bg-ctx(file-area.x + bg-area-h.x + bg-touch-horizontal.mouse-x, ex-body.y + file-area.y + ex-scroll.y + horiz-flick.content-y + bg-area-h.y + bg-touch-horizontal.mouse-y);
                                     }
                                     if (e.button == PointerEventButton.back && e.kind == PointerEventKind.up) {
                                         root.go-back();
@@ -2841,7 +2851,7 @@ export component ExplorerView inherits Rectangle {
                             }
 
                             // -- Thumbnail (grid gambar) --
-                            Flickable {
+                            thumb-flick := Flickable {
                                 visible: root.layout == "Thumbnail";
                                 width: 100%; height: 100%;
                                 VerticalLayout {
@@ -2872,11 +2882,11 @@ export component ExplorerView inherits Rectangle {
                                     modifiers(c) => { root.ctrl-held = c; }
                                     clicked => { if (root.ctrl-held) { root.select-toggle(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.view-paths[root.view-order[pos]]); } else { root.select-only(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.view-paths[root.view-order[pos]]); } }
                                     open => { root.open-item(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-paths[root.view-order[pos]]); }
-                                    menu => {
+                                    menu(mx, my) => {
                                     if (!(root.view-names[root.view-order[pos]] == root.sel-names[0] || root.view-names[root.view-order[pos]] == root.sel-names[1] || root.view-names[root.view-order[pos]] == root.sel-names[2] || root.view-names[root.view-order[pos]] == root.sel-names[3] || root.view-names[root.view-order[pos]] == root.sel-names[4] || root.view-names[root.view-order[pos]] == root.sel-names[5] || root.view-names[root.view-order[pos]] == root.sel-names[6] || root.view-names[root.view-order[pos]] == root.sel-names[7] || root.view-names[root.view-order[pos]] == root.sel-names[8] || root.view-names[root.view-order[pos]] == root.sel-names[9] || root.view-names[root.view-order[pos]] == root.sel-names[10] || root.view-names[root.view-order[pos]] == root.sel-names[11])) {
                                     root.select-only(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.view-paths[root.view-order[pos]]);
                                     }
-                                    root.open-ctx(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-paths[root.view-order[pos]], root.layout != "Thumbnail" && root.layout != "Tiles");
+                                    root.open-ctx(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-paths[root.view-order[pos]], root.layout != "Thumbnail" && root.layout != "Tiles", file-area.x + mx, ex-body.y + file-area.y + ex-scroll.y + thumb-flick.content-y + my);
                                     }
                                     back => { root.go-back(); }
                                     forward => { root.go-forward(); }
@@ -2885,14 +2895,14 @@ export component ExplorerView inherits Rectangle {
                                     rename-edited(text) => { root.rename-draft = text; }
                                     }
                                     }
-                                    Rectangle {
+                                    bg-area-thumb := Rectangle {
                                     height: 300px;
                                     bg-touch-thumbnail := TouchArea {
                                     mouse-cursor: pointer;
                                     clicked => { root.clear-selection(); }
                                     pointer-event(e) => {
                                     if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
-                                    root.open-bg-ctx();
+                                    root.open-bg-ctx(file-area.x + bg-area-thumb.x + bg-touch-thumbnail.mouse-x, ex-body.y + file-area.y + ex-scroll.y + thumb-flick.content-y + bg-area-thumb.y + bg-touch-thumbnail.mouse-y);
                                     }
                                     if (e.button == PointerEventButton.back && e.kind == PointerEventKind.up) {
                                         root.go-back();
@@ -2907,7 +2917,7 @@ export component ExplorerView inherits Rectangle {
                             }
 
                             // -- Tiles (kartu 240x56) --
-                            Flickable {
+                            tiles-flick := Flickable {
                                 visible: root.layout == "Tiles";
                                 width: 100%; height: 100%;
                                 VerticalLayout {
@@ -2938,11 +2948,11 @@ export component ExplorerView inherits Rectangle {
                                     modifiers(c) => { root.ctrl-held = c; }
                                     clicked => { if (root.ctrl-held) { root.select-toggle(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.view-paths[root.view-order[pos]]); } else { root.select-only(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.view-paths[root.view-order[pos]]); } }
                                     open => { root.open-item(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-paths[root.view-order[pos]]); }
-                                    menu => {
+                                    menu(mx, my) => {
                                     if (!(root.view-names[root.view-order[pos]] == root.sel-names[0] || root.view-names[root.view-order[pos]] == root.sel-names[1] || root.view-names[root.view-order[pos]] == root.sel-names[2] || root.view-names[root.view-order[pos]] == root.sel-names[3] || root.view-names[root.view-order[pos]] == root.sel-names[4] || root.view-names[root.view-order[pos]] == root.sel-names[5] || root.view-names[root.view-order[pos]] == root.sel-names[6] || root.view-names[root.view-order[pos]] == root.sel-names[7] || root.view-names[root.view-order[pos]] == root.sel-names[8] || root.view-names[root.view-order[pos]] == root.sel-names[9] || root.view-names[root.view-order[pos]] == root.sel-names[10] || root.view-names[root.view-order[pos]] == root.sel-names[11])) {
                                     root.select-only(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.view-paths[root.view-order[pos]]);
                                     }
-                                    root.open-ctx(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-paths[root.view-order[pos]], root.layout != "Thumbnail" && root.layout != "Tiles");
+                                    root.open-ctx(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-paths[root.view-order[pos]], root.layout != "Thumbnail" && root.layout != "Tiles", file-area.x + mx, ex-body.y + file-area.y + ex-scroll.y + tiles-flick.content-y + my);
                                     }
                                     back => { root.go-back(); }
                                     forward => { root.go-forward(); }
@@ -2951,14 +2961,14 @@ export component ExplorerView inherits Rectangle {
                                     rename-edited(text) => { root.rename-draft = text; }
                                     }
                                     }
-                                    Rectangle {
+                                    bg-area-tiles := Rectangle {
                                     height: 300px;
                                     bg-touch-tiles := TouchArea {
                                     mouse-cursor: pointer;
                                     clicked => { root.clear-selection(); }
                                     pointer-event(e) => {
                                     if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
-                                    root.open-bg-ctx();
+                                    root.open-bg-ctx(file-area.x + bg-area-tiles.x + bg-touch-tiles.mouse-x, ex-body.y + file-area.y + ex-scroll.y + tiles-flick.content-y + bg-area-tiles.y + bg-touch-tiles.mouse-y);
                                     }
                                     if (e.button == PointerEventButton.back && e.kind == PointerEventKind.up) {
                                         root.go-back();
@@ -3017,11 +3027,11 @@ export component ExplorerView inherits Rectangle {
                                             modifiers(c) => { root.ctrl-held = c; }
                                             clicked => { if (root.ctrl-held) { root.select-toggle(root.view-names[root.searching-results ? pos : root.ord-split-l[pos]], root.view-kinds[root.searching-results ? pos : root.ord-split-l[pos]], root.view-exts[root.searching-results ? pos : root.ord-split-l[pos]], root.view-bases[root.searching-results ? pos : root.ord-split-l[pos]], root.view-sizes[root.searching-results ? pos : root.ord-split-l[pos]], root.view-dates[root.searching-results ? pos : root.ord-split-l[pos]], root.view-previews[root.searching-results ? pos : root.ord-split-l[pos]], root.view-paths[root.searching-results ? pos : root.ord-split-l[pos]]); } else { root.select-only(root.view-names[root.searching-results ? pos : root.ord-split-l[pos]], root.view-kinds[root.searching-results ? pos : root.ord-split-l[pos]], root.view-exts[root.searching-results ? pos : root.ord-split-l[pos]], root.view-bases[root.searching-results ? pos : root.ord-split-l[pos]], root.view-sizes[root.searching-results ? pos : root.ord-split-l[pos]], root.view-dates[root.searching-results ? pos : root.ord-split-l[pos]], root.view-previews[root.searching-results ? pos : root.ord-split-l[pos]], root.view-paths[root.searching-results ? pos : root.ord-split-l[pos]]); } }
                                             open => { root.open-item(root.view-names[root.searching-results ? pos : root.ord-split-l[pos]], root.view-kinds[root.searching-results ? pos : root.ord-split-l[pos]], root.view-exts[root.searching-results ? pos : root.ord-split-l[pos]], root.view-paths[root.searching-results ? pos : root.ord-split-l[pos]]); }
-                                            menu => {
+                                            menu(mx, my) => {
                                             if (!(root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[0] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[1] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[2] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[3] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[4] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[5] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[6] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[7] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[8] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[9] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[10] || root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] == root.sel-names[11])) {
                                             root.select-only(root.view-names[root.searching-results ? pos : root.ord-split-l[pos]], root.view-kinds[root.searching-results ? pos : root.ord-split-l[pos]], root.view-exts[root.searching-results ? pos : root.ord-split-l[pos]], root.view-bases[root.searching-results ? pos : root.ord-split-l[pos]], root.view-sizes[root.searching-results ? pos : root.ord-split-l[pos]], root.view-dates[root.searching-results ? pos : root.ord-split-l[pos]], root.view-previews[root.searching-results ? pos : root.ord-split-l[pos]], root.view-paths[root.searching-results ? pos : root.ord-split-l[pos]]);
                                             }
-                                            root.open-ctx(root.view-names[root.searching-results ? pos : root.ord-split-l[pos]], root.view-kinds[root.searching-results ? pos : root.ord-split-l[pos]], root.view-exts[root.searching-results ? pos : root.ord-split-l[pos]], root.view-bases[root.searching-results ? pos : root.ord-split-l[pos]], root.view-paths[root.searching-results ? pos : root.ord-split-l[pos]], true);
+                                            root.open-ctx(root.view-names[root.searching-results ? pos : root.ord-split-l[pos]], root.view-kinds[root.searching-results ? pos : root.ord-split-l[pos]], root.view-exts[root.searching-results ? pos : root.ord-split-l[pos]], root.view-bases[root.searching-results ? pos : root.ord-split-l[pos]], root.view-paths[root.searching-results ? pos : root.ord-split-l[pos]], true, file-area.x + 8px + mx, ex-body.y + file-area.y + ex-scroll.y + split-flick.content-y + 8px + my);
                                             }
                                             back => { root.go-back(); }
                                             forward => { root.go-forward(); }
@@ -3061,11 +3071,11 @@ export component ExplorerView inherits Rectangle {
                                             modifiers(c) => { root.ctrl-held = c; }
                                             clicked => { if (root.ctrl-held) { root.select-toggle(root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-kinds[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-exts[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-bases[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-sizes[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-dates[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-previews[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-paths[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]]); } else { root.select-only(root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-kinds[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-exts[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-bases[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-sizes[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-dates[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-previews[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-paths[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]]); } }
                                             open => { root.open-item(root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-kinds[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-exts[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-paths[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]]); }
-                                            menu => {
+                                            menu(mx, my) => {
                                             if (!(root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[0] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[1] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[2] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[3] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[4] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[5] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[6] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[7] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[8] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[9] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[10] || root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] == root.sel-names[11])) {
                                             root.select-only(root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-kinds[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-exts[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-bases[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-sizes[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-dates[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-previews[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-paths[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]]);
                                             }
-                                            root.open-ctx(root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-kinds[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-exts[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-bases[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-paths[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], true);
+                                            root.open-ctx(root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-kinds[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-exts[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-bases[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], root.view-paths[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]], true, file-area.x + 16px + (file-area.width - 24px) / 2 + mx, ex-body.y + file-area.y + ex-scroll.y + split-flick.content-y + 8px + my);
                                             }
                                             back => { root.go-back(); }
                                             forward => { root.go-forward(); }
@@ -3075,14 +3085,14 @@ export component ExplorerView inherits Rectangle {
                                             }
                                         }
                                     }
-                                    Rectangle {
+                                    bg-area-s := Rectangle {
                                     height: 300px;
                                     bg-touch-s := TouchArea {
                                     mouse-cursor: pointer;
                                     clicked => { root.clear-selection(); }
                                     pointer-event(e) => {
                                     if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
-                                    root.open-bg-ctx();
+                                    root.open-bg-ctx(file-area.x + bg-area-s.x + bg-touch-s.mouse-x, ex-body.y + file-area.y + ex-scroll.y + split-flick.content-y + bg-area-s.y + bg-touch-s.mouse-y);
                                     }
                                     if (e.button == PointerEventButton.back && e.kind == PointerEventKind.up) {
                                         root.go-back();
@@ -3482,254 +3492,365 @@ export component ExplorerView inherits Rectangle {
     }
 
     // ---------- Scrim menu konteks (klik di luar = tutup menu) ----------
-    // Juga menutup menu dropdown command bar (cmd-menu) — scrim yang
-    // sama, supaya klik di luar menu menutup semuanya.
+    // Juga menutup menu dropdown command bar (cmd-menu) + menu QA —
+    // scrim yang sama, supaya klik di luar menu menutup semuanya.
     Rectangle {
-        visible: root.ctx-open || root.tab-ctx >= 0 || root.cmd-menu != "";
+        visible: root.ctx-open || root.tab-ctx >= 0 || root.cmd-menu != "" || root.qa-ctx >= 0;
         width: 100%; height: 100%;
         background: transparent;
         ctx-scrim-touch := TouchArea {
             mouse-cursor: pointer;
             clicked => {
                 root.ctx-open = false;
+                root.ctx-sub = "";
                 root.tab-ctx = -1;
                 root.cmd-menu = "";
+                root.qa-ctx = -1;
             }
             pointer-event(e) => {
                 if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
                     root.ctx-open = false;
+                    root.ctx-sub = "";
                     root.tab-ctx = -1;
                     root.cmd-menu = "";
+                    root.qa-ctx = -1;
                 }
             }
         }
     }
 
     // ---------- Menu konteks item ----------
-    Rectangle {
+    // Urutan + isi selaras C# OutputExplorerView (varian Vertical,
+    // baris 353–373): Open (bold), Open in New Tab (folder saja),
+    // Open with… (file saja), [BUAT MASTER di marker], Pin to
+    // Sidebar, Rename (F2), Batch Rename, Copy (Ctrl+C), Cut
+    // (Ctrl+X), Paste (Ctrl+V, bila clipboard ada isi), Delete
+    // (merah). Tambahan Rust (di bawah separator): Duplicate,
+    // Permanent Delete, Copy Path, Copy Name.
+    // Varian per layout (C#): Horizontal TANPA Open/Open in New
+    // Tab/Open with… (+ Refresh, baris 515); Split TANPA Open in
+    // New Tab; Thumbnail/Tiles TIDAK punya menu item — klik-kanan
+    // item jatuh ke menu background (di open-ctx). Label Title
+    // Case (C#; §1.3). Posisi di dekat kursor + clamp.
+    item-menu := CtxMenu {
         visible: root.ctx-open && !root.ctx-is-bg;
         width: 240px;
-        // Tinggi mengikuti item yang tampil (1 Des 2026): drive hanya
-        // OPEN / OPEN IN NEW TAB / PIN / COPY PATH / COPY NAME — 8 item
-        // mutasi (COPY..BATCH RENAME, 8x32px) disembunyikan.
-        height: 12px + 352px + (root.ctx-kind == "folder" || root.ctx-kind == "drive" ? 64px : 0px) - (root.ctx-kind == "drive" ? 256px : 0px) + (root.ctx-show-batch && root.ctx-kind != "drive" ? 33px : 0px);
-        x: parent.width - 280px;
-        y: 160px;
-        background: Design.card-bg;
-        border-color: Design.separator;
-        border-width: 1px;
-        border-radius: Design.radius-md;
-        VerticalLayout {
-            width: 100%;
-            spacing: 0;
-            padding: 6px;
-            CtxItem {
-                label: "OPEN";
-                clicked => { root.ctx-open = false; root.open-item(root.ctx-name, root.ctx-kind, root.ctx-ext, root.ctx-path); }
+        x: min(max(root.ctx-x, 8px), parent.width - 248px);
+        y: min(max(root.ctx-y, 8px), parent.height - self.height - 8px);
+        CtxItem {
+            label: "Open";
+            bold: true;
+            visible: root.layout != "Horizontal";
+            clicked => { root.ctx-open = false; root.open-item(root.ctx-name, root.ctx-kind, root.ctx-ext, root.ctx-path); }
+        }
+        CtxItem {
+            label: "Open in New Tab";
+            visible: (root.ctx-kind == "folder" || root.ctx-kind == "drive") && root.layout != "Horizontal" && root.layout != "Split";
+            clicked => { root.open-in-new-tab(root.ctx-path); }
+        }
+        CtxItem {
+            label: "Open with…";
+            visible: root.ctx-kind != "folder" && root.ctx-kind != "drive" && root.layout != "Horizontal";
+            clicked => { root.ctx-open = false; root.open-with-req(root.ctx-path); }
+        }
+        HSeparator { visible: root.layout != "Horizontal"; height: root.layout != "Horizontal" ? 1px : 0px; }
+        CtxItem {
+            label: "BUAT MASTER";
+            bold: true;
+            visible: root.ctx-show-batch && root.ctx-kind != "drive";
+            clicked => { root.buat-master-ctx(); }
+        }
+        HSeparator { visible: root.ctx-show-batch && root.ctx-kind != "drive"; height: root.ctx-show-batch && root.ctx-kind != "drive" ? 1px : 0px; }
+        CtxItem {
+            label: "Pin to Sidebar";
+            visible: root.ctx-kind == "folder" || root.ctx-kind == "drive";
+            clicked => { root.ctx-open = false; root.qa-add-req(root.ctx-path); }
+        }
+        CtxItem {
+            label: "Rename";
+            shortcut: "F2";
+            visible: root.ctx-kind != "drive";
+            clicked => { root.start-rename(root.ctx-name, root.ctx-ext, root.ctx-base); }
+        }
+        CtxItem {
+            label: "Batch Rename";
+            visible: root.ctx-kind != "drive";
+            disabled: root.sel-count == 0;
+            clicked => { root.ctx-open = false; root.do-batch-rename(); }
+        }
+        HSeparator { visible: root.ctx-kind != "drive"; height: root.ctx-kind != "drive" ? 1px : 0px; }
+        CtxItem {
+            label: "Copy";
+            shortcut: "Ctrl+C";
+            visible: root.ctx-kind != "drive";
+            clicked => { root.ctx-open = false; root.do-copy(); }
+        }
+        CtxItem {
+            label: "Cut";
+            shortcut: "Ctrl+X";
+            visible: root.ctx-kind != "drive";
+            clicked => { root.ctx-open = false; root.do-cut(); }
+        }
+        CtxItem {
+            label: "Paste";
+            shortcut: "Ctrl+V";
+            visible: root.ctx-kind != "drive";
+            disabled: root.cb-count == 0;
+            clicked => { root.ctx-open = false; root.do-paste(); }
+        }
+        HSeparator { visible: root.ctx-kind != "drive"; height: root.ctx-kind != "drive" ? 1px : 0px; }
+        CtxItem {
+            label: "Refresh";
+            shortcut: "F5";
+            visible: root.layout == "Horizontal" && root.ctx-kind != "drive";
+            clicked => { root.ctx-open = false; root.refresh(); }
+        }
+        HSeparator { visible: root.layout == "Horizontal" && root.ctx-kind != "drive"; height: root.layout == "Horizontal" && root.ctx-kind != "drive" ? 1px : 0px; }
+        CtxItem {
+            label: "Delete";
+            danger: true;
+            visible: root.ctx-kind != "drive";
+            clicked => { root.ctx-open = false; root.do-delete(); }
+        }
+        HSeparator { visible: root.ctx-kind != "drive"; height: root.ctx-kind != "drive" ? 1px : 0px; }
+        CtxItem {
+            label: "Duplicate";
+            visible: root.ctx-kind != "drive";
+            clicked => { root.ctx-open = false; root.do-duplicate(); }
+        }
+        CtxItem {
+            label: "Permanent Delete";
+            visible: root.ctx-kind != "drive";
+            danger: true;
+            clicked => {
+                root.ctx-open = false;
+                root.dialog-open = true;
+                root.dialog-kind = "perm-delete";
+                root.dialog-target = root.single-name;
             }
-            CtxItem {
-                label: "OPEN IN NEW TAB";
-                visible: root.ctx-kind == "folder" || root.ctx-kind == "drive";
-                clicked => { root.open-in-new-tab(root.ctx-path); }
-            }
-            CtxItem {
-                label: "PIN TO SIDEBAR";
-                visible: root.ctx-kind == "folder" || root.ctx-kind == "drive";
-                clicked => { root.ctx-open = false; root.qa-add-req(root.ctx-path); }
-            }
-            CtxItem {
-                label: "COPY";
-                visible: root.ctx-kind != "drive";
-                clicked => { root.ctx-open = false; root.do-copy(); }
-            }
-            CtxItem {
-                label: "CUT";
-                visible: root.ctx-kind != "drive";
-                clicked => { root.ctx-open = false; root.do-cut(); }
-            }
-            CtxItem {
-                label: "PASTE";
-                visible: root.ctx-kind != "drive";
-                disabled: root.cb-count == 0;
-                clicked => { root.ctx-open = false; root.do-paste(); }
-            }
-            CtxItem {
-                label: "RENAME";
-                visible: root.ctx-kind != "drive";
-                clicked => { root.start-rename(root.ctx-name, root.ctx-ext, root.ctx-base); }
-            }
-            CtxItem {
-                label: "DUPLICATE";
-                visible: root.ctx-kind != "drive";
-                clicked => { root.ctx-open = false; root.do-duplicate(); }
-            }
-            CtxItem {
-                label: "DELETE";
-                visible: root.ctx-kind != "drive";
-                clicked => { root.ctx-open = false; root.do-delete(); }
-            }
-            CtxItem {
-                label: "PERMANENT DELETE";
-                visible: root.ctx-kind != "drive";
-                danger: true;
-                clicked => {
-                    root.ctx-open = false;
-                    root.dialog-open = true;
-                    root.dialog-kind = "perm-delete";
-                    root.dialog-target = root.single-name;
-                }
-            }
-            CtxItem {
-                label: "COPY PATH";
-                clicked => { root.ctx-open = false; root.do-copy-path(); }
-            }
-            CtxItem {
-                label: "COPY NAME";
-                disabled: root.sel-count == 0;
-                clicked => { root.ctx-open = false; root.do-copy-name(); }
-            }
-            CtxItem {
-                label: "BATCH RENAME DARI CLIPBOARD";
-                visible: root.ctx-kind != "drive";
-                disabled: root.sel-count == 0;
-                clicked => { root.ctx-open = false; root.do-batch-rename(); }
-            }
-            Rectangle {
-                visible: root.ctx-show-batch && root.ctx-kind != "drive";
-                height: root.ctx-show-batch && root.ctx-kind != "drive" ? 1px : 0px;
-                background: Design.separator;
-            }
-            CtxItem {
-                label: "BUAT MASTER";
-                bold: true;
-                visible: root.ctx-show-batch && root.ctx-kind != "drive";
-                clicked => { root.buat-master-ctx(); }
-            }
+        }
+        CtxItem {
+            label: "Copy Path";
+            clicked => { root.ctx-open = false; root.do-copy-path(); }
+        }
+        CtxItem {
+            label: "Copy Name";
+            disabled: root.sel-count == 0;
+            clicked => { root.ctx-open = false; root.do-copy-name(); }
         }
     }
 
     // ---------- Menu konteks background ----------
-    // Di This PC (1 Des 2026): hanya SELECT ALL + REFRESH — NEW FOLDER /
-    // NEW FILE / PASTE / "This Folder Only" tidak bermakna di daftar drive.
-    Rectangle {
+    // Selaras C# BackgroundMenu (baris 25–117): Sort by ▸, Group
+    // by ▸, Undo (Ctrl+Z, disabled bila tidak ada yang bisa
+    // di-undo — C# CanUndo), Paste (Ctrl+V), New ▸, Refresh (F5),
+    // This Folder Only. Tambahan Rust: Select All (dipertahankan —
+    // sudah ada sejak awal port + tercatat di §20; C# tidak punya).
+    // Di This PC (1 Des 2026): hanya Select All + Refresh — Sort/
+    // Group/Undo/Paste/New/"This Folder Only" tidak bermakna di
+    // daftar drive.
+    bg-menu := CtxMenu {
         visible: root.ctx-open && root.ctx-is-bg;
         width: 240px;
-        height: root.cur-path == "This PC" ? 76px : 205px;
-        x: parent.width - 280px;
-        y: 160px;
-        background: Design.card-bg;
-        border-color: Design.separator;
-        border-width: 1px;
-        border-radius: Design.radius-md;
-        VerticalLayout {
-            width: 100%;
-            spacing: 0;
-            padding: 6px;
-            CtxItem {
-                label: "NEW FOLDER";
-                visible: root.cur-path != "This PC";
-                clicked => { root.do-new-folder(); }
+        x: min(max(root.ctx-x, 8px), parent.width - 248px);
+        y: min(max(root.ctx-y, 8px), parent.height - self.height - 8px);
+        CtxItem {
+            label: "Sort by";
+            has-submenu: true;
+            visible: root.cur-path != "This PC";
+            hover-changed(h) => { if (h) { root.ctx-sub = "sort"; } }
+        }
+        CtxItem {
+            label: "Group by";
+            has-submenu: true;
+            visible: root.cur-path != "This PC";
+            hover-changed(h) => { if (h) { root.ctx-sub = "group"; } }
+        }
+        CtxItem {
+            label: "Undo";
+            shortcut: "Ctrl+Z";
+            visible: root.cur-path != "This PC";
+            disabled: !root.ex-can-undo;
+            clicked => { root.ctx-open = false; root.ctx-sub = ""; root.do-undo(); }
+        }
+        HSeparator { visible: root.cur-path != "This PC"; height: root.cur-path != "This PC" ? 1px : 0px; }
+        CtxItem {
+            label: "Paste";
+            shortcut: "Ctrl+V";
+            visible: root.cur-path != "This PC";
+            disabled: root.cb-count == 0;
+            clicked => { root.ctx-open = false; root.ctx-sub = ""; root.do-paste(); }
+        }
+        HSeparator { visible: root.cur-path != "This PC"; height: root.cur-path != "This PC" ? 1px : 0px; }
+        CtxItem {
+            label: "New";
+            has-submenu: true;
+            visible: root.cur-path != "This PC";
+            hover-changed(h) => { if (h) { root.ctx-sub = "new"; } }
+        }
+        HSeparator { visible: root.cur-path != "This PC"; height: root.cur-path != "This PC" ? 1px : 0px; }
+        CtxItem {
+            label: "Refresh";
+            shortcut: "F5";
+            clicked => { root.ctx-open = false; root.ctx-sub = ""; root.refresh(); }
+        }
+        CtxItem {
+            label: "Select All";
+            clicked => { root.ctx-open = false; root.ctx-sub = ""; root.select-all(); }
+        }
+        HSeparator { visible: root.cur-path != "This PC"; height: root.cur-path != "This PC" ? 1px : 0px; }
+        CtxItem {
+            visible: root.cur-path != "This PC";
+            label: (root.local-only ? "✓ " : "") + "This Folder Only";
+            clicked => {
+                root.local-only = !root.local-only;
+                root.ctx-open = false;
+                root.ctx-sub = "";
+                root.view-changed-req();
+                root.toast(root.local-only ? "Tampilan disimpan untuk folder ini." : "Tampilan kembali ke global.");
             }
-            CtxItem {
-                label: "NEW FILE";
-                visible: root.cur-path != "This PC";
-                clicked => { root.do-new-file(); }
-            }
-            CtxItem {
-                label: "PASTE";
-                visible: root.cur-path != "This PC";
-                disabled: root.cb-count == 0;
-                clicked => { root.ctx-open = false; root.do-paste(); }
-            }
-            CtxItem {
-                label: "SELECT ALL";
-                clicked => { root.ctx-open = false; root.select-all(); }
-            }
-            CtxItem {
-                label: "REFRESH";
-                clicked => { root.ctx-open = false; root.refresh(); }
-            }
-            HSeparator { visible: root.cur-path != "This PC"; height: root.cur-path != "This PC" ? 1px : 0px; }
-            CtxItem {
-                visible: root.cur-path != "This PC";
-                label: (root.local-only ? "✓ " : "") + "This Folder Only";
-                clicked => {
-                    root.local-only = !root.local-only;
-                    root.ctx-open = false;
-                    root.view-changed-req();
-                    root.toast(root.local-only ? "Tampilan disimpan untuk folder ini." : "Tampilan kembali ke global.");
-                }
-            }
+        }
+    }
+
+    // ---------- Submenu Sort by (di kanan menu background) ----------
+    // Isi = dropdown Sort command bar (set-sort/set-desc): Name/
+    // Date/Type (radio, centang aktif) + Ascending/Descending.
+    // y = offset item "Sort by" di menu (padding 6 + 0*32); tinggi
+    // submenu 173px (12 + 3*32 + 1 + 2*32) — dipakai clamp bawah.
+    CtxMenu {
+        visible: root.ctx-open && root.ctx-is-bg && root.ctx-sub == "sort";
+        width: 200px;
+        x: bg-menu.x + bg-menu.width - 4px + 200px > parent.width ? bg-menu.x - 200px + 4px : bg-menu.x + bg-menu.width - 4px;
+        y: min(max(bg-menu.y + 6px, 8px), parent.height - 173px - 8px);
+        CtxItem {
+            label: (root.ex-sort == "Name" ? "✓ " : "") + "Name";
+            clicked => { root.ctx-open = false; root.ctx-sub = ""; root.set-sort("Name"); }
+        }
+        CtxItem {
+            label: (root.ex-sort == "Date" ? "✓ " : "") + "Date";
+            clicked => { root.ctx-open = false; root.ctx-sub = ""; root.set-sort("Date"); }
+        }
+        CtxItem {
+            label: (root.ex-sort == "Type" ? "✓ " : "") + "Type";
+            clicked => { root.ctx-open = false; root.ctx-sub = ""; root.set-sort("Type"); }
+        }
+        HSeparator { }
+        CtxItem {
+            label: (!root.ex-desc ? "✓ " : "") + "Ascending";
+            clicked => { root.ctx-open = false; root.ctx-sub = ""; root.set-desc(false); }
+        }
+        CtxItem {
+            label: (root.ex-desc ? "✓ " : "") + "Descending";
+            clicked => { root.ctx-open = false; root.ctx-sub = ""; root.set-desc(true); }
+        }
+    }
+
+    // ---------- Submenu Group by (di kanan menu background) ----------
+    // y = offset item "Group by" (padding 6 + 1*32); tinggi 108px.
+    CtxMenu {
+        visible: root.ctx-open && root.ctx-is-bg && root.ctx-sub == "group";
+        width: 160px;
+        x: bg-menu.x + bg-menu.width - 4px + 160px > parent.width ? bg-menu.x - 160px + 4px : bg-menu.x + bg-menu.width - 4px;
+        y: min(max(bg-menu.y + 38px, 8px), parent.height - 108px - 8px);
+        CtxItem {
+            label: (root.ex-group == "None" ? "✓ " : "") + "None";
+            clicked => { root.ctx-open = false; root.ctx-sub = ""; root.set-group("None"); }
+        }
+        CtxItem {
+            label: (root.ex-group == "Date" ? "✓ " : "") + "Date";
+            clicked => { root.ctx-open = false; root.ctx-sub = ""; root.set-group("Date"); }
+        }
+        CtxItem {
+            label: (root.ex-group == "Type" ? "✓ " : "") + "Type";
+            clicked => { root.ctx-open = false; root.ctx-sub = ""; root.set-group("Type"); }
+        }
+    }
+
+    // ---------- Submenu New (di kanan menu background) ----------
+    // y = offset item "New" (padding 6 + 32+32+32+1+32+1 = 136);
+    // tinggi 76px. Isi = dropdown New command bar (ikon sama).
+    CtxMenu {
+        visible: root.ctx-open && root.ctx-is-bg && root.ctx-sub == "new";
+        width: 200px;
+        x: bg-menu.x + bg-menu.width - 4px + 200px > parent.width ? bg-menu.x - 200px + 4px : bg-menu.x + bg-menu.width - 4px;
+        y: min(max(bg-menu.y + 136px, 8px), parent.height - 76px - 8px);
+        CtxItem {
+            icon: "folder-plus";
+            label: "Folder";
+            clicked => { root.ctx-open = false; root.ctx-sub = ""; root.do-new-folder(); }
+        }
+        CtxItem {
+            icon: "file-plus";
+            label: "Text File";
+            clicked => { root.ctx-open = false; root.ctx-sub = ""; root.do-new-file(); }
         }
     }
 
     // ---------- Menu konteks tab ----------
-    Rectangle {
+    // Di bawah tab yang diklik (x = tab-ctx-x, y = 40 — bawah tab
+    // bar 36px + 4). Isi selaras C# ExplorerWindow (105–112,
+    // 222–226): Pin/Unpin Tab, Change Color + Rename… (hanya tab
+    // pin), Close Tab. Close Tab + Change Color menutup menu
+    // (sebelumnya tab-ctx tidak di-reset — menu tertinggal).
+    CtxMenu {
         visible: root.tab-ctx >= 0;
         width: 200px;
-        height: 12px + (root.tabs-pinned[root.tab-ctx] ? 128px : 64px);
-        x: 8px;
+        x: min(max(root.tab-ctx-x, 8px), parent.width - 208px);
         y: 40px;
-        background: Design.card-bg;
-        border-color: Design.separator;
-        border-width: 1px;
-        border-radius: Design.radius-md;
-        VerticalLayout {
-            width: 100%;
-            spacing: 0;
-            padding: 6px;
-            CtxItem {
-                label: "PIN TAB";
-                visible: !root.tabs-pinned[root.tab-ctx];
-                clicked => { root.pin-tab(root.tab-ctx); }
+        CtxItem {
+            label: "Pin Tab";
+            visible: !root.tabs-pinned[root.tab-ctx];
+            clicked => { root.pin-tab(root.tab-ctx); }
+        }
+        CtxItem {
+            label: "Unpin Tab";
+            visible: root.tabs-pinned[root.tab-ctx];
+            clicked => { root.unpin-tab(root.tab-ctx); }
+        }
+        CtxItem {
+            label: "Change Color";
+            visible: root.tabs-pinned[root.tab-ctx];
+            clicked => { root.cycle-tab-color(); root.tab-ctx = -1; }
+        }
+        CtxItem {
+            label: "Rename…";
+            visible: root.tabs-pinned[root.tab-ctx];
+            clicked => {
+                root.dialog-open = true;
+                root.dialog-kind = "tab-rename";
+                root.dialog-text = root.tabs-label[root.tab-ctx];
             }
-            CtxItem {
-                label: "UNPIN TAB";
-                visible: root.tabs-pinned[root.tab-ctx];
-                clicked => { root.unpin-tab(root.tab-ctx); }
-            }
-            CtxItem {
-                label: "CHANGE COLOR";
-                visible: root.tabs-pinned[root.tab-ctx];
-                clicked => { root.cycle-tab-color(); }
-            }
-            CtxItem {
-                label: "RENAME…";
-                visible: root.tabs-pinned[root.tab-ctx];
-                clicked => {
-                    root.dialog-open = true;
-                    root.dialog-kind = "tab-rename";
-                    root.dialog-text = root.tabs-label[root.tab-ctx];
-                }
-            }
-            CtxItem {
-                label: "CLOSE TAB";
-                clicked => { root.close-tab(root.tab-ctx); }
-            }
+        }
+        CtxItem {
+            label: "Close Tab";
+            clicked => { root.close-tab(root.tab-ctx); root.tab-ctx = -1; }
         }
     }
 
+    // ---------- Menu konteks Quick Access ----------
+    // C# (OutputExplorerView 222–226): satu item "Remove Pin".
+    // Dibuka klik-kanan baris QA (open-qa-ctx); posisi di dekat
+    // kursor + clamp. Tutup: klik item, klik di luar (scrim), Esc.
+    CtxMenu {
+        visible: root.qa-ctx >= 0;
+        width: 160px;
+        x: min(max(root.qa-ctx-x, 8px), parent.width - 168px);
+        y: min(max(root.qa-ctx-y, 8px), parent.height - self.height - 8px);
+        CtxItem {
+            label: "Remove Pin";
+            clicked => { root.remove-qa(root.qa-ctx); root.qa-ctx = -1; }
+        }
+    }
     // ---------- Menu dropdown command bar (New / Sort / View / Group) ----------
-    // Rectangle mengambang di bawah tombolnya (x = tombol + scroll
+    // CtxMenu mengambang di bawah tombolnya (x = tombol + scroll
     // Flickable toolbar, y = bawah toolbar + 4px) — di atas scrim
     // (dideklarasi sesudahnya) supaya itemnya bisa diklik. Tutup:
     // klik item, klik di luar (scrim), atau Esc. Pindah antar menu
     // butuh 2 klik (klik pertama = scrim menutup menu lama — sama
     // seperti menu konteks).
-    Rectangle {
+    CtxMenu {
         visible: root.cmd-menu == "new";
         width: 200px;
-        height: 12px + 2 * 32px;
-        x: new-wrap.x + cmd-flick.content-x;
-        y: cmd-toolbar.y + cmd-toolbar.height + 4px;
-        background: Design.card-bg;
-        border-color: Design.separator;
-        border-width: 1px;
-        border-radius: Design.radius-md;
-        VerticalLayout {
-            width: 100%;
-            spacing: 0;
-            padding: 6px;
             CtxItem {
                 icon: "folder-plus";
                 label: "Folder";
@@ -3740,22 +3861,10 @@ export component ExplorerView inherits Rectangle {
                 label: "File";
                 clicked => { root.cmd-menu = ""; root.do-new-file(); }
             }
-        }
     }
-    Rectangle {
+    CtxMenu {
         visible: root.cmd-menu == "sort";
         width: 200px;
-        height: 12px + 3 * 32px + 1px + 2 * 32px;
-        x: sort-wrap.x + cmd-flick.content-x;
-        y: cmd-toolbar.y + cmd-toolbar.height + 4px;
-        background: Design.card-bg;
-        border-color: Design.separator;
-        border-width: 1px;
-        border-radius: Design.radius-md;
-        VerticalLayout {
-            width: 100%;
-            spacing: 0;
-            padding: 6px;
             CtxItem {
                 label: (root.ex-sort == "Name" ? "✓ " : "") + "Name";
                 clicked => { root.cmd-menu = ""; root.set-sort("Name"); }
@@ -3777,22 +3886,10 @@ export component ExplorerView inherits Rectangle {
                 label: (root.ex-desc ? "✓ " : "") + "Descending";
                 clicked => { root.cmd-menu = ""; root.set-desc(true); }
             }
-        }
     }
-    Rectangle {
+    CtxMenu {
         visible: root.cmd-menu == "view";
         width: 200px;
-        height: 12px + 5 * 32px;
-        x: view-wrap.x + cmd-flick.content-x;
-        y: cmd-toolbar.y + cmd-toolbar.height + 4px;
-        background: Design.card-bg;
-        border-color: Design.separator;
-        border-width: 1px;
-        border-radius: Design.radius-md;
-        VerticalLayout {
-            width: 100%;
-            spacing: 0;
-            padding: 6px;
             CtxItem {
                 label: (root.layout == "Vertical" ? "✓ " : "") + "Detail";
                 clicked => { root.cmd-menu = ""; root.set-layout("Vertical"); }
@@ -3813,22 +3910,10 @@ export component ExplorerView inherits Rectangle {
                 label: (root.layout == "Split" ? "✓ " : "") + "Split";
                 clicked => { root.cmd-menu = ""; root.set-layout("Split"); }
             }
-        }
     }
-    Rectangle {
+    CtxMenu {
         visible: root.cmd-menu == "group";
         width: 160px;
-        height: 12px + 3 * 32px;
-        x: group-wrap.x + cmd-flick.content-x;
-        y: cmd-toolbar.y + cmd-toolbar.height + 4px;
-        background: Design.card-bg;
-        border-color: Design.separator;
-        border-width: 1px;
-        border-radius: Design.radius-md;
-        VerticalLayout {
-            width: 100%;
-            spacing: 0;
-            padding: 6px;
             CtxItem {
                 label: (root.ex-group == "None" ? "✓ " : "") + "None";
                 clicked => { root.cmd-menu = ""; root.set-group("None"); }
@@ -3841,7 +3926,6 @@ export component ExplorerView inherits Rectangle {
                 label: (root.ex-group == "Type" ? "✓ " : "") + "Type";
                 clicked => { root.cmd-menu = ""; root.set-group("Type"); }
             }
-        }
     }
 
     // ---------- Dialog overlay (spotlight) ----------

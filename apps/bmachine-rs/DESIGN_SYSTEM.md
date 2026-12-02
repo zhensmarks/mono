@@ -610,8 +610,21 @@ belum dibangun. Jangan diam saat user mengklik sesuatu.
 ### 10.5 Menu konteks
 
 Semua permukaan teks memakai menu konteks aplikasi sendiri
-(bukan menu default yang berisi item bahasa asing). Menu
-konteks BATCH: New Subfolder…, Replace (Auto), Copy Path,
+(bukan menu default yang berisi item bahasa asing). Komponen
+bersama `CtxMenu` + `CtxItem` (`ui/design.slint`, 2 Des 2026 —
+selaras C# `App.axaml`): kartu `card-bg`, border 1 `separator`,
+radius lg 10, padding 6; item 32px, font 12, radius sm 6, hover
+`bg-hover`; separator 1px; label **Title Case** (§1.3 — menu =
+aksi, bukan navigasi; "BUAT MASTER" tetap CAPS, literal C#);
+shortcut label kanan 10px muted; item `disabled` (opacity 0.4),
+`checked`/`radio` (centang), `danger` (merah, mis. Delete),
+`bold` (mis. Open). Tinggi menu mengikuti isi
+(`preferred-height`) — pemakai tidak perlu rumus tinggi.
+Submenu dibuka via hover (`hover-changed`), tetap terbuka sampai
+menu ditutup, buka ke kiri bila tidak muat di kanan. Posisi menu
+di dekat kursor + clamp ke dalam layar. Menu tertutup saat: klik
+item, klik di luar (scrim), Esc, klik kanan di tempat lain.
+Menu konteks BATCH: New Subfolder…, Replace (Auto), Copy Path,
 Delete (lihat §16). Menu konteks Explorer: lihat §20.
 
 ### 10.6 Scrollbar tersembunyi
@@ -3567,14 +3580,29 @@ header, Esc (prioritas §20.6), atau klik kanan di latar overlay
 - **Buka file:** double-click / Enter — folder → navigasi; `.lnk` ke
   folder → navigasi ke target; `.jpg/.jpeg/.png` → toast aplikasi
   default; `.psd/.tif/.webp` → toast Photoshop smart-open; lain →
-  toast aplikasi default; "Open with…" di ctx → toast.
-- **Context menu item** (klik ⋯ / klik kanan): Open, Open in New Tab
-  (folder saja), Copy, Cut, Paste (bila clipboard ada isi), Rename,
-  Duplicate, Delete, Permanent Delete, Copy Path, "BUAT MASTER" (bold,
-  di bawah separator) — **"BUAT MASTER" HANYA di Vertical/Horizontal/
-  Split, TIDAK di menu background dan TIDAK di Thumbnail/Tiles**
-  (spec §2.9). Menu background (klik area kosong): New Folder, New
-  File, Paste, Select All, Refresh, "This Folder Only" (checkbox).
+  toast aplikasi default; "Open with…" di ctx → dialog pilih aplikasi
+  Windows (`rundll32 shell32.dll,OpenAs_RunDLL`); di luar Windows →
+  toast "hanya tersedia di Windows".
+- **Context menu item** (klik ⋯ / klik kanan, posisi di kursor,
+  komponen bersama `CtxMenu`/`CtxItem` — §10.5; label Title Case):
+  Open (**bold**), Open in New Tab (folder/drive saja), Open with…
+  (file saja), Pin to Sidebar (folder/drive saja), Copy (Ctrl+C),
+  Cut (Ctrl+X), Paste (Ctrl+V, disabled bila clipboard kosong),
+  Rename (F2), Duplicate, Delete (merah), Permanent Delete, Copy
+  Path, Copy Name, Batch Rename dari Clipboard, "BUAT MASTER" (bold,
+  CAPS, di bawah separator) — **"BUAT MASTER" HANYA di Vertical/
+  Horizontal/Split, TIDAK di menu background dan TIDAK di
+  Thumbnail/Tiles** (spec §2.9). Horizontal TIDAK punya Open /
+  Open in New Tab / Open with… (C# varian B) — gantinya Refresh.
+  Split TIDAK punya Open in New Tab. Thumbnail/Tiles TIDAK punya
+  menu item — klik kanan jatuh ke menu background (C#).
+  Menu background (klik area kosong): Sort by ▸ (Name/Date/Type
+  radio + Descending checkbox), Group by ▸ ((None)/Date/Type radio),
+  Undo (Ctrl+Z, disabled bila tidak ada yang bisa di-undo —
+  `ex-can-undo` dari Rust), Paste, Select All (tambahan Rust, C#
+  tidak punya), New ▸ (Folder, Text File),
+  Refresh (F5), "This Folder Only" (checkbox). Menu Quick Access
+  (klik kanan item): Remove Pin.
 - **"Kirim ke BATCH" (toolbar) + "BUAT MASTER" (ctx):** kirim folder
   ke BATCH (set `src-name` + `src-folders` sesuai folder itu +
   `has-manifest = true` + pindah ke tab BATCH + `overlay-view = ""`).

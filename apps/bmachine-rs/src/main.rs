@@ -11012,6 +11012,10 @@ fn ex_push_folder(ui: &AppWindow, st: &explorer::ExplorerState, db: &ExDb) {
 /// root-belum-disetting / root-hilang); false hanya bila path tidak ada
 /// di disk (Slint tidak jadi navigasi, toast sudah diset).
 fn ex_load_folder(ui: &AppWindow, st: &mut explorer::ExplorerState, db: &ExDb, path: &Path) -> bool {
+    // Undo tersedia (C# CanUndo) — disinkronkan tiap load, karena
+    // semua push/pop undo berakhir di sini (ex_reload_cur).
+    // Dipakai menu background Undo (disabled bila kosong).
+    ui.set_ex_can_undo(!st.undo.is_empty());
     let mut p = path.to_path_buf();
     if p.as_os_str().is_empty() {
         p = explorer::resolve_root(|k| ex_db_get(db, k));
@@ -21027,6 +21031,46 @@ fn main() -> Result<(), slint::PlatformError> {
                     ui.set_toast(slint::SharedString::from(format!("Gagal membuka: {}", e)));
                     false
                 }
+            }
+        });
+    }
+
+    // "Open with…" (C# item menu, file saja): Windows = dialog
+    // pilih aplikasi (rundll32 OpenAs); platform lain = toast.
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_ex_open_with(move |path| {
+            let Some(ui) = ui_weak.upgrade() else {
+                return false;
+            };
+            #[cfg(windows)]
+            {
+                match std::process::Command::new("rundll32")
+                    .args(["shell32.dll,OpenAs_RunDLL", path.as_str()])
+                    .spawn()
+                {
+                    Ok(_) => {
+                        ui.set_toast(slint::SharedString::from(
+                            "Pilih aplikasi untuk membuka file ini.",
+                        ));
+                        true
+                    }
+                    Err(e) => {
+                        ui.set_toast(slint::SharedString::from(format!(
+                            "Gagal membuka dialog: {}",
+                            e
+                        )));
+                        false
+                    }
+                }
+            }
+            #[cfg(not(windows))]
+            {
+                let _ = path;
+                ui.set_toast(slint::SharedString::from(
+                    "Buka dengan… hanya tersedia di Windows.",
+                ));
+                false
             }
         });
     }

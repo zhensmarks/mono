@@ -1180,6 +1180,114 @@ export component HSeparator inherits Rectangle {
 }
 
 // ============================================================
+// Menu konteks bersama — dipakai Explorer (item / background /
+// tab / dropdown command bar), BATCH (BatchCtxMenu), dan menu
+// lain yang butuh. Gaya selaras C# (App.axaml: menu bg
+// AppBackground, border 1 Separator, radius 10, padding 5,
+// item font 12, hover MenuHoverBrush, disabled opacity 0.4)
+// dengan token Rust: card-bg, separator, radius-md (8),
+// padding 6. Dipindah dari ui/explorer.slint (CtxItem, 26 Nov)
+// + shell kartu yang dulu diduplikasi di tiap menu (2 Des 2026,
+// context menu C#).
+//
+// CtxMenu = shell kartu; tinggi MENGIKUTI isi (@children) —
+// pemakai TIDAK perlu rumus tinggi eksplisit, cukup set width +
+// x/y. CtxItem = satu baris (32px; 0px saat disembunyikan supaya
+// menu mengecil — visible:false saja TETAP makan ruang layout).
+// ============================================================
+export component CtxMenu inherits Rectangle {
+    // Tinggi mengikuti isi (pola preferred-height, lih. main.slint
+    // PopupListWindow): Rectangle mengikat tingginya ke
+    // VerticalLayout di dalamnya — layout menghitung tinggi dari
+    // anak (CtxItem 32px / 0px saat tersembunyi + separator 1px +
+    // padding 12). Pemakai TIDAK perlu rumus tinggi eksplisit.
+    height: menu-layout.preferred-height;
+    background: Design.card-bg;
+    border-color: Design.separator;
+    border-width: 1px;
+    border-radius: Design.radius-md;
+    clip: true;
+    menu-layout := VerticalLayout {
+        width: 100%;
+        spacing: 0;
+        padding: 6px;
+        @children
+    }
+}
+
+export component CtxItem inherits Rectangle {
+    in property <string> label;
+    // Ikon vektor opsional di kiri label (1 Des 2026, menu
+    // dropdown command bar Win11: Folder/File di menu New).
+    // "" = tanpa ikon (semua pemakai lama tidak berubah).
+    in property <string> icon: "";
+    // Label shortcut kanan (C#: "Ctrl+Z", "F5", … — font 10,
+    // warna sekunder). "" = tanpa shortcut.
+    in property <string> shortcut: "";
+    // Punya submenu (C#: Sort by / Group by / New) — chevron
+    // kanan; klik/hover item ini membuka submenu, bukan aksi.
+    in property <bool> has-submenu: false;
+    in property <bool> danger;
+    in property <bool> bold;
+    in property <bool> disabled;
+    callback clicked();
+    callback hover-changed(bool);
+
+    // Tinggi 0 saat disembunyikan: visible:false saja TETAP memakan
+    // ruang layout (§11.1) — tanpa ini item menu yang tersembunyi
+    // (mis. "Open in New Tab" untuk file) membuat isi menu meluber
+    // keluar dari tinggi kartu menu yang dihitung eksplisit.
+    height: root.visible ? 32px : 0px;
+    background: disabled ? transparent : (ci-touch.has-hover ? Design.bg-hover : transparent);
+    border-radius: Design.radius-sm;
+    opacity: disabled ? 0.4 : 1;
+    ci-touch := TouchArea {
+        enabled: !root.disabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        changed has-hover => { root.hover-changed(self.has-hover); }
+    }
+    if root.icon != "" : VerticalLayout {
+        x: 10px; height: 100%;
+        alignment: center;
+        SvgIcon {
+            name: root.icon;
+            size: 14px;
+            icon-color: Design.text-primary;
+        }
+    }
+    Text {
+        text: label;
+        font-size: 12px;
+        font-weight: bold ? 700 : 400;
+        color: danger ? Design.status-danger : Design.text-primary;
+        vertical-alignment: center;
+        x: root.icon != "" ? 32px : 10px;
+        width: parent.width - (root.icon != "" ? 42px : 20px) - (root.shortcut != "" ? 52px : 0px) - (root.has-submenu ? 20px : 0px);
+        overflow: elide;
+    }
+    if root.shortcut != "" : Text {
+        text: root.shortcut;
+        font-size: 10px;
+        color: Design.text-muted;
+        vertical-alignment: center;
+        horizontal-alignment: right;
+        x: parent.width - 56px - (root.has-submenu ? 20px : 0px);
+        width: 48px;
+        height: 100%;
+    }
+    if root.has-submenu : VerticalLayout {
+        x: parent.width - 20px; height: 100%;
+        alignment: center;
+        SvgIcon {
+            name: "chevron-right";
+            size: 12px;
+            icon-color: Design.text-muted;
+        }
+    }
+}
+
+// ============================================================
 // Chip label kecil — bg hover, border warna label, radius 4.
 // Lebar diatur pemakai (label-width), tinggi 18.
 // ============================================================
