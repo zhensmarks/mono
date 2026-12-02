@@ -19,7 +19,7 @@
 // di layar settings. Koneksi nyata ke tema global = Fase 6.
 // Semua opsi ditumpuk (label di atas, kontrol di bawah) supaya muat di 520px.
 
-import { Design, Card, HSeparator, Btn, TextField, Toggle, StatWidget, SvgIcon, ComboBox, AutoCompleteBox } from "design.slint";
+import { Design, Card, HSeparator, Btn, IconBtn, TextField, Toggle, StatWidget, SvgIcon, ComboBox, AutoCompleteBox } from "design.slint";
 import { MasterExtraRow } from "master_extra.slint";
 
 // Baris grup di side panel (ikon + label, gaya NavTab list).
@@ -1566,15 +1566,31 @@ export component SettingsView inherits Rectangle {
                     // (abeng, 29 Nov 18:33) — klik → sidebar mengembang.
                     header-row := Rectangle {
                         height: 30px;
-                        Text {
-                            text: "SETTINGS";
-                            font-size: Design.font-h2;
-                            font-weight: 800;
-                            color: Design.text-primary;
-                            vertical-alignment: center;
+                        HorizontalLayout {
                             width: 100%;
                             height: 100%;
-                            visible: !root.sidebar-collapsed;
+                            Text {
+                                text: "SETTINGS";
+                                font-size: Design.font-h2;
+                                font-weight: 800;
+                                color: Design.text-primary;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                visible: !root.sidebar-collapsed;
+                            }
+                            // T-15 (full test 2 Des 2026): tombol ×
+                            // menutup overlay Settings — sebelumnya
+                            // satu-satunya jalan tutup adalah
+                            // klik-kanan / Esc, sehingga pengguna
+                            // mengklik × titlebar (yang mematikan
+                            // SELURUH app, varian BUG-2). Saat sidebar
+                            // ciut, gear di baris ini mengembangkannya
+                            // kembali (× muncul sesudah mengembang).
+                            if !root.sidebar-collapsed : IconBtn {
+                                glyph: "×";
+                                variant: "ghost";
+                                clicked => { root.back(); }
+                            }
                         }
                         if root.sidebar-collapsed : header-touch := TouchArea {
                             width: 100%;

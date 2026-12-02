@@ -1,3 +1,13 @@
+## 2026-12-02 — Dex (full test 2 Des 2026; abeng: "lah iya dong" — perbaiki bug) — T-15: overlay Leaderboard + Settings punya tombol × sendiri
+
+- Diubah (`ui/modul.slint`, `ui/settings.slint`):
+  - **LeaderboardView (`ui/modul.slint`):** header "LEADERBOARD" kini diakhiri `IconBtn` × (`glyph: "×"`, `variant: "ghost"`) → `root.back()` (= `overlay-view = ""`). Pola yang sama dengan overlay TRELLO-WINDOW yang sudah punya ×.
+  - **SettingsView (`ui/settings.slint`):** baris judul sidebar "SETTINGS" kini `HorizontalLayout` [teks + ×] — tombol × → `root.back()`. Saat sidebar ciut, gear di baris itu tetap mengembangkannya (× muncul sesudah mengembang). `IconBtn` ditambahkan ke import kedua file.
+- Alasan: T-15 (varian BUG-2, full test agen 3): tutup Settings via × titlebar mematikan SELURUH app (proses hilang). Akar: Settings dan Leaderboard adalah OVERLAY di dalam AppWindow, bukan window OS — keduanya TIDAK PUNYA tombol × sendiri; satu-satunya jalan tutup adalah klik-kanan / Esc, sehingga pengguna wajar mengklik × titlebar main window. Kini ada × yang jelas di dalam overlay; dikombinasikan dengan perbaikan T-14 (tutup main window = keluar bersih, bukan HideWindow), menutup overlay tidak lagi bersinggungan dengan lifecycle window.
+- Catatan jujur: mekanisme pasti kematian proses saat klik × di atas overlay (T-15/BUG-2) BELUM terpecahkan — bila TouchArea × titlebar memang 0×0 (diperbaiki di T-14), klik itu tidak memicu close() sama sekali, jadi ada kemungkinan lain (panic thread latar) yang belum teridentifikasi. Perbaikan ini menutup jalur yang terverifikasi-buruk (tidak ada × overlay + HideWindow tanpa jalan kembali), bukan menjelaskan seluruh insiden.
+- Terverifikasi: `cargo check` VM exit 0 (2m24s, 73 warning yang SUDAH ADA). `cargo test` belum jalan (menyusul per batch). Verifikasi GUI PC PENDING.
+- Masih terbuka: klik × di header Leaderboard + Settings harus dites di PC (overlay tertutup, app tetap jalan); reproduksi bersih kematian proses saat klik × titlebar di atas overlay.
+
 ## 2026-12-02 — Dex (full test 2 Des 2026; abeng: "lah iya dong" — perbaiki bug) — T-14: main window tidak "hilang" sesudah ditutup + tombol titlebar bisa diklik
 
 - Diubah (`ui/design.slint`, `src/main.rs`):

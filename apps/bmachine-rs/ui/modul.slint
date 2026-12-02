@@ -4,7 +4,7 @@
 // widget POINTS, Leaderboard dari badan widget POINTS. (Dulu ada launcher
 // MODUL di port ini; dihapus 26 Nov karena tidak ada di aplikasi asli.)
 
-import { Design, Card, HSeparator, Btn, TextField, NavTab, Chip, Toggle, SvgIcon } from "design.slint";
+import { Design, Card, HSeparator, Btn, IconBtn, TextField, NavTab, Chip, Toggle, SvgIcon } from "design.slint";
 import { SpreadsheetComponent } from "spreadsheet.slint";
 
 // Chip pilihan kecil (Harian/Bulanan, tab Toolbox, dsb.) — font Btn (12/600).
@@ -1750,6 +1750,17 @@ export component LeaderboardView inherits Rectangle {
                 font-weight: 800;
                 color: Design.text-primary;
                 vertical-alignment: center;
+            }
+            // T-15 (full test 2 Des 2026): tombol × menutup overlay
+            // Leaderboard — sebelumnya satu-satunya jalan tutup adalah
+            // klik-kanan / Esc, sehingga pengguna mengklik × titlebar
+            // (yang mematikan SELURUH app, BUG-2). Pola dari overlay
+            // TRELLO-WINDOW (main.slint) yang sudah punya ×.
+            Rectangle { horizontal-stretch: 1; }
+            IconBtn {
+                glyph: "×";
+                variant: "ghost";
+                clicked => { root.back(); }
             }
         }
 
