@@ -18690,6 +18690,21 @@ fn main() -> Result<(), slint::PlatformError> {
                         win.position().y
                     ));
                     radial_vis.set(true);
+                    // RACE (2 Des 2026, abeng: klik sekali cepat via
+                    // macro tidak menutup langsung seperti C#): trigger
+                    // dilepas SEBELUM window selesai dibuka — TriggerUp
+                    // sudah memproses close-radial-window saat
+                    // radial_vis masih false, jadi close ter-skip dan
+                    // roda nyangkut terbuka. Cek di sini: bila trigger
+                    // sudah lepas (radial-open false), tutup langsung.
+                    if !ui.get_radial_open() {
+                        radial_debug_log(
+                            "open selesai tapi trigger sudah lepas → tutup langsung",
+                        );
+                        radial_vis.set(false);
+                        w.invoke_release_execute();
+                        let _ = w.hide();
+                    }
                 } else {
                     radial_debug_log("ui_weak sudah mati — batal buka roda");
                 }

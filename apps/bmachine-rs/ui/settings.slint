@@ -1592,18 +1592,20 @@ export component SettingsView inherits Rectangle {
                                 horizontal-stretch: 1;
                                 visible: !root.sidebar-collapsed;
                             }
-                            // T-15 (full test 2 Des 2026): tombol ×
-                            // menutup overlay Settings — sebelumnya
-                            // satu-satunya jalan tutup adalah
-                            // klik-kanan / Esc, sehingga pengguna
-                            // mengklik × titlebar (yang mematikan
-                            // SELURUH app, varian BUG-2). Saat sidebar
-                            // ciut, gear di baris ini mengembangkannya
-                            // kembali (× muncul sesudah mengembang).
-                            if !root.sidebar-collapsed : IconBtn {
-                                glyph: "×";
-                                variant: "ghost";
-                                clicked => { root.back(); }
+                            // Tombol × DIHAPUS (2 Des 2026, abeng:
+                            // "hilangkan saja, kan bisa pakai klik kanan
+                            // untuk kembali"). Sebelumnya tombol × ini
+                            // ada (fix T-15, full test 2 Des 2026) —
+                            // menutup overlay Settings, karena sebelumnya
+                            // satu-satunya jalan tutup adalah klik-kanan
+                            // / Esc, sehingga pengguna mengklik × titlebar
+                            // (yang mematikan SELURUH app, varian BUG-2).
+                            // Abeng memutuskan klik-kanan sudah cukup.
+                            // Saat sidebar ciut, gear di baris ini
+                            // mengembangkannya kembali.
+                            if !root.sidebar-collapsed : Rectangle {
+                                width: 28px;
+                                height: 28px;
                             }
                         }
                         if root.sidebar-collapsed : header-touch := TouchArea {

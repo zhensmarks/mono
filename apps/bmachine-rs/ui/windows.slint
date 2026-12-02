@@ -1410,6 +1410,100 @@ export component CardListWindow inherits Window {
             }
         }
 
+        // Statusbar ATAS — "Dimuat N card" + dot status + tombol +
+        // (EDITING saja) dan ↻. (2 Des 2026, abeng: di window baru
+        // Trello, bar ini di ATAS daftar, bukan di bawah; di
+        // dashboard tetap di bawah sebagai statusbar. Membalik
+        // keputusan 30 Nov 2026 yang memindah bar ke bawah di
+        // keduanya.) Selalu terlihat, juga saat panel detail
+        // terbuka. Sakuga: outline navy tebal + bayangan keras
+        // lavender (bukan border tipis separator).
+        Rectangle {
+            height: 36px;
+            // Bayangan keras Sakuga di belakang bar (harus SEBELUM
+            // bar supaya tidak menutupi bar).
+            if Design.sk-active : Rectangle {
+                x: Design.space-md + 6px;
+                y: 7px;
+                width: parent.width - 2 * Design.space-md - 6px;
+                height: 36px;
+                background: Design.sk-shadow;
+                border-radius: Design.radius-md;
+            }
+            Rectangle {
+                x: Design.space-md;
+                y: 0px;
+                width: parent.width - 2 * Design.space-md;
+                height: 36px;
+                background: Design.card-bg;
+                border-color: Design.sk-active ? Design.sk-ink : Design.separator;
+                border-width: Design.sk-active ? 2px : 1px;
+                border-radius: Design.radius-md;
+                // Gagang drag mode headless (2 Des 2026, abeng: window
+                // baru headless harus bisa dipindah dengan menahan
+                // bagiannya) — bar status di atas ini jadi gagang drag
+                // saat headless (strip 20px transparan di puncak tetap
+                // ada, tapi bar ini yang kelihatan dan wajar dipegang).
+                // TouchArea di sini (SEBELUM HorizontalLayout) supaya
+                // tombol + / ↻ tetap menerima kliknya sendiri —
+                // TouchArea hanya kena area kosong bar.
+                if root.chrome-style == "headless" : TouchArea {
+                    x: 0; y: 0; width: 100%; height: 100%;
+                    mouse-cursor: grab;
+                    property <length> press-x: 0px;
+                    property <length> press-y: 0px;
+                    property <bool> dragging: false;
+                    pointer-event(ev) => {
+                        if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                            self.press-x = self.mouse-x;
+                            self.press-y = self.mouse-y;
+                            self.dragging = true;
+                            root.drag-start();
+                        } else if (ev.kind == PointerEventKind.up) {
+                            self.dragging = false;
+                        } else if (ev.kind == PointerEventKind.cancel) {
+                            self.dragging = false;
+                        } else if (ev.kind == PointerEventKind.move && self.dragging) {
+                            root.move-window(self.mouse-x - self.press-x, self.mouse-y - self.press-y);
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 6px;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 8px;
+                            height: 8px;
+                            border-radius: 999px;
+                            background: root.trello-connected ? Design.status-success : Design.status-danger;
+                        }
+                    }
+                    Text {
+                        text: "Dimuat " + root.card-titles.length + " card";
+                        font-size: Design.font-body;
+                        color: Design.text-primary;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    if root.category == "EDITING" : IconBtn {
+                        icon: "plus";
+                        variant: "ghost";
+                        size: 28px;
+                        clicked => { root.add-manual(); }
+                    }
+                    IconBtn {
+                        icon: "refresh";
+                        variant: "ghost";
+                        size: 28px;
+                        clicked => { root.refresh-window(); }
+                    }
+                }
+            }
+        }
+
         // Konten: daftar ATAU detail (compact, C# UnifiedTrelloView:
         // CompactThreshold 800; window 450px selalu compact — daftar
         // tampil saat belum ada kartu dipilih, detail layar penuh saat
@@ -1535,9 +1629,13 @@ export component CardListWindow inherits Window {
                         for title[idx] in root.card-titles : Rectangle {
                             height: 64px;
                             border-radius: Design.radius-sm;
-                            background: (root.drag-active && idx == root.drag-idx) ? transparent : (root.selected-idx == idx ? Design.accent-subtle : (row-touch.has-hover ? Design.bg-hover : transparent));
-                            border-color: (root.drag-active && idx == root.drag-idx) ? Design.accent : (root.selected-idx == idx ? Design.accent : transparent);
-                            border-width: (root.drag-active && idx == root.drag-idx) ? 2px : 1px;
+                            // Sakuga (2 Des 2026, abeng: card list harus
+                            // benar-benar ala Sakuga): baris jadi KARTU
+                            // — isi card-bg + outline navy tebal 2px.
+                            // Biasa: transparan + border tipis/transparan.
+                            background: (root.drag-active && idx == root.drag-idx) ? transparent : (root.selected-idx == idx ? Design.accent-subtle : (row-touch.has-hover ? Design.bg-hover : Design.sk-active ? Design.card-bg : transparent));
+                            border-color: (root.drag-active && idx == root.drag-idx) ? Design.accent : (root.selected-idx == idx ? Design.accent : Design.sk-active ? Design.sk-ink : transparent);
+                            border-width: (root.drag-active && idx == root.drag-idx) ? 2px : Design.sk-active ? 2px : 1px;
 
                             row-touch := TouchArea {
                                 mouse-cursor: pointer;
@@ -1841,58 +1939,12 @@ export component CardListWindow inherits Window {
             }
         }
 
-        // Statusbar bawah — "Dimuat N card" + dot status + tombol
-        // + (EDITING saja) dan ↻ (30 Nov 2026, permintaan abeng:
-        // bar status pindah dari ATAS daftar ke BAWAH, di dashboard
-        // maupun di window baru; mockup abeng). Selalu terlihat,
-        // juga saat panel detail terbuka. Strip 16px di bawah bar
-        // adalah tempat grip resize — tidak menabrak tombol ↻.
+        // Grip resize sudut kanan-bawah — bar status PINDAH ke
+        // ATAS (2 Des 2026, abeng: di window baru bar di atas,
+        // di dashboard tetap di bawah sebagai statusbar). Strip
+        // 16px di bawah konten adalah tempat grip resize.
         Rectangle {
-            height: 36px + 16px;
-            Rectangle {
-                x: Design.space-md;
-                y: 0px;
-                width: parent.width - 2 * Design.space-md;
-                height: 36px;
-                background: Design.card-bg;
-                border-color: Design.separator;
-                border-width: 1px;
-                border-radius: Design.radius-md;
-                HorizontalLayout {
-                    padding-left: 8px;
-                    padding-right: 8px;
-                    spacing: 6px;
-                    VerticalLayout {
-                        alignment: center;
-                        Rectangle {
-                            width: 8px;
-                            height: 8px;
-                            border-radius: 999px;
-                            background: root.trello-connected ? Design.status-success : Design.status-danger;
-                        }
-                    }
-                    Text {
-                        text: "Dimuat " + root.card-titles.length + " card";
-                        font-size: Design.font-body;
-                        color: Design.text-primary;
-                        vertical-alignment: center;
-                        horizontal-stretch: 1;
-                    }
-                    if root.category == "EDITING" : IconBtn {
-                        icon: "plus";
-                        variant: "ghost";
-                        size: 28px;
-                        clicked => { root.add-manual(); }
-                    }
-                    IconBtn {
-                        icon: "refresh";
-                        variant: "ghost";
-                        size: 28px;
-                        clicked => { root.refresh-window(); }
-                    }
-                }
-            }
-
+            height: 16px;
             // Grip resize sudut kanan-bawah — window frameless
             // (chrome kustom) tidak punya edge-resize OS, jadi
             // resize lewat grip ini (30 Nov 2026, permintaan

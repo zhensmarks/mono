@@ -1,3 +1,27 @@
+## 2026-12-02 — Dex (abeng 19:42, soal radial HOLD) — Klik sekali cepat tidak menutup (race open/close)
+
+- Diubah:
+  - `src/main.rs` (`on_open_radial_at_cursor`): sesudah `radial_vis.set(true)` (window selesai dibuka), cek `ui.get_radial_open()` — bila trigger sudah lepas, tutup langsung (`radial_vis.set(false)` + `release_execute()` + `hide()`).
+- Alasan: abeng 19:42 — klik sekali cepat via macro mouse tidak menutup langsung seperti C#. Akar: race open/close. TriggerDown → radial-open=true → watcher → open-radial-at-cursor (lazy-create + load slot + show, butuh beberapa ms). TriggerUp yang datang cepat → radial-open=false → close-radial-window → cek `radial_vis.get()` — masih false (open belum selesai, `radial_vis.set(true)` baru di AKHIR open) → close ter-skip. Sesudah open selesai, `radial_vis` jadi true dan roda nyangkut terbuka padahal trigger sudah lepas. Perbaikan: open yang selesai mengecek trigger; bila sudah lepas, langsung tutup. Ini meniru C# (klik cepat = buka-tutup seketika).
+- Terverifikasi: `cargo check` VM exit 0 (1m53s, 73 warning pra-ada — mencakup CardList + hapus tombol × + perbaikan race radial ini).
+- Masih terbuka:
+  - Verifikasi GUI Windows (klik sekali cepat via macro: roda buka-tutup seketika seperti C#; tahan trigger: roda tetap terbuka) — butuh build + jalan di PC (RDP berikutnya).
+  - Upload GitHub rilis BETA ditahan — menunggu konfirmasi abeng soal secret lisensi Sakuga PLACEHOLDER.
+
+## 2026-12-02 — Dex (abeng 19:34–19:39) — CardList Sakuga + bar status pindah + X Settings dihapus
+
+- Diubah:
+  - `ui/windows.slint` (CardListWindow): bar status "Dimuat N card" PINDAH dari BAWAH ke ATAS daftar (tepat sesudah titlebar, sebelum konten). Membalik keputusan 30 Nov 2026 yang memindah bar ke bawah di dashboard maupun window baru — abeng 2 Des 19:34: di window baru bar di ATAS, di dashboard tetap di BAWAH sebagai statusbar. Grip resize 16px tetap di bawah (tidak ikut pindah). Bar atas diberi gaya Sakuga: outline navy tebal 2px + bayangan keras lavender 6/7px (bukan border tipis separator).
+  - `ui/windows.slint` (CardListWindow): bar status atas jadi GAGANG DRAG saat headless (2 Des 19:37, abeng: window baru headless harus bisa dipindah dengan menahan bagiannya). TouchArea drag di bar (SEBELUM HorizontalLayout) supaya tombol + / ↻ tetap menerima kliknya sendiri — TouchArea hanya kena area kosong bar. Strip 20px transparan di puncak tetap ada sebagai gagang tambahan.
+  - `ui/windows.slint` (baris kartu CardListWindow) + `ui/main.slint` (baris kartu dashboard): gaya Sakuga — baris jadi KARTU: isi card-bg + outline navy tebal 2px (biasa: transparan + border tipis/transparan). Status terpilih/drag/hover dipertahankan.
+  - `ui/main.slint` (statusbar dashboard): tetap di BAWAH (sesuai penegasan abeng 19:34) + outline navy tebal 2px di mode Sakuga (bukan border-default tipis).
+  - `ui/settings.slint`: tombol × di panel samping Settings DIHAPUS (2 Des 19:39, abeng: "hilangkan saja, kan bisa pakai klik kanan untuk kembali"). Sebelumnya tombol × ini ada (fix T-15) karena satu-satunya jalan tutup adalah klik-kanan/Esc sehingga pengguna mengklik × titlebar (yang mematikan SELURUH app). Abeng memutuskan klik-kanan sudah cukup. Spacer 28px dipertahankan supaya lebar judul SETTINGS tidak berubah.
+- Alasan: permintaan abeng 19:34 (card list benar-benar Sakuga; bar window baru di atas, dashboard di bawah), 19:37 (window baru headless harus bisa dipindah dengan ditahan), 19:39 (hapus tombol × Settings).
+- Terverifikasi: `cargo check` VM exit 0 (1m53s, 73 warning pra-ada — mencakup batch ini + hapus tombol × + perbaikan race radial).
+- Masih terbuka:
+  - Verifikasi GUI Windows (bar status window baru di atas + bisa di-drag saat headless; baris kartu Sakuga; dashboard bar tetap di bawah; panel Settings tanpa tombol ×, tutup via klik-kanan/Esc) — butuh build + jalan di PC (RDP berikutnya).
+  - Upload GitHub rilis BETA ditahan — menunggu konfirmasi abeng soal secret lisensi Sakuga PLACEHOLDER.
+
 ## 2026-12-02 — Dex (abeng 18:17 + studi galeri 19:26) — Toggle Sakuga: garis aksi di dalam track saat ON
 
 - Diubah:
