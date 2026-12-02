@@ -1,3 +1,15 @@
+## 2026-12-02 — Dex (abeng 18:08: "benar benar aplikasi biasa saja tidak harus ada terminal") — Binary jadi aplikasi Windows biasa, tanpa console
+
+- Diubah:
+  - `src/main.rs:1`: `#![windows_subsystem = "windows"]` di baris pertama crate root. Tanpa atribut ini, linker Windows membangun exe sebagai console-subsystem → Windows selalu membukakan jendela terminal di samping GUI, dan log `println!`/`eprintln!` (seed DB, Trello api-key/token, reguler-refresh, sync card, dll.) tampil di sana — persis yang abeng screenshot 18:06. Dengan atribut ini exe jadi GUI-subsystem seperti C# aslinya: tidak ada terminal.
+  - Konsekuensi yang diterima abeng (18:08, "tidak harus ada terminal"): log debug `println!`/`eprintln!` itu tidak lagi terlihat di mana pun saat console dimatikan (stdout/stderr dibuang Windows). Panel Log dalam app tetap jalan — `push_log_lines` (log proses/batch) tidak tersentuh. Bila suatu saat log debug itu dibutuhkan lagi, jalurnya: alihkan ke file log atau ke panel log dalam app (pekerjaan terpisah, belum dibuat).
+  - `build.rs` TIDAK diubah (hanya embed icon Windows via windres; tidak mengatur subsystem).
+- Alasan: perintah abeng 2 Des 18:08 — aplikasi harus benar-benar aplikasi biasa, tanpa terminal.
+- Terverifikasi: `cargo check` VM exit 0 (2m47s, 73 warning pra-ada, jumlah sama seperti sebelum perubahan — tidak ada warning baru). Atribut ini no-op di Linux, jadi check hanya membuktikan kompilasi, bukan hilangnya console.
+- Masih terbuka:
+  - Verifikasi GUI Windows (jalankan exe → tidak ada jendela terminal; dashboard tampil normal) — butuh build + jalan di PC (RDP berikutnya).
+  - Rilis v0.2.0 BETA yang sudah jadi di PC (17:33) tetap berisi console — dibangun sebelum perbaikan ini. Perbaikan ini masuk rilis berikutnya.
+
 ## 2026-12-02 — Dex (temuan agen build RDP 17:33: payload LAN kosong sesudah build rilis PC) — Copy payload LAN di build-release.ps1 diperbaiki
 
 - Diubah:

@@ -1,3 +1,9 @@
+// Aplikasi Windows biasa, tanpa jendela console (abeng 2 Des 18:08:
+// "benar benar aplikasi biasa saja tidak harus ada terminal"). Tanpa
+// atribut ini linker Windows membangun exe sebagai console-subsystem
+// dan Windows selalu membukakan terminal di samping GUI.
+#![windows_subsystem = "windows"]
+
 slint::include_modules!();
 
 mod avatar;
