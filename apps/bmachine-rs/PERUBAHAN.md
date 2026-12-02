@@ -1,3 +1,17 @@
+## 2026-12-02 — Dex (laporan abeng 18:11–18:13, uji build rilis di PC) — Polish tombol Settings + toast ke atas
+
+- Diubah:
+  - `ui/design.slint` (Btn): label Text kini `overflow: elide` — aturan abeng (2 Des 18:11): teks tombol TIDAK BOLEH melebihi tombol di tampilan manapun. Bila lebar tombol dibatasi layout induk, label terpotong "…" di dalam tombol, bukan menggambar ke luar. Contoh yang dilaporkan: "PULIHKAN TEMPLATE DEFAULT" terpotong di tepi tombol.
+  - `ui/settings.slint` (Extensions): baris plugin non-stacked kini `alignment: center` — tombol DISABLE/HAPUS sebelumnya top-aligned di baris 52px sementara ikon + nama ter-center, jadi tidak sejajar.
+  - `ui/settings.slint` (ps-bolt, tombol petir di samping BROWSE Photoshop Path): direstruktur jadi root transparan + shadow offset + face outline tebal sk-ink + squash saat ditekan (pola IconBtn) — sebelumnya Rectangle polos tanpa style Sakuga sama sekali. Ikon petir kuning status-warning dipertahankan (gema class "Warn" C#).
+  - `ui/main.slint` (toast): toast (biasa + SakugaToast) pindah dari bawah (`y: root.height - 56/58px`) ke atas tampilan (`y: 44px`, di bawah titlebar 28px) sebagai overlay tengah-atas — perintah abeng 18:13 ("toast notifikasi kayanya dibuat di atas tampilan aja").
+- Alasan: laporan polish abeng saat menguji build rilis v0.2.0 di PC (18:11–18:13).
+- Terverifikasi: `cargo check` VM exit 0 (2m13s, 73 warning pra-ada, jumlah sama seperti sebelum perubahan — tidak ada warning baru).
+- Masih terbuka:
+  - Verifikasi GUI Windows (label tombol terpotong, alignment DISABLE/HAPUS, style Sakuga ps-bolt, posisi toast atas) — butuh build + jalan di PC (RDP berikutnya).
+  - Radial Menu Settings tidak bisa scroll di jendela kecil + tombol "Rekam Shortcut" tak terlihat — perbaikan terpisah (restruktur Flickable + flag interactive roda), belum dikerjakan.
+  - Upload GitHub rilis BETA ditahan — menunggu konfirmasi abeng soal secret lisensi Sakuga PLACEHOLDER.
+
 ## 2026-12-02 — Dex (abeng 18:08: "benar benar aplikasi biasa saja tidak harus ada terminal") — Binary jadi aplikasi Windows biasa, tanpa console
 
 - Diubah:

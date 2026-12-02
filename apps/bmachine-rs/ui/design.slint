@@ -354,6 +354,11 @@ export component Btn inherits Rectangle {
                     : is-accent ? Design.accent
                     : Design.btn-secondary-fg;
                 vertical-alignment: center;
+                // Aturan abeng (2 Des 2026): teks tombol TIDAK BOLEH
+                // melebihi tombol di tampilan manapun — bila lebar
+                // tombol dibatasi layout induk, label di-elide ("…"),
+                // bukan menggambar ke luar tombol.
+                overflow: elide;
             }
         }
     }

@@ -4462,10 +4462,14 @@ export component AppWindow inherits Window {
     // JELAS beda dari toast biasa. Toast biasa hanya tampil saat
     // tema BUKAN Sakuga. Window terlepas tidak punya toast sendiri
     // (teruskan ke AppWindow), jadi satu tempat ini menutup semua.
+    // Toast di ATAS tampilan (2 Des 2026, abeng: "toast notifikasi
+    // kayanya dibuat di atas tampilan aja") — overlay tengah-atas,
+    // di bawah titlebar (28px), bukan lagi di bawah yang menutup
+    // konten/status bar bawah.
     Rectangle {
         visible: root.toast != "" && !Design.sk-active;
         x: (root.width - min(480px, root.width - 32px)) / 2;
-        y: root.height - 56px;
+        y: 44px;
         width: min(480px, root.width - 32px);
         height: 36px;
         background: Design.surface-elevated;
@@ -4497,11 +4501,11 @@ export component AppWindow inherits Window {
     }
 
     // Toast Sakuga (PR #13) — hanya saat preset Sakuga aktif.
-    // Geometri sama (tengah bawah), tinggi 40px (lingkaran ✓ 20px).
+    // Geometri sama (tengah atas), tinggi 40px (lingkaran ✓ 20px).
     SakugaToast {
         visible: root.toast != "" && Design.sk-active;
         x: (root.width - min(480px, root.width - 32px)) / 2;
-        y: root.height - 58px;
+        y: 44px;
         width: min(480px, root.width - 32px);
         height: 40px;
         text: root.toast;
