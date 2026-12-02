@@ -3987,12 +3987,7 @@ fn open_toolbox_window(
             let w_weak_move = w.as_weak();
             w.on_move_window(move |dx, dy| {
                 if let Some(w) = w_weak_move.upgrade() {
-                    let scale = w.window().scale_factor();
-                    let pos = w.window().position();
-                    w.window().set_position(slint::PhysicalPosition::new(
-                        pos.x + (dx * scale) as i32,
-                        pos.y + (dy * scale) as i32,
-                    ));
+                    os_drag::move_window_manual(w.window(), dx, dy);
                 }
             });
             if let Some(ui) = ui_weak.upgrade() {
@@ -7276,12 +7271,7 @@ fn ensure_comment_window(
         let w_weak_move = w.as_weak();
         w.on_move_window(move |dx, dy| {
             if let Some(w) = w_weak_move.upgrade() {
-                let scale = w.window().scale_factor();
-                let pos = w.window().position();
-                w.window().set_position(slint::PhysicalPosition::new(
-                    pos.x + (dx * scale) as i32,
-                    pos.y + (dy * scale) as i32,
-                ));
+                os_drag::move_window_manual(w.window(), dx, dy);
             }
         });
         // Komentar baru dikirim dari CommentWindow (trello2, item 4):
@@ -9425,12 +9415,7 @@ fn ensure_batch_window(
         let w_weak2 = w.as_weak();
         w.on_move_window(move |dx, dy| {
             if let Some(w) = w_weak2.upgrade() {
-                let scale = w.window().scale_factor();
-                let pos = w.window().position();
-                let nx = pos.x + (dx * scale) as i32;
-                let ny = pos.y + (dy * scale) as i32;
-                w.window()
-                    .set_position(slint::PhysicalPosition::new(nx, ny));
+                os_drag::move_window_manual(w.window(), dx, dy);
             }
         });
         // Toast diteruskan ke AppWindow (toast hanya ada di dashboard).
@@ -9908,12 +9893,7 @@ fn ensure_doc_window(
         let w_weak2 = w.as_weak();
         w.on_move_window(move |dx, dy| {
             if let Some(w) = w_weak2.upgrade() {
-                let scale = w.window().scale_factor();
-                let pos = w.window().position();
-                let nx = pos.x + (dx * scale) as i32;
-                let ny = pos.y + (dy * scale) as i32;
-                w.window()
-                    .set_position(slint::PhysicalPosition::new(nx, ny));
+                os_drag::move_window_manual(w.window(), dx, dy);
             }
         });
         // Toast diteruskan ke AppWindow (toast hanya ada di dashboard).
@@ -10155,12 +10135,7 @@ fn open_doc_settings_window(
     let w_weak_move = w.as_weak();
     w.on_move_window(move |dx, dy| {
         if let Some(w) = w_weak_move.upgrade() {
-            let scale = w.window().scale_factor();
-            let pos = w.window().position();
-            w.window().set_position(slint::PhysicalPosition::new(
-                pos.x + (dx * scale) as i32,
-                pos.y + (dy * scale) as i32,
-            ));
+            os_drag::move_window_manual(w.window(), dx, dy);
         }
     });
     {
@@ -11037,6 +11012,10 @@ fn ex_push_folder(ui: &AppWindow, st: &explorer::ExplorerState, db: &ExDb) {
 /// root-belum-disetting / root-hilang); false hanya bila path tidak ada
 /// di disk (Slint tidak jadi navigasi, toast sudah diset).
 fn ex_load_folder(ui: &AppWindow, st: &mut explorer::ExplorerState, db: &ExDb, path: &Path) -> bool {
+    // Undo tersedia (C# CanUndo) — disinkronkan tiap load, karena
+    // semua push/pop undo berakhir di sini (ex_reload_cur).
+    // Dipakai menu background Undo (disabled bila kosong).
+    ui.set_ex_can_undo(!st.undo.is_empty());
     let mut p = path.to_path_buf();
     if p.as_os_str().is_empty() {
         p = explorer::resolve_root(|k| ex_db_get(db, k));
@@ -16502,12 +16481,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let ui_weak = ui.as_weak();
         ui.on_win_move(move |dx, dy| {
             if let Some(ui) = ui_weak.upgrade() {
-                let scale = ui.window().scale_factor();
-                let pos = ui.window().position();
-                let nx = pos.x + (dx * scale) as i32;
-                let ny = pos.y + (dy * scale) as i32;
-                ui.window()
-                    .set_position(slint::PhysicalPosition::new(nx, ny));
+                os_drag::move_window_manual(ui.window(), dx, dy);
             }
         });
     }
@@ -16650,12 +16624,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     let w_weak2 = w.as_weak();
                     w.on_move_window(move |dx, dy| {
                         if let Some(w) = w_weak2.upgrade() {
-                            let scale = w.window().scale_factor();
-                            let pos = w.window().position();
-                            let nx = pos.x + (dx * scale) as i32;
-                            let ny = pos.y + (dy * scale) as i32;
-                            w.window()
-                                .set_position(slint::PhysicalPosition::new(nx, ny));
+                            os_drag::move_window_manual(w.window(), dx, dy);
                         }
                     });
                     // Tombol kontrol chrome (min/max) + gaya chrome
@@ -17951,12 +17920,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     let w_weak_move = w.as_weak();
                     w.on_move_window(move |dx, dy| {
                         if let Some(w) = w_weak_move.upgrade() {
-                            let scale = w.window().scale_factor();
-                            let pos = w.window().position();
-                            w.window().set_position(slint::PhysicalPosition::new(
-                                pos.x + (dx * scale) as i32,
-                                pos.y + (dy * scale) as i32,
-                            ));
+                            os_drag::move_window_manual(w.window(), dx, dy);
                         }
                     });
                     // Resize via grip sudut kanan-bawah: SEPENUHNYA di
@@ -21067,6 +21031,46 @@ fn main() -> Result<(), slint::PlatformError> {
                     ui.set_toast(slint::SharedString::from(format!("Gagal membuka: {}", e)));
                     false
                 }
+            }
+        });
+    }
+
+    // "Open with…" (C# item menu, file saja): Windows = dialog
+    // pilih aplikasi (rundll32 OpenAs); platform lain = toast.
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_ex_open_with(move |path| {
+            let Some(ui) = ui_weak.upgrade() else {
+                return false;
+            };
+            #[cfg(windows)]
+            {
+                match std::process::Command::new("rundll32")
+                    .args(["shell32.dll,OpenAs_RunDLL", path.as_str()])
+                    .spawn()
+                {
+                    Ok(_) => {
+                        ui.set_toast(slint::SharedString::from(
+                            "Pilih aplikasi untuk membuka file ini.",
+                        ));
+                        true
+                    }
+                    Err(e) => {
+                        ui.set_toast(slint::SharedString::from(format!(
+                            "Gagal membuka dialog: {}",
+                            e
+                        )));
+                        false
+                    }
+                }
+            }
+            #[cfg(not(windows))]
+            {
+                let _ = path;
+                ui.set_toast(slint::SharedString::from(
+                    "Buka dengan… hanya tersedia di Windows.",
+                ));
+                false
             }
         });
     }

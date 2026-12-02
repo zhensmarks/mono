@@ -44,6 +44,40 @@ pub fn begin_os_drag(win: &slint::Window) {
     }
 }
 
+/// Geser window secara manual (dipakai drag titlebar di Linux).
+///
+/// Di Windows ini NO-OP — dan itu sengaja (bug 2 Des 2026, laporan
+/// abeng: window NEMPEL ke mouse sesudah klik dilepas). Penyebabnya:
+/// .slint memanggil `begin_os_drag` DAN drag manual bersamaan; flag
+/// `dragging` di .slint hanya dibersihkan saat pointer-up, tapi loop
+/// drag OS menelan event button-up sehingga flag macet `true` dan
+/// setiap gerakan mouse sesudahnya memanggil `set_position` lewat
+/// `on_move_window`. Dengan mematikan drag manual di Windows, flag
+/// yang macet itu tidak lagi menggerakkan window — drag sepenuhnya
+/// ditangani loop drag OS (snap + FancyZones tetap jalan).
+///
+/// Di Linux `begin_os_drag` no-op, jadi drag manual inilah satu-satunya
+/// jalur — tetap dipakai.
+///
+/// JANGAN dipakai untuk drag Dynamic Bar (notch): notch TIDAK memakai
+/// OS drag sama sekali (manual murni + ada logika clamp layar), jadi
+/// handler `on_move_window`-nya harus tetap `set_position` langsung.
+pub fn move_window_manual(win: &slint::Window, dx: f32, dy: f32) {
+    #[cfg(not(target_os = "windows"))]
+    {
+        let scale = win.scale_factor();
+        let pos = win.position();
+        win.set_position(slint::PhysicalPosition::new(
+            pos.x + (dx * scale) as i32,
+            pos.y + (dy * scale) as i32,
+        ));
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let _ = (win, dx, dy);
+    }
+}
+
 /// Pack posisi kursor layar (x, y) ke lparam WM_NCLBUTTONDOWN
 /// (MAKELPARAM: word rendah = x, word tinggi = y).
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
