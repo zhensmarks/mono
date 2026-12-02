@@ -7,7 +7,7 @@
 #      Bila -Version diisi dan tidak cocok -> gagal (jangan rilis versi salah).
 #   2. cargo build --release (target windows-gnu sesuai rust-toolchain.toml).
 #   3. Stage payload ke apps/bmachine-rs/installer/staging/:
-#        BMachine.exe                  <- target/release/bmachine-slint-demo.exe
+#        BMachine.exe                  <- target/release/bmachine.exe
 #        Scripts/batch_wrapper.py
 #        Scripts/Master/*.py           <- kecuali _test_* dan __pycache__
 #        installed-files.txt           <- daftar file terpasang (uninstaller)
@@ -58,7 +58,7 @@ if ($Version -eq "") {
 Write-Host "== BMachine v$Version - build release ==" -ForegroundColor Cyan
 
 # --- 2. cargo build --release ----------------------------------------------
-$exeName = "bmachine-slint-demo.exe"
+$exeName = "bmachine.exe"
 $releaseExe = Join-Path $AppDir "target\release\$exeName"
 if (-not $SkipBuild) {
     Write-Host "[1/6] cargo build --release ..." -ForegroundColor Yellow

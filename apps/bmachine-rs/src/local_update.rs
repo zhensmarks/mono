@@ -41,8 +41,8 @@ pub const TAG_PREFIX: &str = "bmachine-v";
 /// API daftar rilis repo (tanpa login; limit 60 req/jam/IP bila tanpa token).
 pub const GITHUB_RELEASES_API: &str = "https://api.github.com/repos/zhensmarks/mono/releases";
 
-/// Nama exe BMachine yang terpasang (nama publik — internal/binary dev
-/// tetap `bmachine-slint-demo`; installer yang menamai ulang saat pasang).
+/// Nama exe BMachine yang terpasang (nama publik; binary dev `bmachine`,
+/// installer menamai ulang jadi `BMachine.exe` saat pasang).
 pub const INSTALL_EXE_NAME: &str = "BMachine.exe";
 
 /// Prefix nama aset installer di GitHub Release.

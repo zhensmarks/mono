@@ -16,10 +16,9 @@ Nama publik rilis = **"BMachine"** (bukan "bmachine-rs"):
 | Folder instalasi | `%LOCALAPPDATA%\BMachine` |
 | Folder data user | `%APPDATA%\BMachine` (tidak disentuh installer/uninstaller) |
 
-Nama internal boleh tetap `bmachine-rs`: package Cargo, folder
-`apps/bmachine-rs/`, binary dev `bmachine-slint-demo.exe`. Installer yang
-menamai ulang exe menjadi `BMachine.exe` saat staging (bukan ganti
-`[[bin]]` di `Cargo.toml` — itu akan merusak skrip tes/demo yang ada).
+Nama internal `bmachine-rs`: package Cargo `bmachine`, folder
+`apps/bmachine-rs/`, binary dev `bmachine.exe`. Installer menamai ulang
+exe menjadi `BMachine.exe` saat staging.
 
 ## File di folder ini
 

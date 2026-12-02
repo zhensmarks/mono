@@ -1,6 +1,6 @@
 $ErrorActionPreference='Stop'
-$exe = "Y:\apps\bmachine-rs\bmachine-slint-demo.exe"
-$existing = Get-Process -Name "bmachine-slint-demo" -ErrorAction SilentlyContinue
+$exe = "Y:\apps\bmachine-rs\bmachine.exe"
+$existing = Get-Process -Name "bmachine" -ErrorAction SilentlyContinue
 if ($existing) { $existing | Stop-Process -Force; Start-Sleep -Seconds 2 }
 $p = Start-Process -FilePath $exe -ArgumentList "--no-splash", "--simulate-hotkey" -PassThru
 Start-Sleep -Seconds 3

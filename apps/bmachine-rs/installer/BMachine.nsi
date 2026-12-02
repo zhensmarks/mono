@@ -6,7 +6,7 @@
 ; ini — path staging/ dan ../assets/ relatif terhadap file ini.
 ;
 ; ATURAN ISI (abeng, 29 Nov 10:00) — yang ikut HANYA:
-;   - BMachine.exe (binary release, dinamai ulang dari bmachine-slint-demo.exe)
+;   - BMachine.exe (binary release, dinamai ulang dari bmachine.exe)
 ;   - Scripts/batch_wrapper.py
 ;   - Scripts/Master/*.py (skrip inti proses; kecuali _test_* dan __pycache__)
 ;   - installed-files.txt (daftar file terpasang, dipakai uninstaller)

@@ -1,3 +1,15 @@
+## 2026-12-02 — Dex (abeng 14:37: dari demo menjadi BETA, opsi 1) — Package/binary diganti `bmachine-slint-demo` → `bmachine`
+
+- Diubah:
+  - `Cargo.toml`: `name = "bmachine-slint-demo"` → `name = "bmachine"` (versi tetap 0.2.0). Binary hasil build kini `bmachine.exe` (bukan `bmachine-slint-demo.exe`).
+  - `installer/build-release.ps1`: `$exeName` → `bmachine.exe` (+ komentar langkah staging).
+  - `start_app.ps1`: path exe + `Get-Process -Name` → `bmachine`.
+  - `src/local_update.rs`, `installer/BMachine.nsi`, `installer/README.md`: komentar/dokumen yang menyebut `bmachine-slint-demo` diperbarui ke `bmachine`.
+  - Rilis ini disebut BETA (judul Release "BMachine v0.2.0 BETA", GitHub prerelease); nama file installer/portable + tag tetap `BMachine-Setup-0.2.0.exe` / `BMachine-Portable-0.2.0.exe` / `bmachine-v0.2.0` (versi tidak berubah).
+- Alasan: perintah abeng 2 Des 14:37 ("buat ini dari demo menjadi BETA", pilih opsi 1: nama `bmachine` saja, rilis disebut BETA, versi tetap 0.2.0). MEMBALIKKAN keputusan nama 29 Nov 19:52 yang menahan ganti nama binary karena "terlalu invasif / merusak skrip tes-demo" — abeng kini explicitly minta ganti; skrip yang merujuk nama lama (`start_app.ps1`) ikut diperbarui di commit ini.
+- Terverifikasi: BELUM — build release cross-compile (agen build, spawn 14:35) sedang jalan dan diarahkan ulang ke nama baru; `cargo check`/build akan membuktikan rename ini.
+- Masih terbuka: build installer + upload GitHub (tahan sampai installer jadi); Cargo.lock ikut berubah nama package saat build pertama (otomatis oleh cargo, belum di-commit).
+
 ## 2026-12-02 — Dex (laporan abeng 2 Des 13:12: window NEMPEL ke mouse sesudah klik dilepas) — Drag titlebar tidak lagi ganda (OS + manual)
 
 - Diubah:
