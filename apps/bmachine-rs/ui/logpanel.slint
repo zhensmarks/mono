@@ -249,22 +249,12 @@ component MasterTreeRow inherits Rectangle {
         spacing: 6px;
 
         // Chevron (folder beranak) / ikon file (vektor) / spasi kosong.
+        // Murni visual — TouchArea-nya ada di tingkat baris (chev-touch
+        // di bawah, anak TERAKHIR) supaya tidak bergantung pada tinggi
+        // HorizontalLayout (lihat catatan di chev-touch).
         Rectangle {
             width: 20px;
             height: 100%;
-            chev-touch := TouchArea {
-                // Geometri EKSPLISIT — tanpa ini TouchArea 0×0 dan
-                // klik chevron tidak pernah sampai (TERBUKTI di PC
-                // 30 Nov 2026: klik panah ▸ TIDAK meng-expand, hanya
-                // memilih baris; akar: `input_event` Slint 1.19.1
-                // hanya memanggil filter bila titik di dalam geometri
-                // item — TouchArea tanpa ukuran = 0×0. Pola sama
-                // seperti `row-touch` di bawah yang memang eksplisit).
-                x: 0; y: 0; width: 100%; height: 100%;
-                mouse-cursor: pointer;
-                enabled: row-is-dir && row-has-kids;
-                clicked => { root.row-toggle-expand(root.row-id); }
-            }
             // PR #12: chevron/file vektor — "▾"/"▸"/"▤" tidak ada di
             // Inter → tofu di Windows (pola sama seperti BatchRow).
             if row-is-dir && row-has-kids && row-expanded : SvgIcon {
@@ -318,6 +308,30 @@ component MasterTreeRow inherits Rectangle {
             horizontal-stretch: 1;
             overflow: elide;
         }
+    }
+
+    // Chevron di tingkat baris (T-4, full test 2 Des 2026): TouchArea
+    // di DALAM Rectangle chevron (di dalam HorizontalLayout) TIDAK
+    // menerima klik pada baris anak (depth ≥1) — klik jatuh ke
+    // row-touch sehingga baris hanya terseleksi, tidak meng-expand
+    // (chevron root depth 0 jalan). Akar pastinya belum terpecahkan
+    // (kemungkinan tinggi HorizontalLayout hanya setinggi konten
+    // ~16px sehingga area hit chevron tidak setinggi baris, atau
+    // quirk z-order Slint 1.19.1) — perbaikan ini tidak bergantung
+    // padanya: TouchArea LANGSUNG anak baris, anak TERAKHIR (paling
+    // atas, pola Btn), geometri eksplisit tepat di atas strip
+    // chevron (x = padding-left HorizontalLayout, lebar 20px,
+    // tinggi 100% = setinggi baris penuh 36px), sehingga klik chevron
+    // selalu sampai ke row-toggle-expand di semua depth. Rectangle
+    // chevron di atas kini murni visual.
+    chev-touch := TouchArea {
+        x: 8px + row-depth * 16px;
+        y: 0;
+        width: 20px;
+        height: 100%;
+        mouse-cursor: pointer;
+        enabled: row-is-dir && row-has-kids;
+        clicked => { root.row-toggle-expand(root.row-id); }
     }
 }
 

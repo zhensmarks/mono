@@ -1,3 +1,11 @@
+## 2026-12-02 — Dex (full test 2 Des 2026; abeng: "lah iya dong" — perbaiki bug) — T-4: chevron baris anak tree MASTER bisa diklik
+
+- Diubah (`ui/logpanel.slint`, komponen `MasterTreeRow` saja):
+  - **Chevron dipindah ke tingkat baris.** `chev-touch` dikeluarkan dari dalam Rectangle chevron (di dalam HorizontalLayout) dan menjadi TouchArea LANGSUNG anak baris, anak TERAKHIR (paling atas, pola `Btn`), geometri eksplisit tepat di atas strip chevron: `x: 8px + row-depth * 16px; width: 20px; height: 100%` (setinggi baris penuh 36px). Rectangle chevron kini murni visual (ikon `chevron-right`/`chevron-down`/`file-text` tetap di sana).
+- Alasan: T-4 (full test agen 2, serius): expand root MASTER jalan, tapi klik chevron anak (8R, 10RP) tidak meng-expand. Bukti screenshot `-105` s.d. `-107`: hover + klik baris anak SEBENARNYA jalan (baris terseleksi, latar biru) — yang mati hanya chevron-nya: klik di atas chevron jatuh ke `row-touch` (baris terseleksi) bukan ke `chev-touch` (tidak expand). Akar pastinya belum terpecahkan (kemungkinan tinggi HorizontalLayout hanya setinggi konten ~16px sehingga area hit chevron tidak setinggi baris, atau quirk z-order Slint 1.19.1); perbaikan ini tidak bergantung padanya — TouchArea tingkat-baris dengan geometri eksplisit + anak terakhir menutup semua varian itu. Sisi Rust sudah terverifikasi benar (`toggle_expand` + `find_node_mut` rekursif di `src/master_tree.rs`, handler `on_mb_toggle_expand` di `src/main.rs`) — tidak diubah. Tree Forja (`BatchTreeRow`) TIDAK diubah — chevron anaknya jalan.
+- Terverifikasi: `cargo check` VM exit 0 (2m23s, 73 warning yang SUDAH ADA). `cargo test` belum jalan (menyusul per batch; link binary test OOM di VM — lihat entri T-20). Verifikasi GUI PC PENDING.
+- Masih terbuka: klik chevron anak depth ≥1 (8R, 10RP) harus dites klik sungguhan di PC (anak muncul di bawahnya, chevron berubah ▸→▾); klik baris anak (seleksi) + hover sudah terbukti jalan di screenshot test — konfirmasi ulang sesudah perubahan ini.
+
 ## 2026-12-02 — Dex (full test 2 Des 2026; abeng: "lah iya dong" — perbaiki bug) — T-20: Cut+Paste tidak bisa lagi menghilangkan folder diam-diam
 
 - Diubah (`src/explorer.rs`, `src/main.rs`):
