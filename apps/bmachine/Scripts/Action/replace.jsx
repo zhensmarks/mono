@@ -127,6 +127,8 @@ function loadSessionHistory() {
                     input: String(s.input),
                     total: parseInt(s.total, 10) || 0,
                     offset: parseInt(s.offset, 10) || 0,
+                    count: parseInt(s.count, 10) || 0,
+                    label: s.label ? String(s.label) : "",
                     createdAt: s.createdAt ? String(s.createdAt) : ""
                 });
             }
@@ -148,6 +150,8 @@ function saveSessionHistory(list) {
                 '","input":"' + jsonEscapeString(s.input) +
                 '","total":' + (parseInt(s.total, 10) || 0) +
                 ',"offset":' + (parseInt(s.offset, 10) || 0) +
+                ',"count":' + (parseInt(s.count, 10) || 0) +
+                ',"label":"' + jsonEscapeString(s.label) + '"' +
                 ',"createdAt":"' + jsonEscapeString(s.createdAt) + '"}');
         }
         f.write('{"sessions":[' + arr.join(",") + ']}');
@@ -157,49 +161,80 @@ function saveSessionHistory(list) {
 
 // Simpan sisa sesi SEBELUM sesi dijalankan (aman kalau Photoshop crash/ditutup),
 // atau hapus entri bila sesi sudah habis. Return jumlah sisa file.
-function persistSessionRemainder(plan) {
-    var nextOffset = plan.start + plan.count;
-    if (nextOffset > plan.total) nextOffset = plan.total;
-    var remaining = plan.total - nextOffset;
-    if (!plan.sessionId) plan.sessionId = makeSessionId(plan.start);
+function sessionJobKey(master, input) {
+    return sessionPathKey(master) + "|" + sessionPathKey(input);
+}
+
+// Pecah rentang SISA jadi beberapa sesi berukuran sama (150 file / 30 = 5 sesi).
+// Entri lama untuk job yang sama dibuang dulu supaya tidak dobel.
+// Return: jumlah sesi tersisa yang ditulis ke History.
+function persistSessionChunks(job) {
+    var size = (job.count && job.count > 0) ? Math.floor(job.count) : CURRENT_SESSION_CHUNK;
+    if (!size || size <= 0) size = 30;
+
+    var startAt = (job.start && job.start > 0) ? Math.floor(job.start) : 0;
+    if (startAt > job.total) startAt = job.total;
+    var runCount = job.total - startAt;
+    if (runCount > size) runCount = size;
+    var nextStart = startAt + runCount;
 
     var list = loadSessionHistory();
+    var key = sessionJobKey(job.master, job.input);
     var kept = [];
     for (var i = 0; i < list.length; i++) {
-        var s = list[i];
-        if (s.id === plan.sessionId) continue;
-        if (sameSessionJob(s, plan)) continue;
-        kept.push(s);
+        if (sessionJobKey(list[i].master, list[i].input) !== key) {
+            kept.push(list[i]);
+        } else {
+            // Sesi yang urutannya SEBELUM sesi yang baru dijalankan tetap disimpan
+            // (mis. user lanjut dari "Sesi 4/5" - antrian Sesi 2 & 3 tidak boleh hilang).
+            var endOfOld = (parseInt(list[i].offset, 10) || 0) + (parseInt(list[i].count, 10) || 0);
+            if (endOfOld <= startAt) kept.push(list[i]);
+        }
     }
-    if (remaining > 0) {
+
+    var totalChunks = Math.ceil(job.total / size);
+    var added = 0;
+    var s = nextStart;
+    while (s < job.total) {
+        var cnt = job.total - s;
+        if (cnt > size) cnt = size;
+        var chunkNo = Math.floor(s / size) + 1;
         kept.push({
-            id: plan.sessionId,
-            master: plan.master,
-            input: plan.input,
-            total: plan.total,
-            offset: nextOffset,
+            id: makeSessionId(s) + "-" + chunkNo,
+            master: job.master,
+            input: job.input,
+            total: job.total,
+            offset: s,
+            count: cnt,
+            label: "Sesi " + chunkNo + "/" + totalChunks,
             createdAt: (new Date()).toString()
         });
+        added++;
+        s += cnt;
     }
+
     saveSessionHistory(kept);
-    return remaining;
+    return added;
 }
 
 // Dialog tanya jumlah file untuk satu sesi. Return angka, atau null kalau Batal.
-function askSessionCount(totalTemplates, suggested) {
+function askSessionCount(totalTemplates, suggested, totalAll, unmatchedCount) {
     var d = new Window("dialog", "Replace Sesi");
     d.orientation = "column";
     d.alignChildren = ["fill", "top"];
     d.spacing = 10;
     d.margins = 16;
-    d.preferredSize.width = 440;
+    d.preferredSize.width = 460;
 
-    var lbl = d.add("statictext", undefined,
-        "Total file .psd di Master: " + totalTemplates + " file.\n\n" +
-        "Mau replace berapa file dulu pada sesi ini?\n" +
-        "Sisanya disimpan di History dan bisa dilanjutkan kapan saja (klik 2x).",
-        { multiline: true });
-    lbl.preferredSize.width = 410;
+    var info = "File .psd di Master: " + totalAll + " file.\n";
+    if (unmatchedCount > 0) {
+        info += "Tanpa pasangan Input: " + unmatchedCount + " file (dilewati, tidak dihitung).\n";
+    }
+    info += "Akan di-replace: " + totalTemplates + " file.\n\n" +
+        "Mau replace berapa file dulu pada sesi ini?";
+
+    var lbl = d.add("statictext", undefined, info, { multiline: true });
+    lbl.preferredSize.width = 430;
 
     var grpNum = d.add("group");
     grpNum.orientation = "row";
@@ -221,12 +256,41 @@ function askSessionCount(totalTemplates, suggested) {
             var btnQ = grpQuick.add("button", undefined, String(val));
             btnQ.preferredSize = [50, 24];
             btnQ.enabled = (val <= totalTemplates);
-            btnQ.onClick = function () { txtNum.text = String(val); };
+            btnQ.onClick = function () { txtNum.text = String(val); updateSplit(); };
         })(quickValues[qi]);
     }
     var btnAll = grpQuick.add("button", undefined, "Semua");
     btnAll.preferredSize = [64, 24];
-    btnAll.onClick = function () { txtNum.text = String(totalTemplates); };
+    btnAll.onClick = function () { txtNum.text = String(totalTemplates); updateSplit(); };
+
+    var lblSplit = d.add("statictext", undefined, "", { multiline: true });
+    lblSplit.preferredSize.width = 430;
+
+    function readCount() {
+        var v = parseInt(String(txtNum.text).replace(/[^0-9]/g, ""), 10);
+        if (!v || v <= 0) return 0;
+        if (v > totalTemplates) v = totalTemplates;
+        return v;
+    }
+
+    function updateSplit() {
+        var n = readCount();
+        if (n <= 0) {
+            lblSplit.text = "Isi jumlah file (angka lebih dari 0).";
+            return;
+        }
+        var sesiCount = Math.ceil(totalTemplates / n);
+        var lastChunk = totalTemplates - (sesiCount - 1) * n;
+        var txt = "Sesi ini: " + n + " file. Total jadi " + sesiCount + " sesi";
+        if (sesiCount > 1) {
+            txt += " (" + n + " file/sesi";
+            if (lastChunk !== n) txt += ", sesi terakhir " + lastChunk + " file";
+            txt += ").\n" + (sesiCount - 1) + " sesi sisa otomatis masuk daftar SESI TERSIMPAN.";
+        } else {
+            txt += " (semua file sekaligus, tidak ada sisa).";
+        }
+        lblSplit.text = txt;
+    }
 
     var grpBtn = d.add("group");
     grpBtn.alignment = "right";
@@ -238,12 +302,11 @@ function askSessionCount(totalTemplates, suggested) {
 
     var chosen = null;
     btnOk.onClick = function () {
-        var v = parseInt(String(txtNum.text).replace(/[^0-9]/g, ""), 10);
-        if (!v || v <= 0) {
+        var v = readCount();
+        if (v <= 0) {
             alert("Masukkan jumlah file yang valid (angka lebih dari 0).");
             return;
         }
-        if (v > totalTemplates) v = totalTemplates;
         chosen = v;
         d.close(1);
     };
@@ -252,6 +315,10 @@ function askSessionCount(totalTemplates, suggested) {
         d.close(0);
     };
 
+    txtNum.onChanging = updateSplit;
+    txtNum.onChange = updateSplit;
+    updateSplit();
+
     txtNum.active = true;
     d.center();
     d.show();
@@ -259,13 +326,24 @@ function askSessionCount(totalTemplates, suggested) {
 }
 
 // Jalankan daftar sesi berurutan, lapor gabungan, lalu tawarkan lanjutan.
+function sessionRemainingOf(plan) {
+    var startAt = (plan.start && plan.start > 0) ? Math.floor(plan.start) : 0;
+    var runCount = plan.total - startAt;
+    if (plan.count && plan.count > 0 && runCount > Math.floor(plan.count)) runCount = Math.floor(plan.count);
+    var rem = plan.total - (startAt + runCount);
+    return rem > 0 ? rem : 0;
+}
+
+// Jalankan daftar sesi berurutan, lapor gabungan, lalu tawarkan lanjutan.
 function runSessionQueue(items) {
     if (!items || items.length === 0) return;
 
-    // Simpan sisa dulu: kalau Photoshop ditutup/crash, history tetap ada.
+    // Pecah sisa jadi sesi-sesi berikutnya SEBELUM dijalankan:
+    // kalau Photoshop ditutup/crash, History sudah tercatat.
     var remainders = [];
     for (var i = 0; i < items.length; i++) {
-        remainders.push(persistSessionRemainder(items[i]));
+        persistSessionChunks(items[i]);
+        remainders.push(sessionRemainingOf(items[i]));
     }
 
     var results = [];
@@ -298,36 +376,38 @@ function runSessionQueue(items) {
 
 function offerSessionContinue(plan, remaining) {
     if (remaining <= 0) {
-        alert("Sesi selesai. Semua " + plan.total + " file pada Master ini sudah diproses.");
+        alert("Sesi selesai. Semua " + plan.total + " file Master yang punya pasangan sudah diproses.");
         return;
     }
-    var chunk = CURRENT_SESSION_CHUNK > 0 ? CURRENT_SESSION_CHUNK : remaining;
+    var chunk = (plan.count && plan.count > 0) ? Math.floor(plan.count) : CURRENT_SESSION_CHUNK;
+    if (!chunk || chunk <= 0) chunk = 30;
     if (chunk > remaining) chunk = remaining;
+    var remainingSessions = Math.ceil(remaining / chunk);
 
     var d = new Window("dialog", "Lanjut Sesi?");
     d.orientation = "column";
     d.alignChildren = ["fill", "top"];
     d.spacing = 12;
     d.margins = 16;
-    d.preferredSize.width = 440;
+    d.preferredSize.width = 460;
 
     var lbl = d.add("statictext", undefined,
         "Sesi selesai untuk Master ini.\n\n" +
         "Sisa belum diproses : " + remaining + " dari " + plan.total + " file\n" +
-        "Lanjutan berikutnya : " + chunk + " file\n\n" +
+        "Sesi berikutnya     : " + chunk + " file (" + remainingSessions + " sesi lagi)\n\n" +
         "Tips: simpan/tutup PSD yang sudah selesai dulu supaya Photoshop tetap ringan.\n" +
-        "Kalau pilih 'Nanti', sisa sesi tetap tersimpan di History dan bisa\n" +
-        "dilanjutkan dengan klik 2x pada daftar SESI TERSIMPAN.",
+        "Kalau pilih 'Nanti', semua sesi sisa sudah tersimpan di daftar\n" +
+        "SESI TERSIMPAN dan bisa dijalankan satu per satu (klik 2x).",
         { multiline: true });
-    lbl.preferredSize.width = 410;
+    lbl.preferredSize.width = 430;
 
     var grpBtn = d.add("group");
     grpBtn.alignment = "center";
     grpBtn.spacing = 10;
     var btnNow = grpBtn.add("button", undefined, "Lanjutkan " + chunk + " File");
     btnNow.preferredSize = [170, 32];
-    var btnLater = grpBtn.add("button", undefined, "Nanti (Simpan di History)", { name: "cancel" });
-    btnLater.preferredSize = [180, 32];
+    var btnLater = grpBtn.add("button", undefined, "Nanti (Sudah di History)", { name: "cancel" });
+    btnLater.preferredSize = [190, 32];
 
     var go = false;
     btnNow.onClick = function () { go = true; d.close(1); };
@@ -340,7 +420,7 @@ function offerSessionContinue(plan, remaining) {
     runSessionQueue([{
         master: plan.master,
         input: plan.input,
-        start: plan.start + plan.count,
+        start: plan.start + chunk,
         count: chunk,
         total: plan.total,
         sessionId: plan.sessionId
@@ -1113,7 +1193,9 @@ function main() {
     function historyItemLabel(item) {
         var mName = new Folder(item.master).name || item.master;
         var iName = new Folder(item.input).name || item.input;
-        return "Sisa " + historyRemaining(item) + " / " + item.total + " file  |  " + mName + "  |  " + iName;
+        var head = item.label ? item.label : ("Sisa " + historyRemaining(item) + "/" + item.total);
+        var cnt = (item.count && item.count > 0) ? item.count : historyRemaining(item);
+        return head + " \u2022 " + cnt + " file  |  " + mName + "  |  " + iName;
     }
 
     function historyListHeight() {
@@ -1158,12 +1240,14 @@ function main() {
             alert("Folder Master/Input sesi ini tidak ditemukan:\nMaster: " + item.master + "\nInput: " + item.input);
             return;
         }
-        var n = rem;
+        var n = (item.count && item.count > 0) ? item.count : rem;
+        if (n > rem) n = rem;
         if (askCount) {
-            var suggested = CURRENT_SESSION_CHUNK > 0 ? CURRENT_SESSION_CHUNK : rem;
+            var suggested = CURRENT_SESSION_CHUNK > 0 ? CURRENT_SESSION_CHUNK : n;
             if (suggested > rem) suggested = rem;
-            n = askSessionCount(rem, suggested);
-            if (n === null) return;
+            var picked = askSessionCount(rem, suggested, rem, 0);
+            if (picked === null) return;
+            n = picked;
             CURRENT_SESSION_CHUNK = n;
         }
         sessionRunQueue.push({
@@ -1186,7 +1270,7 @@ function main() {
         grpHistory.spacing = 6;
         grpHistory.margins = 10;
 
-        grpHistory.add("statictext", undefined, "Klik 2x untuk melanjutkan semua sisa, atau pilih jumlah sendiri:");
+        grpHistory.add("statictext", undefined, "Klik 2x = jalankan sesi ini (1 sesi = 1 potong file). Tombol Lanjutkan Sebagian = pecah lagi.");
         listHistory = grpHistory.add("listbox", undefined, []);
         listHistory.preferredSize.width = 500;
         listHistory.preferredSize.height = historyListHeight();
@@ -1382,14 +1466,19 @@ function main() {
             alert("Folder Master atau Input tidak ditemukan.\nMaster: " + txtMaster.text + "\nInput: " + txtInput.text);
             return;
         }
-        var totalTemplates = scanFolderForFiles(mFolder, /\.(psd|psb)$/i).length;
-        if (totalTemplates == 0) {
-            alert("Tidak ada file .psd di folder Master.");
+        var info = countReplacePlan(mFolder, iFolder);
+        if (info.inputs == 0) {
+            alert("Folder Input tidak berisi file " + (CURRENT_INPUT_EXT_MODE === "auto" ? "(PNG/PSD/JPG)" : CURRENT_INPUT_EXT_MODE.toUpperCase()) + ".");
             return;
         }
+        if (info.matched == 0) {
+            alert("Tidak ada file Master yang punya pasangan di folder Input.\nMaster: " + info.total + " file, Input: " + info.inputs + " file.");
+            return;
+        }
+        var totalTemplates = info.matched;
         var suggested = CURRENT_SESSION_CHUNK > 0 ? CURRENT_SESSION_CHUNK : totalTemplates;
         if (suggested > totalTemplates) suggested = totalTemplates;
-        var n = askSessionCount(totalTemplates, suggested);
+        var n = askSessionCount(totalTemplates, suggested, info.total, info.unmatched);
         if (n === null) return;
         CURRENT_SESSION_CHUNK = n;
         saveSettings(w.location.x, w.location.y, chkAutoDetect.value === true,
@@ -1520,9 +1609,10 @@ main();
 // ==========================================
 // suppressAlert = true -> tidak menampilkan alert per-job (dipakai mode antrian),
 // melainkan mengembalikan objek hasil untuk digabung di satu alert akhir.
-function runReplacementLogic(templateFolder, inputFolder, suppressAlert, autoBatch, startIndex, maxTemplates) {
-
-    // --- Scan Files ---
+// === Plan Replace (dipakai bersama oleh runReplacementLogic & hitungan sesi) ===
+// Scan + filter ekstensi + urut nomor. Dipisah agar hitungan "REPLACE SESI"
+// memakai aturan yang SAMA PERSIS dengan eksekusi (tidak ada rumus kembar).
+function scanReplaceInputs(templateFolder, inputFolder) {
     var templateFiles = scanFolderForFiles(templateFolder, /\.(psd|psb)$/i);
     var allInputFiles = scanFolderForFiles(inputFolder, inputExtRegex());
 
@@ -1542,8 +1632,8 @@ function runReplacementLogic(templateFolder, inputFolder, suppressAlert, autoBat
 
         if (hasPngPsd) {
             inputFiles = [];
-            for (var k = 0; k < allInputFiles.length; k++) {
-                if (allInputFiles[k].name.match(/\.(png|psd)$/i)) inputFiles.push(allInputFiles[k]);
+            for (var k2 = 0; k2 < allInputFiles.length; k2++) {
+                if (allInputFiles[k2].name.match(/\.(png|psd)$/i)) inputFiles.push(allInputFiles[k2]);
             }
         }
     }
@@ -1551,10 +1641,166 @@ function runReplacementLogic(templateFolder, inputFolder, suppressAlert, autoBat
     templateFiles.sort(sortByNumberInFilename);
     inputFiles.sort(sortByNumberInFilename);
 
+    return { templates: templateFiles, inputs: inputFiles };
+}
+
+// Semua file Input yang cocok untuk SATU template (per folder, nama, lalu nomor).
+function matchInputsForTemplate(template, inputFiles, templateFolder, inputFolder) {
+    // --- Matching Logic ---
+    var matchedInputs = [];
+    var templateRelDir = decodeURI(template.parent.fullName).replace(decodeURI(templateFolder.fullName), "");
+    if (templateRelDir.indexOf("/") == 0) templateRelDir = templateRelDir.substring(1);
+
+    // 1. By Name
+    var templateBaseName = template.displayName.replace(/\.[^\.]+$/, "");
+    if (templateBaseName) {
+        var matchedByNameInSubfolder = [];
+        var matchedByNameAnywhere = [];
+        for (var j = 0; j < inputFiles.length; j++) {
+            var input = inputFiles[j];
+            var inputBaseName = input.displayName.replace(/\.[^\.]+$/, "");
+            // Hapus spasi di awal/akhir dan suffix " (1)" atau spasi banyak "    (2)"
+            var inputBaseNameStripped = inputBaseName.replace(/^\s+|\s+$/g, "").replace(/\s*\(\d+\)$/, "");
+            
+            // Coba cocokan kalau format master hanya angka misal "1" dan input " (1)"
+            var inputJustNumber = "";
+            var numberMatch = inputBaseNameStripped.match(/^(\d+)$/) || inputBaseName.match(/^\s*\((\d+)\)\s*$/) || inputBaseName.match(/^(\d+)\s*\(\d+\)$/);
+            if (numberMatch) inputJustNumber = numberMatch[1];
+
+            if (inputBaseName === templateBaseName || inputBaseNameStripped === templateBaseName || (inputJustNumber !== "" && inputJustNumber === templateBaseName)) {
+                var inputRelDir = decodeURI(input.parent.fullName).replace(decodeURI(inputFolder.fullName), "");
+                if (inputRelDir.indexOf("/") == 0) inputRelDir = inputRelDir.substring(1);
+
+                // Template relDir bisa berupa "PAUD" sementara inputRelDir "PAUD/BRIMOB"
+                // Cocok jika sama persis ATAU inputRelDir adalah turunan dari templateRelDir
+                var isSameOrChildFolder = false;
+                if (templateRelDir === "") {
+                    // Jika master ada di root, hanya cocok jika input juga di root
+                    isSameOrChildFolder = (inputRelDir === "");
+                } else {
+                    isSameOrChildFolder = (inputRelDir === templateRelDir || inputRelDir.indexOf(templateRelDir + "/") === 0);
+                }
+
+                if (isSameOrChildFolder) {
+                    matchedByNameInSubfolder.push(input);
+                } else {
+                    matchedByNameAnywhere.push(input);
+                }
+            }
+        }
+        if (matchedByNameInSubfolder.length > 0) {
+            matchedInputs = matchedByNameInSubfolder;
+        } else if (templateRelDir === "" && matchedByNameAnywhere.length > 0) {
+            // Hanya izinkan fallback ke 'anywhere' jika template sendiri berada di root folder
+            matchedInputs = matchedByNameAnywhere;
+        }
+    }
+
+    // 2. By Number (if Name failed)
+    if (matchedInputs.length === 0) {
+        // Ambil nomor utama di awal nama file template (sebelum kurung jika ada)
+        var templateNumberMatch = template.name.match(/^(\d+)/) || template.name.match(/(\d+)/);
+        if (templateNumberMatch) {
+            var templateNumber = templateNumberMatch[1];
+            var matchedByNumInSubfolder = [];
+            var matchedByNumAnywhere = [];
+            for (var j = 0; j < inputFiles.length; j++) {
+                var input = inputFiles[j];
+                // Ambil nomor utama input (misal "1 (1)" -> nomor utamanya adalah 1, BUKAN angka di dalam kurung)
+                var inputBaseNumberMatch = input.name.match(/^(\d+)/);
+                var inputNumber = inputBaseNumberMatch ? inputBaseNumberMatch[1] : null;
+
+                if (inputNumber !== null && inputNumber === templateNumber) {
+                    var inputRelDir = decodeURI(input.parent.fullName).replace(decodeURI(inputFolder.fullName), "");
+                    if (inputRelDir.indexOf("/") == 0) inputRelDir = inputRelDir.substring(1);
+
+                    var isSameOrChildFolder = false;
+                    if (templateRelDir === "") {
+                        isSameOrChildFolder = (inputRelDir === "");
+                    } else {
+                        isSameOrChildFolder = (inputRelDir === templateRelDir || inputRelDir.indexOf(templateRelDir + "/") === 0);
+                    }
+
+                    if (isSameOrChildFolder) {
+                        matchedByNumInSubfolder.push(input);
+                    } else {
+                        matchedByNumAnywhere.push(input);
+                    }
+                }
+            }
+            if (matchedByNumInSubfolder.length > 0) {
+                matchedInputs = matchedByNumInSubfolder;
+            } else if (templateRelDir === "" && matchedByNumAnywhere.length > 0) {
+                matchedInputs = matchedByNumAnywhere;
+            }
+        }
+    }
+
+    // Sort matches: Utamakan pengelompokan folder yang sama, lalu urutan nama file
+    matchedInputs.sort(function (a, b) {
+        var aDir = decodeURI(a.parent.fullName);
+        var bDir = decodeURI(b.parent.fullName);
+        if (aDir !== bDir) {
+            return aDir < bDir ? -1 : 1;
+        }
+
+        var aIsPng = /\.png$/i.test(a.name);
+        var bIsPng = /\.png$/i.test(b.name);
+        var aIsPsd = /\.psd$/i.test(a.name);
+        var bIsPsd = /\.psd$/i.test(b.name);
+        if (aIsPng && !bIsPng) return -1;
+        if (!aIsPng && bIsPng) return 1;
+        if (aIsPsd && !bIsPsd) return -1;
+        if (!aIsPsd && bIsPsd) return 1;
+
+        return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1;
+    });
+
+    return matchedInputs;
+}
+
+// Plan = daftar template yang PUNYA pasangan Input (ini yang dihitung sesi) + yang tanpa pasangan.
+function buildReplacePlan(templateFolder, inputFolder) {
+    var scanned = scanReplaceInputs(templateFolder, inputFolder);
+    var matched = [];
+    var unmatched = [];
+
+    for (var i = 0; i < scanned.templates.length; i++) {
+        var tpl = scanned.templates[i];
+        var matchForTpl = matchInputsForTemplate(tpl, scanned.inputs, templateFolder, inputFolder);
+        if (matchForTpl.length > 0) {
+            matched.push({ file: tpl, inputs: matchForTpl });
+        } else {
+            unmatched.push(tpl);
+        }
+    }
+
+    return { templates: scanned.templates, inputs: scanned.inputs, matched: matched, unmatched: unmatched };
+}
+
+// Hitungan cepat untuk dialog "Replace Sesi" (tidak membuka dokumen).
+function countReplacePlan(templateFolder, inputFolder) {
+    var plan = buildReplacePlan(templateFolder, inputFolder);
+    return {
+        total: plan.templates.length,
+        matched: plan.matched.length,
+        unmatched: plan.unmatched.length,
+        inputs: plan.inputs.length
+    };
+}
+
+function runReplacementLogic(templateFolder, inputFolder, suppressAlert, autoBatch, startIndex, maxTemplates) {
+
+    // --- Scan + Plan (hanya file Master yang punya pasangan Input yang dihitung) ---
+    var plan = buildReplacePlan(templateFolder, inputFolder);
+    var inputFiles = plan.inputs;
+    var matchable = plan.matched;
+    var unmatchedCount = plan.unmatched.length;
+
     // === Sesi (chunked replace) ===
     // startIndex & maxTemplates membatasi template yang diproses pada SATU sesi.
     // Tanpa parameter (undefined) -> perilaku lama: semua template diproses.
-    var grandTotalTemplates = templateFiles.length;
+    var grandTotalTemplates = matchable.length;
     var sessionStart = (startIndex && startIndex > 0) ? Math.floor(startIndex) : 0;
     if (sessionStart > grandTotalTemplates) sessionStart = grandTotalTemplates;
     var sessionEnd = grandTotalTemplates;
@@ -1562,17 +1808,19 @@ function runReplacementLogic(templateFolder, inputFolder, suppressAlert, autoBat
         sessionEnd = sessionStart + Math.floor(maxTemplates);
         if (sessionEnd > grandTotalTemplates) sessionEnd = grandTotalTemplates;
     }
-    templateFiles = templateFiles.slice(sessionStart, sessionEnd);
+    matchable = matchable.slice(sessionStart, sessionEnd);
 
-    var templateCount = templateFiles.length;
+    var templateCount = matchable.length;
     var inputCount = inputFiles.length;
 
     if (templateCount == 0 || inputCount == 0) {
         var skipMsg;
-        if (templateCount == 0 && grandTotalTemplates > 0) {
-            skipMsg = "Job Skipped (Sesi sudah habis).\nSemua " + grandTotalTemplates + " file Master sudah diproses.";
+        if (inputCount == 0) {
+            skipMsg = "Job Skipped (Input kosong).\nMaster: " + plan.templates.length + " file\nInput: 0 file";
+        } else if (grandTotalTemplates == 0) {
+            skipMsg = "Job Skipped (Tidak ada pasangan).\n" + plan.templates.length + " file Master, tidak ada yang punya pasangan di folder Input.";
         } else {
-            skipMsg = "Job Skipped (No files).\nMaster: " + templateCount + "\nInput: " + inputCount;
+            skipMsg = "Job Skipped (Sesi sudah habis).\nSemua " + grandTotalTemplates + " file Master yang punya pasangan sudah diproses.";
         }
         if (autoBatch) writeReplaceErrorResult(skipMsg);
         if (!suppressAlert) alert(skipMsg);
@@ -1583,6 +1831,14 @@ function runReplacementLogic(templateFolder, inputFolder, suppressAlert, autoBat
     var successList = [];
     var failList = [];
 
+    // Master tanpa pasangan Input tidak diproses & tidak dihitung sesi.
+    // Pada REPLACE biasa (bukan sesi) tetap dilaporkan sebagai gagal seperti dulu.
+    if (!maxTemplates) {
+        for (var ui = 0; ui < plan.unmatched.length; ui++) {
+            failList.push(relPath(templateFolder, plan.unmatched[ui]) + " (No input match)");
+        }
+    }
+
     function reportProgress(current, total, filename) {
         var f = new File(Folder.temp + "/bmachine_progress.json");
         f.open("w");
@@ -1590,119 +1846,10 @@ function runReplacementLogic(templateFolder, inputFolder, suppressAlert, autoBat
         f.close();
     }
 
-    for (var i = 0; i < templateFiles.length; i++) {
-        var template = templateFiles[i];
+    for (var i = 0; i < matchable.length; i++) {
+        var template = matchable[i].file;
+        var matchedInputs = matchable[i].inputs;
         reportProgress(i + 1, templateCount, template.name);
-
-        // --- Matching Logic ---
-        var matchedInputs = [];
-        var templateRelDir = decodeURI(template.parent.fullName).replace(decodeURI(templateFolder.fullName), "");
-        if (templateRelDir.indexOf("/") == 0) templateRelDir = templateRelDir.substring(1);
-
-        // 1. By Name
-        var templateBaseName = template.displayName.replace(/\.[^\.]+$/, "");
-        if (templateBaseName) {
-            var matchedByNameInSubfolder = [];
-            var matchedByNameAnywhere = [];
-            for (var j = 0; j < inputFiles.length; j++) {
-                var input = inputFiles[j];
-                var inputBaseName = input.displayName.replace(/\.[^\.]+$/, "");
-                // Hapus spasi di awal/akhir dan suffix " (1)" atau spasi banyak "    (2)"
-                var inputBaseNameStripped = inputBaseName.replace(/^\s+|\s+$/g, "").replace(/\s*\(\d+\)$/, "");
-                
-                // Coba cocokan kalau format master hanya angka misal "1" dan input " (1)"
-                var inputJustNumber = "";
-                var numberMatch = inputBaseNameStripped.match(/^(\d+)$/) || inputBaseName.match(/^\s*\((\d+)\)\s*$/) || inputBaseName.match(/^(\d+)\s*\(\d+\)$/);
-                if (numberMatch) inputJustNumber = numberMatch[1];
-
-                if (inputBaseName === templateBaseName || inputBaseNameStripped === templateBaseName || (inputJustNumber !== "" && inputJustNumber === templateBaseName)) {
-                    var inputRelDir = decodeURI(input.parent.fullName).replace(decodeURI(inputFolder.fullName), "");
-                    if (inputRelDir.indexOf("/") == 0) inputRelDir = inputRelDir.substring(1);
-
-                    // Template relDir bisa berupa "PAUD" sementara inputRelDir "PAUD/BRIMOB"
-                    // Cocok jika sama persis ATAU inputRelDir adalah turunan dari templateRelDir
-                    var isSameOrChildFolder = false;
-                    if (templateRelDir === "") {
-                        // Jika master ada di root, hanya cocok jika input juga di root
-                        isSameOrChildFolder = (inputRelDir === "");
-                    } else {
-                        isSameOrChildFolder = (inputRelDir === templateRelDir || inputRelDir.indexOf(templateRelDir + "/") === 0);
-                    }
-
-                    if (isSameOrChildFolder) {
-                        matchedByNameInSubfolder.push(input);
-                    } else {
-                        matchedByNameAnywhere.push(input);
-                    }
-                }
-            }
-            if (matchedByNameInSubfolder.length > 0) {
-                matchedInputs = matchedByNameInSubfolder;
-            } else if (templateRelDir === "" && matchedByNameAnywhere.length > 0) {
-                // Hanya izinkan fallback ke 'anywhere' jika template sendiri berada di root folder
-                matchedInputs = matchedByNameAnywhere;
-            }
-        }
-
-        // 2. By Number (if Name failed)
-        if (matchedInputs.length === 0) {
-            // Ambil nomor utama di awal nama file template (sebelum kurung jika ada)
-            var templateNumberMatch = template.name.match(/^(\d+)/) || template.name.match(/(\d+)/);
-            if (templateNumberMatch) {
-                var templateNumber = templateNumberMatch[1];
-                var matchedByNumInSubfolder = [];
-                var matchedByNumAnywhere = [];
-                for (var j = 0; j < inputFiles.length; j++) {
-                    var input = inputFiles[j];
-                    // Ambil nomor utama input (misal "1 (1)" -> nomor utamanya adalah 1, BUKAN angka di dalam kurung)
-                    var inputBaseNumberMatch = input.name.match(/^(\d+)/);
-                    var inputNumber = inputBaseNumberMatch ? inputBaseNumberMatch[1] : null;
-
-                    if (inputNumber !== null && inputNumber === templateNumber) {
-                        var inputRelDir = decodeURI(input.parent.fullName).replace(decodeURI(inputFolder.fullName), "");
-                        if (inputRelDir.indexOf("/") == 0) inputRelDir = inputRelDir.substring(1);
-
-                        var isSameOrChildFolder = false;
-                        if (templateRelDir === "") {
-                            isSameOrChildFolder = (inputRelDir === "");
-                        } else {
-                            isSameOrChildFolder = (inputRelDir === templateRelDir || inputRelDir.indexOf(templateRelDir + "/") === 0);
-                        }
-
-                        if (isSameOrChildFolder) {
-                            matchedByNumInSubfolder.push(input);
-                        } else {
-                            matchedByNumAnywhere.push(input);
-                        }
-                    }
-                }
-                if (matchedByNumInSubfolder.length > 0) {
-                    matchedInputs = matchedByNumInSubfolder;
-                } else if (templateRelDir === "" && matchedByNumAnywhere.length > 0) {
-                    matchedInputs = matchedByNumAnywhere;
-                }
-            }
-        }
-
-        // Sort matches: Utamakan pengelompokan folder yang sama, lalu urutan nama file
-        matchedInputs.sort(function (a, b) {
-            var aDir = decodeURI(a.parent.fullName);
-            var bDir = decodeURI(b.parent.fullName);
-            if (aDir !== bDir) {
-                return aDir < bDir ? -1 : 1;
-            }
-
-            var aIsPng = /\.png$/i.test(a.name);
-            var bIsPng = /\.png$/i.test(b.name);
-            var aIsPsd = /\.psd$/i.test(a.name);
-            var bIsPsd = /\.psd$/i.test(b.name);
-            if (aIsPng && !bIsPng) return -1;
-            if (!aIsPng && bIsPng) return 1;
-            if (aIsPsd && !bIsPsd) return -1;
-            if (!aIsPsd && bIsPsd) return 1;
-
-            return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1;
-        });
 
         // Kelompokkan file input per parent folder (agar tidak pernah mencampur file dari 2 folder berbeda)
         var inputsByFolder = {};
@@ -1822,8 +1969,9 @@ function runReplacementLogic(templateFolder, inputFolder, suppressAlert, autoBat
 
     // --- Summary ---
     var report = [];
-    report.push("Master: " + (templateFiles.length > 0 ? templateFiles[0].name : "-"));
-    report.push("Total: " + templateFiles.length);
+    report.push("Master: " + (matchable.length > 0 ? matchable[0].file.name : "-"));
+    report.push("Total pasangan: " + matchable.length);
+    if (unmatchedCount > 0) report.push("Tanpa pasangan (dilewati): " + unmatchedCount + " file");
     if (sessionStart > 0 || sessionEnd < grandTotalTemplates) {
         report.push("Sesi: file " + (sessionStart + 1) + "-" + sessionEnd + " dari " + grandTotalTemplates);
     }
@@ -1862,7 +2010,9 @@ function runReplacementLogic(templateFolder, inputFolder, suppressAlert, autoBat
         fail: failList,
         skipped: false,
         sessionStart: sessionStart,
-        sessionTotal: grandTotalTemplates
+        sessionTotal: grandTotalTemplates,
+        unmatched: unmatchedCount,
+        totalAll: plan.templates.length
     };
 }
 
