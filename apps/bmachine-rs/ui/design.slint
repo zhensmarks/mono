@@ -670,6 +670,7 @@ export component WindowControls inherits Rectangle {
             border-radius: Design.radius-xs;
             background: min-touch.has-hover ? Design.ghost-hover : transparent;
             min-touch := TouchArea {
+                width: 100%; height: 100%;
                 mouse-cursor: pointer;
                 clicked => { root.minimize(); }
             }
@@ -688,6 +689,7 @@ export component WindowControls inherits Rectangle {
             border-radius: Design.radius-xs;
             background: max-touch.has-hover ? Design.ghost-hover : transparent;
             max-touch := TouchArea {
+                width: 100%; height: 100%;
                 mouse-cursor: pointer;
                 clicked => { root.maximize(); }
             }
@@ -705,6 +707,7 @@ export component WindowControls inherits Rectangle {
             border-radius: Design.radius-xs;
             background: close-touch.has-hover ? Design.status-danger : transparent;
             close-touch := TouchArea {
+                width: 100%; height: 100%;
                 mouse-cursor: pointer;
                 clicked => { root.close(); }
             }
@@ -730,6 +733,7 @@ export component WindowControls inherits Rectangle {
             border-radius: 0px;
             background: smin-touch.has-hover ? Design.accent-subtle : transparent;
             smin-touch := TouchArea {
+                width: 100%; height: 100%;
                 mouse-cursor: pointer;
                 clicked => { root.minimize(); }
             }
@@ -748,6 +752,7 @@ export component WindowControls inherits Rectangle {
             border-radius: 0px;
             background: smax-touch.has-hover ? Design.accent-subtle : transparent;
             smax-touch := TouchArea {
+                width: 100%; height: 100%;
                 mouse-cursor: pointer;
                 clicked => { root.maximize(); }
             }
@@ -765,6 +770,7 @@ export component WindowControls inherits Rectangle {
             border-radius: 0px;
             background: sclose-touch.has-hover ? Design.accent : transparent;
             sclose-touch := TouchArea {
+                width: 100%; height: 100%;
                 mouse-cursor: pointer;
                 clicked => { root.close(); }
             }
@@ -797,6 +803,7 @@ export component WindowControls inherits Rectangle {
                 background: dot-close-touch.has-hover ? root.dot-red-bg-hover : root.dot-red-bg;
                 border-radius: 999px;
                 dot-close-touch := TouchArea {
+                    width: 100%; height: 100%;
                     mouse-cursor: pointer;
                     clicked => { root.close(); }
                 }
@@ -816,6 +823,7 @@ export component WindowControls inherits Rectangle {
                 background: dot-min-touch.has-hover ? root.dot-yellow-bg-hover : root.dot-yellow-bg;
                 border-radius: 999px;
                 dot-min-touch := TouchArea {
+                    width: 100%; height: 100%;
                     mouse-cursor: pointer;
                     clicked => { root.minimize(); }
                 }
@@ -835,6 +843,7 @@ export component WindowControls inherits Rectangle {
                 background: dot-max-touch.has-hover ? root.dot-green-bg-hover : root.dot-green-bg;
                 border-radius: 999px;
                 dot-max-touch := TouchArea {
+                    width: 100%; height: 100%;
                     mouse-cursor: pointer;
                     clicked => { root.maximize(); }
                 }

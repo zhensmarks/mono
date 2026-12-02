@@ -1255,10 +1255,17 @@ fn parse_saved_window_size(w: &str, h: &str) -> Option<(u32, u32)> {
 /// Posisi window tersimpan (C#: int.TryParse, default 0).
 /// (0, 0) = belum pernah disimpan (C# OnOpened: posisi hanya
 /// diterapkan bila X != 0 || Y != 0) → None.
+/// T-14 (full test 2 Des 2026): tolak juga posisi "minimized"
+/// Windows (-32000,-32000) dan nilai lain yang jelas di luar
+/// layar — window yang posisinya tersimpan saat minimize lalu
+/// di-restore ke sana jadi "tidak muncul" saat relaunch.
 fn parse_saved_window_pos(x: &str, y: &str) -> Option<(i32, i32)> {
     let xi: i32 = x.trim().parse().ok()?;
     let yi: i32 = y.trim().parse().ok()?;
     if xi == 0 && yi == 0 {
+        return None;
+    }
+    if xi <= -10000 || yi <= -10000 {
         return None;
     }
     Some((xi, yi))
@@ -1289,8 +1296,14 @@ fn save_window_state_to_db(db: &Option<Arc<Mutex<DatabaseService>>>, ui: &AppWin
         "String",
     );
     let _ = guard.set("Configs.Window.State", "Normal", "String");
-    let _ = guard.set("Configs.Window.X", &pos.x.to_string(), "String");
-    let _ = guard.set("Configs.Window.Y", &pos.y.to_string(), "String");
+    // T-14: jangan simpan posisi "minimized" Windows (-32000) —
+    // posisi itu didapat bila window ditutup saat minimize; bila
+    // tersimpan, relaunch menaruh window di luar layar. Posisi lama
+    // yang baik dipertahankan (tidak ditimpa sentinel).
+    if pos.x > -10000 && pos.y > -10000 {
+        let _ = guard.set("Configs.Window.X", &pos.x.to_string(), "String");
+        let _ = guard.set("Configs.Window.Y", &pos.y.to_string(), "String");
+    }
 }
 
 /// Simpan posisi Dynamic Bar (logis) ke DB. Hanya X/Y — lebar dan
@@ -11648,6 +11661,14 @@ fn main() -> Result<(), slint::PlatformError> {
 
     // Configs.Window (C#: MainWindow.OnClosing): simpan ukuran +
     // posisi saat window ditutup (klik × / Alt+F4).
+    // T-14 (full test 2 Des 2026): HideWindow MENYEMBUNYIKAN main
+    // window TANPA jalan kembali — tidak ada callback/window yang
+    // menampilkannya lagi (Dynamic Bar tidak punya tombol itu),
+    // sehingga main window "hilang" dan relaunch tidak
+    // memunculkannya. Perilaku kini = titlebar × (on_confirm_exit):
+    // simpan state lalu keluar proses dengan bersih. Alt+F4 dan ×
+    // kini konsisten; tidak ada lagi window utama yang tersembunyi
+    // selamanya.
     {
         let db_c = db.clone();
         let ui_weak = ui.as_weak();
@@ -11655,7 +11676,7 @@ fn main() -> Result<(), slint::PlatformError> {
             if let Some(ui) = ui_weak.upgrade() {
                 save_window_state_to_db(&db_c, &ui);
             }
-            slint::CloseRequestResponse::HideWindow
+            std::process::exit(0);
         });
     }
 
