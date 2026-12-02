@@ -1,3 +1,15 @@
+## 2026-12-02 — Dex (abeng 18:17 + studi galeri 19:26) — Toggle Sakuga: garis aksi di dalam track saat ON
+
+- Diubah:
+  - `ui/design.slint` (Toggle, gaya "sakuga"): 2 garis aksi (speed lines) putih di dalam track saat ON — di belakang knob, menempel di isi ungu (garis 10px + 7px, opacity 0.85/0.7). Galeri: garis pink melesat saat flip; di sini garis putih statis di dalam track supaya terasa bergerak tanpa elemen di luar track.
+  - Yang SUDAH ada (tidak diubah): track membanjir ungu saat ON + outline sk-ink 2px + knob putih 18px melenting (spring overshoot) — sesuai galeri.
+  - Yang SENGAJA TIDAK dipakai: cipratan droplet + teks "カチッ!" transien saat flip. Alasan: butuh Timer per instance; Toggle dipakai ~25x sehingga Timer ×25 ikut bikin rustc OOM di VM (pelajaran yang sama yang membuat droplet dihapus). Galeri aslinya pakai sprite 43 frame — replikasi penuh di luar cakupan hemat memori. Garis aksi statis adalah kompromi yang aman: 2 elemen tanpa Timer/animasi per instance.
+- Alasan: permintaan abeng 18:17 (toggle Sakuga ala galeri: track gelombang + "カチッ!" + garis aksi) + studi galeri 19:26.
+- Terverifikasi: `cargo check` VM exit 0 (2m13s, 73 warning pra-ada, jumlah sama seperti sebelum perubahan — tidak ada warning baru).
+- Masih terbuka:
+  - Verifikasi GUI Windows (toggle Sakuga ON: garis aksi putih di dalam track ungu) — butuh build + jalan di PC (RDP berikutnya).
+  - Upload GitHub rilis BETA ditahan — menunggu konfirmasi abeng soal secret lisensi Sakuga PLACEHOLDER.
+
 ## 2026-12-02 — Dex (abeng 19:23–19:24, studi galeri sakuga-vfx) — Splash progress Sakuga + widget bayangan keras + tab terangkat
 
 - Studi galeri (https://sakuga-vfx.vercel.app/gallery/, via browser 19:24–19:26): 12 komponen; palet galeri EXACT: sk-ink #1d1a4a, sk-soft #b8b3ff, sk-pri #8f8df7 (ungu lavender), sk-acc #ff5fa8 (pink panas), sk-track #c9cbe0, border standar 3.2px, radius 15px, bayangan keras 6px/7px lavender tanpa blur. Prinsip galeri: saat diam kontrolnya polos (putih + outline tebal + bayangan keras); karakter anime-nya muncul saat interaksi (squash + efek kanvas: awan, burst, SFX katakana ドン!/ゴゴゴ/ポン/カチッ/ズザッ/シュッ). TIDAK ADA hover colour — jangan invent warna hover. Tabs: tab aktif = pelat terangkat terpisah (11px di atas strip, tanpa border bawah, bold, naik ~5px), bukan background berwarna. Progress: kapsul 38px border 4px radius 19px, isi pink + 2 garis kilau putih miring, awan di ujung isi, ゴゴゴ di atas, label persen kotak miring (skew -12°) outline navy + bayangan pink 5px, 100% = "Complete ✓" + burst ドン!. Galeri TIDAK PUNYA splash screen (hero-nya cuma teks). Toggle = sprite sheet 43 frame (bukan slide polos) — replikasi penuh di luar cakupan.

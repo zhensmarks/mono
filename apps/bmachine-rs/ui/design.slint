@@ -1746,6 +1746,22 @@ export component Toggle inherits Rectangle {
         animate background { duration: Design.anim-slow; easing: ease-in-out; }
     }
 
+    // Sakuga: garis aksi (speed lines) di dalam track saat ON —
+    // galeri: garis pink melesat ke kanan knob saat flip; di sini
+    // 2 garis putih di belakang knob (di dalam track, menempel di
+    // isi ungu) supaya terasa bergerak tanpa elemen di luar track.
+    // Statis (visible saat ON) — tanpa Timer: cipratan droplet +
+    // teks カチッ! transien sengaja TIDAK dipakai (revisi hemat
+    // memori: Timer ×25 instance Toggle ikut bikin rustc OOM).
+    if root.toggle-style == "sakuga" && root.checked : Rectangle {
+        x: 6px; y: 9px; width: 10px; height: 2px;
+        background: white; opacity: 0.85; border-radius: 1px;
+    }
+    if root.toggle-style == "sakuga" && root.checked : Rectangle {
+        x: 8px; y: 14px; width: 7px; height: 2px;
+        background: white; opacity: 0.7; border-radius: 1px;
+    }
+
     // TouchArea PALING AKHIR (lihat Btn): thumb Rectangle di
     // atasnya menelan press/hover bila TouchArea dideklarasi
     // lebih dulu (terbukti verifikasi GUI 30 Nov 2026).
