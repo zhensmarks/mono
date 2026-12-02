@@ -1,3 +1,15 @@
+## 2026-12-02 — Dex (abeng 18:16, soal radial Sakuga) — Hover sektor radial Sakuga: outline tinta tebal (gaya komik)
+
+- Diubah:
+  - `ui/radial.slint` (OuterWedge, lapisan 2 = wedge hover): di mode Sakuga, wedge hover kini punya outline tinta tebal `Design.sk-ink` 2px (navy #1E1B4B) di samping fill ungu solid `Design.accent` #8B5CF6 opacity 1.0. Alasan abeng 18:16: radial Sakuga harus "benar-benar Sakuga" — hover-nya harus terasa komik/manga, bukan sekadar blok warna. Warna datar + outline tebal = ciri panel manga. Tanpa outline, hover Sakuga cuma blok warna polos yang terasa datar; outline navy membuat sektor terasa "meletup". Outline ikut tersembunyi saat tidak hover (opacity Path berlaku untuk fill + stroke). Mode non-Sakuga tidak berubah (tanpa outline).
+  - Warna radial kini konsisten ungu (aksen #8B5CF6 dari commit cfb26a0): sektor aktif + border radial ikut ungu otomatis; hover tombol tengah tetap kuning impact `cat-revision` #FFC700 (warna "impact" komik, kontras komplementer dengan ungu).
+- Alasan: arahan abeng 18:16 — radial Sakuga: warna ungu + comic + efek hover benar-benar Sakuga di tiap hover.
+- Terverifikasi: `cargo check` VM exit 0 (2m13s, 73 warning pra-ada, jumlah sama seperti sebelum perubahan — tidak ada warning baru).
+- Masih terbuka:
+  - Verifikasi GUI Windows (hover sektor radial Sakuga: ungu solid + outline navy tebal; bandingkan dengan mode non-Sakuga) — butuh build + jalan di PC (RDP berikutnya). Radial tidak bisa dirender di VM.
+  - Toggle Sakuga ala galeri juga belum.
+  - Upload GitHub rilis BETA ditahan — menunggu konfirmasi abeng soal secret lisensi Sakuga PLACEHOLDER.
+
 ## 2026-12-02 — Dex (abeng 18:45–18:54, soal warna Sakuga) — Aksen Sakuga pink → ungu violet + pola widget seigaiha
 
 - Diubah:

@@ -106,11 +106,19 @@ component OuterWedge inherits Rectangle {
         commands: root.wedge-cmd;
     }
     // Lapisan 2: wedge hover (C#: AccentBlue opacity 0.75;
-    // Sakuga: pink SOLID seperti wedge utama).
+    // Sakuga: ungu SOLID seperti wedge utama + outline tinta
+    // tebal (sk-ink 2px) — gaya komik/manga: warna datar +
+    // outline tebal = "benar-benar Sakuga" (2 Des 2026, abeng).
+    // Tanpa outline, hover Sakuga cuma blok warna polos yang
+    // terasa datar; outline navy membuat sektor terasa "meletup"
+    // seperti panel manga. Opacity 0 saat tidak hover → outline
+    // ikut tersembunyi (opacity berlaku untuk fill + stroke).
     Path {
         width: 100%; height: 100%;
         viewbox-x: 0; viewbox-y: 0; viewbox-width: 320; viewbox-height: 320;
         fill: Design.accent;
+        stroke: root.sakuga ? Design.sk-ink : transparent;
+        stroke-width: root.sakuga ? 2px : 0px;
         opacity: root.hovered ? (root.sakuga ? 1.0 : 0.75) : 0.0;
         commands: root.wedge-cmd;
         animate opacity { duration: Design.anim-fast; }
