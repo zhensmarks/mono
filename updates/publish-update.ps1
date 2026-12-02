@@ -263,7 +263,7 @@ $manifestObj = [ordered]@{
 }
 
 # Tampilkan status komponen untuk catatan rilis opsional
-Write-Host "      Komponen: Aplikasi=$($appChanged) Master=$($masterChanged) Action=$($actionChanged)" -ForegroundColor DarkGray
+Write-Host ("      Komponen terkirim: Aplikasi={0} Master={1} Action={2}" -f $appComponents.included, $masterComponents.included, $actionComponents.included) -ForegroundColor DarkGray
 
 $json = $manifestObj | ConvertTo-Json -Depth 6
 # Tulis tanpa BOM supaya bisa dibaca tool lain (C#/JsonDocument tetap aman, tapi lebih bersih).
