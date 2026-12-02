@@ -1,3 +1,9 @@
+## 2026-12-02 — Dex (blokir rilis manual v0.2.0: build-release.ps1 ParserError) — Em dash dihapus dari build-release.ps1
+
+- Diubah (`apps/bmachine-rs/installer/build-release.ps1`): 8 karakter em dash (—, U+2014) diganti hyphen ASCII (-) — di komentar (baris 2, 22, 92) dan string Write-Host/Write-Error (baris 55, 58, 151, 185, 189). File kini 100% ASCII.
+- Alasan: file UTF-8 TANPA BOM; saat dijalankan Windows PowerShell 5.1 (bukan pwsh 7), file dibaca sebagai ANSI/Windows-1252 — byte em dash (E2 80 94) terurai jadi `â€"` dan byte 0x94 (RIGHT DOUBLE QUOTATION MARK ") dianggap pembuka string oleh parser PowerShell → string tak tertutup → `ParserError` "The string is missing the terminator" di akhir file (baris 194) + cascade "Missing closing '}'" (baris 150/147/54). Build rilis manual v0.2.0 di PC gagal jalan karenanya. Hyphen ASCII membuat script jalan di PowerShell 5.1 maupun pwsh 7, dengan/tanpa BOM. Hanya teks tampilan yang berubah; logika build tidak disentuh.
+- Terverifikasi: `grep -P "[^\x00-\x7F]"` = 0 karakter non-ASCII tersisa; `git diff` hanya 8 baris itu. Uji jalan script sesungguhnya PENDING di PC (butuh RDP + password baru sesudah VM restart ~12:21).
+
 ## 2026-12-02 — Dex (prinsip abeng 2 Des 12:01: Forja Reguler khusus search folder saja) — Working set jadi HANYA SESI, tidak lagi disimpan sebagai history
 
 - Diubah (`src/main.rs`, `src/batch.rs`):

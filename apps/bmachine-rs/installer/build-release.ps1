@@ -1,5 +1,5 @@
 #!/usr/bin/env pwsh
-# build-release.ps1 — Bangun rilis BMachine (port Rust) di Windows (PC abeng
+# build-release.ps1 - Bangun rilis BMachine (port Rust) di Windows (PC abeng
 # atau runner GitHub Actions). Dijalankan dari root repo mono.
 #
 # Langkah:
@@ -19,7 +19,7 @@
 #
 # Aturan isi (abeng, 29 Nov 10:00): HANYA exe + skrip Python inti proses.
 # Action JSX / radial menu, scripts.json, dan database user TIDAK PERNAH
-# ikut — installer/updater hanya menulis file staging di atas.
+# ikut - installer/updater hanya menulis file staging di atas.
 #
 # Pemakaian:
 #   .\apps\bmachine-rs\installer\build-release.ps1            # versi dari Cargo.toml
@@ -52,10 +52,10 @@ $cargoVersion = $Matches[1]
 if ($Version -eq "") {
     $Version = $cargoVersion
 } elseif ($Version -ne $cargoVersion) {
-    Write-Error "Versi -Version $Version tidak cocok dengan Cargo.toml v$cargoVersion — samakan dulu, jangan rilis versi yang salah."
+    Write-Error "Versi -Version $Version tidak cocok dengan Cargo.toml v$cargoVersion - samakan dulu, jangan rilis versi yang salah."
     exit 1
 }
-Write-Host "== BMachine v$Version — build release ==" -ForegroundColor Cyan
+Write-Host "== BMachine v$Version - build release ==" -ForegroundColor Cyan
 
 # --- 2. cargo build --release ----------------------------------------------
 $exeName = "bmachine-slint-demo.exe"
@@ -89,7 +89,7 @@ foreach ($f in $masterFiles) {
 }
 Write-Host "    Master scripts ikut: $($masterFiles.Count) file" -ForegroundColor DarkGray
 
-# installed-files.txt — daftar file terpasang (dipakai uninstaller; ditulis
+# installed-files.txt - daftar file terpasang (dipakai uninstaller; ditulis
 # dengan backslash Windows, diurutkan; dirinya sendiri ikut terdaftar).
 $staged = Get-ChildItem -LiteralPath $StagingDir -Recurse -File |
     ForEach-Object { $_.FullName.Substring($StagingDir.Length).TrimStart('\') } |
@@ -148,7 +148,7 @@ if (-not $SkipInstaller) {
     Write-Host "[4/6] makensis -> installer ..." -ForegroundColor Yellow
     $makensis = Get-Command makensis -ErrorAction SilentlyContinue
     if (-not $makensis) {
-        Write-Error "makensis tidak ketemu di PATH — install NSIS dulu (https://nsis.sourceforge.io atau: choco install nsis -y)"
+        Write-Error "makensis tidak ketemu di PATH - install NSIS dulu (https://nsis.sourceforge.io atau: choco install nsis -y)"
         exit 1
     }
     if (-not (Test-Path $DistDir)) { New-Item -ItemType Directory -Path $DistDir -Force | Out-Null }
@@ -182,11 +182,11 @@ foreach ($pair in @(
 $sums | Set-Content -LiteralPath (Join-Path $DistDir "SHA256SUMS.txt") -Encoding UTF8
 
 Write-Host ""
-Write-Host "== SELESAI — BMachine v$Version ==" -ForegroundColor Green
+Write-Host "== SELESAI - BMachine v$Version ==" -ForegroundColor Green
 Write-Host "  Installer : dist\BMachine-Setup-$Version.exe"
 Write-Host "  Portable  : dist\BMachine-Portable-$Version.exe"
 Write-Host "  Sums      : dist\SHA256SUMS.txt"
-Write-Host "  LAN       : dist\lan\ (manifest.json + payload\) — salin ke folder update LAN/NAS"
+Write-Host "  LAN       : dist\lan\ (manifest.json + payload\) - salin ke folder update LAN/NAS"
 Write-Host ""
 Write-Host "Langkah rilis (bila tidak lewat GitHub Actions):"
 Write-Host "  1. git tag bmachine-v$Version; git push origin bmachine-v$Version"
