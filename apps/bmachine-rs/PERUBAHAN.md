@@ -1,3 +1,12 @@
+## 2026-12-02 — Dex (full test 2 Des 2026; abeng: "lah iya dong" — perbaiki bug) — T-1: Rename inline jalan di Thumbnail/Tiles/Horizontal
+
+- Diubah (`ui/explorer.slint`, komponen `ExpCard` + 3 situs instansiasi):
+  - **Akar: `ExpCard` TIDAK punya editor rename.** Hanya `ExpRow` (Detail) yang punya (`renaming` + `rename-input` TextInput + fokus/seleksi nama). `ExpCard` (dipakai Thumbnail, Tiles, Horizontal) tidak punya properti/callback rename sama sekali — sehingga `start-rename` dari command bar / menu konteks di view Thumbnail tidak memunculkan apa pun (tidak ada editor, tidak ada reaksi). Bukan TouchArea 0×0, melainkan fitur yang belum ada di template kartu (C# rename inline ada di SEMUA template item).
+  - **Perbaikan:** `ExpCard` kini punya `renaming` + `ext-len` + `rename-draft` + callback `rename-commit`/`rename-cancel`/`rename-edited` (sama seperti `ExpRow`), editor TextInput inline di tiap mode (Thumbnail 32px di bawah kotak gambar, Tiles 22px menggantikan nama di baris kartu, Horizontal 22px di bawah ikon) + logika fokus/seleksi-nama-saja via timer 50ms (pola `ExpRow`, C# `FocusAndSelectNamePart`). Ketiga situs instansiasi (`for pos in 64 : ExpCard` — Horizontal, Thumbnail, Tiles) kini meneruskan `renaming`/`ext-len`/`rename-draft` + 3 callback ke `commit-rename`/`cancel-rename`/`rename-draft` yang sama dengan `ExpRow`. Alur commit ke Rust (`on_ex_rename`) tidak berubah.
+- Alasan: T-1 (full test agen 2, sedang): Rename command bar & menu konteks TIDAK jalan di view Thumbnail (tidak ada editor/reaksi); di Detail jalan.
+- Terverifikasi: `cargo check` VM exit 0 (1m44s, 73 warning yang SUDAH ADA). `cargo test` belum jalan (menyusul per batch; link binary test OOM di VM — lihat entri T-20). Verifikasi GUI PC PENDING.
+- Masih terbuka: Rename di Thumbnail + Tiles + Horizontal harus dites klik sungguhan di PC (editor muncul + fokus + seleksi nama-saja + Enter commit + Esc batal + nama berubah di disk); pastikan editor tidak menggeser layout kartu secara aneh saat muncul.
+
 ## 2026-12-02 — Dex (full test 2 Des 2026; abeng: "lah iya dong" — perbaiki bug) — T-4: chevron baris anak tree MASTER bisa diklik
 
 - Diubah (`ui/logpanel.slint`, komponen `MasterTreeRow` saja):

@@ -233,6 +233,17 @@ component ExpCard inherits Rectangle {
     in property <string> icon;
     in property <bool> selected;
     in property <bool> cut;
+    // Rename inline (T-1, full test 2 Des 2026): sebelumnya ExpCard
+    // TIDAK punya editor rename sama sekali — hanya ExpRow (Detail)
+    // yang punya — sehingga Rename di Thumbnail/Tiles/Horizontal
+    // tidak memunculkan apa pun. Kini sama seperti ExpRow: `renaming`
+    // + `rename-draft` + editor TextInput di tiap mode.
+    in property <bool> renaming;
+    in property <int> ext-len;
+    in-out property <string> rename-draft;
+    callback rename-commit();
+    callback rename-cancel();
+    callback rename-edited(string);
     callback clicked();
     callback open();
     callback menu();
@@ -268,6 +279,46 @@ component ExpCard inherits Rectangle {
         }
     }
 
+    // Saat masuk mode rename: fokus input mode yang aktif + select
+    // hanya bagian nama (ekstensi tidak ikut) — seperti ExpRow (C#
+    // FocusAndSelectNamePart). focus() langsung sering gagal (input
+    // baru muncul masih tersembunyi); timer 50ms memasangnya setelah
+    // satu tick. Tiga input (satu per mode) — hanya yang sesuai
+    // `mode` yang terlihat; fokus ke input mode aktif.
+    property <bool> rename-focus-pending: false;
+    rename-focus-timer := Timer {
+        interval: 50ms;
+        running: root.rename-focus-pending;
+        triggered => {
+            root.rename-focus-pending = false;
+            if (root.mode == "thumbnail") {
+                rename-input-thumb.focus();
+                rename-input-thumb.set-selection-offsets(0, root.name.character-count - root.ext-len);
+            } else if (root.mode == "tiles") {
+                rename-input-tiles.focus();
+                rename-input-tiles.set-selection-offsets(0, root.name.character-count - root.ext-len);
+            } else {
+                rename-input-horiz.focus();
+                rename-input-horiz.set-selection-offsets(0, root.name.character-count - root.ext-len);
+            }
+        }
+    }
+    changed renaming => {
+        if (self.renaming) {
+            if (root.mode == "thumbnail") {
+                rename-input-thumb.focus();
+                rename-input-thumb.set-selection-offsets(0, root.name.character-count - root.ext-len);
+            } else if (root.mode == "tiles") {
+                rename-input-tiles.focus();
+                rename-input-tiles.set-selection-offsets(0, root.name.character-count - root.ext-len);
+            } else {
+                rename-input-horiz.focus();
+                rename-input-horiz.set-selection-offsets(0, root.name.character-count - root.ext-len);
+            }
+            root.rename-focus-pending = true;
+        }
+    }
+
     // Thumbnail: kotak warna + nama di bawah.
     VerticalLayout {
         visible: root.mode == "thumbnail";
@@ -282,6 +333,7 @@ component ExpCard inherits Rectangle {
             border-radius: Design.radius-sm;
         }
         Text {
+            visible: !root.renaming;
             text: name;
             font-size: 12px;
             font-weight: kind == "folder" ? 700 : 400;
@@ -290,6 +342,30 @@ component ExpCard inherits Rectangle {
             wrap: word-wrap;
             max-height: 32px;
             overflow: elide;
+        }
+        // Editor rename inline (T-1): menggantikan nama saat renaming.
+        Rectangle {
+            visible: root.renaming;
+            height: 32px;
+            background: Design.bg-input;
+            border-color: Design.border-focus;
+            border-width: 1px;
+            border-radius: Design.radius-sm;
+            clip: true;
+            rename-input-thumb := TextInput {
+                x: 6px;
+                width: parent.width - 12px;
+                height: 100%;
+                text <=> root.rename-draft;
+                font-size: 12px;
+                color: Design.text-primary;
+                selection-foreground-color: white;
+                selection-background-color: Design.accent;
+                vertical-alignment: center;
+                horizontal-alignment: center;
+                edited => { root.rename-edited(self.text); }
+                accepted => { root.rename-commit(); }
+            }
         }
     }
     // Glyph thumbnail — SAUDARA kotak tinted, bukan anaknya: opacity
@@ -338,6 +414,7 @@ component ExpCard inherits Rectangle {
             }
         }
         Text {
+            visible: !root.renaming;
             text: name;
             font-size: 13px;
             font-weight: kind == "folder" ? 700 : 400;
@@ -345,6 +422,35 @@ component ExpCard inherits Rectangle {
             vertical-alignment: center;
             horizontal-stretch: 1;
             overflow: elide;
+        }
+        // Editor rename inline (T-1): menggantikan nama saat renaming.
+        // Dibungkus VerticalLayout alignment center supaya editor 22px
+        // tegak di tengah baris 56px (pola ikon di atas).
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            visible: root.renaming;
+            Rectangle {
+                height: 22px;
+                background: Design.bg-input;
+                border-color: Design.border-focus;
+                border-width: 1px;
+                border-radius: Design.radius-sm;
+                clip: true;
+                rename-input-tiles := TextInput {
+                    x: 6px;
+                    width: parent.width - 12px;
+                    height: 100%;
+                    text <=> root.rename-draft;
+                    font-size: 13px;
+                    color: Design.text-primary;
+                    selection-foreground-color: white;
+                    selection-background-color: Design.accent;
+                    vertical-alignment: center;
+                    edited => { root.rename-edited(self.text); }
+                    accepted => { root.rename-commit(); }
+                }
+            }
         }
         Rectangle {
             width: 20px;
@@ -386,6 +492,7 @@ component ExpCard inherits Rectangle {
             }
         }
         Text {
+            visible: !root.renaming;
             text: name;
             font-size: 12px;
             font-weight: kind == "folder" ? 700 : 400;
@@ -394,6 +501,30 @@ component ExpCard inherits Rectangle {
             wrap: word-wrap;
             max-height: 30px;
             overflow: elide;
+        }
+        // Editor rename inline (T-1): menggantikan nama saat renaming.
+        Rectangle {
+            visible: root.renaming;
+            height: 22px;
+            background: Design.bg-input;
+            border-color: Design.border-focus;
+            border-width: 1px;
+            border-radius: Design.radius-sm;
+            clip: true;
+            rename-input-horiz := TextInput {
+                x: 6px;
+                width: parent.width - 12px;
+                height: 100%;
+                text <=> root.rename-draft;
+                font-size: 12px;
+                color: Design.text-primary;
+                selection-foreground-color: white;
+                selection-background-color: Design.accent;
+                vertical-alignment: center;
+                horizontal-alignment: center;
+                edited => { root.rename-edited(self.text); }
+                accepted => { root.rename-commit(); }
+            }
         }
     }
 }
@@ -2667,6 +2798,9 @@ export component ExplorerView inherits Rectangle {
                                     kind: root.view-kinds[root.view-order[pos]];
                                     icon: root.view-icons[root.view-order[pos]];
                                     ext: root.view-exts[root.view-order[pos]];
+                                    renaming: root.renaming != "" && root.renaming == root.view-names[root.view-order[pos]];
+                                    ext-len: root.view-exts[root.view-order[pos]].character-count;
+                                    rename-draft <=> root.rename-draft;
                                     selected: (root.view-names[root.view-order[pos]] == root.sel-names[0] || root.view-names[root.view-order[pos]] == root.sel-names[1] || root.view-names[root.view-order[pos]] == root.sel-names[2] || root.view-names[root.view-order[pos]] == root.sel-names[3] || root.view-names[root.view-order[pos]] == root.sel-names[4] || root.view-names[root.view-order[pos]] == root.sel-names[5] || root.view-names[root.view-order[pos]] == root.sel-names[6] || root.view-names[root.view-order[pos]] == root.sel-names[7] || root.view-names[root.view-order[pos]] == root.sel-names[8] || root.view-names[root.view-order[pos]] == root.sel-names[9] || root.view-names[root.view-order[pos]] == root.sel-names[10] || root.view-names[root.view-order[pos]] == root.sel-names[11]);
                                     cut: root.cut-folder == root.cur-key && (root.view-names[root.view-order[pos]] == root.cut-names[0] || root.view-names[root.view-order[pos]] == root.cut-names[1] || root.view-names[root.view-order[pos]] == root.cut-names[2] || root.view-names[root.view-order[pos]] == root.cut-names[3] || root.view-names[root.view-order[pos]] == root.cut-names[4] || root.view-names[root.view-order[pos]] == root.cut-names[5] || root.view-names[root.view-order[pos]] == root.cut-names[6] || root.view-names[root.view-order[pos]] == root.cut-names[7] || root.view-names[root.view-order[pos]] == root.cut-names[8] || root.view-names[root.view-order[pos]] == root.cut-names[9] || root.view-names[root.view-order[pos]] == root.cut-names[10] || root.view-names[root.view-order[pos]] == root.cut-names[11]);
                                     modifiers(c) => { root.ctrl-held = c; }
@@ -2680,6 +2814,9 @@ export component ExplorerView inherits Rectangle {
                                     }
                                     back => { root.go-back(); }
                                     forward => { root.go-forward(); }
+                                    rename-commit => { root.commit-rename(); }
+                                    rename-cancel => { root.cancel-rename(); }
+                                    rename-edited(text) => { root.rename-draft = text; }
                                     }
                                     }
                                     Rectangle {
@@ -2727,6 +2864,9 @@ export component ExplorerView inherits Rectangle {
                                     kind: root.view-kinds[root.view-order[pos]];
                                     icon: root.view-icons[root.view-order[pos]];
                                     ext: root.view-exts[root.view-order[pos]];
+                                    renaming: root.renaming != "" && root.renaming == root.view-names[root.view-order[pos]];
+                                    ext-len: root.view-exts[root.view-order[pos]].character-count;
+                                    rename-draft <=> root.rename-draft;
                                     selected: (root.view-names[root.view-order[pos]] == root.sel-names[0] || root.view-names[root.view-order[pos]] == root.sel-names[1] || root.view-names[root.view-order[pos]] == root.sel-names[2] || root.view-names[root.view-order[pos]] == root.sel-names[3] || root.view-names[root.view-order[pos]] == root.sel-names[4] || root.view-names[root.view-order[pos]] == root.sel-names[5] || root.view-names[root.view-order[pos]] == root.sel-names[6] || root.view-names[root.view-order[pos]] == root.sel-names[7] || root.view-names[root.view-order[pos]] == root.sel-names[8] || root.view-names[root.view-order[pos]] == root.sel-names[9] || root.view-names[root.view-order[pos]] == root.sel-names[10] || root.view-names[root.view-order[pos]] == root.sel-names[11]);
                                     cut: root.cut-folder == root.cur-key && (root.view-names[root.view-order[pos]] == root.cut-names[0] || root.view-names[root.view-order[pos]] == root.cut-names[1] || root.view-names[root.view-order[pos]] == root.cut-names[2] || root.view-names[root.view-order[pos]] == root.cut-names[3] || root.view-names[root.view-order[pos]] == root.cut-names[4] || root.view-names[root.view-order[pos]] == root.cut-names[5] || root.view-names[root.view-order[pos]] == root.cut-names[6] || root.view-names[root.view-order[pos]] == root.cut-names[7] || root.view-names[root.view-order[pos]] == root.cut-names[8] || root.view-names[root.view-order[pos]] == root.cut-names[9] || root.view-names[root.view-order[pos]] == root.cut-names[10] || root.view-names[root.view-order[pos]] == root.cut-names[11]);
                                     modifiers(c) => { root.ctrl-held = c; }
@@ -2740,6 +2880,9 @@ export component ExplorerView inherits Rectangle {
                                     }
                                     back => { root.go-back(); }
                                     forward => { root.go-forward(); }
+                                    rename-commit => { root.commit-rename(); }
+                                    rename-cancel => { root.cancel-rename(); }
+                                    rename-edited(text) => { root.rename-draft = text; }
                                     }
                                     }
                                     Rectangle {
@@ -2787,6 +2930,9 @@ export component ExplorerView inherits Rectangle {
                                     kind: root.view-kinds[root.view-order[pos]];
                                     icon: root.view-icons[root.view-order[pos]];
                                     ext: root.view-exts[root.view-order[pos]];
+                                    renaming: root.renaming != "" && root.renaming == root.view-names[root.view-order[pos]];
+                                    ext-len: root.view-exts[root.view-order[pos]].character-count;
+                                    rename-draft <=> root.rename-draft;
                                     selected: (root.view-names[root.view-order[pos]] == root.sel-names[0] || root.view-names[root.view-order[pos]] == root.sel-names[1] || root.view-names[root.view-order[pos]] == root.sel-names[2] || root.view-names[root.view-order[pos]] == root.sel-names[3] || root.view-names[root.view-order[pos]] == root.sel-names[4] || root.view-names[root.view-order[pos]] == root.sel-names[5] || root.view-names[root.view-order[pos]] == root.sel-names[6] || root.view-names[root.view-order[pos]] == root.sel-names[7] || root.view-names[root.view-order[pos]] == root.sel-names[8] || root.view-names[root.view-order[pos]] == root.sel-names[9] || root.view-names[root.view-order[pos]] == root.sel-names[10] || root.view-names[root.view-order[pos]] == root.sel-names[11]);
                                     cut: root.cut-folder == root.cur-key && (root.view-names[root.view-order[pos]] == root.cut-names[0] || root.view-names[root.view-order[pos]] == root.cut-names[1] || root.view-names[root.view-order[pos]] == root.cut-names[2] || root.view-names[root.view-order[pos]] == root.cut-names[3] || root.view-names[root.view-order[pos]] == root.cut-names[4] || root.view-names[root.view-order[pos]] == root.cut-names[5] || root.view-names[root.view-order[pos]] == root.cut-names[6] || root.view-names[root.view-order[pos]] == root.cut-names[7] || root.view-names[root.view-order[pos]] == root.cut-names[8] || root.view-names[root.view-order[pos]] == root.cut-names[9] || root.view-names[root.view-order[pos]] == root.cut-names[10] || root.view-names[root.view-order[pos]] == root.cut-names[11]);
                                     modifiers(c) => { root.ctrl-held = c; }
@@ -2800,6 +2946,9 @@ export component ExplorerView inherits Rectangle {
                                     }
                                     back => { root.go-back(); }
                                     forward => { root.go-forward(); }
+                                    rename-commit => { root.commit-rename(); }
+                                    rename-cancel => { root.cancel-rename(); }
+                                    rename-edited(text) => { root.rename-draft = text; }
                                     }
                                     }
                                     Rectangle {
