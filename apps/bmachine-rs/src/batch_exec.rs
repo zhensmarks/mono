@@ -183,6 +183,9 @@ fn run_one_root(
     output: &str,
     okebase: &str,
     user_name: &str,
+    // Path DB port Rust — diteruskan ke Python via env BMACHINE_DB_PATH
+    // supaya skrip Master membaca pengaturan port ini, bukan DB C#.
+    db_path: &str,
     tx: &Sender<BatchExecMsg>,
     handle: &Arc<BatchRunHandle>,
 ) -> Option<i32> {
@@ -201,6 +204,7 @@ fn run_one_root(
         .arg("--okebase")
         .arg(okebase)
         .env("BMACHINE_USER_NAME", user_name)
+        .env("BMACHINE_DB_PATH", db_path)
         .env("PYTHONIOENCODING", "utf-8")
         .env("PYTHONUNBUFFERED", "1")
         .stdout(Stdio::piped())
@@ -347,6 +351,10 @@ pub fn start_batch_run(
     output_base: String,
     okebase: String,
     user_name: String,
+    // Path DB port Rust (BMachine-Rust/BMachine.db) — diteruskan ke Python
+    // via env BMACHINE_DB_PATH supaya skrip Master membaca pengaturan
+    // port ini, bukan DB C# (lihat buat_master.py / master_codes.py).
+    db_path: String,
 ) {
     handle.running.store(true, Ordering::SeqCst);
     handle.stop_requested.store(false, Ordering::SeqCst);
@@ -389,6 +397,7 @@ pub fn start_batch_run(
                 &output_base,
                 &okebase,
                 &user_name,
+                &db_path,
                 &tx,
                 &handle,
             );

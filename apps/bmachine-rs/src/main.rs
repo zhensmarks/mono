@@ -10777,6 +10777,21 @@ fn batch_start_run(
         output_base,
         okebase,
         user_name,
+        // DB port Rust — diteruskan ke Python via env BMACHINE_DB_PATH
+        // supaya skrip Master membaca pengaturan port ini, bukan DB C#.
+        db.as_ref()
+            .map(|d| {
+                d.lock()
+                    .map(|s| s.database_path.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+            })
+            .filter(|p| !p.is_empty())
+            .unwrap_or_else(|| {
+                crate::db::rust_app_data_dir()
+                    .join("BMachine.db")
+                    .to_string_lossy()
+                    .into_owned()
+            }),
     );
     ui.set_batch_running(true);
     sync_batch_to_open_window(batch_win, ui);

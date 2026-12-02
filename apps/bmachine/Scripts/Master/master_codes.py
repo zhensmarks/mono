@@ -383,11 +383,23 @@ def build_registry(db_path=None, cache_path=None, use_cache=True, force=False):
 
     Cache di %APPDATA%\\BMachine\\master_index.json — di-refresh kalau folder
     master berubah (mtime / jumlah psd), jadi menambah psd baru tetap kebaca.
+
+    Port Rust memberi tahu DB mana yang dipakai lewat env BMACHINE_DB_PATH
+    — cache ikut pindah ke folder DB itu supaya C# dan Rust tidak berbagi
+    cache yang bisa basi (path master beda). Bila env tidak diset
+    (dijalankan dari C#), perilaku lama (DB + cache C#).
     """
+    env_db = os.environ.get("BMACHINE_DB_PATH", "").strip()
     if db_path is None:
-        db_path = os.path.join(os.environ.get("APPDATA", ""), "BMachine", "BMachine.db")
+        if env_db:
+            db_path = env_db
+        else:
+            db_path = os.path.join(os.environ.get("APPDATA", ""), "BMachine", "BMachine.db")
     if cache_path is None:
-        cache_path = os.path.join(os.environ.get("APPDATA", ""), "BMachine", "master_index.json")
+        if env_db:
+            cache_path = os.path.join(os.path.dirname(env_db), "master_index.json")
+        else:
+            cache_path = os.path.join(os.environ.get("APPDATA", ""), "BMachine", "master_index.json")
 
     candidates = []   # (name, path)
     if os.path.exists(db_path):

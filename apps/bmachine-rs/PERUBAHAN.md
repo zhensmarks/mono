@@ -1,3 +1,16 @@
+## 2026-12-02 — Dex (abeng 21:31) — Skrip Master .py harus baca DB port Rust (env BMACHINE_DB_PATH)
+
+- Diubah:
+  - `src/batch_exec.rs`: `start_batch_run` + `run_one_root` terima `db_path` baru; spawn Python kini set env `BMACHINE_DB_PATH` (= path DB port Rust) di samping `BMACHINE_USER_NAME` / `PYTHONIOENCODING` / `PYTHONUNBUFFERED`.
+  - `src/main.rs` (`batch_start_run`): kirim path DB yang sedang dipakai (dari `DatabaseService.database_path`, fallback `rust_app_data_dir()/BMachine.db`).
+  - `apps/bmachine/Scripts/Master/buat_master.py`: `find_db_path()` cek env `BMACHINE_DB_PATH` dulu (bila diset + file ada, pakai itu); bila tidak diset, fallback perilaku lama (DB C# `%APPDATA%\BMachine\BMachine.db`).
+  - `apps/bmachine/Scripts/Master/master_codes.py`: `build_registry()` cek env `BMACHINE_DB_PATH` dulu (DB + cache `master_index.json` ikut pindah ke folder DB itu, supaya C# dan Rust tidak berbagi cache basi); bila tidak diset, perilaku lama (DB + cache C#).
+  - PENYIMPANGAN dari AGENTS.md ("Jangan sentuh apps/bmachine/"): abeng 21:31 eksplisit menyuruh cek + sesuaikan skrip Action/Master dengan aplikasi baru — instruksi user menang. Perubahan skrip bersifat backward-compatible (C# tidak set env → perilaku C# tidak berubah sama sekali).
+- Alasan: sejak DB dipisah (1 Des, d1acd78) port Rust memakai `%APPDATA%\BMachine-Rust\BMachine.db`, tapi skrip Master membaca DB langsung dari path C# yang di-hardcode — `buat_master.py` (Configs.Master.OkeBase / LocalOutput) dan `master_codes.py` (registry Manasik10RP/Manasik8R/Wisuda10RP/Wisuda8R/PasFoto + AdditionalPaths). Bila abeng mengubah path master/output di Settings Rust, skrip akan memakai nilai C# yang lama/stale. 7 skrip terdampak lewat `master_codes` / `find_db_path`: buat_master, buat_master_duplikat, manasik, wisuda, profesi_flat, tambahan_flat, _buat_master_buka_edit.
+- TIDAK perlu disesuaikan (dicek 21:31): Action *.jsx — SEND-LOGO/SEND-TEXT baca `doc_info.json` dari `BMachine.v2` (dipakai BERSAMA kedua app, tidak dipisah); replace.jsx pakai `$.global.BMachineBatchContext` (wrapper Rust sudah set dengan benar, paritas C# LaunchReplaceScriptAsync); save_master.jsx baca `save_master_config.json` dari Folder.userData Photoshop (independen dari app). batch_wrapper.py (spawn target + teruskan env), psdbucin_v3.pyw, folder_locker_v2.py, bdater_process.jsx — tidak baca DB. Argumen batch Rust (`--target/--pilihan/--master/--master2/--master3/--output/--okebase` + env BMACHINE_USER_NAME) SAMA PERSIS dengan C# BatchViewModel.cs. Installer (build-release.ps1) menyalin Master/*.py dari `apps/bmachine/Scripts` — perbaikan skrip ikut build berikutnya otomatis.
+- Terverifikasi: `cargo check` VM exit 0 (2m 31s, 73 warning pra-ada). Python (DB palsu Rust vs C#): env diset → find_db = DB Rust, OkeBase = nilai Rust, registry prefix MNS dari DB Rust; env tidak diset → fallback DB C# + nilai C#. GUI batch end-to-end di PC BELUM dites (butuh build rilis baru + RDP).
+- Masih terbuka: verifikasi batch end-to-end di PC (ubah path master di Settings Rust → jalankan batch → pastikan skrip pakai path baru).
+
 ## 2026-12-02 — Dex (abeng 21:21–21:22) — Aplikasi generator kode Sakuga (klik 2x) + kunci password
 
 - Diubah:

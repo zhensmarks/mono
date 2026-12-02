@@ -30,6 +30,13 @@ import traceback
 
 
 def find_db_path():
+    # Port Rust (BMachine-Rust) memberi tahu DB mana yang dipakai lewat
+    # env BMACHINE_DB_PATH — skrip membaca pengaturan port itu, bukan
+    # DB C#. Bila env tidak diset (dijalankan dari C#), fallback ke
+    # perilaku lama (DB C# %APPDATA%\BMachine\BMachine.db).
+    env_db = os.environ.get("BMACHINE_DB_PATH", "").strip()
+    if env_db and os.path.exists(env_db):
+        return env_db
     appdata = os.environ.get("APPDATA", "")
     db_path = os.path.join(appdata, "BMachine", "BMachine.db")
     if os.path.exists(db_path):
