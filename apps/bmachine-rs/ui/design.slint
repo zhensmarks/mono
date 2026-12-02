@@ -2196,8 +2196,15 @@ export component StatWidget inherits Rectangle {
                     color: Design.text-secondary;
                     letter-spacing: 1px * scale;
                     vertical-alignment: center;
+                    // Aturan abeng (2 Des 2026): teks TIDAK BOLEH
+                    // keluar dari wadahnya — label mengambil sisa
+                    // lebar kartu (dorong panah ke kanan) dan
+                    // di-elide ("…") bila tidak muat, bukan menggambar
+                    // ke luar kartu. Spacer lama dihapus: stretch
+                    // label sudah mendorong panah ke kanan.
+                    horizontal-stretch: 1;
+                    overflow: elide;
                 }
-                Rectangle { horizontal-stretch: 1; }
                 // Panah buka-window — TouchArea sendiri di atas TouchArea
                 // badan (paling atas di area ini, jadi klik panah hanya
                 // memicu arrow-clicked, bukan clicked). Ukuran eksplisit
@@ -2304,8 +2311,12 @@ export component StatWidget inherits Rectangle {
                     color: Design.text-secondary;
                     letter-spacing: 1px * scale;
                     vertical-alignment: center;
+                    // Sama seperti mode biasa (2 Des 2026): label
+                    // mengambil sisa lebar dan di-elide bila tidak
+                    // muat — teks tidak boleh keluar dari kartu.
+                    horizontal-stretch: 1;
+                    overflow: elide;
                 }
-                Rectangle { horizontal-stretch: 1; }
                 arrow-touch-gauge := TouchArea {
                     width: 28px * scale;
                     height: 100%;

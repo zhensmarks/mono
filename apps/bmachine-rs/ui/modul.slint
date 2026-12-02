@@ -1860,14 +1860,15 @@ export component LeaderboardView inherits Rectangle {
                     mouse-cursor: pointer;
                     clicked => { root.lb-loading = true; }
                 }
-                Text {
-                    text: "↻";
-                    font-size: 14px;
-                    font-weight: 700;
-                    color: #ffffff;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    width: 100%; height: 100%;
+                // Ikon refresh vektor (2 Des 2026, abeng: "iconnya
+                // tidak terbaca") — glyph teks "↻" jadi tofu di Windows
+                // (Inter tidak punya glyph itu, PR #12).
+                SvgIcon {
+                    name: "refresh";
+                    size: 16px;
+                    icon-color: #ffffff;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
                 }
             }
         }

@@ -1,3 +1,17 @@
+## 2026-12-02 — Dex (laporan abeng 18:19–18:20, uji build rilis di PC) — Label StatWidget di-elide, ikon refresh tofu diganti vektor, Daftar Forja awalnya kosong
+
+- Diubah:
+  - `ui/design.slint` (StatWidget, mode biasa + template gauge): label (EDITING/REVISION/LATE/POINTS) kini mengambil sisa lebar kartu (`horizontal-stretch: 1`) dan `overflow: elide` — laporan abeng 18:19 ("banyak yang keluar keluar"): label miring tebal 13px + letter-spacing 1px menggambar ke luar tepi kanan kartu (tanpa clip). Spacer lama dihapus (stretch label sudah mendorong panah ke kanan).
+  - `ui/batch.slint` + `ui/modul.slint`: glyph teks "↻" (tombol refresh Forja + tombol refresh tree + FAB Leaderboard) diganti ikon vektor `icon: "refresh"` (Hairline) — laporan abeng 18:20 ("hilang" / "iconnya tidak terbaca"): "↻" jadi tofu di Windows karena Inter tidak punya glyph itu (PR #12). Glyph "×" dibiarkan (ada di Inter, terbukti tampil).
+  - `src/main.rs` (`reguler_display_rows` + status Daftar): Daftar Forja Reguler AWALNYA KOSONG — hanya muncul hasil sesuai yang dicari (laporan abeng 18:20: "forja reguler tuh awalnya kosong saja, dan akan muncul sesuai di cari tidak perlu harus muncul"). Tanpa query cari, `reguler_display_rows` mengembalikan kosong; status kosong menampilkan "Ketik nama sekolah untuk mencari" (bukan "Tidak ada sekolah" yang menyiratkan root kosong). Filter bulan tetap berlaku pada hasil cari.
+- Alasan: laporan polish abeng saat menguji build rilis v0.2.0 di PC (18:19–18:20).
+- Terverifikasi: `cargo check` VM exit 0 (2m36s, 73 warning pra-ada, jumlah sama seperti sebelum perubahan — tidak ada warning baru).
+- Masih terbuka:
+  - Verifikasi GUI Windows (label StatWidget tidak keluar kartu, ikon refresh terbaca, Daftar Forja kosong saat buka + muncul saat mengetik cari + status "Ketik nama sekolah untuk mencari") — butuh build + jalan di PC (RDP berikutnya).
+  - Radial Menu Settings tidak bisa scroll di jendela kecil + tombol "Rekam Shortcut" tak terlihat — perbaikan terpisah (restruktur Flickable + flag interactive roda), belum dikerjakan.
+  - Radial Sakuga (ungu + comic + efek hover), radial hold + pindah page 2 tanpa klik, Toggle Sakuga ala galeri, tombol X panel Settings — belum dikerjakan, lihat daftar antrean.
+  - Upload GitHub rilis BETA ditahan — menunggu konfirmasi abeng soal secret lisensi Sakuga PLACEHOLDER.
+
 ## 2026-12-02 — Dex (laporan abeng 18:11–18:13, uji build rilis di PC) — Polish tombol Settings + toast ke atas
 
 - Diubah:

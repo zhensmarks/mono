@@ -8972,6 +8972,13 @@ fn reguler_display_rows(
     st: &batch::BatchState,
     scan: &RegulerScanState,
 ) -> (Vec<batch::RegulerRow>, bool) {
+    // Aturan abeng (2 Des 2026): Daftar Forja Reguler AWALNYA KOSONG —
+    // hanya muncul hasil sesuai yang dicari. Tanpa query cari, Daftar
+    // kosong (bukan menumpahkan semua sekolah hasil scan). Filter
+    // bulan tetap berlaku pada hasil cari.
+    if scan.filter.trim().is_empty() {
+        return (Vec::new(), false);
+    }
     let month = effective_reguler_month(scan);
     let filtered = batch::filter_reguler_rows(&scan.all, &scan.filter, &month);
     if !filtered.is_empty() || !month.is_empty() {
@@ -9070,6 +9077,11 @@ fn push_reguler_to_ui_inner(
         "Memindai…".to_string()
     } else if row_count == 0 && scan.dir.is_empty() {
         "Pilih direktori dulu".to_string()
+    } else if row_count == 0 && scan.filter.trim().is_empty() {
+        // Aturan abeng (2 Des 2026): Daftar awalnya kosong — beri tahu
+        // user untuk mengetik cari, bukan "Tidak ada sekolah" (yang
+        // menyiratkan root kosong padahal sekolahnya ada).
+        "Ketik nama sekolah untuk mencari".to_string()
     } else if row_count == 0 {
         "Tidak ada sekolah".to_string()
     } else {

@@ -1189,7 +1189,10 @@ export component BatchView inherits Rectangle {
                             // Spacer: dorong ↻ + × ke ujung kanan.
                             Rectangle { horizontal-stretch: 1; }
                             IconBtn {
-                                glyph: "↻";
+                                // Ikon refresh vektor (2 Des 2026, abeng:
+                                // "iconnya tidak terbaca") — glyph "↻"
+                                // jadi tofu di Windows (PR #12).
+                                icon: "refresh";
                                 variant: "ghost";
                                 scale: root.ui-scale;
                                 size: 36px;
@@ -1312,7 +1315,12 @@ export component BatchView inherits Rectangle {
                                 selected(index) => { root.reguler-selected-idx = -1; root.batch-reguler-month-picked(index); }
                             }
                             IconBtn {
-                                glyph: "↻";
+                                // Ikon refresh vektor (2 Des 2026, abeng:
+                                // "iconnya tidak terbaca") — glyph teks
+                                // "↻" jadi tofu di Windows (Inter tidak
+                                // punya glyph itu, PR #12); pakai icon
+                                // "refresh" (Hairline) supaya terbaca.
+                                icon: "refresh";
                                 variant: "ghost";
                                 scale: 1;
                                 size: 36px;
