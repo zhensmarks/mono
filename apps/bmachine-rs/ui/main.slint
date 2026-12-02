@@ -4576,33 +4576,24 @@ export component AppWindow inherits Window {
         border-top-left-radius: root.app-chrome == "native" ? 0px : Design.radius-xl;
         border-top-right-radius: root.app-chrome == "native" ? 0px : Design.radius-xl;
 
-        title-drag := TouchArea {
+        // Drag titlebar via WindowMoveArea (Slint bawaan, 2 Des 2026):
+        // ganti TouchArea manual + os_drag::begin_os_drag — loop drag
+        // OS menelan event button-up sehingga flag `dragging` + state
+        // pointer Slint macet, lalu klik kiri sesudahnya tidak
+        // merespons (bug klik mati sesudah resize/FancyZone, ronde 8).
+        // WindowMoveArea dikelola backend Slint (drag OS + snap /
+        // FancyZones tetap jalan, state dibersihkan saat release);
+        // klik biasa tidak menggeser window; TouchArea anak tetap
+        // interaktif (dobel-klik untuk maximize).
+        title-drag := WindowMoveArea {
             x: root.app-chrome-button-position == "left" ? 130px : 0px;
             y: 0;
             width: parent.width - (root.app-chrome-button-position == "left" ? 130px : 108px);
             height: 100%;
-            property <length> press-x: 0px;
-            property <length> press-y: 0px;
-            property <bool> dragging: false;
-            pointer-event(ev) => {
-                if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
-                    self.press-x = self.mouse-x;
-                    self.press-y = self.mouse-y;
-                    self.dragging = true;
-                    // OS drag dulu (Windows: snap/FancyZones); drag
-                    // manual di bawah tetap jalan sebagai fallback
-                    // (Linux) dan tidak melawan OS drag — selama loop
-                    // drag OS berjalan tidak ada event move ke sini.
-                    root.win-drag-start();
-                } else if (ev.kind == PointerEventKind.up) {
-                    self.dragging = false;
-                } else if (ev.kind == PointerEventKind.cancel) {
-                    self.dragging = false;
-                } else if (ev.kind == PointerEventKind.move && self.dragging) {
-                    root.win-move(self.mouse-x - self.press-x, self.mouse-y - self.press-y);
-                }
+            TouchArea {
+                width: 100%; height: 100%;
+                double-clicked => { root.win-maximize(); }
             }
-            double-clicked => { root.win-maximize(); }
         }
 
         HorizontalLayout {
@@ -4656,28 +4647,17 @@ export component AppWindow inherits Window {
     // ke konten (ujung atas avatar/kapsul nav ±8px). Klik tengah
     // avatar/kapsul tetap jalan; tombol header overlay duduk di
     // bawah pita ini.
-    if root.app-chrome == "headless" && root.app-stage == "main" : TouchArea {
+    // Drag via WindowMoveArea (Slint bawaan, 2 Des 2026) — alasan
+    // sama seperti title-drag di atas (TouchArea manual + OS drag
+    // menelan button-up → klik kiri mati sesudah resize/FancyZone).
+    if root.app-chrome == "headless" && root.app-stage == "main" : WindowMoveArea {
         x: 0; y: 0;
         width: 100%;
         height: 28px;
-        property <length> press-x: 0px;
-        property <length> press-y: 0px;
-        property <bool> dragging: false;
-        pointer-event(ev) => {
-            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
-                self.press-x = self.mouse-x;
-                self.press-y = self.mouse-y;
-                self.dragging = true;
-                root.win-drag-start();
-            } else if (ev.kind == PointerEventKind.up) {
-                self.dragging = false;
-            } else if (ev.kind == PointerEventKind.cancel) {
-                self.dragging = false;
-            } else if (ev.kind == PointerEventKind.move && self.dragging) {
-                root.win-move(self.mouse-x - self.press-x, self.mouse-y - self.press-y);
-            }
+        TouchArea {
+            width: 100%; height: 100%;
+            double-clicked => { root.win-maximize(); }
         }
-        double-clicked => { root.win-maximize(); }
     }
 
     // ===== FASE 5: DIALOG MODAL & SPLASH SCREEN =====

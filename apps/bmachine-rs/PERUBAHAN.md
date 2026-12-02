@@ -1,3 +1,14 @@
+## 2026-12-02 — Dex (abeng 21:45, ronde RDP 8) — Drag titlebar pakai WindowMoveArea (perbaiki klik mati sesudah resize/FancyZone)
+
+- Diubah:
+  - `ui/main.slint` (AppWindow, 2 tempat): `title-drag` (titlebar custom, CUSTOM/WRAPPED) + pita drag headless 28px (HEADLESS) diganti dari `TouchArea` manual + `win-drag-start()`/`win-move()` menjadi `WindowMoveArea` bawaan Slint (+ TouchArea anak transparan hanya untuk `double-clicked` → maximize). Callback `win-drag-start` / `win-move` + handler Rust `os_drag::begin_os_drag` / `move_window_manual` dibiarkan (masih dipakai window sekunder di windows.slint + panel header-drag main.slint:996); `os_drag.rs` tidak diubah.
+- Alasan: bug klik mati sesudah FancyZone/resize (abeng 21:45, tereproduksi ronde RDP 8): Win+Up maximize + Win+Down restore → klik kiri mati (panah EDITING, badan widget, tombol × Leaderboard); pulih sesudah klik kanan sekali. Win+Left/Right tidak menggerakkan window Rust sama sekali; C# tidak kena. Akar masalah (ditelusuri ke sumber Slint 1.19.1 / winit 0.30.13): (1) drag manual memanggil `begin_os_drag` (ReleaseCapture + PostMessageW WM_NCLBUTTONDOWN HTCAPTION) — loop drag OS menelan event button-up sehingga flag `dragging` + state pointer Slint macet (sudah didokumentasikan di os_drag.rs, 2 Des); (2) backend winit Slint menelan klik kiri bila `current_resize_direction` != None (`winitwindowadapter.rs`, MouseInput → `handle_resize` + return, tanpa dispatch) — arah resize itu hanya dihitung ulang saat CursorMoved dan TIDAK di-reset saat Resized, jadi bisa basi sesudah maximize/restore. `WindowMoveArea` dikelola backend Slint sendiri: drag OS + snap/FancyZones tetap jalan, state `pressed` dibersihkan saat release/exit, klik biasa tidak menggeser window, TouchArea anak tetap interaktif.
+- Terverifikasi: `cargo check` VM exit 0 (3m 25s, 73 warning pra-ada — sama seperti sebelum perubahan). GUI di PC BELUM dites (butuh build rilis baru + RDP: drag titlebar, dobel-klik maximize, Win+Up/Down lalu klik, FancyZone).
+- Masih terbuka:
+  - Verifikasi GUI di PC (ronde RDP): apakah klik sesudah Win+Up/Down + FancyZone kini normal; apakah drag titlebar + dobel-klik maximize + tombol min/max/× tetap jalan di CUSTOM dan HEADLESS.
+  - Bila bug klik masih muncul, kandidat berikutnya: `resize-border-width: 8px` (zona resize Slint menelan klik bila `current_resize_direction` basi) — perlu dites di NATIVE chrome (bila tidak kena di native → frameless-specific) dan dengan `resize-border-width: 0` sebagai diagnostik.
+  - Window sekunder (windows.slint: 7 drag TouchArea manual) + panel header-drag (main.slint:996) masih pakai pola lama — ganti ke WindowMoveArea bila verifikasi main window berhasil.
+
 ## 2026-12-02 — Dex (abeng 21:31) — Skrip Master .py harus baca DB port Rust (env BMACHINE_DB_PATH)
 
 - Diubah:
