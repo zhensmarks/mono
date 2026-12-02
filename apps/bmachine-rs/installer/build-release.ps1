@@ -129,7 +129,7 @@ try {
 Write-Host "[3/6] Menulis payload LAN (dist/lan) ..." -ForegroundColor Yellow
 if (Test-Path $LanDir) { Remove-Item $LanDir -Recurse -Force }
 New-Item -ItemType Directory -Path (Join-Path $LanDir "payload") -Force | Out-Null
-Copy-Item -LiteralPath (Join-Path $StagingDir "*") -Destination (Join-Path $LanDir "payload") -Recurse -Force
+Copy-Item -Path (Join-Path $StagingDir "*") -Destination (Join-Path $LanDir "payload") -Recurse -Force
 $manifest = @{
     version = $Version
     releasedAt = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")

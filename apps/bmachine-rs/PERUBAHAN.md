@@ -1,3 +1,15 @@
+## 2026-12-02 — Dex (temuan agen build RDP 17:33: payload LAN kosong sesudah build rilis PC) — Copy payload LAN di build-release.ps1 diperbaiki
+
+- Diubah:
+  - `installer/build-release.ps1:132`: `Copy-Item -LiteralPath (Join-Path $StagingDir "*")` → `Copy-Item -Path ...` (satu kata). `-LiteralPath` tidak mengembangkan wildcard `*`, jadi salinan staging → `dist/lan/payload` diam-diam tidak terjadi (payload kosong, 0 file) padahal manifest.json sudah ditulis seolah payload ada. Build rilis v0.2.0 di PC 17:33 sempat kena bug ini; agen RDP melengkapi manual (`Copy-Item -Path installer\staging\* ...`) sehingga payload kini 14 file, konsisten dengan manifest.
+  - Ikut di-commit: `Cargo.lock` (satu baris: nama package `bmachine-slint-demo` → `bmachine`) — sisa rename ed51da0 yang belum ter-commit; build rilis PC sudah membuktikan lock ini konsisten.
+- Alasan: BUG pra-ada di script rilis (bukan dari agen RDP) — payload LAN (untuk update via LAN) kosong tanpa error, jadi updater LAN akan menerima manifest yang menunjuk payload kosong. Ditemukan saat verifikasi artefak build rilis v0.2.0 di PC.
+- Terverifikasi: perbaikan script BELUM diuji ulang end-to-end (satu kata, `-Path` mengembangkan wildcard; pola sama dipakai agen RDP saat melengkapi manual dan berhasil). Build rilis PC v0.2.0 SUDAH LOLOS sebelum perbaikan ini: `cargo build --release` lolos ~5 mnt (exe 17:20), installer + portable + SHA256SUMS jadi 17:33 (`BMachine-Setup-0.2.0.exe` 18.842.841 byte sha256 991a6139…, `BMachine-Portable-0.2.0.exe` 100.777.194 byte sha256 0dd28a28…, staging 14 file hanya yang diizinkan, manifest cocok); smoke test binary rilis jalan (BUG-1 tab Trello LOLOS, Forja 521 sekolah Agustus 2026, Ctrl+N buka Explorer baru). Verifikasi ulang script sesudah perbaikan: build rilis berikutnya di PC.
+- Masih terbuka:
+  - NSIS tidak terpasang permanen di PC (agen RDP pakai NSIS 3.11 portable di %TEMP%, hanya sesi itu) — build rilis berikutnya akan gagal lagi di makensis bila NSIS belum dipasang permanen. Saran: pasang NSIS resmi di PC abeng saat ada kesempatan.
+  - Verifikasi context menu TIDAK KONKLUSIF (klik-kanan area kosong Explorer tidak memunculkan menu di screenshot, window Explorer lalu tidak tampak; penyebab belum dipastikan) — retest RDP berikutnya.
+  - Upload GitHub rilis BETA ditahan — menunggu konfirmasi abeng soal secret lisensi Sakuga PLACEHOLDER di binary rilis.
+
 ## 2026-12-02 — Dex (abeng 14:37: dari demo menjadi BETA, opsi 1) — Package/binary diganti `bmachine-slint-demo` → `bmachine`
 
 - Diubah:
