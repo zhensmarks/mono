@@ -1499,7 +1499,16 @@ export component CardListWindow inherits Window {
                             row-touch := TouchArea {
                                 mouse-cursor: pointer;
                                 clicked => {
-                                    if (!root.drag-suppress) { root.selected-idx = idx; }
+                                    // Cegah buka detail sesudah drag
+                                    // (2 Des 2026): `clicked` bisa
+                                    // diproses SEBELUM pointer-event(up)
+                                    // di TouchArea list menaikkan
+                                    // drag-suppress, jadi cek juga
+                                    // drag-active (masih true selama
+                                    // drag). Klik murni: drag-active
+                                    // false (threshold 6px tak tercapai)
+                                    // dan drag-suppress false.
+                                    if (!root.drag-suppress && !root.drag-active) { root.selected-idx = idx; }
                                 }
                                 // Klik kanan di baris = tutup window
                                 // (daftar tidak punya detail terbuka;
@@ -1590,7 +1599,10 @@ export component CardListWindow inherits Window {
                                         height: 100%;
                                         mouse-cursor: pointer;
                                         clicked => {
-                                            if (!root.drag-suppress) {
+                                            // Sama seperti baris: jangan
+                                            // toggle checkbox sesudah drag
+                                            // (cek drag-active juga).
+                                            if (!root.drag-suppress && !root.drag-active) {
                                                 root.card-done[idx] = !root.card-done[idx];
                                                 root.toggle-done(idx);
                                             }

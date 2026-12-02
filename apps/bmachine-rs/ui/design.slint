@@ -2040,7 +2040,14 @@ export component StatWidget inherits Rectangle {
     // tetap besar di kartu 614 px (1280×800).
     // Suffix = 25% dari font nilai. Rata bawah dihitung dari
     // kedua ukuran ini.
-    property <length> val-size: root.width * 0.18;
+    // Ukuran font nilai: proporsional lebar kartu, TAPI dibatasi
+    // tinggi kartu (2 Des 2026). Di window lebar-pendek, lebar kartu
+    // besar tapi baris pendek — angka ikut lebar saja membuat angka
+    // kepotong di tepi bawah. Batas = (tinggi - overhead 68px) /
+    // 1.25 (tinggi baris nilai), overhead = padding 40 + label 20
+    // + spacer 8. Lantai 10px supaya tidak negatif di kartu sangat
+    // pendek. Di ukuran desain, batas lebar yang menang (tidak berubah).
+    property <length> val-size: max(10px, min(root.width * 0.18, (root.height - 68px) / 1.25));
     property <length> suffix-size: root.val-size * 0.25;
     // Skala fluid: mengikuti ukuran window (1 = ukuran desain,
     // >1 saat window besar). Diberi AppWindow via card-scale.

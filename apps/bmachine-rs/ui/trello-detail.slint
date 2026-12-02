@@ -621,58 +621,80 @@ export component TrelloDetailPanel inherits Rectangle {
         HorizontalLayout {
             height: 32px;
             spacing: 8px;
+            // Split button COMMENT + gaya Sakuga (2 Des 2026):
+            // dulu Rectangle polos tanpa shadow/outline Sakuga,
+            // jadi beda sendiri dari CHECKLIST/MOVE (Btn). Pola
+            // Btn: root transparan + shadow offset sk-shadow +
+            // face outline sk-ink 2px + squash saat ditekan.
+            // Shadow = anak pertama root (bukan anak face) supaya
+            // clip face tidak memotongnya. Tekan = salah satu
+            // segmen ditekan (comment-seg-touch / arrow-seg-touch).
             Rectangle {
                 height: 32px;
-                background: Design.btn-secondary-bg;
-                border-width: 1px;
-                border-color: Design.btn-secondary-border;
-                border-radius: Design.radius-sm;
-                clip: true;
-                HorizontalLayout {
+                if Design.sk-active : Rectangle {
+                    x: (comment-seg-touch.pressed || arrow-seg-touch.pressed) ? 1px : 2px;
+                    y: (comment-seg-touch.pressed || arrow-seg-touch.pressed) ? 1px : 3px;
                     width: 100%;
                     height: 100%;
-                    spacing: 0;
-                    comment-seg := Rectangle {
-                        width: comment-label.preferred-width + 24px;
+                    background: Design.sk-shadow;
+                    border-radius: Design.radius-sm;
+                }
+                Rectangle {
+                    x: 0px;
+                    y: (Design.sk-active && (comment-seg-touch.pressed || arrow-seg-touch.pressed)) ? 2px : 0px;
+                    width: 100%;
+                    height: 100%;
+                    background: Design.btn-secondary-bg;
+                    border-width: Design.sk-active ? 2px : 1px;
+                    border-color: Design.sk-active ? Design.sk-ink : Design.btn-secondary-border;
+                    border-radius: Design.radius-sm;
+                    clip: true;
+                    HorizontalLayout {
+                        width: 100%;
                         height: 100%;
-                        background: comment-seg-touch.has-hover ? Design.btn-secondary-bg-hover : transparent;
-                        comment-seg-touch := TouchArea {
-                            width: 100%; height: 100%;
-                            mouse-cursor: pointer;
-                            clicked => { root.sub-panel = "comments"; }
-                        }
-                        comment-label := Text {
-                            text: "COMMENT";
-                            font-size: 12px;
-                            font-weight: 600;
-                            color: Design.text-primary;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                            width: 100%;
+                        spacing: 0;
+                        comment-seg := Rectangle {
+                            width: comment-label.preferred-width + 24px;
                             height: 100%;
+                            background: comment-seg-touch.has-hover ? Design.btn-secondary-bg-hover : transparent;
+                            comment-seg-touch := TouchArea {
+                                width: 100%; height: 100%;
+                                mouse-cursor: pointer;
+                                clicked => { root.sub-panel = "comments"; }
+                            }
+                            comment-label := Text {
+                                text: "COMMENT";
+                                font-size: 12px;
+                                font-weight: 600;
+                                color: Design.text-primary;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                                width: 100%;
+                                height: 100%;
+                            }
                         }
-                    }
-                    Rectangle {
-                        width: 1px;
-                        height: 100%;
-                        background: Design.btn-secondary-border;
-                    }
-                    arrow-seg := Rectangle {
-                        width: 16px;
-                        height: 100%;
-                        background: arrow-seg-touch.has-hover ? Design.btn-secondary-bg-hover : transparent;
-                        arrow-seg-touch := TouchArea {
-                            width: 100%; height: 100%;
-                            mouse-cursor: pointer;
-                            clicked => { root.open-comment-window(); }
+                        Rectangle {
+                            width: 1px;
+                            height: 100%;
+                            background: Design.btn-secondary-border;
                         }
-                        // PR #12: "▸" tidak ada di Inter → tofu; vektor.
-                        SvgIcon {
-                            name: "chevron-right";
-                            size: 10px;
-                            icon-color: Design.text-primary;
-                            x: (parent.width - self.width) / 2;
-                            y: (parent.height - self.height) / 2;
+                        arrow-seg := Rectangle {
+                            width: 16px;
+                            height: 100%;
+                            background: arrow-seg-touch.has-hover ? Design.btn-secondary-bg-hover : transparent;
+                            arrow-seg-touch := TouchArea {
+                                width: 100%; height: 100%;
+                                mouse-cursor: pointer;
+                                clicked => { root.open-comment-window(); }
+                            }
+                            // PR #12: "▸" tidak ada di Inter → tofu; vektor.
+                            SvgIcon {
+                                name: "chevron-right";
+                                size: 10px;
+                                icon-color: Design.text-primary;
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                            }
                         }
                     }
                 }

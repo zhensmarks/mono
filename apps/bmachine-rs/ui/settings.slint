@@ -373,6 +373,12 @@ component RadialWheelPreview inherits Rectangle {
     callback drag-preview(int, int);
     callback drag-commit(int);
     callback drag-cancel();
+    // Sinyal tekan roda (2 Des 2026): Flickable induk dimatikan
+    // (`interactive: false`) sejak TEKAN supaya gesture drag roda tidak
+    // direbut scroll — pola AGENTS.md. true saat slot-drag ditekan,
+    // false saat dilepas/batal. Hanya untuk slot yang bisa di-drag
+    // (tekan area kosong roda tidak mematikan scroll).
+    callback wheel-press(bool);
     // State drag (lokal komponen).
     property <int> drag-press-idx: -1;
     property <length> drag-press-x: 0px;
@@ -499,6 +505,9 @@ component RadialWheelPreview inherits Rectangle {
                 } else {
                     root.drag-press-idx = -1;
                 }
+                // Roda ditekan (slot bisa di-drag) → matikan scroll
+                // Flickable induk sejak TEKAN (pola AGENTS.md).
+                if (root.drag-press-idx >= 0) { root.wheel-press(true); }
             } else if (ev.kind == PointerEventKind.move && root.drag-press-idx >= 0) {
                 if (!root.drag-active) {
                     // Threshold 8px ala C# (jarak Euclidean).
@@ -543,6 +552,7 @@ component RadialWheelPreview inherits Rectangle {
                 root.drag-source = -1;
                 root.drag-target = -1;
                 root.drag-press-idx = -1;
+                root.wheel-press(false);
             } else if (ev.kind == PointerEventKind.cancel && root.drag-press-idx >= 0) {
                 if (root.drag-active) {
                     root.drag-cancel();
@@ -551,6 +561,7 @@ component RadialWheelPreview inherits Rectangle {
                 root.drag-source = -1;
                 root.drag-target = -1;
                 root.drag-press-idx = -1;
+                root.wheel-press(false);
             }
         }
     }
@@ -1126,6 +1137,9 @@ export component SettingsView inherits Rectangle {
     callback radial-drag-preview(int, int);
     callback radial-drag-commit(int);
     callback radial-drag-cancel();
+    // Roda radial sedang ditekan (2 Des 2026): Flickable Radial Menu
+    // non-interactive selama tekan supaya drag roda tidak direbut scroll.
+    property <bool> radial-wheel-pressed: false;
     // State lokal editor radial (bukan DB): halaman yang ditampilkan
     // + isi field rincian slot terpilih + konfirmasi dua-klik.
     property <int> radial-editor-page: 0;
@@ -4986,23 +5000,32 @@ export component SettingsView inherits Rectangle {
                 }
 
                 // ===== RADIAL MENU =====
-                // Roda di LUAR Flickable: Flickable merebut gesture
-                // drag untuk scroll, jadi drag roda tidak pernah sampai
-                // ke wheel-touch (29 Nov 2026). Roda + tab halaman =
-                // header tetap; daftar slot + rincian + gaya + shortcut
-                // di-scroll di Flickable bawahnya.
+                // SATU Flickable untuk seluruh isi (2 Des 2026):
+                // header roda + daftar slot + rincian + gaya +
+                // shortcut semua bisa di-scroll saat window pendek.
+                // Roda tetap bisa di-drag: Flickable non-interactive
+                // selama roda ditekan (radial-wheel-pressed) — pola
+                // AGENTS.md (matikan interactive sejak TEKAN). Dulu
+                // roda di LUAR Flickable (29 Nov 2026) karena Flickable
+                // merebut gesture drag; di window pendek header tetap
+                // itu memakan semua tinggi sehingga Flickable bawah
+                // dapat 0px dan tampilan mengunci.
                 sv-radial-menu := Rectangle {
                     x: 0; y: 0; width: 100%; height: 100%;
                     visible: root.group == "Radial Menu";
-                    VerticalLayout {
-                        alignment: start;
-                        spacing: Design.space-lg;
-                        padding-left: 16px;
-                        padding-right: 16px;
-                        padding-top: 16px;
-                        padding-bottom: Design.space-lg;
+                    radial-scroll := Flickable {
+                        x: 0; y: 0; width: 100%; height: 100%;
+                        interactive: !root.radial-wheel-pressed;
+                        VerticalLayout {
+                            x: 0; width: content-rect.width;
+                            alignment: start;
+                            spacing: Design.space-lg;
+                            padding-left: 16px;
+                            padding-right: 16px;
+                            padding-top: 16px;
+                            padding-bottom: Design.space-lg;
 
-                        Text {
+                            Text {
                             text: "RADIAL MENU";
                             font-size: Design.font-h3;
                             font-weight: 800;
@@ -5058,21 +5081,15 @@ export component SettingsView inherits Rectangle {
                                         drag-preview(src, tgt) => { root.radial-drag-preview(src, tgt); }
                                         drag-commit(idx) => { root.radial-drag-commit(idx); }
                                         drag-cancel() => { root.radial-drag-cancel(); }
+                                        wheel-press(pressed) => { root.radial-wheel-pressed = pressed; }
                                     }
                                 }
                             }
                         }
 
-                        // Daftar slot + rincian + gaya + shortcut:
-                        // di-scroll (roda di atas tetap terlihat).
-                        radial-list-scroll := Flickable {
-                            vertical-stretch: 1;
-                            VerticalLayout {
-                                x: 0; width: content-rect.width - 32px;
-                                alignment: start;
-                                spacing: Design.space-lg;
-
-                                Card {
+                        // Daftar slot + rincian + gaya + shortcut
+                        // (satu Flickable dengan roda di atas).
+                        Card {
                                     VerticalLayout {
                                         padding: Design.space-lg;
                                         spacing: Design.space-md;
@@ -5551,7 +5568,6 @@ export component SettingsView inherits Rectangle {
                                 }
                             }
                         }
-                            }
                         }
                     }
                 }

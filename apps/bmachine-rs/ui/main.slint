@@ -955,6 +955,17 @@ export component TaskManagerWindow inherits Window {
     title: "Tugas — " + Design.forja-name;
     width: 340px;
     height: 600px;
+    // Chrome window (2 Des 2026): sama seperti window sekunder lain
+    // (CardListWindow dsb.) — "native" = chrome bawaan OS, lainnya
+    // frameless + header internal bisa di-drag. Dulu tanpa no-frame
+    // sehingga window lepas selalu pakai titlebar native (dobel
+    // dengan header internal TUGAS + ×).
+    no-frame: root.chrome-style != "native";
+    in-out property <string> chrome-style: "custom";
+    // Drag header lewat OS (snap/FancyZones) + manual fallback,
+    // pola titlebar AppWindow.
+    callback drag-start();
+    callback move-window(length, length);
 
     in-out property <[TaskRow]> task-rows;
     callback cancel(string);
@@ -968,29 +979,54 @@ export component TaskManagerWindow inherits Window {
         VerticalLayout {
             padding: Design.space-md;
             spacing: Design.space-sm;
-            HorizontalLayout {
+            // Header internal = area drag window (frameless):
+            // TouchArea di bawah konten (× di atas, tetap bisa diklik).
+            Rectangle {
                 height: 28px;
-                spacing: 8px;
-                Text {
-                    text: "TUGAS";
-                    font-size: 13px;
-                    font-weight: 800;
-                    color: Design.text-primary;
-                    vertical-alignment: center;
+                header-drag := TouchArea {
+                    width: 100%; height: 100%;
+                    property <length> press-x: 0px;
+                    property <length> press-y: 0px;
+                    property <bool> dragging: false;
+                    pointer-event(ev) => {
+                        if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                            self.press-x = self.mouse-x;
+                            self.press-y = self.mouse-y;
+                            self.dragging = true;
+                            root.drag-start();
+                        } else if (ev.kind == PointerEventKind.up) {
+                            self.dragging = false;
+                        } else if (ev.kind == PointerEventKind.cancel) {
+                            self.dragging = false;
+                        } else if (ev.kind == PointerEventKind.move && self.dragging) {
+                            root.move-window(self.mouse-x - self.press-x, self.mouse-y - self.press-y);
+                        }
+                    }
                 }
-                Text {
-                    text: task-rows.length + " tugas";
-                    font-size: 11px;
-                    color: Design.text-muted;
-                    vertical-alignment: center;
-                }
-                Rectangle { horizontal-stretch: 1; }
-                IconBtn {
-                    glyph: "×";
-                    variant: "ghost";
-                    scale: 1;
-                    size: 28px;
-                    clicked => { root.closed(); }
+                HorizontalLayout {
+                    x: 0; y: 0; width: 100%; height: 100%;
+                    spacing: 8px;
+                    Text {
+                        text: "TUGAS";
+                        font-size: 13px;
+                        font-weight: 800;
+                        color: Design.text-primary;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: task-rows.length + " tugas";
+                        font-size: 11px;
+                        color: Design.text-muted;
+                        vertical-alignment: center;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    IconBtn {
+                        glyph: "×";
+                        variant: "ghost";
+                        scale: 1;
+                        size: 28px;
+                        clicked => { root.closed(); }
+                    }
                 }
             }
             HSeparator { }

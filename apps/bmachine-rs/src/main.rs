@@ -9361,11 +9361,27 @@ fn open_task_manager_window(
                     ui.set_task_manager_open(false);
                 }
             });
+            // Drag header internal (2 Des 2026): chrome disamakan
+            // dengan window sekunder lain (no-frame + drag OS).
+            let w_weak_drag = w.as_weak();
+            w.on_drag_start(move || {
+                if let Some(w) = w_weak_drag.upgrade() {
+                    os_drag::begin_os_drag(w.window());
+                }
+            });
+            let w_weak_move = w.as_weak();
+            w.on_move_window(move |dx, dy| {
+                if let Some(w) = w_weak_move.upgrade() {
+                    os_drag::move_window_manual(w.window(), dx, dy);
+                }
+            });
             *cell.borrow_mut() = Some(w);
         }
     }
     if let Some(w) = cell.borrow().as_ref() {
         theme::sync_design_to_task(ui, w);
+        // Chrome mengikuti pengaturan app (custom/native).
+        w.set_chrome_style(slint::SharedString::from(ui.get_app_chrome()));
         push_tasks_to_panel(cell, &st.lock().unwrap());
         let (x, y) = dock_task_panel_pos(ui);
         w.window()
