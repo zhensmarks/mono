@@ -7,13 +7,16 @@
 // `.slint` merendernya sebagai baris-baris segmen
 // (`MarkdownView` di ui/trello-detail.slint, model `MdLine`).
 //
-// Didukung: **bold**, *italic*, ***bold-italic***, `code`
-// inline, blok kode ``` ```, list bullet (`- `) + bernomor
-// (`1. `), heading `#`/`##`/`###`, quote `> `, link
-// `[teks](url)` + URL telanjang (otomatis jadi link),
-// mention `@nama` (chip aksen, klik = toast — belum ada data
-// member, Fase 6). Baris baru tunggal = baris baru (ala
-// Trello, bukan digabung jadi spasi).
+// Didukung: **bold**, *italic*, ***bold-italic***, ~~coret~~
+// (strikethrough), `code` inline, blok kode ``` ```, list bullet
+// (`- `) + bernomor (`1. `), heading `#`/`##`/`###`, quote `> `,
+// link `[teks](url)` + URL telanjang (otomatis jadi link),
+// gambar inline `![alt](url)` (dirender sebagai link yang bisa
+// diklik — bitmap inline penuh belum didukung Slint di sini;
+// klik membuka URL di browser/penampil bawaan), mention `@nama`
+// (chip aksen, klik = toast — belum ada data member, Fase 6).
+// Baris baru tunggal = baris baru (ala Trello, bukan digabung
+// jadi spasi).
 //
 // Word-wrap: greedy per kata dengan estimasi lebar karakter
 // (font proporsional Inter; faktor aman 0,97) — di Slint
@@ -29,6 +32,7 @@ pub enum MdSegKind {
     Bold,
     Italic,
     BoldItalic,
+    Strike,
     Code,
     Link,
     Mention,
@@ -274,6 +278,43 @@ pub fn parse_inline(s: &str) -> Vec<MdSeg> {
                 flush_buf(&mut segs, &mut buf);
                 segs.push(MdSeg { text, kind: MdSegKind::Link, url });
                 i = end;
+                continue;
+            }
+            buf.push(c);
+            i += 1;
+            continue;
+        }
+        // Gambar inline ![alt](url) — dirender sebagai link yang
+        // bisa diklik (teks = alt, tanpa "!" yang menggantung);
+        // bitmap inline penuh belum didukung renderer ini.
+        if c == '!' && i + 1 < chars.len() && chars[i + 1] == '[' {
+            if let Some((text, url, end)) = parse_link(&chars, i + 1) {
+                flush_buf(&mut segs, &mut buf);
+                segs.push(MdSeg { text, kind: MdSegKind::Link, url });
+                i = end;
+                continue;
+            }
+            buf.push(c);
+            i += 1;
+            continue;
+        }
+        // Strikethrough ~~teks~~ (harus sebelum cabang `*`/`_`
+        // tidak relevan — `~` tidak dipakai di tempat lain).
+        // Tanpa penutup -> literal (jangan telan `~` berikutnya).
+        if c == '~' {
+            if i + 1 < chars.len() && chars[i + 1] == '~' {
+                if let Some(end) = find_marker(&chars, i + 2, '~', 2) {
+                    let inner: String = chars[i + 2..end].iter().collect();
+                    if !inner.trim().is_empty() {
+                        flush_buf(&mut segs, &mut buf);
+                        segs.push(MdSeg { text: inner, kind: MdSegKind::Strike, url: String::new() });
+                        i = end + 2;
+                        continue;
+                    }
+                }
+                buf.push(c);
+                buf.push(c);
+                i += 2;
                 continue;
             }
             buf.push(c);
@@ -895,6 +936,7 @@ pub fn md_insert(kind: &str, text: &str, cursor: i32, anchor: i32) -> String {
         let replaced = match kind {
             "bold" => format!("**{sel}**"),
             "italic" => format!("*{sel}*"),
+            "strike" => format!("~~{sel}~~"),
             "code" => format!("`{sel}`"),
             "link" => format!("[{sel}](https://)"),
             "mention" => format!("@{sel}"),
@@ -912,6 +954,7 @@ pub fn md_insert(kind: &str, text: &str, cursor: i32, anchor: i32) -> String {
     let snippet: String = match kind {
         "bold" => "**teks tebal**".to_string(),
         "italic" => "*teks miring*".to_string(),
+        "strike" => "~~teks dicoret~~".to_string(),
         "code" => "`kode`".to_string(),
         "link" => "[teks](https://)".to_string(),
         "mention" => "@".to_string(),
@@ -983,6 +1026,37 @@ mod tests {
         assert!(segs.iter().all(|s| s.kind == MdSegKind::Plain));
         let segs = parse_inline("_miring_ dong");
         assert_eq!(segs[0].kind, MdSegKind::Italic);
+    }
+
+    #[test]
+    fn inline_strikethrough() {
+        let segs = parse_inline("ini ~~sudah tidak berlaku~~ lagi");
+        assert_eq!(
+            kinds(&segs),
+            vec![MdSegKind::Plain, MdSegKind::Strike, MdSegKind::Plain]
+        );
+        assert_eq!(segs[1].text, "sudah tidak berlaku");
+        // Tanpa penutup -> literal, `~` tidak ditelan.
+        let segs = parse_inline("a ~~b c");
+        assert!(segs.iter().all(|s| s.kind == MdSegKind::Plain));
+        assert_eq!(segs[0].text, "a ~~b c");
+        // Isi kosong / spasi saja -> literal.
+        let segs = parse_inline("a ~~~~ b");
+        assert!(segs.iter().all(|s| s.kind == MdSegKind::Plain));
+    }
+
+    #[test]
+    fn inline_image_link_renders_as_clickable_link() {
+        let segs = parse_inline("lihat ![foto](https://x.com/f.png) ya");
+        assert_eq!(
+            kinds(&segs),
+            vec![MdSegKind::Plain, MdSegKind::Link, MdSegKind::Plain]
+        );
+        assert_eq!(segs[1].text, "foto");
+        assert_eq!(segs[1].url, "https://x.com/f.png");
+        // `!` tanpa link valid tetap literal.
+        let segs = parse_inline("hei ![bukan link]");
+        assert!(segs.iter().all(|s| s.kind == MdSegKind::Plain));
     }
 
     #[test]
@@ -1111,6 +1185,7 @@ mod tests {
     fn md_insert_wrap_selection() {
         assert_eq!(md_insert("bold", "crop foto", 5, 9), "crop **foto**");
         assert_eq!(md_insert("italic", "crop foto", 0, 4), "*crop* foto");
+        assert_eq!(md_insert("strike", "crop foto", 5, 9), "crop ~~foto~~");
         assert_eq!(md_insert("code", "a b", 0, 1), "`a` b");
         assert_eq!(md_insert("link", "panduan", 0, 7), "[panduan](https://)");
         assert_eq!(md_insert("bullet", "satu\ndua", 0, 8), "- satu\n- dua");
@@ -1120,6 +1195,7 @@ mod tests {
     #[test]
     fn md_insert_snippet_at_cursor() {
         assert_eq!(md_insert("bold", "halo ", 5, 5), "halo **teks tebal**");
+        assert_eq!(md_insert("strike", "halo ", 5, 5), "halo ~~teks dicoret~~");
         assert_eq!(md_insert("bullet", "halo", 4, 4), "halo\n- ");
         assert_eq!(md_insert("bullet", "", 0, 0), "- ");
         assert_eq!(md_insert("mention", "tanya ", 6, 6), "tanya @");

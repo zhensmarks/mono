@@ -16,6 +16,13 @@
 //   (validasi board & list), Unlink kartu manual (nyata —
 //   hapus dari daftar), ID badge → spreadsheet, copy-link &
 //   open-in-browser.
+//   NYATA sejak 4 Des 2026: lampiran (muat/buka/unduh/tambah/
+//   hapus, GET /cards/{id}/attachments), pindah kartu (PUT
+//   ?idList=&idBoard=), edit/hapus komentar sendiri, gambar
+//   inline ![alt](url) di deskripsi/komen (link yang bisa
+//   diklik), strikethrough ~~ ~~ (render + tombol toolbar S).
+//   Masih mockup: ID badge → spreadsheet, copy-link (hanya
+//   toast berisi link).
 // - Kategori POINTS menampilkan breakdown (Minggu/Bulan/Total),
 //   bukan detail kartu Trello.
 // - Catatan penyimpangan mockup: badge "Attachments: 0" selalu
@@ -23,7 +30,7 @@
 //   badge bila 0 — Fase 6: sembunyikan bila API mengembalikan 0).
 // ============================================================
 
-import { Design, Btn, IconBtn, TextField, HSeparator, SvgIcon } from "design.slint";
+import { Design, Btn, IconBtn, HSeparator, SvgIcon } from "design.slint";
 
 // ============================================================
 // Markdown — deskripsi & komentar ala Trello
@@ -53,7 +60,7 @@ export struct MdLine {
 // mention dibungkus chip, link digarisbawahi + bisa diklik.
 export component MdSeg inherits Rectangle {
     in property <string> text;
-    in property <string> kind; // plain | bold | italic | bold-italic | code | link | mention
+    in property <string> kind; // plain | bold | italic | bold-italic | strike | code | link | mention
     in property <string> url;
     in property <length> font-size: 12px;
     in property <length> lh: 18px;
@@ -90,6 +97,12 @@ export component MdSeg inherits Rectangle {
     if root.kind == "link" : Rectangle {
         y: root.lh - 4px; width: 100%; height: 1px;
         background: Design.accent;
+    }
+    // Garis coret strikethrough (~~teks~~): Slint Text tidak
+    // punya gaya coret — garis 1px di tengah segmen, warna teks.
+    if root.kind == "strike" : Rectangle {
+        y: (root.lh - 1px) / 2; width: 100%; height: 1px;
+        background: root.text-color;
     }
     // Klik link (buka browser) / mention (toast — profil Trello
     // belum ada sampai Fase 6).
@@ -189,15 +202,17 @@ export component MarkdownView inherits VerticalLayout {
 }
 
 // Toolbar editor Markdown — dipakai deskripsi + komentar.
-// `insert` membawa kind ("bold" | "italic" | "bullet" |
-// "numbered" | "link" | "code" | "mention"); Rust (md-insert)
-// membungkus seleksi bila ada, else menyisipkan snippet.
+// `insert` membawa kind ("bold" | "italic" | "strike" |
+// "bullet" | "numbered" | "link" | "code" | "mention"); Rust
+// (md-insert) membungkus seleksi bila ada, else menyisipkan
+// snippet.
 export component MdToolbar inherits HorizontalLayout {
     callback insert(string);
     spacing: 4px;
     height: 24px;
     Btn { label: "B"; variant: "ghost"; small: true; height-override: 24px; clicked => { root.insert("bold"); } }
     Btn { label: "I"; variant: "ghost"; small: true; height-override: 24px; clicked => { root.insert("italic"); } }
+    Btn { label: "S"; variant: "ghost"; small: true; height-override: 24px; clicked => { root.insert("strike"); } }
     Btn { label: "•"; variant: "ghost"; small: true; height-override: 24px; clicked => { root.insert("bullet"); } }
     Btn { label: "1."; variant: "ghost"; small: true; height-override: 24px; clicked => { root.insert("numbered"); } }
     Btn { label: "LINK"; variant: "ghost"; small: true; height-override: 24px; clicked => { root.insert("link"); } }
@@ -208,15 +223,24 @@ export component MdToolbar inherits HorizontalLayout {
 // Satu baris komentar: avatar bulat + nama + waktu + isi.
 // Di-export supaya CommentWindow (ui/windows.slint) memakai
 // komponen yang sama persis dengan panel Comments inline.
+// Komentar SENDIRI (is-mine — diisi Rust dari memberCreator.id
+// vs id user aktif) menampilkan tombol EDIT / HAPUS; komentar
+// orang lain tidak (Trello hanya mengizinkan pemilik mengubah
+// komentarnya). Di CommentWindow is-mine default false, jadi
+// tombol tidak muncul di sana (panel detail saja).
 export component CommentRow inherits HorizontalLayout {
     in property <string> author;
     in property <string> time;
     in property <string> body;
     in property <string> initial;
+    in property <string> comment-id: "";
+    in property <bool> is-mine: false;
     in property <color> avatar-bg: Design.accent;
     pure callback parse-md(string, length) -> [MdLine];
     callback open-url(string);
     callback show-toast(string);
+    callback edit-comment(string);
+    callback delete-comment(string);
 
     spacing: 8px;
 
@@ -258,6 +282,23 @@ export component CommentRow inherits HorizontalLayout {
                 color: Design.text-muted;
                 vertical-alignment: center;
             }
+            // Komentar sendiri: EDIT (isi dimuat ke editor di
+            // bawah, kirim = simpan perubahan) / HAPUS (DELETE
+            // ke API + muat ulang daftar).
+            if root.is-mine : Btn {
+                label: "EDIT";
+                variant: "ghost";
+                small: true;
+                height-override: 16px;
+                clicked => { root.edit-comment(root.comment-id); }
+            }
+            if root.is-mine : Btn {
+                label: "HAPUS";
+                variant: "ghost";
+                small: true;
+                height-override: 16px;
+                clicked => { root.delete-comment(root.comment-id); }
+            }
         }
         // Isi komentar dirender sebagai Markdown.
         MarkdownView {
@@ -275,12 +316,33 @@ export component CommentRow inherits HorizontalLayout {
 // dari TrelloComment (GET /cards/{id}/actions?filter=commentCard)
 // — author = nama lengkap (fallback username), time = tanggal
 // saja (YYYY-MM-DD), body = data.text, initial = huruf pertama
-// nama (kapital).
+// nama (kapital). comment-id = id action (dipakai edit/hapus);
+// is-mine = penulisnya user aktif (tombol EDIT/HAPUS).
 export struct ApiComment {
     author: string,
     time: string,
     body: string,
     initial: string,
+    comment-id: string,
+    is-mine: bool,
+}
+
+// Satu lampiran kartu dari API Trello (GET /cards/{id}/
+// attachments): id dipakai buka/unduh/hapus, name + size
+// ditampilkan, is-image = gambar (buka = penampil bawaan,
+// bukan browser).
+export struct AttachmentRow {
+    id: string,
+    name: string,
+    size: string,
+    is-image: bool,
+}
+
+// Satu target pindah kartu (board / list — C# AvailableBoards /
+// AvailableLists): id dikirim ke PUT, name ditampilkan.
+export struct MoveTarget {
+    id: string,
+    name: string,
 }
 
 // Satu baris panel checklist (flatten — Slint tidak bisa `for`
@@ -339,6 +401,20 @@ export component TrelloDetailPanel inherits Rectangle {
     in property <string> label-2: "";
     // Jumlah lampiran dari badges.attachments API (bukan hardcode 0).
     in property <int> attachments-count: 0;
+    // Lampiran kartu (GET /cards/{id}/attachments — dimuat Rust
+    // saat sub-panel "attachments" dibuka) + catatan di atas
+    // daftar ("Memuat lampiran…" / pesan bila server tidak
+    // mendukung / "" bila tidak ada).
+    in property <[AttachmentRow]> attachments: [];
+    in property <string> attachments-note: "";
+    // Target pindah kartu (C# AvailableBoards / AvailableLists):
+    // dimuat Rust saat sub-panel "move" dibuka (GET boards, lalu
+    // GET lists board terpilih).
+    in property <[MoveTarget]> move-boards: [];
+    in property <[MoveTarget]> move-lists: [];
+    // Catatan di atas daftar tujuan ("Memuat board…" / pesan
+    // bila server tidak mendukung / "" bila tidak ada).
+    in property <string> move-note: "";
     in property <color> accent;
     in property <bool> done;
     in property <string> description;
@@ -388,8 +464,46 @@ export component TrelloDetailPanel inherits Rectangle {
     callback toggle-check-item(string, bool);
     callback duplicate-checklist(string, string);
     callback delete-checklist(string);
+    // Lampiran Trello nyata (4 Des 2026, C# LoadAttachments /
+    // OpenAttachment / DownloadAttachment): muat daftar lampiran
+    // kartu (GET /cards/{id}/attachments), buka lampiran (gambar
+    // = penampil bawaan, selain itu = browser), unduh ke
+    // Downloads/BMachine_Attachments/{cardId}/, hapus lampiran,
+    // tambah lampiran (dialog pilih file -> POST multipart ->
+    // muat ulang daftar). attach-to-comment = tombol "+" di
+    // editor komentar: pilih file -> upload -> sisipkan
+    // ![nama](url) (gambar) / [nama](url) ke draft komentar
+    // (C# SendComment langkah 1).
+    callback load-attachments(string);
+    callback open-attachment(string);
+    callback download-attachment(string);
+    callback delete-attachment(string);
+    callback add-attachment();
+    callback attach-to-comment();
+    // Pindah kartu (4 Des 2026, C# ShowMovePanel / DataMoveCard):
+    // muat board + list tujuan saat panel dibuka, ganti board
+    // (muat ulang list board itu), lalu PUT /cards/{id}?
+    // idList=…&idBoard=… — sukses = kartu hilang dari list lama
+    // + refresh. move-card(board-id, list-id, list-name) — nama
+    // list dipakai toast sukses ("Dipindah ke …"). TIDAK
+    // menyentuh pos (reorder dalam list tetap PUT ?pos= lewat
+    // update_card_pos).
+    callback load-move-targets();
+    callback select-move-board(string);
+    callback move-card(string, string, string);
+    // Edit / hapus komentar sendiri (4 Des 2026, PUT / DELETE
+    // /cards/{id}/actions/{actionId}/comments): simpan hasil
+    // edit (id action + teks baru), hapus komentar. Hanya
+    // komentar sendiri yang menampilkan tombolnya (is-mine).
+    callback save-comment-edit(string, string);
+    callback delete-comment(string);
 
-    property <string> comment-draft: "";
+    // Draft komentar — in-out (bukan property biasa): Rust
+    // menulis hasil attach-to-comment ke sini (`![nama](url)`
+    // gambar lampiran disisipkan ke draft, C# SendComment
+    // langkah 1). Di-bind ke `detail-comment-draft` AppWindow /
+    // CardListWindow (koordinator).
+    in-out property <string> comment-draft: "";
     // Mode edit deskripsi (tombol "Edit" di samping label
     // Description) + draft-nya. Sembunyi bila kartu manual
     // (deskripsi kartu manual = URL, tidak bisa diedit).
@@ -406,6 +520,13 @@ export component TrelloDetailPanel inherits Rectangle {
     property <bool> show-activity: true;
     property <string> move-board: "";
     property <string> move-list: "";
+    // ID board/list tujuan yang dipilih di panel Move (dipakai
+    // PUT move-card; nama di atas hanya untuk tampilan).
+    property <string> move-board-id: "";
+    property <string> move-list-id: "";
+    // ID action komentar yang sedang diedit ("": tidak mengedit —
+    // kirim = komentar baru). Diisi tombol EDIT baris komentar.
+    property <string> editing-comment-id: "";
     property <bool> is-narrow: root.width < 360px;
     property <bool> is-points: root.category-label == "POINTS";
     property <string> card-url: root.is-manual ? root.manual-url : root.card-url-override;
@@ -416,6 +537,12 @@ export component TrelloDetailPanel inherits Rectangle {
     send-comment => {
         if (root.comment-draft == "") {
             root.show-toast("Tulis komentar dulu");
+        } else if (root.editing-comment-id != "") {
+            // Mengedit komentar sendiri: simpan perubahan ke API,
+            // bukan tambah komentar baru.
+            root.save-comment-edit(root.editing-comment-id, root.comment-draft);
+            root.editing-comment-id = "";
+            root.comment-draft = "";
         } else if (root.added-count == 0) {
             root.draft-1 = root.comment-draft;
             root.added-count = 1;
@@ -446,6 +573,18 @@ export component TrelloDetailPanel inherits Rectangle {
         }
         if (root.sub-panel == "checklist" && root.card-id != "") {
             root.load-checklists(root.card-id);
+        }
+        if (root.sub-panel == "attachments" && root.card-id != "") {
+            root.load-attachments(root.card-id);
+        }
+        if (root.sub-panel == "move" && root.card-id != "") {
+            // Pilihan lama dibersihkan tiap buka panel (kartu bisa
+            // berganti) — daftar board/list dimuat Rust.
+            root.move-board = "";
+            root.move-list = "";
+            root.move-board-id = "";
+            root.move-list-id = "";
+            root.load-move-targets();
         }
     }
 
@@ -878,7 +1017,7 @@ export component TrelloDetailPanel inherits Rectangle {
                 }
                 Rectangle { horizontal-stretch: 1; }
                 Text {
-                    text: "Markdown: **tebal** *miring* `kode` [link](url)";
+                    text: "Markdown: **tebal** *miring* ~~coret~~ `kode` [link](url)";
                     font-size: 11px;
                     color: Design.text-muted;
                     vertical-alignment: center;
@@ -1023,9 +1162,16 @@ export component TrelloDetailPanel inherits Rectangle {
                             time: c.time;
                             body: c.body;
                             initial: c.initial;
+                            comment-id: c.comment-id;
+                            is-mine: c.is-mine;
                             parse-md(s, w) => { root.parse-md(s, w) }
                             open-url(u) => { root.open-url(u); }
                             show-toast(t) => { root.show-toast(t); }
+                            edit-comment(id) => {
+                                root.editing-comment-id = id;
+                                root.comment-draft = c.body;
+                            }
+                            delete-comment(id) => { root.delete-comment(id); }
                         }
                         // Komentar contoh DIHAPUS 27 Nov 2026 (keputusan
                         // abeng: default publish harus bersih) — komentar
@@ -1083,6 +1229,29 @@ export component TrelloDetailPanel inherits Rectangle {
             // Editor komentar (Markdown): toolbar + input multi-baris
             // + pratinjau live. Enter menyisipkan baris baru (bukan
             // kirim); kirim hanya via tombol →.
+            // Mode edit komentar sendiri: banner + tombol batal
+            // (kirim → di atas memakai save-comment-edit).
+            if root.editing-comment-id != "" : HorizontalLayout {
+                height: 24px;
+                spacing: 8px;
+                Text {
+                    text: "Mengedit komentar — kirim (→) untuk menyimpan perubahan.";
+                    font-size: 11px;
+                    color: Design.accent;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                Btn {
+                    label: "BATAL";
+                    variant: "ghost";
+                    small: true;
+                    height-override: 24px;
+                    clicked => {
+                        root.editing-comment-id = "";
+                        root.comment-draft = "";
+                    }
+                }
+            }
             MdToolbar {
                 insert(kind) => {
                     root.comment-draft = root.md-insert(kind, root.comment-draft, comment-input.cursor-position-byte-offset, comment-input.anchor-position-byte-offset);
@@ -1128,7 +1297,7 @@ export component TrelloDetailPanel inherits Rectangle {
                         glyph: "+";
                         variant: "ghost";
                         size: 36px;
-                        clicked => { root.show-toast("Lampirkan file ke komentar (mockup — Fase 6)"); }
+                        clicked => { root.attach-to-comment(); }
                     }
                 }
                 VerticalLayout {
@@ -1334,6 +1503,13 @@ export component TrelloDetailPanel inherits Rectangle {
     }
 
     // ================= SUB-PANEL: MOVE CARD =================
+    // Pindah kartu sungguhan (C# ShowMovePanel / DataMoveCard):
+    // pilih board (ketuk = muat list board itu) lalu list, lalu
+    // CONFIRM MOVE -> PUT /cards/{id}?idList=…&idBoard=….
+    // Panel ditutup langsung saat CONFIRM; hasil PUT diberitahu
+    // Rust lewat toast (sukses = "Dipindah ke …" + refresh,
+    // gagal = toast error, buka lagi panelnya untuk coba ulang).
+    // Bukan mockup lagi.
     move-panel := Rectangle {
         x: 0; y: 0; width: 100%; height: 100%;
         visible: root.sub-panel == "move";
@@ -1375,9 +1551,61 @@ export component TrelloDetailPanel inherits Rectangle {
                 color: Design.text-primary;
                 height: 16px;
             }
-            TextField {
-                placeholder: "Cari board...";
-                text <=> root.move-board;
+            Rectangle {
+                vertical-stretch: 1;
+                clip: true;
+                move-boards-flick := Flickable {
+                    x: 0; y: 0; width: 100%; height: 100%;
+                    viewport-height: move-boards-rows.preferred-height;
+                    move-boards-rows := VerticalLayout {
+                        x: 0; width: parent.width;
+                        spacing: 2px;
+                        if root.move-note != "" && root.move-boards.length == 0 : Text {
+                            text: root.move-note;
+                            font-size: 12px;
+                            color: Design.text-muted;
+                            wrap: word-wrap;
+                        }
+                        for b in root.move-boards : Rectangle {
+                            height: 32px;
+                            background: b.id == root.move-board-id ? Design.accent.transparentize(0.85) : transparent;
+                            border-radius: 6px;
+                            HorizontalLayout {
+                                x: 0; y: 0; width: 100%; height: 100%;
+                                spacing: 8px;
+                                Text {
+                                    text: b.name;
+                                    font-size: 12px;
+                                    font-weight: b.id == root.move-board-id ? 700 : 400;
+                                    color: Design.text-primary;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                }
+                                if b.id == root.move-board-id : Text {
+                                    text: "✓";
+                                    font-size: 12px;
+                                    font-weight: 700;
+                                    color: Design.accent;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            board-touch := TouchArea {
+                                width: 100%; height: 100%;
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    if (root.move-board-id != b.id) {
+                                        root.move-board-id = b.id;
+                                        root.move-board = b.name;
+                                        root.move-list-id = "";
+                                        root.move-list = "";
+                                        root.select-move-board(b.id);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
             Text {
                 text: "Destination List";
@@ -1386,9 +1614,62 @@ export component TrelloDetailPanel inherits Rectangle {
                 color: Design.text-primary;
                 height: 16px;
             }
-            TextField {
-                placeholder: "Cari list...";
-                text <=> root.move-list;
+            Rectangle {
+                vertical-stretch: 1;
+                clip: true;
+                move-lists-flick := Flickable {
+                    x: 0; y: 0; width: 100%; height: 100%;
+                    viewport-height: move-lists-rows.preferred-height;
+                    move-lists-rows := VerticalLayout {
+                        x: 0; width: parent.width;
+                        spacing: 2px;
+                        if root.move-board-id == "" : Text {
+                            text: "Pilih board dulu.";
+                            font-size: 12px;
+                            color: Design.text-muted;
+                            wrap: word-wrap;
+                        }
+                        if root.move-board-id != "" && root.move-lists.length == 0 : Text {
+                            text: "Tidak ada list di board ini.";
+                            font-size: 12px;
+                            color: Design.text-muted;
+                            wrap: word-wrap;
+                        }
+                        for l in root.move-lists : Rectangle {
+                            height: 32px;
+                            background: l.id == root.move-list-id ? Design.accent.transparentize(0.85) : transparent;
+                            border-radius: 6px;
+                            HorizontalLayout {
+                                x: 0; y: 0; width: 100%; height: 100%;
+                                spacing: 8px;
+                                Text {
+                                    text: l.name;
+                                    font-size: 12px;
+                                    font-weight: l.id == root.move-list-id ? 700 : 400;
+                                    color: Design.text-primary;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                }
+                                if l.id == root.move-list-id : Text {
+                                    text: "✓";
+                                    font-size: 12px;
+                                    font-weight: 700;
+                                    color: Design.accent;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            list-touch := TouchArea {
+                                width: 100%; height: 100%;
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.move-list-id = l.id;
+                                    root.move-list = l.name;
+                                }
+                            }
+                        }
+                    }
+                }
             }
             Btn {
                 label: "CONFIRM MOVE";
@@ -1396,12 +1677,13 @@ export component TrelloDetailPanel inherits Rectangle {
                 scale: 1.06;
                 width: 100%;
                 clicked => {
-                    if (root.move-board == "" || root.move-list == "") {
+                    if (root.move-board-id == "" || root.move-list-id == "") {
                         root.show-toast("Pilih board & list tujuan dulu");
                     } else {
-                        root.show-toast("Kartu dipindah ke " + root.move-board + " / " + root.move-list + " (mockup)");
-                        root.move-board = "";
-                        root.move-list = "";
+                        // Panel ditutup langsung (hasil PUT
+                        // diberitahu Rust lewat toast; gagal =
+                        // buka lagi panelnya untuk coba ulang).
+                        root.move-card(root.move-board-id, root.move-list-id, root.move-list);
                         root.sub-panel = "";
                     }
                 }
@@ -1410,6 +1692,11 @@ export component TrelloDetailPanel inherits Rectangle {
     }
 
     // ================= SUB-PANEL: ATTACHMENTS =================
+    // Daftar lampiran sungguhan (C# LoadAttachments): nama +
+    // ukuran + lencana GAMBAR, ketuk nama = buka (gambar =
+    // penampil bawaan, selain itu = browser), UNDUH = simpan ke
+    // Downloads/BMachine_Attachments/{cardId}/, × = hapus dari
+    // Trello. TAMBAH LAMPIRAN = dialog pilih file -> upload.
     attachments-panel := Rectangle {
         x: 0; y: 0; width: 100%; height: 100%;
         visible: root.sub-panel == "attachments";
@@ -1446,15 +1733,104 @@ export component TrelloDetailPanel inherits Rectangle {
             HSeparator { }
             Rectangle {
                 vertical-stretch: 1;
-                Text {
-                    text: "No attachments.";
-                    font-size: 12px;
-                    color: Design.text-secondary;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    width: 100%;
-                    height: 100%;
+                clip: true;
+                attachments-flick := Flickable {
+                    x: 0; y: 0; width: 100%; height: 100%;
+                    viewport-height: attachments-rows.preferred-height;
+                    attachments-rows := VerticalLayout {
+                        x: 0; width: parent.width;
+                        spacing: 4px;
+                        if root.attachments-note != "" : Text {
+                            text: root.attachments-note;
+                            font-size: 12px;
+                            color: Design.text-muted;
+                            wrap: word-wrap;
+                        }
+                        if root.attachments-note == "" && root.attachments.length == 0 : Text {
+                            text: "No attachments.";
+                            font-size: 12px;
+                            color: Design.text-secondary;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            width: 100%;
+                        }
+                        for a in root.attachments : Rectangle {
+                            height: 40px;
+                            background: Design.card-bg;
+                            border-color: Design.separator;
+                            border-width: 1px;
+                            border-radius: 6px;
+                            // TouchArea di bawah tombol (dideklarasi
+                            // dulu): klik nama/baris = buka, klik
+                            // UNDUH / × = tombol itu (paling atas
+                            // yang menangani klik).
+                            att-row-touch := TouchArea {
+                                width: 100%; height: 100%;
+                                mouse-cursor: pointer;
+                                clicked => { root.open-attachment(a.id); }
+                            }
+                            HorizontalLayout {
+                                x: 0; y: 0; width: 100%; height: 100%;
+                                spacing: 8px;
+                                padding-left: 10px;
+                                padding-right: 6px;
+                                if a.is-image : Rectangle {
+                                    width: 52px;
+                                    height: 18px;
+                                    background: Design.accent.transparentize(0.85);
+                                    border-radius: 4px;
+                                    Text {
+                                        text: "GAMBAR";
+                                        font-size: 10px;
+                                        font-weight: 700;
+                                        color: Design.accent;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                        width: 100%;
+                                        height: 100%;
+                                    }
+                                }
+                                VerticalLayout {
+                                    spacing: 0;
+                                    horizontal-stretch: 1;
+                                    Text {
+                                        text: a.name;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        color: Design.text-primary;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: a.size;
+                                        font-size: 11px;
+                                        color: Design.text-muted;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                Btn {
+                                    label: "UNDUH";
+                                    variant: "ghost";
+                                    small: true;
+                                    height-override: 24px;
+                                    clicked => { root.download-attachment(a.id); }
+                                }
+                                IconBtn {
+                                    glyph: "×";
+                                    variant: "ghost";
+                                    size: 24px;
+                                    clicked => { root.delete-attachment(a.id); }
+                                }
+                            }
+                        }
+                    }
                 }
+            }
+            Btn {
+                label: "TAMBAH LAMPIRAN";
+                variant: "primary";
+                width: 100%;
+                clicked => { root.add-attachment(); }
             }
         }
     }

@@ -108,6 +108,12 @@ pub struct TrelloCardItem {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TrelloMember {
+    /// ID member Trello (`id`) — dipakai membedakan komentar
+    /// sendiri (edit/hapus, F3): `memberCreator.id` vs id user
+    /// aktif (`GET /members/me`). Default "" supaya payload
+    /// server kantor tanpa id tetap ter-parse.
+    #[serde(default)]
+    pub id: String,
     #[serde(rename = "fullName")]
     pub full_name: Option<String>,
     pub username: String,
@@ -140,10 +146,64 @@ pub struct TrelloCommentData {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct TrelloMemberCreator {
+    /// ID member penulis komentar (`memberCreator.id`) — dipakai
+    /// membedakan komentar sendiri (edit/hapus, F3).
+    #[serde(default)]
+    pub id: String,
     #[serde(rename = "fullName", default)]
     pub full_name: Option<String>,
     #[serde(default)]
     pub username: String,
+}
+
+/// Satu lampiran kartu Trello (`GET /cards/{id}/attachments`,
+/// C# `TrelloAttachment` di `BaseTrelloListViewModel.LoadAttachments`):
+/// `id`/`name`/`url`/`mimeType`/`bytes` + `previews[]` (Trello
+/// mengembalikan preview kecil–besar; C# memakai indeks ~3).
+/// Semua field `default` supaya server kantor yang tidak
+/// mengembalikan salah satunya tidak membuat parse gagal total.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct TrelloAttachment {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub url: String,
+    #[serde(rename = "mimeType", default)]
+    pub mime_type: String,
+    #[serde(default)]
+    pub bytes: i64,
+    #[serde(default)]
+    pub previews: Vec<TrelloAttachmentPreview>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct TrelloAttachmentPreview {
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub width: i64,
+    #[serde(default)]
+    pub height: i64,
+}
+
+impl TrelloAttachment {
+    /// true bila lampiran ini gambar (C# `IsImage`: ada preview
+    /// ATAU mime `image/*`).
+    pub fn is_image(&self) -> bool {
+        !self.previews.is_empty() || self.mime_type.starts_with("image/")
+    }
+
+    /// URL preview terbaik (terbesar — terakhir di daftar, C#
+    /// memakai indeks ~3 dari yang terkecil–terbesar); "" bila
+    /// tidak ada preview (pakai `url` langsung).
+    pub fn preview_url(&self) -> &str {
+        self.previews
+            .last()
+            .map(|p| p.url.as_str())
+            .unwrap_or("")
+    }
 }
 
 /// Base URL bawaan: API Trello asli. Trello kantor diganti lewat
@@ -717,6 +777,457 @@ impl TrelloApiService {
             return Err(format!("Gagal hapus checklist: {}", res.status()));
         }
         Ok(())
+    }
+
+    /// Muat lampiran kartu (`GET /cards/{id}/attachments`, C#
+    /// `LoadAttachments` — `id`/`name`/`url`/`mimeType`/`bytes`/
+    /// `previews`). Server kantor mungkin 404 (di luar 5 endpoint
+    /// spek) — pemanggil menampilkan catatan, bukan error keras.
+    pub fn fetch_attachments(
+        base_url: &str,
+        api_key: &str,
+        token: &str,
+        card_id: &str,
+    ) -> Result<Vec<TrelloAttachment>, String> {
+        let client = reqwest::blocking::Client::builder()
+            .timeout(std::time::Duration::from_secs(10))
+            .build()
+            .map_err(|e| e.to_string())?;
+        let url = format!(
+            "{}?key={}&token={}",
+            endpoint(
+                base_url,
+                &format!("/cards/{}/attachments", card_id.trim())
+            ),
+            api_key.trim(),
+            token.trim()
+        );
+        let res = client
+            .get(&url)
+            .send()
+            .map_err(|e| format!("HTTP request gagal: {}", e))?;
+        if !res.status().is_success() {
+            return Err(format!("Gagal muat lampiran: {}", res.status()));
+        }
+        let atts: Vec<TrelloAttachment> =
+            res.json().map_err(|e| format!("JSON parse error: {}", e))?;
+        Ok(atts)
+    }
+
+    /// Hapus lampiran kartu (`DELETE /cards/{id}/attachments/
+    /// {attachmentId}`, API Trello asli; C# tidak punya tombol ini
+    /// — tambahan port supaya daftar lampiran bisa dibersihkan).
+    pub fn delete_attachment(
+        base_url: &str,
+        api_key: &str,
+        token: &str,
+        card_id: &str,
+        attachment_id: &str,
+    ) -> Result<(), String> {
+        let client = reqwest::blocking::Client::builder()
+            .timeout(std::time::Duration::from_secs(10))
+            .build()
+            .map_err(|e| e.to_string())?;
+        let url = format!(
+            "{}?key={}&token={}",
+            endpoint(
+                base_url,
+                &format!(
+                    "/cards/{}/attachments/{}",
+                    card_id.trim(),
+                    attachment_id.trim()
+                )
+            ),
+            api_key.trim(),
+            token.trim()
+        );
+        let res = client
+            .delete(&url)
+            .send()
+            .map_err(|e| format!("HTTP request gagal: {}", e))?;
+        if !res.status().is_success() {
+            return Err(format!("Gagal hapus lampiran: {}", res.status()));
+        }
+        Ok(())
+    }
+
+    /// Unggah satu file jadi lampiran kartu (`POST /cards/{id}/
+    /// attachments`, C# `SendComment` langkah 1: `MultipartForm-
+    /// DataContent` field `file`). reqwest di Cargo.toml TIDAK
+    /// punya fitur `multipart`, jadi body multipart dibangun
+    /// manual (`build_multipart_file_body`) + header Content-Type
+    /// — tanpa tambah dependensi. Mengembalikan lampiran hasil
+    /// upload (berisi `url` — pemanggil menyisipkan
+    /// `![nama](url)` ke teks komentar bila gambar, ala C#
+    /// `AppendImageMarkdown`).
+    pub fn upload_attachment(
+        base_url: &str,
+        api_key: &str,
+        token: &str,
+        card_id: &str,
+        file_path: &std::path::Path,
+    ) -> Result<TrelloAttachment, String> {
+        let bytes = std::fs::read(file_path)
+            .map_err(|e| format!("Gagal baca file: {}", e))?;
+        let file_name = file_path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| "file".to_string());
+        let mime = mime_type_for_path(file_path);
+        let boundary = format!(
+            "----bmachine{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        );
+        let body = build_multipart_file_body(&boundary, "file", &file_name, mime, &bytes);
+        let client = reqwest::blocking::Client::builder()
+            .timeout(std::time::Duration::from_secs(60))
+            .build()
+            .map_err(|e| e.to_string())?;
+        let url = format!(
+            "{}?key={}&token={}",
+            endpoint(
+                base_url,
+                &format!("/cards/{}/attachments", card_id.trim())
+            ),
+            api_key.trim(),
+            token.trim()
+        );
+        let res = client
+            .post(&url)
+            .header(
+                "Content-Type",
+                format!("multipart/form-data; boundary={}", boundary),
+            )
+            .body(body)
+            .send()
+            .map_err(|e| format!("HTTP request gagal: {}", e))?;
+        if !res.status().is_success() {
+            return Err(format!("Gagal unggah lampiran: {}", res.status()));
+        }
+        res.json::<TrelloAttachment>()
+            .map_err(|e| format!("JSON parse error: {}", e))
+    }
+
+    /// Unduh isi lampiran (`GET` URL lampiran — C#
+    /// `DownloadMediaAsync`: host Trello tepercaya diautentikasi
+    /// key/token, maks 250 MB). URL Trello (`trello.com/1/cards/
+    /// .../attachments/.../download/...`) menerima key/token
+    /// sebagai query; URL luar (lampiran berupa link) di-GET
+    /// polos. Pemanggil yang menulis ke disk (lihat
+    /// `attachment_download_path`).
+    pub fn download_attachment_bytes(
+        api_key: &str,
+        token: &str,
+        url: &str,
+    ) -> Result<Vec<u8>, String> {
+        let u = url.trim();
+        if u.is_empty() {
+            return Err("URL lampiran kosong".to_string());
+        }
+        let client = reqwest::blocking::Client::builder()
+            .timeout(std::time::Duration::from_secs(60))
+            .build()
+            .map_err(|e| e.to_string())?;
+        let authed = is_trello_host(u);
+        let full = if authed {
+            let sep = if u.contains('?') { "&" } else { "?" };
+            format!("{}{}key={}&token={}", u, sep, api_key.trim(), token.trim())
+        } else {
+            u.to_string()
+        };
+        let res = client
+            .get(&full)
+            .send()
+            .map_err(|e| format!("HTTP request gagal: {}", e))?;
+        if !res.status().is_success() {
+            return Err(format!("Gagal unduh lampiran: {}", res.status()));
+        }
+        let bytes = res
+            .bytes()
+            .map_err(|e| format!("Gagal baca isi lampiran: {}", e))?;
+        if bytes.len() > 250_000_000 {
+            return Err("Lampiran lebih dari 250 MB — tidak diunduh".to_string());
+        }
+        Ok(bytes.to_vec())
+    }
+
+    /// Pindah kartu ke list (+ board) lain (`PUT /cards/{id}?
+    /// idList=…&idBoard=…`, C# `DataMoveCard` — sukses = kartu
+    /// hilang dari list lama + `RequestRefresh`). TIDAK menyentuh
+    /// `pos` — reorder dalam list tetap lewat `update_card_pos`
+    /// (PUT `?pos=` saja).
+    pub fn move_card(
+        base_url: &str,
+        api_key: &str,
+        token: &str,
+        card_id: &str,
+        board_id: &str,
+        list_id: &str,
+    ) -> Result<(), String> {
+        let client = reqwest::blocking::Client::builder()
+            .timeout(std::time::Duration::from_secs(10))
+            .build()
+            .map_err(|e| e.to_string())?;
+        let url = endpoint(base_url, &format!("/cards/{}", card_id.trim()));
+        let res = client
+            .put(&url)
+            .query(&[
+                ("key", api_key.trim()),
+                ("token", token.trim()),
+                ("idList", list_id.trim()),
+                ("idBoard", board_id.trim()),
+            ])
+            .send()
+            .map_err(|e| format!("HTTP request gagal: {}", e))?;
+        if !res.status().is_success() {
+            return Err(format!("Gagal pindah kartu: {}", res.status()));
+        }
+        Ok(())
+    }
+
+    /// Ubah komentar sendiri (`PUT /cards/{id}/actions/
+    /// {actionId}/comments?text=…`, API Trello asli — hanya
+    /// komentar oleh user aktif yang boleh diubah Trello).
+    pub fn update_comment(
+        base_url: &str,
+        api_key: &str,
+        token: &str,
+        card_id: &str,
+        action_id: &str,
+        text: &str,
+    ) -> Result<(), String> {
+        let client = reqwest::blocking::Client::builder()
+            .timeout(std::time::Duration::from_secs(10))
+            .build()
+            .map_err(|e| e.to_string())?;
+        let url = endpoint(
+            base_url,
+            &format!(
+                "/cards/{}/actions/{}/comments",
+                card_id.trim(),
+                action_id.trim()
+            ),
+        );
+        let res = client
+            .put(&url)
+            .query(&[
+                ("key", api_key.trim()),
+                ("token", token.trim()),
+                ("text", text),
+            ])
+            .send()
+            .map_err(|e| format!("HTTP request gagal: {}", e))?;
+        if !res.status().is_success() {
+            return Err(format!("Gagal ubah komentar: {}", res.status()));
+        }
+        Ok(())
+    }
+
+    /// Hapus komentar sendiri (`DELETE /cards/{id}/actions/
+    /// {actionId}/comments`, API Trello asli).
+    pub fn delete_comment(
+        base_url: &str,
+        api_key: &str,
+        token: &str,
+        card_id: &str,
+        action_id: &str,
+    ) -> Result<(), String> {
+        let client = reqwest::blocking::Client::builder()
+            .timeout(std::time::Duration::from_secs(10))
+            .build()
+            .map_err(|e| e.to_string())?;
+        let url = format!(
+            "{}?key={}&token={}",
+            endpoint(
+                base_url,
+                &format!(
+                    "/cards/{}/actions/{}/comments",
+                    card_id.trim(),
+                    action_id.trim()
+                )
+            ),
+            api_key.trim(),
+            token.trim()
+        );
+        let res = client
+            .delete(&url)
+            .send()
+            .map_err(|e| format!("HTTP request gagal: {}", e))?;
+        if !res.status().is_success() {
+            return Err(format!("Gagal hapus komentar: {}", res.status()));
+        }
+        Ok(())
+    }
+}
+
+/// true bila URL menunjuk host Trello (`trello.com` /
+/// `api.trello.com` — unduhan lampiran di sana diautentikasi
+/// key/token, ala C# `IsTrustedMediaHost`).
+pub fn is_trello_host(url: &str) -> bool {
+    let lower = url.trim().to_lowercase();
+    let after_scheme = lower.split("://").nth(1).unwrap_or(lower.as_str());
+    let host = after_scheme.split('/').next().unwrap_or("");
+    host == "trello.com"
+        || host.ends_with(".trello.com")
+        || host == "api.trello.com"
+}
+
+/// MIME dari ekstensi file (C# `GetMimeType` — dipakai header
+/// `Content-Type` part file saat upload lampiran). Tidak dikenal
+/// -> `application/octet-stream`.
+pub fn mime_type_for_path(path: &std::path::Path) -> &'static str {
+    match path
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .as_deref()
+    {
+        Some("jpg") | Some("jpeg") => "image/jpeg",
+        Some("png") => "image/png",
+        Some("gif") => "image/gif",
+        Some("webp") => "image/webp",
+        Some("bmp") => "image/bmp",
+        Some("svg") => "image/svg+xml",
+        Some("pdf") => "application/pdf",
+        Some("txt") | Some("md") => "text/plain",
+        Some("html") | Some("htm") => "text/html",
+        Some("zip") => "application/zip",
+        Some("mp4") => "video/mp4",
+        Some("mp3") => "audio/mpeg",
+        Some("doc") => "application/msword",
+        Some("docx") => {
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        }
+        Some("xls") => "application/vnd.ms-excel",
+        Some("xlsx") => {
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        }
+        _ => "application/octet-stream",
+    }
+}
+
+/// true bila URL menunjuk file gambar (ekstensi — C#
+/// `IsImageUrl`: dipakai memutuskan `![nama](url)` vs
+/// `[nama](url)` saat menyisipkan lampiran ke komentar).
+pub fn is_image_url(url: &str) -> bool {
+    let lower = url.trim().to_lowercase();
+    let path = lower.split('?').next().unwrap_or(lower.as_str());
+    matches!(
+        path.rsplit('.').next().unwrap_or(""),
+        "jpg" | "jpeg" | "png" | "gif" | "webp" | "bmp" | "svg"
+    )
+}
+
+/// Nama file lampiran yang aman ditulis ke disk (C#
+/// `DownloadAttachment`: buang pemisah path + karakter
+/// terlarang Windows, tolak "." / "..", kosong -> "attachment").
+pub fn sanitize_attachment_filename(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.chars() {
+        if matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+            || (c as u32) < 32
+        {
+            out.push('_');
+        } else {
+            out.push(c);
+        }
+    }
+    let out = out.trim().trim_matches('.').trim().to_string();
+    if out.is_empty() || out == "." || out == ".." {
+        "attachment".to_string()
+    } else {
+        out
+    }
+}
+
+/// Folder unduhan lampiran: `~/Downloads/BMachine_Attachments`
+/// (C# `DownloadAttachment`: `Downloads/BMachine_Attachments/
+/// Attachments/{cardId}` — port memangkas tingkat `Attachments`
+/// supaya path lebih pendek; tetap di bawah
+/// `BMachine_Attachments` seperti spek audit).
+pub fn attachment_download_dir() -> std::path::PathBuf {
+    #[cfg(target_os = "windows")]
+    let home = std::env::var("USERPROFILE").unwrap_or_default();
+    #[cfg(not(target_os = "windows"))]
+    let home = std::env::var("HOME").unwrap_or_default();
+    let mut dir = std::path::PathBuf::from(home);
+    dir.push("Downloads");
+    dir.push("BMachine_Attachments");
+    dir
+}
+
+/// Path lengkap file lampiran yang diunduh:
+/// `Downloads/BMachine_Attachments/{cardId}/{namaFile}`.
+pub fn attachment_download_path(card_id: &str, file_name: &str) -> std::path::PathBuf {
+    let mut dir = attachment_download_dir();
+    let folder = card_id.trim();
+    dir.push(if folder.is_empty() || folder == "." || folder == ".." {
+        "card"
+    } else {
+        folder
+    });
+    dir.push(sanitize_attachment_filename(file_name));
+    dir
+}
+
+/// Bangun body `multipart/form-data` satu part file secara
+/// manual (reqwest tanpa fitur `multipart` — lihat
+/// `upload_attachment`). Format: `--boundary\r\n` +
+/// `Content-Disposition: form-data; name="file"; filename="…"`
+/// + `Content-Type: …\r\n\r\n` + bytes + `\r\n--boundary--\r\n`.
+pub fn build_multipart_file_body(
+    boundary: &str,
+    field_name: &str,
+    file_name: &str,
+    mime: &str,
+    bytes: &[u8],
+) -> Vec<u8> {
+    let mut body = Vec::with_capacity(bytes.len() + 256);
+    body.extend_from_slice(format!("--{}\r\n", boundary).as_bytes());
+    body.extend_from_slice(
+        format!(
+            "Content-Disposition: form-data; name=\"{}\"; filename=\"{}\"\r\n",
+            field_name,
+            file_name.replace('"', "_")
+        )
+        .as_bytes(),
+    );
+    body.extend_from_slice(format!("Content-Type: {}\r\n\r\n", mime).as_bytes());
+    body.extend_from_slice(bytes);
+    body.extend_from_slice(format!("\r\n--{}--\r\n", boundary).as_bytes());
+    body
+}
+
+/// Ukuran lampiran yang enak dibaca ("850 B" / "12 KB" /
+/// "3,2 MB") — dipakai baris daftar lampiran.
+pub fn format_attachment_size(bytes: i64) -> String {
+    if bytes < 0 {
+        return String::new();
+    }
+    if bytes < 1024 {
+        format!("{} B", bytes)
+    } else if bytes < 1024 * 1024 {
+        format!("{} KB", bytes / 1024)
+    } else {
+        format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
+    }
+}
+
+/// Markdown untuk menyisipkan lampiran ke komentar/deskripsi
+/// (C# `AppendImageMarkdown`): gambar -> `![nama](url)`,
+/// selain itu -> `[nama](url)`.
+pub fn attachment_markdown(att: &TrelloAttachment) -> String {
+    let name = if att.name.trim().is_empty() {
+        "lampiran"
+    } else {
+        att.name.trim()
+    };
+    if att.is_image() || is_image_url(&att.url) {
+        format!("![{}]({})", name, att.url)
+    } else {
+        format!("[{}]({})", name, att.url)
     }
 }
 
@@ -1370,5 +1881,269 @@ mod tests {
             "request line salah: {}",
             req.lines().next().unwrap_or("")
         );
+    }
+
+    /// Server sekali-pakai untuk tes API: terima satu request
+    /// (baca header + body sesuai Content-Length), balas 200
+    /// dengan `body`, kembalikan request mentah. Dipakai tes
+    /// attachments / move / komentar di bawah.
+    fn serve_once(
+        body: &'static [u8],
+    ) -> (u16, std::thread::JoinHandle<String>) {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let handle = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+                .unwrap();
+            let mut buf = Vec::new();
+            let mut chunk = [0u8; 1024];
+            let mut content_len = 0usize;
+            loop {
+                let n = stream.read(&mut chunk).unwrap();
+                if n == 0 {
+                    break;
+                }
+                buf.extend_from_slice(&chunk[..n]);
+                if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                    let header = String::from_utf8_lossy(&buf[..pos]).to_string();
+                    for line in header.lines() {
+                        if let Some(v) = line
+                            .to_lowercase()
+                            .strip_prefix("content-length:")
+                        {
+                            content_len = v.trim().parse().unwrap_or(0);
+                        }
+                    }
+                    let need = pos + 4 + content_len;
+                    while buf.len() < need {
+                        let n = stream.read(&mut chunk).unwrap();
+                        if n == 0 {
+                            break;
+                        }
+                        buf.extend_from_slice(&chunk[..n]);
+                    }
+                    break;
+                }
+            }
+            let req = String::from_utf8_lossy(&buf).to_string();
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+                body.len(),
+                String::from_utf8_lossy(body)
+            );
+            let _ = stream.write_all(resp.as_bytes());
+            req
+        });
+        (port, handle)
+    }
+
+    #[test]
+    fn fetch_attachments_parses_previews_and_mime() {
+        let json = br#"[{"id":"a1","name":"foto.png","url":"https://trello.com/1/cards/c1/attachments/a1/download/foto.png","mimeType":"image/png","bytes":12345,"previews":[{"url":"https://trello.com/p1","width":100,"height":80},{"url":"https://trello.com/p2","width":300,"height":240}]},{"id":"a2","name":"dok.pdf","url":"https://example.com/dok.pdf","mimeType":"application/pdf","bytes":999}]"#;
+        let (port, handle) = serve_once(json);
+        let base = format!("http://127.0.0.1:{}/api", port);
+        let atts =
+            TrelloApiService::fetch_attachments(&base, "kunci", "tok9", "c1").unwrap();
+        assert_eq!(atts.len(), 2);
+        assert!(atts[0].is_image());
+        assert_eq!(atts[0].preview_url(), "https://trello.com/p2");
+        assert_eq!(atts[0].bytes, 12345);
+        assert!(!atts[1].is_image());
+        let req = handle.join().unwrap();
+        assert!(
+            req.starts_with("GET /api/cards/c1/attachments?key=kunci&token=tok9 "),
+            "request line salah: {}",
+            req.lines().next().unwrap_or("")
+        );
+    }
+
+    #[test]
+    fn move_card_puts_id_list_and_board() {
+        let (port, handle) = serve_once(b"{}");
+        let base = format!("http://127.0.0.1:{}/api", port);
+        let r = TrelloApiService::move_card(&base, "kunci", "tok9", "c1", "b9", "l7");
+        assert!(r.is_ok(), "move_card gagal: {:?}", r.err());
+        let req = handle.join().unwrap();
+        assert!(
+            req.starts_with(
+                "PUT /api/cards/c1?key=kunci&token=tok9&idList=l7&idBoard=b9 "
+            ),
+            "request line salah: {}",
+            req.lines().next().unwrap_or("")
+        );
+    }
+
+    #[test]
+    fn update_comment_puts_text_on_action() {
+        let (port, handle) = serve_once(b"{}");
+        let base = format!("http://127.0.0.1:{}/api", port);
+        let r = TrelloApiService::update_comment(
+            &base, "kunci", "tok9", "c1", "act9", "teks baru",
+        );
+        assert!(r.is_ok(), "update_comment gagal: {:?}", r.err());
+        let req = handle.join().unwrap();
+        assert!(
+            req.starts_with("PUT /api/cards/c1/actions/act9/comments?"),
+            "request line salah: {}",
+            req.lines().next().unwrap_or("")
+        );
+        assert!(req.contains("text=teks+baru"), "text tidak terkirim: {}", req);
+    }
+
+    #[test]
+    fn delete_comment_and_attachment_use_delete() {
+        let (port, handle) = serve_once(b"{}");
+        let base = format!("http://127.0.0.1:{}/api", port);
+        let r = TrelloApiService::delete_comment(&base, "kunci", "tok9", "c1", "act9");
+        assert!(r.is_ok(), "delete_comment gagal: {:?}", r.err());
+        let req = handle.join().unwrap();
+        assert!(
+            req.starts_with(
+                "DELETE /api/cards/c1/actions/act9/comments?key=kunci&token=tok9 "
+            ),
+            "request line salah: {}",
+            req.lines().next().unwrap_or("")
+        );
+
+        let (port, handle) = serve_once(b"{}");
+        let base = format!("http://127.0.0.1:{}/api", port);
+        let r =
+            TrelloApiService::delete_attachment(&base, "kunci", "tok9", "c1", "a1");
+        assert!(r.is_ok(), "delete_attachment gagal: {:?}", r.err());
+        let req = handle.join().unwrap();
+        assert!(
+            req.starts_with(
+                "DELETE /api/cards/c1/attachments/a1?key=kunci&token=tok9 "
+            ),
+            "request line salah: {}",
+            req.lines().next().unwrap_or("")
+        );
+    }
+
+    #[test]
+    fn upload_attachment_posts_multipart_file() {
+        let json = br#"{"id":"a9","name":"catatan.txt","url":"https://trello.com/1/cards/c1/attachments/a9/download/catatan.txt","mimeType":"text/plain","bytes":11,"previews":[]}"#;
+        let (port, handle) = serve_once(json);
+        let base = format!("http://127.0.0.1:{}/api", port);
+        let path = std::env::temp_dir().join("bmachine-test-upload.txt");
+        std::fs::write(&path, b"hello world").unwrap();
+        let att =
+            TrelloApiService::upload_attachment(&base, "kunci", "tok9", "c1", &path)
+                .unwrap();
+        assert_eq!(att.id, "a9");
+        assert_eq!(att.name, "catatan.txt");
+        let req = handle.join().unwrap();
+        assert!(
+            req.starts_with("POST /api/cards/c1/attachments?key=kunci&token=tok9 "),
+            "request line salah: {}",
+            req.lines().next().unwrap_or("")
+        );
+        assert!(
+            req.contains("multipart/form-data; boundary=----bmachine"),
+            "header multipart tidak ada: {}",
+            req.lines().take(12).collect::<Vec<_>>().join(" | ")
+        );
+        assert!(
+            req.contains("Content-Disposition: form-data; name=\"file\"; filename=\"bmachine-test-upload.txt\""),
+            "part file tidak ada"
+        );
+        assert!(req.contains("Content-Type: text/plain"), "mime tidak ada");
+        assert!(req.contains("hello world"), "isi file tidak ada di body");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn download_attachment_bytes_gets_url() {
+        // URL luar (bukan Trello) -> GET polos tanpa key/token.
+        let (port, handle) = serve_once(b"isi-lampiran");
+        let url = format!("http://127.0.0.1:{}/file.bin", port);
+        let bytes =
+            TrelloApiService::download_attachment_bytes("kunci", "tok9", &url)
+                .unwrap();
+        assert_eq!(bytes, b"isi-lampiran");
+        let req = handle.join().unwrap();
+        assert!(
+            req.starts_with("GET /file.bin "),
+            "request line salah: {}",
+            req.lines().next().unwrap_or("")
+        );
+        assert!(!req.contains("key="), "URL luar tidak boleh bawa key");
+    }
+
+    #[test]
+    fn multipart_body_shape() {
+        let body = build_multipart_file_body(
+            "----b1",
+            "file",
+            "a b.png",
+            "image/png",
+            b"\x89PNG",
+        );
+        let text = String::from_utf8_lossy(&body).to_string();
+        assert!(text.starts_with("------b1\r\n"));
+        assert!(text.contains(
+            "Content-Disposition: form-data; name=\"file\"; filename=\"a b.png\"\r\n"
+        ));
+        assert!(text.contains("Content-Type: image/png\r\n\r\n"));
+        assert!(text.ends_with("\r\n------b1--\r\n"));
+        // Byte file mentah 0x89 'P' 'N' 'G' (lossy UTF-8 mengubah
+        // 0x89 jadi U+FFFD, jadi cek di body mentah, bukan teks).
+        assert!(
+            body.windows(4).any(|w| w == b"\x89PNG"),
+            "isi file tidak ada di body"
+        );
+    }
+
+    #[test]
+    fn mime_and_image_url_and_sanitize() {
+        assert_eq!(
+            mime_type_for_path(std::path::Path::new("foto.JPG")),
+            "image/jpeg"
+        );
+        assert_eq!(
+            mime_type_for_path(std::path::Path::new("x.xyz")),
+            "application/octet-stream"
+        );
+        assert!(is_image_url("https://x.com/a.PNG?size=1"));
+        assert!(!is_image_url("https://x.com/a.pdf"));
+        assert!(is_trello_host("https://trello.com/1/cards/x"));
+        assert!(is_trello_host("https://api.trello.com/1/cards/x"));
+        assert!(!is_trello_host("https://example.com/f.pdf"));
+        assert_eq!(sanitize_attachment_filename("a/b\\c:d*.png"), "a_b_c_d_.png");
+        assert_eq!(sanitize_attachment_filename(".."), "attachment");
+        assert_eq!(sanitize_attachment_filename(""), "attachment");
+        let p = attachment_download_path("card 1", "foto.png");
+        let s = p.to_string_lossy().to_string();
+        assert!(s.contains("BMachine_Attachments"), "path salah: {}", s);
+        assert!(s.ends_with("card 1/foto.png") || s.ends_with("card 1\\foto.png"), "path salah: {}", s);
+    }
+
+    #[test]
+    fn attachment_size_and_markdown() {
+        assert_eq!(format_attachment_size(500), "500 B");
+        assert_eq!(format_attachment_size(2048), "2 KB");
+        assert_eq!(format_attachment_size(2_621_440), "2.5 MB");
+        let img = TrelloAttachment {
+            name: "foto.png".to_string(),
+            url: "https://trello.com/u/foto.png".to_string(),
+            mime_type: "image/png".to_string(),
+            ..Default::default()
+        };
+        assert_eq!(
+            attachment_markdown(&img),
+            "![foto.png](https://trello.com/u/foto.png)"
+        );
+        let doc = TrelloAttachment {
+            name: "dok.pdf".to_string(),
+            url: "https://x.com/dok.pdf".to_string(),
+            mime_type: "application/pdf".to_string(),
+            ..Default::default()
+        };
+        assert_eq!(attachment_markdown(&doc), "[dok.pdf](https://x.com/dok.pdf)");
     }
 }
