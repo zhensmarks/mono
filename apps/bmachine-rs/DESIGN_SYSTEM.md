@@ -1308,12 +1308,19 @@ sempat dikira rusak pada kartu berjudul pendek (TK ASSALAM, kartu
 manual, REVISI) — ternyata koordinat klik pengujinya yang salah
 (baris aksi kartu 1 baris ada di y~295, bukan y~360).
 
-Des 2026, item 1c (batch feedback abeng 3 Des): panel detail
-embedded bisa di-resize lewat handle 8px di celah kirinya
-(drag kiri = melebar, clamp 320–650 ala C# + sisa minimal
-330px untuk daftar; lebar user di `trello-detail-w-user`,
-sesi saja, tidak disimpan; handle sembunyi saat single-view
-atau panel tertutup).
+Des 2026, item 1c + 9 (batch feedback abeng 3 Des): panel
+detail embedded bisa di-resize lewat handle 8px di celah
+kirinya (drag kiri = melebar, clamp 320–650 ala C# + sisa
+minimal 330px untuk daftar; lebar user di
+`trello-detail-w-user`, sesi saja, tidak disimpan; handle
+sembunyi saat single-view atau panel tertutup). Single-view
+dashboard bila `content-width` < 680px (dulu lebar window
+≤ 520px — kalah saat Log Panel terbuka: window 852px hanya
+menyisakan ~528px untuk Trello; yang menentukan adalah ruang
+tersedia, bukan lebar window). 680px = detail min 320 +
+daftar min ~330 + celah 6 + padding 24. Di bawah itu klik
+kartu menampilkan detail layar penuh (single view), di atas
+itu panel samping seperti biasa.
 
 #### Markdown deskripsi + komentar (28 Nov 2026)
 
@@ -1407,7 +1414,7 @@ Celah UX (28 Nov 2026, belum diperbaiki): di chrome headless
 CardListWindow tidak punya tombol tutup yang terlihat dan
 klik kanan di daftar tidak menutupnya.
 
-Des 2026, item 1a/1c/1d (batch feedback abeng 3 Des):
+Des 2026, item 1a/1c/1d/9 (batch feedback abeng 3 Des):
 statusbar "Dimuat N card" + tombol +/Refresh TIDAK lagi
 full-width di atas konten (dulu memotong atas panel detail) —
 kini di dalam kolom kiri, di atas tab, sehingga panel detail
@@ -1421,8 +1428,10 @@ lewat handle 8px di antara daftar dan detail (drag kiri =
 melebar, clamp 320–650 ala C# + sisa minimal 300px untuk
 daftar; lebar user di `detail-w-user`, efektif di
 `detail-w-eff`, diterapkan via min/max-width kolom detail;
-sesi saja, tidak disimpan). Single-view window ikut ambang
-baru — lihat item 9.
+sesi saja, tidak disimpan). Single-view bila lebar window
+< 680px (dulu ≤ 520px): detail min 320 + daftar min ~280 +
+spacing + padding — di bawah itu daftar ATAU detail penuh,
+di atas itu split.
 
 ### 15.4 Auto-refresh interval (28 Nov 2026 — ala C# DashboardViewModel)
 

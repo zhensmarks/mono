@@ -1,3 +1,15 @@
+## 2026-12-03 — Dex (batch feedback abeng 3 Des ~08:53, item 9) — Card detail single view bila ruang sempit
+
+- Diubah:
+  - `ui/main.slint`: `trello-single-view` dari `root.width <= 520px` → `root.content-width < 680px` (ruang tersedia dashboard dikurangi Log Panel, bukan lebar window).
+  - `ui/windows.slint`: `single-view` CardListWindow dari `root.width <= 520px` → `root.width < 680px`.
+  - `DESIGN_SYSTEM.md` §15.2/§15.3: ambang baru + hitungannya didokumentasikan.
+- Alasan: screenshot abeng item 9 — dashboard 852px dengan Log Panel terbuka hanya menyisakan ~528px untuk Trello; ambang lama (lebar window) tidak single-view padahal panel detail terjepit. 680px = detail min 320 (C# MinWidth) + daftar min ~330 + celah 6 + padding 24 (window: daftar min ~280 + detail 320 + spacing + padding, dibulatkan 680). Aturan 28 Nov 2026 (520 dari lebar window) diganti karena ruang tersedia yang menentukan, bukan lebar window.
+- Terverifikasi: `cargo check` VM exit 0 (73 warning pra-ada, sama seperti baseline). GUI VM TIDAK bisa (cargo build link OOM — lihat item 1).
+- Masih terbuka:
+  - Verifikasi GUI di PC (butuh build rilis + RDP): dashboard 960×640 + Log Panel terbuka (Ctrl+L) → klik kartu menampilkan detail layar penuh (single view); Log Panel ditutup → kembali split; window Trello 450px → single view; window lebar → split.
+  - Catatan: Add Manual panel ikut geometri detail (lebar sama), jadi ikut single view.
+
 ## 2026-12-03 — Dex (batch feedback abeng 3 Des ~08:53, item 1) — Panel Trello: checklist API nyata + full-height + resize + grip hide
 
 - Diubah:

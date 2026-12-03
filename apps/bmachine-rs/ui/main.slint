@@ -2048,12 +2048,17 @@ export component AppWindow inherits Window {
     property <length> trello-detail-w: root.trello-detail-w-user > 0px ? min(root.trello-detail-w-user, max(320px, root.content-width - 336px)) : (root.content-width >= 726px ? 400px : 320px);
     // Kolom detail/add-manual sedang terbuka (daftar menyusut).
     property <bool> trello-panel-open: root.selected-card != "" || root.add-manual-open;
-    // Single view Trello (keputusan abeng 28 Nov 08:14): saat lebar
-    // window mencapai minimum (520px), daftar dan panel detail TIDAK
-    // tampil berdampingan — hanya satu tampilan (daftar ATAU detail).
-    // Di atas 520 kembali split. (C# CompactThreshold = 800 sebagai
-    // pembanding — aturan abeng yang menang: 520.)
-    property <bool> trello-single-view: root.width <= 520px;
+    // Single view Trello: saat RUANG TERSEDIA sempit, daftar dan
+    // panel detail TIDAK tampil berdampingan — hanya satu tampilan
+    // (daftar ATAU detail). Ambang memakai `content-width` (lebar
+    // dashboard dikurangi Log Panel), bukan lebar window: dengan
+    // Log Panel terbuka, window 852px pun hanya menyisakan ~528px
+    // untuk Trello (item 9, Des 2026 — dulu `root.width <= 520px`,
+    // aturan 28 Nov 2026, yang kalah saat Log Panel terbuka).
+    // 680px = detail min 320 (C# MinWidth) + daftar min ~330 +
+    // celah 6 + padding 24. (C# CompactThreshold = 800 sebagai
+    // pembanding.)
+    property <bool> trello-single-view: root.content-width < 680px;
     // Lebar detail window Trello (panel 760×600, padding 16 → isi
     // 728 ≥ 726 = 400; saat window utama sempit, isi < 726 = 320).
     property <length> tw-detail-w: min(760px, root.width - 40px) - 32px >= 726px ? 400px : 320px;

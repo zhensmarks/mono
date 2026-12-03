@@ -1104,9 +1104,11 @@ export component CardListWindow inherits Window {
     // lebar = panel samping (daftar + detail berdampingan).
     // Dulu window ini SELALU compact (single view) walau sudah
     // dilebarkan — padahal app utama di ukuran yang sama sudah
-    // buka detail sebagai panel samping. Ambang 520px = sama
-    // dengan trello-single-view di AppWindow.
-    property <bool> single-view: root.width <= 520px;
+    // buka detail sebagai panel samping. Ambang 680px = sama
+    // dengan trello-single-view di AppWindow (item 9: detail min
+    // 320 + daftar min ~280 + spacing + padding; dulu 520px dari
+    // lebar window saja).
+    property <bool> single-view: root.width < 680px;
     // Lebar panel detail pilihan user (item 1c, Des 2026): 0 =
     // otomatis (50/50 stretch), > 0 = lebar drag (clamp 320–650
     // ala C# + sisa minimal 300px untuk daftar). Efektif dipakai
