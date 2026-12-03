@@ -8078,6 +8078,49 @@ fn after_radial_slots_changed(
     }
 }
 
+/// Terapkan hasil pilih file radial dari thread latar (item 5b):
+/// dialog file JANGAN dipanggil dari UI thread — PowerShell
+/// `.output()` (dan `rx.recv()` dialog native) menahan event loop
+/// Slint sampai dialog ditutup → Windows menandai app
+/// "Not Responding" (laporan abeng 3 Des 2026). Fungsi ini dipanggil
+/// di UI thread lewat `invoke_from_event_loop` sesudah dialog
+/// ditutup di worker thread: simpan ke DB + dorong editor (array +
+/// seleksi). Dorongan live ke roda radial yang sedang tampil
+/// DILEWATI di sini (roda baca ulang dari DB saat dibuka lagi;
+/// SIMPAN / pilih slot tetap mendorong live).
+fn apply_radial_file_picked(
+    ui: &AppWindow,
+    db: &Option<Arc<Mutex<DatabaseService>>>,
+    idx: i32,
+    stored: &str,
+    as_member: bool,
+) {
+    let mut slots = radial_slots::load_slots(db);
+    let page = (idx / 8).clamp(0, 1) as u8;
+    let angle = (idx % 8) * 45;
+    let mut changed = false;
+    if let Some(slot) = slots
+        .iter_mut()
+        .find(|s| s.page == page && s.angle == angle)
+    {
+        if as_member {
+            if slot.kind == "grup" && !slot.members.contains(&stored.to_string()) {
+                slot.members.push(stored.to_string());
+                changed = true;
+            }
+        } else if slot.jsx != stored {
+            slot.jsx = stored.to_string();
+            changed = true;
+        }
+    }
+    if !changed {
+        return;
+    }
+    radial_slots::save_slots(db, &slots);
+    push_radial_editor_arrays(ui, &slots);
+    push_radial_editor_selection(ui, db, &slots, idx);
+}
+
 /// Buka ReportBugDialog di tengah window utama. Kirim laporan =
 /// simpan ke tabel Activities + toast; ringkasan kosong ditolak.
 fn open_report_bug_window(
@@ -20129,88 +20172,77 @@ fn main() -> Result<(), slint::PlatformError> {
 
         // Pilih file .jsx untuk slot (dialog file; path disimpan
         // relatif bila di bawah folder Scripts, absolut bila di luar).
+        // Dialog jalan di THREAD LATAR (item 5b) — JANGAN panggil
+        // platform::pick_file dari callback UI ini: dialog menahan
+        // thread pemanggil sampai ditutup, dan UI thread yang
+        // tertahan = app "Not Responding". Hasil diterapkan lewat
+        // invoke_from_event_loop (apply_radial_file_picked).
         let ui_weak_pick = ui_weak.clone();
         let db_pick = db_ed.clone();
-        let radial_cell_pick = radial_cell_ed.clone();
-        let radial_vis_pick = radial_vis_ed.clone();
-        let radial_page_pick = radial_page_ed.clone();
         ui.on_radial_slot_pick_jsx(move |idx| {
-            let Some(ui) = ui_weak_pick.upgrade() else {
-                return;
-            };
-            match platform::pick_file("Pilih file .jsx", "File JSX (*.jsx)|*.jsx") {
-                platform::PickResult::Picked(path) => {
-                    let mut slots = radial_slots::load_slots(&db_pick);
-                    let dir = batch_scripts_dir(&db_pick);
-                    let stored = radial_slots::store_picked_path(&dir, &path);
-                    let page = (idx / 8).clamp(0, 1) as u8;
-                    let angle = (idx % 8) * 45;
-                    if let Some(slot) = slots
-                        .iter_mut()
-                        .find(|s| s.page == page && s.angle == angle)
-                    {
-                        slot.jsx = stored;
+            let ui_weak = ui_weak_pick.clone();
+            let db = db_pick.clone();
+            std::thread::spawn(move || {
+                match platform::pick_file("Pilih file .jsx", "File JSX (*.jsx)|*.jsx") {
+                    platform::PickResult::Picked(path) => {
+                        let stored = radial_slots::store_picked_path(
+                            &batch_scripts_dir(&db),
+                            &path,
+                        );
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(ui) = ui_weak.upgrade() {
+                                apply_radial_file_picked(&ui, &db, idx, &stored, false);
+                            }
+                        });
                     }
-                    after_radial_slots_changed(
-                        &ui,
-                        &db_pick,
-                        &radial_cell_pick,
-                        &radial_vis_pick,
-                        &radial_page_pick,
-                        &slots,
-                        idx,
-                    );
+                    platform::PickResult::Cancelled => {}
+                    platform::PickResult::Unavailable(msg) => {
+                        let msg = slint::SharedString::from(msg);
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(ui) = ui_weak.upgrade() {
+                                ui.set_toast(msg);
+                            }
+                        });
+                    }
                 }
-                platform::PickResult::Cancelled => {}
-                platform::PickResult::Unavailable(msg) => {
-                    ui.set_toast(slint::SharedString::from(msg));
-                }
-            }
+            });
         });
 
         // Tambah anggota grup (pilih .jsx; duplikat ditolak).
+        // Dialog di thread latar (item 5b) — lihat
+        // on_radial_slot_pick_jsx di atas.
         let ui_weak_madd = ui_weak.clone();
         let db_madd = db_ed.clone();
-        let radial_cell_madd = radial_cell_ed.clone();
-        let radial_vis_madd = radial_vis_ed.clone();
-        let radial_page_madd = radial_page_ed.clone();
         ui.on_radial_member_add(move |idx| {
-            let Some(ui) = ui_weak_madd.upgrade() else {
-                return;
-            };
-            match platform::pick_file(
-                "Pilih file .jsx anggota grup",
-                "File JSX (*.jsx)|*.jsx",
-            ) {
-                platform::PickResult::Picked(path) => {
-                    let mut slots = radial_slots::load_slots(&db_madd);
-                    let dir = batch_scripts_dir(&db_madd);
-                    let stored = radial_slots::store_picked_path(&dir, &path);
-                    let page = (idx / 8).clamp(0, 1) as u8;
-                    let angle = (idx % 8) * 45;
-                    if let Some(slot) = slots
-                        .iter_mut()
-                        .find(|s| s.page == page && s.angle == angle)
-                    {
-                        if slot.kind == "grup" && !slot.members.contains(&stored) {
-                            slot.members.push(stored);
-                        }
+            let ui_weak = ui_weak_madd.clone();
+            let db = db_madd.clone();
+            std::thread::spawn(move || {
+                match platform::pick_file(
+                    "Pilih file .jsx anggota grup",
+                    "File JSX (*.jsx)|*.jsx",
+                ) {
+                    platform::PickResult::Picked(path) => {
+                        let stored = radial_slots::store_picked_path(
+                            &batch_scripts_dir(&db),
+                            &path,
+                        );
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(ui) = ui_weak.upgrade() {
+                                apply_radial_file_picked(&ui, &db, idx, &stored, true);
+                            }
+                        });
                     }
-                    after_radial_slots_changed(
-                        &ui,
-                        &db_madd,
-                        &radial_cell_madd,
-                        &radial_vis_madd,
-                        &radial_page_madd,
-                        &slots,
-                        idx,
-                    );
+                    platform::PickResult::Cancelled => {}
+                    platform::PickResult::Unavailable(msg) => {
+                        let msg = slint::SharedString::from(msg);
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(ui) = ui_weak.upgrade() {
+                                ui.set_toast(msg);
+                            }
+                        });
+                    }
                 }
-                platform::PickResult::Cancelled => {}
-                platform::PickResult::Unavailable(msg) => {
-                    ui.set_toast(slint::SharedString::from(msg));
-                }
-            }
+            });
         });
 
         // Hapus anggota grup.

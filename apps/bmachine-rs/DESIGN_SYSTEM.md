@@ -3390,15 +3390,30 @@ dengan JSX yang filenya tidak ada → toast "file tidak ditemukan:
 lama); petal grup → cek file anggota yang sama.
 
 **Editor (Settings → Radial Menu).** Daftar 8 posisi halaman aktif
-(klik = pilih) + pratinjau roda live + rincian slot: nama, kode
-singkat, ikon (ComboBox 45 nama `icons::ALL_ICON_NAMES` + pratinjau),
-jenis (AKSI/SUBMENU/GRUP/NAV), path JSX (ketik / PILIH FILE via
-`platform::pick_file`), terlihat (Toggle), anggota grup (tambah via
-pilih file / hapus / ↑↓), pindah posisi (↑↓, tukar sudut, melingkar
-315°↔0°), SIMPAN, HAPUS SLOT. File .jsx yang dipilih TIDAK disalin
-ke Scripts/Action (beda dari C#) — slot merujuk ke file milik user
-apa adanya; path di bawah folder Scripts disimpan relatif
-("Action/FOO.jsx"), di luar disimpan absolut. Template boleh
+(klik = pilih) + pratinjau roda live + rincian slot — URUTAN FORM
+(3 Des 2026, item 5a): "Jenis slot" PALING ATAS, lalu nama slot
+("Nama grup" saat kind Grup), kode singkat, ikon, File .jsx (hanya
+Aksi/Submenu), FILE GRUP (hanya Grup: tiap file = kotak ikon 22px
++ nama slot + nama file asli + ↑ ↓ HAPUS, lalu tombol TAMBAH FILE),
+"Terlihat di roda". Ikon dipilih dari GRID VISUAL (item 2, 3 Des
+2026 — ala C# `IconPickerWindow`: grid 8 kolom × sel 38px berisi
+gambar ikonnya langsung, 75 ikon `icons::ALL_ICON_NAMES`; klik =
+pilih + tutup; hover menampilkan nama; "HAPUS IKON" = tanpa ikon,
+roda menampilkan kode singkat). Path JSX (ketik / PILIH FILE via
+`platform::pick_file`), terlihat (Toggle), pindah posisi (↑↓, tukar
+sudut, melingkar 315°↔0°), SIMPAN, HAPUS SLOT. File .jsx yang
+dipilih TIDAK disalin ke Scripts/Action (beda dari C#) — slot
+merujuk ke file milik user apa adanya; path di bawah folder Scripts
+disimpan relatif ("Action/FOO.jsx"), di luar disimpan absolut.
+**Dialog pilih file TIDAK PERNAH menahan UI thread** (item 5b,
+3 Des 2026): `pick_file` Windows kini `IFileOpenDialog` native
+(`src/platform.rs` `win_file`, bukan PowerShell — cold start
+PowerShell + `.output()` dari UI thread adalah akar "Not
+Responding" saat tambah file radial), dan kedua callback radial
+menjalankan dialog di worker thread + menerapkan hasil lewat
+`invoke_from_event_loop` (`apply_radial_file_picked`); dorongan
+live ke roda yang sedang tampil dilewati di jalur async ini (roda
+baca ulang dari DB saat dibuka lagi). Template boleh
 dihapus: hapus satu-satu, "HAPUS SEMUA TEMPLATE" (konfirmasi
 dua-klik), "PULIHKAN TEMPLATE DEFAULT" (dua-klik, 16 slot kembali);
 tidak ada slot yang dikunci. Perubahan tersimpan ke DB + didorong
