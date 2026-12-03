@@ -1,3 +1,25 @@
+## 2026-12-03 — Dex (batch feedback abeng 3 Des, item 2) — Picker ikon Radial Menu: grid visual, bukan dropdown teks
+
+- Diubah:
+  - `ui/settings.slint`: baris "Ikon" di Rincian Slot tidak lagi ComboBox teks ("arrow-right", "bell", ...) — kini field tombol (ikon aktif 20px aksen + nama + chevron) yang membuka grid picker ala C# `IconPickerWindow.axaml`: GridLayout 8 kolom × sel 38px berisi gambar ikonnya langsung (75 ikon `radial-icon-names`, SvgIcon 20px), sel terpilih = border + bg aksen; klik ikon = pilih + tutup; nama ikon yang di-hover tampil di baris status (pengganti tooltip C# — Slint tidak punya tooltip); tombol "HAPUS IKON" (C# "Clear Icon") + "TUTUP". C# tidak punya search di picker ini, jadi grid tanpa search (sama seperti C#).
+  - `src/main.rs` (`on_radial_slot_save`): ikon kosong ("") kini disimpan (sebelumnya diabaikan karena tidak ada di `ALL_ICON_NAMES`, jadi Hapus Ikon tidak persisten); nama ikon yang dikenal tetap disimpan apa adanya, nama asing tetap diabaikan supaya slot lama tidak rusak.
+- Alasan: screenshot abeng item 2 (dropdown teks saja). Baca C# dulu: `Views/IconPickerWindow.axaml` + `.axaml.cs` (window 440×380, WrapPanel grid tombol 38×38 + PathIcon 20px, tooltip = key, klik = Close(key), Clear Icon + Cancel).
+- Terverifikasi: `cargo check` VM exit 0 (73 warning pra-ada, sama seperti baseline). GUI VM TIDAK bisa (cargo build link OOM — lihat item 3 di atas; belum dicoba ulang di ronde ini, lihat entri 5b).
+- Masih terbuka:
+  - Verifikasi RDP di PC (butuh build rilis): Settings → Radial Menu → pilih slot → klik field Ikon → grid 75 ikon tampil bergambar (bukan teks), hover menampilkan nama, klik ikon mengubah ikon slot + tersimpan sesudah SIMPAN (ikon roda ikut berubah), HAPUS IKON → roda menampilkan kode singkat.
+
+## 2026-12-03 — Dex (batch feedback abeng 3 Des, item 5a) — Editor slot Radial: "Jenis slot" paling atas + grup ala C#
+
+- Diubah:
+  - `ui/settings.slint`: urutan form Rincian Slot dirombak — "Jenis slot" kini PALING ATAS, lalu Nama slot (judul/desc berubah jadi "Nama grup" saat kind Grup), Kode singkat, Ikon (+ grid picker item 2), File .jsx (hanya Aksi/Submenu — Grup pakai anggota, Nav tidak menjalankan file), "FILE GRUP" (hanya Grup), "Terlihat di roda". Anggota grup kini ala C# `SettingsView.axaml` (MemberItems): tiap file tampil dengan kotak ikon 22px (ikon dari `member_icon`, mis. book-open untuk `_tb_FOOTNOTE.jsx`) + nama slot file (label tampil) + nama file asli di bawahnya + "(tidak ditemukan)" bila file hilang + tombol ↑ ↓ HAPUS; lalu tombol "TAMBAH FILE" (dulu "TAMBAH ANGGOTA", hanya label teks). Catatan: edit nama/kode/ikon PER ANGGOTA seperti C# (ToggleEdit) belum di-port — anggota Rust hanya menyimpan path (DB `Radial.Slots.members: [string]`), nama + ikon diturunkan dari nama file; butuh skema metadata per-anggota bila abeng minta.
+  - `src/radial_slots.rs`: `member_file_name()` baru (nama file dari path anggota) + tes.
+  - `src/main.rs` (`push_radial_editor_selection`): mendorong array baru `radial-slot-member-icons` + `radial-slot-member-files`; `ui/main.slint`: properti + binding `app-radial-slot-member-icons/files`.
+  - `ui/settings.slint`: handler `changed radial-slot-jsx => radial-load-selected()` (persiapan 5b — muat ulang field rincian sesudah Rust mendorong array baru; juga jalan di jalur simpan/pindah biasa, idempotent).
+- Alasan: screenshot abeng item 5 (Jenis slot di bawah, anggota grup hanya label teks). Baca C# dulu: `Models/RadialGroupConfig.cs` (Key/Name/Code/IconKey/Order/Members + MemberItems), `Models/RadialMenuItem.cs` (FullName/ShortName/ScriptPath/IsMaster/GroupMembers), `Views/SettingsView.axaml` ~1110-1234 (kartu grup: nama + jumlah file + Impor/Kosongkan/Hapus; tiap anggota: ikon/kode + Nama + OriginalName, mode ubah: nama + kode + ikon + Simpan/Batal; ComboBox `AllActionScriptNames` + "+" tambah anggota).
+- Terverifikasi: `cargo check` VM exit 0 (73 warning pra-ada, sama seperti baseline). GUI VM TIDAK bisa (cargo build link OOM — lihat item 3 di atas; belum dicoba ulang di ronde ini, lihat entri 5b).
+- Masih terbuka:
+  - Verifikasi RDP di PC (butuh build rilis): pilih slot Toolbox (Grup) → "Jenis slot" di paling atas; ganti ke Grup → muncul "Nama grup" + "Ikon grup" + daftar FILE GRUP berisi 5 file `_tb_*` masing-masing dengan ikon + nama + nama file; TAMBAH FILE → dialog → file masuk sebagai baris baru dengan ikon + nama; ganti ke Aksi → baris File .jsx muncul, FILE GRUP hilang; ganti ke Nav → File .jsx hilang.
+
 ## 2026-12-03 — Dex (batch feedback abeng 3 Des, item 3) — Explorer: Ctrl+N window baru, context menu ikut Sakuga + posisi benar, mode List, pathbar mini
 
 - Diubah:

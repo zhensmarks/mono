@@ -1492,6 +1492,8 @@ export component AppWindow inherits Window {
     in-out property <[string]> app-radial-slot-members: [];
     in-out property <[string]> app-radial-slot-member-labels: [];
     in-out property <[bool]> app-radial-slot-member-missing: [];
+    in-out property <[string]> app-radial-slot-member-icons: [];
+    in-out property <[string]> app-radial-slot-member-files: [];
     in-out property <int> app-radial-sel-idx: -1;
     in-out property <[string]> app-radial-icon-names: [];
     in-out property <bool> app-radial-sel-jsx-missing: false;
@@ -3884,6 +3886,8 @@ export component AppWindow inherits Window {
         radial-slot-members <=> root.app-radial-slot-members;
         radial-slot-member-labels <=> root.app-radial-slot-member-labels;
         radial-slot-member-missing <=> root.app-radial-slot-member-missing;
+        radial-slot-member-icons <=> root.app-radial-slot-member-icons;
+        radial-slot-member-files <=> root.app-radial-slot-member-files;
         radial-sel-idx <=> root.app-radial-sel-idx;
         radial-sel-jsx-missing <=> root.app-radial-sel-jsx-missing;
         radial-edit-icon-idx <=> root.app-radial-edit-icon-idx;

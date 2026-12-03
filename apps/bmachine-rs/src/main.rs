@@ -7944,6 +7944,8 @@ fn push_radial_editor_selection(
     let mut members: Vec<String> = vec![];
     let mut member_labels: Vec<String> = vec![];
     let mut member_missing: Vec<bool> = vec![];
+    let mut member_icons: Vec<String> = vec![];
+    let mut member_files: Vec<String> = vec![];
     let mut icon_idx = 0i32;
     let mut jsx_missing = false;
     if sel >= 0 && (sel as usize) < 16 {
@@ -7964,6 +7966,8 @@ fn push_radial_editor_selection(
                     members.push(m.clone());
                     member_labels.push(radial_slots::member_display_label(m));
                     member_missing.push(!radial_slots::resolve_jsx_path(&dir, m).is_file());
+                    member_icons.push(radial_slots::member_icon(m).to_string());
+                    member_files.push(radial_slots::member_file_name(m));
                 }
             }
         }
@@ -7971,6 +7975,8 @@ fn push_radial_editor_selection(
     ui.set_app_radial_slot_members(shared_str_model(members));
     ui.set_app_radial_slot_member_labels(shared_str_model(member_labels));
     ui.set_app_radial_slot_member_missing(bool_model(member_missing));
+    ui.set_app_radial_slot_member_icons(shared_str_model(member_icons));
+    ui.set_app_radial_slot_member_files(shared_str_model(member_files));
     ui.set_app_radial_edit_icon_idx(icon_idx);
     ui.set_app_radial_sel_jsx_missing(jsx_missing);
 }
@@ -20092,7 +20098,11 @@ fn main() -> Result<(), slint::PlatformError> {
             }
             slot.label = label.to_string();
             slot.short = radial_slots::valid_short(&short);
-            if icons::ALL_ICON_NAMES.contains(&icon.as_str()) {
+            // Ikon kosong = tanpa ikon (C# "Clear Icon" di
+            // IconPickerWindow — roda menampilkan kode singkat);
+            // nama ikon yang dikenal disimpan apa adanya, nama
+            // asing diabaikan supaya slot lama tidak rusak.
+            if icon.is_empty() || icons::ALL_ICON_NAMES.contains(&icon.as_str()) {
                 slot.icon = icon.to_string();
             }
             slot.kind = radial_slots::valid_kind(&kind);

@@ -437,6 +437,16 @@ pub fn member_icon(path: &str) -> &'static str {
     }
 }
 
+/// Nama file anggota grup (C# `OriginalName`, tampil di bawah
+/// nama slot di baris anggota): "Action/_tb_C-REDAKSI.jsx" →
+/// "_tb_C-REDAKSI.jsx".
+pub fn member_file_name(path: &str) -> String {
+    Path::new(path)
+        .file_name()
+        .map(|f| f.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.to_string())
+}
+
 /// Selesaikan path JSX: absolut → apa adanya; relatif → di bawah
 /// folder Scripts.
 pub fn resolve_jsx_path(scripts_dir: &Path, jsx: &str) -> PathBuf {
@@ -601,6 +611,16 @@ mod tests {
         assert_eq!(member_icon("Action/_tb_FOOTNOTE.jsx"), "book-open");
         assert_eq!(member_icon("Action/_tb_SELEKSI_ALAM.jsx"), "crop");
         assert_eq!(member_icon("Action/lain.jsx"), "file-text");
+    }
+
+    #[test]
+    fn member_file_name_is_just_the_file_part() {
+        assert_eq!(
+            member_file_name("Action/_tb_C-REDAKSI.jsx"),
+            "_tb_C-REDAKSI.jsx"
+        );
+        assert_eq!(member_file_name("FOO.jsx"), "FOO.jsx");
+        assert_eq!(member_file_name(""), "");
     }
 
     #[test]
