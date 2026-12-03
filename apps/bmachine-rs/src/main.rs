@@ -8252,6 +8252,22 @@ fn open_report_bug_window(
                     let _ = w.hide();
                 }
             });
+            // Drag titlebar (item 16, 3 Des 2026): dialog ini
+            // satu-satunya window sekunder tanpa drag — pola sama
+            // seperti TaskManagerWindow/BatchWindow (drag OS +
+            // move manual sebagai fallback Linux).
+            let w_weak_drag = w.as_weak();
+            w.on_drag_start(move || {
+                if let Some(w) = w_weak_drag.upgrade() {
+                    os_drag::begin_os_drag(w.window());
+                }
+            });
+            let w_weak_move = w.as_weak();
+            w.on_move_window(move |dx, dy| {
+                if let Some(w) = w_weak_move.upgrade() {
+                    os_drag::move_window_manual(w.window(), dx, dy);
+                }
+            });
             let ui_weak2 = ui_weak.clone();
             let db_clone = db.clone();
             let w_weak_send = w.as_weak();

@@ -540,6 +540,12 @@ export component ReportBugDialog inherits Window {
     default-font-family: Design.font-family;
 
     callback close-window();
+    // Drag titlebar (item 16, 3 Des 2026): dialog ini satu-satunya
+    // window sekunder tanpa drag sama sekali (no-frame + tanpa strip
+    // headless). Pola sama seperti window sekunder lain (drag-start
+    // OS + move-window manual, di-wire Rust di open_report_bug_window).
+    callback drag-start();
+    callback move-window(length, length);
     callback send-report(string, string);
     callback toast(string);
 
@@ -572,8 +578,11 @@ export component ReportBugDialog inherits Window {
         padding: 0;
         spacing: 0;
 
-        // Titlebar: judul + tombol tutup (drag via titlebar tidak
-        // didukung Slint tanpa chrome kustom; tutup via × / Batal).
+        // Titlebar: judul + tombol tutup. Drag (item 16, 3 Des 2026):
+        // TouchArea di bawah HorizontalLayout (anak pertama titlebar)
+        // + lebar dipotong 48px dari kanan (× 28px + padding 14px)
+        // supaya × tetap menerima kliknya sendiri; teks judul bukan
+        // elemen interaktif sehingga hold di atasnya ikut men-drag.
         Rectangle {
             height: 38px;
             background: Design.surface-elevated;
@@ -581,6 +590,29 @@ export component ReportBugDialog inherits Window {
             border-top-right-radius: Design.radius-xl;
             border-color: Design.separator;
             border-width: 0.5px;
+
+            bug-drag := TouchArea {
+                x: 0; y: 0;
+                width: parent.width - 48px;
+                height: 100%;
+                property <length> press-x: 0px;
+                property <length> press-y: 0px;
+                property <bool> dragging: false;
+                pointer-event(ev) => {
+                    if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                        self.press-x = self.mouse-x;
+                        self.press-y = self.mouse-y;
+                        self.dragging = true;
+                        root.drag-start();
+                    } else if (ev.kind == PointerEventKind.up) {
+                        self.dragging = false;
+                    } else if (ev.kind == PointerEventKind.cancel) {
+                        self.dragging = false;
+                    } else if (ev.kind == PointerEventKind.move && self.dragging) {
+                        root.move-window(self.mouse-x - self.press-x, self.mouse-y - self.press-y);
+                    }
+                }
+            }
 
             HorizontalLayout {
                 padding-left: 22px;

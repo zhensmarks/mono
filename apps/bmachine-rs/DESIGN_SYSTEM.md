@@ -4237,7 +4237,7 @@ nilai tak dikenal → `"custom"`):**
 | Gaya | Titlebar | `no-frame` | Konten |
 |---|---|---|---|
 | `custom` (bawaan) | custom 28px | `true` | `content-y` 28, `overlay-y` 32 |
-| `headless` | tanpa titlebar | `true` | `content-y` 0, `overlay-y` 8; drag via strip 28px (lihat bawah) |
+| `headless` | tanpa titlebar | `true` | `content-y` 0, `overlay-y` 8; drag via strip 28px di atas konten + pita bawah di bawah konten s/d bawah bar nav (item 16, 3 Des 2026 — lihat bawah) |
 | `native` | OS (Windows) | `false` | `content-y` 0, `overlay-y` 8; custom titlebar disembunyikan |
 | `wrapped` | custom 28px + panel | `true` | `content-y` 36, `overlay-y` 44, `content-bottom` 8 |
 
@@ -4300,14 +4300,33 @@ terbuka / x=84 ciut); sidebar ciut jadi rail ikon 56px, DB
 chrome), rail 56px + grup bisa dipilih dari rail, persistensi
 restart, wrapped tanpa double-wrap (panel x=208/84), tema terang.
 
-**Headless — drag strip:** strip `TouchArea` 28px teratas, double-click
-= maximize, `win-move` delta → `set_position` (Rust). Strip
-dideklarasikan PALING ATAS (setelah titlebar, sebelum dialog) —
-percobaan pertama menaruhnya di bawah overlay membuat window TIDAK
-bisa dipindah saat Settings dibuka (`settings-back-touch` full-window
-+ Flickable isi menelan drag). Konsekuensi: 28px teratas jadi gagang
-drag — klik di pita itu tidak sampai ke konten (ujung atas avatar /
-kapsul nav ±8px; klik tengah avatar/kapsul tetap jalan). Jalur tutup
+**Headless — drag strip (item 16, 3 Des 2026):** DUA pita
+`WindowMoveArea` (Slint bawaan, sejak 9b38efc — ganti `TouchArea`
+manual + `os_drag`, yang menelan button-up sehingga klik mati
+sesudah resize/FancyZone; dobel-klik maximize dicabut f0d9c41
+karena `TouchArea` anak menutupi tombol ×). (1) Pita ATAS 28px,
+dideklarasikan PALING ATAS (setelah titlebar, sebelum dialog)
+supaya drag tetap jalan walau overlay layar penuh terbuka
+(`settings-back-touch` full-window + Flickable isi menelan drag).
+Konsekuensi: 28px teratas jadi gagang drag — klik di pita itu
+tidak sampai ke konten (ujung atas avatar / kapsul nav ±8px;
+klik tengah avatar/kapsul tetap jalan). (2) Pita BAWAH (item 16):
+pita 28px ternyata hanya menutup ujung atas bar nav (bar =
+68px*scale dari y=8px) sehingga hold di tengah avatar/kapsul
+HOME/tab FILES (±y 30–70, area yang dilingkari abeng) tidak
+memindah window — padahal di C# strip atas itu area caption
+(`ExtendClientAreaTitleBarHeightHint` 40px). Pita bawah menutup
+y 28px s/d bawah bar nav (`8 + 68*ui-scale`), dideklarasikan DI
+BAWAH konten (sesudah `win-bg`): elemen interaktif di atasnya
+(avatar, kapsul HOME, ikon layers, tab FILES/MASTER/DOC) tetap
+menerima kliknya sendiri, hanya ruang KOSONG bar yang jadi gagang
+drag. Tanpa `TouchArea` anak di dalam `WindowMoveArea` mana pun.
+Window sekunder: strip headless 28px di bawah konten + titlebar
+kustom (Toolbox/Spreadsheet/CardList/Comment/Batch/Doc/
+DocSettings/TaskManager); ReportBugDialog dulu TANPA drag sama
+sekali — kini drag via `TouchArea` titlebar 38px (lebar dipotong
+48px dari kanan supaya × aman) + `drag-start`/`move-window`
+di-wire Rust. Jalur tutup
 di headless: flyout profil → "Log Out" → dialog EXIT → konfirmasi.
 Minimize di headless: tidak ada tombol (taskbar/dock OS saja).
 

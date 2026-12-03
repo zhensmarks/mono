@@ -2491,6 +2491,31 @@ export component AppWindow inherits Window {
         border-radius: root.app-chrome == "native" ? 0px : Design.radius-xl;
     }
 
+    // Drag headbar mode headless, pita BAWAH (item 16, 3 Des 2026):
+    // pita 28px di atas (di bawah, setelah titlebar) hanya menutup
+    // ujung atas bar navigasi — bar itu sendiri 68px*scale (mulai
+    // y=8px, kartu dashboard) sehingga hold di tengah avatar/kapsul
+    // HOME/tab FILES (±y 30–70) TIDAK memindah window, padahal di C#
+    // strip atas itu area caption (ExtendClientAreaTitleBarHeightHint
+    // 40px: ruang kosong pita judul bisa di-drag, kontrol di atasnya
+    // tetap menerima kliknya sendiri). Pita ini menutup sisa bar
+    // (y 28px s/d bawah bar nav) DENGAN WindowMoveArea yang sama,
+    // tapi dideklarasikan DI BAWAH konten (di sini, persis sesudah
+    // win-bg): elemen interaktif di atasnya (avatar, kapsul HOME,
+    // ikon layers, tab FILES/MASTER/DOC, breadcrumb) tetap menerima
+    // kliknya sendiri, hanya ruang KOSONG bar yang jadi gagang drag
+    // — pola yang sama dengan strip headless CardListWindow (TouchArea
+    // di bawah konten). TIDAK ADA TouchArea anak di dalam WindowMoveArea
+    // (pelajaran f0d9c41: TouchArea anak menutupi tombol ×).
+    // Bila overlay layar penuh terbuka, pita ini tertutup overlay —
+    // pita 28px di atas (di atas konten) tetap jadi gagang drag.
+    if root.app-chrome == "headless" && root.app-stage == "main" : WindowMoveArea {
+        x: 0;
+        y: 28px;
+        width: 100%;
+        height: max(0px, 8px + 68px * root.ui-scale - 28px);
+    }
+
     // Global radial shortcut watcher toggles this property; Rust membuka/
     // menutup window OS radial di cursor (bukan overlay). Satu-satunya
     // pemicu: hotkey global rdev (keputusan abeng 27 Nov 2026 16:54 —
@@ -4790,6 +4815,9 @@ export component AppWindow inherits Window {
     // ke konten (ujung atas avatar/kapsul nav ±8px). Klik tengah
     // avatar/kapsul tetap jalan; tombol header overlay duduk di
     // bawah pita ini.
+    // SISA BAR NAV (y 28px s/d bawah bar, 68px*scale) ditutup pita
+    // BAWAH di bawah konten (item 16, 3 Des 2026, sesudah win-bg):
+    // ruang kosong bar bisa di-drag, elemen interaktif tetap klik.
     // Drag via WindowMoveArea (Slint bawaan, 2 Des 2026) — alasan
     // sama seperti title-drag di atas (TouchArea manual + OS drag
     // menelan button-up → klik kiri mati sesudah resize/FancyZone).
