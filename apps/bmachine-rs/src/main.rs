@@ -42,6 +42,7 @@ mod theme;
 mod toolbox;
 mod trello_api;
 mod voice;
+mod win_blur;
 
 use db::DatabaseService;
 #[allow(unused_imports)]
@@ -5499,6 +5500,7 @@ type PopupListCell = std::rc::Rc<std::cell::RefCell<Option<PopupListWindow>>>;
 type FlyoutWinCell = std::rc::Rc<std::cell::RefCell<Option<FlyoutWindow>>>;
 type ThemeWinCell = std::rc::Rc<std::cell::RefCell<Option<ThemePopupWindow>>>;
 type PopupStateCell = std::rc::Rc<std::cell::RefCell<Option<popup::PopupState>>>;
+type ExitWinCell = std::rc::Rc<std::cell::RefCell<Option<ExitConfirmWindow>>>;
 
 /// Kirim hasil tutup PopupListWindow ke AppWindow (kanal
 /// popup-result-*): `index >= 0` = item dipilih, `-1` = batal
@@ -5724,6 +5726,8 @@ fn create_flyout_window(
     theme_cell: &ThemeWinCell,
     state_cell: &PopupStateCell,
     batch_cell: &BatchWinCell,
+    exit_cell: &ExitWinCell,
+    exit_vis: &std::rc::Rc<std::cell::Cell<bool>>,
 ) -> Option<FlyoutWindow> {
     let w = FlyoutWindow::new().ok()?;
     {
@@ -5787,12 +5791,20 @@ fn create_flyout_window(
         let theme_cell = theme_cell.clone();
         let state_cell = state_cell.clone();
         let batch_cell = batch_cell.clone();
+        let exit_cell = exit_cell.clone();
+        let exit_vis = exit_vis.clone();
         w.on_open_exit(move || {
             let Some(ui) = ui_weak.upgrade() else {
                 return;
             };
             close_popup_windows(&ui, &list_cell, &flyout_cell, &theme_cell, &state_cell, &batch_cell);
-            ui.set_dialog_open(slint::SharedString::from("EXIT"));
+            // Dialog logout = window OS terpisah + blur Windows
+            // (item 6, 3 Des 2026). Gagal (window tidak bisa dibuat /
+            // gagal tampil / blur gagal) → overlay gelap lama, jangan
+            // crash.
+            if !open_exit_confirm_window(&ui_weak, &exit_cell, &exit_vis) {
+                ui.set_dialog_open(slint::SharedString::from("EXIT"));
+            }
         });
     }
     {
@@ -6785,6 +6797,8 @@ fn open_flyout(
     theme_cell: &ThemeWinCell,
     state_cell: &PopupStateCell,
     batch_cell: &BatchWinCell,
+    exit_cell: &ExitWinCell,
+    exit_vis: &std::rc::Rc<std::cell::Cell<bool>>,
     last_style_cell: &std::rc::Rc<std::cell::RefCell<String>>,
     anchor_x: f32,
     anchor_y: f32,
@@ -6815,6 +6829,8 @@ fn open_flyout(
                 theme_cell,
                 state_cell,
                 batch_cell,
+                exit_cell,
+                exit_vis,
             ) {
                 Some(w) => *flyout_cell.borrow_mut() = Some(w),
                 None => return,
@@ -8453,6 +8469,112 @@ fn open_report_bug_window(
         let _ = w.show();
         visible.set(true);
     }
+}
+
+/// Dialog logout sebagai window OS terpisah dengan blur Windows
+/// (3 Des 2026, item 6 — keputusan abeng: "blur logout boleh cara
+/// lain saja kalau tidak bisa blur").
+///
+/// Window transparan no-frame always-on-top SEUKURAN window utama
+/// (menutupi app persis seperti overlay lama); di Windows,
+/// `win_blur::apply_blur_behind_window` menyalakan blur DWM di
+/// belakang seluruh window, jadi app di belakang kartu tampak blur.
+/// Di Linux tidak ada API blur — window tetap dibuka dengan dimmer
+/// Slint saja (tampilan sama seperti overlay lama).
+///
+/// Mengembalikan true bila window OS tampil; false bila window gagal
+/// dibuat / gagal tampil / blur Windows gagal — pemanggil WAJIB jatuh
+/// ke overlay lama (`dialog-open = "EXIT"`), jangan crash dan jangan
+/// tampil tanpa blur.
+fn open_exit_confirm_window(
+    ui_weak: &slint::Weak<AppWindow>,
+    cell: &ExitWinCell,
+    visible: &std::rc::Rc<std::cell::Cell<bool>>,
+) -> bool {
+    let mut opt = cell.borrow_mut();
+    // Buka-ulang setelah tutup selalu buat window baru (alasan sama
+    // seperti ReportBugDialog: hide->show reuse tidak andal).
+    if !visible.get() {
+        *opt = None;
+    }
+    if opt.is_none() {
+        let Ok(w) = ExitConfirmWindow::new() else {
+            return false;
+        };
+        let w_weak = w.as_weak();
+        let vis_close = visible.clone();
+        w.on_close_window(move || {
+            vis_close.set(false);
+            if let Some(w) = w_weak.upgrade() {
+                let _ = w.hide();
+            }
+        });
+        let ui_weak_conf = ui_weak.clone();
+        let w_weak_conf = w.as_weak();
+        w.on_confirmed(move || {
+            // Sama seperti tombol SIGN OUT di overlay lama: simpan
+            // state window lalu keluar proses (process::exit di dalam
+            // handler on_confirm_exit — baris sesudah invoke ini
+            // tidak pernah jalan, dan memang tidak perlu).
+            if let Some(ui) = ui_weak_conf.upgrade() {
+                ui.invoke_confirm_exit();
+            }
+            if let Some(w) = w_weak_conf.upgrade() {
+                let _ = w.hide();
+            }
+        });
+        let ui_weak_rest = ui_weak.clone();
+        w.on_restarted(move || {
+            // Sama seperti tombol RESTART di overlay lama.
+            if let Some(ui) = ui_weak_rest.upgrade() {
+                ui.invoke_restart_app();
+            }
+        });
+        let vis_cancel = visible.clone();
+        let w_weak_cancel = w.as_weak();
+        w.on_cancelled(move || {
+            vis_cancel.set(false);
+            if let Some(w) = w_weak_cancel.upgrade() {
+                let _ = w.hide();
+            }
+        });
+        // Alt+F4 / tutup WM: sembunyikan saja (batal), jangan keluar.
+        let vis_req = visible.clone();
+        w.window().on_close_requested(move || {
+            vis_req.set(false);
+            slint::CloseRequestResponse::HideWindow
+        });
+        *opt = Some(w);
+    }
+    let Some(w) = opt.as_ref() else {
+        return false;
+    };
+    // Seukuran + seposisi window utama (physical px — size() /
+    // position() Slint sudah physical, tanpa konversi skala).
+    let Some(ui) = ui_weak.upgrade() else {
+        return false;
+    };
+    let pos = ui.window().position();
+    let size = ui.window().size();
+    w.window()
+        .set_position(slint::PhysicalPosition::new(pos.x, pos.y));
+    w.window()
+        .set_size(slint::PhysicalSize::new(size.width, size.height));
+    let _ = w.hide();
+    if w.show().is_err() {
+        visible.set(false);
+        return false;
+    }
+    visible.set(true);
+    // Sembunyikan dari taskbar (pola PopupListWindow / Dynamic Bar).
+    let _ = hide_window_from_taskbar("BMachine — Sign Out");
+    // Blur Windows (DWM) — gagal = fallback ke overlay lama.
+    if !win_blur::apply_blur_behind_window(w.window()) {
+        visible.set(false);
+        let _ = w.hide();
+        return false;
+    }
+    true
 }
 
 #[derive(Clone, Copy)]
@@ -19950,6 +20072,11 @@ fn main() -> Result<(), slint::PlatformError> {
         std::rc::Rc::new(std::cell::RefCell::new(None));
     let bug_visible: std::rc::Rc<std::cell::Cell<bool>> =
         std::rc::Rc::new(std::cell::Cell::new(false));
+    // Dialog logout sebagai window OS terpisah (item 6, 3 Des 2026).
+    let exit_win_cell: ExitWinCell =
+        std::rc::Rc::new(std::cell::RefCell::new(None));
+    let exit_visible: std::rc::Rc<std::cell::Cell<bool>> =
+        std::rc::Rc::new(std::cell::Cell::new(false));
     // True hanya saat window radial OS sedang tampil — membedakan
     // "tutup karena trigger dilepas" (release-to-execute) dari
     // "tutup karena back()/klik-kanan" (batal, tanpa eksekusi).
@@ -20127,6 +20254,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let theme_cell = theme_win_cell.clone();
         let state_cell = popup_state_cell.clone();
         let batch_cell = batch_win_cell.clone();
+        let exit_cell = exit_win_cell.clone();
+        let exit_vis = exit_visible.clone();
         let last_style_cell = flyout_last_style.clone();
         let ui_weak = ui.as_weak();
         ui.on_flyout_open_requested(move |ax, ay, style, nav_w| {
@@ -20140,6 +20269,8 @@ fn main() -> Result<(), slint::PlatformError> {
                 &theme_cell,
                 &state_cell,
                 &batch_cell,
+                &exit_cell,
+                &exit_vis,
                 &last_style_cell,
                 ax,
                 ay,
@@ -20352,6 +20483,8 @@ fn main() -> Result<(), slint::PlatformError> {
             &theme_win_cell,
             &popup_state_cell,
             &batch_win_cell,
+            &exit_win_cell,
+            &exit_visible,
         ) {
             Some(w) => *flyout_win_cell.borrow_mut() = Some(w),
             None => eprintln!("popup: FlyoutWindow::new() GAGAL — flyout popup tidak tersedia"),

@@ -9,6 +9,7 @@ import { RadialMenuView } from "radial.slint";
 import { ToolboxView } from "modul.slint";
 import { BatchView, BatchRow, RegulerSchoolRow } from "batch.slint";
 import { DocView } from "doc.slint";
+import { ExitConfirmCard } from "dialog.slint";
 import { NotchIsland } from "notch.slint";
 
 // ============================================================
@@ -3664,6 +3665,75 @@ export component DocSettingsWindow inherits Window {
                     }
                 }
             }
+        }
+    }
+}
+
+// ============================================================
+// EXIT CONFIRM WINDOW — Dialog logout sebagai window OS
+// terpisah dengan blur Windows (3 Des 2026, item 6 — keputusan
+// abeng: "blur logout boleh cara lain saja kalau tidak bisa blur").
+// ============================================================
+// Slint 1.19.1 TIDAK punya backdrop-blur (item 7a) — jadi dialog
+// ini keluar dari window utama: window transparan no-frame
+// always-on-top SEUKURAN window utama, menutupi app persis seperti
+// overlay lama, dengan blur DWM di belakangnya (Rust:
+// win_blur::apply_blur_behind_window — DwmEnableBlurBehindWindow
+// seluruh window). Kartu di tengah = ExitConfirmCard yang sama
+// dengan overlay fallback (ui/dialog.slint) — isi + tombol identik.
+// Dimmer Slint #66000000 (40%, LEBIH TERANG dari overlay #D9000000)
+// supaya blur di belakangnya tetap terbaca; di Linux (tanpa API
+// blur) dimmer ini satu-satunya peredup — tampilannya sama seperti
+// overlay lama. Bila window gagal dibuat / blur Windows gagal →
+// Rust menutup window ini dan membuka overlay lama (dialog-open
+// "EXIT") — jangan crash, jangan tampil tanpa blur.
+// Esc menutup (batal); klik dimmer TIDAK menutup (paritas C#).
+export component ExitConfirmWindow inherits Window {
+    title: "BMachine — Sign Out";
+    // Ukuran di-set Rust = ukuran window utama (set_size) — pola
+    // AppWindow; min di sini hanya pengaman supaya kartu 360x312
+    // tidak terpotong bila window utama lebih kecil dari itu.
+    min-width: 360px;
+    min-height: 312px;
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    default-font-family: Design.font-family;
+
+    callback close-window();
+    callback confirmed();
+    callback cancelled();
+    callback restarted();
+
+    // Esc = batal (pola ReportBugDialog: forward-focus + FocusScope
+    // + KeyBinding — dimmer + kartu di dalam scope).
+    forward-focus: exit-keys;
+    exit-keys := FocusScope {
+        width: 100%; height: 100%;
+        focus-on-click: false;
+        KeyBinding {
+            keys: @keys(Escape);
+            activated => { root.close-window(); }
+        }
+
+        // Dimmer — klik di sini TIDAK menutup (paritas C#: dimmer
+        // overlay MainWindow.axaml juga tidak menutup dialog).
+        Rectangle {
+            x: 0; y: 0; width: 100%; height: 100%;
+            background: #66000000;
+        }
+
+        TouchArea {
+            width: 100%; height: 100%;
+            // Menelan klik supaya tidak sampai ke window utama.
+        }
+
+        ExitConfirmCard {
+            x: (parent.width - 360px) / 2;
+            y: (parent.height - 312px) / 2;
+            confirmed => { root.confirmed(); }
+            cancelled => { root.cancelled(); }
+            restarted => { root.restarted(); }
         }
     }
 }
