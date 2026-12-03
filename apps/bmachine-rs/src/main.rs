@@ -12086,8 +12086,15 @@ fn main() -> Result<(), slint::PlatformError> {
     let mut toolbox_test = false;
     let mut simulate_hotkey = false;
     let mut log_arg = false;
+    // --view=EXPLORER (dipakai Ctrl+N / proses kedua, item 3a):
+    // window baru ini dibuka sebagai window Explorer (1000x700 =
+    // default ExplorerWindow C#), bukan dashboard 960x640.
+    let mut explorer_view_arg = false;
     for arg in std::env::args().skip(1) {
         if let Some(v) = arg.strip_prefix("--view=") {
+            if v == "EXPLORER" {
+                explorer_view_arg = true;
+            }
             ui.set_overlay_view(v.into());
         } else if let Some(v) = arg.strip_prefix("--group=") {
             ui.set_settings_group(v.into());
@@ -12109,6 +12116,13 @@ fn main() -> Result<(), slint::PlatformError> {
         } else if let Some(v) = arg.strip_prefix("--dialog=") {
             ui.set_dialog_open(v.into());
         }
+    }
+
+    // Window Explorer baru (Ctrl+N, item 3a): ukuran awal 1000x700
+    // (default ExplorerWindow C#), bukan 960x640 dashboard.
+    if explorer_view_arg {
+        ui.window()
+            .set_size(slint::PhysicalSize::new(1000, 700));
     }
 
     // QA helper --radial-test / --toolbox: dijalankan di AKHIR main
@@ -12308,6 +12322,11 @@ fn main() -> Result<(), slint::PlatformError> {
         let showbar = ex_db_get(&db, "Configs.Explorer.ShowPathBar");
         ui.set_ex_set_showbar(showbar != "false"); // default tampil
         ui.set_ex_show_pathbar(showbar != "false");
+        // Toolbar Explorer (item 4, 3 Des 2026 — kunci baru, C#
+        // tidak punya): default tampil.
+        let showtoolbar = ex_db_get(&db, "Configs.Explorer.ShowToolbar");
+        ui.set_ex_set_showtoolbar(showtoolbar != "false");
+        ui.set_ex_show_toolbar(showtoolbar != "false");
         // Font Explorer — hanya font bundle yang lolos ke UI (nama
         // di luar bundle dari DB → "Inter").
         let font = theme::bundled_font_family(&ex_db_get(&db, "Configs.Explorer.FontFamily"));
@@ -15253,6 +15272,7 @@ fn main() -> Result<(), slint::PlatformError> {
             let show_ext = ui.get_ex_set_ext();
             let zoom = ui.get_ex_set_zoom();
             let showbar = ui.get_ex_set_showbar();
+            let showtoolbar = ui.get_ex_set_showtoolbar();
             // Sanitasi font: hanya nama bundle yang disimpan; nilai
             // tersanitasi didorong balik ke field supaya yang tampil
             // sama dengan yang tersimpan.
@@ -15287,12 +15307,19 @@ fn main() -> Result<(), slint::PlatformError> {
                 "Configs.Explorer.ShowPathBar",
                 if showbar { "true" } else { "false" },
             );
+            // Toolbar (item 4): simpan + berlaku langsung.
+            ex_db_set(
+                &db_c,
+                "Configs.Explorer.ShowToolbar",
+                if showtoolbar { "true" } else { "false" },
+            );
             ex_db_set(&db_c, "Configs.Explorer.FontFamily", font.as_str());
             // Berlaku langsung tanpa restart: hidden files + root baru +
             // path bar + font. Reload SELALU (dulu hanya bila overlay ==
             // "EXPLORER" — dari EXPLORER-SETTINGS tidak pernah reload,
             // jadi sort/group/layout baru tidak terlihat saat kembali).
             ui.set_ex_show_pathbar(showbar);
+            ui.set_ex_show_toolbar(showtoolbar);
             ui.set_ex_font(slint::SharedString::from(font.as_str()));
             {
                 let mut st = ex_state.lock().unwrap();
@@ -23393,6 +23420,37 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
+    // ---- Ctrl+N: window Explorer BARU (item 3a, 3 Des 2026) ----
+    // Parity C# NewExplorerWindowCommand (OutputExplorerViewModel
+    // NewExplorerWindow): ViewModel baru + window baru + Show(),
+    // window lama tidak disentuh. Di port ini window kedua = proses
+    // kedua dari binary yang sama dengan --view=EXPLORER --no-splash
+    // (state Explorer segar; ukuran awal 1000x700 = default
+    // ExplorerWindow C#). In-process tidak dipilih: seluruh backend
+    // Explorer (ExState + ~100 callback AppWindow) terikat satu
+    // AppWindow — window Slint kedua butuh duplikasi backend itu.
+    // Dua proses aman untuk DB: WAL + busy_timeout 15s (db.rs).
+    // Gagal spawn (binary tidak ditemukan) → toast, window lama
+    // tetap jalan.
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_open_new_explorer_window(move || {
+            let spawned = std::env::current_exe().ok().and_then(|exe| {
+                std::process::Command::new(exe)
+                    .args(["--view=EXPLORER", "--no-splash"])
+                    .spawn()
+                    .ok()
+            });
+            if let Some(ui) = ui_weak.upgrade() {
+                ui.set_toast(slint::SharedString::from(if spawned.is_some() {
+                    "Window Explorer baru dibuka"
+                } else {
+                    "Gagal membuka window Explorer baru"
+                }));
+            }
+        });
+    }
+
     // ---- Resolve root Explorer (dipakai open-explorer + tab baru) ----
     {
         let db_c = db.clone();
@@ -25175,7 +25233,9 @@ fn main() -> Result<(), slint::PlatformError> {
     // event loop ter-coalesce jadi "tak ada perubahan", `changed`
     // tidak jalan (terbukti log 1 Des 2026). Jadi panggil callback
     // ex-open langsung — callback sudah terdaftar di titik ini.
-    if ui.get_show_logpanel() {
+    // Sama untuk --view=EXPLORER (Ctrl+N, item 3a): tanpa ini window
+    // baru tampil kosong (overlay diset sebelum callback terdaftar).
+    if ui.get_show_logpanel() || ui.get_overlay_view() == "EXPLORER" {
         ui.invoke_ex_open();
     }
 

@@ -424,6 +424,15 @@ export component LogPanelView inherits Rectangle {
     // Breadcrumb (1 Des 2026) — sejajar: "This PC" › drive › folder.
     in property <[string]> ex-crumb-names: [];
     in property <[string]> ex-crumb-paths: [];
+    // Path bar mini mengikuti setting yang sama dengan Explorer penuh
+    // (item 3e, 3 Des 2026): SEBELUMNYA properti ini tidak ada —
+    // bar breadcrumb 32px di tab FILES selalu tampil walau "Show
+    // path bar" sudah dimatikan di Settings, karena panel mini adalah
+    // implementasi terpisah (bukan ExplorerView) dan tidak pernah
+    // menerima nilai setting itu. C#: satu OutputExplorerView yang
+    // sama dipakai di window + panel, jadi IsShowPathBar berlaku di
+    // mana-mana otomatis. Diikat dari AppWindow ex-set-showbar.
+    in property <bool> ex-show-pathbar: true;
     // Quick Access (1 Des 2026) — data YANG SAMA dengan Explorer
     // penuh (AppWindow ex-qa-*, satu sumber:
     // Configs.Explorer.QuickAccess); tambah/hapus di satu tempat
@@ -711,8 +720,11 @@ export component LogPanelView inherits Rectangle {
                 // naik + path + muat ulang; menembus sampai tepi kiri
                 // panel, di atas sidebar QA (dulu hanya selebar kolom
                 // file — ikon QA jadi tidak sejajar dengan isi).
+                // Menghormati "Show path bar" (item 3e): bila mati,
+                // bar ini hilang (tinggi 0) dan daftar file naik.
                 Rectangle {
-                    height: 32px;
+                    height: root.ex-show-pathbar ? 32px : 0px;
+                    visible: root.ex-show-pathbar;
                     background: Design.bg-input;
                     border-color: Design.border-default;
                     border-width: 1px;
@@ -892,7 +904,10 @@ export component LogPanelView inherits Rectangle {
                         // tidak ter-resolve ke tinggi ex-body. Rumus:
                         // tinggi content-rect − bar breadcrumb 32px
                         // − spacing ex-tab 8px = tinggi ex-body.
-                        height: content-rect.height - 40px;
+                        // Bila path bar disembunyikan (item 3e),
+                        // bar 32px hilang — yang dikurangi tinggal
+                        // spacing 8px.
+                        height: content-rect.height - (root.ex-show-pathbar ? 40px : 8px);
                         background: Design.card-bg;
                         border-radius: Design.radius-sm;
                         VerticalLayout {

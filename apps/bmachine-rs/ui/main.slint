@@ -1945,6 +1945,11 @@ export component AppWindow inherits Window {
     in-out property <bool> ex-set-showbar: true;
     in-out property <string> ex-set-font: "Inter";
     in-out property <bool> ex-show-pathbar: true;
+    // Toolbar Explorer (item 4): nilai Settings (ex-set-showtoolbar,
+    // dua arah ke toggle) vs nilai efektif (ex-show-toolbar, didorong
+    // Rust — pola yang sama dengan path bar di atas).
+    in-out property <bool> ex-set-showtoolbar: true;
+    in-out property <bool> ex-show-toolbar: true;
     in-out property <string> ex-font: "Inter";
     in-out property <string> ex-paste-path: "";
     callback ex-load-folder(string) -> bool;
@@ -1984,6 +1989,8 @@ export component AppWindow inherits Window {
     callback ex-pins-save([string], [string], [bool], [string], [int]);
     callback ex-view-changed();
     callback ex-open();
+    // Ctrl+N (item 3a): buka window Explorer baru (proses kedua).
+    callback open-new-explorer-window();
     callback ex-resolve-root() -> string;
     callback ex-join-path(string, string) -> string;
 
@@ -2364,20 +2371,21 @@ export component AppWindow inherits Window {
         KeyBinding {
             keys: @keys(Control + N);
             activated => {
-                // Ctrl+N = Explorer window baru (parity C# §4.4:
-                // ShortcutNewWindowGesture, default "Ctrl+N"; dulu
-                // tab baru — duplikat Ctrl+T). Rute: callback
-                // open-explorer panel (log-panel) — logika buka yang
-                // sama dengan tombol external-link yang dihapus
-                // (1 Des 2026); path = folder panel saat ini, atau
-                // root default bila kosong. Bila overlay EXPLORER
-                // sudah terbuka, tidak berbuat apa-apa (port satu
-                // window; C# membuka window OS kedua — tidak ada
-                // padanannya di sini).
-                if (root.overlay-view != "EXPLORER") {
-                    root.show-flyout = false;
-                    log-panel.open-explorer(root.ex-cur-path == "" ? root.ex-resolve-root() : root.ex-cur-path);
-                }
+                // Ctrl+N = window Explorer BARU (item 3a, 3 Des 2026 —
+                // parity C# OutputExplorerViewModel.NewExplorerWindow:
+                // ViewModel baru + ExplorerWindow baru + Show()).
+                // SEBELUMNYA membuka overlay EXPLORER di window yang
+                // sama (menimpa dashboard + menyembunyikan log panel)
+                // dengan alasan "port satu window". Kini Rust
+                // men-spawn proses baru dengan --view=EXPLORER
+                // (proses kedua = window OS kedua, state Explorer
+                // segar seperti C#; window lama tidak disentuh sama
+                // sekali). DB aman untuk dua proses: WAL +
+                // busy_timeout 15s (src/db.rs). Beda yang disadari
+                // dari C#: ini proses kedua, bukan window kedua dalam
+                // satu proses — Esc di window baru menutup overlay ke
+                // dashboard-nya sendiri, bukan menutup window.
+                root.open-new-explorer-window();
             }
         }
         KeyBinding {
@@ -3725,6 +3733,9 @@ export component AppWindow inherits Window {
                 ex-crumb-names: root.ex-crumb-names;
                 ex-crumb-paths: root.ex-crumb-paths;
                 ex-root-error: root.ex-root-error;
+                // Path bar mini mengikuti setting yang sama dengan
+                // Explorer penuh (item 3e).
+                ex-show-pathbar: root.ex-set-showbar;
                 // Quick Access — satu sumber dengan Explorer penuh
                 // (AppWindow ex-qa-*, didorong Rust dari
                 // Configs.Explorer.QuickAccess).
@@ -4026,6 +4037,7 @@ export component AppWindow inherits Window {
         exp-ext <=> root.ex-set-ext;
         exp-zoom <=> root.ex-set-zoom;
         exp-showbar <=> root.ex-set-showbar;
+        exp-showtoolbar <=> root.ex-set-showtoolbar;
         exp-font <=> root.ex-set-font;
         toggle-style <=> root.app-toggle-style;
         save-explorer-settings() => { root.save-explorer-settings(); }
@@ -4461,6 +4473,7 @@ export component AppWindow inherits Window {
         // dan tanpa menunggu callback Rust. Rust tetap menyimpan ke
         // DB + set ex-show-pathbar (dipakai window Explorer lepas).
         ex-show-pathbar: root.ex-set-showbar;
+        ex-show-toolbar: root.ex-set-showtoolbar;
         ex-font: root.ex-font;
         ex-paste-path <=> root.ex-paste-path;
         ex-undo-select <=> root.ex-undo-select;

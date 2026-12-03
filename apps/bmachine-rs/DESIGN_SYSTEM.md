@@ -3584,16 +3584,24 @@ header, Esc (prioritas §20.6), atau klik kanan di latar overlay
   `D:\#DATA ABENG\MASTER` — klik → navigasi; klik kanan item →
   "Remove Pin" (hapus + toast). Gear di bawahnya → Settings grup
   Explorer (`settings-group = "Explorer"`).
-- **5 layout** (tombol teks Detail/Daftar/Thumb/Tiles/Split + shortcut
-  Ctrl+Shift+1..5, disebut di toast saat ganti layout): Vertical
-  (baris detail 26px: ikon + nama + ukuran + tanggal `dd MMM yyyy` +
-  kolom Lokasi saat search), Horizontal (kartu ringkas, COLS 5),
-  Thumbnail (grid kartu 140px, COLS 6; thumbnail = kotak warna +
-  glyph), Tiles (kartu 240×56, COLS 3), Split (dua kolom satu scroll:
-  kiri = grup ekstensi terbanyak — folder = grup "Folder" — kanan =
-  sisanya; 1 grup → belah dua). Default Vertical. **TIDAK ADA tombol
-  cycle-view-mode** (CycleViewMode sudah hilang di source kini —
-  koreksi parent 26 Nov 17:13).
+- **6 layout** (tombol teks Detail/Daftar/Thumb/Tiles/Split/List +
+  shortcut Ctrl+Shift+1..6, disebut di toast saat ganti layout):
+  Vertical (baris detail 26px: ikon + nama + ukuran + tanggal
+  `dd MMM yyyy` + kolom Lokasi saat search), Horizontal (kartu
+  ringkas, COLS 5), Thumbnail (grid kartu 140px, COLS 6; thumbnail =
+  kotak warna + glyph), Tiles (kartu 240×56, COLS 3), Split (dua
+  kolom satu scroll: kiri = grup ekstensi terbanyak — folder = grup
+  "Folder" — kanan = sisanya; 1 grup → belah dua), **List (3 Des
+  2026, item 3c — tambahan Rust atas permintaan abeng, C# TIDAK
+  punya: baris ringkas 28px ikon 16 + nama, COLS 4, tanpa kolom
+  ukuran/tanggal; menu konteksnya = varian Horizontal)**. Default
+  Vertical. **TIDAK ADA tombol cycle-view-mode** (CycleViewMode
+  sudah hilang di source kini — koreksi parent 26 Nov 17:13).
+  Toolbar bisa disembunyikan (item 4, 3 Des 2026 — C# tidak punya):
+  toggle "Show toolbar" di Explorer Settings, persisten DB
+  `Configs.Explorer.ShowToolbar`; ruang toolbar tertutup daftar
+  file. KIRIM KE FORJA dipin di tepi kanan toolbar (di luar
+  Flickable) supaya tidak pernah terpotong di lebar sempit.
 - **Sort (Name/Date/Type + Asc/Desc) + Group (None/Date/Type,
   default Date):** folder dulu, lalu shortcut (.lnk), lalu file — di
   semua sort; natural sort ("2" sebelum "10"); Desc membalik tiap
@@ -3648,8 +3656,8 @@ header, Esc (prioritas §20.6), atau klik kanan di latar overlay
   Rename (F2), Duplicate, Delete (merah), Permanent Delete, Copy
   Path, Copy Name, Batch Rename dari Clipboard, "BUAT MASTER" (bold,
   CAPS, di bawah separator) — **"BUAT MASTER" HANYA di Vertical/
-  Horizontal/Split, TIDAK di menu background dan TIDAK di
-  Thumbnail/Tiles** (spec §2.9). Horizontal TIDAK punya Open /
+  Horizontal/Split/List, TIDAK di menu background dan TIDAK di
+  Thumbnail/Tiles** (spec §2.9). Horizontal DAN List TIDAK punya Open /
   Open in New Tab / Open with… (C# varian B) — gantinya Refresh.
   Split TIDAK punya Open in New Tab. Thumbnail/Tiles TIDAK punya
   menu item — klik kanan jatuh ke menu background (C#).
@@ -3753,8 +3761,8 @@ item ter-cut opacity 0.45 dan bertahan lintas tab.
 | Copy / Cut / Paste | Ctrl+C / Ctrl+X / Ctrl+V |
 | Delete (Recycle Bin) | Delete |
 | Permanent delete (konfirmasi) | Shift+Delete |
-| Layout Vertical/Horizontal/Thumbnail/Tiles/Split | Ctrl+Shift+1..5 |
-| New Window | Ctrl+N (global, `keys-scope` `main.slint`; bila overlay EXPLORER sudah terbuka, tidak berbuat apa-apa — port satu window) |
+| Layout Vertical/Horizontal/Thumbnail/Tiles/Split/List | Ctrl+Shift+1..6 |
+| New Window | Ctrl+N (global, `keys-scope` `main.slint` → proses kedua `--view=EXPLORER`; window lama tidak disentuh — 3 Des 2026, item 3a) |
 | New Tab / Close Tab | Ctrl+T / Ctrl+W |
 | Back / Forward / Up | Alt+Left / Alt+Right / Alt+Up |
 | Esc (prioritas) | dialog → tab-ctx → ctx → rename → addr-edit → search → buffer type-ahead → tutup overlay |
@@ -3767,7 +3775,15 @@ Esc global di `main.slint`: bila `overlay-view == "EXPLORER"` →
 - Lebar < 700px: sidebar Quick Access disembunyikan; 5 tombol layout
   tetap tampil (tanpa tombol siklus — CycleViewMode tidak dibangun).
 - Lebar < 900px: preview disembunyikan.
-- Toolbar: Flickable horizontal (lihat §20.5).
+- Toolbar: Flickable horizontal (lihat §20.5); KIRIM KE FORJA dipin
+  di luar Flickable (selalu tampil penuh, 3 Des 2026); toolbar bisa
+  disembunyikan via Settings ("Show toolbar", item 4).
+- Menu konteks bersama `CtxMenu` mengikuti tema aktif termasuk Sakuga
+  (sk-paper + outline sk-ink 2px, 3 Des 2026); dropdown command bar
+  (New/Sort/View/Group) dijangkar di bawah tombolnya (sebelumnya
+  muncul di pojok kiri atas karena tanpa x/y, 3 Des 2026).
+- Path bar mengikuti "Show path bar" di SEMUA tampilan Explorer —
+  termasuk bar breadcrumb tab FILES di panel samping (3 Des 2026).
 - Log Panel disembunyikan saat overlay terbuka (overlay layar penuh
   seperti Settings) — keputusan Build B untuk 520px + Log Panel.
 
