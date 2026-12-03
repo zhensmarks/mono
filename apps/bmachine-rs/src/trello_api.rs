@@ -454,7 +454,7 @@ impl TrelloApiService {
             .map_err(|e| e.to_string())?;
 
         let url = format!(
-            "{}?key={}&token={}&fields=fullName,username",
+            "{}?key={}&token={}&fields=id,fullName,username",
             endpoint(base_url, "/members/me"),
             api_key.trim(),
             token.trim()

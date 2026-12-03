@@ -4,7 +4,7 @@
 
 import { Design, Btn, IconBtn, SvgIcon, TextField, WindowControls, HSeparator } from "design.slint";
 import { SpreadsheetComponent } from "spreadsheet.slint";
-import { TrelloDetailPanel, CommentRow, MdLine, MdToolbar, MarkdownView, ApiComment, ChecklistRow } from "trello-detail.slint";
+import { TrelloDetailPanel, CommentRow, MdLine, MdToolbar, MarkdownView, ApiComment, ChecklistRow, AttachmentRow, MoveTarget } from "trello-detail.slint";
 import { RadialMenuView } from "radial.slint";
 import { ToolboxView } from "modul.slint";
 import { BatchView, BatchRow, RegulerSchoolRow } from "batch.slint";
@@ -1188,6 +1188,18 @@ export component CardListWindow inherits Window {
     // dibuka (GET /cards/{id}/checklists).
     in-out property <[ChecklistRow]> detail-checklist-rows: [];
     in-out property <string> detail-checklist-note: "";
+    // Lampiran API kartu aktif (4 Des 2026) — lihat M-4.
+    in-out property <[AttachmentRow]> detail-attachments: [];
+    in-out property <string> detail-attachments-note: "";
+    // Target pindah kartu (4 Des 2026) — lihat M-4.
+    in-out property <[MoveTarget]> detail-move-boards: [];
+    in-out property <[MoveTarget]> detail-move-lists: [];
+    in-out property <string> detail-move-note: "";
+    in-out property <string> detail-move-board-id: "";
+    // Draft komentar (4 Des 2026) — in-out, ditulis Rust saat
+    // attach-to-comment; kredensial + id member dibaca dari
+    // AppWindow (window ini tidak punya properti Trello sendiri).
+    in-out property <string> detail-comment-draft: "";
     // Buka komentar kartu terpilih di CommentWindow (dari segmen
     // panah split button Comment di detail).
     callback open-comment-window();
@@ -1317,6 +1329,21 @@ export component CardListWindow inherits Window {
     callback toggle-check-item(string, bool);
     callback duplicate-checklist(string, string);
     callback delete-checklist(string);
+    // Lampiran Trello nyata (4 Des 2026) — sama seperti AppWindow
+    // (M-3): muat/buka/unduh/hapus/tambah/sisip-ke-draft.
+    callback load-attachments(string);
+    callback open-attachment(string);
+    callback download-attachment(string);
+    callback delete-attachment(string);
+    callback add-attachment();
+    callback attach-to-comment();
+    // Pindah kartu (4 Des 2026) — sama seperti AppWindow (M-3).
+    callback load-move-targets();
+    callback select-move-board(string);
+    callback move-card(string, string, string);
+    // Edit / hapus komentar sendiri (4 Des 2026).
+    callback save-comment-edit(string, string);
+    callback delete-comment(string);
 
     // Latar window membulat (§23, 28 Nov 2026): Window transparan +
     // Rectangle ini yang memberi warna latar + radius sudut luar
@@ -1972,6 +1999,13 @@ export component CardListWindow inherits Window {
                     comments-note <=> root.detail-comments-note;
                     checklist-rows <=> root.detail-checklist-rows;
                     checklist-note <=> root.detail-checklist-note;
+                    attachments <=> root.detail-attachments;
+                    attachments-note <=> root.detail-attachments-note;
+                    move-boards <=> root.detail-move-boards;
+                    move-lists <=> root.detail-move-lists;
+                    move-note <=> root.detail-move-note;
+                    move-board-id <=> root.detail-move-board-id;
+                    comment-draft <=> root.detail-comment-draft;
                     duplicate-name: "#EDITING " + root.user-name;
                     load-comments(id) => { root.load-comments(id); }
                     comment-posted(t) => { root.comment-posted(t); }
@@ -1979,8 +2013,19 @@ export component CardListWindow inherits Window {
                     toggle-check-item(id, done) => { root.toggle-check-item(id, done); }
                     duplicate-checklist(src, name) => { root.duplicate-checklist(src, name); }
                     delete-checklist(id) => { root.delete-checklist(id); }
+                    load-attachments(id) => { root.load-attachments(id); }
+                    open-attachment(id) => { root.open-attachment(id); }
+                    download-attachment(id) => { root.download-attachment(id); }
+                    delete-attachment(id) => { root.delete-attachment(id); }
+                    add-attachment => { root.add-attachment(); }
+                    attach-to-comment => { root.attach-to-comment(); }
+                    load-move-targets => { root.load-move-targets(); }
+                    select-move-board(id) => { root.select-move-board(id); }
+                    move-card(b, l, n) => { root.move-card(b, l, n); }
+                    save-comment-edit(id, t) => { root.save-comment-edit(id, t); }
+                    delete-comment(id) => { root.delete-comment(id); }
                     open-comment-window => { root.open-comment-window(); }
-                    close() => { root.selected-idx = -1; root.toast("Detail ditutup"); }
+                    close() => { root.selected-idx = -1; root.detail-comment-draft = ""; root.toast("Detail ditutup"); }
                     show-toast(t) => { root.toast(t); }
                     open-url(u) => { root.open-url(u); }
                     parse-md(s, w) => { root.parse-md(s, w) }
@@ -2392,6 +2437,12 @@ export component CommentWindow inherits Window {
                             time: c.time;
                             body: c.body;
                             initial: c.initial;
+                            comment-id: c.comment-id;
+                            // Edit/hapus hanya di panel detail
+                            // (AppWindow/CardListWindow) — di window
+                            // ini tombol disembunyikan (tidak ada
+                            // handler edit-comment/delete-comment).
+                            is-mine: false;
                             parse-md(s, w) => { root.parse-md(s, w) }
                             open-url(u) => { root.open-url(u); }
                             show-toast(t) => { root.toast(t); }

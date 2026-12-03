@@ -1,3 +1,16 @@
+## 2026-12-04 — Dex (koordinator wiring paritas) — WIRING Trello: lampiran + pindah kartu + edit/hapus komentar + tandai milik sendiri
+
+- Diubah:
+  - `ui/trello-detail.slint`: `move-board-id` kini `in-out property` (sebelumnya `property` privat — binding `<=>` dari parent tidak compile).
+  - Forwarding Slint (`ui/main.slint`, `ui/windows.slint`): impor `AttachmentRow`/`MoveTarget`; properti AppWindow `trello-my-member-id`, 11 callback baru (`load-attachments`, `open-attachment`, `download-attachment`, `delete-attachment`, `add-attachment`, `attach-to-comment`, `load-move-targets`, `select-move-board`, `move-card`, `save-comment-edit`, `delete-comment`), properti `detail-attachments`/`detail-move-*`/`detail-comment-draft`; forward ke 2 instans TrelloDetailPanel; reset draft di close/unlink/Esc/ganti tab + 5 situs G-6. `ui/windows.slint`: sama + `is-mine: false` di CommentWindow.
+  - `src/trello_api.rs`: `verify_connection` kini meminta field `id,fullName,username` (T-1) — id anggota dipakai untuk `is-mine`.
+  - `src/main.rs` (R-1–R-9): 871 baris helper (muat lampiran, hapus/upload/unduh lampiran, muat board/list tujuan, pindah kartu, edit/hapus komentar) + 11 handler AppWindow + 11 handler CardListWindow + helper `card_window_active_card_id`; `load_comments_into_comment_window` kini terima `my_member_id` → `is-mine` terisi (komentar sendiri bisa diedit/dihapus); `seg_kind` Strike sudah ada.
+  - Perbaikan compile sesudah patch: (1) `move-board-id` → `in-out` (lihat atas); (2) handler `on_move_card` (AppWindow + CardListWindow): klon 5 store (`bar_store`/`trello_sync_state`/`edited_descs`/`trello_card_store`/`trello_drag_state`) DI DALAM handler sebelum `thread::spawn` — thread `move` memindahkan klon, bukan tangkapan handler FnMut (E0507); (3) klon R-9a kini dari `*_cw` yang dibuat SEBELUM closure `on_open_new_card_window` — klon langsung dari `bar_store`/`trello_sync_state` di dalam closure memindahkan Arc asli (E0382 — keduanya dipakai lagi sesudah blok).
+  - Kode yang di-wiring berasal dari patch `/tmp/wiring-trello.md` (periset wiring Trello); detail kode + snippet ada di `~/workspace/paritas-entries/trello.md`.
+- Alasan: audit paritas 4 Des 2026 (perintah abeng 01:35 "terapkan semuanya") — lampiran + pindah kartu Trello sudah ada kodenya tapi belum tersambung (no-op/mockup).
+- Terverifikasi: `cargo check` resep gate persis exit 0 — `Finished dev profile in 2m 15s`, 142 warning (baseline pra-ada). Verifikasi GUI di VM Windows BELUM (koordinator, sesudah semua wiring).
+- Masih terbuka: verifikasi GUI (buka kartu → lampiran tampil/tambah/hapus/unduh; panel Move → pindah antar list/board; komentar sendiri → edit/hapus; `is-mine` benar); ganjalan patch §E: G-2 find_attachment GET ulang per buka/unduh; G-3 batch move TIDAK diimplementasi; G-4 edit/hapus hanya komentar API; G-5 `set_selected_idx(-1)` belum pernah dipakai di Rust; G-9 `pick_file` menahan UI thread.
+
 ## 2026-12-04 — Dex (koordinator wiring paritas) — WIRING Spreadsheet: pencarian/filter TODAY/sembunyikan kolom/zoom persisten/copy-paste/MapForWrite + lebar kolom
 
 - Diubah:

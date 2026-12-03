@@ -522,7 +522,11 @@ export component TrelloDetailPanel inherits Rectangle {
     property <string> move-list: "";
     // ID board/list tujuan yang dipilih di panel Move (dipakai
     // PUT move-card; nama di atas hanya untuk tampilan).
-    property <string> move-board-id: "";
+    // `move-board-id` in-out (4 Des 2026): diikat dua arah ke
+    // `detail-move-board-id` AppWindow/CardListWindow (stale-check
+    // Rust saat list board dimuat); panel menulisnya saat board
+    // diketuk / direset.
+    in-out property <string> move-board-id: "";
     property <string> move-list-id: "";
     // ID action komentar yang sedang diedit ("": tidak mengedit —
     // kirim = komentar baru). Diisi tombol EDIT baris komentar.

@@ -11,7 +11,7 @@ import { ExplorerSettingsView } from "explorer-settings.slint";
 import { ToolboxView, SheetsView, LeaderboardView } from "modul.slint";
 import { LogPanelView } from "logpanel.slint";
 import { ExplorerView } from "explorer.slint";
-import { TrelloDetailPanel, MdLine, ApiComment, ChecklistRow } from "trello-detail.slint";
+import { TrelloDetailPanel, MdLine, ApiComment, ChecklistRow, AttachmentRow, MoveTarget } from "trello-detail.slint";
 import { RadialMenuView } from "radial.slint";
 import { BatchView, BatchRow, RegulerSchoolRow } from "batch.slint";
 import { SplashView } from "splash.slint";
@@ -1121,6 +1121,12 @@ export component AppWindow inherits Window {
     callback check-update();
     in-out property <string> trello-api-key: "";
     in-out property <string> trello-token: "";
+    // ID member Trello user aktif (`GET /members/me` — dipakai
+    // `is-mine` komentar: `memberCreator.id` vs id ini). Diisi
+    // Rust dari DB `Trello.MyMemberId` saat startup + saat
+    // test-trello sukses; "" = belum diketahui (tombol EDIT/HAPUS
+    // tidak muncul).
+    in-out property <string> trello-my-member-id: "";
     // Base URL server board (default API Trello asli — Trello kantor
     // diganti di Settings > Account; berlaku langsung tanpa restart).
     // PR #4: field-nya TIDAK tampil lagi di UI Settings (internal
@@ -1321,6 +1327,30 @@ export component AppWindow inherits Window {
     callback toggle-check-item(string, bool);
     callback duplicate-checklist(string, string);
     callback delete-checklist(string);
+    // Lampiran Trello nyata (4 Des 2026): muat daftar lampiran
+    // (GET /cards/{id}/attachments), buka (gambar = penampil
+    // bawaan, selain itu = browser), unduh ke
+    // Downloads/BMachine_Attachments/{cardId}/, hapus (DELETE),
+    // tambah (dialog pilih file -> POST multipart), sisipkan ke
+    // draft komentar (tombol "+" editor komentar).
+    callback load-attachments(string);
+    callback open-attachment(string);
+    callback download-attachment(string);
+    callback delete-attachment(string);
+    callback add-attachment();
+    callback attach-to-comment();
+    // Pindah kartu (4 Des 2026): muat board tujuan (GET
+    // /members/me/boards), ganti board = muat list board itu
+    // (GET /boards/{id}/lists), lalu PUT /cards/{id}?
+    // idList=…&idBoard=… (TIDAK menyentuh pos).
+    callback load-move-targets();
+    callback select-move-board(string);
+    callback move-card(string, string, string);
+    // Edit / hapus komentar sendiri (4 Des 2026): PUT / DELETE
+    // /cards/{id}/actions/{actionId}/comments. Hanya komentar
+    // sendiri (is-mine) yang menampilkan tombolnya.
+    callback save-comment-edit(string, string);
+    callback delete-comment(string);
     callback refresh-leaderboard();
     // Dynamic Bar (floating mini-bar): buka/tutup dari flyout profil.
     callback open-dynamic-bar();
@@ -2106,6 +2136,25 @@ export component AppWindow inherits Window {
     // dibuka (GET /cards/{id}/checklists).
     in-out property <[ChecklistRow]> detail-checklist-rows: [];
     in-out property <string> detail-checklist-note: "";
+    // Lampiran API kartu aktif (4 Des 2026) — baris + catatan
+    // muat/gagal; dimuat Rust saat sub-panel "attachments" dibuka
+    // (GET /cards/{id}/attachments). Badge `Attachments: n`
+    // dihitung ulang Rust dari daftar ini (model *-atts kategori).
+    in-out property <[AttachmentRow]> detail-attachments: [];
+    in-out property <string> detail-attachments-note: "";
+    // Target pindah kartu (4 Des 2026) — board + list tujuan +
+    // catatan muat/gagal; dimuat Rust saat sub-panel "move"
+    // dibuka. `detail-move-board-id` = board terpilih (dua arah
+    // dengan panel — Rust memakainya sebagai stale-check saat
+    // list board itu dimuat).
+    in-out property <[MoveTarget]> detail-move-boards: [];
+    in-out property <[MoveTarget]> detail-move-lists: [];
+    in-out property <string> detail-move-note: "";
+    in-out property <string> detail-move-board-id: "";
+    // Draft komentar (4 Des 2026) — in-out supaya Rust bisa
+    // menulis hasil attach-to-comment (`![nama](url)` /
+    // `[nama](url)`) ke editor komentar panel.
+    in-out property <string> detail-comment-draft: "";
     // Lebar kolom detail Trello (C# UnifiedTrelloView: 400,
     // MinWidth 320, MaxWidth 650 — port: 400, clamp 320 saat sempit).
     // Bisa di-resize lewat handle di tepi kiri panel (item 1c,
@@ -2499,6 +2548,7 @@ export component AppWindow inherits Window {
                             root.trello-window-cat = "";
                             root.selected-card = "";
                             root.detail-added-count = 0;
+                            root.detail-comment-draft = "";
                             root.overlay-view = "";
                         }
                     } else {
@@ -2511,6 +2561,7 @@ export component AppWindow inherits Window {
                     } else {
                         root.selected-card = "";
                         root.detail-added-count = 0;
+                        root.detail-comment-draft = "";
                     }
                 } else if (root.show-flyout) {
                     root.show-flyout = false;
@@ -2724,14 +2775,14 @@ export component AppWindow inherits Window {
                         icon: "home";
                         selected: root.current-tab == "HOME";
                         scale: root.ui-scale;
-                        clicked => { root.current-tab = "HOME"; root.show-flyout = false; root.list-category = ""; root.selected-card = ""; root.add-manual-open = false; root.detail-panel = ""; root.detail-added-count = 0; }
+                        clicked => { root.current-tab = "HOME"; root.show-flyout = false; root.list-category = ""; root.selected-card = ""; root.add-manual-open = false; root.detail-panel = ""; root.detail-added-count = 0; root.detail-comment-draft = ""; }
                     }
                     NavTab {
                         label: Design.forja-name-upper;
                         selected: root.current-tab == "BATCH";
                         scale: root.ui-scale;
                         icon: "layers";
-                        clicked => { root.current-tab = "BATCH"; root.show-flyout = false; root.list-category = ""; root.selected-card = ""; root.add-manual-open = false; root.detail-panel = ""; root.detail-added-count = 0; }
+                        clicked => { root.current-tab = "BATCH"; root.show-flyout = false; root.list-category = ""; root.selected-card = ""; root.add-manual-open = false; root.detail-panel = ""; root.detail-added-count = 0; root.detail-comment-draft = ""; }
                     }
                 }
             }
@@ -3016,6 +3067,7 @@ export component AppWindow inherits Window {
                                         root.selected-index = index;
                                         root.detail-panel = "";
                                         root.detail-added-count = 0;
+                                        root.detail-comment-draft = "";
                                         root.toast = "Membuka: " + t;
                                     }
                                     // Klik kanan di baris = kembali ke dashboard
@@ -3164,6 +3216,7 @@ export component AppWindow inherits Window {
                                         root.selected-index = 0;
                                         root.detail-panel = "";
                                         root.detail-added-count = 0;
+                                        root.detail-comment-draft = "";
                                         root.toast = "Membuka: " + root.manual-titles[mi];
                                     }
                                     pointer-event(ev) => {
@@ -3359,7 +3412,7 @@ export component AppWindow inherits Window {
                                 size: 28px;
                                 scale: root.ui-scale;
                                 visible: root.list-category == "EDITING";
-                                clicked => { root.add-manual-open = true; root.manual-input = ""; root.selected-card = ""; root.detail-panel = ""; root.detail-added-count = 0; }
+                                clicked => { root.add-manual-open = true; root.manual-input = ""; root.selected-card = ""; root.detail-panel = ""; root.detail-added-count = 0; root.detail-comment-draft = ""; }
                             }
                         }
                         // Wadah tombol refresh (tengah vertikal — anak
@@ -3439,6 +3492,13 @@ export component AppWindow inherits Window {
                     comments-note <=> root.detail-comments-note;
                     checklist-rows <=> root.detail-checklist-rows;
                     checklist-note <=> root.detail-checklist-note;
+                    attachments <=> root.detail-attachments;
+                    attachments-note <=> root.detail-attachments-note;
+                    move-boards <=> root.detail-move-boards;
+                    move-lists <=> root.detail-move-lists;
+                    move-note <=> root.detail-move-note;
+                    move-board-id <=> root.detail-move-board-id;
+                    comment-draft <=> root.detail-comment-draft;
                     duplicate-name: "#EDITING " + root.app-user-name;
                     load-comments(id) => { root.load-comments(id); }
                     comment-posted(t) => { root.comment-posted(t); }
@@ -3446,10 +3506,21 @@ export component AppWindow inherits Window {
                     toggle-check-item(id, done) => { root.toggle-check-item(id, done); }
                     duplicate-checklist(src, name) => { root.duplicate-checklist(src, name); }
                     delete-checklist(id) => { root.delete-checklist(id); }
+                    load-attachments(id) => { root.load-attachments(id); }
+                    open-attachment(id) => { root.open-attachment(id); }
+                    download-attachment(id) => { root.download-attachment(id); }
+                    delete-attachment(id) => { root.delete-attachment(id); }
+                    add-attachment => { root.add-attachment(); }
+                    attach-to-comment => { root.attach-to-comment(); }
+                    load-move-targets => { root.load-move-targets(); }
+                    select-move-board(id) => { root.select-move-board(id); }
+                    move-card(b, l, n) => { root.move-card(b, l, n); }
+                    save-comment-edit(id, t) => { root.save-comment-edit(id, t); }
+                    delete-comment(id) => { root.delete-comment(id); }
                     user-name: root.app-user-name;
                     user-initial: root.app-user-initial;
-                    close => { root.selected-card = ""; root.detail-panel = ""; root.detail-added-count = 0; }
-                    unlink => { root.remove-manual(root.selected-manual-index); root.selected-card = ""; root.detail-panel = ""; root.detail-added-count = 0; }
+                    close => { root.selected-card = ""; root.detail-panel = ""; root.detail-added-count = 0; root.detail-comment-draft = ""; }
+                    unlink => { root.remove-manual(root.selected-manual-index); root.selected-card = ""; root.detail-panel = ""; root.detail-added-count = 0; root.detail-comment-draft = ""; }
                     show-toast(text) => { root.toast = text; }
                     open-url(u) => { root.open-url(u); }
                     open-comment-window => { root.open-comment-window(); }
@@ -4382,6 +4453,7 @@ export component AppWindow inherits Window {
                                                 root.selected-index = index;
                                                 root.detail-panel = "";
                                                 root.detail-added-count = 0;
+                                                root.detail-comment-draft = "";
                                                 root.toast = "Membuka: " + t;
                                             }
                                             pointer-event(ev) => {
@@ -4530,6 +4602,13 @@ export component AppWindow inherits Window {
                             comments-note <=> root.detail-comments-note;
                             checklist-rows <=> root.detail-checklist-rows;
                             checklist-note <=> root.detail-checklist-note;
+                            attachments <=> root.detail-attachments;
+                            attachments-note <=> root.detail-attachments-note;
+                            move-boards <=> root.detail-move-boards;
+                            move-lists <=> root.detail-move-lists;
+                            move-note <=> root.detail-move-note;
+                            move-board-id <=> root.detail-move-board-id;
+                            comment-draft <=> root.detail-comment-draft;
                             duplicate-name: "#EDITING " + root.app-user-name;
                             load-comments(id) => { root.load-comments(id); }
                             comment-posted(t) => { root.comment-posted(t); }
@@ -4537,10 +4616,21 @@ export component AppWindow inherits Window {
                             toggle-check-item(id, done) => { root.toggle-check-item(id, done); }
                             duplicate-checklist(src, name) => { root.duplicate-checklist(src, name); }
                             delete-checklist(id) => { root.delete-checklist(id); }
+                            load-attachments(id) => { root.load-attachments(id); }
+                            open-attachment(id) => { root.open-attachment(id); }
+                            download-attachment(id) => { root.download-attachment(id); }
+                            delete-attachment(id) => { root.delete-attachment(id); }
+                            add-attachment => { root.add-attachment(); }
+                            attach-to-comment => { root.attach-to-comment(); }
+                            load-move-targets => { root.load-move-targets(); }
+                            select-move-board(id) => { root.select-move-board(id); }
+                            move-card(b, l, n) => { root.move-card(b, l, n); }
+                            save-comment-edit(id, t) => { root.save-comment-edit(id, t); }
+                            delete-comment(id) => { root.delete-comment(id); }
                             user-name: root.app-user-name;
                             user-initial: root.app-user-initial;
-                            close => { root.selected-card = ""; root.detail-panel = ""; root.detail-added-count = 0; }
-                            unlink => { root.remove-manual(root.selected-manual-index); root.selected-card = ""; root.detail-panel = ""; root.detail-added-count = 0; }
+                            close => { root.selected-card = ""; root.detail-panel = ""; root.detail-added-count = 0; root.detail-comment-draft = ""; }
+                            unlink => { root.remove-manual(root.selected-manual-index); root.selected-card = ""; root.detail-panel = ""; root.detail-added-count = 0; root.detail-comment-draft = ""; }
                             show-toast(text) => { root.toast = text; }
                             open-url(u) => { root.open-url(u); }
                             open-comment-window => { root.open-comment-window(); }

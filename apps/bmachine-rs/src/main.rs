@@ -7520,7 +7520,11 @@ fn trello_active_card_id(ui: &AppWindow) -> Option<String> {
 /// (ui/trello-detail.slint): author = nama lengkap (fallback
 /// username, lalu "USER"), time = tanggal saja (YYYY-MM-DD dari
 /// ISO-8601), initial = huruf pertama nama (kapital).
-fn api_comment_to_slint(c: &trello_api::TrelloComment) -> ApiComment {
+/// `my_member_id` = id member Trello user aktif (AppWindow
+/// `trello-my-member-id`, "" bila belum diketahui): `is-mine` =
+/// penulis komentar adalah user aktif (tombol EDIT/HAPUS);
+/// `comment-id` = id action (dipakai edit/hapus).
+fn api_comment_to_slint(c: &trello_api::TrelloComment, my_member_id: &str) -> ApiComment {
     let author = c
         .member_creator
         .full_name
@@ -7544,6 +7548,8 @@ fn api_comment_to_slint(c: &trello_api::TrelloComment) -> ApiComment {
     out.time = slint::SharedString::from(time);
     out.body = slint::SharedString::from(c.data.text.clone());
     out.initial = slint::SharedString::from(initial);
+    out.comment_id = slint::SharedString::from(c.id.as_str());
+    out.is_mine = !my_member_id.is_empty() && c.member_creator.id == my_member_id;
     out
 }
 
@@ -7556,13 +7562,14 @@ fn fetch_trello_comments_mapped(
     api_key: &str,
     token: &str,
     card_id: &str,
+    my_member_id: &str,
 ) -> Result<Vec<ApiComment>, String> {
     let comments =
         trello_api::TrelloApiService::fetch_comments(base_url, api_key, token, card_id)?;
     Ok(comments
         .iter()
         .filter(|c| c.action_type == "commentCard")
-        .map(api_comment_to_slint)
+        .map(|c| api_comment_to_slint(c, my_member_id))
         .collect())
 }
 
@@ -7903,6 +7910,893 @@ fn spawn_card_window_checklist_write(
     });
 }
 
+/// Satu lampiran API -> baris Slint `AttachmentRow`: nama tampil,
+/// ukuran = `format_attachment_size(bytes)`, is-image = `is_image()`.
+fn trello_attachments_to_rows(atts: &[trello_api::TrelloAttachment]) -> Vec<AttachmentRow> {
+    atts.iter()
+        .map(|a| {
+            let mut row = AttachmentRow::default();
+            row.id = slint::SharedString::from(a.id.as_str());
+            row.name = slint::SharedString::from(a.name.as_str());
+            row.size = slint::SharedString::from(trello_api::format_attachment_size(a.bytes));
+            row.is_image = a.is_image();
+            row
+        })
+        .collect()
+}
+
+/// Satu board API -> baris Slint `MoveTarget`.
+fn trello_boards_to_rows(boards: &[trello_api::TrelloBoardItem]) -> Vec<MoveTarget> {
+    boards
+        .iter()
+        .map(|b| {
+            let mut row = MoveTarget::default();
+            row.id = slint::SharedString::from(b.id.as_str());
+            row.name = slint::SharedString::from(b.name.as_str());
+            row
+        })
+        .collect()
+}
+
+/// Satu list API -> baris Slint `MoveTarget`.
+fn trello_lists_to_rows(lists: &[trello_api::TrelloListItem]) -> Vec<MoveTarget> {
+    lists
+        .iter()
+        .map(|l| {
+            let mut row = MoveTarget::default();
+            row.id = slint::SharedString::from(l.id.as_str());
+            row.name = slint::SharedString::from(l.name.as_str());
+            row
+        })
+        .collect()
+}
+
+/// Hitung ulang badge `Attachments: n` kartu di model kategori
+/// AppWindow (cermin `refresh_app_card_done`): cari card_id di
+/// editing/revision/late-card-ids, tulis n ke *-atts baris itu.
+/// `list-atts` (derived) + `attachments-count` panel ikut segar.
+fn refresh_app_card_atts(ui: &AppWindow, card_id: &str, count: i32) {
+    for (ids, atts) in [
+        (ui.get_editing_card_ids(), ui.get_editing_atts()),
+        (ui.get_revision_card_ids(), ui.get_revision_atts()),
+        (ui.get_late_card_ids(), ui.get_late_atts()),
+    ] {
+        for i in 0..ids.row_count() {
+            if ids.row_data(i).map(|s| s.to_string()) == Some(card_id.to_string()) {
+                atts.set_row_data(i, count);
+                return;
+            }
+        }
+    }
+}
+
+/// Sama untuk CardListWindow (model `card-atts` kategori aktif).
+fn refresh_card_window_atts(w: &CardListWindow, card_id: &str, count: i32) {
+    let ids = w.get_card_api_ids();
+    for i in 0..ids.row_count() {
+        if ids.row_data(i).map(|s| s.to_string()) == Some(card_id.to_string()) {
+            w.get_card_atts().set_row_data(i, count);
+            return;
+        }
+    }
+}
+
+/// Muat komentar API ke panel detail AppWindow — isi dari
+/// `on_load_comments` AppWindow yang lama (dipindah ke sini supaya
+/// dipakai ulang `save/delete-comment-edit`): GET di thread latar,
+/// hasil basi (kartu sudah berganti) dibuang via
+/// `trello_active_card_id`.
+fn load_comments_into_app(
+    ui_weak: slint::Weak<AppWindow>,
+    card_id: String,
+    my_member_id: String,
+) {
+    let Some(ui) = ui_weak.upgrade() else {
+        return;
+    };
+    // Muat ulang tiap buka sub-panel (komentar bisa bertambah dari
+    // Trello lain); kosongkan dulu supaya komentar kartu
+    // sebelumnya tidak sekilas tampil.
+    ui.set_detail_comments_note(slint::SharedString::from("Memuat komentar…"));
+    ui.set_detail_api_comments(slint::ModelRc::new(slint::VecModel::from(
+        Vec::<ApiComment>::new(),
+    )));
+    let base_url = ui.get_trello_base_url().to_string();
+    let api_key = ui.get_trello_api_key().to_string();
+    let token = ui.get_trello_token().to_string();
+    let ui_weak_load = ui_weak.clone();
+    std::thread::spawn(move || {
+        let res = fetch_trello_comments_mapped(&base_url, &api_key, &token, &card_id, &my_member_id);
+        let card_id_check = card_id.clone();
+        let _ = ui_weak_load.upgrade_in_event_loop(move |u| {
+            // Kartu sudah berganti selagi fetch jalan -> buang
+            // hasil basi (panel kini milik kartu lain).
+            if trello_active_card_id(&u).as_deref() != Some(card_id_check.as_str()) {
+                return;
+            }
+            match res {
+                Ok(list) => {
+                    u.set_detail_api_comments(slint::ModelRc::new(
+                        slint::VecModel::from(list),
+                    ));
+                    u.set_detail_comments_note(slint::SharedString::from(""));
+                }
+                Err(e) => {
+                    eprintln!("[trello] fetch_comments gagal: {}", e);
+                    u.set_detail_comments_note(slint::SharedString::from(
+                        "Komentar Trello tidak bisa dimuat (server tidak mendukung)",
+                    ));
+                }
+            }
+        });
+    });
+}
+
+/// Kembaran `load_comments_into_app` untuk CardListWindow
+/// (stale-check via `selected-idx` + `card-api-ids` window;
+/// kredensial + id member dibaca dari AppWindow).
+fn load_comments_into_card_window(
+    w_weak: slint::Weak<CardListWindow>,
+    ui_weak: slint::Weak<AppWindow>,
+    card_id: String,
+    my_member_id: String,
+) {
+    let Some(w) = w_weak.upgrade() else {
+        return;
+    };
+    let Some(ui) = ui_weak.upgrade() else {
+        return;
+    };
+    w.set_detail_comments_note(slint::SharedString::from("Memuat komentar…"));
+    w.set_detail_api_comments(slint::ModelRc::new(slint::VecModel::from(
+        Vec::<ApiComment>::new(),
+    )));
+    let base_url = ui.get_trello_base_url().to_string();
+    let api_key = ui.get_trello_api_key().to_string();
+    let token = ui.get_trello_token().to_string();
+    let w_weak_load = w_weak.clone();
+    std::thread::spawn(move || {
+        let res = fetch_trello_comments_mapped(&base_url, &api_key, &token, &card_id, &my_member_id);
+        let card_id_check = card_id.clone();
+        let _ = w_weak_load.upgrade_in_event_loop(move |w| {
+            let idx = w.get_selected_idx() as usize;
+            let ids = w.get_card_api_ids();
+            let cur = if idx < ids.row_count() {
+                ids.row_data(idx).unwrap_or_default().to_string()
+            } else {
+                String::new()
+            };
+            if cur != card_id_check {
+                return;
+            }
+            match res {
+                Ok(list) => {
+                    w.set_detail_api_comments(slint::ModelRc::new(
+                        slint::VecModel::from(list),
+                    ));
+                    w.set_detail_comments_note(slint::SharedString::from(""));
+                }
+                Err(e) => {
+                    eprintln!("[trello] fetch_comments gagal: {}", e);
+                    w.set_detail_comments_note(slint::SharedString::from(
+                        "Komentar Trello tidak bisa dimuat (server tidak mendukung)",
+                    ));
+                }
+            }
+        });
+    });
+}
+
+/// Muat lampiran kartu ke panel detail AppWindow (pola
+/// `load_checklists_into_app`): GET di thread latar; sukses ->
+/// isi `detail-attachments` + hitung ulang badge `Attachments: n`;
+/// gagal (404 server kantor / offline) -> catatan, bukan error keras.
+fn load_attachments_into_app(ui_weak: slint::Weak<AppWindow>, card_id: String) {
+    let Some(ui) = ui_weak.upgrade() else {
+        return;
+    };
+    ui.set_detail_attachments_note(slint::SharedString::from("Memuat lampiran…"));
+    ui.set_detail_attachments(slint::ModelRc::new(slint::VecModel::from(
+        Vec::<AttachmentRow>::new(),
+    )));
+    let base_url = ui.get_trello_base_url().to_string();
+    let api_key = ui.get_trello_api_key().to_string();
+    let token = ui.get_trello_token().to_string();
+    let ui_weak_load = ui_weak.clone();
+    std::thread::spawn(move || {
+        let res = trello_api::TrelloApiService::fetch_attachments(&base_url, &api_key, &token, &card_id);
+        let card_id_check = card_id.clone();
+        let _ = ui_weak_load.upgrade_in_event_loop(move |u| {
+            if trello_active_card_id(&u).as_deref() != Some(card_id_check.as_str()) {
+                return;
+            }
+            match res {
+                Ok(atts) => {
+                    let n = atts.len() as i32;
+                    u.set_detail_attachments(slint::ModelRc::new(slint::VecModel::from(
+                        trello_attachments_to_rows(&atts),
+                    )));
+                    u.set_detail_attachments_note(slint::SharedString::from(""));
+                    refresh_app_card_atts(&u, &card_id_check, n);
+                }
+                Err(e) => {
+                    eprintln!("[trello] fetch_attachments gagal: {}", e);
+                    u.set_detail_attachments_note(slint::SharedString::from(
+                        "Lampiran Trello tidak bisa dimuat (server tidak mendukung)",
+                    ));
+                }
+            }
+        });
+    });
+}
+
+/// Kembaran `load_attachments_into_app` untuk CardListWindow.
+fn load_attachments_into_card_window(
+    w_weak: slint::Weak<CardListWindow>,
+    ui_weak: slint::Weak<AppWindow>,
+    card_id: String,
+) {
+    let Some(w) = w_weak.upgrade() else {
+        return;
+    };
+    let Some(ui) = ui_weak.upgrade() else {
+        return;
+    };
+    w.set_detail_attachments_note(slint::SharedString::from("Memuat lampiran…"));
+    w.set_detail_attachments(slint::ModelRc::new(slint::VecModel::from(
+        Vec::<AttachmentRow>::new(),
+    )));
+    let base_url = ui.get_trello_base_url().to_string();
+    let api_key = ui.get_trello_api_key().to_string();
+    let token = ui.get_trello_token().to_string();
+    let w_weak_load = w_weak.clone();
+    std::thread::spawn(move || {
+        let res = trello_api::TrelloApiService::fetch_attachments(&base_url, &api_key, &token, &card_id);
+        let card_id_check = card_id.clone();
+        let _ = w_weak_load.upgrade_in_event_loop(move |w| {
+            let idx = w.get_selected_idx() as usize;
+            let ids = w.get_card_api_ids();
+            let cur = if idx < ids.row_count() {
+                ids.row_data(idx).unwrap_or_default().to_string()
+            } else {
+                String::new()
+            };
+            if cur != card_id_check {
+                return;
+            }
+            match res {
+                Ok(atts) => {
+                    let n = atts.len() as i32;
+                    w.set_detail_attachments(slint::ModelRc::new(slint::VecModel::from(
+                        trello_attachments_to_rows(&atts),
+                    )));
+                    w.set_detail_attachments_note(slint::SharedString::from(""));
+                    refresh_card_window_atts(&w, &card_id_check, n);
+                }
+                Err(e) => {
+                    eprintln!("[trello] fetch_attachments gagal: {}", e);
+                    w.set_detail_attachments_note(slint::SharedString::from(
+                        "Lampiran Trello tidak bisa dimuat (server tidak mendukung)",
+                    ));
+                }
+            }
+        });
+    });
+}
+
+/// Muat board tujuan pindah kartu ke panel AppWindow (GET
+/// /members/me/boards — pola `fetch_trello_boards_in_background`
+/// tapi hasilnya ke `detail-move-boards`, bukan picker Settings).
+fn load_move_boards_into_app(ui_weak: slint::Weak<AppWindow>) {
+    let Some(ui) = ui_weak.upgrade() else {
+        return;
+    };
+    ui.set_detail_move_note(slint::SharedString::from("Memuat board…"));
+    ui.set_detail_move_boards(slint::ModelRc::new(slint::VecModel::from(
+        Vec::<MoveTarget>::new(),
+    )));
+    ui.set_detail_move_lists(slint::ModelRc::new(slint::VecModel::from(
+        Vec::<MoveTarget>::new(),
+    )));
+    let base_url = ui.get_trello_base_url().to_string();
+    let api_key = ui.get_trello_api_key().to_string();
+    let token = ui.get_trello_token().to_string();
+    let ui_weak_load = ui_weak.clone();
+    std::thread::spawn(move || {
+        let res = trello_api::TrelloApiService::fetch_boards(&base_url, &api_key, &token);
+        let _ = ui_weak_load.upgrade_in_event_loop(move |u| match res {
+            Ok(boards) => {
+                u.set_detail_move_boards(slint::ModelRc::new(slint::VecModel::from(
+                    trello_boards_to_rows(&boards),
+                )));
+                u.set_detail_move_note(slint::SharedString::from(""));
+            }
+            Err(e) => {
+                eprintln!("[trello] fetch_boards (move) gagal: {}", e);
+                u.set_detail_move_note(slint::SharedString::from(
+                    "Board tujuan tidak bisa dimuat (server tidak mendukung)",
+                ));
+            }
+        });
+    });
+}
+
+/// Kembaran `load_move_boards_into_app` untuk CardListWindow.
+fn load_move_boards_into_card_window(
+    w_weak: slint::Weak<CardListWindow>,
+    ui_weak: slint::Weak<AppWindow>,
+) {
+    let Some(w) = w_weak.upgrade() else {
+        return;
+    };
+    let Some(ui) = ui_weak.upgrade() else {
+        return;
+    };
+    w.set_detail_move_note(slint::SharedString::from("Memuat board…"));
+    w.set_detail_move_boards(slint::ModelRc::new(slint::VecModel::from(
+        Vec::<MoveTarget>::new(),
+    )));
+    w.set_detail_move_lists(slint::ModelRc::new(slint::VecModel::from(
+        Vec::<MoveTarget>::new(),
+    )));
+    let base_url = ui.get_trello_base_url().to_string();
+    let api_key = ui.get_trello_api_key().to_string();
+    let token = ui.get_trello_token().to_string();
+    let w_weak_load = w_weak.clone();
+    std::thread::spawn(move || {
+        let res = trello_api::TrelloApiService::fetch_boards(&base_url, &api_key, &token);
+        let _ = w_weak_load.upgrade_in_event_loop(move |w| match res {
+            Ok(boards) => {
+                w.set_detail_move_boards(slint::ModelRc::new(slint::VecModel::from(
+                    trello_boards_to_rows(&boards),
+                )));
+                w.set_detail_move_note(slint::SharedString::from(""));
+            }
+            Err(e) => {
+                eprintln!("[trello] fetch_boards (move) gagal: {}", e);
+                w.set_detail_move_note(slint::SharedString::from(
+                    "Board tujuan tidak bisa dimuat (server tidak mendukung)",
+                ));
+            }
+        });
+    });
+}
+
+/// Muat list satu board tujuan (GET /boards/{id}/lists) ke panel
+/// AppWindow. Stale-check via `detail-move-board-id` (dua arah
+/// dengan panel — bila user sudah mengetuk board lain selagi fetch
+/// jalan, hasil basi dibuang).
+fn load_move_lists_into_app(ui_weak: slint::Weak<AppWindow>, board_id: String) {
+    let Some(ui) = ui_weak.upgrade() else {
+        return;
+    };
+    ui.set_detail_move_lists(slint::ModelRc::new(slint::VecModel::from(
+        Vec::<MoveTarget>::new(),
+    )));
+    let base_url = ui.get_trello_base_url().to_string();
+    let api_key = ui.get_trello_api_key().to_string();
+    let token = ui.get_trello_token().to_string();
+    let ui_weak_load = ui_weak.clone();
+    std::thread::spawn(move || {
+        let res = trello_api::TrelloApiService::fetch_lists(&base_url, &api_key, &token, &board_id);
+        let board_id_check = board_id.clone();
+        let _ = ui_weak_load.upgrade_in_event_loop(move |u| {
+            if u.get_detail_move_board_id().to_string() != board_id_check {
+                return;
+            }
+            match res {
+                Ok(lists) => {
+                    u.set_detail_move_lists(slint::ModelRc::new(slint::VecModel::from(
+                        trello_lists_to_rows(&lists),
+                    )));
+                    u.set_detail_move_note(slint::SharedString::from(""));
+                }
+                Err(e) => {
+                    eprintln!("[trello] fetch_lists (move) gagal: {}", e);
+                    u.set_detail_move_note(slint::SharedString::from(
+                        "List board ini tidak bisa dimuat (server tidak mendukung)",
+                    ));
+                }
+            }
+        });
+    });
+}
+
+/// Kembaran `load_move_lists_into_app` untuk CardListWindow.
+fn load_move_lists_into_card_window(
+    w_weak: slint::Weak<CardListWindow>,
+    ui_weak: slint::Weak<AppWindow>,
+    board_id: String,
+) {
+    let Some(w) = w_weak.upgrade() else {
+        return;
+    };
+    let Some(ui) = ui_weak.upgrade() else {
+        return;
+    };
+    w.set_detail_move_lists(slint::ModelRc::new(slint::VecModel::from(
+        Vec::<MoveTarget>::new(),
+    )));
+    let base_url = ui.get_trello_base_url().to_string();
+    let api_key = ui.get_trello_api_key().to_string();
+    let token = ui.get_trello_token().to_string();
+    let w_weak_load = w_weak.clone();
+    std::thread::spawn(move || {
+        let res = trello_api::TrelloApiService::fetch_lists(&base_url, &api_key, &token, &board_id);
+        let board_id_check = board_id.clone();
+        let _ = w_weak_load.upgrade_in_event_loop(move |w| {
+            if w.get_detail_move_board_id().to_string() != board_id_check {
+                return;
+            }
+            match res {
+                Ok(lists) => {
+                    w.set_detail_move_lists(slint::ModelRc::new(slint::VecModel::from(
+                        trello_lists_to_rows(&lists),
+                    )));
+                    w.set_detail_move_note(slint::SharedString::from(""));
+                }
+                Err(e) => {
+                    eprintln!("[trello] fetch_lists (move) gagal: {}", e);
+                    w.set_detail_move_note(slint::SharedString::from(
+                        "List board ini tidak bisa dimuat (server tidak mendukung)",
+                    ));
+                }
+            }
+        });
+    });
+}
+
+/// Cari satu lampiran berdasarkan id (GET ulang daftar lalu cari —
+/// tanpa cache bersama baru; satu GET tambahan per buka/unduh,
+/// pola paling sederhana yang tidak menambah shared state).
+fn find_attachment(
+    base_url: &str,
+    api_key: &str,
+    token: &str,
+    card_id: &str,
+    att_id: &str,
+) -> Result<trello_api::TrelloAttachment, String> {
+    let atts =
+        trello_api::TrelloApiService::fetch_attachments(base_url, api_key, token, card_id)?;
+    atts.into_iter()
+        .find(|a| a.id == att_id)
+        .ok_or_else(|| "Lampiran tidak ditemukan".to_string())
+}
+
+/// Buka lampiran (AppWindow): gambar = unduh ke
+/// `Downloads/BMachine_Attachments/{cardId}/` lalu buka dengan
+/// penampil bawaan (`platform::open_path`); selain itu = buka URL
+/// di browser (`platform::open_url`). Dijalankan di thread latar.
+fn spawn_trello_attachment_open(
+    ui_weak: slint::Weak<AppWindow>,
+    base_url: String,
+    api_key: String,
+    token: String,
+    card_id: String,
+    att_id: String,
+) {
+    std::thread::spawn(move || {
+        let res: Result<String, String> = (|| {
+            let att = find_attachment(&base_url, &api_key, &token, &card_id, &att_id)?;
+            if att.is_image() || trello_api::is_image_url(&att.url) {
+                let bytes = trello_api::TrelloApiService::download_attachment_bytes(
+                    &api_key, &token, &att.url,
+                )?;
+                let path = trello_api::attachment_download_path(&card_id, &att.name);
+                if let Some(parent) = path.parent() {
+                    std::fs::create_dir_all(parent)
+                        .map_err(|e| format!("Gagal buat folder unduhan: {}", e))?;
+                }
+                std::fs::write(&path, &bytes)
+                    .map_err(|e| format!("Gagal simpan lampiran: {}", e))?;
+                let path_str = path.to_string_lossy().to_string();
+                platform::open_path(&path_str)?;
+                Ok(format!("Dibuka di penampil: {}", att.name))
+            } else {
+                platform::open_url(&att.url)?;
+                Ok(format!("Dibuka di browser: {}", att.name))
+            }
+        })();
+        let _ = ui_weak.upgrade_in_event_loop(move |u| match res {
+            Ok(msg) => u.set_toast(slint::SharedString::from(msg)),
+            Err(e) => {
+                eprintln!("[trello] open_attachment gagal: {}", e);
+                u.set_toast(slint::SharedString::from(e));
+            }
+        });
+    });
+}
+
+/// Unduh lampiran (AppWindow): simpan ke
+/// `Downloads/BMachine_Attachments/{cardId}/{namaFile}` + toast
+/// berisi path-nya (C# `DownloadAttachment`).
+fn spawn_trello_attachment_download(
+    ui_weak: slint::Weak<AppWindow>,
+    base_url: String,
+    api_key: String,
+    token: String,
+    card_id: String,
+    att_id: String,
+) {
+    std::thread::spawn(move || {
+        let res: Result<String, String> = (|| {
+            let att = find_attachment(&base_url, &api_key, &token, &card_id, &att_id)?;
+            let bytes = trello_api::TrelloApiService::download_attachment_bytes(
+                &api_key, &token, &att.url,
+            )?;
+            let path = trello_api::attachment_download_path(&card_id, &att.name);
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent)
+                    .map_err(|e| format!("Gagal buat folder unduhan: {}", e))?;
+            }
+            std::fs::write(&path, &bytes)
+                .map_err(|e| format!("Gagal simpan lampiran: {}", e))?;
+            Ok(format!("Diunduh ke {}", path.to_string_lossy()))
+        })();
+        let _ = ui_weak.upgrade_in_event_loop(move |u| match res {
+            Ok(msg) => u.set_toast(slint::SharedString::from(msg)),
+            Err(e) => {
+                eprintln!("[trello] download_attachment gagal: {}", e);
+                u.set_toast(slint::SharedString::from(e));
+            }
+        });
+    });
+}
+
+/// Hapus lampiran (AppWindow): DELETE lalu muat ulang daftar
+/// (badge ikut segar); gagal -> toast.
+fn spawn_trello_attachment_delete(
+    ui_weak: slint::Weak<AppWindow>,
+    base_url: String,
+    api_key: String,
+    token: String,
+    card_id: String,
+    att_id: String,
+) {
+    std::thread::spawn(move || {
+        let res = trello_api::TrelloApiService::delete_attachment(
+            &base_url, &api_key, &token, &card_id, &att_id,
+        );
+        let _ = ui_weak.upgrade_in_event_loop(move |u| match res {
+            Ok(()) => {
+                u.set_toast(slint::SharedString::from("Lampiran dihapus"));
+                load_attachments_into_app(u.as_weak(), card_id);
+            }
+            Err(e) => {
+                eprintln!("[trello] delete_attachment gagal: {}", e);
+                u.set_toast(slint::SharedString::from("Gagal menghapus lampiran"));
+            }
+        });
+    });
+}
+
+/// Unggah satu file jadi lampiran (AppWindow): POST multipart di
+/// thread latar. `attach_to_comment = true` (tombol "+" editor
+/// komentar): hasil upload disisipkan ke draft komentar
+/// (`![nama](url)` gambar / `[nama](url)` lainnya — C# SendComment
+/// langkah 1); `false` (TAMBAH LAMPIRAN): muat ulang daftar.
+/// `path` sudah dipilih pemanggil via `platform::pick_file`.
+fn spawn_trello_attachment_upload(
+    ui_weak: slint::Weak<AppWindow>,
+    base_url: String,
+    api_key: String,
+    token: String,
+    card_id: String,
+    path: std::path::PathBuf,
+    attach_to_comment: bool,
+) {
+    std::thread::spawn(move || {
+        let res = trello_api::TrelloApiService::upload_attachment(
+            &base_url, &api_key, &token, &card_id, &path,
+        );
+        let _ = ui_weak.upgrade_in_event_loop(move |u| match res {
+            Ok(att) => {
+                if attach_to_comment {
+                    let md = trello_api::attachment_markdown(&att);
+                    let cur = u.get_detail_comment_draft().to_string();
+                    let next = if cur.trim().is_empty() {
+                        md
+                    } else {
+                        format!("{}\n{}", cur, md)
+                    };
+                    u.set_detail_comment_draft(slint::SharedString::from(next));
+                    u.set_toast(slint::SharedString::from("Lampiran disisipkan ke komentar"));
+                } else {
+                    u.set_toast(slint::SharedString::from("Lampiran diunggah"));
+                    load_attachments_into_app(u.as_weak(), card_id);
+                }
+            }
+            Err(e) => {
+                eprintln!("[trello] upload_attachment gagal: {}", e);
+                u.set_toast(slint::SharedString::from("Gagal mengunggah lampiran"));
+            }
+        });
+    });
+}
+
+/// Ubah komentar sendiri (AppWindow): PUT lalu muat ulang daftar
+/// komentar; gagal -> toast.
+fn spawn_trello_comment_edit(
+    ui_weak: slint::Weak<AppWindow>,
+    base_url: String,
+    api_key: String,
+    token: String,
+    card_id: String,
+    action_id: String,
+    text: String,
+    my_member_id: String,
+) {
+    std::thread::spawn(move || {
+        let res = trello_api::TrelloApiService::update_comment(
+            &base_url, &api_key, &token, &card_id, &action_id, &text,
+        );
+        let _ = ui_weak.upgrade_in_event_loop(move |u| match res {
+            Ok(()) => {
+                u.set_toast(slint::SharedString::from("Komentar diubah"));
+                load_comments_into_app(u.as_weak(), card_id, my_member_id);
+            }
+            Err(e) => {
+                eprintln!("[trello] update_comment gagal: {}", e);
+                u.set_toast(slint::SharedString::from("Gagal mengubah komentar"));
+            }
+        });
+    });
+}
+
+/// Hapus komentar sendiri (AppWindow): DELETE lalu muat ulang
+/// daftar komentar; gagal -> toast.
+fn spawn_trello_comment_delete(
+    ui_weak: slint::Weak<AppWindow>,
+    base_url: String,
+    api_key: String,
+    token: String,
+    card_id: String,
+    action_id: String,
+    my_member_id: String,
+) {
+    std::thread::spawn(move || {
+        let res = trello_api::TrelloApiService::delete_comment(
+            &base_url, &api_key, &token, &card_id, &action_id,
+        );
+        let _ = ui_weak.upgrade_in_event_loop(move |u| match res {
+            Ok(()) => {
+                u.set_toast(slint::SharedString::from("Komentar dihapus"));
+                load_comments_into_app(u.as_weak(), card_id, my_member_id);
+            }
+            Err(e) => {
+                eprintln!("[trello] delete_comment gagal: {}", e);
+                u.set_toast(slint::SharedString::from("Gagal menghapus komentar"));
+            }
+        });
+    });
+}
+
+/// Satu aksi lampiran untuk CardListWindow (pola
+/// `spawn_card_window_checklist_write`): `kind` = "open" /
+/// "download" / "delete". Toast via `w.invoke_toast` (diteruskan
+/// ke AppWindow); buka/unduh memakai `platform::open_*` yang sama.
+fn spawn_card_window_attachment_action(
+    w_weak: slint::Weak<CardListWindow>,
+    ui_weak: slint::Weak<AppWindow>,
+    kind: &'static str,
+    base_url: String,
+    api_key: String,
+    token: String,
+    card_id: String,
+    att_id: String,
+) {
+    std::thread::spawn(move || {
+        let res: Result<String, String> = (|| {
+            match kind {
+                "delete" => {
+                    trello_api::TrelloApiService::delete_attachment(
+                        &base_url, &api_key, &token, &card_id, &att_id,
+                    )?;
+                    Ok("Lampiran dihapus".to_string())
+                }
+                "download" => {
+                    let att =
+                        find_attachment(&base_url, &api_key, &token, &card_id, &att_id)?;
+                    let bytes = trello_api::TrelloApiService::download_attachment_bytes(
+                        &api_key, &token, &att.url,
+                    )?;
+                    let path = trello_api::attachment_download_path(&card_id, &att.name);
+                    if let Some(parent) = path.parent() {
+                        std::fs::create_dir_all(parent)
+                            .map_err(|e| format!("Gagal buat folder unduhan: {}", e))?;
+                    }
+                    std::fs::write(&path, &bytes)
+                        .map_err(|e| format!("Gagal simpan lampiran: {}", e))?;
+                    Ok(format!("Diunduh ke {}", path.to_string_lossy()))
+                }
+                _ => {
+                    // "open"
+                    let att =
+                        find_attachment(&base_url, &api_key, &token, &card_id, &att_id)?;
+                    if att.is_image() || trello_api::is_image_url(&att.url) {
+                        let bytes =
+                            trello_api::TrelloApiService::download_attachment_bytes(
+                                &api_key, &token, &att.url,
+                            )?;
+                        let path =
+                            trello_api::attachment_download_path(&card_id, &att.name);
+                        if let Some(parent) = path.parent() {
+                            std::fs::create_dir_all(parent)
+                                .map_err(|e| format!("Gagal buat folder unduhan: {}", e))?;
+                        }
+                        std::fs::write(&path, &bytes)
+                            .map_err(|e| format!("Gagal simpan lampiran: {}", e))?;
+                        let path_str = path.to_string_lossy().to_string();
+                        platform::open_path(&path_str)?;
+                        Ok(format!("Dibuka di penampil: {}", att.name))
+                    } else {
+                        platform::open_url(&att.url)?;
+                        Ok(format!("Dibuka di browser: {}", att.name))
+                    }
+                }
+            }
+        })();
+        let w_weak_reload = w_weak.clone();
+        let ui_weak_reload = ui_weak.clone();
+        let card_id_reload = card_id.clone();
+        let _ = w_weak.upgrade_in_event_loop(move |w| match res {
+            Ok(msg) => {
+                w.invoke_toast(slint::SharedString::from(msg));
+                load_attachments_into_card_window(
+                    w_weak_reload,
+                    ui_weak_reload,
+                    card_id_reload,
+                );
+            }
+            Err(e) => {
+                eprintln!("[trello] attachment {} (window) gagal: {}", kind, e);
+                w.invoke_toast(slint::SharedString::from(e));
+            }
+        });
+    });
+}
+
+/// Unggah satu file jadi lampiran (CardListWindow) — kembaran
+/// `spawn_trello_attachment_upload`; draft ditulis ke
+/// `detail-comment-draft` window bila `attach_to_comment`.
+fn spawn_card_window_attachment_upload(
+    w_weak: slint::Weak<CardListWindow>,
+    ui_weak: slint::Weak<AppWindow>,
+    base_url: String,
+    api_key: String,
+    token: String,
+    card_id: String,
+    path: std::path::PathBuf,
+    attach_to_comment: bool,
+) {
+    std::thread::spawn(move || {
+        let res = trello_api::TrelloApiService::upload_attachment(
+            &base_url, &api_key, &token, &card_id, &path,
+        );
+        let w_weak_reload = w_weak.clone();
+        let ui_weak_reload = ui_weak.clone();
+        let card_id_reload = card_id.clone();
+        let _ = w_weak.upgrade_in_event_loop(move |w| match res {
+            Ok(att) => {
+                if attach_to_comment {
+                    let md = trello_api::attachment_markdown(&att);
+                    let cur = w.get_detail_comment_draft().to_string();
+                    let next = if cur.trim().is_empty() {
+                        md
+                    } else {
+                        format!("{}\n{}", cur, md)
+                    };
+                    w.set_detail_comment_draft(slint::SharedString::from(next));
+                    w.invoke_toast(slint::SharedString::from(
+                        "Lampiran disisipkan ke komentar",
+                    ));
+                } else {
+                    w.invoke_toast(slint::SharedString::from("Lampiran diunggah"));
+                    load_attachments_into_card_window(
+                        w_weak_reload,
+                        ui_weak_reload,
+                        card_id_reload,
+                    );
+                }
+            }
+            Err(e) => {
+                eprintln!("[trello] upload_attachment (window) gagal: {}", e);
+                w.invoke_toast(slint::SharedString::from("Gagal mengunggah lampiran"));
+            }
+        });
+    });
+}
+
+/// Ubah komentar sendiri (CardListWindow): PUT lalu muat ulang
+/// daftar komentar window; gagal -> toast.
+fn spawn_card_window_comment_edit(
+    w_weak: slint::Weak<CardListWindow>,
+    ui_weak: slint::Weak<AppWindow>,
+    base_url: String,
+    api_key: String,
+    token: String,
+    card_id: String,
+    action_id: String,
+    text: String,
+    my_member_id: String,
+) {
+    std::thread::spawn(move || {
+        let res = trello_api::TrelloApiService::update_comment(
+            &base_url, &api_key, &token, &card_id, &action_id, &text,
+        );
+        let w_weak_reload = w_weak.clone();
+        let ui_weak_reload = ui_weak.clone();
+        let card_id_reload = card_id.clone();
+        let _ = w_weak.upgrade_in_event_loop(move |w| match res {
+            Ok(()) => {
+                w.invoke_toast(slint::SharedString::from("Komentar diubah"));
+                load_comments_into_card_window(
+                    w_weak_reload,
+                    ui_weak_reload,
+                    card_id_reload,
+                    my_member_id,
+                );
+            }
+            Err(e) => {
+                eprintln!("[trello] update_comment (window) gagal: {}", e);
+                w.invoke_toast(slint::SharedString::from("Gagal mengubah komentar"));
+            }
+        });
+    });
+}
+
+/// Hapus komentar sendiri (CardListWindow): DELETE lalu muat ulang
+/// daftar komentar window; gagal -> toast.
+fn spawn_card_window_comment_delete(
+    w_weak: slint::Weak<CardListWindow>,
+    ui_weak: slint::Weak<AppWindow>,
+    base_url: String,
+    api_key: String,
+    token: String,
+    card_id: String,
+    action_id: String,
+    my_member_id: String,
+) {
+    std::thread::spawn(move || {
+        let res = trello_api::TrelloApiService::delete_comment(
+            &base_url, &api_key, &token, &card_id, &action_id,
+        );
+        let w_weak_reload = w_weak.clone();
+        let ui_weak_reload = ui_weak.clone();
+        let card_id_reload = card_id.clone();
+        let _ = w_weak.upgrade_in_event_loop(move |w| match res {
+            Ok(()) => {
+                w.invoke_toast(slint::SharedString::from("Komentar dihapus"));
+                load_comments_into_card_window(
+                    w_weak_reload,
+                    ui_weak_reload,
+                    card_id_reload,
+                    my_member_id,
+                );
+            }
+            Err(e) => {
+                eprintln!("[trello] delete_comment (window) gagal: {}", e);
+                w.invoke_toast(slint::SharedString::from("Gagal menghapus komentar"));
+            }
+        });
+    });
+}
+
+/// Kartu aktif CardListWindow (kembaran `trello_active_card_id`
+/// untuk window — pola yang dipakai blok `on_toggle_check_item`
+/// window): id API dari `selected-idx` + `card-api-ids`.
+/// DITARUH DI R-7 (sebelum `spawn_trello_comment_post`).
+fn card_window_active_card_id(w: &CardListWindow) -> Option<String> {
+    let idx = w.get_selected_idx() as usize;
+    let ids = w.get_card_api_ids();
+    if idx >= ids.row_count() {
+        return None;
+    }
+    ids.row_data(idx)
+        .map(|s| s.to_string())
+        .filter(|s| !s.is_empty())
+}
+
 /// Kirim komentar baru ke API Trello di thread latar (trello2,
 /// item 4): POST `/cards/{id}/actions/comments`.
 /// Sukses -> toast "Komentar terkirim ke Trello"; gagal (server
@@ -7944,6 +8838,7 @@ fn load_comments_into_comment_window(
     api_key: String,
     token: String,
     card_id: String,
+    my_member_id: String,
 ) {
     if card_id.is_empty() {
         return;
@@ -7955,7 +8850,7 @@ fn load_comments_into_comment_window(
         )));
     }
     std::thread::spawn(move || {
-        let res = fetch_trello_comments_mapped(&base_url, &api_key, &token, &card_id);
+        let res = fetch_trello_comments_mapped(&base_url, &api_key, &token, &card_id, &my_member_id);
         let card_id_check = card_id.clone();
         let _ = w_weak.upgrade_in_event_loop(move |w| {
             if w.get_card_id().to_string() != card_id_check {
@@ -8149,6 +9044,7 @@ fn show_comment_window(
             ui.get_trello_api_key().to_string(),
             ui.get_trello_token().to_string(),
             card_id.to_string(),
+            ui.get_trello_my_member_id().to_string(),
         );
         // Tengah window utama (C# CenterScreen; 400x600 sesuai
         // ukuran CommentWindow di .slint).
@@ -13752,6 +14648,9 @@ fn main() -> Result<(), slint::PlatformError> {
                 init_trello_base_url = trello_api::DEFAULT_BASE_URL.to_string();
             }
             ui.set_trello_base_url(slint::SharedString::from(init_trello_base_url.as_str()));
+            if let Some(v) = db_guard.get("Trello.MyMemberId") {
+                ui.set_trello_my_member_id(slint::SharedString::from(v));
+            }
             if let Some(v) = db_guard.get("Trello.EditingBoardId") {
                 ui.set_editing_board_id(slint::SharedString::from(v));
             }
@@ -17794,6 +18693,10 @@ fn main() -> Result<(), slint::PlatformError> {
                     match trello_api::TrelloApiService::verify_connection(&base_url, &k, &t) {
                         Ok(member) => {
                             let name = member.full_name.unwrap_or(member.username);
+                            // ID member sendiri (dipakai is-mine
+                            // komentar) — simpan ke DB + properti
+                            // (T-1 memastikan `id` ikut kembali).
+                            let my_member_id = member.id.clone();
                             if let Some(ref db_mutex) = db_c {
                                 if let Ok(mut g) = db_mutex.lock() {
                                     save_trello_secret(&mut g, "Trello.ApiKey", &k);
@@ -17804,9 +18707,18 @@ fn main() -> Result<(), slint::PlatformError> {
                                         "String",
                                     );
                                     let _ = g.set("Trello.IsConnected", "true", "Bool");
+                                    let _ = g.set(
+                                        "Trello.MyMemberId",
+                                        &my_member_id,
+                                        "String",
+                                    );
                                 }
                             }
+                            let my_member_id_ui = my_member_id.clone();
                             let _ = ui_w.upgrade_in_event_loop(move |u| {
+                                u.set_trello_my_member_id(slint::SharedString::from(
+                                    my_member_id_ui.as_str(),
+                                ));
                                 u.set_app_trello_connected(true);
                                 u.set_app_trello_status(slint::SharedString::from(format!(
                                     "Tersambung sebagai {}",
@@ -17929,43 +18841,11 @@ fn main() -> Result<(), slint::PlatformError> {
             let Some(ui) = ui_weak.upgrade() else {
                 return;
             };
-            // Muat ulang tiap buka sub-panel (komentar bisa
-            // bertambah dari Trello lain); kosongkan dulu supaya
-            // komentar kartu sebelumnya tidak sekilas tampil.
-            ui.set_detail_comments_note(slint::SharedString::from("Memuat komentar…"));
-            ui.set_detail_api_comments(slint::ModelRc::new(slint::VecModel::from(
-                Vec::<ApiComment>::new(),
-            )));
-            let base_url = ui.get_trello_base_url().to_string();
-            let api_key = ui.get_trello_api_key().to_string();
-            let token = ui.get_trello_token().to_string();
-            let card_id = card_id.to_string();
-            let ui_weak_load = ui_weak.clone();
-            std::thread::spawn(move || {
-                let res = fetch_trello_comments_mapped(&base_url, &api_key, &token, &card_id);
-                let card_id_check = card_id.clone();
-                let _ = ui_weak_load.upgrade_in_event_loop(move |u| {
-                    // Kartu sudah berganti selagi fetch jalan ->
-                    // buang hasil basi (panel kini milik kartu lain).
-                    if trello_active_card_id(&u).as_deref() != Some(card_id_check.as_str()) {
-                        return;
-                    }
-                    match res {
-                        Ok(list) => {
-                            u.set_detail_api_comments(slint::ModelRc::new(
-                                slint::VecModel::from(list),
-                            ));
-                            u.set_detail_comments_note(slint::SharedString::from(""));
-                        }
-                        Err(e) => {
-                            eprintln!("[trello] fetch_comments gagal: {}", e);
-                            u.set_detail_comments_note(slint::SharedString::from(
-                                "Komentar Trello tidak bisa dimuat (server tidak mendukung)",
-                            ));
-                        }
-                    }
-                });
-            });
+            load_comments_into_app(
+                ui_weak.clone(),
+                card_id.to_string(),
+                ui.get_trello_my_member_id().to_string(),
+            );
         });
     }
     {
@@ -18053,9 +18933,269 @@ fn main() -> Result<(), slint::PlatformError> {
             );
         });
     }
+    // ---- Lampiran Trello nyata (4 Des 2026) — panel detail -> Rust.
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_load_attachments(move |card_id| {
+            load_attachments_into_app(ui_weak.clone(), card_id.to_string());
+        });
+    }
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_open_attachment(move |att_id| {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            let Some(card_id) = trello_active_card_id(&ui) else {
+                return;
+            };
+            spawn_trello_attachment_open(
+                ui_weak.clone(),
+                ui.get_trello_base_url().to_string(),
+                ui.get_trello_api_key().to_string(),
+                ui.get_trello_token().to_string(),
+                card_id,
+                att_id.to_string(),
+            );
+        });
+    }
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_download_attachment(move |att_id| {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            let Some(card_id) = trello_active_card_id(&ui) else {
+                return;
+            };
+            spawn_trello_attachment_download(
+                ui_weak.clone(),
+                ui.get_trello_base_url().to_string(),
+                ui.get_trello_api_key().to_string(),
+                ui.get_trello_token().to_string(),
+                card_id,
+                att_id.to_string(),
+            );
+        });
+    }
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_delete_attachment(move |att_id| {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            let Some(card_id) = trello_active_card_id(&ui) else {
+                return;
+            };
+            spawn_trello_attachment_delete(
+                ui_weak.clone(),
+                ui.get_trello_base_url().to_string(),
+                ui.get_trello_api_key().to_string(),
+                ui.get_trello_token().to_string(),
+                card_id,
+                att_id.to_string(),
+            );
+        });
+    }
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_add_attachment(move || {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            let Some(card_id) = trello_active_card_id(&ui) else {
+                return;
+            };
+            // Dialog pilih file OS — dipanggil langsung dari
+            // callback UI (pola `platform::pick_file` yang sudah
+            // ada, mis. main.rs ~21077: dialog menahan UI sampai
+            // ditutup; batal = diam, tidak ada toast).
+            match platform::pick_file("Tambah Lampiran", "Semua file (*.*)|*.*") {
+                platform::PickResult::Picked(path) => {
+                    spawn_trello_attachment_upload(
+                        ui_weak.clone(),
+                        ui.get_trello_base_url().to_string(),
+                        ui.get_trello_api_key().to_string(),
+                        ui.get_trello_token().to_string(),
+                        card_id,
+                        std::path::PathBuf::from(path),
+                        false,
+                    );
+                }
+                platform::PickResult::Cancelled => {}
+                platform::PickResult::Unavailable(e) => {
+                    ui.set_toast(slint::SharedString::from(e));
+                }
+            }
+        });
+    }
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_attach_to_comment(move || {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            let Some(card_id) = trello_active_card_id(&ui) else {
+                return;
+            };
+            match platform::pick_file("Sisipkan Lampiran ke Komentar", "Semua file (*.*)|*.*") {
+                platform::PickResult::Picked(path) => {
+                    spawn_trello_attachment_upload(
+                        ui_weak.clone(),
+                        ui.get_trello_base_url().to_string(),
+                        ui.get_trello_api_key().to_string(),
+                        ui.get_trello_token().to_string(),
+                        card_id,
+                        std::path::PathBuf::from(path),
+                        true,
+                    );
+                }
+                platform::PickResult::Cancelled => {}
+                platform::PickResult::Unavailable(e) => {
+                    ui.set_toast(slint::SharedString::from(e));
+                }
+            }
+        });
+    }
+    // ---- Pindah kartu (4 Des 2026) — panel Move -> Rust.
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_load_move_targets(move || {
+            load_move_boards_into_app(ui_weak.clone());
+        });
+    }
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_select_move_board(move |board_id| {
+            load_move_lists_into_app(ui_weak.clone(), board_id.to_string());
+        });
+    }
+    {
+        // PUT pindah kartu + refresh penuh (kartu hilang dari list
+        // lama). `spawn_trello_sync` adalah fn lokal `main()`,
+        // jadi handler ini HARUS inline di sini (bukan helper
+        // top-level); clone store meniru blok `on_refresh_trello`
+        // persis. `card_win` dibaca di UI thread (Rc cell tidak Send).
+        let ui_weak = ui.as_weak();
+        let bar_store_move = bar_store.clone();
+        let trello_state_move = trello_sync_state.clone();
+        let edited_descs_move = edited_descs.clone();
+        let card_store_move = trello_card_store.clone();
+        let drag_state_move = trello_drag_state.clone();
+        let card_cell_move = card_win_cell.clone();
+        ui.on_move_card(move |board_id, list_id, list_name| {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            let Some(card_id) = trello_active_card_id(&ui) else {
+                return;
+            };
+            let base_url = ui.get_trello_base_url().to_string();
+            let api_key = ui.get_trello_api_key().to_string();
+            let token = ui.get_trello_token().to_string();
+            let board_id = board_id.to_string();
+            let list_id = list_id.to_string();
+            let list_name = list_name.to_string();
+            let card_win_move = card_cell_move.borrow().as_ref().map(|w| w.as_weak());
+            let ui_weak_move = ui_weak.clone();
+            // Klon store DI DALAM handler (FnMut — dipanggil berulang):
+            // thread `move` di bawah memindahkan klon-klon ini, bukan
+            // `*_move` yang ditangkap handler (E0507 bila langsung).
+            let bar_store_t = bar_store_move.clone();
+            let trello_state_t = trello_state_move.clone();
+            let edited_descs_t = edited_descs_move.clone();
+            let card_store_t = card_store_move.clone();
+            let drag_state_t = drag_state_move.clone();
+            std::thread::spawn(move || {
+                let res = trello_api::TrelloApiService::move_card(
+                    &base_url, &api_key, &token, &card_id, &board_id, &list_id,
+                );
+                let list_name_c = list_name.clone();
+                let ui_weak_sync = ui_weak_move.clone();
+                let _ = ui_weak_move.upgrade_in_event_loop(move |u| match res {
+                    Ok(()) => {
+                        // Panel sudah ditutup Slint; tutup juga
+                        // seleksi (kartu tidak ada lagi di list ini).
+                        u.set_selected_card(slint::SharedString::from(""));
+                        u.set_detail_panel(slint::SharedString::from(""));
+                        u.set_toast(slint::SharedString::from(format!(
+                            "Dipindah ke {}",
+                            list_name_c
+                        )));
+                        spawn_trello_sync(
+                            ui_weak_sync,
+                            u.get_trello_api_key().to_string(),
+                            u.get_trello_token().to_string(),
+                            u.get_trello_base_url().to_string(),
+                            u.get_editing_list_id().to_string(),
+                            u.get_revision_list_id().to_string(),
+                            u.get_late_list_id().to_string(),
+                            u.get_app_user_name().to_string(),
+                            false,
+                            bar_store_t.clone(),
+                            trello_state_t.clone(),
+                            edited_descs_t.clone(),
+                            card_store_t.clone(),
+                            drag_state_t.clone(),
+                            card_win_move,
+                        );
+                    }
+                    Err(e) => {
+                        eprintln!("[trello] move_card gagal: {}", e);
+                        u.set_toast(slint::SharedString::from(
+                            "Gagal memindah kartu — buka lagi panel Move untuk coba ulang",
+                        ));
+                    }
+                });
+            });
+        });
+    }
+    // ---- Edit / hapus komentar sendiri (4 Des 2026).
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_save_comment_edit(move |action_id, text| {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            let Some(card_id) = trello_active_card_id(&ui) else {
+                return;
+            };
+            spawn_trello_comment_edit(
+                ui_weak.clone(),
+                ui.get_trello_base_url().to_string(),
+                ui.get_trello_api_key().to_string(),
+                ui.get_trello_token().to_string(),
+                card_id,
+                action_id.to_string(),
+                text.to_string(),
+                ui.get_trello_my_member_id().to_string(),
+            );
+        });
+    }
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_delete_comment(move |action_id| {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            let Some(card_id) = trello_active_card_id(&ui) else {
+                return;
+            };
+            spawn_trello_comment_delete(
+                ui_weak.clone(),
+                ui.get_trello_base_url().to_string(),
+                ui.get_trello_api_key().to_string(),
+                ui.get_trello_token().to_string(),
+                card_id,
+                action_id.to_string(),
+                ui.get_trello_my_member_id().to_string(),
+            );
+        });
+    }
     {
         let ui_weak = ui.as_weak();
         let bar_store_refresh = bar_store.clone();
+
         let trello_state_refresh = trello_sync_state.clone();
         let edited_descs_refresh = edited_descs.clone();
         let card_store_refresh = trello_card_store.clone();
@@ -19444,6 +20584,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let db_cw = db.clone();
         let card_store_cw = trello_card_store.clone();
         let drag_state_cw = trello_drag_state.clone();
+        let bar_store_cw = bar_store.clone();
+        let trello_state_cw = trello_sync_state.clone();
         let ui_weak = ui.as_weak();
         ui.on_open_new_card_window(move |cat| {
             let cat_str = cat.as_str().to_string();
@@ -19922,56 +21064,12 @@ fn main() -> Result<(), slint::PlatformError> {
                             let Some(ui) = ui_weak_load.upgrade() else {
                                 return;
                             };
-                            let Some(card) = w_weak_load.upgrade() else {
-                                return;
-                            };
-                            card.set_detail_comments_note(slint::SharedString::from(
-                                "Memuat komentar…",
-                            ));
-                            card.set_detail_api_comments(slint::ModelRc::new(
-                                slint::VecModel::from(Vec::<ApiComment>::new()),
-                            ));
-                            let base_url = ui.get_trello_base_url().to_string();
-                            let api_key = ui.get_trello_api_key().to_string();
-                            let token = ui.get_trello_token().to_string();
-                            let card_id = card_id.to_string();
-                            let w_weak_fetch = w_weak_load.clone();
-                            std::thread::spawn(move || {
-                                let res = fetch_trello_comments_mapped(
-                                    &base_url, &api_key, &token, &card_id,
-                                );
-                                let card_id_check = card_id.clone();
-                                let _ = w_weak_fetch.upgrade_in_event_loop(move |w| {
-                                    let idx = w.get_selected_idx() as usize;
-                                    let ids = w.get_card_api_ids();
-                                    let cur = if idx < ids.row_count() {
-                                        ids.row_data(idx).unwrap_or_default().to_string()
-                                    } else {
-                                        String::new()
-                                    };
-                                    if cur != card_id_check {
-                                        return;
-                                    }
-                                    match res {
-                                        Ok(list) => {
-                                            w.set_detail_api_comments(slint::ModelRc::new(
-                                                slint::VecModel::from(list),
-                                            ));
-                                            w.set_detail_comments_note(
-                                                slint::SharedString::from(""),
-                                            );
-                                        }
-                                        Err(e) => {
-                                            eprintln!("[trello] fetch_comments gagal: {}", e);
-                                            w.set_detail_comments_note(
-                                                slint::SharedString::from(
-                                                    "Komentar Trello tidak bisa dimuat (server tidak mendukung)",
-                                                ),
-                                            );
-                                        }
-                                    }
-                                });
-                            });
+                            load_comments_into_card_window(
+                                w_weak_load.clone(),
+                                ui_weak_load.clone(),
+                                card_id.to_string(),
+                                ui.get_trello_my_member_id().to_string(),
+                            );
                         });
                     }
                     {
@@ -20107,6 +21205,322 @@ fn main() -> Result<(), slint::PlatformError> {
                                 card_id,
                                 checklist_id.to_string(),
                                 String::new(),
+                            );
+                        });
+                    }
+                    // ---- Lampiran Trello nyata (4 Des 2026) — kembaran
+                    // handler AppWindow (R-8b), target model window.
+                    {
+                        let ui_weak_load = ui_weak.clone();
+                        let w_weak_load = w.as_weak();
+                        w.on_load_attachments(move |card_id| {
+                            load_attachments_into_card_window(
+                                w_weak_load.clone(),
+                                ui_weak_load.clone(),
+                                card_id.to_string(),
+                            );
+                        });
+                    }
+                    {
+                        let ui_weak_a = ui_weak.clone();
+                        let w_weak_a = w.as_weak();
+                        w.on_open_attachment(move |att_id| {
+                            let Some(ui) = ui_weak_a.upgrade() else {
+                                return;
+                            };
+                            let Some(card) = w_weak_a.upgrade() else {
+                                return;
+                            };
+                            let Some(card_id) = card_window_active_card_id(&card) else {
+                                return;
+                            };
+                            spawn_card_window_attachment_action(
+                                w_weak_a.clone(),
+                                ui_weak_a.clone(),
+                                "open",
+                                ui.get_trello_base_url().to_string(),
+                                ui.get_trello_api_key().to_string(),
+                                ui.get_trello_token().to_string(),
+                                card_id,
+                                att_id.to_string(),
+                            );
+                        });
+                    }
+                    {
+                        let ui_weak_a = ui_weak.clone();
+                        let w_weak_a = w.as_weak();
+                        w.on_download_attachment(move |att_id| {
+                            let Some(ui) = ui_weak_a.upgrade() else {
+                                return;
+                            };
+                            let Some(card) = w_weak_a.upgrade() else {
+                                return;
+                            };
+                            let Some(card_id) = card_window_active_card_id(&card) else {
+                                return;
+                            };
+                            spawn_card_window_attachment_action(
+                                w_weak_a.clone(),
+                                ui_weak_a.clone(),
+                                "download",
+                                ui.get_trello_base_url().to_string(),
+                                ui.get_trello_api_key().to_string(),
+                                ui.get_trello_token().to_string(),
+                                card_id,
+                                att_id.to_string(),
+                            );
+                        });
+                    }
+                    {
+                        let ui_weak_a = ui_weak.clone();
+                        let w_weak_a = w.as_weak();
+                        w.on_delete_attachment(move |att_id| {
+                            let Some(ui) = ui_weak_a.upgrade() else {
+                                return;
+                            };
+                            let Some(card) = w_weak_a.upgrade() else {
+                                return;
+                            };
+                            let Some(card_id) = card_window_active_card_id(&card) else {
+                                return;
+                            };
+                            spawn_card_window_attachment_action(
+                                w_weak_a.clone(),
+                                ui_weak_a.clone(),
+                                "delete",
+                                ui.get_trello_base_url().to_string(),
+                                ui.get_trello_api_key().to_string(),
+                                ui.get_trello_token().to_string(),
+                                card_id,
+                                att_id.to_string(),
+                            );
+                        });
+                    }
+                    {
+                        let ui_weak_a = ui_weak.clone();
+                        let w_weak_a = w.as_weak();
+                        w.on_add_attachment(move || {
+                            let Some(ui) = ui_weak_a.upgrade() else {
+                                return;
+                            };
+                            let Some(card) = w_weak_a.upgrade() else {
+                                return;
+                            };
+                            let Some(card_id) = card_window_active_card_id(&card) else {
+                                return;
+                            };
+                            match platform::pick_file("Tambah Lampiran", "Semua file (*.*)|*.*") {
+                                platform::PickResult::Picked(path) => {
+                                    spawn_card_window_attachment_upload(
+                                        w_weak_a.clone(),
+                                        ui_weak_a.clone(),
+                                        ui.get_trello_base_url().to_string(),
+                                        ui.get_trello_api_key().to_string(),
+                                        ui.get_trello_token().to_string(),
+                                        card_id,
+                                        std::path::PathBuf::from(path),
+                                        false,
+                                    );
+                                }
+                                platform::PickResult::Cancelled => {}
+                                platform::PickResult::Unavailable(e) => {
+                                    card.invoke_toast(slint::SharedString::from(e));
+                                }
+                            }
+                        });
+                    }
+                    {
+                        let ui_weak_a = ui_weak.clone();
+                        let w_weak_a = w.as_weak();
+                        w.on_attach_to_comment(move || {
+                            let Some(ui) = ui_weak_a.upgrade() else {
+                                return;
+                            };
+                            let Some(card) = w_weak_a.upgrade() else {
+                                return;
+                            };
+                            let Some(card_id) = card_window_active_card_id(&card) else {
+                                return;
+                            };
+                            match platform::pick_file("Sisipkan Lampiran ke Komentar", "Semua file (*.*)|*.*") {
+                                platform::PickResult::Picked(path) => {
+                                    spawn_card_window_attachment_upload(
+                                        w_weak_a.clone(),
+                                        ui_weak_a.clone(),
+                                        ui.get_trello_base_url().to_string(),
+                                        ui.get_trello_api_key().to_string(),
+                                        ui.get_trello_token().to_string(),
+                                        card_id,
+                                        std::path::PathBuf::from(path),
+                                        true,
+                                    );
+                                }
+                                platform::PickResult::Cancelled => {}
+                                platform::PickResult::Unavailable(e) => {
+                                    card.invoke_toast(slint::SharedString::from(e));
+                                }
+                            }
+                        });
+                    }
+                    // ---- Pindah kartu (4 Des 2026).
+                    {
+                        let ui_weak_m = ui_weak.clone();
+                        let w_weak_m = w.as_weak();
+                        w.on_load_move_targets(move || {
+                            load_move_boards_into_card_window(
+                                w_weak_m.clone(),
+                                ui_weak_m.clone(),
+                            );
+                        });
+                    }
+                    {
+                        let ui_weak_m = ui_weak.clone();
+                        let w_weak_m = w.as_weak();
+                        w.on_select_move_board(move |board_id| {
+                            load_move_lists_into_card_window(
+                                w_weak_m.clone(),
+                                ui_weak_m.clone(),
+                                board_id.to_string(),
+                            );
+                        });
+                    }
+                    {
+                        // PUT pindah kartu + refresh penuh via
+                        // `spawn_trello_sync` (fn lokal `main()` —
+                        // handler HARUS inline di sini). Window ini
+                        // sendiri yang jadi `card_win` sync-nya.
+                        let ui_weak_m = ui_weak.clone();
+                        let w_weak_m = w.as_weak();
+                        // Klon dari `*_cw` (dibuat SEBELUM closure
+                        // `on_open_new_card_window`): klon langsung dari
+                        // `bar_store`/`trello_sync_state` di sini
+                        // memindahkan Arc asli ke closure (E0382 —
+                        // keduanya dipakai lagi sesudah blok ini).
+                        let bar_store_move = bar_store_cw.clone();
+                        let trello_state_move = trello_state_cw.clone();
+                        let edited_descs_move = edited_descs_cw.clone();
+                        let card_store_move = card_store_cw.clone();
+                        let drag_state_move = drag_state_cw.clone();
+                        w.on_move_card(move |board_id, list_id, list_name| {
+                            let Some(ui) = ui_weak_m.upgrade() else {
+                                return;
+                            };
+                            let Some(card) = w_weak_m.upgrade() else {
+                                return;
+                            };
+                            let Some(card_id) = card_window_active_card_id(&card) else {
+                                return;
+                            };
+                            let base_url = ui.get_trello_base_url().to_string();
+                            let api_key = ui.get_trello_api_key().to_string();
+                            let token = ui.get_trello_token().to_string();
+                            let board_id = board_id.to_string();
+                            let list_id = list_id.to_string();
+                            let list_name = list_name.to_string();
+                            let ui_weak_move = ui_weak_m.clone();
+                            let w_weak_move = w_weak_m.clone();
+                            // Klon store DI DALAM handler (FnMut — lihat
+                            // situs AppWindow di atas; E0507 bila thread
+                            // memindahkan `*_move` yang ditangkap).
+                            let bar_store_t = bar_store_move.clone();
+                            let trello_state_t = trello_state_move.clone();
+                            let edited_descs_t = edited_descs_move.clone();
+                            let card_store_t = card_store_move.clone();
+                            let drag_state_t = drag_state_move.clone();
+                            std::thread::spawn(move || {
+                                let res = trello_api::TrelloApiService::move_card(
+                                    &base_url, &api_key, &token, &card_id, &board_id, &list_id,
+                                );
+                                let list_name_c = list_name.clone();
+                                let ui_weak_sync = ui_weak_move.clone();
+                                let _ = ui_weak_move.upgrade_in_event_loop(move |u| match res {
+                                    Ok(()) => {
+                                        if let Some(w) = w_weak_move.upgrade() {
+                                            w.set_selected_idx(-1);
+                                            w.invoke_toast(slint::SharedString::from(format!(
+                                                "Dipindah ke {}",
+                                                list_name_c
+                                            )));
+                                        }
+                                        spawn_trello_sync(
+                                            ui_weak_sync,
+                                            u.get_trello_api_key().to_string(),
+                                            u.get_trello_token().to_string(),
+                                            u.get_trello_base_url().to_string(),
+                                            u.get_editing_list_id().to_string(),
+                                            u.get_revision_list_id().to_string(),
+                                            u.get_late_list_id().to_string(),
+                                            u.get_app_user_name().to_string(),
+                                            false,
+                                            bar_store_t.clone(),
+                                            trello_state_t.clone(),
+                                            edited_descs_t.clone(),
+                                            card_store_t.clone(),
+                                            drag_state_t.clone(),
+                                            Some(w_weak_move.clone()),
+                                        );
+                                    }
+                                    Err(e) => {
+                                        eprintln!("[trello] move_card (window) gagal: {}", e);
+                                        if let Some(w) = w_weak_move.upgrade() {
+                                            w.invoke_toast(slint::SharedString::from(
+                                                "Gagal memindah kartu — buka lagi panel Move untuk coba ulang",
+                                            ));
+                                        }
+                                    }
+                                });
+                            });
+                        });
+                    }
+                    // ---- Edit / hapus komentar sendiri (4 Des 2026).
+                    {
+                        let ui_weak_e = ui_weak.clone();
+                        let w_weak_e = w.as_weak();
+                        w.on_save_comment_edit(move |action_id, text| {
+                            let Some(ui) = ui_weak_e.upgrade() else {
+                                return;
+                            };
+                            let Some(card) = w_weak_e.upgrade() else {
+                                return;
+                            };
+                            let Some(card_id) = card_window_active_card_id(&card) else {
+                                return;
+                            };
+                            spawn_card_window_comment_edit(
+                                w_weak_e.clone(),
+                                ui_weak_e.clone(),
+                                ui.get_trello_base_url().to_string(),
+                                ui.get_trello_api_key().to_string(),
+                                ui.get_trello_token().to_string(),
+                                card_id,
+                                action_id.to_string(),
+                                text.to_string(),
+                                ui.get_trello_my_member_id().to_string(),
+                            );
+                        });
+                    }
+                    {
+                        let ui_weak_e = ui_weak.clone();
+                        let w_weak_e = w.as_weak();
+                        w.on_delete_comment(move |action_id| {
+                            let Some(ui) = ui_weak_e.upgrade() else {
+                                return;
+                            };
+                            let Some(card) = w_weak_e.upgrade() else {
+                                return;
+                            };
+                            let Some(card_id) = card_window_active_card_id(&card) else {
+                                return;
+                            };
+                            spawn_card_window_comment_delete(
+                                w_weak_e.clone(),
+                                ui_weak_e.clone(),
+                                ui.get_trello_base_url().to_string(),
+                                ui.get_trello_api_key().to_string(),
+                                ui.get_trello_token().to_string(),
+                                card_id,
+                                action_id.to_string(),
+                                ui.get_trello_my_member_id().to_string(),
                             );
                         });
                     }
