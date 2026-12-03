@@ -129,6 +129,8 @@ function loadSessionHistory() {
                     offset: parseInt(s.offset, 10) || 0,
                     count: parseInt(s.count, 10) || 0,
                     label: s.label ? String(s.label) : "",
+                    batch: s.batch ? String(s.batch) : "",
+                    order: parseInt(s.order, 10) || 0,
                     createdAt: s.createdAt ? String(s.createdAt) : ""
                 });
             }
@@ -152,6 +154,8 @@ function saveSessionHistory(list) {
                 ',"offset":' + (parseInt(s.offset, 10) || 0) +
                 ',"count":' + (parseInt(s.count, 10) || 0) +
                 ',"label":"' + jsonEscapeString(s.label) + '"' +
+                ',"batch":"' + jsonEscapeString(s.batch) + '"' +
+                ',"order":' + (parseInt(s.order, 10) || 0) +
                 ',"createdAt":"' + jsonEscapeString(s.createdAt) + '"}');
         }
         f.write('{"sessions":[' + arr.join(",") + ']}');
@@ -169,13 +173,28 @@ function sessionJobKey(master, input) {
 // Entri lama untuk job yang sama dibuang dulu supaya tidak dobel.
 // Return: jumlah sesi tersisa yang ditulis ke History.
 function persistSessionChunks(job) {
-    var size = (job.count && job.count > 0) ? Math.floor(job.count) : CURRENT_SESSION_CHUNK;
+    // size = ukuran satu sesi. Sesi antrian memakai `size` eksplisit karena
+    // satu sesi bisa berisi potongan dari beberapa job (kebagian file bisa < size).
+    var size = 0;
+    if (job.size && job.size > 0) size = Math.floor(job.size);
+    else if (job.count && job.count > 0) size = Math.floor(job.count);
+    if (!size || size <= 0) size = CURRENT_SESSION_CHUNK;
     if (!size || size <= 0) size = 30;
 
     var startAt = (job.start && job.start > 0) ? Math.floor(job.start) : 0;
     if (startAt > job.total) startAt = job.total;
-    var runCount = job.total - startAt;
-    if (runCount > size) runCount = size;
+
+    // ran = jumlah file yang BENAR-BENAR dikerjakan pada pass ini.
+    // Di sesi antrian satu job bisa kebagian 0 file (kuota habis di job sebelumnya).
+    var runCount;
+    if (job.ran !== undefined && job.ran !== null) {
+        runCount = Math.floor(job.ran);
+        if (runCount < 0) runCount = 0;
+        if (runCount > job.total - startAt) runCount = job.total - startAt;
+    } else {
+        runCount = job.total - startAt;
+        if (runCount > size) runCount = size;
+    }
     var nextStart = startAt + runCount;
 
     var list = loadSessionHistory();
@@ -192,6 +211,8 @@ function persistSessionChunks(job) {
         }
     }
 
+    var batch = job.batch ? String(job.batch) : "";
+    var order = (job.order === 0 || job.order) ? parseInt(job.order, 10) : 0;
     var totalChunks = Math.ceil(job.total / size);
     var added = 0;
     var s = nextStart;
@@ -200,13 +221,17 @@ function persistSessionChunks(job) {
         if (cnt > size) cnt = size;
         var chunkNo = Math.floor(s / size) + 1;
         kept.push({
-            id: makeSessionId(s) + "-" + chunkNo,
+            id: makeSessionId(s) + "-" + order + "-" + chunkNo + (batch ? "-" + batch : ""),
             master: job.master,
             input: job.input,
             total: job.total,
             offset: s,
             count: cnt,
-            label: "Sesi " + chunkNo + "/" + totalChunks,
+            // Entri sesi antrian tidak pakai nomor "Sesi k/n" (nomornya global lintas job);
+            // label dikosongkan supaya daftar menampilkan "Antrian #n sisa x/y".
+            label: batch ? "" : ("Sesi " + chunkNo + "/" + totalChunks),
+            batch: batch,
+            order: order,
             createdAt: (new Date()).toString()
         });
         added++;
@@ -217,8 +242,84 @@ function persistSessionChunks(job) {
     return added;
 }
 
+// === Sesi Antrian (Queue) ===
+// REPLACE SESI bisa dipakai untuk isi Antrian: kuota file dibagi berurutan
+// lintas job, jadi satu sesi boleh berhenti di tengah job.
+function countQueuePlan(jobs) {
+    var out = { jobs: [], totalJobs: jobs.length, total: 0, matched: 0, unmatched: 0, inputs: 0 };
+    for (var i = 0; i < jobs.length; i++) {
+        var info = countReplacePlan(new Folder(jobs[i].master), new Folder(jobs[i].input));
+        out.jobs.push({
+            master: jobs[i].master,
+            input: jobs[i].input,
+            order: i,
+            matched: info.matched,
+            total: info.total,
+            unmatched: info.unmatched
+        });
+        out.total += info.total;
+        out.matched += info.matched;
+        out.unmatched += info.unmatched;
+        out.inputs += info.inputs;
+    }
+    return out;
+}
+
+// Semua sesi sisa milik SATU batch antrian, urut sesuai urutan job lalu offset.
+function sessionEntriesOfBatch(batchId) {
+    var list = loadSessionHistory();
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+        if (String(list[i].batch || "") === String(batchId)) out.push(list[i]);
+    }
+    out.sort(function (a, b) {
+        var d = (parseInt(a.order, 10) || 0) - (parseInt(b.order, 10) || 0);
+        if (d !== 0) return d;
+        return (parseInt(a.offset, 10) || 0) - (parseInt(b.offset, 10) || 0);
+    });
+    return out;
+}
+
+function batchRemainingTotal(entries) {
+    var tot = 0;
+    for (var i = 0; i < entries.length; i++) {
+        var c = (entries[i].count && entries[i].count > 0)
+            ? entries[i].count
+            : ((entries[i].total || 0) - (entries[i].offset || 0));
+        if (c > 0) tot += c;
+    }
+    return tot;
+}
+
+// Ambil `size` file pertama dari daftar sesi sisa -> item yang dijalankan sekarang.
+function allocateFromEntries(entries, size) {
+    var budget = size;
+    var items = [];
+    for (var i = 0; i < entries.length; i++) {
+        if (budget <= 0) break;
+        var e = entries[i];
+        var avail = (e.count && e.count > 0) ? e.count : ((e.total || 0) - (e.offset || 0));
+        if (avail <= 0) continue;
+        var take = (avail > budget) ? budget : avail;
+        items.push({
+            master: e.master,
+            input: e.input,
+            start: e.offset,
+            count: take,
+            total: e.total,
+            ran: take,
+            size: size,
+            batch: e.batch,
+            order: e.order,
+            sessionId: e.id
+        });
+        budget -= take;
+    }
+    return items;
+}
+
 // Dialog tanya jumlah file untuk satu sesi. Return angka, atau null kalau Batal.
-function askSessionCount(totalTemplates, suggested, totalAll, unmatchedCount) {
+function askSessionCount(totalTemplates, suggested, totalAll, unmatchedCount, extraInfo) {
     var d = new Window("dialog", "Replace Sesi");
     d.orientation = "column";
     d.alignChildren = ["fill", "top"];
@@ -226,7 +327,8 @@ function askSessionCount(totalTemplates, suggested, totalAll, unmatchedCount) {
     d.margins = 16;
     d.preferredSize.width = 460;
 
-    var info = "File .psd di Master: " + totalAll + " file.\n";
+    var info = extraInfo ? (extraInfo + "\n") : "";
+    info += "File .psd di Master: " + totalAll + " file.\n";
     if (unmatchedCount > 0) {
         info += "Tanpa pasangan Input: " + unmatchedCount + " file (dilewati, tidak dihitung).\n";
     }
@@ -338,12 +440,19 @@ function sessionRemainingOf(plan) {
 function runSessionQueue(items) {
     if (!items || items.length === 0) return;
 
+    var batchId = (items[0] && items[0].batch) ? String(items[0].batch) : "";
+    var chunk = 0;
+    for (var c = 0; c < items.length; c++) {
+        if (items[c].size && items[c].size > 0) { chunk = Math.floor(items[c].size); break; }
+        if (items[c].count && items[c].count > 0) { chunk = Math.floor(items[c].count); break; }
+    }
+    if (!chunk || chunk <= 0) chunk = CURRENT_SESSION_CHUNK;
+    if (!chunk || chunk <= 0) chunk = 30;
+
     // Pecah sisa jadi sesi-sesi berikutnya SEBELUM dijalankan:
     // kalau Photoshop ditutup/crash, History sudah tercatat.
-    var remainders = [];
     for (var i = 0; i < items.length; i++) {
         persistSessionChunks(items[i]);
-        remainders.push(sessionRemainingOf(items[i]));
     }
 
     var results = [];
@@ -358,6 +467,7 @@ function runSessionQueue(items) {
                 alert("Folder Master/Input sesi tidak ditemukan:\nMaster: " + it.master + "\nInput: " + it.input);
                 continue;
             }
+            if (!it.count || it.count <= 0) continue; // job ini belum kebagian kuota
             var res = runReplacementLogic(mFolder, iFolder, true, false, it.start, it.count);
             if (res) results.push(res);
         }
@@ -369,8 +479,14 @@ function runSessionQueue(items) {
 
     if (results.length > 0) showCombinedReport(results, "standard");
 
+    if (batchId) {
+        // Sesi antrian: sisa lintas job, satu tawaran lanjutan saja.
+        offerBatchContinue(batchId, chunk);
+        return;
+    }
+
     for (var k = 0; k < items.length; k++) {
-        offerSessionContinue(items[k], remainders[k]);
+        offerSessionContinue(items[k], sessionRemainingOf(items[k]));
     }
 }
 
@@ -423,8 +539,67 @@ function offerSessionContinue(plan, remaining) {
         start: plan.start + chunk,
         count: chunk,
         total: plan.total,
+        ran: chunk,
+        size: chunk,
         sessionId: plan.sessionId
     }]);
+}
+
+// Tawaran lanjutan untuk sesi ANTRIAN (sisa lintas job).
+function offerBatchContinue(batchId, size) {
+    var entries = sessionEntriesOfBatch(batchId);
+    var remaining = batchRemainingTotal(entries);
+    if (remaining <= 0) {
+        alert("Sesi antrian selesai. Semua file Master yang punya pasangan sudah diproses.");
+        return;
+    }
+
+    var chunk = (size && size > 0) ? Math.floor(size) : CURRENT_SESSION_CHUNK;
+    if (!chunk || chunk <= 0) chunk = 30;
+    if (chunk > remaining) chunk = remaining;
+
+    var jobsLeft = 0;
+    for (var i = 0; i < entries.length; i++) {
+        var av = (entries[i].count && entries[i].count > 0)
+            ? entries[i].count
+            : ((entries[i].total || 0) - (entries[i].offset || 0));
+        if (av > 0) jobsLeft++;
+    }
+
+    var d = new Window("dialog", "Lanjut Sesi Antrian?");
+    d.orientation = "column";
+    d.alignChildren = ["fill", "top"];
+    d.spacing = 12;
+    d.margins = 16;
+    d.preferredSize.width = 470;
+
+    var lbl = d.add("statictext", undefined,
+        "Sesi antrian ini selesai.\n\n" +
+        "Sisa antrian   : " + remaining + " file dari " + jobsLeft + " job\n" +
+        "Sesi berikutnya: " + chunk + " file\n\n" +
+        "Tips: simpan/tutup PSD yang sudah selesai dulu supaya Photoshop tetap ringan.\n" +
+        "Kalau pilih 'Nanti', semua sisa sudah tercatat di daftar SESI TERSIMPAN\n" +
+        "dan bisa dijalankan satu per satu (klik 2x).",
+        { multiline: true });
+    lbl.preferredSize.width = 440;
+
+    var grpBtn = d.add("group");
+    grpBtn.alignment = "center";
+    grpBtn.spacing = 10;
+    var btnNow = grpBtn.add("button", undefined, "Lanjutkan " + chunk + " File");
+    btnNow.preferredSize = [170, 32];
+    var btnLater = grpBtn.add("button", undefined, "Nanti (Sudah di History)", { name: "cancel" });
+    btnLater.preferredSize = [190, 32];
+
+    var go = false;
+    btnNow.onClick = function () { go = true; d.close(1); };
+    btnLater.onClick = function () { go = false; d.close(0); };
+
+    d.center();
+    d.show();
+    if (!go) return;
+
+    runSessionQueue(allocateFromEntries(entries, chunk));
 }
 
 // === Path Helpers & Auto-Detect Logic ===
@@ -1193,7 +1368,10 @@ function main() {
     function historyItemLabel(item) {
         var mName = new Folder(item.master).name || item.master;
         var iName = new Folder(item.input).name || item.input;
-        var head = item.label ? item.label : ("Sisa " + historyRemaining(item) + "/" + item.total);
+        var head;
+        if (item.label) head = item.label;
+        else if (item.batch) head = "Antrian #" + ((parseInt(item.order, 10) || 0) + 1) + " sisa " + historyRemaining(item) + "/" + item.total;
+        else head = "Sisa " + historyRemaining(item) + "/" + item.total;
         var cnt = (item.count && item.count > 0) ? item.count : historyRemaining(item);
         return head + " \u2022 " + cnt + " file  |  " + mName + "  |  " + iName;
     }
@@ -1456,16 +1634,82 @@ function main() {
         if (txtMaster.text != "" && txtInput.text == "") {
             triggerMasterRefresh();
         }
-        if (txtMaster.text == "" || txtInput.text == "") {
-            alert("Isi Folder Master dan Input dulu!");
+
+        // Sesi bisa dipakai untuk ISI ANTRIAN juga: job = daftar antrian dulu,
+        // lalu field Master/Input yang sedang terisi (kalau ada).
+        var sessionJobs = [];
+        for (var qj = 0; qj < queueData.length; qj++) {
+            sessionJobs.push({ master: queueData[qj].master, input: queueData[qj].input });
+        }
+        if (txtMaster.text != "" && txtInput.text != "") {
+            sessionJobs.push({ master: txtMaster.text, input: txtInput.text });
+        }
+
+        if (sessionJobs.length == 0) {
+            alert("Tidak ada Job. Isi Folder Master & Input, atau tambahkan dulu ke Antrian.");
             return;
         }
-        var mFolder = new Folder(txtMaster.text);
-        var iFolder = new Folder(txtInput.text);
-        if (!mFolder.exists || !iFolder.exists) {
-            alert("Folder Master atau Input tidak ditemukan.\nMaster: " + txtMaster.text + "\nInput: " + txtInput.text);
+
+        for (var vj = 0; vj < sessionJobs.length; vj++) {
+            var mChk = new Folder(sessionJobs[vj].master);
+            var iChk = new Folder(sessionJobs[vj].input);
+            if (!mChk.exists || !iChk.exists) {
+                alert("Folder tidak ditemukan (job " + (vj + 1) + "):\nMaster: " + sessionJobs[vj].master + "\nInput: " + sessionJobs[vj].input);
+                return;
+            }
+        }
+
+        var sessionN = null;
+
+        if (sessionJobs.length > 1) {
+            // === SESI ANTRIAN: kuota file dibagi berurutan lintas job ===
+            var qplan = countQueuePlan(sessionJobs);
+            if (qplan.inputs == 0) {
+                alert("Folder Input tidak berisi file " + (CURRENT_INPUT_EXT_MODE === "auto" ? "(PNG/PSD/JPG)" : CURRENT_INPUT_EXT_MODE.toUpperCase()) + ".");
+                return;
+            }
+            if (qplan.matched == 0) {
+                alert("Tidak ada file Master yang punya pasangan di folder Input.\nTotal Master: " + qplan.total + " file, Input: " + qplan.inputs + " file.");
+                return;
+            }
+            var qsize = CURRENT_SESSION_CHUNK > 0 ? CURRENT_SESSION_CHUNK : qplan.matched;
+            if (qsize > qplan.matched) qsize = qplan.matched;
+            var qinfo = "Dari Antrian: " + qplan.totalJobs + " job.";
+            sessionN = askSessionCount(qplan.matched, qsize, qplan.total, qplan.unmatched, qinfo);
+            if (sessionN === null) return;
+            CURRENT_SESSION_CHUNK = sessionN;
+            saveSettings(w.location.x, w.location.y, chkAutoDetect.value === true,
+                settings.baseInputServer || "", settings.baseMasterServer || "", CURRENT_INPUT_EXT_MODE, CURRENT_SESSION_CHUNK);
+
+            var batchId = "q" + makeSessionId(0);
+            var budget = sessionN;
+            for (var bj = 0; bj < qplan.jobs.length; bj++) {
+                var jb = qplan.jobs[bj];
+                var take = jb.matched;
+                if (take > budget) take = budget;
+                if (take < 0) take = 0;
+                budget -= take;
+                sessionRunQueue.push({
+                    master: jb.master,
+                    input: jb.input,
+                    start: 0,
+                    count: take,
+                    total: jb.matched,
+                    ran: take,
+                    size: sessionN,
+                    batch: batchId,
+                    order: jb.order,
+                    sessionId: null
+                });
+            }
+            w.close(3); // SESSION RUN
             return;
         }
+
+        // === SESI BIASA (1 job) ===
+        var sJob = sessionJobs[0];
+        var mFolder = new Folder(sJob.master);
+        var iFolder = new Folder(sJob.input);
         var info = countReplacePlan(mFolder, iFolder);
         if (info.inputs == 0) {
             alert("Folder Input tidak berisi file " + (CURRENT_INPUT_EXT_MODE === "auto" ? "(PNG/PSD/JPG)" : CURRENT_INPUT_EXT_MODE.toUpperCase()) + ".");
@@ -1485,11 +1729,13 @@ function main() {
             settings.baseInputServer || "", settings.baseMasterServer || "", CURRENT_INPUT_EXT_MODE, CURRENT_SESSION_CHUNK);
 
         sessionRunQueue.push({
-            master: txtMaster.text,
-            input: txtInput.text,
+            master: sJob.master,
+            input: sJob.input,
             start: 0,
             count: n,
             total: totalTemplates,
+            ran: n,
+            size: n,
             sessionId: null
         });
         w.close(3); // SESSION RUN
