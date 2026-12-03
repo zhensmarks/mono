@@ -659,6 +659,70 @@ fn check_lan(folder: Option<&str>) -> Result<(UpdateInfo, String), String> {
     Err(errors.join(" | "))
 }
 
+/// Subfolder laporan bug di dalam folder update LAN.
+pub const BUG_REPORTS_DIR_NAME: &str = "bug-reports";
+
+/// Tulis laporan bug sebagai file JSON ke subfolder `bug-reports/` di folder
+/// update LAN (Settings → Tentang → Folder update, atau env
+/// `BMACHINE_UPDATE_DIR`).
+///
+/// Alasan (abeng, 3 Des 2026): laporan bug yang hanya tersimpan di database
+/// lokal PC tidak bisa dibaca Dex tanpa RDP; GitHub Issues hanya jalan bila
+/// build punya token (build GitHub Actions saja). File di folder NAS bisa
+/// dibaca langsung dari NAS — tanpa RDP, tanpa token.
+///
+/// Best-effort: Ok(path file) bila tertulis; Err = folder belum diatur /
+/// tidak bisa ditulis. Pemanggil TIDAK BOLEH menggagalkan laporan — laporan
+/// sudah tersimpan lokal di DB sebelum fungsi ini dipanggil.
+pub fn write_bug_report(
+    folder: &str,
+    title: &str,
+    detail: &str,
+    version: &str,
+    user: &str,
+) -> Result<PathBuf, String> {
+    let folder = folder.trim();
+    if folder.is_empty() {
+        return Err("Folder update LAN belum diatur.".to_string());
+    }
+    let dir = Path::new(folder).join(BUG_REPORTS_DIR_NAME);
+    fs::create_dir_all(&dir)
+        .map_err(|e| format!("Tidak bisa membuat {}: {}", dir.display(), e))?;
+    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
+    let slug: String = title
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect::<String>()
+        .trim_matches('-')
+        .chars()
+        .take(40)
+        .collect();
+    let slug = if slug.is_empty() {
+        "laporan".to_string()
+    } else {
+        slug
+    };
+    let path = dir.join(format!("{}-{}.json", stamp, slug));
+    let body = serde_json::json!({
+        "title": title.trim(),
+        "detail": detail.trim(),
+        "version": version,
+        "os": std::env::consts::OS,
+        "user": user,
+        "reported_at": chrono::Local::now().to_rfc3339(),
+    });
+    let text = serde_json::to_string_pretty(&body)
+        .map_err(|e| format!("Gagal menyusun JSON laporan: {}", e))?;
+    fs::write(&path, text).map_err(|e| format!("Gagal menulis {}: {}", path.display(), e))?;
+    Ok(path)
+}
+
 /// Cek update: GitHub dulu; bila GitHub gagal, fallback folder LAN.
 /// Bila GitHub berhasil TAPI tidak menawarkan update (belum ada rilis
 /// `bmachine-v*`, atau sudah versi terbaru), folder LAN tetap dicek bila

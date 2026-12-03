@@ -16,6 +16,12 @@
 #   5. makensis -> dist/BMachine-Setup-<ver>.exe (NSIS, butuh NSIS terpasang).
 #   6. Salin exe portable -> dist/BMachine-Portable-<ver>.exe.
 #   7. Tulis dist/SHA256SUMS.txt (hash setup + portable).
+#   8. Dorong dist/lan/ ke folder update NAS (port Rust) — best-effort,
+#      tidak pernah menggagalkan build (NAS tidak ada = peringatan saja).
+#      Folder NAS BARU, terpisah dari folder C#:
+#      C# = \\delapanmataair\Editor\#MASTER DESIGN\SOFTWARE\#PROJECT ROBOT\BMachine
+#      Rust = ...\BMachine-Rust (isinya payload Rust, manifest versi Cargo.toml).
+#      Default bisa ditimpa env BMACHINE_NAS_UPDATE_DIR atau -NasUpdateDir.
 #
 # Aturan isi (abeng, 29 Nov 10:00): HANYA exe + skrip Python inti proses.
 # Action JSX / radial menu, scripts.json, dan database user TIDAK PERNAH
@@ -29,7 +35,9 @@
 param(
     [string]$Version = "",
     [switch]$SkipBuild,
-    [switch]$SkipInstaller
+    [switch]$SkipInstaller,
+    [string]$NasUpdateDir = "",
+    [switch]$SkipNasPush
 )
 
 $ErrorActionPreference = "Stop"
@@ -41,6 +49,13 @@ $InstallerDir = Join-Path $AppDir "installer"
 $StagingDir = Join-Path $InstallerDir "staging"
 $DistDir = Join-Path $RepoRoot "dist"
 $LanDir = Join-Path $DistDir "lan"
+
+# Folder update NAS (port Rust) — BARU, terpisah dari folder C# (alasan:
+# folder C# berisi payload C# + manifest 8.x; port Rust tidak boleh membacanya).
+if ($NasUpdateDir -eq "") {
+    if ($env:BMACHINE_NAS_UPDATE_DIR) { $NasUpdateDir = $env:BMACHINE_NAS_UPDATE_DIR }
+    else { $NasUpdateDir = "\\delapanmataair\Editor\#MASTER DESIGN\SOFTWARE\#PROJECT ROBOT\BMachine-Rust" }
+}
 
 # --- 1. Versi dari Cargo.toml ---------------------------------------------
 $cargoText = Get-Content (Join-Path $AppDir "Cargo.toml") -Raw
@@ -181,12 +196,30 @@ foreach ($pair in @(
 }
 $sums | Set-Content -LiteralPath (Join-Path $DistDir "SHA256SUMS.txt") -Encoding UTF8
 
+# --- 8. Dorong payload LAN ke NAS (best-effort) ---------------------------
+# Abeng, 3 Des 2026: begitu build beres, payload otomatis ke NAS supaya
+# app bisa update lokal tanpa GitHub. JANGAN PERNAH menggagalkan build:
+# NAS tidak ada (GitHub Actions / PC tanpa akses NAS) = peringatan saja.
+if (-not $SkipNasPush) {
+    Write-Host "[6/6] Dorong payload LAN ke NAS ..." -ForegroundColor Yellow
+    try {
+        if (-not (Test-Path $NasUpdateDir)) {
+            New-Item -ItemType Directory -Path $NasUpdateDir -Force | Out-Null
+        }
+        Copy-Item -Path (Join-Path $LanDir "*") -Destination $NasUpdateDir -Recurse -Force
+        Write-Host "  NAS       : $NasUpdateDir (manifest.json + payload\)" -ForegroundColor Green
+    } catch {
+        Write-Host "  PERINGATAN: payload LAN TIDAK terkirim ke NAS ($NasUpdateDir): $($_.Exception.Message)" -ForegroundColor Yellow
+        Write-Host "  Build tetap berhasil - salin manual: dist\lan\ -> $NasUpdateDir"
+    }
+}
+
 Write-Host ""
 Write-Host "== SELESAI - BMachine v$Version ==" -ForegroundColor Green
 Write-Host "  Installer : dist\BMachine-Setup-$Version.exe"
 Write-Host "  Portable  : dist\BMachine-Portable-$Version.exe"
 Write-Host "  Sums      : dist\SHA256SUMS.txt"
-Write-Host "  LAN       : dist\lan\ (manifest.json + payload\) - salin ke folder update LAN/NAS"
+Write-Host "  LAN       : dist\lan\ (manifest.json + payload\) - otomatis didorong ke NAS (lihat di atas)"
 Write-Host ""
 Write-Host "Langkah rilis (bila tidak lewat GitHub Actions):"
 Write-Host "  1. git tag bmachine-v$Version; git push origin bmachine-v$Version"

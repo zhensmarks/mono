@@ -7769,6 +7769,31 @@ fn open_report_bug_window(
                         );
                     }
                 }
+                // Tulis juga sebagai file ke folder update LAN/NAS
+                // (abeng, 3 Des 2026) — supaya laporan bisa dibaca
+                // langsung dari NAS tanpa RDP dan tanpa token GitHub.
+                // Best-effort: gagal tulis = diam saja, laporan sudah
+                // tersimpan lokal di DB di atas.
+                if let Some(ui) = ui_weak2.upgrade() {
+                    let folder = ui.get_app_update_folder().to_string();
+                    if !folder.trim().is_empty() {
+                        let user = ui.get_app_user_name().to_string();
+                        match local_update::write_bug_report(
+                            &folder,
+                            &summary,
+                            detail.as_str(),
+                            APP_VERSION_FULL,
+                            &user,
+                        ) {
+                            Ok(path) => {
+                                eprintln!("Laporan bug ditulis ke {}", path.display());
+                            }
+                            Err(e) => {
+                                eprintln!("Laporan bug gagal ditulis ke folder LAN: {}", e);
+                            }
+                        }
+                    }
+                }
                 // Kirim ke GitHub sebagai Issue di thread latar bila
                 // build ini punya token (release build; debug/VM tanpa
                 // token = lewati diam-diam, laporan tetap tersimpan

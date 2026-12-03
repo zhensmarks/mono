@@ -1,3 +1,17 @@
+## 2026-12-03 — Dex (abeng 07:57) — Laporan bug ke file NAS + build otomatis dorong payload ke NAS
+
+- Diubah:
+  - `src/local_update.rs` (BARU `write_bug_report` + konstanta `BUG_REPORTS_DIR_NAME`): tulis laporan bug sebagai file JSON ke subfolder `bug-reports/` di folder update LAN (Settings → Tentang → Folder update, atau env `BMACHINE_UPDATE_DIR`). Nama file `YYYYMMDD-HHMMSS-<judul>.json`; isi: title, detail, version, os, user, reported_at. Best-effort: gagal tulis = Err saja, tidak pernah menggagalkan laporan.
+  - `src/main.rs` (`open_report_bug_window` → `on_send_report`): sesudah simpan lokal ke DB (Activity "BugReport", selalu jalan), panggil `write_bug_report` bila Folder update terisi. Gagal tulis hanya `eprintln`, laporan tetap tersimpan lokal + toast "Laporan terkirim" tetap tampil. Alur GitHub Issues tidak diubah (tetap kirim bila build punya token).
+  - `installer/build-release.ps1`: langkah 8 BARU — begitu build beres, `dist/lan/` otomatis didorong ke folder update NAS port Rust `\\delapanmataair\Editor\#MASTER DESIGN\SOFTWARE\#PROJECT ROBOT\BMachine-Rust` (folder BARU, dibuat bila belum ada; terpisah dari folder C# `...\BMachine` yang isinya payload C# + manifest 8.x). Best-effort: NAS tidak ada (GitHub Actions / PC tanpa akses NAS) = peringatan kuning saja, build tetap berhasil. Bisa ditimpa env `BMACHINE_NAS_UPDATE_DIR` atau `-NasUpdateDir`; lewati dengan `-SkipNasPush`.
+  - `installer/README.md`: dokumentasi `lan/` diperbarui (didorong otomatis ke NAS + path baru + cara atur Folder update di app).
+- Alasan: abeng 3 Des 07:54–07:57 — (1) laporan bug yang hanya di DB lokal PC tidak bisa dibaca Dex tanpa RDP, dan GitHub Issues hanya jalan bila build punya token (build GitHub Actions saja; rilis GitHub belum pernah dibuat) — file di NAS bisa dibaca langsung dari NAS. (2) C# sebelumnya update lewat NAS (`\\delapanmataair\...`), jadi kenapa tidak buat folder + path baru untuk Rust dan dorong payload otomatis begitu build beres — supaya installer berikutnya otomatis ke NAS.
+- Catatan: Folder update di app tetap diatur manual sekali saja (Settings → Tentang → Folder update → isi path NAS di atas); installer TIDAK PERNAH menulis DB (aturan binding). Default NAS di app SENGAJA tetap kosong (folder C# tidak boleh dibaca port Rust).
+- Terverifikasi: `cargo check` VM exit 0 (2m 37s, 73 warning pra-ada — sama seperti sebelum perubahan). Skrip PowerShell TIDAK bisa dites di VM (tidak ada pwsh) — baca ulang manual saja.
+- Masih terbuka:
+  - Verifikasi di PC (butuh build rilis baru + RDP, password RDP baru — yang lama habis 3 Des 08:00): build jalan sampai langkah 8 + payload muncul di folder NAS `BMachine-Rust` (manifest.json + payload/); atur Folder update di app → LAPORKAN BUG → file JSON muncul di `bug-reports/` NAS.
+  - Dex membaca file NAS dari VM belum dites (butuh login NAS + tes SMB lewat Tailscale) — sampai terbukti, cara baca laporan tetap RDP / chat.
+
 ## 2026-12-02 — Dex (abeng 21:45, ronde RDP 8) — Drag titlebar pakai WindowMoveArea (perbaiki klik mati sesudah resize/FancyZone)
 
 - Diubah:
