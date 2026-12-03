@@ -1339,6 +1339,84 @@ fn saved_rect_on_any_screen(x: i32, y: i32, w: i32, h: i32) -> bool {
     }
 }
 
+/// State maximize yang dilacak sendiri per window (4 Des 2026 —
+/// bug restore-maximize, prioritas tertinggi).
+///
+/// Akar masalah (ditelusuri ke sumber winit 0.30.13 + Slint 1.19.1):
+/// `slint::Window::is_maximized()` membaca flag `MAXIMIZED` internal
+/// winit, yang disinkronkan dari `WM_SIZE` (`wparam ==
+/// SIZE_MAXIMIZED`). Untuk window frameless (`no-frame` → gaya
+/// WS_POPUP tanpa WS_MAXIMIZEBOX), Windows tidak mengirim
+/// `SIZE_MAXIMIZED` saat `ShowWindow(SW_MAXIMIZE)` — window memang
+/// membesar ke layar penuh, tapi flag winit tetap false, dan Slint
+/// menyalin nilai basi itu ke propertinya sendiri
+/// (`window_state_event`, dipanggil tiap Resized). Akibatnya handler
+/// lama `set_maximized(!is_maximized())` selalu memanggil
+/// `set_maximized(true)`: maximize jalan, restore tidak pernah
+/// diminta — persis gejala reproduksi VM 4 Des 01:10 (maximize 1
+/// klik jalan, restore diklik 2x tetap fullscreen).
+///
+/// Perbaikan: tiap window menyimpan `MaxState` — flag yang HANYA
+/// diubah saat kita sendiri memanggil `set_maximized` — dan toggle
+/// memakai flag itu ATAU `is_maximized()`. Jadi restore selalu
+/// diminta begitu maximize pernah diminta lewat tombol. Satu flag
+/// per instans window (dibuat saat window dibuat, dibawa closure
+/// handler); window baru = flag baru (semua window sekunder dibuat
+/// baru tiap buka-ulang). Tipenya `Arc<AtomicBool>` (bukan
+/// `Rc<Cell<bool>>`): satu jalur simpan — restart sesudah update —
+/// membawa flag ini lewat `std::thread::spawn` +
+/// `slint::invoke_from_event_loop` yang menuntut `Send`
+/// (E0277, 4 Des 2026).
+type MaxState = Arc<AtomicBool>;
+
+/// Toggle maximize/restore satu window pakai state yang dilacak
+/// sendiri (lihat `MaxState`): keputusan = flag sendiri ATAU
+/// `is_maximized()` — jangan andalkan `is_maximized()` semata.
+/// Geometri layar SENGAJA tidak dipakai di sini: window yang
+/// user-nya sengaja dibuat selebar layar tidak boleh terjebak
+/// toggle restore yang no-op (tiap klik menghitung "maximized"
+/// dari geometri lalu memanggil `set_maximized(false)` berulang).
+fn toggle_window_maximized(win: &slint::Window, state: &MaxState) {
+    let maximized = state.load(Ordering::SeqCst) || win.is_maximized();
+    let next = !maximized;
+    state.store(next, Ordering::SeqCst);
+    win.set_maximized(next);
+}
+
+/// Apakah window ini tampak maksimal — dipakai PENJAGA SIMPAN
+/// (bukan toggle): `is_maximized()` ATAU geometrinya menutupi
+/// layar utama. `size()` dibungkus `catch_unwind` (bila OS window
+/// sudah dihancurkan dari luar, winit panic — pola `batch_window_alive`).
+/// False bila ukuran layar tidak terbaca (fail safe: simpan jalan).
+fn window_looks_maximized(win: &slint::Window) -> bool {
+    if win.is_maximized() {
+        return true;
+    }
+    let size = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| win.size()));
+    let Ok(size) = size else {
+        return false;
+    };
+    let Some((sw, sh)) = fullscreen::screen_size() else {
+        return false;
+    };
+    // Maksimal/fullscreen menurut classify_coverage (selebar layar
+    // + setinggi work area, toleransi 80px — pola fullscreen.rs).
+    // Hanya penjaga simpan: false-positive di sini cuma menunda
+    // satu tick autosave / menulis State=Maximized saat tutup.
+    matches!(
+        fullscreen::classify_coverage(size.width as i32, size.height as i32, sw, sh),
+        fullscreen::ScreenState::Maximized | fullscreen::ScreenState::Fullscreen
+    )
+}
+
+/// State maximize efektif window utama: flag yang dilacak sendiri
+/// ATAU `is_maximized()` ATAU geometri menutupi layar. Dipakai
+/// semua jalur simpan `Configs.Window` supaya ukuran maximize
+/// tidak pernah tersimpan sebagai ukuran restore.
+fn main_window_effective_maximized(ui: &AppWindow, tracked: &MaxState) -> bool {
+    tracked.load(Ordering::SeqCst) || window_looks_maximized(ui.window())
+}
+
 /// Simpan ukuran + posisi window utama ke DB (C#:
 /// MainWindow.OnClosing — hanya saat Normal; bila maximized,
 /// hanya State yang ditulis dan geometri Normal lama dipertahankan).
@@ -1346,7 +1424,16 @@ fn saved_rect_on_any_screen(x: i32, y: i32, w: i32, h: i32) -> bool {
 /// (process::exit melewatkan close-requested), dan dari timer
 /// autosave live tiap 1 detik (item 15, 3 Des 2026 — simpan saat
 /// tutup saja tidak bisa diandalkan, lihat blok timer di main()).
-fn save_window_state_to_db(db: &Option<Arc<Mutex<DatabaseService>>>, ui: &AppWindow) {
+/// `maximized` = state efektif dari pemanggil
+/// (`main_window_effective_maximized`) — JANGAN baca
+/// `is_maximized()` di sini: nilainya basi di Windows (lihat
+/// `MaxState`), dan bila salah-false ukuran maximize akan
+/// tersimpan sebagai ukuran restore.
+fn save_window_state_to_db(
+    db: &Option<Arc<Mutex<DatabaseService>>>,
+    ui: &AppWindow,
+    maximized: bool,
+) {
     let Some(db_mutex) = db.as_ref() else {
         return;
     };
@@ -1362,7 +1449,7 @@ fn save_window_state_to_db(db: &Option<Arc<Mutex<DatabaseService>>>, ui: &AppWin
         Ok(g) => g,
         Err(poisoned) => poisoned.into_inner(),
     };
-    if ui.window().is_maximized() {
+    if maximized {
         let _ = guard.set("Configs.Window.State", "Maximized", "String");
         return;
     }
@@ -4193,11 +4280,13 @@ fn open_toolbox_window(
                     w.window().set_minimized(true);
                 }
             });
+            // State maximize window ini (4 Des 2026, lihat MaxState):
+            // satu flag per instans window, dibawa closure handler.
+            let max_state: MaxState = Arc::new(AtomicBool::new(false));
             let w_weak_max = w.as_weak();
             w.on_maximize_window(move || {
                 if let Some(w) = w_weak_max.upgrade() {
-                    let m = w.window().is_maximized();
-                    w.window().set_maximized(!m);
+                    toggle_window_maximized(w.window(), &max_state);
                 }
             });
             let w_weak_move = w.as_weak();
@@ -7112,6 +7201,7 @@ fn md_line_to_slint(l: markdown::MdLine) -> MdLine {
             markdown::MdSegKind::Bold => "bold",
             markdown::MdSegKind::Italic => "italic",
             markdown::MdSegKind::BoldItalic => "bold-italic",
+            markdown::MdSegKind::Strike => "strike",
             markdown::MdSegKind::Code => "code",
             markdown::MdSegKind::Link => "link",
             markdown::MdSegKind::Mention => "mention",
@@ -7910,11 +8000,13 @@ fn ensure_comment_window(
                 w.window().set_minimized(true);
             }
         });
+        // State maximize window ini (4 Des 2026, lihat MaxState):
+        // satu flag per instans window, dibawa closure handler.
+        let max_state: MaxState = Arc::new(AtomicBool::new(false));
         let w_weak_max = w.as_weak();
         w.on_maximize_window(move || {
             if let Some(w) = w_weak_max.upgrade() {
-                let m = w.window().is_maximized();
-                w.window().set_maximized(!m);
+                toggle_window_maximized(w.window(), &max_state);
             }
         });
         let w_weak_move = w.as_weak();
@@ -10425,11 +10517,13 @@ fn ensure_batch_window(
                 w.window().set_minimized(true);
             }
         });
+        // State maximize window ini (4 Des 2026, lihat MaxState):
+        // satu flag per instans window, dibawa closure handler.
+        let max_state: MaxState = Arc::new(AtomicBool::new(false));
         let w_weak_max = w.as_weak();
         w.on_maximize_window(move || {
             if let Some(w) = w_weak_max.upgrade() {
-                let m = w.window().is_maximized();
-                w.window().set_maximized(!m);
+                toggle_window_maximized(w.window(), &max_state);
             }
         });
         let w_weak2 = w.as_weak();
@@ -10849,7 +10943,14 @@ fn dock_batch_window(
         return;
     };
     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        save_window_geometry(w.window(), db, "BatchWindow");
+        // Jangan simpan geometri saat maximized — ukuran maximize
+        // bukan ukuran restore (C# hanya menyimpan saat Normal;
+        // lihat MaxState). Sebelumnya dock Batch menyimpan tanpa
+        // guard sama sekali: Batch yang di-maximize lalu di-dock
+        // akan dibuka lagi seukuran layar penuh.
+        if !window_looks_maximized(w.window()) {
+            save_window_geometry(w.window(), db, "BatchWindow");
+        }
     }));
     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let _ = w.hide();
@@ -10925,11 +11026,13 @@ fn ensure_doc_window(
                 w.window().set_minimized(true);
             }
         });
+        // State maximize window ini (4 Des 2026, lihat MaxState):
+        // satu flag per instans window, dibawa closure handler.
+        let max_state: MaxState = Arc::new(AtomicBool::new(false));
         let w_weak_max = w.as_weak();
         w.on_maximize_window(move || {
             if let Some(w) = w_weak_max.upgrade() {
-                let m = w.window().is_maximized();
-                w.window().set_maximized(!m);
+                toggle_window_maximized(w.window(), &max_state);
             }
         });
         let w_weak2 = w.as_weak();
@@ -11188,7 +11291,9 @@ fn dock_doc_window(
         // maximize bukan ukuran restore (C# hanya menyimpan saat
         // Normal); autosave live sudah menyimpan geometri Normal
         // terakhir, jadi lewatkan saja dan DB tetap benar.
-        if !w.window().is_maximized() {
+        // `window_looks_maximized` (4 Des 2026, lihat MaxState):
+        // is_maximized() saja basi di Windows, tambah cek geometri.
+        if !window_looks_maximized(w.window()) {
             save_window_geometry(w.window(), db, "DocWindow");
         }
     }));
@@ -12805,6 +12910,13 @@ fn main() -> Result<(), slint::PlatformError> {
     // Xvfb+openbox: timer 300 ms tidak mempan, window tetap 960x640).
     // Timer dideklarasi di scope main() (bukan di dalam if) supaya
     // hidup sampai ui.run() selesai.
+    // State maximize window utama yang dilacak sendiri (4 Des 2026,
+    // lihat `MaxState`): dibuat di sini supaya timer restore,
+    // on_close_requested, timer autosave, handler tombol maximize,
+    // dan jalur keluar (update/exit/restart) semuanya memakai flag
+    // yang sama. Awal false — timer di bawah yang menandainya true
+    // sesudah benar-benar memanggil set_maximized(true).
+    let main_maximized: MaxState = Arc::new(AtomicBool::new(false));
     let _max_restore_timer = slint::Timer::default();
     if restore_maximized {
         _max_restore_timer.start(
@@ -12812,9 +12924,11 @@ fn main() -> Result<(), slint::PlatformError> {
             std::time::Duration::from_millis(2500),
             {
                 let ui_weak = ui.as_weak();
+                let max_c = main_maximized.clone();
                 move || {
                     if let Some(ui) = ui_weak.upgrade() {
                         ui.window().set_maximized(true);
+                        max_c.store(true, Ordering::SeqCst);
                     }
                 }
             },
@@ -12834,9 +12948,11 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         let db_c = db.clone();
         let ui_weak = ui.as_weak();
+        let max_c = main_maximized.clone();
         ui.window().on_close_requested(move || {
             if let Some(ui) = ui_weak.upgrade() {
-                save_window_state_to_db(&db_c, &ui);
+                let maximized = main_window_effective_maximized(&ui, &max_c);
+                save_window_state_to_db(&db_c, &ui, maximized);
             }
             std::process::exit(0);
         });
@@ -12872,6 +12988,7 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         let ui_weak = ui.as_weak();
         let db_c = db.clone();
+        let max_c = main_maximized.clone();
         let mut last_saved: Option<(u32, u32, i32, i32, bool)> = None;
         _win_autosave_timer.start(
             slint::TimerMode::Repeated,
@@ -12884,7 +13001,9 @@ fn main() -> Result<(), slint::PlatformError> {
                     return;
                 }
                 let geom = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    let maximized = ui.window().is_maximized();
+                    // Flag sendiri ATAU is_maximized() (lihat MaxState)
+                    // — is_maximized() saja basi di Windows.
+                    let maximized = max_c.load(Ordering::SeqCst) || ui.window().is_maximized();
                     let size = ui.window().size();
                     let pos = ui.window().position();
                     (size.width, size.height, pos.x, pos.y, maximized)
@@ -12892,11 +13011,16 @@ fn main() -> Result<(), slint::PlatformError> {
                 let Ok(cur) = geom else {
                     return; // window OS sudah mati — jangan sentuh lagi
                 };
+                // + geometri menutupi layar (jaring pengaman ketiga):
+                // bila ketiganya bilang tidak maksimal, baru geometri
+                // boleh disimpan sebagai ukuran restore.
+                let maximized = cur.4 || window_looks_maximized(ui.window());
+                let cur = (cur.0, cur.1, cur.2, cur.3, maximized);
                 if last_saved == Some(cur) {
                     return;
                 }
                 last_saved = Some(cur);
-                save_window_state_to_db(&db_c, &ui);
+                save_window_state_to_db(&db_c, &ui, maximized);
             },
         );
     }
@@ -13082,7 +13206,9 @@ fn main() -> Result<(), slint::PlatformError> {
                         return;
                     }
                     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        let maximized = w.window().is_maximized();
+                        // is_maximized() saja basi di Windows (lihat
+                        // MaxState) — tambah cek geometri menutupi layar.
+                        let maximized = window_looks_maximized(w.window());
                         let size = w.window().size();
                         let pos = w.window().position();
                         (size.width, size.height, pos.x, pos.y, maximized)
@@ -17880,10 +18006,10 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     {
         let ui_weak = ui.as_weak();
+        let max_c = main_maximized.clone();
         ui.on_win_maximize(move || {
             if let Some(ui) = ui_weak.upgrade() {
-                let m = ui.window().is_maximized();
-                ui.window().set_maximized(!m);
+                toggle_window_maximized(ui.window(), &max_c);
             }
         });
     }
@@ -18014,6 +18140,10 @@ fn main() -> Result<(), slint::PlatformError> {
                     // memegang min-width/min-height supaya window bisa
                     // di-resize — pola AppWindow.
                     w.window().set_size(slint::PhysicalSize::new(1000, 600));
+                    // State maximize window ini (4 Des 2026, lihat
+                    // MaxState): satu flag per instans window, dibawa
+                    // closure handler maximize + tutup (guard simpan).
+                    let max_state: MaxState = Arc::new(AtomicBool::new(false));
                     // Drag titlebar lewat OS (1 Des 2026, snap/FancyZones).
                     let w_weak_drag = w.as_weak();
                     w.on_drag_start(move || {
@@ -18024,12 +18154,25 @@ fn main() -> Result<(), slint::PlatformError> {
                     let w_weak = w.as_weak();
                     let db_clone2 = db_clone.clone();
                     let vis_close = sheet_visible.clone();
+                    let max_close = max_state.clone();
                     w.on_close_window(move || {
                         vis_close.set(false);
                         if let Some(w) = w_weak.upgrade() {
                             // Simpan posisi/ukuran terakhir (C#
                             // DashboardViewModel: Closing -> simpan).
-                            save_window_geometry(w.window(), &db_clone2, "SpreadsheetWindow");
+                            // Jangan simpan saat maximized (ukuran
+                            // maximize bukan ukuran restore — lihat
+                            // MaxState): flag sendiri ATAU is_maximized()
+                            // ATAU geometri menutupi layar.
+                            if !max_close.load(Ordering::SeqCst)
+                                && !window_looks_maximized(w.window())
+                            {
+                                save_window_geometry(
+                                    w.window(),
+                                    &db_clone2,
+                                    "SpreadsheetWindow",
+                                );
+                            }
                             let _ = w.hide();
                         }
                     });
@@ -18051,8 +18194,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     let w_weak_max = w.as_weak();
                     w.on_maximize_window(move || {
                         if let Some(w) = w_weak_max.upgrade() {
-                            let m = w.window().is_maximized();
-                            w.window().set_maximized(!m);
+                            toggle_window_maximized(w.window(), &max_state);
                         }
                     });
                     if let Some(ui) = ui_weak.upgrade() {
@@ -19423,11 +19565,14 @@ fn main() -> Result<(), slint::PlatformError> {
                             w.window().set_minimized(true);
                         }
                     });
+                    // State maximize window ini (4 Des 2026, lihat
+                    // MaxState): satu flag per instans window, dibawa
+                    // closure handler.
+                    let max_state: MaxState = Arc::new(AtomicBool::new(false));
                     let w_weak_max = w.as_weak();
                     w.on_maximize_window(move || {
                         if let Some(w) = w_weak_max.upgrade() {
-                            let m = w.window().is_maximized();
-                            w.window().set_maximized(!m);
+                            toggle_window_maximized(w.window(), &max_state);
                         }
                     });
                     // Resize via grip sudut kanan-bawah: SEPENUHNYA di
@@ -21670,6 +21815,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let ui_weak = ui.as_weak();
         let db_c = db.clone();
         let last_update = std::sync::Arc::clone(&last_update);
+        let max_c = main_maximized.clone();
         ui.on_apply_update(move || {
             let info = last_update.lock().unwrap().clone();
             let Some(info) = info else {
@@ -21684,6 +21830,7 @@ fn main() -> Result<(), slint::PlatformError> {
             // Clone di dalam callback (FnMut): yang dipindah ke thread
             // sekali akan hilang untuk klik berikutnya.
             let db_c = db_c.clone();
+            let max_c = max_c.clone();
             std::thread::spawn(move || {
                 // Unduhan installer bisa besar — jangan blokir UI.
                 let result = LocalUpdateService::apply(&info, &install_dir());
@@ -21694,7 +21841,9 @@ fn main() -> Result<(), slint::PlatformError> {
                             // Simpan posisi window dulu (process::exit
                             // melewatkan on_close_requested), lalu tutup
                             // supaya installer/helper bisa memasang update.
-                            save_window_state_to_db(&db_c, &ui);
+                            let maximized =
+                                main_window_effective_maximized(&ui, &max_c);
+                            save_window_state_to_db(&db_c, &ui, maximized);
                             std::process::exit(0);
                         }
                     }
@@ -21750,9 +21899,11 @@ fn main() -> Result<(), slint::PlatformError> {
         // process::exit melewatkan on_close_requested di atas.
         let ui_weak = ui.as_weak();
         let db_c = db.clone();
+        let max_c = main_maximized.clone();
         ui.on_confirm_exit(move || {
             if let Some(ui) = ui_weak.upgrade() {
-                save_window_state_to_db(&db_c, &ui);
+                let maximized = main_window_effective_maximized(&ui, &max_c);
+                save_window_state_to_db(&db_c, &ui, maximized);
             }
             std::process::exit(0);
         });
@@ -21766,9 +21917,11 @@ fn main() -> Result<(), slint::PlatformError> {
         // keluar supaya tidak menggantung di dialog.
         let ui_weak = ui.as_weak();
         let db_c = db.clone();
+        let max_c = main_maximized.clone();
         ui.on_restart_app(move || {
             if let Some(ui) = ui_weak.upgrade() {
-                save_window_state_to_db(&db_c, &ui);
+                let maximized = main_window_effective_maximized(&ui, &max_c);
+                save_window_state_to_db(&db_c, &ui, maximized);
             }
             if let Ok(exe) = std::env::current_exe() {
                 // Item 14 (3 Des 2026): exe sendiri GUI-subsystem —
