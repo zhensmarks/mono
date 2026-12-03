@@ -12670,7 +12670,10 @@ fn main() -> Result<(), slint::PlatformError> {
 
     // Window Explorer baru (Ctrl+N, item 3a): ukuran awal 1000x700
     // (default ExplorerWindow C#), bukan 960x640 dashboard.
+    // Window Explorer mandiri (feedback abeng 3 Des 14:11): PURE
+    // Explorer saja — tidak ada dashboard (is-explorer-window).
     if explorer_view_arg {
+        ui.set_is_explorer_window(true);
         ui.window()
             .set_size(slint::PhysicalSize::new(1000, 700));
     }

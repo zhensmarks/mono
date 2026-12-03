@@ -3682,7 +3682,12 @@ header, Esc (prioritas §20.6), atau klik kanan di latar overlay
   "Folder" — kanan = sisanya; 1 grup → belah dua), **List (3 Des
   2026, item 3c — tambahan Rust atas permintaan abeng, C# TIDAK
   punya: baris ringkas 28px ikon 16 + nama, COLS 4, tanpa kolom
-  ukuran/tanggal; menu konteksnya = varian Horizontal)**. Default
+  ukuran/tanggal; menu konteksnya = varian Horizontal)**. **List
+  dibaca ATAS-KE-BAWAH per kolom, lalu kolom berikutnya
+  (column-major, ala Windows Explorer biasa — 3 Des 2026, feedback
+  abeng 14:11): baris = ceil(jumlah item / 4), `row = pos mod
+  list-rows`, `col = pos / list-rows`; BUKAN kiri-ke-kanan per
+  baris.** Default
   Vertical. **TIDAK ADA tombol cycle-view-mode** (CycleViewMode
   sudah hilang di source kini — koreksi parent 26 Nov 17:13).
   Toolbar bisa disembunyikan (item 4, 3 Des 2026 — C# tidak punya):
@@ -3851,7 +3856,7 @@ item ter-cut opacity 0.45 dan bertahan lintas tab.
 | Delete (Recycle Bin) | Delete / Ctrl+D (Ctrl+D paritas C# — item 11) |
 | Permanent delete (konfirmasi) | Shift+Delete |
 | Layout Vertical/Horizontal/Thumbnail/Tiles/Split/List | Ctrl+Shift+1..6 |
-| New Window | Ctrl+N (global, `keys-scope` `main.slint` → proses kedua `--view=EXPLORER`; window lama tidak disentuh — 3 Des 2026, item 3a) |
+| New Window | Ctrl+N (global, `keys-scope` `main.slint` → proses kedua `--view=EXPLORER`; window lama tidak disentuh — 3 Des 2026, item 3a). **Window baru PURE Explorer saja, tanpa dashboard (3 Des 2026, feedback abeng 14:11, `is-explorer-window`): klik kanan latar tidak kembali ke dashboard (tidak ada dashboard), Esc/×/tutup tab terakhir menutup window (confirm-exit), bukan kembali.** |
 | New Tab / Close Tab | Ctrl+T / Ctrl+W |
 | Back / Forward / Up | Alt+Left / Alt+Right / Alt+Up; Backspace / Shift+Backspace (Backspace = permintaan abeng 2 Des; C# sengaja TIDAK mengikat Back) |
 | New Folder / New File | Ctrl+Shift+N / Ctrl+Shift+T |

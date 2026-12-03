@@ -1734,6 +1734,12 @@ export component AppWindow inherits Window {
     // (TOOLBOX + RADIAL kini window OS, bukan overlay; SHEETS hanya
     // dipakai SheetsView — panah POINTS kini membuka window OS.)
     in-out property <string> overlay-view: "";
+    // Window Explorer mandiri (Ctrl+N, proses kedua --view=EXPLORER,
+    // 3 Des 2026, feedback abeng): window ini PURE Explorer saja —
+    // TIDAK ada dashboard. Bila true, dashboard disembunyikan,
+    // overlay Explorer selalu tampil, dan close() menutup window
+    // (confirm-exit) bukan kembali ke dashboard.
+    in property <bool> is-explorer-window: false;
     // Esc / shortcut global (KeyBinding di keys-scope) hanya aktif bila
     // FocusScope itu memegang fokus — klik mouse tidak memberi fokus ke
     // elemen apa pun yang bisa difokus (Btn = TouchArea), jadi begitu
@@ -2585,7 +2591,7 @@ export component AppWindow inherits Window {
         y: root.chrome-content-y + (root.chrome-wrapped ? 0px : 8px);
         width: root.width - 16px;
         height: root.height - root.chrome-content-y - (root.chrome-wrapped ? root.chrome-content-bottom : 16px);
-        visible: root.overlay-view == "";
+        visible: root.overlay-view == "" && !root.is-explorer-window;
         // --- Kartu dashboard (nav + konten). Mode wrapped: datar
         // (panel wrapped luar sudah jadi kartu — "bungkus di dalam
         // bungkus" dilarang abeng 27 Nov 22:03).
@@ -4532,7 +4538,8 @@ export component AppWindow inherits Window {
     explorer-view := ExplorerView {
         x: root.chrome-wrapped ? 8px : 0px; y: root.chrome-overlay-y;
         width: root.width - (root.chrome-wrapped ? 16px : 0px); height: root.height - root.chrome-overlay-y - root.chrome-content-bottom;
-        visible: root.overlay-view == "EXPLORER";
+        visible: root.overlay-view == "EXPLORER" || root.is-explorer-window;
+        standalone: root.is-explorer-window;
         start-path: root.ex-start-path;
         resolved-path: root.ex-cur-path;
         sr-names: root.ex-sr-names;
@@ -4619,6 +4626,12 @@ export component AppWindow inherits Window {
         ex-can-up: root.ex-can-up;
         toast(text) => { root.toast = text; }
         close() => {
+            // Window Explorer mandiri (is-explorer-window): TIDAK ada
+            // dashboard — tutup window (keluar proses), bukan kembali.
+            if (root.is-explorer-window) {
+                root.confirm-exit();
+                return;
+            }
             root.overlay-view = "";
             // Kembalikan panel seperti sebelum Explorer dibuka
             // (1 Des 2026) — hanya bila panel masih tertutup saat
