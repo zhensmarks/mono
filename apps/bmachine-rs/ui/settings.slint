@@ -4150,18 +4150,23 @@ export component SettingsView inherits Rectangle {
                         ShortcutRow { keys: "Alt+D"; action: "Fokus address bar"; }
                         ShortcutRow { keys: "Ctrl+F"; action: "Cari file"; }
                         ShortcutRow { keys: "F2"; action: "Ganti nama"; }
+                        ShortcutRow { keys: "Return"; action: "Buka item"; }
                         ShortcutRow { keys: "Ctrl+C/X/V"; action: "Salin / potong / tempel"; }
                         ShortcutRow { keys: "Ctrl+Z"; action: "Urungkan"; }
                         ShortcutRow { keys: "Ctrl+A"; action: "Pilih semua"; }
-                        ShortcutRow { keys: "Delete"; action: "Hapus (Recycle Bin)"; }
+                        ShortcutRow { keys: "Delete / Ctrl+D"; action: "Hapus (Recycle Bin)"; }
                         ShortcutRow { keys: "Shift+Delete"; action: "Hapus permanen"; }
                         ShortcutRow { keys: "Ctrl+N"; action: "Window Explorer baru"; }
                         ShortcutRow { keys: "Ctrl+T / Ctrl+W"; action: "Tab baru / tutup tab"; }
                         ShortcutRow { keys: "Ctrl+Tab"; action: "Tab berikut"; }
                         ShortcutRow { keys: "Alt+Kiri/Kanan/Atas"; action: "Mundur / maju / naik"; }
+                        ShortcutRow { keys: "Backspace"; action: "Mundur"; }
+                        ShortcutRow { keys: "Shift+Backspace"; action: "Maju"; }
                         ShortcutRow { keys: "Ctrl+Shift+1-6"; action: "Ganti layout Explorer"; }
                         ShortcutRow { keys: "Ctrl+Shift+N"; action: "Folder baru"; }
+                        ShortcutRow { keys: "Ctrl+Shift+T"; action: "File baru"; }
                         ShortcutRow { keys: "Ctrl+Shift+C"; action: "Salin path"; }
+                        ShortcutRow { keys: "Ctrl+Shift+V"; action: "Tempel path"; }
                         ShortcutRow { keys: "F5"; action: "Muat ulang"; }
                         HorizontalLayout {
                             alignment: end;
@@ -5776,7 +5781,10 @@ export component SettingsView inherits Rectangle {
                             VerticalLayout {
                                 spacing: 8px;
                                 Text {
-                                    text: root.recording-shortcut ? "MENUNGGU INPUT — tekan kombinasi keyboard / tombol mouse. Esc untuk batal." : "Shortcut saat ini:";
+                                    // Item 12 (3 Des 2026): beri tahu user
+                                    // kotak di bawah BISA diklik untuk
+                                    // merekam ulang (harapan abeng).
+                                    text: root.recording-shortcut ? "MENUNGGU INPUT — tekan kombinasi keyboard / tombol mouse. Esc untuk batal." : "Shortcut saat ini: (klik kotak untuk merekam ulang)";
                                     font-size: Design.font-caption;
                                     color: root.recording-shortcut ? Design.accent : Design.text-muted;
                                     wrap: word-wrap;
@@ -5801,6 +5809,16 @@ export component SettingsView inherits Rectangle {
                                             color: root.recording-shortcut ? Design.accent : Design.text-primary;
                                             horizontal-alignment: center;
                                             vertical-alignment: center;
+                                        }
+                                        // Item 12 (3 Des 2026): klik kotak
+                                        // tampilan = mulai merekam (harapan
+                                        // abeng; di C# hanya tombol
+                                        // "Record New" yang bisa diklik —
+                                        // tombol itu tetap ada di sini).
+                                        disp-touch := TouchArea {
+                                            width: 100%; height: 100%;
+                                            mouse-cursor: pointer;
+                                            clicked => { if (!root.recording-shortcut) { root.start-recording-shortcut(); } }
                                         }
                                     }
                                     Btn {
@@ -5827,6 +5845,13 @@ export component SettingsView inherits Rectangle {
                                             color: root.recording-shortcut ? Design.accent : Design.text-primary;
                                             horizontal-alignment: center;
                                             vertical-alignment: center;
+                                        }
+                                        // Item 12: sama seperti layout
+                                        // lebar — klik kotak = mulai merekam.
+                                        disp-touch-stacked := TouchArea {
+                                            width: 100%; height: 100%;
+                                            mouse-cursor: pointer;
+                                            clicked => { if (!root.recording-shortcut) { root.start-recording-shortcut(); } }
                                         }
                                     }
                                     Btn {

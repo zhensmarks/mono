@@ -2378,15 +2378,23 @@ export component AppWindow inherits Window {
         focus-on-click: false;
         KeyBinding {
             keys: @keys(Control + L);
+            enabled: !root.recording-shortcut;
             activated => {
                 root.overlay-view = "";
                 root.show-logpanel = true;
+                // Item 11 (3 Des 2026): panel yang sedang CIUT (strip
+                // ikon 44px) harus MEKAR lagi — tanpa ini Ctrl+L hanya
+                // menampilkan strip dan tab FILES tidak pernah terlihat,
+                // persis seperti laporan abeng (daftar bilang "Buka
+                // Panel Samping tab FILES" tapi yang muncul strip).
+                root.log-panel-collapsed = false;
                 root.logpanel-tab = "EXPLORER";
                 root.show-flyout = false;
             }
         }
         KeyBinding {
             keys: @keys(Control + Comma);
+            enabled: !root.recording-shortcut;
             activated => {
                 root.overlay-view = "SETTINGS";
                 root.show-flyout = false;
@@ -2394,6 +2402,7 @@ export component AppWindow inherits Window {
         }
         KeyBinding {
             keys: @keys(Control + N);
+            enabled: !root.recording-shortcut;
             activated => {
                 // Ctrl+N = window Explorer BARU (item 3a, 3 Des 2026 —
                 // parity C# OutputExplorerViewModel.NewExplorerWindow:
@@ -2415,7 +2424,15 @@ export component AppWindow inherits Window {
         KeyBinding {
             keys: @keys(Escape);
             activated => {
-                if (root.popup-open || root.theme-popup-open) {
+                // Item 12 (3 Des 2026): Esc saat MEREKAM shortcut radial
+                // = BATAL merekam (bukan menutup Settings / merekam Esc
+                // sebagai trigger). Janji teks UI "Esc untuk batal" +
+                // label tombol C# "Cancel (Esc)" — di C# sendiri Esc
+                // malah TEREKAM jadi trigger (quirk C#, lihat
+                // PERUBAHAN.md); di port ini Esc benar-benar batal.
+                if (root.recording-shortcut) {
+                    root.cancel-recording-shortcut();
+                } else if (root.popup-open || root.theme-popup-open) {
                     // Popup OS window paling atas (flyout / daftar
                     // ComboBox / daftar tema) — Esc menutupnya dulu
                     // (PR #2; PR #3: tema juga, lewat
@@ -4054,7 +4071,13 @@ export component AppWindow inherits Window {
         am-pick-path(idx) => { root.am-pick-path(idx); }
         test-trello() => { root.test-trello(); }
         open-url(u) => { root.open-url(u); }
-        back() => { root.overlay-view = ""; }
+        back() => {
+            // Item 12: klik kanan = kembali juga MEMBATALKAN perekaman
+            // shortcut radial yang sedang jalan (kalau tidak, flag
+            // recording nyangkut true padahal Settings sudah tertutup).
+            if (root.recording-shortcut) { root.cancel-recording-shortcut(); }
+            root.overlay-view = "";
+        }
         toast(text) => { root.toast = text; }
         check-update() => { root.check-update(); }
     }

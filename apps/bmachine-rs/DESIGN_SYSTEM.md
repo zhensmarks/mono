@@ -647,15 +647,33 @@ scroll yang terlihat.
 - Shortcut bisa direkam ulang di C# (Explorer Settings);
   di port, nilai default yang dipakai adalah yang di §20.6.
 - **Daftar lengkap di Settings → General → PINTASAN
-  KEYBOARD (1 Des 2026):** hanya pintasan yang TERBUKTI ada
-  di kode (KeyBinding `ui/main.slint` + `ui/explorer.slint`,
-  hotkey global radial, klik kanan kembali) — GLOBAL: Ctrl+L,
-  Ctrl+,, Esc, Shift + klik tengah (Radial Menu), Klik kanan
-  (kembali/tutup); EXPLORER: Alt+D, Ctrl+F, F2, Ctrl+C/X/V,
-  Ctrl+Z, Ctrl+A, Delete, Shift+Delete, Ctrl+N, Ctrl+T/W, Ctrl+Tab,
-  Alt+Kiri/Kanan/Atas, Ctrl+Shift+1-5, Ctrl+Shift+N,
-  Ctrl+Shift+C, F5. Daftar ini JUGA sumber kebenaran untuk
+  KEYBOARD (1 Des 2026, dilengkapi 3 Des 2026 item 11):** hanya
+  pintasan yang TERBUKTI ada di kode (KeyBinding `ui/main.slint` +
+  `ui/explorer.slint`, hotkey global radial, klik kanan kembali) —
+  GLOBAL: Ctrl+L, Ctrl+,, Esc, Shift + klik tengah (Radial Menu),
+  Klik kanan (kembali/tutup); EXPLORER: Alt+D, Ctrl+F, F2, Return,
+  Ctrl+C/X/V, Ctrl+Z, Ctrl+A, Delete / Ctrl+D, Shift+Delete, Ctrl+N,
+  Ctrl+T/W, Ctrl+Tab, Alt+Kiri/Kanan/Atas, Backspace, Shift+Backspace,
+  Ctrl+Shift+1-6, Ctrl+Shift+N, Ctrl+Shift+T, Ctrl+Shift+C,
+  Ctrl+Shift+V, F5. Daftar ini JUGA sumber kebenaran untuk
   §20.6 — bila keduanya berbeda, cek kode dulu, jangan tebak.
+  Ctrl+L membuka panel tab FILES TAPI juga mekar lagi bila panel
+  sedang ciut (item 11). Ctrl+D = hapus, paritas C#
+  (OutputExplorerView mengikat Ctrl+D DAN Delete ke hapus).
+- **Merekam shortcut radial (item 12, 3 Des 2026):** Settings →
+  Radial Menu → "Shortcut menu": klik KOTAK tampilan shortcut
+  ATAU tombol "Rekam Shortcut" → teks jadi "MENUNGGU INPUT…" →
+  tekan kombinasi keyboard / tombol mouse → tersimpan ke DB
+  `ShortcutConfig` (format JSON sama seperti C#) + langsung aktif.
+  Esc = batal merekam. Klik kiri/kanan DI DALAM window saat merekam
+  diabaikan (itu klik UI, mis. tombol "Batal") — tombol mouse
+  direkam dengan klik DI LUAR window; klik tengah di dalam window
+  tetap terekam. Klik kiri polos tanpa modifier DITOLAK (akan
+  membuka radial di tiap klik). Beda dari C#: di C# hanya tombol
+  "Record New" yang memulai rekam (kotak tampilan tidak bisa
+  diklik), dan Esc saat merekam malah TEREKAM jadi trigger
+  (label tombol "Cancel (Esc)" tidak sesuai kodenya) — port ini
+  memperbaiki keduanya, dicatat di PERUBAHAN.md.
 
 ### 10.8 Satu garis per batas
 
@@ -3767,19 +3785,22 @@ item ter-cut opacity 0.45 dan bertahan lintas tab.
 
 | Aksi | Shortcut |
 |---|---|
-| Buka Log Panel tab EXPLORER | Ctrl+L (global, `keys-scope`) |
+| Buka Log Panel tab EXPLORER | Ctrl+L (global, `keys-scope`; mekar lagi bila panel sedang ciut — item 11, 3 Des 2026) |
 | Fokus address bar | Alt+D (`@keys(Alt + D)`; Ctrl+L dipakai Log Panel) |
 | Fokus search | Ctrl+F |
 | Rename | F2 |
+| Buka item | Return |
 | Undo | Ctrl+Z (maks 50) |
 | Select all | Ctrl+A |
 | Copy / Cut / Paste | Ctrl+C / Ctrl+X / Ctrl+V |
-| Delete (Recycle Bin) | Delete |
+| Delete (Recycle Bin) | Delete / Ctrl+D (Ctrl+D paritas C# — item 11) |
 | Permanent delete (konfirmasi) | Shift+Delete |
 | Layout Vertical/Horizontal/Thumbnail/Tiles/Split/List | Ctrl+Shift+1..6 |
 | New Window | Ctrl+N (global, `keys-scope` `main.slint` → proses kedua `--view=EXPLORER`; window lama tidak disentuh — 3 Des 2026, item 3a) |
 | New Tab / Close Tab | Ctrl+T / Ctrl+W |
-| Back / Forward / Up | Alt+Left / Alt+Right / Alt+Up |
+| Back / Forward / Up | Alt+Left / Alt+Right / Alt+Up; Backspace / Shift+Backspace (Backspace = permintaan abeng 2 Des; C# sengaja TIDAK mengikat Back) |
+| New Folder / New File | Ctrl+Shift+N / Ctrl+Shift+T |
+| Copy Path / Paste Path | Ctrl+Shift+C / Ctrl+Shift+V |
 | Esc (prioritas) | dialog → tab-ctx → ctx → rename → addr-edit → search → buffer type-ahead → tutup overlay |
 
 Esc global di `main.slint`: bila `overlay-view == "EXPLORER"` →

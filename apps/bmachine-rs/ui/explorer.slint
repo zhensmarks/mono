@@ -3416,6 +3416,16 @@ export component ExplorerView inherits Rectangle {
             enabled: !root.text-editing;
             activated => { root.do-delete(); }
         }
+        // Item 11 (3 Des 2026): C# mengikat DUA gesture ke
+        // DeleteItemCommand — ShortcutDeleteGesture "Ctrl+D" (bisa
+        // diubah di Explorer Settings) DAN "Delete" polos
+        // (OutputExplorerView.axaml.cs:393,430). Port tadinya hanya
+        // punya Delete; Ctrl+D di Explorer tidak berbuat apa-apa.
+        KeyBinding {
+            keys: @keys(Control + D);
+            enabled: !root.text-editing;
+            activated => { root.do-delete(); }
+        }
         KeyBinding {
             keys: @keys(Shift + Delete);
             enabled: !root.text-editing;

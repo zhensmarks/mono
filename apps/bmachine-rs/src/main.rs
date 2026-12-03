@@ -310,6 +310,19 @@ fn shortcut_matches(
     }
 }
 
+/// Item 12 (3 Des 2026): klik kiri polos (tanpa modifier) tidak boleh
+/// jadi trigger radial — tiap klik di mana pun akan membuka radial dan
+/// app nyaris tidak bisa dipakai lagi. Dipakai drain `Recorded`.
+fn radial_trigger_rejected(cfg: &RadialShortcutConfig) -> bool {
+    cfg.Type == 0 && cfg.MouseButton == 0 && cfg.Modifiers == 0
+}
+
+/// Item 12: titik (physical px) di dalam rect window (x, y, w, h).
+/// Rect (0,0,0,0) = belum diketahui → selalu false (fail-open).
+fn point_in_window_rect(x: i32, y: i32, rect: (i32, i32, i32, i32)) -> bool {
+    rect.2 > 0 && x >= rect.0 && x < rect.0 + rect.2 && y >= rect.1 && y < rect.1 + rect.3
+}
+
 /// Nama tampil satu virtual key Windows untuk label shortcut.
 ///
 /// (PR #10 abeng, 30 Nov 2026): abeng merekam Shift+Win+`'` tapi yang
@@ -8316,6 +8329,9 @@ enum RadialHookEvent {
     TriggerDown,
     TriggerUp,
     Recorded(RadialShortcutConfig),
+    /// Item 12 (3 Des 2026): Esc ditekan saat merekam shortcut radial
+    /// = batal merekam (bukan trigger baru).
+    RecordingCancelled,
     /// Klik mouse global (kiri/kanan) + posisi cursor saat itu
     /// (physical px, dari LAST_MOUSE_POS) — dipakai popup window
     /// PR #2: klik-di-luar menutup popup. Dikirim untuk SEMUA klik;
@@ -8524,6 +8540,39 @@ mod radial_shortcut_tests {
         // JANGAN diperlakukan sebagai Shift.
         assert_eq!(modifier_mask_for_key(Key::Unknown(16)), 0);
         assert!(!is_modifier_key(Key::Unknown(16)));
+    }
+
+    #[test]
+    fn bare_left_click_is_rejected_as_radial_trigger() {
+        // Item 12: klik kiri polos tidak boleh jadi trigger radial.
+        let bare_left = RadialShortcutConfig {
+            Type: 0,
+            MouseButton: 0,
+            Key: 0,
+            Modifiers: 0,
+        };
+        assert!(radial_trigger_rejected(&bare_left));
+        // Dengan modifier apa pun boleh; tombol lain tanpa modifier
+        // juga boleh (tengah/kanan tidak merusak semua klik).
+        for cfg in [
+            RadialShortcutConfig { Type: 0, MouseButton: 0, Key: 0, Modifiers: 4 },
+            RadialShortcutConfig { Type: 0, MouseButton: 2, Key: 0, Modifiers: 0 },
+            RadialShortcutConfig { Type: 0, MouseButton: 1, Key: 0, Modifiers: 0 },
+            RadialShortcutConfig { Type: 1, MouseButton: 2, Key: 65, Modifiers: 0 },
+        ] {
+            assert!(!radial_trigger_rejected(&cfg), "{cfg:?}");
+        }
+    }
+
+    #[test]
+    fn point_in_window_rect_edges() {
+        let rect = (100, 50, 800, 600);
+        assert!(point_in_window_rect(100, 50, rect));
+        assert!(point_in_window_rect(899, 649, rect));
+        assert!(!point_in_window_rect(900, 50, rect));
+        assert!(!point_in_window_rect(99, 50, rect));
+        assert!(!point_in_window_rect(100, 650, rect));
+        assert!(!point_in_window_rect(500, 300, (0, 0, 0, 0)));
     }
 }
 
@@ -23837,6 +23886,12 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.set_current_shortcut_label(slint::SharedString::from(shortcut_label(&initial_shortcut)));
     let shortcut = Arc::new(Mutex::new(initial_shortcut));
     let recording = Arc::new(AtomicBool::new(false));
+    // Item 12 (3 Des 2026): rect window utama (x, y, w, h — physical
+    // px) untuk thread hook: klik kiri/kanan DI DALAM window saat
+    // merekam adalah interaksi UI (tombol Batal / kotak tampilan),
+    // bukan trigger baru. Diperbarui tiap tick timer 16ms di bawah;
+    // (0,0,0,0) = belum diketahui → guard tidak aktif (fail-open).
+    let window_rect = Arc::new(Mutex::new((0i32, 0i32, 0i32, 0i32)));
     let (hook_tx, hook_rx) = mpsc::channel::<RadialHookEvent>();
 
     {
@@ -23862,6 +23917,7 @@ fn main() -> Result<(), slint::PlatformError> {
 
     let hook_shortcut = Arc::clone(&shortcut);
     let hook_recording = Arc::clone(&recording);
+    let hook_window_rect = Arc::clone(&window_rect);
     // Latch trigger (28 Nov 2026, ronde perbaikan Windows): `active`
     // DULU `Cell<bool>` lokal thread hook — hanya di-reset oleh
     // Key/ButtonRelease yang cocok. Bila release terlewat, semua
@@ -23903,6 +23959,17 @@ fn main() -> Result<(), slint::PlatformError> {
                     BATCH_SHIFT_HELD.store(mods & 4 != 0, Ordering::SeqCst);
                     BATCH_CTRL_HELD.store(mods & 2 != 0, Ordering::SeqCst);
                     if hook_recording.load(Ordering::SeqCst) && !is_modifier_key(key) {
+                        // Item 12: Esc saat merekam = BATAL, bukan
+                        // trigger baru (dulu Esc terekam jadi trigger
+                        // keyboard 27 — tombol "Esc" sebagai shortcut
+                        // radial global; C# punya quirk yang sama:
+                        // label tombolnya "Cancel (Esc)" tapi kodenya
+                        // merekam Esc — lihat PERUBAHAN.md).
+                        if key == Key::Escape {
+                            let _ = hook_tx.send(RadialHookEvent::RecordingCancelled);
+                            hook_recording.store(false, Ordering::SeqCst);
+                            return;
+                        }
                         if let Some(vk) = rdev_key_to_vk(key) {
                             let cfg = RadialShortcutConfig {
                                 Type: 1,
@@ -23943,6 +24010,26 @@ fn main() -> Result<(), slint::PlatformError> {
                         let _ = hook_tx.send(RadialHookEvent::GlobalClick { x, y });
                     }
                     if hook_recording.load(Ordering::SeqCst) {
+                        // Item 12: klik kiri/kanan DI DALAM window
+                        // aplikasi saat merekam = interaksi UI (klik
+                        // tombol "Batal", klik kotak tampilan, klik
+                        // kanan = kembali) — BUKAN trigger baru. Tanpa
+                        // guard ini, klik "Batal" bisa terekam jadi
+                        // trigger "Mouse Left" tanpa modifier dan tiap
+                        // klik membuka radial (nyaris-buntu). Klik
+                        // tengah di dalam window tetap terekam; klik
+                        // kiri/kanan di LUAR window juga tetap terekam.
+                        if matches!(button, Button::Left | Button::Right) {
+                            let (mx, my) =
+                                LAST_MOUSE_POS.lock().map(|p| *p).unwrap_or((0, 0));
+                            let inside = hook_window_rect
+                                .lock()
+                                .map(|r| point_in_window_rect(mx, my, *r))
+                                .unwrap_or(false);
+                            if inside {
+                                return;
+                            }
+                        }
                         let mouse_button = match button {
                             Button::Left => 0,
                             Button::Right => 1,
@@ -24014,10 +24101,20 @@ fn main() -> Result<(), slint::PlatformError> {
     let popup_state_timer = popup_state_cell.clone();
     let batch_timer = batch_win_cell.clone();
     let _hook_timer = slint::Timer::default();
+    let window_rect_timer = Arc::clone(&window_rect);
     _hook_timer.start(
         slint::TimerMode::Repeated,
         std::time::Duration::from_millis(16),
         move || {
+            // Item 12: perbarui rect window utama untuk guard klik
+            // saat merekam di thread hook (lihat atas).
+            if let Some(ui) = ui_weak.upgrade() {
+                let pos = ui.window().position();
+                let size = ui.window().size();
+                if let Ok(mut rect) = window_rect_timer.lock() {
+                    *rect = (pos.x, pos.y, size.width as i32, size.height as i32);
+                }
+            }
             while let Ok(event) = hook_rx.try_recv() {
                 if let Some(ui) = ui_weak.upgrade() {
                     match event {
@@ -24060,7 +24157,28 @@ fn main() -> Result<(), slint::PlatformError> {
                                 );
                             }
                         }
+                        RadialHookEvent::RecordingCancelled => {
+                            recording_for_ui.store(false, Ordering::SeqCst);
+                            ui.set_recording_shortcut(false);
+                            ui.set_toast(slint::SharedString::from(
+                                "Perekaman shortcut dibatalkan.",
+                            ));
+                        }
                         RadialHookEvent::Recorded(cfg) => {
+                            // Item 12: TOLAK klik kiri polos (tanpa
+                            // modifier) jadi trigger — tiap klik di mana
+                            // pun akan membuka radial dan app nyaris
+                            // tidak bisa dipakai lagi (tombol Batal pun
+                            // membuka radial). Perekaman TETAP jalan
+                            // (flag hook di-arm ulang) supaya user bisa
+                            // coba kombinasi lain. C# tidak punya guard
+                            // ini — di sana kombinasi ini bisa terekam.
+                            if radial_trigger_rejected(&cfg) {
+                                recording_for_ui.store(true, Ordering::SeqCst);
+                                ui.set_toast(slint::SharedString::from(
+                                    "Klik kiri tanpa tombol modifier tidak bisa jadi shortcut radial — coba kombinasi lain.",
+                                ));
+                            } else {
                             if let Ok(mut current) = shortcut_for_ui.lock() {
                                 *current = cfg;
                             }
@@ -24079,6 +24197,7 @@ fn main() -> Result<(), slint::PlatformError> {
                             ui.set_toast(slint::SharedString::from(
                                 "Shortcut radial disimpan dan langsung aktif.",
                             ));
+                            }
                         }
                     }
                 }
