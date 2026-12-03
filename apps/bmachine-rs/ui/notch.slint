@@ -5,9 +5,10 @@
 //   "notch" = NotchFrame shoulder Aksara (y=0 flush),
 //   "pill"  = pill bulat lama (150×32, mengambang 10px),
 //   "pet"   = maskot blob (84×84, mata+mulut / sprite PetDex).
-// Panel (Music/Lyrics/Focus/Water/Shelf/Todo — MURNI Aksara),
-// hover Aksara, notice, glow, mata, WaveBars, timing — SAMA di
-// semua mode. Yang beda hanya bentuk compact + frame panel.
+// Panel (Music/Lyrics/Focus/Water/Shelf/Todo/Kalender — MURNI
+// Aksara + kalender/agenda 4 Des 2026), hover Aksara, notice,
+// glow, mata, WaveBars, timing — SAMA di semua mode. Yang beda
+// hanya bentuk compact + frame panel.
 // (abeng 29 Nov 08:15, binding: island HARUS murni Aksara dulu;
 // konten BMachine — chip counts, volume, notifikasi,
 // "Buka Dashboard" — DIHAPUS dari panel island di semua mode.
@@ -21,13 +22,17 @@
 // dianimasikan (morph 260ms, ReferenceEase). Mode pill/pet tidak
 // punya shoulder (ns=0) — latarnya Rectangle border-radius.
 // States (IslandMode, spek §3): closed / resting / music / lyrics /
-// focus / water / shelf / todo / headphones / charging /
+// focus / water / shelf / todo / calendar / headphones / charging /
 // notice (notice = playback notice 2,2 dtk). Pages (nav panah/dot):
-// music → focus → water → shelf → todo (wrap, kembali ke music).
+// music → focus → water → shelf → todo → calendar (wrap).
 // Batasan (catat di PERUBAHAN.md, bukan diam-diam dilewat):
-// - Media session (SMTC) tidak ada di port Rust offline → panel
-//   Music/Lyrics menampilkan "tidak ada media"; playback notice
-//   hanya lewat test hook (env BMACHINE_NOTCH_NOTICE_TEST).
+// - SMTC 4 Des 2026: KONTROL jalan (play/pause/next/prev via
+//   media key sistem, src/notch_smtc.rs); INFO lagu/posisi +
+//   lirik sinkron masih butuh SMTC-read (WinRT) — belum di-wire,
+//   panel Music/Lyrics menampilkan "tidak ada media" bila tidak
+//   ada sesi; lirik LRCLIB (src/notch_lrc.rs) siap, menunggu
+//   judul lagu dari SMTC-read. Playback notice hanya lewat test
+//   hook (env BMACHINE_NOTCH_NOTICE_TEST).
 // - Under-glow DI BAWAH notch tidak dirender (window persis
 //   seukuran island; glow di luar bentuk terpotong + tidak ada
 //   WM_NCHITTEST click-through di Slint) → ambient di dalam
@@ -69,6 +74,9 @@ export component NotchWaveBars inherits Rectangle {
     width: 20px; height: 14px;
     // Tinggi bar (idle tetap; playing dari rumus spek).
     // sin() Slint butuh sudut → kalikan 1rad.
+    // Reduce-motion (4 Des 2026): durasi ikut d-wave → 1ms
+    // (timer phase-nya sendiri sudah mati saat reduce-motion).
+    property <duration> d-wave: root.reduce-motion ? 1ms : 33ms;
     property <length> bh0: root.playing && !root.reduce-motion ? (3 + (sin((root.phase + 0 * 1.65) * 1rad) + 1) * 5.5) * 1px : 5px;
     property <length> bh1: root.playing && !root.reduce-motion ? (3 + (sin((root.phase + 1 * 1.65) * 1rad) + 1) * 5.5) * 1px : 11px;
     property <length> bh2: root.playing && !root.reduce-motion ? (3 + (sin((root.phase + 2 * 1.65) * 1rad) + 1) * 7) * 1px : 17px;
@@ -91,7 +99,7 @@ export component NotchWaveBars inherits Rectangle {
             height: [root.bh0, root.bh1, root.bh2, root.bh3, root.bh4][i];
             background: root.ink;
             border-radius: 1.5px;
-            animate height { duration: 33ms; easing: linear; }
+            animate height { duration: root.d-wave; easing: linear; }
         }
     }
 }
@@ -103,8 +111,11 @@ export component NotchEyes inherits Rectangle {
     in property <bool> reduce-motion: false;
     width: 32px; height: 13px;
     // Skala-Y mata (blink): 1 normal, 0.12 saat kedip.
+    // Reduce-motion (4 Des 2026): durasi ikut d-eye → 1ms
+    // (nilai eye-scale-y-nya sendiri sudah 1 saat reduce-motion).
+    property <duration> d-eye: root.reduce-motion ? 1ms : 80ms;
     property <float> eye-scale-y: root.blinking && !root.reduce-motion ? 0.12 : 1;
-    animate eye-scale-y { duration: 80ms; easing: linear; }
+    animate eye-scale-y { duration: root.d-eye; easing: linear; }
     HorizontalLayout {
         width: 100%; height: 100%;
         spacing: 15px;
@@ -268,6 +279,37 @@ export component NotchIsland inherits Rectangle {
     in property <[string]> shelf-details: [];
     in property <[bool]> shelf-is-image: [];
     in property <[bool]> shelf-is-folder: [];
+    // --- Media SMTC (§9.1, 4 Des 2026) — diisi Rust (poll SMTC).
+    // has-media false = tidak ada sesi → "Tidak ada media".
+    // Kontrol (play/pause/next/prev) jalan via media key
+    // sistem; info lagu/posisi baru terisi bila SMTC-read
+    // sudah di-wire (lihat PERUBAHAN.md — masih terbuka).
+    in property <bool> media-has-media: false;
+    in property <string> media-title: "";
+    in property <string> media-artist: "";
+    in property <int> media-position-ms: 0;
+    in property <int> media-duration-ms: 0;
+    in property <string> media-position-text: "0:00";
+    in property <string> media-duration-text: "-0:00";
+    // --- Lirik LRCLIB (§9.2, 4 Des 2026) — diisi Rust.
+    // status: "no-track" | "synced" | "plain" | "not-found" |
+    // "instrumental" | "error". times = ms per baris.
+    in property <string> lyrics-status: "no-track";
+    in property <[string]> lyrics-lines: [];
+    in property <[int]> lyrics-times: [];
+    in property <int> lyrics-active: -1;
+    in property <string> lyrics-plain: "";
+    // --- Kalender/agenda (4 Des 2026) — diisi Rust.
+    // days = 42 sel (0 = kosong), Senin pertama; today-cell =
+    // indeks sel hari ini (-1 bila bulan lain); holiday-cells =
+    // libur nasional/cuti bersama (SKB 3 Menteri 2025–2027);
+    // agenda = baris agenda hari ini (tugas + libur).
+    in property <string> cal-month-label: "";
+    in property <[int]> cal-days: [];
+    in property <int> cal-today-cell: -1;
+    in property <[bool]> cal-holiday-cells: [];
+    in property <[string]> cal-agenda: [];
+    in property <string> cal-today-label: "";
     // --- Trigger notice dari Rust (naikkan counter → tampil) ---
     in property <int> playback-notice-trigger: 0;
     in property <string> playback-notice-kind: "play"; // "play" | "pause"
@@ -324,10 +366,15 @@ export component NotchIsland inherits Rectangle {
     callback shelf-open(int);
     callback shelf-unpin(int);
     callback shelf-clear();
+    callback media-play-pause();    // SMTC: play/pause (media key)
+    callback media-next();          // SMTC: lagu berikutnya
+    callback media-prev();          // SMTC: lagu sebelumnya
+    callback cal-prev-month();      // kalender: bulan sebelumnya
+    callback cal-next-month();      // kalender: bulan berikutnya
 
     // --- State island (IslandMode, spek §3) ---
     // "closed" | "resting" | "music" | "lyrics" | "focus" | "water" |
-    // "shelf" | "todo" | "headphones" | "charging" | "notice"
+    // "shelf" | "todo" | "calendar" | "headphones" | "charging" | "notice"
     in-out property <string> island-mode: "closed";
     // Halaman terakhir (non-notice) — hover/klik compact selalu
     // membuka halaman ini (default "music").
@@ -346,14 +393,15 @@ export component NotchIsland inherits Rectangle {
     // timer sendiri 2,2/4 dtk); kalau tidak, notice runtuh
     // ~650ms setelah muncul saat kursor di luar island.
     property <bool> is-notice-mode: root.island-mode == "notice" || root.island-mode == "headphones" || root.island-mode == "charging";
-    property <bool> is-panel: root.island-mode == "music" || root.island-mode == "focus" || root.island-mode == "water" || root.island-mode == "shelf" || root.island-mode == "todo";
+    property <bool> is-panel: root.island-mode == "music" || root.island-mode == "focus" || root.island-mode == "water" || root.island-mode == "shelf" || root.island-mode == "todo" || root.island-mode == "calendar";
     property <bool> is-lyrics: root.island-mode == "lyrics";
     property <bool> is-notice: root.island-mode == "headphones" || root.island-mode == "charging" || root.island-mode == "notice";
     // Compact: pet selalu 84×84 (blob); pill 150×32 (atau 225
     // timer fokus / 320 lirik); notch 150×30 (idem). Panel:
-    // Aksara 420×140, Lyrics 520×140, notice 320/310×60.
+    // Aksara 420×140, Lyrics 520×140, Kalender 420×190 (grid
+    // 6 baris + agenda muat), notice 320/310×60.
     property <length> body-w: root.is-compact ? root.compact-body-w : (root.is-lyrics ? 520px : (root.is-notice ? (root.island-mode == "notice" ? 320px : 310px) : 420px));
-    property <length> body-h: root.is-compact ? (root.island-shape == "pet" ? 84px : (root.island-shape == "pill" ? 32px : 30px)) : (root.is-notice ? 60px : 140px);
+    property <length> body-h: root.is-compact ? (root.island-shape == "pet" ? 84px : (root.island-shape == "pill" ? 32px : 30px)) : (root.is-notice ? 60px : (root.island-mode == "calendar" ? 190px : 140px));
     // Geometri NotchFrame (§2): r(h), s(h) — float (px). Hanya
     // bentuk "notch" yang punya shoulder; pill/pet ns=0 (latar
     // Rectangle border-radius, bukan Path shoulder).
@@ -400,8 +448,8 @@ export component NotchIsland inherits Rectangle {
     // memperhatikan (besar). Pet 84px: mata lebih besar + mulut.
     property <length> mood-eye-w: root.mood == "surprised" ? 22px : (root.mood == "waiting" ? (root.island-shape == "pet" ? 20px : 18px) : (root.island-shape == "pet" ? 20px : 14px));
     property <length> mood-eye-h: root.mood-sleeping || root.mood-blinking ? 2px : (root.mood == "happy" ? (root.island-shape == "pet" ? 8px : 12px) : (root.mood == "surprised" ? (root.island-shape == "pet" ? 30px : 22px) : (root.mood == "failed" ? 6px : (root.mood == "review" ? (root.island-shape == "pet" ? 28px : 20px) : (root.mood == "running" ? (root.island-shape == "pet" ? 16px : 14px) : (root.mood == "waiting" ? (root.island-shape == "pet" ? 20px : 16px) : (root.island-shape == "pet" ? 24px : 18px)))))));
-    animate mood-eye-h { duration: 250ms; easing: ease-in-out; }
-    animate mood-eye-w { duration: 250ms; easing: ease-in-out; }
+    animate mood-eye-h { duration: root.d-mouth; easing: ease-in-out; }
+    animate mood-eye-w { duration: root.d-mouth; easing: ease-in-out; }
     property <bool> mood-eye-closed: root.mood-sleeping || root.mood-blinking || root.mood == "happy" || root.mood == "sleepy";
     // Mulut blob (hanya pet): idle garis tipis, happy senyum
     // lebar, surprised "o" kecil, sleepy sangat tipis, running
@@ -429,6 +477,16 @@ export component NotchIsland inherits Rectangle {
     property <color> badge-color: root.playback-notice-player == "Spotify" ? #1cbf63 : (root.playback-notice-player == "YouTube" ? #f13b48 : #4e78e7);
 
     // --- Durasi (ReduceMotion → 1ms, spek §6) ---
+    // 4 Des 2026 (audit paritas): klaim lama "semua durasi →
+    // 1ms" TIDAK sesuai kode — panel slide 260ms, dots 400ms,
+    // water bar 800ms, glow 1400ms tetap beranimasi saat
+    // reduce-motion aktif. Kini SEMUA durasi animasi di file
+    // ini lewat properti d-* di bawah (tidak ada lagi literal
+    // ms di `animate` kecuali interval timer yang memang
+    // di-gate lewat `running:` — wave 33ms, blink 4,6 dtk).
+    // Timer one-shot penata visibilitas (compact-hide 130ms,
+    // panel-hide 160ms, blink-off 80ms) ikut memakai durasi
+    // ter-gate supaya tidak ada jeda gerak tersisa.
     property <duration> d-morph: root.reduce-motion ? 1ms : 260ms;
     property <duration> d-hover: root.reduce-motion ? 1ms : 60ms;
     property <duration> d-leave: root.reduce-motion ? 1ms : 650ms;
@@ -436,6 +494,14 @@ export component NotchIsland inherits Rectangle {
     property <duration> d-blink: root.reduce-motion ? 1ms : 180ms;
     property <duration> d-fade: root.reduce-motion ? 1ms : 160ms;
     property <duration> d-glow: root.reduce-motion ? 1ms : 700ms;
+    property <duration> d-compact: root.reduce-motion ? 1ms : 130ms;
+    property <duration> d-mouth: root.reduce-motion ? 1ms : 250ms;
+    property <duration> d-breath: root.reduce-motion ? 1ms : 1400ms;
+    property <duration> d-dots: root.reduce-motion ? 1ms : 400ms;
+    property <duration> d-water: root.reduce-motion ? 1ms : 800ms;
+    property <duration> d-chart: root.reduce-motion ? 1ms : 700ms;
+    property <duration> d-notice: root.reduce-motion ? 1ms : 180ms;
+    property <duration> d-eye: root.reduce-motion ? 1ms : 80ms;
 
     // --- Glow (§7): lit hanya di Resting / Lyrics / drag shelf.
     // Ambient = strip bawah di dalam notch; under-glow TIDAK
@@ -446,7 +512,7 @@ export component NotchIsland inherits Rectangle {
     // Napas glow 0.6↔1.0 tiap 2,8 dtk (toggle 1,4 dtk).
     in-out property <bool> glow-breath-high: true;
     property <float> glow-breath: root.glow-breath-high ? 1.0 : 0.6;
-    animate glow-breath { duration: 1400ms; easing: ease-in-out; }
+    animate glow-breath { duration: root.d-breath; easing: ease-in-out; }
     breath-timer := Timer {
         interval: 1400ms;
         running: root.active && root.glow-lit && !root.reduce-motion;
@@ -465,7 +531,7 @@ export component NotchIsland inherits Rectangle {
         }
     }
     blink-off := Timer {
-        interval: 80ms;
+        interval: root.d-eye;
         triggered => { blink-off.stop(); root.blinking = false; }
     }
     // Idle 12 dtk → Resting (§5.3). Restart tiap collapse.
@@ -508,7 +574,7 @@ export component NotchIsland inherits Rectangle {
     in-out property <string> panel-content: "music";
     in-out property <bool> compact-visible: true;
     in-out property <float> compact-opacity: 1;
-    animate compact-opacity { duration: 130ms; easing: ease-in-out; }
+    animate compact-opacity { duration: root.d-compact; easing: ease-in-out; }
     // ATURAN TIMER one-shot (bug pill 30 Nov 2026): `restart()`
     // saja TIDAK cukup — ia hanya me-restart timer Rust, tapi
     // properti Slint `running` tetap false (di-set false oleh
@@ -524,16 +590,16 @@ export component NotchIsland inherits Rectangle {
     // stop() di triggered, kalau tidak ia menembak tiap 130ms
     // dan compact-visible dipaksa false selamanya).
     compact-hide-timer := Timer {
-        interval: 130ms;
+        interval: root.d-compact;
         triggered => { compact-hide-timer.stop(); root.compact-visible = false; }
     }
     in-out property <bool> panel-visible: false;
     in-out property <float> panel-opacity: 0.65;
-    animate panel-opacity { duration: 160ms; easing: ease-in-out; }
+    animate panel-opacity { duration: root.d-fade; easing: ease-in-out; }
     in-out property <length> panel-offset-y: 5px;
-    animate panel-offset-y { duration: 260ms; easing: cubic-bezier(0.34, 1.32, 0.5, 1.0); }
+    animate panel-offset-y { duration: root.d-morph; easing: cubic-bezier(0.34, 1.32, 0.5, 1.0); }
     panel-hide-timer := Timer {
-        interval: 160ms;
+        interval: root.d-fade;
         triggered => { panel-hide-timer.stop(); root.panel-visible = false; }
     }
     // --- Hover intent (§5.1): 60ms di dalam shape → buka last-page.
@@ -727,16 +793,19 @@ export component NotchIsland inherits Rectangle {
         if (root.active) { root.collapse(); }
     }
     // Navigasi pages (panah/dot, wrap): music→focus→water→shelf→
-    // todo→music. Urutan Aksara dipertahankan.
+    // todo→calendar→music. Urutan Aksara dipertahankan; kalender
+    // halaman ke-6 (4 Des 2026 — agenda/kalender bisa dipakai).
     function nav-next() {
         if (root.last-page == "music") { root.open-page("focus"); }
         else if (root.last-page == "focus") { root.open-page("water"); }
         else if (root.last-page == "water") { root.open-page("shelf"); }
         else if (root.last-page == "shelf") { root.open-page("todo"); }
+        else if (root.last-page == "todo") { root.open-page("calendar"); }
         else { root.open-page("music"); }
     }
     function nav-prev() {
-        if (root.last-page == "music") { root.open-page("todo"); }
+        if (root.last-page == "music") { root.open-page("calendar"); }
+        else if (root.last-page == "calendar") { root.open-page("todo"); }
         else if (root.last-page == "todo") { root.open-page("shelf"); }
         else if (root.last-page == "shelf") { root.open-page("water"); }
         else if (root.last-page == "water") { root.open-page("focus"); }
@@ -748,6 +817,7 @@ export component NotchIsland inherits Rectangle {
         if (page == "water") { return 2; }
         if (page == "shelf") { return 3; }
         if (page == "todo") { return 4; }
+        if (page == "calendar") { return 5; }
         return 0;
     }
     function page-at(index: int) -> string {
@@ -756,6 +826,7 @@ export component NotchIsland inherits Rectangle {
         if (index == 2) { return "water"; }
         if (index == 3) { return "shelf"; }
         if (index == 4) { return "todo"; }
+        if (index == 5) { return "calendar"; }
         return "music";
     }
     function fmt-time(total-secs: int) -> string {
@@ -841,17 +912,27 @@ export component NotchIsland inherits Rectangle {
                 Text { text: root.fmt-time(root.focus-remaining); font-size: 13px; font-weight: 600; color: root.ink; }
             }
             // PR #12: "♪" tidak ada di Inter → tofu; ikon vektor.
-            if root.compact-content == "closed" && !root.focus-running && root.last-page == "lyrics" : HorizontalLayout {
+            // Ticker lirik compact (F13, 4 Des 2026): bila lirik
+            // tersinkron, tampilkan baris aktif; kalau belum ada
+            // lirik, "Menunggu lirik berikutnya" seperti dulu.
+            // (Di-clip supaya baris panjang tidak meluber keluar
+            // pill 320px.)
+            if root.compact-content == "closed" && !root.focus-running && root.last-page == "lyrics" : Rectangle {
                 x: 38px; y: 0; width: parent.width - 38px; height: 30px;
-                spacing: 6px;
-                VerticalLayout {
-                    alignment: center;
-                    SvgIcon { name: "music"; size: 13px; icon-color: root.ink; }
-                }
-                Text {
-                    text: "Menunggu lirik berikutnya";
-                    font-size: 13px; font-weight: 600; color: root.ink;
-                    vertical-alignment: center;
+                clip: true;
+                HorizontalLayout {
+                    width: 100%; height: 100%;
+                    spacing: 6px;
+                    VerticalLayout {
+                        alignment: center;
+                        SvgIcon { name: "music"; size: 13px; icon-color: root.ink; }
+                    }
+                    Text {
+                        text: root.lyrics-active >= 0 && root.lyrics-lines.length > root.lyrics-active ? root.lyrics-lines[root.lyrics-active] : "Menunggu lirik berikutnya";
+                        font-size: 13px; font-weight: 600; color: root.ink;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
                 }
             }
             if root.compact-content == "closed" && !root.focus-running && root.last-page != "lyrics" : Rectangle {
@@ -939,9 +1020,9 @@ export component NotchIsland inherits Rectangle {
                         height: root.mouth-h;
                         border-radius: root.mouth-r;
                         background: root.mood-ink;
-                        animate width { duration: 250ms; easing: ease-in-out; }
-                        animate height { duration: 250ms; easing: ease-in-out; }
-                        animate border-radius { duration: 250ms; easing: ease-in-out; }
+                        animate width { duration: root.d-mouth; easing: ease-in-out; }
+                        animate height { duration: root.d-mouth; easing: ease-in-out; }
+                        animate border-radius { duration: root.d-mouth; easing: ease-in-out; }
                     }
                 }
             }
@@ -1034,7 +1115,7 @@ export component NotchIsland inherits Rectangle {
             // (22,12) menempati pojok kiri atas.
             if root.panel-content != "music" : Text {
                 x: 15px; y: 9px;
-                text: root.panel-content == "music" ? "Music" : (root.panel-content == "focus" ? "Focus" : (root.panel-content == "water" ? "Water" : (root.panel-content == "shelf" ? "Shelf" : "Todo")));
+                text: root.panel-content == "music" ? "Music" : (root.panel-content == "focus" ? "Focus" : (root.panel-content == "water" ? "Water" : (root.panel-content == "shelf" ? "Shelf" : (root.panel-content == "todo" ? "Todo" : "Kalender"))));
                 font-size: 15px; font-weight: 600; color: root.ink;
             }
             HorizontalLayout {
@@ -1080,24 +1161,26 @@ export component NotchIsland inherits Rectangle {
             Text { text: "›"; font-size: 14px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
             TouchArea { width: 100%; height: 100%; clicked => { root.nav-next(); } }
         }
-        // Dots halaman (bawah, 5 dot; aktif 15 lebar putih).
+        // Dots halaman (bawah, 6 dot; aktif 15 lebar putih).
         // Disembunyikan di Lyrics.
         if root.panel-content != "lyrics" : HorizontalLayout {
             y: root.body-h - 11px; width: 100%; height: 8px;
             spacing: 4.5px; alignment: center;
-            for i in 5 : Rectangle {
+            for i in 6 : Rectangle {
                 width: root.page-index(root.last-page) == i ? 15px : 3.6px;
                 height: 3.6px;
                 background: root.page-index(root.last-page) == i ? #ffffff : #737373;
                 border-radius: 1.8px;
-                animate width { duration: 400ms; easing: cubic-bezier(0.34, 1.32, 0.5, 1.0); }
+                animate width { duration: root.d-dots; easing: cubic-bezier(0.34, 1.32, 0.5, 1.0); }
                 TouchArea { width: 100%; height: 100%; clicked => { root.open-page(root.page-at(i)); } }
             }
         }
 
         // ===== Halaman Music (§9.1) =====
-        // Tanpa media session (SMTC) di port ini → tampilkan
-        // status "tidak ada media" (batas, lihat PERUBAHAN.md).
+        // SMTC (4 Des 2026): tombol transport kini memanggil
+        // media key sistem (play/pause/next/prev) — bukan lagi
+        // dekorasi. Info lagu/posisi diisi Rust dari poll SMTC;
+        // tanpa sesi media → "Tidak ada media" seperti dulu.
         if root.panel-content == "music" : Rectangle {
             width: 100%; height: 100%;
             Rectangle {
@@ -1107,20 +1190,27 @@ export component NotchIsland inherits Rectangle {
             }
             Text {
                 x: 100px; y: 36px; width: 278px;
-                text: "Tidak ada media";
+                text: root.media-has-media ? root.media-title : "Tidak ada media";
                 font-size: 15px; font-weight: 600; color: root.ink;
+                overflow: elide;
             }
             Text {
                 x: 100px; y: 58px; width: 278px;
-                text: "Putar musik di Spotify / browser";
+                text: root.media-has-media ? root.media-artist : "Putar musik di Spotify / browser";
                 font-size: 11.5px; color: #808080;
+                overflow: elide;
             }
-            Text { x: 25px; y: 81px; width: 45px; text: "0:00"; font-size: 13px; color: root.ink; }
+            Text { x: 25px; y: 81px; width: 45px; text: root.media-position-text; font-size: 13px; color: root.ink; }
             Rectangle {
                 x: 77px; y: 88px; width: 260px; height: 4px;
                 background: #3d3d3d; border-radius: 2px;
+                Rectangle {
+                    width: root.media-duration-ms > 0 ? clamp(root.media-position-ms * 260 / root.media-duration-ms, 0, 260) * 1px : 0px;
+                    height: 4px;
+                    background: root.ink; border-radius: 2px;
+                }
             }
-            Text { x: 345px; y: 81px; width: 50px; text: "-0:00"; font-size: 13px; color: root.ink; horizontal-alignment: right; }
+            Text { x: 345px; y: 81px; width: 50px; text: root.media-duration-text; font-size: 13px; color: root.ink; horizontal-alignment: right; }
             Rectangle {
                 x: 42px; y: 106px; width: 22px; height: 24px;
                 SvgIcon { name: "message-circle"; size: 16px; icon-color: #808080; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
@@ -1128,12 +1218,31 @@ export component NotchIsland inherits Rectangle {
             }
             HorizontalLayout {
                 x: 150px; y: 106px; spacing: 28px;
-                SvgIcon { name: "skip-back"; size: 17px; icon-color: #808080; }
-                SvgIcon { name: "play"; size: 17px; icon-color: #808080; }
-                SvgIcon { name: "skip-forward"; size: 17px; icon-color: #808080; }
+                Rectangle {
+                    width: 17px; height: 24px;
+                    SvgIcon { name: "skip-back"; size: 17px; icon-color: #808080; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                    TouchArea { width: 100%; height: 100%; clicked => { root.media-prev(); } }
+                }
+                Rectangle {
+                    width: 17px; height: 24px;
+                    if root.playing : SvgIcon { name: "pause"; size: 17px; icon-color: root.ink; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                    if !root.playing : SvgIcon { name: "play"; size: 17px; icon-color: #808080; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                    TouchArea { width: 100%; height: 100%; clicked => { root.media-play-pause(); } }
+                }
+                Rectangle {
+                    width: 17px; height: 24px;
+                    SvgIcon { name: "skip-forward"; size: 17px; icon-color: #808080; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                    TouchArea { width: 100%; height: 100%; clicked => { root.media-next(); } }
+                }
             }
         }
         // ===== Halaman Lyrics (§9.2) =====
+        // Lirik sinkron LRCLIB (4 Des 2026, F12): 5 baris, baris
+        // aktif 16px SemiBold, tetangga 14.5px opacity 0.33.
+        // Status: no-track → "Play a song to get started";
+        // not-found → "No lyrics for this track"; error →
+        // "Lyrics are taking a break"; instrumental → keterangan.
+        // Lirik plain (tanpa timestamp) tampil apa adanya.
         if root.panel-content == "lyrics" : Rectangle {
             width: 100%; height: 100%;
             Rectangle {
@@ -1141,21 +1250,80 @@ export component NotchIsland inherits Rectangle {
                 background: #19233e; border-radius: 10px;
                 SvgIcon { name: "music"; size: 28px; icon-color: #808080; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
             }
-            Text { x: 100px; y: 36px; width: 140px; text: "Tidak ada media"; font-size: 15px; font-weight: 600; color: root.ink; }
-            Text { x: 100px; y: 58px; width: 140px; text: "Putar musik dulu"; font-size: 11.5px; color: #808080; }
-            Rectangle { x: 77px; y: 88px; width: 108px; height: 4px; background: #3d3d3d; border-radius: 2px; }
-            Text { x: 194px; y: 81px; width: 42px; text: "-0:00"; font-size: 13px; color: root.ink; horizontal-alignment: right; }
+            Text { x: 100px; y: 36px; width: 140px; text: root.media-has-media ? root.media-title : "Tidak ada media"; font-size: 15px; font-weight: 600; color: root.ink; overflow: elide; }
+            Text { x: 100px; y: 58px; width: 140px; text: root.media-has-media ? root.media-artist : "Putar musik dulu"; font-size: 11.5px; color: #808080; overflow: elide; }
+            Rectangle {
+                x: 77px; y: 88px; width: 108px; height: 4px; background: #3d3d3d; border-radius: 2px;
+                Rectangle {
+                    width: root.media-duration-ms > 0 ? clamp(root.media-position-ms * 108 / root.media-duration-ms, 0, 108) * 1px : 0px;
+                    height: 4px;
+                    background: root.ink; border-radius: 2px;
+                }
+            }
+            Text { x: 194px; y: 81px; width: 42px; text: root.media-duration-text; font-size: 13px; color: root.ink; horizontal-alignment: right; }
             HorizontalLayout {
                 x: 79px; y: 106px; spacing: 22px;
-                SvgIcon { name: "skip-back"; size: 15px; icon-color: #808080; }
-                SvgIcon { name: "play"; size: 15px; icon-color: #808080; }
-                SvgIcon { name: "skip-forward"; size: 15px; icon-color: #808080; }
+                Rectangle {
+                    width: 15px; height: 24px;
+                    SvgIcon { name: "skip-back"; size: 15px; icon-color: #808080; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                    TouchArea { width: 100%; height: 100%; clicked => { root.media-prev(); } }
+                }
+                Rectangle {
+                    width: 15px; height: 24px;
+                    if root.playing : SvgIcon { name: "pause"; size: 15px; icon-color: root.ink; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                    if !root.playing : SvgIcon { name: "play"; size: 15px; icon-color: #808080; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                    TouchArea { width: 100%; height: 100%; clicked => { root.media-play-pause(); } }
+                }
+                Rectangle {
+                    width: 15px; height: 24px;
+                    SvgIcon { name: "skip-forward"; size: 15px; icon-color: #808080; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                    TouchArea { width: 100%; height: 100%; clicked => { root.media-next(); } }
+                }
             }
             Rectangle { x: 252px; y: 22px; width: 1px; height: 102px; background: #26262a; }
             Rectangle {
                 x: 264px; y: 16px; width: 234px; height: 120px;
                 clip: true;
-                Text {
+                if root.lyrics-status == "synced" : Rectangle {
+                    width: 100%; height: 100%;
+                    for i in 5 : Text {
+                        property <int> li: root.lyrics-active - 2 + i;
+                        x: 0; y: 6px + i * 22px; width: 234px;
+                        text: self.li >= 0 && root.lyrics-lines.length > self.li ? root.lyrics-lines[self.li] : "";
+                        font-size: self.li == root.lyrics-active ? 16px : 14.5px;
+                        font-weight: self.li == root.lyrics-active ? 600 : 400;
+                        opacity: self.li == root.lyrics-active ? 1 : 0.33;
+                        color: root.ink;
+                        horizontal-alignment: center;
+                        overflow: elide;
+                    }
+                }
+                if root.lyrics-status == "plain" : Text {
+                    x: 0; y: 6px; width: 234px; height: 114px;
+                    text: root.lyrics-plain;
+                    font-size: 13px; color: root.ink;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+                if root.lyrics-status == "not-found" : Text {
+                    x: 0; y: 40px; width: 234px;
+                    text: "No lyrics for this track";
+                    font-size: 14.5px; color: root.ink;
+                    horizontal-alignment: center;
+                }
+                if root.lyrics-status == "error" : Text {
+                    x: 0; y: 40px; width: 234px;
+                    text: "Lyrics are taking a break";
+                    font-size: 14.5px; color: root.ink;
+                    horizontal-alignment: center;
+                }
+                if root.lyrics-status == "instrumental" : Text {
+                    x: 0; y: 40px; width: 234px;
+                    text: "Instrumental — no lyrics";
+                    font-size: 14.5px; color: root.ink;
+                    horizontal-alignment: center;
+                }
+                if root.lyrics-status == "no-track" : Text {
                     x: 0; y: 40px; width: 234px;
                     text: "Play a song to get started";
                     font-size: 14.5px; color: root.ink;
@@ -1200,10 +1368,16 @@ export component NotchIsland inherits Rectangle {
                 horizontal-alignment: center;
             }
             // Tombol (y=92): Short Break / Play-Pause / Focus Time.
+            // 4 Des 2026 (audit paritas): label CAPS 12px meluber
+            // dari tombol 85–86px ("SHORT BREAK" ≈ 80px + ikon
+            // 12px + gap 4px). Tombol dilebarkan (96/94px) +
+            // font 11.5px — total baris 261px, muat di panel
+            // 420px (x 144→405). JANGAN kembalikan ke 85/86px
+            // tanpa mengukur lebar label CAPS dulu.
             HorizontalLayout {
                 x: 144px; y: 92px; spacing: 8px;
                 Rectangle {
-                    width: 86px; height: 28px;
+                    width: 96px; height: 28px;
                     background: #202020; border-radius: 16px;
                     HorizontalLayout {
                         width: 100%; height: 100%;
@@ -1212,7 +1386,7 @@ export component NotchIsland inherits Rectangle {
                             alignment: center;
                             SvgIcon { name: "coffee"; size: 12px; icon-color: #ffffff; }
                         }
-                        Text { text: "SHORT BREAK"; font-size: 12px; color: #ffffff; vertical-alignment: center; }
+                        Text { text: "SHORT BREAK"; font-size: 11.5px; color: #ffffff; vertical-alignment: center; }
                     }
                     TouchArea { width: 100%; height: 100%; clicked => { root.focus-set-mode("break"); } }
                 }
@@ -1230,7 +1404,7 @@ export component NotchIsland inherits Rectangle {
                     TouchArea { width: 100%; height: 100%; clicked => { root.focus-start-pause(); } }
                 }
                 Rectangle {
-                    width: 85px; height: 28px;
+                    width: 94px; height: 28px;
                     background: #202020; border-radius: 16px;
                     HorizontalLayout {
                         width: 100%; height: 100%;
@@ -1239,7 +1413,7 @@ export component NotchIsland inherits Rectangle {
                             alignment: center;
                             SvgIcon { name: "target"; size: 12px; icon-color: #ffffff; }
                         }
-                        Text { text: "FOCUS TIME"; font-size: 12px; color: #ffffff; vertical-alignment: center; }
+                        Text { text: "FOCUS TIME"; font-size: 11.5px; color: #ffffff; vertical-alignment: center; }
                     }
                     TouchArea { width: 100%; height: 100%; clicked => { root.focus-set-mode("focus"); } }
                 }
@@ -1272,7 +1446,7 @@ export component NotchIsland inherits Rectangle {
                 Rectangle {
                     width: clamp(root.water-today-ml * 152px / root.water-goal-ml, 1px, 152px);
                     height: 5px; background: #3baef0; border-radius: 3px;
-                    animate width { duration: 800ms; easing: cubic-bezier(0.34, 1.32, 0.5, 1.0); }
+                    animate width { duration: root.d-water; easing: cubic-bezier(0.34, 1.32, 0.5, 1.0); }
                 }
             }
             HorizontalLayout {
@@ -1316,7 +1490,7 @@ export component NotchIsland inherits Rectangle {
                     y: 50px - self.height;
                     background: @linear-gradient(180deg, #3baef0, #13446e);
                     border-radius: 3px;
-                    animate height { duration: 700ms; easing: cubic-bezier(0.34, 1.32, 0.5, 1.0); }
+                    animate height { duration: root.d-chart; easing: cubic-bezier(0.34, 1.32, 0.5, 1.0); }
                 }
             }
             Rectangle { x: 216px; y: 106px; width: 122px; height: 1px; background: #28649b; }
@@ -1413,8 +1587,13 @@ export component NotchIsland inherits Rectangle {
                     }
                 }
             }
+            // 4 Des 2026 (audit paritas): baris ini di x:44
+            // menabrak judul header "Shelf" (berakhir ~x47).
+            // Digser ke x:56 supaya judul tampil utuh; kartu
+            // Shelf tetap di x:44 (jangan ikut digeser — kartu
+            // ke-5 akan menabrak tombol › di x:384).
             HorizontalLayout {
-                x: 44px; y: 11px; spacing: 6px;
+                x: 56px; y: 11px; spacing: 6px;
                 Rectangle {
                     width: 62px; height: 16px;
                     background: #202020; border-radius: 8px;
@@ -1442,16 +1621,21 @@ export component NotchIsland inherits Rectangle {
                 text: "TASK DONE TODAY";
                 font-size: 11.5px; color: #808080;
             }
+            // 4 Des 2026 (audit paritas): label 12px meluber
+            // dari tombol 68–69px ("EDIT TASK" + ikon ≈ 76px).
+            // Dilebarkan ke 76/78px + font 11px — total 160px,
+            // berakhir x:201, tepat sebelum daftar tugas (x:202).
+            // JANGAN lebarkan lagi tanpa menggeser daftar.
             HorizontalLayout {
                 x: 41px; y: 93px; spacing: 6px;
                 Rectangle {
-                    width: 69px; height: 28px;
+                    width: 76px; height: 28px;
                     background: #202020; border-radius: 14px;
-                    Text { text: "+ ADD TASK"; font-size: 12px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+                    Text { text: "+ ADD TASK"; font-size: 11px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
                     TouchArea { width: 100%; height: 100%; clicked => { root.todo-editor-index = -1; root.todo-editor-text = ""; } }
                 }
                 Rectangle {
-                    width: 68px; height: 28px;
+                    width: 78px; height: 28px;
                     background: #202020; border-radius: 14px;
                     HorizontalLayout {
                         width: 100%; height: 100%;
@@ -1460,7 +1644,7 @@ export component NotchIsland inherits Rectangle {
                             alignment: center;
                             SvgIcon { name: "edit-3"; size: 12px; icon-color: #ffffff; }
                         }
-                        Text { text: "EDIT TASK"; font-size: 12px; color: #ffffff; vertical-alignment: center; }
+                        Text { text: "EDIT TASK"; font-size: 11px; color: #ffffff; vertical-alignment: center; }
                     }
                     TouchArea { width: 100%; height: 100%; clicked => {
                         if (root.todo-texts.length > 0) {
@@ -1549,12 +1733,84 @@ export component NotchIsland inherits Rectangle {
                 }
             }
         }
+        // ===== Halaman Kalender / Agenda (4 Des 2026) =====
+        // Grid bulan berjalan (Senin pertama) + agenda hari
+        // ini: tugas Todo yang belum selesai + libur nasional /
+        // cuti bersama (SKB 3 Menteri 2025–2027, dari SelaBar).
+        // Panel kalender lebih tinggi (190px, lihat body-h).
+        // ‹ › ganti bulan (Rust, cal-prev/next-month); tanpa
+        // data Rust (belum di-wire) tampil bulan kosong.
+        if root.panel-content == "calendar" : Rectangle {
+            width: 100%; height: 100%;
+            HorizontalLayout {
+                x: 44px; y: 40px; width: 182px; height: 16px;
+                spacing: 8px; alignment: center;
+                Rectangle {
+                    width: 16px; height: 16px;
+                    Text { text: "‹"; font-size: 13px; color: root.ink; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { width: 100%; height: 100%; clicked => { root.cal-prev-month(); } }
+                }
+                Text {
+                    text: root.cal-month-label;
+                    font-size: 13px; font-weight: 600; color: root.ink;
+                    vertical-alignment: center;
+                }
+                Rectangle {
+                    width: 16px; height: 16px;
+                    Text { text: "›"; font-size: 13px; color: root.ink; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { width: 100%; height: 100%; clicked => { root.cal-next-month(); } }
+                }
+            }
+            HorizontalLayout {
+                x: 44px; y: 62px; width: 182px; height: 12px;
+                for day in ["Sn", "Sl", "Rb", "Km", "Jm", "Sb", "Mg"] : Text {
+                    width: 26px;
+                    text: day;
+                    font-size: 9px; color: #808080;
+                    horizontal-alignment: center;
+                }
+            }
+            for i in 42 : Rectangle {
+                property <int> cell-col: Math.mod(i, 7);
+                property <int> cell-row: Math.floor(i / 7);
+                x: 44px + self.cell-col * 26px; y: 78px + self.cell-row * 16px;
+                width: 26px; height: 16px;
+                background: i == root.cal-today-cell ? #0e4a86 : transparent;
+                border-radius: 8px;
+                Text {
+                    text: root.cal-days.length > i && root.cal-days[i] > 0 ? "" + root.cal-days[i] : "";
+                    font-size: 11px; font-weight: i == root.cal-today-cell ? 600 : 400;
+                    color: i == root.cal-today-cell ? #ffffff : (root.cal-holiday-cells.length > i && root.cal-holiday-cells[i] ? #ff8a8a : root.ink);
+                    horizontal-alignment: center; vertical-alignment: center;
+                }
+            }
+            Rectangle { x: 234px; y: 42px; width: 1px; height: 128px; background: #26262a; }
+            Text {
+                x: 244px; y: 40px; width: 130px;
+                text: root.cal-today-label == "" ? "HARI INI" : ("HARI INI · " + root.cal-today-label);
+                font-size: 11px; font-weight: 600; color: #808080;
+            }
+            if root.cal-agenda.length == 0 : Text {
+                x: 244px; y: 62px; width: 130px;
+                text: "Tidak ada agenda hari ini.";
+                font-size: 11.5px; color: #808080;
+                wrap: word-wrap;
+            }
+            if root.cal-agenda.length > 0 : VerticalLayout {
+                x: 244px; y: 62px; width: 130px; spacing: 5px;
+                for line in root.cal-agenda : Text {
+                    text: line;
+                    font-size: 11.5px; color: root.ink;
+                    wrap: word-wrap;
+                }
+            }
+        }
     }
 
     // --- Notice (§11 playback 2,2 dtk; §9.7 device 4 dtk) ---
     // Opacity 0.7→1 selama 180ms saat muncul.
     property <float> notice-opacity: root.is-notice ? 1 : 0.7;
-    animate notice-opacity { duration: 180ms; easing: linear; }
+    animate notice-opacity { duration: root.d-notice; easing: linear; }
     if root.is-notice : Rectangle {
         visible: true;
         opacity: root.notice-opacity;

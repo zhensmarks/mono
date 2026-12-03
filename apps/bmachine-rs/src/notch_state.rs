@@ -3,6 +3,18 @@
 //! Spek: NOTCH-SPEC.md §9.3 (Focus), §9.4 (Water), §9.5 (Shelf),
 //! §9.6 (Todo). Media session (SMTC) + trigger Headphones /
 //! Charging TIDAK ada di port ini (lihat PERUBAHAN.md).
+//!
+//! Sub-modul Bapil (4 Des 2026, audit paritas) dideklarasikan
+//! lewat `#[path]` supaya tidak perlu menyentuh `src/main.rs`
+//! (file itu di luar area pekerja ini; wiring callback di
+//! main.rs dipasang koordinator dari snippet laporan). Bila
+//! suatu hari dipindah ke `mod` top-level di main.rs, hapus
+//! kedua baris ini — JANGAN biarkan dua deklarasi hidup
+//! bersamaan (duplikat modul).
+#[path = "notch_smtc.rs"]
+pub mod notch_smtc;
+#[path = "notch_lrc.rs"]
+pub mod notch_lrc;
 
 use std::time::Instant;
 
@@ -329,6 +341,220 @@ pub fn shelf_is_folder(path: &str) -> bool {
 }
 
 use chrono::Timelike;
+use chrono::{Datelike, NaiveDate};
+
+/// Nama bulan Indonesia (1 = Januari).
+pub fn month_name_id(month: u32) -> &'static str {
+    match month {
+        1 => "Januari",
+        2 => "Februari",
+        3 => "Maret",
+        4 => "April",
+        5 => "Mei",
+        6 => "Juni",
+        7 => "Juli",
+        8 => "Agustus",
+        9 => "September",
+        10 => "Oktober",
+        11 => "November",
+        12 => "Desember",
+        _ => "",
+    }
+}
+
+/// Label "Desember 2026".
+pub fn month_label(year: i32, month: u32) -> String {
+    format!("{} {}", month_name_id(month), year)
+}
+
+/// Jumlah hari dalam sebulan (kabisat ikut aturan Gregorian).
+pub fn days_in_month(year: i32, month: u32) -> u32 {
+    match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => {
+            if (year % 4 == 0 && year % 100 != 0) || year % 400 == 0 {
+                29
+            } else {
+                28
+            }
+        }
+        _ => 30,
+    }
+}
+
+/// Geser bulan sejauh `delta` (untuk tombol ‹ › kalender).
+/// Mengembalikan (tahun, bulan) baru.
+pub fn shift_month(year: i32, month: u32, delta: i32) -> (i32, u32) {
+    let total = (year * 12 + (month as i32 - 1) + delta).max(0);
+    ((total / 12), (total % 12 + 1) as u32)
+}
+
+// --- Libur nasional + cuti bersama (SKB 3 Menteri) ---
+// Disalin dari SelaBar (`src/logic/holidays.rs`) — data offline
+// 2025–2027 + tanggal tetap tiap tahun. Bila SKB tahun baru
+// keluar, tambah baris di SPECIFIC_HOLIDAYS (bukan logika).
+const SPECIFIC_HOLIDAYS: &[(i32, u32, u32, &str, bool)] = &[
+    // 2025 (SKB 3 Menteri RI)
+    (2025, 1, 27, "Isra Mikraj Nabi Muhammad SAW", false),
+    (2025, 1, 28, "Cuti Bersama Tahun Baru Imlek", true),
+    (2025, 1, 29, "Tahun Baru Imlek 2576 Kongzili", false),
+    (2025, 3, 28, "Cuti Bersama Hari Suci Nyepi", true),
+    (2025, 3, 29, "Hari Suci Nyepi 1947 Saka", false),
+    (2025, 3, 31, "Hari Raya Idul Fitri 1446 H", false),
+    (2025, 4, 1, "Hari Raya Idul Fitri 1446 H", false),
+    (2025, 4, 2, "Cuti Bersama Idul Fitri", true),
+    (2025, 4, 3, "Cuti Bersama Idul Fitri", true),
+    (2025, 4, 4, "Cuti Bersama Idul Fitri", true),
+    (2025, 4, 7, "Cuti Bersama Idul Fitri", true),
+    (2025, 4, 18, "Wafat Yesus Kristus", false),
+    (2025, 4, 20, "Kebangkitan Yesus Kristus (Paskah)", false),
+    (2025, 5, 12, "Hari Raya Waisak 2569 BE", false),
+    (2025, 5, 13, "Cuti Bersama Hari Raya Waisak", true),
+    (2025, 5, 29, "Kenaikan Yesus Kristus", false),
+    (2025, 5, 30, "Cuti Bersama Kenaikan Yesus Kristus", true),
+    (2025, 6, 6, "Hari Raya Idul Adha 1446 H", false),
+    (2025, 6, 9, "Cuti Bersama Idul Adha", true),
+    (2025, 6, 27, "Tahun Baru Islam 1447 H", false),
+    (2025, 9, 5, "Maulid Nabi Muhammad SAW", false),
+    (2025, 12, 26, "Cuti Bersama Kelahiran Yesus Kristus", true),
+    // 2026 (SKB 3 Menteri RI)
+    (2026, 1, 16, "Isra Mikraj Nabi Muhammad SAW", false),
+    (2026, 2, 16, "Cuti Bersama Tahun Baru Imlek", true),
+    (2026, 2, 17, "Tahun Baru Imlek 2577 Kongzili", false),
+    (2026, 3, 18, "Cuti Bersama Hari Suci Nyepi", true),
+    (2026, 3, 19, "Hari Suci Nyepi 1948 Saka", false),
+    (2026, 3, 20, "Cuti Bersama Idul Fitri", true),
+    (2026, 3, 21, "Hari Raya Idul Fitri 1447 H", false),
+    (2026, 3, 22, "Hari Raya Idul Fitri 1447 H", false),
+    (2026, 3, 23, "Cuti Bersama Idul Fitri", true),
+    (2026, 3, 24, "Cuti Bersama Idul Fitri", true),
+    (2026, 4, 3, "Wafat Yesus Kristus", false),
+    (2026, 4, 5, "Kebangkitan Yesus Kristus (Paskah)", false),
+    (2026, 5, 14, "Kenaikan Yesus Kristus", false),
+    (2026, 5, 15, "Cuti Bersama Kenaikan Yesus Kristus", true),
+    (2026, 5, 27, "Hari Raya Idul Adha 1447 H", false),
+    (2026, 5, 28, "Cuti Bersama Idul Adha", true),
+    (2026, 5, 31, "Hari Raya Waisak 2570 BE", false),
+    (2026, 6, 16, "Tahun Baru Islam 1448 H", false),
+    (2026, 8, 25, "Maulid Nabi Muhammad SAW", false),
+    (2026, 12, 24, "Cuti Bersama Kelahiran Yesus Kristus", true),
+    // 2027
+    (2027, 1, 5, "Isra Mikraj Nabi Muhammad SAW", false),
+    (2027, 2, 6, "Tahun Baru Imlek 2578 Kongzili", false),
+    (2027, 3, 9, "Hari Suci Nyepi 1949 Saka", false),
+    (2027, 3, 10, "Hari Raya Idul Fitri 1448 H", false),
+    (2027, 3, 11, "Hari Raya Idul Fitri 1448 H", false),
+    (2027, 3, 26, "Wafat Yesus Kristus", false),
+    (2027, 3, 28, "Kebangkitan Yesus Kristus (Paskah)", false),
+    (2027, 5, 6, "Kenaikan Yesus Kristus", false),
+    (2027, 5, 17, "Hari Raya Idul Adha 1448 H", false),
+    (2027, 5, 20, "Hari Raya Waisak 2571 BE", false),
+    (2027, 6, 6, "Tahun Baru Islam 1449 H", false),
+    (2027, 8, 15, "Maulid Nabi Muhammad SAW", false),
+    (2027, 12, 26, "Isra Mikraj Nabi Muhammad SAW", false),
+];
+
+/// Libur pada satu tanggal: (nama, is_cuti_bersama).
+/// None bila hari kerja biasa.
+pub fn holiday_for(date: NaiveDate) -> Option<(&'static str, bool)> {
+    let (y, m, d) = (date.year(), date.month(), date.day());
+    match (m, d) {
+        (1, 1) => return Some(("Tahun Baru Masehi", false)),
+        (5, 1) => return Some(("Hari Buruh Internasional", false)),
+        (6, 1) => return Some(("Hari Lahir Pancasila", false)),
+        (8, 17) => return Some(("Hari Kemerdekaan RI", false)),
+        (12, 25) => return Some(("Hari Raya Natal", false)),
+        _ => {}
+    }
+    for &(hy, hm, hd, name, is_cuti) in SPECIFIC_HOLIDAYS {
+        if hy == y && hm == m && hd == d {
+            return Some((name, is_cuti));
+        }
+    }
+    None
+}
+
+/// Satu bulan kalender untuk halaman Kalender island.
+pub struct CalendarMonth {
+    /// "Desember 2026".
+    pub label: String,
+    /// 42 sel (Senin pertama); 0 = sel kosong.
+    pub days: [i32; 42],
+    /// Indeks sel hari ini (-1 bila hari ini bukan bulan ini).
+    pub today_cell: i32,
+    /// Libur nasional / cuti bersama per sel.
+    pub holidays: [bool; 42],
+    /// Nama libur hari ini (bila hari ini libur).
+    pub today_holiday: Option<String>,
+}
+
+/// Hitung grid satu bulan (Senin pertama, 6×7 = 42 sel).
+/// `today` = tanggal hari ini (untuk penanda sel + libur).
+pub fn calendar_month(year: i32, month: u32, today: NaiveDate) -> CalendarMonth {
+    let mut days = [0i32; 42];
+    let mut holidays = [false; 42];
+    let first = NaiveDate::from_ymd_opt(year, month, 1)
+        .unwrap_or_else(|| NaiveDate::from_ymd_opt(2026, 1, 1).unwrap());
+    // Senin = 0 … Minggu = 6.
+    let start_col = first.weekday().num_days_from_monday() as usize;
+    let ndays = days_in_month(year, month);
+    for d in 1..=ndays {
+        let idx = start_col + (d as usize - 1);
+        if idx < 42 {
+            days[idx] = d as i32;
+            if let Some(date) = NaiveDate::from_ymd_opt(year, month, d) {
+                holidays[idx] = holiday_for(date).is_some();
+            }
+        }
+    }
+    let today_cell = if today.year() == year && today.month() == month {
+        let idx = start_col + (today.day() as usize - 1);
+        if idx < 42 {
+            idx as i32
+        } else {
+            -1
+        }
+    } else {
+        -1
+    };
+    let today_holiday = if today_cell >= 0 {
+        holiday_for(today).map(|(name, is_cuti)| {
+            if is_cuti {
+                format!("Cuti bersama: {}", name)
+            } else {
+                format!("Libur: {}", name)
+            }
+        })
+    } else {
+        None
+    };
+    CalendarMonth {
+        label: month_label(year, month),
+        days,
+        today_cell,
+        holidays,
+        today_holiday,
+    }
+}
+
+/// Agenda hari ini: libur (bila ada) + tugas Todo yang belum
+/// selesai (maks 5, supaya muat di panel). Kosong = tidak ada
+/// agenda (UI menampilkan "Tidak ada agenda hari ini.").
+pub fn calendar_agenda(todos: &[TodoItem], today: NaiveDate) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    if let Some((name, is_cuti)) = holiday_for(today) {
+        if is_cuti {
+            out.push(format!("Cuti bersama: {}", name));
+        } else {
+            out.push(format!("Libur: {}", name));
+        }
+    }
+    for t in todos.iter().filter(|t| !t.done).take(5) {
+        out.push(format!("• {}", t.text));
+    }
+    out
+}
 
 #[cfg(test)]
 mod notch_state_tests {
@@ -427,5 +653,65 @@ mod notch_state_tests {
         assert_eq!(clock.len(), 5);
         assert_eq!(clock.as_bytes()[2], b':');
         assert!(!date.is_empty());
+    }
+
+    #[test]
+    fn calendar_dec_2026_grid() {
+        // 1 Des 2026 = Selasa (kolom ke-2, Senin pertama).
+        let today = NaiveDate::from_ymd_opt(2026, 12, 4).unwrap();
+        let cal = calendar_month(2026, 12, today);
+        assert_eq!(cal.label, "Desember 2026");
+        assert_eq!(cal.days[0], 0);
+        assert_eq!(cal.days[1], 1);
+        assert_eq!(cal.days[31], 31);
+        assert_eq!(cal.days[32], 0);
+        // 4 Des = sel ke-5 (kolom 1 + 3).
+        assert_eq!(cal.today_cell, 4);
+        // 25 Des = Natal (sel 1+24=25); 24 Des = cuti bersama.
+        assert!(cal.holidays[25]);
+        assert!(cal.holidays[24]);
+        assert!(!cal.holidays[4]);
+        assert!(cal.today_holiday.is_none());
+        let natal = calendar_month(2026, 12, NaiveDate::from_ymd_opt(2026, 12, 25).unwrap());
+        assert_eq!(natal.today_cell, 25);
+        assert_eq!(natal.today_holiday.as_deref(), Some("Libur: Hari Raya Natal"));
+    }
+
+    #[test]
+    fn calendar_other_month_has_no_today() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 4).unwrap();
+        let cal = calendar_month(2027, 1, today);
+        assert_eq!(cal.today_cell, -1);
+        assert_eq!(cal.label, "Januari 2027");
+        // 1 Jan 2027 = Jumat (kolom ke-5).
+        assert_eq!(cal.days[4], 1);
+        assert!(cal.holidays[4]); // Tahun Baru Masehi
+    }
+
+    #[test]
+    fn calendar_agenda_holiday_and_todos() {
+        let natal = NaiveDate::from_ymd_opt(2026, 12, 25).unwrap();
+        let todos = vec![
+            TodoItem::new("Beli kado".into()),
+            TodoItem { text: "Selesai".into(), done: true },
+        ];
+        let agenda = calendar_agenda(&todos, natal);
+        assert_eq!(agenda.len(), 2);
+        assert_eq!(agenda[0], "Libur: Hari Raya Natal");
+        assert_eq!(agenda[1], "• Beli kado");
+        let biasa = NaiveDate::from_ymd_opt(2026, 12, 4).unwrap();
+        let agenda2 = calendar_agenda(&todos, biasa);
+        assert_eq!(agenda2, vec!["• Beli kado".to_string()]);
+        assert!(calendar_agenda(&[], biasa).is_empty());
+    }
+
+    #[test]
+    fn shift_month_wraps_year() {
+        assert_eq!(shift_month(2026, 12, 1), (2027, 1));
+        assert_eq!(shift_month(2026, 1, -1), (2025, 12));
+        assert_eq!(shift_month(2026, 12, -1), (2026, 11));
+        assert_eq!(days_in_month(2026, 2), 28);
+        assert_eq!(days_in_month(2024, 2), 29);
+        assert_eq!(days_in_month(2026, 12), 31);
     }
 }
