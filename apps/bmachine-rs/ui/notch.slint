@@ -382,6 +382,17 @@ export component NotchIsland inherits Rectangle {
     property <color> ink: root.ink-dark ? #000000 : #ffffff;
     property <color> ink-dim: root.ink-dark ? #333333 : #cccccc;
 
+    // --- Tema terang (3 Des 2026, item 3 — keputusan abeng:
+    // pill terang di tema Terang boleh tambah border). Design
+    // disalin ke window bar saat dibuat + tiap ganti tema
+    // (theme::sync_design_to_bar), dan Design.app-bg = eff_bg
+    // yang sama dipakai apply_appearance untuk light_surface —
+    // jadi luminance app-bg > 140 adalah persis rumus
+    // is_light_rgb di src/theme.rs ("tema terang" di Rust).
+    // Dipakai HANYA untuk border pill; tema gelap tetap tanpa
+    // border, warna pill/glow tidak berubah.
+    property <bool> light-theme: (0.2126 * Design.app-bg.red + 0.7152 * Design.app-bg.green + 0.0722 * Design.app-bg.blue) > 140;
+
     // --- Wajah maskot BMachine (compact pill/pet) ---
     // Ukuran mata/mulut per mood — rumus SAMA dengan window induk
     // dulu (windows.slint): running fokus (agak sipit), waiting
@@ -777,6 +788,13 @@ export component NotchIsland inherits Rectangle {
         width: root.frame-w; height: root.frame-h;
         background: root.pill-color;
         border-radius: root.is-compact ? (root.island-shape == "pet" ? 42px : 16px) : 16px;
+        // Border separator HANYA bentuk pill + tema terang
+        // (3 Des 2026, item 3 — keputusan abeng): pill terang
+        // (putih saat ikut tema) di wallpaper terang kurang
+        // kelihatan; tema gelap tetap tanpa border, bentuk pet
+        // (blob) dan notch (Path shoulder) tidak berubah.
+        border-color: root.light-theme && root.island-shape == "pill" ? Design.separator : transparent;
+        border-width: root.light-theme && root.island-shape == "pill" ? 1px : 0px;
         animate border-radius { duration: root.d-morph; easing: cubic-bezier(0.34, 1.32, 0.5, 1.0); }
     }
     // Ambient glow (§7.1): strip bawah di dalam body (inset
