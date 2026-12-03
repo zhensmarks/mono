@@ -1923,6 +1923,18 @@ export component AppWindow inherits Window {
     in-out property <[bool]> mb-color-custom: [];
     in-out property <[image]> mb-thumbs: [];
     in-out property <[bool]> mb-has-preview: [];
+    // Grid thumbnail (item 4, 3 Des 2026): jumlah kolom + posisi
+    // grid tiap baris (port ThumbnailWrapPanel C# — 2 kolom,
+    // digeneralisasi N kolom mengikuti lebar area, minimal 2).
+    // mb-cols = sumber kebenaran kolom (diatur Rust saat lebar area
+    // berubah); mb-grid-row/col/colspan sejajar mb-rows.
+    in-out property <int> mb-cols: 2;
+    in-out property <[int]> mb-grid-row: [];
+    in-out property <[int]> mb-grid-col: [];
+    in-out property <[int]> mb-grid-colspan: [];
+    // Lebar area tree berubah (dilaporkan LogPanelView dari
+    // `changed width` Flickable) — Rust menghitung ulang kolom.
+    callback mb-width-changed(length);
     // Bar TARGET tab MASTER (PR #7, 30 Nov 2026): nama folder tujuan
     // salin + kesiapan target — didorong Rust tiap `push_batch_to_ui`.
     in-out property <string> mb-target-name: "";
@@ -3766,6 +3778,11 @@ export component AppWindow inherits Window {
                 mb-color-custom: root.mb-color-custom;
                 mb-thumbs: root.mb-thumbs;
                 mb-has-preview: root.mb-has-preview;
+                mb-cols: root.mb-cols;
+                mb-grid-row: root.mb-grid-row;
+                mb-grid-col: root.mb-grid-col;
+                mb-grid-colspan: root.mb-grid-colspan;
+                mb-width-changed(w) => { root.mb-width-changed(w); }
                 mb-target-name: root.mb-target-name;
                 mb-target-ok: root.mb-target-ok;
                 doc-school <=> root.doc-school;

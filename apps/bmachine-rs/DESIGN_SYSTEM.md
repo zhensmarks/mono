@@ -2797,6 +2797,24 @@ sudah ada sebelumnya (bukan dari tugas ini): klik di celah
   "Removed") TIDAK dibangun — tree di panel samping ini yang dipakai,
   sesuai kata abeng ("panel samping dashboard"); pertanyaan terbuka
   EXPLORER_SPEC §6 kini terjawab.
+  **Thumbnail 2+ kolom (item 4, 3 Des 2026, keputusan abeng
+  "boleh mengikuti ukuran saja muatnya berapa, tapi minimal 2 kalau
+  ada thumbnail"):** file `.psd`/`.psb` yang punya JPG pasangan tampil
+  sebagai kartu thumbnail 88px (gambar cover + nama 10px di overlay
+  bawah) yang ditata GridLayout mengikuti lebar area — kolom = sebanyak
+  kartu 140px yang muat (gap antar kolom 8px), MINIMAL 2 bila ada
+  thumbnail; di lebar panel default (konten ~264px) hasilnya 2, sama
+  seperti C#. C# `ThumbnailWrapPanel` selalu tepat 2 kolom, kartu
+  `(lebar-8)/2`, gap kolom 8, gap baris 2; port menggeneralisasi ke N
+  kolom (patokan 140px = lebar kartu C# pada panel default 288px) —
+  gap vertikal antar baris tetap 8px (space-sm port, bukan 2px C#).
+  Satu thumbnail saja tetap 1 kartu setengah lebar (bukan dipaksa 2,
+  bukan dilebarkan penuh). Posisi grid dihitung Rust murni
+  (`layout_master_grid` + `master_thumb_columns` di
+  `src/master_tree.rs`, dipicu `changed width` Flickable; hanya kolom
+  yang berubah yang me-rebuild tree); baris folder/file tanpa preview
+  tetap lebar penuh dan memutus barisan thumbnail (sama seperti C#);
+  thumbnail beda depth (bukan saudara sekandung) tidak dipasangkan.
 - Tab DOC: grup "DOKUMEN" di bawah INSTAN REDAKSI — daftar dokumen kerja
   kurasi user (.doc/.docx/.pdf): + Tambah (file picker), klik teks = pilih,
   double-click / tombol buka = buka di aplikasi default, × = hapus dari

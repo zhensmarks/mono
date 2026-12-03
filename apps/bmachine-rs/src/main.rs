@@ -9447,8 +9447,19 @@ fn push_master_tree_to_ui(ui: &AppWindow, tree: &master_tree::MasterTreeState) {
         .unzip();
     ui.set_mb_thumbs(slint::ModelRc::new(slint::VecModel::from(thumbs)));
     ui.set_mb_has_preview(slint::ModelRc::new(slint::VecModel::from(
-        has_preview,
+        has_preview.clone(),
     )));
+    // Grid thumbnail (item 4, 3 Des 2026): posisi grid tiap baris —
+    // port `ThumbnailWrapPanel` C# (2 kolom, digeneralisasi N kolom
+    // mengikuti lebar, minimal 2). `mb-cols` adalah sumber kebenaran
+    // jumlah kolom (diatur Rust saat lebar area berubah,
+    // `on_mb_width_changed`); push memakai nilai itu supaya
+    // expand/seleksi/search tidak mengubah kolom diam-diam.
+    let cols = ui.get_mb_cols().max(2) as usize;
+    let grid = master_tree::layout_master_grid(&rows, &has_preview, cols);
+    ui.set_mb_grid_row(int_model(grid.iter().map(|g| g.0).collect()));
+    ui.set_mb_grid_col(int_model(grid.iter().map(|g| g.1).collect()));
+    ui.set_mb_grid_colspan(int_model(grid.iter().map(|g| g.2).collect()));
 }
 
 /// Cache thumbnail master di memori: path → (mtime detik, piksel
@@ -23015,6 +23026,27 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.on_mb_refresh(move || {
             let Some(ui) = ui_weak.upgrade() else { return };
             repush_panel_extra(&ui, &master_c, &docs_c, &view_c, &tree_c, &main_c);
+        });
+    }
+    // -- Lebar area tree Master Browser (item 4, 3 Des 2026): jumlah
+    // kolom thumbnail mengikuti lebar yang muat, minimal 2 (keputusan
+    // abeng; C# ThumbnailWrapPanel selalu 2 kolom). Slint melaporkan
+    // lebar Flickable tiap berubah (`changed width` di mb-flick);
+    // hanya bila jumlah kolom BERUBAH tree di-push ulang (drag resize
+    // menembak tiap piksel — tanpa guard ini tiap piksel me-rebuild
+    // tree + me-re-decode thumbnail).
+    {
+        let ui_weak = ui.as_weak();
+        let tree_c = master_tree_state.clone();
+        ui.on_mb_width_changed(move |width| {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let cols = master_tree::master_thumb_columns(width) as i32;
+            if cols == ui.get_mb_cols() {
+                return;
+            }
+            ui.set_mb_cols(cols);
+            let t = tree_c.lock().unwrap();
+            push_master_tree_to_ui(&ui, &t);
         });
     }
     // -- Master Browser tree (Panel Samping tab MASTER) --

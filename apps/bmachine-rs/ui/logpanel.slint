@@ -215,8 +215,11 @@ export component ExplorerRow inherits Rectangle {
 // aktif); warna kustom pilihan user tetap dipakai apa adanya.
 // File .psd/.psb yang punya JPG pasangan (item 8c, C# HasPreview):
 // kartu thumbnail 88px (gambar JPG + nama di overlay bawah), bukan
-// baris nama — lebar penuh (C# 2 kolom via ThumbnailWrapPanel tidak
-// bisa di model baris-flat port ini; dicatat di PERUBAHAN.md).
+// baris nama — ditata GridLayout N kolom (item 4, 3 Des 2026, port
+// ThumbnailWrapPanel C#: 2 kolom, digeneralisasi mengikuti lebar
+// area, minimal 2); posisi grid + lebar sel dihitung Rust
+// (`layout_master_grid` + `master_thumb_columns`), baris ini hanya
+// merender satu sel.
 // Chevron punya TouchArea sendiri (pola BatchTreeRow) supaya klik
 // chevron tidak tertelan row-touch (§18.4).
 component MasterTreeRow inherits Rectangle {
@@ -548,6 +551,15 @@ export component LogPanelView inherits Rectangle {
     in property <[bool]> mb-color-custom: [];
     in property <[image]> mb-thumbs: [];
     in property <[bool]> mb-has-preview: [];
+    // Grid thumbnail (item 4, 3 Des 2026): jumlah kolom + posisi
+    // grid tiap baris (port ThumbnailWrapPanel C# — 2 kolom,
+    // digeneralisasi N kolom mengikuti lebar, minimal 2); lebar area
+    // dilaporkan ke Rust tiap berubah supaya kolom dihitung ulang.
+    in property <int> mb-cols: 2;
+    in property <[int]> mb-grid-row: [];
+    in property <[int]> mb-grid-col: [];
+    in property <[int]> mb-grid-colspan: [];
+    callback mb-width-changed(length);
     // Bar TARGET ala C# `LogPanelSidebar.axaml` (PR #7, 30 Nov 2026):
     // nama folder tujuan salin (output root Forja aktif pertama) +
     // kesiapan target (hijau bila absolut = siap disalin; abu-abu
@@ -1294,15 +1306,32 @@ export component LogPanelView inherits Rectangle {
                         // Tooltip hilang saat scroll (alasan sama dengan
                         // daftar file tab FILES di atas).
                         changed content-y => { tip.hide-tip(); }
-                        VerticalLayout {
-                            spacing: Design.space-sm;
+                        // Lebar area berubah (resize panel / window) →
+                        // Rust menghitung ulang jumlah kolom thumbnail
+                        // (item 4, 3 Des 2026; hanya kolom yang BERUBAH
+                        // yang memicu push ulang di Rust, jadi drag
+                        // resize tidak me-rebuild tree tiap piksel).
+                        changed width => { root.mb-width-changed(self.width); }
+                        GridLayout {
+                            spacing-horizontal: 8px;
+                            spacing-vertical: Design.space-sm;
 
                             // ----- Master Browser tree (C# BatchVM.MasterNodes) -----
                             // Root = tiap path tambahan + path master utama;
                             // anak dimuat lazy saat di-expand; filter dari
                             // search di atas; klik ganda file .psd/.psb
                             // menyalin ke folder output Forja aktif.
+                            // Grid (item 4, 3 Des 2026): port
+                            // ThumbnailWrapPanel C# — file ber-preview
+                            // mengisi sel thumbnail (posisi grid dari
+                            // Rust, mb-grid-*), baris lain lebar penuh
+                            // (colspan = mb-cols); kartu thumbnail
+                            // selebar sel ((lebar area - (kolom-1)*8px)
+                            // / kolom), baris biasa selebar area penuh.
                             if root.mb-rows.length == 0 : Text {
+                                row: 0;
+                                col: 0;
+                                colspan: root.mb-cols;
                                 text: "Belum ada template master";
                                 font-size: Design.font-body;
                                 color: Design.text-muted;
@@ -1310,6 +1339,15 @@ export component LogPanelView inherits Rectangle {
                             }
 
                             for row[i] in root.mb-rows : MasterTreeRow {
+                                row: root.mb-grid-row[i];
+                                col: root.mb-grid-col[i];
+                                colspan: root.mb-grid-colspan[i];
+                                // Lebar eksplisit mem-pin lebar kolom grid
+                                // (Slint 1.19.1: kolom mengikuti lebar
+                                // item non-spanning; tanpa ini kolom
+                                // menciut ke lebar konten 0): kartu =
+                                // lebar sel, baris biasa = lebar area.
+                                width: root.mb-has-preview[i] ? (mb-flick.width - (root.mb-cols - 1) * 8px) / root.mb-cols : mb-flick.width;
                                 row-id: row.id;
                                 row-name: row.name;
                                 row-depth: row.depth;
