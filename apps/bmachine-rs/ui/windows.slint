@@ -1982,6 +1982,36 @@ export component CardListWindow inherits Window {
 // dan menulisnya balik saat ditutup (mockup; API Trello asli
 // Fase 6: fetch komentar + kirim via POST actions/comments).
 // ============================================================
+// ============================================================
+// CommentWindow — struct pendukung (audit paritas 4 Des 2026)
+// ============================================================
+// Satu anggota board Trello (C# TrelloMember: fullName,
+// username, initials — GET /boards/{id}/members).
+struct BoardMember {
+    name: string,
+    username: string,
+    initial: string,
+}
+// Satu lampiran tertunda di komentar (C# PendingAttachmentItem).
+// `thumb` dimuat Rust dari path (`slint::Image::load_from_path`)
+// — kosong bila file bukan gambar / gagal decode; nama + × hapus
+// selalu tampil. `path` mentah tetap disimpan untuk upload.
+struct PendingAttachment {
+    name: string,
+    path: string,
+    is-image: bool,
+    thumb: image,
+}
+// Satu baris aktivitas kartu (C# TrelloComment IsActivity —
+// aksi non-komentar dari GET /cards/{id}/actions, teks sudah
+// dirangkai Rust ala C# BuildActivityText).
+struct CardActivity {
+    author: string,
+    time: string,
+    text: string,
+    initial: string,
+}
+
 export component CommentWindow inherits Window {
     title: "Comments";
     icon: @image-url("../assets/icon/chameleon_128.png");
@@ -2016,8 +2046,36 @@ export component CommentWindow inherits Window {
     in-out property <string> draft-1: "";
     in-out property <string> draft-2: "";
     in-out property <string> draft-3: "";
-    // Tampilkan aktivitas (C#: ToggleShowActivityCommand — di port
-    // hanya toggle + toast, belum ada data aktivitas).
+    // --- @mention (audit paritas 4 Des 2026, C# LoadBoardMembers
+    // + HandleCommentTextChanged + SelectMention) ---
+    // Anggota board (diisi Rust saat window dibuka — GET
+    // /boards/{id}/members); popup difilter Rust saat mengetik
+    // "@..." (mention-scan) supaya Slint tidak perlu operasi
+    // string (tidak ada di bahasa Slint).
+    in-out property <[BoardMember]> mention-members: [];
+    in-out property <[BoardMember]> mention-filtered: [];
+    property <bool> mention-open: false;
+    property <int> mention-start: -1;
+    property <string> mention-query: "";
+    // --- Lampiran komentar (audit paritas 4 Des 2026, C#
+    // PendingAttachments — picker file + daftar tertunda) ---
+    in-out property <[PendingAttachment]> attachments: [];
+    // --- Quick Reply / preset (audit paritas 4 Des 2026, C#
+    // CommentPresets, maks 5, persisten di DB) ---
+    // Default = 2 balasan lama supaya alur yang sudah jalan tidak
+    // hilang sebelum Rust memuat preset dari DB (seed yang sama).
+    in-out property <[string]> quick-replies: ["Siap, diperbaiki.", "Sudah dicek."];
+    property <bool> presets-open: false;
+    property <string> new-preset-text: "";
+    // --- Aktivitas kartu (audit paritas 4 Des 2026, C#
+    // LoadComments filter luas + IsActivity + ShowActivity) ---
+    // Diambil Rust terpisah dari komentar (GET /cards/{id}/actions
+    // filter aktivitas) — lihat src/comment.rs.
+    in-out property <[CardActivity]> api-activities: [];
+    in-out property <string> activities-note: "";
+    // Tampilkan aktivitas (C#: ToggleShowActivityCommand — seksi
+    // AKTIVITAS di daftar komentar tampil/sembunyi mengikuti ini;
+    // data aktivitas diisi Rust, lihat api-activities di atas).
     in-out property <bool> show-activity: true;
     // Kartu yang komentarnya dibuka (trello2, item 4): id API asli
     // (c.id) + komentar dari API + catatan muat. Diisi Rust saat
@@ -2040,6 +2098,23 @@ export component CommentWindow inherits Window {
     // terisi) — Rust POST ke API Trello (trello2, item 4).
     callback comment-posted(string);
     callback open-url(string);
+    // @mention: pindai "@query" sebelum kursor di draft (Rust
+    // mengisi mention-filtered / mention-open / mention-start /
+    // mention-query); pilih anggota → Rust menyisipkan
+    // "@username " ke draft. Belum di-wire Rust = no-op (popup
+    // tidak pernah terbuka) — alur kirim tetap jalan.
+    callback mention-scan(string, int);
+    callback select-mention(string);
+    // Lampiran: buka picker file OS (Rust: platform::pick_file);
+    // hapus satu lampiran tertunda dari daftar. Belum di-wire =
+    // no-op — tombol + diam, kirim tetap jalan.
+    callback pick-attachments();
+    callback remove-attachment(int);
+    // Preset Quick Reply: tambah (Rust validasi maks 5 + simpan
+    // DB) / hapus (Rust hapus + simpan DB). Belum di-wire = no-op
+    // — preset bawaan tetap bisa dipakai (klik = kirim).
+    callback add-quick-reply(string);
+    callback delete-quick-reply(int);
     // Markdown (komentar): parsing di Rust (src/markdown.rs) —
     // pure supaya bisa dipanggil dari binding; toolbar editor
     // via md-insert (Rust).
@@ -2047,6 +2122,12 @@ export component CommentWindow inherits Window {
     callback md-insert(string, string, int, int) -> string;
 
     property <string> comment-draft: "";
+
+    // Tiap draft berubah (diketik / preset / sisipan toolbar):
+    // pindai @mention. Cursor diambil dari TextInput komentar.
+    changed comment-draft => {
+        root.mention-scan(root.comment-draft, comment-input.cursor-position-byte-offset);
+    }
 
     send-comment => {
         if (root.comment-draft == "") {
@@ -2321,24 +2402,68 @@ export component CommentWindow inherits Window {
                             open-url(u) => { root.open-url(u); }
                             show-toast(t) => { root.toast(t); }
                         }
+                        // Aktivitas kartu (C#: aksi non-komentar dari
+                        // GET actions — dipindah / anggota / lampiran
+                        // / checklist / dibuat; di port diambil
+                        // terpisah, tampil sebagai seksi sendiri di
+                        // bawah komentar; eye toggle di header
+                        // menampilkan / menyembunyikannya).
+                        if root.show-activity && (root.api-activities.length > 0 || root.activities-note != "") : VerticalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: "AKTIVITAS";
+                                font-size: 11px;
+                                font-weight: 700;
+                                color: Design.text-muted;
+                            }
+                            if root.activities-note != "" : Text {
+                                text: root.activities-note;
+                                font-size: 12px;
+                                color: Design.text-muted;
+                                wrap: word-wrap;
+                            }
+                            for a in root.api-activities : CommentRow {
+                                author: a.author;
+                                time: a.time;
+                                body: a.text;
+                                initial: a.initial;
+                                avatar-bg: Design.text-muted;
+                                parse-md(s, w) => { root.parse-md(s, w) }
+                                open-url(u) => { root.open-url(u); }
+                                show-toast(t) => { root.toast(t); }
+                            }
+                        }
                     }
                 }
             }
-            // Balasan cepat (C#: Quick Replies).
+            // Balasan cepat (C#: Quick Replies, maks 5 — klik =
+            // pakai + kirim langsung, ala C# UsePreset; "Kelola"
+            // membuka panel tambah/hapus di atas input).
             HorizontalLayout {
                 height: 28px;
                 spacing: 8px;
-                Btn {
-                    label: "Siap, diperbaiki.";
-                    variant: "ghost";
-                    small: true;
-                    clicked => { root.comment-draft = "Siap, diperbaiki."; }
+                qr-flick := Flickable {
+                    horizontal-stretch: 1;
+                    height: 100%;
+                    content-width: qr-row.preferred-width;
+                    qr-row := HorizontalLayout {
+                        spacing: 8px;
+                        for p in root.quick-replies : Btn {
+                            label: p;
+                            variant: "ghost";
+                            small: true;
+                            clicked => {
+                                root.comment-draft = p;
+                                root.send-comment();
+                            }
+                        }
+                    }
                 }
                 Btn {
-                    label: "Sudah dicek.";
+                    label: "Kelola";
                     variant: "ghost";
                     small: true;
-                    clicked => { root.comment-draft = "Sudah dicek."; }
+                    clicked => { root.presets-open = !root.presets-open; }
                 }
             }
             // Editor komentar (Markdown): toolbar + input multi-baris
@@ -2347,6 +2472,222 @@ export component CommentWindow inherits Window {
             MdToolbar {
                 insert(kind) => {
                     root.comment-draft = root.md-insert(kind, root.comment-draft, comment-input.cursor-position-byte-offset, comment-input.anchor-position-byte-offset);
+                }
+            }
+            // Lampiran tertunda (C#: Pending Attachments — panel di
+            // atas input; gambar dicoba tampilkan thumbnail-nya,
+            // file lain tampil nama + × hapus; kosong = panel hilang
+            // total, bukan ruang kosong).
+            if root.attachments.length > 0 : Rectangle {
+                background: Design.app-bg;
+                border-color: Design.separator;
+                border-width: 1px;
+                border-radius: Design.radius-xl;
+                clip: true;
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 6px;
+                    Text {
+                        text: "Attachments";
+                        font-size: 13px;
+                        font-weight: 600;
+                        color: Design.text-secondary;
+                    }
+                    att-flick := Flickable {
+                        height: 80px;
+                        content-width: att-row.preferred-width;
+                        att-row := HorizontalLayout {
+                            spacing: 6px;
+                            for att[i] in root.attachments : Rectangle {
+                                width: 80px;
+                                height: 80px;
+                                background: Design.card-bg;
+                                border-color: Design.separator;
+                                border-width: 1px;
+                                border-radius: Design.radius-md;
+                                clip: true;
+                                if att.is-image : Image {
+                                    x: 0; y: 0; width: 100%; height: 56px;
+                                    source: att.thumb;
+                                }
+                                Text {
+                                    text: att.name;
+                                    font-size: 9px;
+                                    color: Design.text-secondary;
+                                    x: 4px;
+                                    y: att.is-image ? 58px : 30px;
+                                    width: parent.width - 8px;
+                                    height: 20px;
+                                    overflow: elide;
+                                    horizontal-alignment: center;
+                                }
+                                // × hapus (pojok kanan atas tile).
+                                att-del := TouchArea {
+                                    x: parent.width - 24px; y: 0;
+                                    width: 24px; height: 24px;
+                                    clicked => { root.remove-attachment(i); }
+                                    Text {
+                                        text: "×";
+                                        font-size: 14px;
+                                        font-weight: 700;
+                                        color: Design.text-secondary;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                        width: 100%; height: 100%;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            // Panel kelola Quick Reply (C#: daftar preset + hapus
+            // per baris + tambah baru, maks 5; klik preset = pakai
+            // + kirim langsung, panel menutup).
+            if root.presets-open : Rectangle {
+                background: Design.app-bg;
+                border-color: Design.separator;
+                border-width: 1px;
+                border-radius: Design.radius-xl;
+                clip: true;
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 8px;
+                    Text {
+                        text: "Quick Replies (Max 5)";
+                        font-size: 13px;
+                        font-weight: 600;
+                        color: Design.text-secondary;
+                    }
+                    for p[i] in root.quick-replies : HorizontalLayout {
+                        spacing: 4px;
+                        height: 28px;
+                        Btn {
+                            label: p;
+                            variant: "ghost";
+                            small: true;
+                            horizontal-stretch: 1;
+                            clicked => {
+                                root.comment-draft = p;
+                                root.send-comment();
+                                root.presets-open = false;
+                            }
+                        }
+                        IconBtn {
+                            glyph: "×";
+                            variant: "ghost";
+                            size: 28px;
+                            clicked => { root.delete-quick-reply(i); }
+                        }
+                    }
+                    if root.quick-replies.length < 5 : HorizontalLayout {
+                        spacing: 8px;
+                        height: 32px;
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            background: Design.bg-input;
+                            border-color: new-preset-input.has-focus ? Design.border-focus : Design.border-default;
+                            border-width: 1px;
+                            border-radius: Design.radius-sm;
+                            clip: true;
+                            new-preset-input := TextInput {
+                                x: 8px; y: 0;
+                                width: parent.width - 16px;
+                                height: 100%;
+                                text <=> root.new-preset-text;
+                                font-size: 12px;
+                                color: Design.text-primary;
+                                single-line: true;
+                                accepted => {
+                                    root.add-quick-reply(root.new-preset-text);
+                                    root.new-preset-text = "";
+                                }
+                            }
+                            Text {
+                                text: "New preset... (Enter to save)";
+                                font-size: 12px;
+                                color: Design.text-muted;
+                                x: 8px; y: 0;
+                                height: 100%;
+                                vertical-alignment: center;
+                                visible: root.new-preset-text == "" && !new-preset-input.has-focus;
+                            }
+                        }
+                        Btn {
+                            label: "Simpan";
+                            variant: "ghost";
+                            small: true;
+                            clicked => {
+                                root.add-quick-reply(root.new-preset-text);
+                                root.new-preset-text = "";
+                            }
+                        }
+                    }
+                    if root.quick-replies.length >= 5 : Text {
+                        text: "Maks 5 preset tercapai — hapus satu untuk menambah.";
+                        font-size: 11px;
+                        color: Design.text-muted;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+            // Popup @mention (C#: daftar anggota board di atas
+            // input; klik = sisipkan @username ke draft).
+            if root.mention-open : Rectangle {
+                background: Design.app-bg;
+                border-color: Design.separator;
+                border-width: 1px;
+                border-radius: Design.radius-xl;
+                clip: true;
+                VerticalLayout {
+                    padding: 8px;
+                    mention-flick := Flickable {
+                        height: min(160px, mention-list.preferred-height);
+                        content-height: mention-list.preferred-height;
+                        mention-list := VerticalLayout {
+                            width: parent.width;
+                            for m in root.mention-filtered : Rectangle {
+                                height: 34px;
+                                background: mention-touch.has-hover ? Design.card-bg : transparent;
+                                mention-touch := TouchArea {
+                                    width: 100%; height: 100%;
+                                    clicked => { root.select-mention(m.username); }
+                                    HorizontalLayout {
+                                        padding-left: 8px;
+                                        padding-right: 8px;
+                                        spacing: 8px;
+                                        Rectangle {
+                                            y: (parent.height - self.height) / 2;
+                                            width: 24px; height: 24px;
+                                            border-radius: 12px;
+                                            background: Design.accent;
+                                            Text {
+                                                text: m.initial;
+                                                font-size: 10px;
+                                                font-weight: 600;
+                                                color: white;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                                width: 100%; height: 100%;
+                                            }
+                                        }
+                                        Text {
+                                            text: m.name;
+                                            font-size: 12px;
+                                            color: Design.text-primary;
+                                            vertical-alignment: center;
+                                        }
+                                        Text {
+                                            text: "@" + m.username;
+                                            font-size: 11px;
+                                            color: Design.text-muted;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
             HorizontalLayout {
@@ -2389,7 +2730,7 @@ export component CommentWindow inherits Window {
                         glyph: "+";
                         variant: "ghost";
                         size: 36px;
-                        clicked => { root.toast("Lampirkan file ke komentar (mockup — Fase 6)"); }
+                        clicked => { root.pick-attachments(); }
                     }
                 }
                 VerticalLayout {
