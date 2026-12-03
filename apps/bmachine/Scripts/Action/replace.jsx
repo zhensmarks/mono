@@ -634,7 +634,7 @@ function runSessionQueue(items) {
                     alert("Folder Master/Input sesi tidak ditemukan:\nMaster: " + part.master + "\nInput: " + part.input);
                     continue;
                 }
-                var res = runReplacementLogic(mFolder, iFolder, true, false, part.start, part.count);
+                var res = runReplacementLogic(mFolder, iFolder, true, false, part.start, part.count, part.total);
                 if (res) results.push(res);
             }
         }
@@ -2285,7 +2285,10 @@ function countReplacePlan(templateFolder, inputFolder) {
     };
 }
 
-function runReplacementLogic(templateFolder, inputFolder, suppressAlert, autoBatch, startIndex, maxTemplates) {
+// expectedTotal (opsional) = jumlah file Master berpasangan SAAT SESI DIBUAT.
+// Kalau sekarang berbeda (file ditambah/dihapus), sesi lama TIDAK dijalankan:
+// urutan sesi berbasis nomor, jadi isi folder yang berubah bisa menukar file.
+function runReplacementLogic(templateFolder, inputFolder, suppressAlert, autoBatch, startIndex, maxTemplates, expectedTotal) {
 
     // --- Scan + Plan (hanya file Master yang punya pasangan Input yang dihitung) ---
     var plan = buildReplacePlan(templateFolder, inputFolder);
@@ -2297,6 +2300,25 @@ function runReplacementLogic(templateFolder, inputFolder, suppressAlert, autoBat
     // startIndex & maxTemplates membatasi template yang diproses pada SATU sesi.
     // Tanpa parameter (undefined) -> perilaku lama: semua template diproses.
     var grandTotalTemplates = matchable.length;
+
+    if (expectedTotal && expectedTotal > 0 && grandTotalTemplates !== expectedTotal) {
+        var changedMsg = "Job Skipped (Isi folder berubah).\n" +
+            "Saat sesi dibuat : " + expectedTotal + " file Master berpasangan\n" +
+            "Sekarang         : " + grandTotalTemplates + " file\n\n" +
+            "File di folder Master/Input bertambah atau berkurang setelah sesi ini dibuat,\n" +
+            "jadi nomor urut sesi tidak lagi menunjuk file yang sama.\n" +
+            "Hapus entri sesi ini di daftar SESI TERSIMPAN, lalu jalankan ulang REPLACE SESI.";
+        if (autoBatch) writeReplaceErrorResult(changedMsg);
+        if (!suppressAlert) alert(changedMsg);
+        return {
+            type: "standard",
+            masterName: decodeURI(templateFolder.name),
+            success: [], fail: [], skipped: true, skipMsg: changedMsg,
+            sessionStart: 0, sessionTotal: grandTotalTemplates,
+            unmatched: unmatchedCount, totalAll: plan.templates.length
+        };
+    }
+
     var sessionStart = (startIndex && startIndex > 0) ? Math.floor(startIndex) : 0;
     if (sessionStart > grandTotalTemplates) sessionStart = grandTotalTemplates;
     var sessionEnd = grandTotalTemplates;
