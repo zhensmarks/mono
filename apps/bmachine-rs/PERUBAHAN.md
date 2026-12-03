@@ -26,6 +26,15 @@
 - Terverifikasi: `cargo check` VM exit 0 (73 warning pra-ada — kembali ke baseline; sempat 74 karena satu `unused_assignments` di `layout_master_grid` (`col = 0` yang langsung ditimpa `col = 1`), sudah dibuang + check ulang exit 0). Tes unit baru BELUM sempat dieksekusi (`cargo test` link OOM di VM, pola yang sama seperti agen sebelumnya) — JANGAN klaim tes lolos. Tes GUI VM TIDAK BISA: VM tidak bisa build release/link (OOM) — binary baru tidak terbentuk, jadi tidak ada screenshot grid thumbnail. Jangan klaim tes GUI sudah jalan.
 - Masih terbuka: verifikasi RDP di PC (butuh build rilis baru): (1) tab MASTER → folder berisi 2+ file `.psd` + JPG pasangan → kartu tampil 2 kolom berdampingan (bukan 1 kolom lebar penuh); (2) hanya 1 thumbnail di folder itu → tetap 1 kartu setengah lebar (bukan dipaksa 2, bukan dilebarkan penuh); (3) lebar panel di-drag lebih lebar (mis. ~500px) → kartu jadi 3 kolom; kembalikan ke 288px → 2 kolom lagi; (4) baris folder + file tanpa JPG di antara thumbnail tetap lebar penuh dan memutus pasangan (thumbnail sesudahnya mulai dari kolom kiri); (5) klik / dobel-klik kartu tetap pilih + salin seperti sebelumnya (klik ganda file = salin ke target); tooltip nama + chevron folder tetap jalan; (6) search/filter + expand/collapse tree tidak mengubah jumlah kolom.
 
+## 2026-12-03 — Dex (batch susulan, temuan pra-ada batch 17 item) — Tes swatch aksen Sakuga Light: pink → ungu #8B5CF6
+
+- Diubah:
+  - `src/main.rs` (tes `theme_popup_items_display_swatch_replaces_near_white`): ekspektasi `sw1` Sakuga Light dari `#FF2E63` (pink) ke `#8B5CF6` (ungu) + komentar diperbarui ("aksen pink tetap" → "aksen ungu tetap").
+- Alasan: aksen Sakuga diganti pink → ungu di commit `cfb26a0` (2 Des) tanpa memperbarui tes ini — tes akan GAGAL saat `cargo test` di PC. Temuan pra-ada dari batch 17 item, diperbaiki atas instruksi batch susulan (commit `7e017c0`).
+- Terverifikasi: `cargo check` VM exit 0 (73 warning pra-ada). Tes unitnya sendiri belum dieksekusi (link binary test OOM di VM) — jangan klaim tes lolos.
+- Masih terbuka: verifikasi PC (`cargo test` di PC: tes ini kini lolos).
+- Catatan kerja paralel: commit `7e017c0` tanpa sengaja ikut menyertakan helper `fn int_model` milik agen item 5 (edit paralel di working tree yang sama saat `git add src/main.rs`); helper itu dipakai commit item 5 (`a89c5bd`) dan dicatat di entrinya.
+
 ## 2026-12-03 — Dex (batch feedback abeng 3 Des, item 3) — Border separator pada pill Dynamic Island di tema Terang
 
 - Diubah:
