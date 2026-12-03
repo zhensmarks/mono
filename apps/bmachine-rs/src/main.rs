@@ -8029,6 +8029,10 @@ fn bool_model(items: Vec<bool>) -> slint::ModelRc<bool> {
     slint::ModelRc::new(slint::VecModel::from(items))
 }
 
+fn int_model(items: Vec<i32>) -> slint::ModelRc<i32> {
+    slint::ModelRc::new(slint::VecModel::from(items))
+}
+
 fn length_model(items: Vec<f32>) -> slint::ModelRc<f32> {
     slint::ModelRc::new(slint::VecModel::from(items))
 }
@@ -26200,10 +26204,10 @@ mod tests {
         // BMachine Dark: fg #FFFFFF → sw4 abu terang.
         let dark = items.iter().find(|i| i.id.as_str() == "bmachine-dark").unwrap();
         assert_eq!(dark.sw4, gray);
-        // Sakuga Light: bg #FDFDFB → sw3 abu terang; aksen pink tetap.
+        // Sakuga Light: bg #FDFDFB → sw3 abu terang; aksen ungu tetap.
         let light = items.iter().find(|i| i.id.as_str() == "sakuga-light").unwrap();
         assert_eq!(light.sw3, gray);
-        assert_eq!(light.sw1, slint::Color::from_rgb_u8(0xFF, 0x2E, 0x63));
+        assert_eq!(light.sw1, slint::Color::from_rgb_u8(0x8B, 0x5C, 0xF6));
         // Custom: sw1 putih dari warna live → abu terang.
         let custom = items.iter().find(|i| i.id.as_str() == "custom").unwrap();
         assert_eq!(custom.sw1, gray);
