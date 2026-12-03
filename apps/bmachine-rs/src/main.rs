@@ -1291,17 +1291,49 @@ fn parse_saved_window_pos(x: &str, y: &str) -> Option<(i32, i32)> {
     Some((xi, yi))
 }
 
+/// Apakah rect tersimpan (x, y, w, h) bersinggungan dengan layar
+/// virtual (vx, vy, vw, vh)? Item 15 (3 Des 2026): posisi di monitor
+/// yang sudah tidak ada = rect tidak menyinggung layar sama sekali
+/// (C# `App.axaml.cs`: `screen.Bounds.Intersects(targetRect)` ke
+/// semua layar). Fungsi murni — di-unit-test. Rect yang hanya
+/// sebagian di luar layar (mis. window di monitor kedua yang
+/// sebagian terpotong) tetap diterima.
+fn saved_rect_on_screen(
+    x: i32,
+    y: i32,
+    w: u32,
+    h: u32,
+    vx: i32,
+    vy: i32,
+    vw: i32,
+    vh: i32,
+) -> bool {
+    let (w, h) = (w as i32, h as i32);
+    x < vx + vw && y < vy + vh && x + w > vx && y + h > vy
+}
+
 /// Simpan ukuran + posisi window utama ke DB (C#:
 /// MainWindow.OnClosing — hanya saat Normal; bila maximized,
 /// hanya State yang ditulis dan geometri Normal lama dipertahankan).
-/// Dipanggil dari on_close_requested dan dari
-/// on_confirm_exit (process::exit melewatkan close-requested).
+/// Dipanggil dari on_close_requested, dari on_confirm_exit
+/// (process::exit melewatkan close-requested), dan dari timer
+/// autosave live tiap 1 detik (item 15, 3 Des 2026 — simpan saat
+/// tutup saja tidak bisa diandalkan, lihat blok timer di main()).
 fn save_window_state_to_db(db: &Option<Arc<Mutex<DatabaseService>>>, ui: &AppWindow) {
     let Some(db_mutex) = db.as_ref() else {
         return;
     };
-    let Ok(mut guard) = db_mutex.lock() else {
-        return;
+    // Item 15 (3 Des 2026): JANGAN lewatkan simpan diam-diam bila
+    // mutex teracuni (sebuah thread pernah panic sambil memegang
+    // lock DB) — pulihkan guard-nya seperti pola
+    // `unwrap_or_else(|e| e.into_inner())` yang sudah dipakai di
+    // tempat lain file ini. Sebelumnya `let Ok(...) else { return }`
+    // membuat SEMUA simpan ukuran/posisi gagal selamanya tanpa jejak
+    // begitu satu panic meracuni lock (sementara app tetap jalan
+    // normal — persis gejala "ukuran tidak ikut posisi terakhir").
+    let mut guard = match db_mutex.lock() {
+        Ok(g) => g,
+        Err(poisoned) => poisoned.into_inner(),
     };
     if ui.window().is_maximized() {
         let _ = guard.set("Configs.Window.State", "Maximized", "String");
@@ -4554,6 +4586,25 @@ mod radial_settings_tests {
         assert_eq!(parse_saved_window_pos("0", "0"), None);
         assert_eq!(parse_saved_window_pos("-50", "100"), Some((-50, 100)));
         assert_eq!(parse_saved_window_pos("x", "80"), None);
+    }
+
+    #[test]
+    fn saved_rect_on_screen_checks_virtual_rect() {
+        // Layar virtual 0,0 3840x2160 (dua monitor 1920 berdampingan).
+        // Penuh di dalam layar utama.
+        assert!(saved_rect_on_screen(100, 80, 960, 640, 0, 0, 3840, 2160));
+        // Monitor kedua (x >= 1920) tetap diterima.
+        assert!(saved_rect_on_screen(2000, 100, 960, 640, 0, 0, 3840, 2160));
+        // Monitor di kiri (x negatif, masih dalam virtual rect).
+        assert!(saved_rect_on_screen(-1500, 100, 960, 640, -1920, 0, 3840, 2160));
+        // Sebagian di luar tepi kanan — masih diterima (C# Intersects).
+        assert!(saved_rect_on_screen(3500, 100, 960, 640, 0, 0, 3840, 2160));
+        // Sepenuhnya di luar kanan (monitor dicabut) → ditolak.
+        assert!(!saved_rect_on_screen(4000, 100, 960, 640, 0, 0, 3840, 2160));
+        // Sepenuhnya di luar bawah → ditolak.
+        assert!(!saved_rect_on_screen(100, 2200, 960, 640, 0, 0, 3840, 2160));
+        // Sepenuhnya di luar kiri → ditolak.
+        assert!(!saved_rect_on_screen(-2000, 100, 960, 640, 0, 0, 3840, 2160));
     }
 }
 
@@ -12410,8 +12461,25 @@ fn main() -> Result<(), slint::PlatformError> {
                 let x = g.get("Configs.Window.X").unwrap_or_default();
                 let y = g.get("Configs.Window.Y").unwrap_or_default();
                 if let Some((px, py)) = parse_saved_window_pos(&x, &y) {
-                    ui.window().set_position(slint::PhysicalPosition::new(px, py));
-                    saved_win_pos = Some((px, py));
+                    // Item 15 (3 Des 2026): posisi di monitor yang
+                    // sudah tidak ada (rect tidak menyinggung layar
+                    // virtual — C# mengecek Intersects ke semua
+                    // layar) → posisi diabaikan, window jatuh ke
+                    // tengah lewat blok splash di bawah; UKURAN
+                    // tersimpan tetap dipakai (ukuran tidak bergantung
+                    // pada monitor). Layar tidak terbaca → posisi
+                    // tetap dipakai (fail safe, perilaku lama).
+                    let on_screen = match fullscreen::virtual_screen_rect() {
+                        Some((vx, vy, vw, vh)) => {
+                            saved_rect_on_screen(px, py, cw, ch, vx, vy, vw, vh)
+                        }
+                        None => true,
+                    };
+                    if on_screen {
+                        ui.window()
+                            .set_position(slint::PhysicalPosition::new(px, py));
+                        saved_win_pos = Some((px, py));
+                    }
                 }
             }
             g.get("Configs.Window.State").as_deref() == Some("Maximized")
@@ -12485,6 +12553,65 @@ fn main() -> Result<(), slint::PlatformError> {
             }
             std::process::exit(0);
         });
+    }
+
+    // Item 15 (3 Des 2026) — AUTOSAVE LIVE geometri window utama.
+    // Akar masalah: ukuran hanya disimpan SEKALI saat tutup, lewat
+    // `on_close_requested` — dan jalur tutup WM itu TIDAK BISA
+    // diandalkan: terbukti di Xvfb+openbox (binary 1 Des, run 3–4)
+    // `windowclose` menghancurkan window TANPA save dan TANPA exit,
+    // dan Alt+F4 dua kali berturut-turut sekali menyimpan-tanpa-keluar
+    // lalu sekali keluar-tanpa-menyimpan (DB tetap di ukuran lama
+    // sementara window sudah 900x600). Akibatnya ukuran terakhir
+    // tidak pernah sampai ke DB — sementara restore-nya sendiri
+    // TERBUKTI jalan (DB 1100x750 @100,60 dipulihkan persis dua kali).
+    // Jadi simpan JANGAN menunggu tutup: tiap 1 detik, bila geometri
+    // berubah sejak simpan terakhir, tulis ke DB. Selama drag-resize
+    // itu ~1 tulis/detik (5 upsert SQLite kecil) — murah. Tutup tetap
+    // menyimpan juga (backstop di atas).
+    // - Hanya saat `app-stage == "main"`: selama splash, window
+    //   sengaja dipindah ke tengah — posisi tengah itu BUKAN posisi
+    //   terakhir user, jangan timpa DB dengannya. Stage jadi "main"
+    //   tepat saat bootstrapper menerapkan ulang geometri tersimpan.
+    // - `catch_unwind` di sekeliling baca geometri: bila OS window
+    //   sudah dihancurkan dari luar (WM kill / XKillClient — lihat
+    //   `batch_window_alive`), `position()`/`size()` winit panic;
+    //   tangkap supaya timer tidak membunuh app, lewati tick ini.
+    // - Saat maximized, `save_window_state_to_db` hanya menulis
+    //   State=Maximized dan mempertahankan geometri Normal lama
+    //   (sama seperti C#) — ukuran maximize tidak pernah disimpan
+    //   sebagai ukuran restore.
+    let _win_autosave_timer = slint::Timer::default();
+    {
+        let ui_weak = ui.as_weak();
+        let db_c = db.clone();
+        let mut last_saved: Option<(u32, u32, i32, i32, bool)> = None;
+        _win_autosave_timer.start(
+            slint::TimerMode::Repeated,
+            std::time::Duration::from_millis(1000),
+            move || {
+                let Some(ui) = ui_weak.upgrade() else {
+                    return;
+                };
+                if ui.get_app_stage() != "main" {
+                    return;
+                }
+                let geom = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    let maximized = ui.window().is_maximized();
+                    let size = ui.window().size();
+                    let pos = ui.window().position();
+                    (size.width, size.height, pos.x, pos.y, maximized)
+                }));
+                let Ok(cur) = geom else {
+                    return; // window OS sudah mati — jangan sentuh lagi
+                };
+                if last_saved == Some(cur) {
+                    return;
+                }
+                last_saved = Some(cur);
+                save_window_state_to_db(&db_c, &ui);
+            },
+        );
     }
 
     // Dynamic Bar: state bersama (kartu terlihat + poin terakhir +

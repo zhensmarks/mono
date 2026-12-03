@@ -219,6 +219,30 @@ pub fn centered_window_pos(sw: i32, sh: i32, ww: i32, wh: i32) -> (i32, i32) {
     (((sw - ww) / 2).max(0), ((sh - wh) / 2).max(0))
 }
 
+/// Bounding box SELURUH layar virtual (semua monitor), (x, y, w, h)
+/// physical px — atau None bila tidak bisa dibaca. Dipakai restore
+/// window utama (item 15, 3 Des 2026): posisi tersimpan yang tidak
+/// bersinggungan dengan rect ini berarti monitornya sudah tidak ada
+/// (C# `App.axaml.cs` mengecek `screen.Bounds.Intersects` ke SEMUA
+/// layar) → posisi diabaikan, window kembali ke tengah. Windows:
+/// GetSystemMetrics(SM_*VIRTUALSCREEN); Linux: ukuran root X11
+/// (sudah mencakup semua monitor). Fail safe: None → pemanggil
+/// menganggap posisi tersimpan masih berlaku.
+pub fn virtual_screen_rect() -> Option<(i32, i32, i32, i32)> {
+    #[cfg(target_os = "windows")]
+    {
+        imp::virtual_screen_rect()
+    }
+    #[cfg(target_os = "linux")]
+    {
+        imp::virtual_screen_rect()
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    {
+        None
+    }
+}
+
 #[cfg(target_os = "windows")]
 mod imp {
     use super::{classify_rect, ScreenState};
@@ -273,7 +297,25 @@ mod imp {
 
     const SM_CXSCREEN: i32 = 0;
     const SM_CYSCREEN: i32 = 1;
+    const SM_XVIRTUALSCREEN: i32 = 76;
+    const SM_YVIRTUALSCREEN: i32 = 77;
+    const SM_CXVIRTUALSCREEN: i32 = 78;
+    const SM_CYVIRTUALSCREEN: i32 = 79;
     const SPI_GETWORKAREA: u32 = 0x0030;
+
+    /// Bounding box layar virtual (semua monitor) — item 15.
+    pub fn virtual_screen_rect() -> Option<(i32, i32, i32, i32)> {
+        unsafe {
+            let x = GetSystemMetrics(SM_XVIRTUALSCREEN);
+            let y = GetSystemMetrics(SM_YVIRTUALSCREEN);
+            let w = GetSystemMetrics(SM_CXVIRTUALSCREEN);
+            let h = GetSystemMetrics(SM_CYVIRTUALSCREEN);
+            if w <= 0 || h <= 0 {
+                return None;
+            }
+            Some((x, y, w, h))
+        }
+    }
 
     pub fn foreground_screen_state() -> ScreenState {
         unsafe {
@@ -339,6 +381,12 @@ mod imp {
             return None;
         }
         Some((sw, sh))
+    }
+
+    /// Bounding box layar virtual — root X11 sudah mencakup semua
+    /// monitor, jadi sama dengan `screen_size()` berorigin (0, 0).
+    pub fn virtual_screen_rect() -> Option<(i32, i32, i32, i32)> {
+        screen_size().map(|(w, h)| (0, 0, w, h))
     }
 
     pub fn foreground_screen_state() -> ScreenState {
