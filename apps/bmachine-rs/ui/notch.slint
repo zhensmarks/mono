@@ -591,7 +591,14 @@ export component NotchIsland inherits Rectangle {
     // dan compact-visible dipaksa false selamanya).
     compact-hide-timer := Timer {
         interval: root.d-compact;
-        triggered => { compact-hide-timer.stop(); root.compact-visible = false; }
+        // JAGA (4 Des 2026, BLOCKER panel kosong — simetri):
+        // timer ini di-arm saat expand, tapi collapse yang
+        // terjadi di tengah jeda 130ms TIDAK membatalkannya —
+        // ia sempat menembak sesudah collapse dan memaksa
+        // compact-visible false padahal pill harus menampilkan
+        // jam/mata. Sembunyi hanya bila island MASIH bukan
+        // compact saat menembak.
+        triggered => { compact-hide-timer.stop(); if (!root.is-compact) { root.compact-visible = false; } }
     }
     in-out property <bool> panel-visible: false;
     in-out property <float> panel-opacity: 0.65;
@@ -600,7 +607,18 @@ export component NotchIsland inherits Rectangle {
     animate panel-offset-y { duration: root.d-morph; easing: cubic-bezier(0.34, 1.32, 0.5, 1.0); }
     panel-hide-timer := Timer {
         interval: root.d-fade;
-        triggered => { panel-hide-timer.stop(); root.panel-visible = false; }
+        // JAGA (4 Des 2026, BLOCKER panel kosong): timer ini
+        // di-arm saat collapse/notice, tapi open-page yang
+        // terjadi di tengah jeda 160ms TIDAK membatalkannya —
+        // ia sempat menembak sesudah panel dibuka lagi dan
+        // memaksa panel-visible false: panel mengembang
+        // 420×140 TANPA ISI, stabil selamanya (alur klik
+        // normal: hover 60ms buka → klik menutup → hover
+        // 80+60ms buka lagi di T+140ms < T+160ms). Sembunyi
+        // hanya bila island MASIH bukan halaman panel/lyrics
+        // saat menembak (spek §6: Expanded Collapsed hanya
+        // sesudah guard delay DAN collapse masih berlaku).
+        triggered => { panel-hide-timer.stop(); if (!root.is-panel && !root.is-lyrics) { root.panel-visible = false; } }
     }
     // --- Hover intent (§5.1): 60ms di dalam shape → buka last-page.
     // Blokir hover ulang 80ms setelah collapse.
@@ -685,10 +703,19 @@ export component NotchIsland inherits Rectangle {
     function open-page(page: string) {
         // Guard morph (§6): no-op bila sudah di mode yang sama
         // dan tidak sedang morphing.
-        if (root.island-mode == page && !root.morphing) { return; }
+        if (root.island-mode == page && !root.morphing) {
+            // Pulih dari panel yang sempat tak terlihat (timer
+            // hide basi): sudah di halaman itu tapi panel
+            // tersembunyi → tampilkan lagi, jangan diam kosong.
+            if (!root.is-compact) { root.panel-visible = true; root.panel-opacity = 1; root.panel-offset-y = 0px; }
+            return;
+        }
         root.morphing = true;
         morph-guard-timer.running = true;
         morph-guard-timer.restart();
+        // Batalkan hide basi dari collapse/notice sebelumnya
+        // (jaga kedua — `triggered` di atas juga berjaga).
+        panel-hide-timer.stop();
         // Catat konten compact lama (untuk fade-out) + konten
         // panel baru SEBELUM island-mode berubah.
         root.compact-content = root.island-mode;
@@ -719,6 +746,9 @@ export component NotchIsland inherits Rectangle {
         root.panel-offset-y = 5px;
         panel-hide-timer.running = true;
         panel-hide-timer.restart();
+        // Batalkan hide compact basi dari expand sebelumnya
+        // (simetri bug panel kosong: pill ciut tanpa isi).
+        compact-hide-timer.stop();
         root.compact-content = "closed";
         root.compact-visible = true;
         root.compact-opacity = 1;
