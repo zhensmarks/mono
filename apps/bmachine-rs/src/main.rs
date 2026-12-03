@@ -14382,6 +14382,13 @@ fn main() -> Result<(), slint::PlatformError> {
     // clipboard, undo, tugas file, Quick Access. Dibuat awal supaya
     // callback settings + timer watcher di bawah bisa memakainya.
     let explorer_state: ExState = Arc::new(Mutex::new(explorer::ExplorerState::default()));
+    // Watcher folder Explorer (H4): thread latar (inotify Linux /
+    // fingerprint 500ms di tempat lain). Rc<RefCell> — DirWatcher TIDAK
+    // Sync (menyimpan JoinHandle), jadi tidak bisa Arc; timer UI jalan
+    // di main thread, sama seperti bar_win_cell di bawah.
+    // stop() tidak pernah dipanggil — thread mati bersama proses.
+    let dir_watcher: std::rc::Rc<std::cell::RefCell<explorer::DirWatcher>> =
+        std::rc::Rc::new(std::cell::RefCell::new(explorer::DirWatcher::new()));
 
     // Explorer Settings: muat dari DB ke properti root (sekali saat startup;
     // ExplorerSettingsView terikat <=> ke sini).
@@ -14429,6 +14436,46 @@ fn main() -> Result<(), slint::PlatformError> {
         let font = theme::bundled_font_family(&ex_db_get(&db, "Configs.Explorer.FontFamily"));
         ui.set_ex_set_font(slint::SharedString::from(font.as_str()));
         ui.set_ex_font(slint::SharedString::from(font.as_str()));
+        // Ukuran thumbnail (G1): hanya 3 nilai kanonis yang lolos;
+        // nilai lain dari DB → "medium" (bawaan Slint juga "medium").
+        let thumbsize = ex_db_get(&db, "Configs.Explorer.ThumbnailSize");
+        let thumbsize = match thumbsize.as_str() {
+            "small" | "large" => thumbsize,
+            _ => "medium".to_string(),
+        };
+        ui.set_ex_set_thumbsize(slint::SharedString::from(thumbsize));
+        // Sidebar Quick Access (G4): tampil + lebar (80–240px, bawaan 120).
+        // Nilai Settings + cermin efektif diisi sama (pola toolbar di atas).
+        let sidebar_visible = ex_db_get(&db, "Configs.Explorer.SidebarVisible") != "false";
+        let sidebar_width = ex_db_get(&db, "Configs.Explorer.SidebarWidth")
+            .parse::<f32>()
+            .unwrap_or(120.0)
+            .clamp(80.0, 240.0);
+        ui.set_ex_set_sidebar_visible(sidebar_visible);
+        ui.set_ex_set_sidebar_width(sidebar_width);
+        ui.set_ex_sidebar_visible(sidebar_visible);
+        ui.set_ex_sidebar_width(sidebar_width);
+        // Shortcut remap (G2): 12 aksi; DB kosong → biarkan bawaan Slint
+        // (jangan timpa dengan string kosong).
+        for (key, set) in [
+            ("Configs.Explorer.ShortcutNewFolder", AppWindow::set_ex_set_sc_newfolder as fn(&AppWindow, slint::SharedString)),
+            ("Configs.Explorer.ShortcutNewFile", AppWindow::set_ex_set_sc_newfile as fn(&AppWindow, slint::SharedString)),
+            ("Configs.Explorer.ShortcutDelete", AppWindow::set_ex_set_sc_delete as fn(&AppWindow, slint::SharedString)),
+            ("Configs.Explorer.ShortcutNewTab", AppWindow::set_ex_set_sc_newtab as fn(&AppWindow, slint::SharedString)),
+            ("Configs.Explorer.ShortcutCloseTab", AppWindow::set_ex_set_sc_closetab as fn(&AppWindow, slint::SharedString)),
+            ("Configs.Explorer.ShortcutCopy", AppWindow::set_ex_set_sc_copy as fn(&AppWindow, slint::SharedString)),
+            ("Configs.Explorer.ShortcutCut", AppWindow::set_ex_set_sc_cut as fn(&AppWindow, slint::SharedString)),
+            ("Configs.Explorer.ShortcutPaste", AppWindow::set_ex_set_sc_paste as fn(&AppWindow, slint::SharedString)),
+            ("Configs.Explorer.ShortcutCopyPath", AppWindow::set_ex_set_sc_copypath as fn(&AppWindow, slint::SharedString)),
+            ("Configs.Explorer.ShortcutPastePath", AppWindow::set_ex_set_sc_pastepath as fn(&AppWindow, slint::SharedString)),
+            ("Configs.Explorer.ShortcutSearchBox", AppWindow::set_ex_set_sc_searchbox as fn(&AppWindow, slint::SharedString)),
+            ("Configs.Explorer.ShortcutAddressBar", AppWindow::set_ex_set_sc_addr as fn(&AppWindow, slint::SharedString)),
+        ] {
+            let v = ex_db_get(&db, key);
+            if !v.trim().is_empty() {
+                set(&ui, slint::SharedString::from(v));
+            }
+        }
     }
     // Window + flag tampil Dynamic Bar — dibuat awal supaya handler
     // tema (di bawah) bisa menyinkronkan token Design ke bar saat
@@ -17464,6 +17511,31 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         });
     }
+    // ---- Sidebar Explorer (G4): simpan tampil/lebar saat tombol Hide /
+    // strip "›" diklik di ExplorerView (callback save-sidebar-req). Nilai
+    // efektif sudah berubah di Slint via binding dua arah (S2c); di sini
+    // hanya tulis DB + samakan nilai Settings supaya tampilan Settings
+    // menampilkannya juga.
+    {
+        let ui_weak = ui.as_weak();
+        let db_c = db.clone();
+        ui.on_ex_save_sidebar(move |visible, width| {
+            let Some(ui) = ui_weak.upgrade() else { return; };
+            let width = width.clamp(80.0, 240.0);
+            ex_db_set(
+                &db_c,
+                "Configs.Explorer.SidebarVisible",
+                if visible { "true" } else { "false" },
+            );
+            ex_db_set(
+                &db_c,
+                "Configs.Explorer.SidebarWidth",
+                &(width as i32).to_string(),
+            );
+            ui.set_ex_set_sidebar_visible(visible);
+            ui.set_ex_set_sidebar_width(width);
+        });
+    }
     {
         let ui_weak = ui.as_weak();
         let db_c = db.clone();
@@ -17479,6 +17551,23 @@ fn main() -> Result<(), slint::PlatformError> {
             let zoom = ui.get_ex_set_zoom();
             let showbar = ui.get_ex_set_showbar();
             let showtoolbar = ui.get_ex_set_showtoolbar();
+            // Nilai baru G1/G2/G4 — dibaca dari prop ex-set-* yang sama
+            // (sudah terikat dua arah ke ExplorerSettingsView via S4).
+            let thumbsize = ui.get_ex_set_thumbsize().to_string();
+            let sidebar_visible = ui.get_ex_set_sidebar_visible();
+            let sidebar_width = ui.get_ex_set_sidebar_width().clamp(80.0, 240.0);
+            let sc_newfolder = ui.get_ex_set_sc_newfolder().to_string();
+            let sc_newfile = ui.get_ex_set_sc_newfile().to_string();
+            let sc_delete = ui.get_ex_set_sc_delete().to_string();
+            let sc_newtab = ui.get_ex_set_sc_newtab().to_string();
+            let sc_closetab = ui.get_ex_set_sc_closetab().to_string();
+            let sc_copy = ui.get_ex_set_sc_copy().to_string();
+            let sc_cut = ui.get_ex_set_sc_cut().to_string();
+            let sc_paste = ui.get_ex_set_sc_paste().to_string();
+            let sc_copypath = ui.get_ex_set_sc_copypath().to_string();
+            let sc_pastepath = ui.get_ex_set_sc_pastepath().to_string();
+            let sc_searchbox = ui.get_ex_set_sc_searchbox().to_string();
+            let sc_addr = ui.get_ex_set_sc_addr().to_string();
             // Sanitasi font: hanya nama bundle yang disimpan; nilai
             // tersanitasi didorong balik ke field supaya yang tampil
             // sama dengan yang tersimpan.
@@ -17520,6 +17609,30 @@ fn main() -> Result<(), slint::PlatformError> {
                 if showtoolbar { "true" } else { "false" },
             );
             ex_db_set(&db_c, "Configs.Explorer.FontFamily", font.as_str());
+            // Thumbnail + sidebar + 12 shortcut (G1/G2/G4).
+            ex_db_set(&db_c, "Configs.Explorer.ThumbnailSize", &thumbsize);
+            ex_db_set(
+                &db_c,
+                "Configs.Explorer.SidebarVisible",
+                if sidebar_visible { "true" } else { "false" },
+            );
+            ex_db_set(
+                &db_c,
+                "Configs.Explorer.SidebarWidth",
+                &(sidebar_width as i32).to_string(),
+            );
+            ex_db_set(&db_c, "Configs.Explorer.ShortcutNewFolder", &sc_newfolder);
+            ex_db_set(&db_c, "Configs.Explorer.ShortcutNewFile", &sc_newfile);
+            ex_db_set(&db_c, "Configs.Explorer.ShortcutDelete", &sc_delete);
+            ex_db_set(&db_c, "Configs.Explorer.ShortcutNewTab", &sc_newtab);
+            ex_db_set(&db_c, "Configs.Explorer.ShortcutCloseTab", &sc_closetab);
+            ex_db_set(&db_c, "Configs.Explorer.ShortcutCopy", &sc_copy);
+            ex_db_set(&db_c, "Configs.Explorer.ShortcutCut", &sc_cut);
+            ex_db_set(&db_c, "Configs.Explorer.ShortcutPaste", &sc_paste);
+            ex_db_set(&db_c, "Configs.Explorer.ShortcutCopyPath", &sc_copypath);
+            ex_db_set(&db_c, "Configs.Explorer.ShortcutPastePath", &sc_pastepath);
+            ex_db_set(&db_c, "Configs.Explorer.ShortcutSearchBox", &sc_searchbox);
+            ex_db_set(&db_c, "Configs.Explorer.ShortcutAddressBar", &sc_addr);
             // Berlaku langsung tanpa restart: hidden files + root baru +
             // path bar + font. Reload SELALU (dulu hanya bila overlay ==
             // "EXPLORER" — dari EXPLORER-SETTINGS tidak pernah reload,
@@ -17527,6 +17640,12 @@ fn main() -> Result<(), slint::PlatformError> {
             ui.set_ex_show_pathbar(showbar);
             ui.set_ex_show_toolbar(showtoolbar);
             ui.set_ex_font(slint::SharedString::from(font.as_str()));
+            // Sidebar berlaku langsung: dorong nilai Settings ke cermin
+            // efektif (ExplorerView terikat dua arah ke cermin, S2c).
+            // Thumb-size + sc-* tidak perlu dorongan eksplisit: terikat
+            // satu arah langsung ke ex-set-* (S2c), berubah sendiri.
+            ui.set_ex_sidebar_visible(sidebar_visible);
+            ui.set_ex_sidebar_width(sidebar_width);
             {
                 let mut st = ex_state.lock().unwrap();
                 st.show_hidden = hidden;
@@ -24465,6 +24584,79 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         let ui_weak = ui.as_weak();
         let ex_state = explorer_state.clone();
+        // Dorong satu snapshot hasil search ke properti ex-sr-*.
+        // `done` HARUS di-set sebelum sr-names (handler Slint `changed
+        // sr-names` membaca flag itu untuk mematikan `searching`).
+        // `headers` kosong pada batch antara (belum di-sort); diisi pada
+        // batch final oleh sort_search_hits.
+        fn push_search_batch(
+            ui: &AppWindow,
+            hits: &[explorer::SearchHit],
+            headers: &[String],
+            done: bool,
+            truncated: bool,
+        ) {
+            let names: Vec<slint::SharedString> = hits
+                .iter()
+                .map(|h| slint::SharedString::from(h.name.as_str()))
+                .collect();
+            let kinds: Vec<slint::SharedString> = hits
+                .iter()
+                .map(|h| slint::SharedString::from(h.kind.as_str()))
+                .collect();
+            let exts: Vec<slint::SharedString> = hits
+                .iter()
+                .map(|h| slint::SharedString::from(h.ext.as_str()))
+                .collect();
+            let bases: Vec<slint::SharedString> = hits
+                .iter()
+                .map(|h| slint::SharedString::from(h.base.as_str()))
+                .collect();
+            let sizes: Vec<slint::SharedString> = hits
+                .iter()
+                .map(|h| slint::SharedString::from(h.size_display.as_str()))
+                .collect();
+            let dates: Vec<slint::SharedString> = hits
+                .iter()
+                .map(|h| slint::SharedString::from(h.date_display.as_str()))
+                .collect();
+            let previews: Vec<slint::SharedString> =
+                hits.iter().map(|_| slint::SharedString::new()).collect();
+            let locs: Vec<slint::SharedString> = hits
+                .iter()
+                .map(|h| slint::SharedString::from(h.loc.as_str()))
+                .collect();
+            let paths: Vec<slint::SharedString> = hits
+                .iter()
+                .map(|h| slint::SharedString::from(h.path.to_string_lossy().into_owned()))
+                .collect();
+            let icons: Vec<slint::SharedString> = hits
+                .iter()
+                .map(|h| slint::SharedString::from(h.icon.as_str()))
+                .collect();
+            let hdrs: Vec<slint::SharedString> = headers
+                .iter()
+                .map(|h| slint::SharedString::from(h.as_str()))
+                .collect();
+            let half = (names.len() + 1) / 2;
+            ui.set_search_stream_done(done);
+            ui.set_ex_sr_names(slint::ModelRc::new(slint::VecModel::from_slice(&names)));
+            ui.set_ex_sr_kinds(slint::ModelRc::new(slint::VecModel::from_slice(&kinds)));
+            ui.set_ex_sr_exts(slint::ModelRc::new(slint::VecModel::from_slice(&exts)));
+            ui.set_ex_sr_bases(slint::ModelRc::new(slint::VecModel::from_slice(&bases)));
+            ui.set_ex_sr_sizes(slint::ModelRc::new(slint::VecModel::from_slice(&sizes)));
+            ui.set_ex_sr_dates(slint::ModelRc::new(slint::VecModel::from_slice(&dates)));
+            ui.set_ex_sr_previews(slint::ModelRc::new(slint::VecModel::from_slice(
+                &previews,
+            )));
+            ui.set_ex_sr_locs(slint::ModelRc::new(slint::VecModel::from_slice(&locs)));
+            ui.set_ex_sr_paths(slint::ModelRc::new(slint::VecModel::from_slice(&paths)));
+            ui.set_ex_sr_icons(slint::ModelRc::new(slint::VecModel::from_slice(&icons)));
+            ui.set_ex_sr_headers(slint::ModelRc::new(slint::VecModel::from_slice(&hdrs)));
+            ui.set_ex_sr_half(half as i32);
+            ui.set_ex_sr_truncated(truncated);
+        }
+
         ui.on_ex_search(move |query, path| {
             let my_gen = {
                 let mut st = ex_state.lock().unwrap();
@@ -24476,69 +24668,57 @@ fn main() -> Result<(), slint::PlatformError> {
             let root = PathBuf::from(path.as_str());
             let q = query.to_string();
             let show_hidden = ex_state.lock().map(|s| s.show_hidden).unwrap_or(false);
+            // Sort/desc/group yang sedang aktif — dibaca di thread UI
+            // (properti Slint tidak boleh disentuh dari thread pekerja).
+            // Sumber: properti efektif folder saat ini (terikat dua arah
+            // ke ExplorerView ex-sort/ex-desc/ex-group). Dibaca via
+            // Weak: `move` closure akan memindahkan AppWindow bila
+            // menangkap `ui` langsung (dipakai lagi sesudah blok ini).
+            let Some(ui_now) = ui_w2.upgrade() else {
+                return;
+            };
+            let sort = ui_now.get_ex_view_sort().to_string();
+            let desc = ui_now.get_ex_view_desc();
+            let group = ui_now.get_ex_view_group().to_string();
             std::thread::spawn(move || {
-                let (hits, truncated) = explorer::search_recursive(&root, &q, show_hidden);
+                let mut acc: Vec<explorer::SearchHit> = Vec::new();
                 let ui_w3 = ui_w2.clone();
-                let _ = slint::invoke_from_event_loop(move || {
-                    let Some(ui) = ui_w3.upgrade() else { return; };
-                    let Ok(mut st) = ex2.lock() else { return; };
-                    if st.search_gen != my_gen {
-                        return; // hasil basi — query baru sudah jalan
+                let ex3 = ex2.clone();
+                let sort_c = sort.clone();
+                let group_c = group.clone();
+                explorer::search_recursive_streaming(&root, &q, show_hidden, 200, |batch, done, truncated| {
+                    // Generasi basi → hentikan walk lebih dini.
+                    if let Ok(st) = ex3.lock() {
+                        if st.search_gen != my_gen {
+                            return false;
+                        }
                     }
-                    st.searching = false;
-                    let names: Vec<slint::SharedString> = hits
-                        .iter()
-                        .map(|h| slint::SharedString::from(h.name.as_str()))
-                        .collect();
-                    let kinds: Vec<slint::SharedString> = hits
-                        .iter()
-                        .map(|h| slint::SharedString::from(h.kind.as_str()))
-                        .collect();
-                    let exts: Vec<slint::SharedString> = hits
-                        .iter()
-                        .map(|h| slint::SharedString::from(h.ext.as_str()))
-                        .collect();
-                    let bases: Vec<slint::SharedString> = hits
-                        .iter()
-                        .map(|h| slint::SharedString::from(h.base.as_str()))
-                        .collect();
-                    let sizes: Vec<slint::SharedString> = hits
-                        .iter()
-                        .map(|h| slint::SharedString::from(h.size_display.as_str()))
-                        .collect();
-                    let dates: Vec<slint::SharedString> = hits
-                        .iter()
-                        .map(|h| slint::SharedString::from(h.date_display.as_str()))
-                        .collect();
-                    let previews: Vec<slint::SharedString> =
-                        hits.iter().map(|_| slint::SharedString::new()).collect();
-                    let locs: Vec<slint::SharedString> = hits
-                        .iter()
-                        .map(|h| slint::SharedString::from(h.loc.as_str()))
-                        .collect();
-                    let paths: Vec<slint::SharedString> = hits
-                        .iter()
-                        .map(|h| slint::SharedString::from(h.path.to_string_lossy().into_owned()))
-                        .collect();
-                    let icons: Vec<slint::SharedString> = hits
-                        .iter()
-                        .map(|h| slint::SharedString::from(h.icon.as_str()))
-                        .collect();
-                    let half = (names.len() + 1) / 2;
-                    ui.set_ex_sr_names(slint::ModelRc::new(slint::VecModel::from_slice(&names)));
-                    ui.set_ex_sr_kinds(slint::ModelRc::new(slint::VecModel::from_slice(&kinds)));
-                    ui.set_ex_sr_exts(slint::ModelRc::new(slint::VecModel::from_slice(&exts)));
-                    ui.set_ex_sr_bases(slint::ModelRc::new(slint::VecModel::from_slice(&bases)));
-                    ui.set_ex_sr_sizes(slint::ModelRc::new(slint::VecModel::from_slice(&sizes)));
-                    ui.set_ex_sr_dates(slint::ModelRc::new(slint::VecModel::from_slice(&dates)));
-                    ui.set_ex_sr_previews(slint::ModelRc::new(slint::VecModel::from_slice(
-                        &previews,
-                    )));
-                    ui.set_ex_sr_locs(slint::ModelRc::new(slint::VecModel::from_slice(&locs)));
-                    ui.set_ex_sr_paths(slint::ModelRc::new(slint::VecModel::from_slice(&paths)));
-                    ui.set_ex_sr_icons(slint::ModelRc::new(slint::VecModel::from_slice(&icons)));
-                    ui.set_ex_sr_half(half as i32);
-                    ui.set_ex_sr_truncated(truncated);
+                    acc.extend_from_slice(batch);
+                    // Snapshot untuk event loop (acc terus tumbuh di sini).
+                    let mut snap = acc.clone();
+                    let headers = if done {
+                        explorer::sort_search_hits(&mut snap, &sort_c, desc, &group_c)
+                    } else {
+                        Vec::new()
+                    };
+                    let is_final = done;
+                    let _ = {
+                        let ui_w4 = ui_w3.clone();
+                        let ex4 = ex3.clone();
+                        slint::invoke_from_event_loop(move || {
+                            let Some(ui) = ui_w4.upgrade() else { return; };
+                            let Ok(mut st) = ex4.lock() else { return; };
+                            if st.search_gen != my_gen {
+                                return; // hasil basi — query baru sudah jalan
+                            }
+                            st.search_pushed_gen = my_gen;
+                            if is_final {
+                                st.searching = false;
+                            }
+                            push_search_batch(&ui, &snap, &headers, is_final, truncated);
+                        })
+                    };
+                    true
                 });
             });
         });
@@ -24651,9 +24831,26 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.on_ex_preview(move |path| {
             let Some(ui) = ui_weak.upgrade() else { return; };
             let text = std::fs::read_to_string(path.as_str())
-                .map(|s| s.chars().take(4000).collect::<String>())
+                .map(|s| s.chars().take(20000).collect::<String>())
                 .unwrap_or_default();
             ui.set_ex_preview_text(slint::SharedString::from(text));
+            // .txt dipilih sesudah gambar: gambar lama harus hilang
+            // (panel menampilkan Image bila ex-preview-image.width > 0).
+            ui.set_ex_preview_image(slint::Image::default());
+        });
+    }
+
+    // ---- Preview gambar (H6): seleksi satu file gambar memuat gambar
+    // asli (decode + thumbnail ≤1024px, ≤32MB) ke ex-preview-image.
+    // Gagal / bukan gambar / >32MB → gambar kosong (panel menyembunyikan
+    // Image bila width == 0).
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_ex_preview_image_req(move |path| {
+            let Some(ui) = ui_weak.upgrade() else { return; };
+            let img = explorer::load_preview_image(std::path::Path::new(path.as_str()))
+                .unwrap_or_default();
+            ui.set_ex_preview_image(img);
         });
     }
 
@@ -27361,6 +27558,7 @@ fn main() -> Result<(), slint::PlatformError> {
             let bar_store_timer = bar_store.clone();
             let db_timer = db.clone();
             let explorer_state_timer = explorer_state.clone();
+            let dir_watcher_timer = dir_watcher.clone();
             move || {
                 let Some(ui) = ui_weak.upgrade() else {
                     return;
@@ -27398,11 +27596,12 @@ fn main() -> Result<(), slint::PlatformError> {
                 // (timer ini juga yang menyalin stat ke bar).
                 update_gauge_ratios(&ui);
 
-                // Explorer watcher (polling mtime 2 detik — tidak ada
-                // crate notify di cache offline; C# FileSystemWatcher
-                // Created/Deleted/Renamed, debounce 400ms). Diam 3 detik
-                // setelah operasi kita sendiri (rename/buat/hapus/paste
-                // mengubah mtime folder) supaya tidak reload sendiri.
+                // Explorer watcher (H4): DirWatcher thread latar
+                // (inotify Linux / fingerprint 500ms). Diam 3 detik
+                // setelah operasi kita sendiri (rename/buat/hapus/paste)
+                // supaya tidak reload sendiri — guard lama dipertahankan.
+                // watch() tiap tick murah (no-op bila path sama) dan
+                // menghemat menyentuh semua panggilan ex_load_folder.
                 if ui.get_overlay_view() == "EXPLORER" {
                     if let Ok(mut st) = explorer_state_timer.lock() {
                         let recent_own = st
@@ -27410,11 +27609,10 @@ fn main() -> Result<(), slint::PlatformError> {
                             .map(|t| t.elapsed() < std::time::Duration::from_secs(3))
                             .unwrap_or(false);
                         if !recent_own && !st.cur_path.as_os_str().is_empty() {
-                            let cur_mtime = std::fs::metadata(&st.cur_path)
-                                .and_then(|m| m.modified())
-                                .ok();
-                            if cur_mtime != st.cur_mtime {
-                                let path = st.cur_path.clone();
+                            let cur = st.cur_path.clone();
+                            dir_watcher_timer.borrow().watch(&cur);
+                            if dir_watcher_timer.borrow().take_changed() {
+                                let path = cur;
                                 if !ex_load_folder(&ui, &mut st, &db_timer, &path) {
                                     // Folder saat ini dihapus di luar:
                                     // naik ke induk (sampai root).

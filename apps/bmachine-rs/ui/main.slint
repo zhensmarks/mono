@@ -1837,6 +1837,14 @@ export component AppWindow inherits Window {
     in-out property <[string]> ex-sr-icons: [];
     in-out property <int> ex-sr-half: 0;
     in-out property <bool> ex-sr-truncated: false;
+    // Header grup hasil search (H5) — sejajar ex-sr-*, dihitung Rust
+    // via sort_search_hits per batch final.
+    in-out property <[string]> ex-sr-headers: [];
+    // Streaming search masih berjalan (H5): false pada batch antara,
+    // true pada batch terakhir.
+    in-out property <bool> search-stream-done: true;
+    // Gambar preview asli (H6) — dimuat Rust via load_preview_image.
+    in-out property <image> ex-preview-image;
     in-out property <int> ex-ta-index: -1;
     // Grup Settings yang dibuka dari Explorer (gear Quick Access).
     // Two-way supaya klik grup di dalam Settings tetap tersinkron.
@@ -2041,6 +2049,30 @@ export component AppWindow inherits Window {
     // Rust — pola yang sama dengan path bar di atas).
     in-out property <bool> ex-set-showtoolbar: true;
     in-out property <bool> ex-show-toolbar: true;
+    // Ukuran thumbnail (G1): "small" | "medium" | "large".
+    in-out property <string> ex-set-thumbsize: "medium";
+    // Sidebar Quick Access (G4): nilai Settings vs nilai efektif
+    // (cermin — pola yang sama dengan toolbar di atas; ExplorerView
+    // meng-assign ex-sidebar-visible sendiri, jadi tidak boleh diikat
+    // satu arah langsung ke ex-set-*).
+    in-out property <bool> ex-set-sidebar-visible: true;
+    in-out property <length> ex-set-sidebar-width: 120px;
+    in-out property <bool> ex-sidebar-visible: true;
+    in-out property <length> ex-sidebar-width: 120px;
+    // Shortcut remap (G2): 12 aksi, format kanonis dispatcher
+    // ("ctrl+" + "shift+" + "alt+" + huruf/angka).
+    in-out property <string> ex-set-sc-newfolder: "ctrl+shift+N";
+    in-out property <string> ex-set-sc-newfile: "ctrl+shift+T";
+    in-out property <string> ex-set-sc-delete: "ctrl+d";
+    in-out property <string> ex-set-sc-newtab: "ctrl+t";
+    in-out property <string> ex-set-sc-closetab: "ctrl+w";
+    in-out property <string> ex-set-sc-copy: "ctrl+c";
+    in-out property <string> ex-set-sc-cut: "ctrl+x";
+    in-out property <string> ex-set-sc-paste: "ctrl+v";
+    in-out property <string> ex-set-sc-copypath: "ctrl+shift+C";
+    in-out property <string> ex-set-sc-pastepath: "ctrl+shift+V";
+    in-out property <string> ex-set-sc-searchbox: "ctrl+f";
+    in-out property <string> ex-set-sc-addr: "alt+d";
     in-out property <string> ex-font: "Inter";
     in-out property <string> ex-paste-path: "";
     callback ex-load-folder(string) -> bool;
@@ -2052,6 +2084,11 @@ export component AppWindow inherits Window {
     callback ex-index-of(string) -> int;
     callback ex-name-exists(string) -> bool;
     callback ex-preview(string);
+    // Callback minta muat gambar preview — NAMA BERBEDA dari properti
+    // `ex-preview-image` di atas (Slint melarang callback + properti
+    // bernama sama di satu komponen).
+    callback ex-preview-image-req(string);
+    callback ex-save-sidebar(bool, length);
     callback ex-create-folder(string, string) -> bool;
     callback ex-create-file(string, string) -> bool;
     callback ex-rename(string, string) -> bool;
@@ -4240,6 +4277,21 @@ export component AppWindow inherits Window {
         exp-showbar <=> root.ex-set-showbar;
         exp-showtoolbar <=> root.ex-set-showtoolbar;
         exp-font <=> root.ex-set-font;
+        exp-thumbsize <=> root.ex-set-thumbsize;
+        exp-sidebar-visible <=> root.ex-set-sidebar-visible;
+        exp-sidebar-width <=> root.ex-set-sidebar-width;
+        sc-newfolder <=> root.ex-set-sc-newfolder;
+        sc-newfile <=> root.ex-set-sc-newfile;
+        sc-delete <=> root.ex-set-sc-delete;
+        sc-newtab <=> root.ex-set-sc-newtab;
+        sc-closetab <=> root.ex-set-sc-closetab;
+        sc-copy <=> root.ex-set-sc-copy;
+        sc-cut <=> root.ex-set-sc-cut;
+        sc-paste <=> root.ex-set-sc-paste;
+        sc-copypath <=> root.ex-set-sc-copypath;
+        sc-pastepath <=> root.ex-set-sc-pastepath;
+        sc-searchbox <=> root.ex-set-sc-searchbox;
+        sc-addr <=> root.ex-set-sc-addr;
         toggle-style <=> root.app-toggle-style;
         save-explorer-settings() => { root.save-explorer-settings(); }
         browse-path(k) => { root.browse-path(k); }
@@ -4668,6 +4720,8 @@ export component AppWindow inherits Window {
         sr-icons: root.ex-sr-icons;
         sr-half: root.ex-sr-half;
         sr-truncated: root.ex-sr-truncated;
+        sr-headers: root.ex-sr-headers;
+        search-stream-done: root.search-stream-done;
         ta-index: root.ex-ta-index;
         it-names: root.ex-it-names;
         it-kinds: root.ex-it-kinds;
@@ -4696,6 +4750,7 @@ export component AppWindow inherits Window {
         ex-root-path: root.ex-root-path;
         ex-root-error: root.ex-root-error;
         ex-preview-text: root.ex-preview-text;
+        ex-preview-image: root.ex-preview-image;
         // Pathbar mengikuti nilai Settings LANGSUNG (ex-set-showbar),
         // bukan via Rust ex-show-pathbar (2 Des 2026): toggle "Show
         // path bar" dimatikan tapi pathbar tetap tampil — rantai
@@ -4707,6 +4762,21 @@ export component AppWindow inherits Window {
         // DB + set ex-show-pathbar (dipakai window Explorer lepas).
         ex-show-pathbar: root.ex-set-showbar;
         ex-show-toolbar: root.ex-set-showtoolbar;
+        ex-thumb-size: root.ex-set-thumbsize;
+        ex-sidebar-visible <=> root.ex-sidebar-visible;
+        ex-sidebar-width <=> root.ex-sidebar-width;
+        sc-newfolder: root.ex-set-sc-newfolder;
+        sc-newfile: root.ex-set-sc-newfile;
+        sc-delete: root.ex-set-sc-delete;
+        sc-newtab: root.ex-set-sc-newtab;
+        sc-closetab: root.ex-set-sc-closetab;
+        sc-copy: root.ex-set-sc-copy;
+        sc-cut: root.ex-set-sc-cut;
+        sc-paste: root.ex-set-sc-paste;
+        sc-copypath: root.ex-set-sc-copypath;
+        sc-pastepath: root.ex-set-sc-pastepath;
+        sc-searchbox: root.ex-set-sc-searchbox;
+        sc-addr: root.ex-set-sc-addr;
         ex-font: root.ex-font;
         ex-paste-path <=> root.ex-paste-path;
         ex-undo-select <=> root.ex-undo-select;
@@ -4796,6 +4866,8 @@ export component AppWindow inherits Window {
         index-of(name) => { root.ex-index-of(name) }
         name-exists-req(name) => { root.ex-name-exists(name) }
         preview-req(path) => { root.ex-preview(path) }
+        preview-image-req(path) => { root.ex-preview-image-req(path) }
+        save-sidebar-req(visible, width) => { root.ex-save-sidebar(visible, width) }
         create-folder-req(dir, name) => { root.ex-create-folder(dir, name) }
         create-file-req(dir, name) => { root.ex-create-file(dir, name) }
         rename-req(old-path, new-name) => { root.ex-rename(old-path, new-name) }
