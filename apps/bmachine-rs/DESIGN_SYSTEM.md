@@ -647,15 +647,33 @@ scroll yang terlihat.
 - Shortcut bisa direkam ulang di C# (Explorer Settings);
   di port, nilai default yang dipakai adalah yang di §20.6.
 - **Daftar lengkap di Settings → General → PINTASAN
-  KEYBOARD (1 Des 2026):** hanya pintasan yang TERBUKTI ada
-  di kode (KeyBinding `ui/main.slint` + `ui/explorer.slint`,
-  hotkey global radial, klik kanan kembali) — GLOBAL: Ctrl+L,
-  Ctrl+,, Esc, Shift + klik tengah (Radial Menu), Klik kanan
-  (kembali/tutup); EXPLORER: Alt+D, Ctrl+F, F2, Ctrl+C/X/V,
-  Ctrl+Z, Ctrl+A, Delete, Shift+Delete, Ctrl+N, Ctrl+T/W, Ctrl+Tab,
-  Alt+Kiri/Kanan/Atas, Ctrl+Shift+1-5, Ctrl+Shift+N,
-  Ctrl+Shift+C, F5. Daftar ini JUGA sumber kebenaran untuk
+  KEYBOARD (1 Des 2026, dilengkapi 3 Des 2026 item 11):** hanya
+  pintasan yang TERBUKTI ada di kode (KeyBinding `ui/main.slint` +
+  `ui/explorer.slint`, hotkey global radial, klik kanan kembali) —
+  GLOBAL: Ctrl+L, Ctrl+,, Esc, Shift + klik tengah (Radial Menu),
+  Klik kanan (kembali/tutup); EXPLORER: Alt+D, Ctrl+F, F2, Return,
+  Ctrl+C/X/V, Ctrl+Z, Ctrl+A, Delete / Ctrl+D, Shift+Delete, Ctrl+N,
+  Ctrl+T/W, Ctrl+Tab, Alt+Kiri/Kanan/Atas, Backspace, Shift+Backspace,
+  Ctrl+Shift+1-6, Ctrl+Shift+N, Ctrl+Shift+T, Ctrl+Shift+C,
+  Ctrl+Shift+V, F5. Daftar ini JUGA sumber kebenaran untuk
   §20.6 — bila keduanya berbeda, cek kode dulu, jangan tebak.
+  Ctrl+L membuka panel tab FILES TAPI juga mekar lagi bila panel
+  sedang ciut (item 11). Ctrl+D = hapus, paritas C#
+  (OutputExplorerView mengikat Ctrl+D DAN Delete ke hapus).
+- **Merekam shortcut radial (item 12, 3 Des 2026):** Settings →
+  Radial Menu → "Shortcut menu": klik KOTAK tampilan shortcut
+  ATAU tombol "Rekam Shortcut" → teks jadi "MENUNGGU INPUT…" →
+  tekan kombinasi keyboard / tombol mouse → tersimpan ke DB
+  `ShortcutConfig` (format JSON sama seperti C#) + langsung aktif.
+  Esc = batal merekam. Klik kiri/kanan DI DALAM window saat merekam
+  diabaikan (itu klik UI, mis. tombol "Batal") — tombol mouse
+  direkam dengan klik DI LUAR window; klik tengah di dalam window
+  tetap terekam. Klik kiri polos tanpa modifier DITOLAK (akan
+  membuka radial di tiap klik). Beda dari C#: di C# hanya tombol
+  "Record New" yang memulai rekam (kotak tampilan tidak bisa
+  diklik), dan Esc saat merekam malah TEREKAM jadi trigger
+  (label tombol "Cancel (Esc)" tidak sesuai kodenya) — port ini
+  memperbaiki keduanya, dicatat di PERUBAHAN.md.
 
 ### 10.8 Satu garis per batas
 
@@ -1142,8 +1160,11 @@ Trello Integration**, tanpa rombak dan tanpa rebuild:
   (`trello_api::web_url_for_card` — Trello asli → `trello.com`).
 - Tombol **Get Key** hanya tampil bila base URL = Trello asli
   (Trello kantor key-nya dari server kantor sendiri).
-- Checklist / lampiran / label / webhook BELUM dipakai API live
-  (masih mockup di UI) — Trello kantor versi pertama cukup
+- Checklist SUDAH API live (Des 2026, item 1b — lihat §15.2:
+  GET checklists + PUT centang + POST duplikat + DELETE;
+  badge DONE/TODO dari nama checklist, bukan mockup).
+  Lampiran / label / webhook BELUM dipakai API live (masih
+  mockup di UI) — Trello kantor versi pertama cukup
   menyediakan 5 endpoint di atas.
 
 ### 15.1 Daftar kartu
@@ -1160,8 +1181,16 @@ utama) + badge checklist TODO/DONE di kanan (pill 62×22px, dot
 + label 9px Bold; warna persis BoolToColorConverter C# — DONE:
 bg #173F2D, border #3FAF78, dot #45C98A, teks #9DE8C1; TODO:
 bg transparan, border #46505C, dot #7B8794, teks #AAB4BF).
-Badge = penanda apakah checklist format nama user sudah
-diceklis (DONE) atau belum (TODO) — JANGAN dihilangkan.
+Badge = penanda apakah kartu punya checklist bernama
+`#EDITING <nama user>` (C# `TrelloCard.IsChecklistDone` /
+`HasEditingChecklist` — cocok nama, trim, tak peka huruf;
+owner = DB `User.Name`, default "USER"). BUKAN "semua item
+selesai": centang item tidak membalik badge; yang membalik
+adalah duplikat checklist bernama itu (TODO→DONE) dan hapus
+checklist itu (DONE→TODO). Badge dihitung saat sync
+(`fetch_cards?checklists=all` → `trello_cards_done`) dan
+dihitung ulang sesudah duplikat/hapus/muat checklist panel.
+JANGAN dihilangkan.
 Sub + due TIDAK tampil di baris (tetap ada di detail). Klik
 checkbox = toggle seleksi (biru + ✓, tidak membuka detail);
 klik baris → buka detail + toast. Klik kanan di daftar (area
@@ -1174,11 +1203,14 @@ Bar status (C# UnifiedTrelloView Row 0/Row 3, ditambahkan 26 Nov
 dot status hijau (online) + teks "Dimuat N card" (12px Medium,
 secondary; N = kartu tab aktif + kartu manual di EDITING) +
 tombol + (ghost, HANYA di EDITING — Add Manual Cards) + tombol
-↻ (ghost, RefreshActiveListCommand — memuat ulang daftar aktif,
-tombol redup 0.4 saat memuat, toast "Trello di-refresh — N card
-dimuat"). Di C# embedded bar ini aslinya ada di BAWAH (Row 3);
-di port ditaruh di atas sesuai screenshot abeng. Bar ini hanya
-ada di daftar embedded — CardListWindow C# tidak punya bar ini.
+Refresh (ghost, SvgIcon `icon: "refresh"` — glyph "↻" jadi tofu
+di Windows, item 10 Des 2026; RefreshActiveListCommand —
+memuat ulang daftar aktif, tombol redup 0.4 saat memuat, toast
+"Trello di-refresh — N card dimuat"). Di C# embedded bar ini
+aslinya ada di BAWAH (Row 3); di port ditaruh di atas sesuai
+screenshot abeng. Bar ini hanya ada di daftar embedded —
+CardListWindow C# tidak punya bar ini (di port, bar window ada
+di dalam kolom kiri, lihat §15.3).
 Daftar TETAP tampil (menyempit) saat detail maupun Add Manual
 terbuka di kolom kanan — jangan sembunyikan daftar (bug 26 Nov:
 `visible` daftar sempat mengecualikan `add-manual-open`).
@@ -1262,14 +1294,24 @@ SemiBold + nama kartu 12px + ×; klik kanan sub-panel = kembali ke
 detail): Comments (eye toggle ◉/○, 2 komentar mockup Alif 2 jam
 lalu + Surya 5 jam lalu, tambah maks 3 komentar "abeng / baru
 saja" via Enter / tombol →, quick-reply "Siap, diperbaiki." /
-"Sudah dicek.", attach + → toast), Checklists ("EDITING abeng",
-item Crop foto / Centering kepala di guide / Logo terlihat, centang
-awal dari `done`, klik toggle + toast, ProgressText statis per kartu
-"3/3" bila DONE / "1/3" bila TODO — mockup, "Duplicate Checklist"
-→ toast), Move Card (Destination Board + Destination List, Confirm
+"Sudah dicek.", attach + → toast), Checklists — API NYATA
+(Des 2026, item 1b): dimuat saat sub-panel dibuka (GET
+/cards/{id}/checklists); per grup: nama + progres "n/m" +
+tombol duplikat (copy, POST /checklists sebagai
+"#EDITING <user>" — kartu jadi DONE) + tombol hapus ×
+(DELETE /checklists/{id}); per item: checkbox + nama, klik =
+PUT .../checkItem/{itemId}?state=complete|incomplete (centang
+saja tidak membalik badge — aturan nama, lihat §15.1);
+bila kartu belum punya checklist, tombol "BUAT CHECKLIST
+#EDITING <user>" membuat checklist kosong bernama itu
+(perpanjangan dari C# — C# tidak punya jalur buat-kosong);
+tombol refresh checklist pakai SvgIcon; catatan "Memuat
+checklist…" / "Checklist Trello tidak bisa dimuat (server
+tidak mendukung)" bila GET di luar 5 endpoint spek kantor),
+Move Card (Destination Board + Destination List, Confirm
 Move validasi keduanya terisi → toast + kembali ke detail),
-Attachments ("No attachments."). Semua logika mockup; API Trello
-asli di Fase 6.
+Attachments ("No attachments."). Komentar sudah API nyata
+sejak trello2; Move/Attachments masih mockup.
 
 Navigasi (tanpa tombol kembali — §10.11): klik kanan latar
 detail = tutup ke daftar; klik kanan sub-panel = kembali ke
@@ -1286,6 +1328,20 @@ koordinat tetap untuk semua kartu). Pelajaran 26 Nov: tombol
 sempat dikira rusak pada kartu berjudul pendek (TK ASSALAM, kartu
 manual, REVISI) — ternyata koordinat klik pengujinya yang salah
 (baris aksi kartu 1 baris ada di y~295, bukan y~360).
+
+Des 2026, item 1c + 9 (batch feedback abeng 3 Des): panel
+detail embedded bisa di-resize lewat handle 8px di celah
+kirinya (drag kiri = melebar, clamp 320–650 ala C# + sisa
+minimal 330px untuk daftar; lebar user di
+`trello-detail-w-user`, sesi saja, tidak disimpan; handle
+sembunyi saat single-view atau panel tertutup). Single-view
+dashboard bila `content-width` < 680px (dulu lebar window
+≤ 520px — kalah saat Log Panel terbuka: window 852px hanya
+menyisakan ~528px untuk Trello; yang menentukan adalah ruang
+tersedia, bukan lebar window). 680px = detail min 320 +
+daftar min ~330 + celah 6 + padding 24. Di bawah itu klik
+kartu menampilkan detail layar penuh (single view), di atas
+itu panel samping seperti biasa.
 
 #### Markdown deskripsi + komentar (28 Nov 2026)
 
@@ -1378,6 +1434,25 @@ Tutup window: tombol × titlebar (custom/wrapped/native).
 Celah UX (28 Nov 2026, belum diperbaiki): di chrome headless
 CardListWindow tidak punya tombol tutup yang terlihat dan
 klik kanan di daftar tidak menutupnya.
+
+Des 2026, item 1a/1c/1d/9 (batch feedback abeng 3 Des):
+statusbar "Dimuat N card" + tombol +/Refresh TIDAK lagi
+full-width di atas konten (dulu memotong atas panel detail) —
+kini di dalam kolom kiri, di atas tab, sehingga panel detail
+full-height dari bawah titlebar sampai bawah window; di
+single-view saat detail dibuka, kolom kiri (termasuk bar)
+sembunyi — detail layar penuh. Grip resize sudut kanan-bawah
+DIHAPUS (strip 16px + dot + `grip-touch` + properti
+resize-*); resize window tetap via tepi OS
+(`resize-border-width: 8px`). Panel detail bisa di-resize
+lewat handle 8px di antara daftar dan detail (drag kiri =
+melebar, clamp 320–650 ala C# + sisa minimal 300px untuk
+daftar; lebar user di `detail-w-user`, efektif di
+`detail-w-eff`, diterapkan via min/max-width kolom detail;
+sesi saja, tidak disimpan). Single-view bila lebar window
+< 680px (dulu ≤ 520px): detail min 320 + daftar min ~280 +
+spacing + padding — di bawah itu daftar ATAU detail penuh,
+di atas itu split.
 
 ### 15.4 Auto-refresh interval (28 Nov 2026 — ala C# DashboardViewModel)
 
@@ -3333,15 +3408,30 @@ dengan JSX yang filenya tidak ada → toast "file tidak ditemukan:
 lama); petal grup → cek file anggota yang sama.
 
 **Editor (Settings → Radial Menu).** Daftar 8 posisi halaman aktif
-(klik = pilih) + pratinjau roda live + rincian slot: nama, kode
-singkat, ikon (ComboBox 45 nama `icons::ALL_ICON_NAMES` + pratinjau),
-jenis (AKSI/SUBMENU/GRUP/NAV), path JSX (ketik / PILIH FILE via
-`platform::pick_file`), terlihat (Toggle), anggota grup (tambah via
-pilih file / hapus / ↑↓), pindah posisi (↑↓, tukar sudut, melingkar
-315°↔0°), SIMPAN, HAPUS SLOT. File .jsx yang dipilih TIDAK disalin
-ke Scripts/Action (beda dari C#) — slot merujuk ke file milik user
-apa adanya; path di bawah folder Scripts disimpan relatif
-("Action/FOO.jsx"), di luar disimpan absolut. Template boleh
+(klik = pilih) + pratinjau roda live + rincian slot — URUTAN FORM
+(3 Des 2026, item 5a): "Jenis slot" PALING ATAS, lalu nama slot
+("Nama grup" saat kind Grup), kode singkat, ikon, File .jsx (hanya
+Aksi/Submenu), FILE GRUP (hanya Grup: tiap file = kotak ikon 22px
++ nama slot + nama file asli + ↑ ↓ HAPUS, lalu tombol TAMBAH FILE),
+"Terlihat di roda". Ikon dipilih dari GRID VISUAL (item 2, 3 Des
+2026 — ala C# `IconPickerWindow`: grid 8 kolom × sel 38px berisi
+gambar ikonnya langsung, 75 ikon `icons::ALL_ICON_NAMES`; klik =
+pilih + tutup; hover menampilkan nama; "HAPUS IKON" = tanpa ikon,
+roda menampilkan kode singkat). Path JSX (ketik / PILIH FILE via
+`platform::pick_file`), terlihat (Toggle), pindah posisi (↑↓, tukar
+sudut, melingkar 315°↔0°), SIMPAN, HAPUS SLOT. File .jsx yang
+dipilih TIDAK disalin ke Scripts/Action (beda dari C#) — slot
+merujuk ke file milik user apa adanya; path di bawah folder Scripts
+disimpan relatif ("Action/FOO.jsx"), di luar disimpan absolut.
+**Dialog pilih file TIDAK PERNAH menahan UI thread** (item 5b,
+3 Des 2026): `pick_file` Windows kini `IFileOpenDialog` native
+(`src/platform.rs` `win_file`, bukan PowerShell — cold start
+PowerShell + `.output()` dari UI thread adalah akar "Not
+Responding" saat tambah file radial), dan kedua callback radial
+menjalankan dialog di worker thread + menerapkan hasil lewat
+`invoke_from_event_loop` (`apply_radial_file_picked`); dorongan
+live ke roda yang sedang tampil dilewati di jalur async ini (roda
+baca ulang dari DB saat dibuka lagi). Template boleh
 dihapus: hapus satu-satu, "HAPUS SEMUA TEMPLATE" (konfirmasi
 dua-klik), "PULIHKAN TEMPLATE DEFAULT" (dua-klik, 16 slot kembali);
 tidak ada slot yang dikunci. Perubahan tersimpan ke DB + didorong
@@ -3527,16 +3617,24 @@ header, Esc (prioritas §20.6), atau klik kanan di latar overlay
   `D:\#DATA ABENG\MASTER` — klik → navigasi; klik kanan item →
   "Remove Pin" (hapus + toast). Gear di bawahnya → Settings grup
   Explorer (`settings-group = "Explorer"`).
-- **5 layout** (tombol teks Detail/Daftar/Thumb/Tiles/Split + shortcut
-  Ctrl+Shift+1..5, disebut di toast saat ganti layout): Vertical
-  (baris detail 26px: ikon + nama + ukuran + tanggal `dd MMM yyyy` +
-  kolom Lokasi saat search), Horizontal (kartu ringkas, COLS 5),
-  Thumbnail (grid kartu 140px, COLS 6; thumbnail = kotak warna +
-  glyph), Tiles (kartu 240×56, COLS 3), Split (dua kolom satu scroll:
-  kiri = grup ekstensi terbanyak — folder = grup "Folder" — kanan =
-  sisanya; 1 grup → belah dua). Default Vertical. **TIDAK ADA tombol
-  cycle-view-mode** (CycleViewMode sudah hilang di source kini —
-  koreksi parent 26 Nov 17:13).
+- **6 layout** (tombol teks Detail/Daftar/Thumb/Tiles/Split/List +
+  shortcut Ctrl+Shift+1..6, disebut di toast saat ganti layout):
+  Vertical (baris detail 26px: ikon + nama + ukuran + tanggal
+  `dd MMM yyyy` + kolom Lokasi saat search), Horizontal (kartu
+  ringkas, COLS 5), Thumbnail (grid kartu 140px, COLS 6; thumbnail =
+  kotak warna + glyph), Tiles (kartu 240×56, COLS 3), Split (dua
+  kolom satu scroll: kiri = grup ekstensi terbanyak — folder = grup
+  "Folder" — kanan = sisanya; 1 grup → belah dua), **List (3 Des
+  2026, item 3c — tambahan Rust atas permintaan abeng, C# TIDAK
+  punya: baris ringkas 28px ikon 16 + nama, COLS 4, tanpa kolom
+  ukuran/tanggal; menu konteksnya = varian Horizontal)**. Default
+  Vertical. **TIDAK ADA tombol cycle-view-mode** (CycleViewMode
+  sudah hilang di source kini — koreksi parent 26 Nov 17:13).
+  Toolbar bisa disembunyikan (item 4, 3 Des 2026 — C# tidak punya):
+  toggle "Show toolbar" di Explorer Settings, persisten DB
+  `Configs.Explorer.ShowToolbar`; ruang toolbar tertutup daftar
+  file. KIRIM KE FORJA dipin di tepi kanan toolbar (di luar
+  Flickable) supaya tidak pernah terpotong di lebar sempit.
 - **Sort (Name/Date/Type + Asc/Desc) + Group (None/Date/Type,
   default Date):** folder dulu, lalu shortcut (.lnk), lalu file — di
   semua sort; natural sort ("2" sebelum "10"); Desc membalik tiap
@@ -3591,8 +3689,8 @@ header, Esc (prioritas §20.6), atau klik kanan di latar overlay
   Rename (F2), Duplicate, Delete (merah), Permanent Delete, Copy
   Path, Copy Name, Batch Rename dari Clipboard, "BUAT MASTER" (bold,
   CAPS, di bawah separator) — **"BUAT MASTER" HANYA di Vertical/
-  Horizontal/Split, TIDAK di menu background dan TIDAK di
-  Thumbnail/Tiles** (spec §2.9). Horizontal TIDAK punya Open /
+  Horizontal/Split/List, TIDAK di menu background dan TIDAK di
+  Thumbnail/Tiles** (spec §2.9). Horizontal DAN List TIDAK punya Open /
   Open in New Tab / Open with… (C# varian B) — gantinya Refresh.
   Split TIDAK punya Open in New Tab. Thumbnail/Tiles TIDAK punya
   menu item — klik kanan jatuh ke menu background (C#).
@@ -3687,19 +3785,22 @@ item ter-cut opacity 0.45 dan bertahan lintas tab.
 
 | Aksi | Shortcut |
 |---|---|
-| Buka Log Panel tab EXPLORER | Ctrl+L (global, `keys-scope`) |
+| Buka Log Panel tab EXPLORER | Ctrl+L (global, `keys-scope`; mekar lagi bila panel sedang ciut — item 11, 3 Des 2026) |
 | Fokus address bar | Alt+D (`@keys(Alt + D)`; Ctrl+L dipakai Log Panel) |
 | Fokus search | Ctrl+F |
 | Rename | F2 |
+| Buka item | Return |
 | Undo | Ctrl+Z (maks 50) |
 | Select all | Ctrl+A |
 | Copy / Cut / Paste | Ctrl+C / Ctrl+X / Ctrl+V |
-| Delete (Recycle Bin) | Delete |
+| Delete (Recycle Bin) | Delete / Ctrl+D (Ctrl+D paritas C# — item 11) |
 | Permanent delete (konfirmasi) | Shift+Delete |
-| Layout Vertical/Horizontal/Thumbnail/Tiles/Split | Ctrl+Shift+1..5 |
-| New Window | Ctrl+N (global, `keys-scope` `main.slint`; bila overlay EXPLORER sudah terbuka, tidak berbuat apa-apa — port satu window) |
+| Layout Vertical/Horizontal/Thumbnail/Tiles/Split/List | Ctrl+Shift+1..6 |
+| New Window | Ctrl+N (global, `keys-scope` `main.slint` → proses kedua `--view=EXPLORER`; window lama tidak disentuh — 3 Des 2026, item 3a) |
 | New Tab / Close Tab | Ctrl+T / Ctrl+W |
-| Back / Forward / Up | Alt+Left / Alt+Right / Alt+Up |
+| Back / Forward / Up | Alt+Left / Alt+Right / Alt+Up; Backspace / Shift+Backspace (Backspace = permintaan abeng 2 Des; C# sengaja TIDAK mengikat Back) |
+| New Folder / New File | Ctrl+Shift+N / Ctrl+Shift+T |
+| Copy Path / Paste Path | Ctrl+Shift+C / Ctrl+Shift+V |
 | Esc (prioritas) | dialog → tab-ctx → ctx → rename → addr-edit → search → buffer type-ahead → tutup overlay |
 
 Esc global di `main.slint`: bila `overlay-view == "EXPLORER"` →
@@ -3710,7 +3811,15 @@ Esc global di `main.slint`: bila `overlay-view == "EXPLORER"` →
 - Lebar < 700px: sidebar Quick Access disembunyikan; 5 tombol layout
   tetap tampil (tanpa tombol siklus — CycleViewMode tidak dibangun).
 - Lebar < 900px: preview disembunyikan.
-- Toolbar: Flickable horizontal (lihat §20.5).
+- Toolbar: Flickable horizontal (lihat §20.5); KIRIM KE FORJA dipin
+  di luar Flickable (selalu tampil penuh, 3 Des 2026); toolbar bisa
+  disembunyikan via Settings ("Show toolbar", item 4).
+- Menu konteks bersama `CtxMenu` mengikuti tema aktif termasuk Sakuga
+  (sk-paper + outline sk-ink 2px, 3 Des 2026); dropdown command bar
+  (New/Sort/View/Group) dijangkar di bawah tombolnya (sebelumnya
+  muncul di pojok kiri atas karena tanpa x/y, 3 Des 2026).
+- Path bar mengikuti "Show path bar" di SEMUA tampilan Explorer —
+  termasuk bar breadcrumb tab FILES di panel samping (3 Des 2026).
 - Log Panel disembunyikan saat overlay terbuka (overlay layar penuh
   seperti Settings) — keputusan Build B untuk 520px + Log Panel.
 
@@ -3750,7 +3859,7 @@ Pill 560×46 yang SELALU menampilkan angka (`fd4ade3`) DITOLAK abeng 27 Nov 20:1
 
 ### Perilaku
 
-- **Notch minimal (mode Notch, default):** diam = pill 150×32 di TENGAH ATAS LAYAR (monitor utama, y=0), isinya maskot — sepasang mata bercahaya. **Warna pill kustom (28 Nov 2026, abeng 19:37 — menggantikan "pill mengikuti tema" dari ronde perbaikan Windows):** latar = warna pilihan user di Settings → Dynamic Island → Tampilan → "Warna pill" (default hitam `#000000`, DB `Settings.Notch.PillColor`); mata/mulut diturunkan otomatis dari luminance warna pill (Rec. 601, ambang 128 — pill gelap → mata putih `#ffffff`, pill terang → mata gelap `#111111`), pupil = warna pill itu sendiri; border 1px `Design.separator` (aksen bila ada notifikasi belum dibaca) supaya pill kelihatan di wallpaper apa pun. Panel mengembang TETAP mengikuti tema (bukan warna pill). Dulu latar hardcode `#0d0d0d` + border putih 15% — pill nyaris tak terlihat di desktop gelap dan tetap hitam di mode Terang; lalu sempat mengikuti tema (commit 321210e) sebelum diganti kustom atas permintaan abeng ("mending diberi customisasi warna saja, defaultnya hitam saja"). **Pin layar (27 Nov 2026, abeng 22:44 + 22:57):** notch NEMPEL di tengah atas monitor ala Nusa/macOS Dynamic Island — window utama dipindah/diresize, notch TIDAK ikut bergerak; berlaku untuk mode Notch DAN mode Pet, keduanya melayang di atas semua window (window-nya sendiri sudah `always-on-top: true`). Panel mengembang (560px) juga tetap terpusat di tengah layar. Implementasi: ukuran layar dari `rdev::display_size()` (sudah dependensi, tanpa crate baru) — Windows = monitor utama (`GetSystemMetrics` SM_CXSCREEN/SM_CYSCREEN), Linux = ukuran display X; bila display tak terbaca, fallback ke tengah window utama (perilaku lama). Posisi dihitung lewat `centered_x(lebar_wadah, lebar_bar)` di `src/main.rs` + `recenter_notch` (dipakai saat mengembang/mengecil). Multi-monitor Linux: `display_size()` mengembalikan bounding box virtual, jadi "tengah layar" = tengah bounding box — per-monitor (RandR) belum dipakai.
+- **Notch minimal (mode Notch, default):** diam = pill 150×32 di TENGAH ATAS LAYAR (monitor utama, y=0), isinya maskot — sepasang mata bercahaya. **Warna pill mengikuti tema + kustom (3 Des 2026, item 6 — abeng: pill pink Sakuga TIDAK mengikuti tema; menggantikan aturan 28 Nov 2026 "pill selalu kustom, default hitam"):** penyebab pink di screenshot = `sync_design_tokens` (`src/theme.rs::apply_appearance`) memaksa pill pink `#FF2E63` + glow cyan `#22D3EE` saat preset Sakuga aktif, menimpa warna kustom user — padahal pink panas itu sendiri sudah dicabut dari Sakuga 2 Des 2026 (terlalu menor). Aturan baru, dihitung di SATU tempat (`apply_appearance`, helper `effective_island_color` + unit test): warna kustom user MENANG atas tema di SEMUA preset (termasuk Sakuga); bila hex kustom DIKOSONGKAN (Settings → Dynamic Island → "Warna pill" / "Warna aksen (glow)" → tombol "Ikuti tema", DB `Settings.Notch.PillColor` / `Settings.Notch.GlowColor` = ""), pill mengikuti tema — permukaan kartu tema (`Design.card-bg`: terang = putih, gelap = bg+8) — dan glow mengikuti aksen tema (`Design.accent`). Instalasi baru default = ikuti tema; nilai lama di DB (mis. `#000000`) tetap dibaca sebagai kustom (bukan dipaksa ikut tema). Reset tampilan mengosongkan kedua hex (persisten via `save_theme_to_db`). Mata/mulut diturunkan otomatis dari luminance warna pill EFEKTIF (Rec. 601, ambang 128 — pill gelap → mata putih `#ffffff`, pill terang → mata gelap `#111111`), pupil = warna pill itu sendiri. Panel mengembang mengikuti warna pill (bukan token tema langsung) — sejak rework 29 Nov panel SAMA di semua mode; karena warna pill-nya kini bisa mengikuti tema, panel ikut berubah saat ganti tema kecuali user mengunci warna kustom. Indikator timer fokus (ikon jam + teks waktu, compact + header panel) kini memakai `Design.accent` + tinta pill, bukan oranye hardcode `#ffa45b`/`#ffd1a8`. Dulu latar hardcode `#0d0d0d` + border putih 15% — pill nyaris tak terlihat di desktop gelap dan tetap hitam di mode Terang; lalu sempat mengikuti tema (commit 321210e) sebelum diganti kustom atas permintaan abeng ("mending diberi customisasi warna saja, defaultnya hitam saja") — kini gabungan keduanya: tema sebagai default, kustom sebagai override. **Terbuka:** pill terang di tema Terang tidak punya border (island saat ini tanpa border), jadi di wallpaper terang bisa kurang kelihatan — tambah border `Design.separator` atau tidak, tunggu keputusan abeng. **Pin layar (27 Nov 2026, abeng 22:44 + 22:57):** notch NEMPEL di tengah atas monitor ala Nusa/macOS Dynamic Island — window utama dipindah/diresize, notch TIDAK ikut bergerak; berlaku untuk mode Notch DAN mode Pet, keduanya melayang di atas semua window (window-nya sendiri sudah `always-on-top: true`). Panel mengembang (560px) juga tetap terpusat di tengah layar. Implementasi: ukuran layar dari `rdev::display_size()` (sudah dependensi, tanpa crate baru) — Windows = monitor utama (`GetSystemMetrics` SM_CXSCREEN/SM_CYSCREEN), Linux = ukuran display X; bila display tak terbaca, fallback ke tengah window utama (perilaku lama). Posisi dihitung lewat `centered_x(lebar_wadah, lebar_bar)` di `src/main.rs` + `recenter_notch` (dipakai saat mengembang/mengecil). Multi-monitor Linux: `display_size()` mengembalikan bounding box virtual, jadi "tengah layar" = tengah bounding box — per-monitor (RandR) belum dipakai.
 - **Hover mengembang:** mouse di-hover → window membesar 560×(pill + 8 + panel) dan menampilkan 4 chip angka widget dashboard (EDITING/REVISION/LATE/POINTS — sumber data SAMA dengan dashboard, disalin tiap 2 detik oleh timer sinkronisasi Rust, tidak ada angka baru) + baris kontrol volume OS + daftar notifikasi (maks 5 terbaru) + footer "Buka Dashboard". Mouse menjauh → mengecil lagi (tutup tertunda 400 ms; hover-hold counter supaya panel tidak berkedip saat kursor pindah antar elemen).
 - **Auto-hide (28 Nov 2026, ref layzee / Dynanotch, abeng 28 Nov 11:58–11:59):** tiga tingkat, timer Rust 500 ms (`_bar_autohide_timer`, satu-satunya otoritas hide/show) membaca mode notch + status layar depan + toggle tiap tick. **Normal:** pill tampil seperti biasa. **Window depan maksimal (bukan fullscreen):** notch mengecil jadi GARIS tipis 150×4 warna `Design.separator` di tengah atas — tidak menutupi tombol close tab, tidak bisa di-hover untuk mengembang (`bar-touch` disabled saat garis). **Fullscreen (video/game):** notch HILANG TOTAL (`w.hide()`) dan TIDAK muncul walau mouse ke area atas; muncul lagi saat keluar fullscreen (restore + `recenter_notch`). **Mode Avatar Pet tidak ikut mengecil/hilang saat maksimal** — pet tetap tampil penuh 84×84 (hanya fullscreen yang menyembunyikannya). Toggle "Auto-hide" di Settings → Dynamic Island → Behavior (default ON, hijau; DB `Settings.Notch.AutoHide`, Bool); saat OFF, perilaku lama (notch selalu tampil). **Batas jujur:** pemicu tingkat-2 adalah "window depan MAKSIMAL", BUKAN "video sedang diputar" — deteksi video beneran butuh Windows SMTC (`GlobalSystemMediaTransportControlsSessionManager`, WinRT/COM), belum diimplementasikan (crate `windows` tidak ada di cache offline; COM/WinRT tidak bisa dites dari VM Linux ini). Konsekuensinya: browser windowed yang memutar video tetap menampilkan pill penuh; aplikasi maksimal apa pun (bukan cuma browser) mendapat garis tipis. Deteksi fullscreen di Windows = rect foreground window menutupi seluruh monitor (bandingkan dengan work area untuk maksimal, toleransi frame tak terlihat ~8px); di Linux = x11rb `_NET_ACTIVE_WINDOW` + `_NET_WM_STATE` (FULLSCREEN / MAXIMIZED_VERT+HORZ), fallback geometri + window terbesar yang terlihat (dipakai di Xvfb tanpa WM). Logika murni di `src/fullscreen.rs` (`decide_bar_display`, `classify_rect`, `classify_coverage`) + unit test. Drag notch untuk reposisi dan hover-sengaja (bukan fly-over) dari video yang sama TIDAK dikerjakan di sini — ide terpisah.
 - **Maskot hidup:** mata berkedip (timer 3,4 detik, tutup 140 ms); pupil mengikuti kursor saat di-hover; idle 45 detik → mata tertutup (tidur); hover kembali setelah tidur → mata membesar menyapa 1,6 detik. Semua transisi mata/mulut dianimasikan 250 ms ease-in-out (Slint `animate`).

@@ -310,6 +310,19 @@ fn shortcut_matches(
     }
 }
 
+/// Item 12 (3 Des 2026): klik kiri polos (tanpa modifier) tidak boleh
+/// jadi trigger radial — tiap klik di mana pun akan membuka radial dan
+/// app nyaris tidak bisa dipakai lagi. Dipakai drain `Recorded`.
+fn radial_trigger_rejected(cfg: &RadialShortcutConfig) -> bool {
+    cfg.Type == 0 && cfg.MouseButton == 0 && cfg.Modifiers == 0
+}
+
+/// Item 12: titik (physical px) di dalam rect window (x, y, w, h).
+/// Rect (0,0,0,0) = belum diketahui → selalu false (fail-open).
+fn point_in_window_rect(x: i32, y: i32, rect: (i32, i32, i32, i32)) -> bool {
+    rect.2 > 0 && x >= rect.0 && x < rect.0 + rect.2 && y >= rect.1 && y < rect.1 + rect.3
+}
+
 /// Nama tampil satu virtual key Windows untuk label shortcut.
 ///
 /// (PR #10 abeng, 30 Nov 2026): abeng merekam Shift+Win+`'` tapi yang
@@ -4475,6 +4488,22 @@ fn normalize_pill_hex(raw: &str) -> Option<String> {
         .map(|(r, g, b)| format!("#{:02x}{:02x}{:02x}", r, g, b))
 }
 
+/// Hex kustom warna island (pill/glow, 3 Des 2026, item 6):
+/// "" (field dikosongkan / tombol "Ikuti tema") = ikuti tema,
+/// BUKAN nilai tak valid; hex tak valid → kembalikan hex-good
+/// terakhir. Mengembalikan (hex_yang_dipakai, tak_valid) — flag
+/// kedua true hanya bila raw tak valid.
+fn resolve_island_hex(raw: &str, good: &str) -> (String, bool) {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return (String::new(), false);
+    }
+    match normalize_pill_hex(trimmed) {
+        Some(norm) => (norm, false),
+        None => (good.to_string(), true),
+    }
+}
+
 /// Gaya radial ("glass" | "hud" | "flat") — nilai tak dikenal → "glass".
 fn valid_radial_style(raw: &str) -> String {
     match theme::unquote(raw).as_str() {
@@ -4561,6 +4590,27 @@ mod eye_style_tests {
         assert_eq!(normalize_pill_hex("#3B82F6"), Some("#3b82f6".to_string()));
         assert_eq!(normalize_pill_hex("  #FFFFFF "), Some("#ffffff".to_string()));
         assert_eq!(normalize_pill_hex("bukan-warna"), None);
+    }
+
+    #[test]
+    fn resolve_island_hex_empty_means_follow_theme() {
+        // Kosong = ikuti tema (bukan tak valid): tidak ada flag
+        // invalid, hex yang dipakai "".
+        assert_eq!(resolve_island_hex("", "#000000"), (String::new(), false));
+        assert_eq!(resolve_island_hex("   ", ""), (String::new(), false));
+        // Hex valid → dinormalisasi, flag invalid false.
+        assert_eq!(
+            resolve_island_hex("#3B82F6", ""),
+            ("#3b82f6".to_string(), false)
+        );
+        // Hex tak valid → kembalikan hex-good + flag invalid true.
+        assert_eq!(
+            resolve_island_hex("#zzz", "#000000"),
+            ("#000000".to_string(), true)
+        );
+        // Hex tak valid saat sedang mengikuti tema (good kosong)
+        // → kembali ke "" (ikuti tema), tetap flag invalid.
+        assert_eq!(resolve_island_hex("xx", ""), (String::new(), true));
     }
 }
 
@@ -5040,8 +5090,8 @@ fn open_dynamic_bar_window(
             w.set_eye_style(slint::SharedString::from(valid_eye_style(
                 &ui.get_app_notch_eye_style(),
             )));
-            // Warna pill kustom dari AppWindow (sumber kebenaran) —
-            // berlaku live ke window bar yang sedang tampil.
+            // Warna pill EFEKTIF dari AppWindow (sumber kebenaran)
+            // — berlaku live ke window bar yang sedang tampil.
             w.set_pill_color(ui.get_app_notch_pill_color());
         }
         // Posisi: mode pet = simpanan dulu (default tengah atas
@@ -5298,9 +5348,10 @@ fn hide_dynamic_bar_window(
 fn sync_bar_theme(ui: &AppWindow, cell: &std::rc::Rc<std::cell::RefCell<Option<DynamicBarWindow>>>) {
     if let Some(w) = cell.borrow().as_ref() {
         theme::sync_design_to_bar(ui, w);
-        // Warna pill + glow EFEKTIF (Sakuga → pill pink + glow
-        // cyan) ikut tema — tanpa ini bar yang sudah tampil tidak
-        // berubah saat ganti tema (29 Nov 2026, Sakuga menyeluruh).
+        // Warna pill + glow EFEKTIF (3 Des 2026, item 6: kustom
+        // menang atas tema, kosong = ikuti tema) ikut tema — tanpa
+        // ini bar yang sudah tampil tidak berubah saat ganti tema
+        // (29 Nov 2026, Sakuga menyeluruh).
         w.set_pill_color(ui.get_app_notch_pill_color());
         w.set_notch_glow_color(ui.get_app_notch_glow_color());
     }
@@ -7163,6 +7214,25 @@ fn spawn_trello_desc_put(
 /// independen, 30 Nov 2026 — fungsi ini dipakai detail dashboard;
 /// cermin derived prop list-card-ids — plain property, getter-nya
 /// privat di Rust, jadi baca model kategori yang sesuai).
+/// Badge DONE/TODO kartu dari checklist-nya (C# TrelloCard —
+/// aturan NAMA, lihat `trello_api::is_checklist_done`): DONE bila
+/// ada checklist bernama `#EDITING <owner>` — BUKAN bila semua
+/// item selesai. Kartu tanpa `checklists` dari API (server tidak
+/// mengembalikan `checklists=all`) = TODO.
+fn trello_cards_done(cards: &[trello_api::TrelloCardItem], owner_name: &str) -> Vec<bool> {
+    cards
+        .iter()
+        .map(|c| {
+            let names: Vec<String> = c
+                .checklists
+                .as_ref()
+                .map(|cs| cs.iter().map(|cl| cl.name.clone()).collect())
+                .unwrap_or_default();
+            trello_api::is_checklist_done(&names, owner_name)
+        })
+        .collect()
+}
+
 fn trello_active_card_id(ui: &AppWindow) -> Option<String> {
     if ui.get_selected_is_manual() {
         return None;
@@ -7231,6 +7301,343 @@ fn fetch_trello_comments_mapped(
         .filter(|c| c.action_type == "commentCard")
         .map(api_comment_to_slint)
         .collect())
+}
+
+/// Satu checklist API -> baris Slint `ChecklistRow` (flatten):
+/// baris header grup (is-header, progress "n/m" ala C#
+/// `ChecklistProgressText`) + satu baris per item checklist
+/// (done = state "complete").
+fn trello_checklists_to_rows(lists: &[trello_api::TrelloChecklist]) -> Vec<ChecklistRow> {
+    let mut rows = Vec::new();
+    for cl in lists {
+        let done_n = cl
+            .check_items
+            .iter()
+            .filter(|i| i.state == "complete")
+            .count();
+        let mut header = ChecklistRow::default();
+        header.is_header = true;
+        header.checklist_id = slint::SharedString::from(cl.id.as_str());
+        header.name = slint::SharedString::from(cl.name.as_str());
+        header.progress =
+            slint::SharedString::from(format!("{}/{}", done_n, cl.check_items.len()));
+        rows.push(header);
+        for item in &cl.check_items {
+            let mut row = ChecklistRow::default();
+            row.checklist_id = slint::SharedString::from(cl.id.as_str());
+            row.item_id = slint::SharedString::from(item.id.as_str());
+            row.name = slint::SharedString::from(item.name.as_str());
+            row.done = item.state == "complete";
+            rows.push(row);
+        }
+    }
+    rows
+}
+
+/// Badge DONE/TODO satu kartu dari nama-nama checklist-nya
+/// (aturan C# — lihat `trello_cards_done`): cari kartu di tiga
+/// model card-ids AppWindow, tulis flag-nya ke model done
+/// kategori itu (`set_row_data`, tanpa sync ulang). Dipakai
+/// sesudah duplikat/hapus checklist (yang membalik badge) +
+/// sesudah muat checklist panel (nama bisa berubah dari Trello
+/// lain). Mengembalikan kategori kartu bila ketemu.
+fn refresh_app_card_done(ui: &AppWindow, card_id: &str, checklist_names: &[String]) -> Option<&'static str> {
+    let owner = ui.get_app_user_name().to_string();
+    let done = trello_api::is_checklist_done(checklist_names, &owner);
+    for (cat, ids, dones) in [
+        ("EDITING", ui.get_editing_card_ids(), ui.get_editing_done()),
+        ("REVISION", ui.get_revision_card_ids(), ui.get_revision_done()),
+        ("LATE", ui.get_late_card_ids(), ui.get_late_done()),
+    ] {
+        for i in 0..ids.row_count() {
+            if ids.row_data(i).map(|s| s.to_string()) == Some(card_id.to_string()) {
+                dones.set_row_data(i, done);
+                return Some(cat);
+            }
+        }
+    }
+    None
+}
+
+/// Muat checklist kartu ke panel detail AppWindow (item 1b):
+/// GET /cards/{id}/checklists di thread latar; hasil basi (kartu
+/// sudah berganti) dibuang via `trello_active_card_id`. Sukses ->
+/// isi `detail-checklist-rows` + hitung ulang badge kartu; gagal
+/// (404 server kantor / offline) -> catatan, bukan error keras.
+fn load_checklists_into_app(ui_weak: slint::Weak<AppWindow>, card_id: String) {
+    let Some(ui) = ui_weak.upgrade() else {
+        return;
+    };
+    ui.set_detail_checklist_note(slint::SharedString::from("Memuat checklist…"));
+    ui.set_detail_checklist_rows(slint::ModelRc::new(slint::VecModel::from(
+        Vec::<ChecklistRow>::new(),
+    )));
+    let base_url = ui.get_trello_base_url().to_string();
+    let api_key = ui.get_trello_api_key().to_string();
+    let token = ui.get_trello_token().to_string();
+    let ui_weak_load = ui_weak.clone();
+    std::thread::spawn(move || {
+        let res = trello_api::TrelloApiService::fetch_checklists(&base_url, &api_key, &token, &card_id);
+        let card_id_check = card_id.clone();
+        let _ = ui_weak_load.upgrade_in_event_loop(move |u| {
+            if trello_active_card_id(&u).as_deref() != Some(card_id_check.as_str()) {
+                return;
+            }
+            match res {
+                Ok(lists) => {
+                    let names: Vec<String> = lists.iter().map(|c| c.name.clone()).collect();
+                    u.set_detail_checklist_rows(slint::ModelRc::new(slint::VecModel::from(
+                        trello_checklists_to_rows(&lists),
+                    )));
+                    u.set_detail_checklist_note(slint::SharedString::from(""));
+                    refresh_app_card_done(&u, &card_id_check, &names);
+                }
+                Err(e) => {
+                    eprintln!("[trello] fetch_checklists gagal: {}", e);
+                    u.set_detail_checklist_note(slint::SharedString::from(
+                        "Checklist Trello tidak bisa dimuat (server tidak mendukung)",
+                    ));
+                }
+            }
+        });
+    });
+}
+
+/// Centang / batalkan item checklist di thread latar (PUT
+/// .../checkItem/{itemId}?state= — C# `ToggleCheckItem`): sukses
+/// -> muat ulang checklist kartu (baris + badge ikut segar);
+/// gagal -> toast. Centang saja TIDAK membalik badge DONE
+/// (aturan nama — lihat `is_checklist_done`).
+fn spawn_trello_checklist_toggle(
+    ui_weak: slint::Weak<AppWindow>,
+    base_url: String,
+    api_key: String,
+    token: String,
+    card_id: String,
+    item_id: String,
+    complete: bool,
+) {
+    std::thread::spawn(move || {
+        let res = trello_api::TrelloApiService::toggle_check_item(
+            &base_url, &api_key, &token, &card_id, &item_id, complete,
+        );
+        let _ = ui_weak.upgrade_in_event_loop(move |u| match res {
+            Ok(()) => {
+                load_checklists_into_app(u.as_weak(), card_id);
+            }
+            Err(e) => {
+                eprintln!("[trello] toggle_check_item gagal: {}", e);
+                u.set_toast(slint::SharedString::from("Gagal mengubah item checklist"));
+            }
+        });
+    });
+}
+
+/// Duplikat checklist (POST /checklists — C#
+/// `DuplicateChecklist`): sukses -> toast + muat ulang checklist
+/// (badge kartu jadi DONE bila namanya "#EDITING <owner>");
+/// gagal -> toast. `source_id` kosong = checklist kosong bernama
+/// itu (kartu tanpa checklist — perpanjangan dari C#).
+fn spawn_trello_checklist_duplicate(
+    ui_weak: slint::Weak<AppWindow>,
+    base_url: String,
+    api_key: String,
+    token: String,
+    card_id: String,
+    source_id: String,
+    name: String,
+) {
+    std::thread::spawn(move || {
+        let source = if source_id.trim().is_empty() {
+            None
+        } else {
+            Some(source_id.as_str())
+        };
+        let res = trello_api::TrelloApiService::duplicate_checklist(
+            &base_url, &api_key, &token, &card_id, source, &name,
+        );
+        let _ = ui_weak.upgrade_in_event_loop(move |u| match res {
+            Ok(_) => {
+                u.set_toast(slint::SharedString::from(
+                    "Checklist diduplikasi — kartu jadi DONE",
+                ));
+                load_checklists_into_app(u.as_weak(), card_id);
+            }
+            Err(e) => {
+                eprintln!("[trello] duplicate_checklist gagal: {}", e);
+                u.set_toast(slint::SharedString::from("Gagal menduplikat checklist"));
+            }
+        });
+    });
+}
+
+/// Hapus checklist (DELETE /checklists/{id} — C#
+/// `DeleteChecklist`): sukses -> toast + muat ulang (hapus
+/// "#EDITING <owner>" mengembalikan badge jadi TODO); gagal ->
+/// toast.
+fn spawn_trello_checklist_delete(
+    ui_weak: slint::Weak<AppWindow>,
+    base_url: String,
+    api_key: String,
+    token: String,
+    card_id: String,
+    checklist_id: String,
+) {
+    std::thread::spawn(move || {
+        let res = trello_api::TrelloApiService::delete_checklist(
+            &base_url, &api_key, &token, &checklist_id,
+        );
+        let _ = ui_weak.upgrade_in_event_loop(move |u| match res {
+            Ok(()) => {
+                u.set_toast(slint::SharedString::from("Checklist dihapus"));
+                load_checklists_into_app(u.as_weak(), card_id);
+            }
+            Err(e) => {
+                eprintln!("[trello] delete_checklist gagal: {}", e);
+                u.set_toast(slint::SharedString::from("Gagal menghapus checklist"));
+            }
+        });
+    });
+}
+
+/// Muat checklist kartu ke panel detail CardListWindow (item 1b) —
+/// kembaran `load_checklists_into_app` untuk window (stale-check
+/// via `selected-idx` + `card-api-ids` window; kredensial dibaca
+/// dari AppWindow). Sukses ikut menghitung ulang badge kartu di
+/// AppWindow + mengisi ulang model window kategori itu.
+fn load_checklists_into_card_window(
+    w_weak: slint::Weak<CardListWindow>,
+    ui_weak: slint::Weak<AppWindow>,
+    card_id: String,
+) {
+    let Some(w) = w_weak.upgrade() else {
+        return;
+    };
+    let Some(ui) = ui_weak.upgrade() else {
+        return;
+    };
+    w.set_detail_checklist_note(slint::SharedString::from("Memuat checklist…"));
+    w.set_detail_checklist_rows(slint::ModelRc::new(slint::VecModel::from(
+        Vec::<ChecklistRow>::new(),
+    )));
+    let base_url = ui.get_trello_base_url().to_string();
+    let api_key = ui.get_trello_api_key().to_string();
+    let token = ui.get_trello_token().to_string();
+    let w_weak_load = w_weak.clone();
+    let ui_weak_load = ui_weak.clone();
+    std::thread::spawn(move || {
+        let res = trello_api::TrelloApiService::fetch_checklists(&base_url, &api_key, &token, &card_id);
+        let card_id_check = card_id.clone();
+        let _ = w_weak_load.upgrade_in_event_loop(move |w| {
+            let idx = w.get_selected_idx() as usize;
+            let ids = w.get_card_api_ids();
+            let cur = if idx < ids.row_count() {
+                ids.row_data(idx).unwrap_or_default().to_string()
+            } else {
+                String::new()
+            };
+            if cur != card_id_check {
+                return;
+            }
+            match res {
+                Ok(lists) => {
+                    let names: Vec<String> = lists.iter().map(|c| c.name.clone()).collect();
+                    w.set_detail_checklist_rows(slint::ModelRc::new(slint::VecModel::from(
+                        trello_checklists_to_rows(&lists),
+                    )));
+                    w.set_detail_checklist_note(slint::SharedString::from(""));
+                    if let Some(u) = ui_weak_load.upgrade() {
+                        if let Some(cat) = refresh_app_card_done(&u, &card_id_check, &names) {
+                            if w.get_category().as_str() == cat {
+                                fill_card_window(&w, &u, cat);
+                            }
+                        }
+                    }
+                }
+                Err(e) => {
+                    eprintln!("[trello] fetch_checklists (window) gagal: {}", e);
+                    w.set_detail_checklist_note(slint::SharedString::from(
+                        "Checklist Trello tidak bisa dimuat (server tidak mendukung)",
+                    ));
+                }
+            }
+        });
+    });
+}
+
+/// Operasi tulis checklist dari CardListWindow (PUT centang /
+/// POST duplikat / DELETE hapus) di thread latar: sukses -> toast
+/// + muat ulang checklist window; gagal -> toast. Toast lewat
+/// `invoke_toast` window (diteruskan ke AppWindow, lihat
+/// `w.on_toast`).
+fn spawn_card_window_checklist_write(
+    w_weak: slint::Weak<CardListWindow>,
+    ui_weak: slint::Weak<AppWindow>,
+    kind: &'static str,
+    card_id: String,
+    arg: String,
+    extra: String,
+) {
+    if w_weak.upgrade().is_none() {
+        return;
+    }
+    let Some(ui) = ui_weak.upgrade() else {
+        return;
+    };
+    let base_url = ui.get_trello_base_url().to_string();
+    let api_key = ui.get_trello_api_key().to_string();
+    let token = ui.get_trello_token().to_string();
+    let w_weak_op = w_weak.clone();
+    let ui_weak_op = ui_weak.clone();
+    std::thread::spawn(move || {
+        let res: Result<(), String> = match kind {
+            "toggle" => trello_api::TrelloApiService::toggle_check_item(
+                &base_url,
+                &api_key,
+                &token,
+                &card_id,
+                &arg,
+                extra == "complete",
+            ),
+            "duplicate" => trello_api::TrelloApiService::duplicate_checklist(
+                &base_url,
+                &api_key,
+                &token,
+                &card_id,
+                if arg.trim().is_empty() { None } else { Some(arg.as_str()) },
+                &extra,
+            )
+            .map(|_| ()),
+            _ => trello_api::TrelloApiService::delete_checklist(
+                &base_url, &api_key, &token, &arg,
+            ),
+        };
+        let (ok_msg, err_msg) = match kind {
+            "toggle" => (
+                "",
+                "Gagal mengubah item checklist",
+            ),
+            "duplicate" => (
+                "Checklist diduplikasi — kartu jadi DONE",
+                "Gagal menduplikat checklist",
+            ),
+            _ => ("Checklist dihapus", "Gagal menghapus checklist"),
+        };
+        let w_weak_cb = w_weak_op.clone();
+        let ui_weak_cb = ui_weak_op.clone();
+        let _ = w_weak_op.upgrade_in_event_loop(move |w| match res {
+            Ok(()) => {
+                if !ok_msg.is_empty() {
+                    w.invoke_toast(slint::SharedString::from(ok_msg));
+                }
+                load_checklists_into_card_window(w_weak_cb, ui_weak_cb, card_id);
+            }
+            Err(e) => {
+                eprintln!("[trello] checklist {} (window) gagal: {}", kind, e);
+                w.invoke_toast(slint::SharedString::from(err_msg));
+            }
+        });
+    });
 }
 
 /// Kirim komentar baru ke API Trello di thread latar (trello2,
@@ -7588,6 +7995,8 @@ fn push_radial_editor_selection(
     let mut members: Vec<String> = vec![];
     let mut member_labels: Vec<String> = vec![];
     let mut member_missing: Vec<bool> = vec![];
+    let mut member_icons: Vec<String> = vec![];
+    let mut member_files: Vec<String> = vec![];
     let mut icon_idx = 0i32;
     let mut jsx_missing = false;
     if sel >= 0 && (sel as usize) < 16 {
@@ -7608,6 +8017,8 @@ fn push_radial_editor_selection(
                     members.push(m.clone());
                     member_labels.push(radial_slots::member_display_label(m));
                     member_missing.push(!radial_slots::resolve_jsx_path(&dir, m).is_file());
+                    member_icons.push(radial_slots::member_icon(m).to_string());
+                    member_files.push(radial_slots::member_file_name(m));
                 }
             }
         }
@@ -7615,6 +8026,8 @@ fn push_radial_editor_selection(
     ui.set_app_radial_slot_members(shared_str_model(members));
     ui.set_app_radial_slot_member_labels(shared_str_model(member_labels));
     ui.set_app_radial_slot_member_missing(bool_model(member_missing));
+    ui.set_app_radial_slot_member_icons(shared_str_model(member_icons));
+    ui.set_app_radial_slot_member_files(shared_str_model(member_files));
     ui.set_app_radial_edit_icon_idx(icon_idx);
     ui.set_app_radial_sel_jsx_missing(jsx_missing);
 }
@@ -7716,6 +8129,49 @@ fn after_radial_slots_changed(
     }
 }
 
+/// Terapkan hasil pilih file radial dari thread latar (item 5b):
+/// dialog file JANGAN dipanggil dari UI thread — PowerShell
+/// `.output()` (dan `rx.recv()` dialog native) menahan event loop
+/// Slint sampai dialog ditutup → Windows menandai app
+/// "Not Responding" (laporan abeng 3 Des 2026). Fungsi ini dipanggil
+/// di UI thread lewat `invoke_from_event_loop` sesudah dialog
+/// ditutup di worker thread: simpan ke DB + dorong editor (array +
+/// seleksi). Dorongan live ke roda radial yang sedang tampil
+/// DILEWATI di sini (roda baca ulang dari DB saat dibuka lagi;
+/// SIMPAN / pilih slot tetap mendorong live).
+fn apply_radial_file_picked(
+    ui: &AppWindow,
+    db: &Option<Arc<Mutex<DatabaseService>>>,
+    idx: i32,
+    stored: &str,
+    as_member: bool,
+) {
+    let mut slots = radial_slots::load_slots(db);
+    let page = (idx / 8).clamp(0, 1) as u8;
+    let angle = (idx % 8) * 45;
+    let mut changed = false;
+    if let Some(slot) = slots
+        .iter_mut()
+        .find(|s| s.page == page && s.angle == angle)
+    {
+        if as_member {
+            if slot.kind == "grup" && !slot.members.contains(&stored.to_string()) {
+                slot.members.push(stored.to_string());
+                changed = true;
+            }
+        } else if slot.jsx != stored {
+            slot.jsx = stored.to_string();
+            changed = true;
+        }
+    }
+    if !changed {
+        return;
+    }
+    radial_slots::save_slots(db, &slots);
+    push_radial_editor_arrays(ui, &slots);
+    push_radial_editor_selection(ui, db, &slots, idx);
+}
+
 /// Buka ReportBugDialog di tengah window utama. Kirim laporan =
 /// simpan ke tabel Activities + toast; ringkasan kosong ditolak.
 fn open_report_bug_window(
@@ -7767,6 +8223,31 @@ fn open_report_bug_window(
                             &summary,
                             detail.as_str(),
                         );
+                    }
+                }
+                // Tulis juga sebagai file ke folder update LAN/NAS
+                // (abeng, 3 Des 2026) — supaya laporan bisa dibaca
+                // langsung dari NAS tanpa RDP dan tanpa token GitHub.
+                // Best-effort: gagal tulis = diam saja, laporan sudah
+                // tersimpan lokal di DB di atas.
+                if let Some(ui) = ui_weak2.upgrade() {
+                    let folder = ui.get_app_update_folder().to_string();
+                    if !folder.trim().is_empty() {
+                        let user = ui.get_app_user_name().to_string();
+                        match local_update::write_bug_report(
+                            &folder,
+                            &summary,
+                            detail.as_str(),
+                            APP_VERSION_FULL,
+                            &user,
+                        ) {
+                            Ok(path) => {
+                                eprintln!("Laporan bug ditulis ke {}", path.display());
+                            }
+                            Err(e) => {
+                                eprintln!("Laporan bug gagal ditulis ke folder LAN: {}", e);
+                            }
+                        }
                     }
                 }
                 // Kirim ke GitHub sebagai Issue di thread latar bila
@@ -7848,6 +8329,9 @@ enum RadialHookEvent {
     TriggerDown,
     TriggerUp,
     Recorded(RadialShortcutConfig),
+    /// Item 12 (3 Des 2026): Esc ditekan saat merekam shortcut radial
+    /// = batal merekam (bukan trigger baru).
+    RecordingCancelled,
     /// Klik mouse global (kiri/kanan) + posisi cursor saat itu
     /// (physical px, dari LAST_MOUSE_POS) — dipakai popup window
     /// PR #2: klik-di-luar menutup popup. Dikirim untuk SEMUA klik;
@@ -8056,6 +8540,39 @@ mod radial_shortcut_tests {
         // JANGAN diperlakukan sebagai Shift.
         assert_eq!(modifier_mask_for_key(Key::Unknown(16)), 0);
         assert!(!is_modifier_key(Key::Unknown(16)));
+    }
+
+    #[test]
+    fn bare_left_click_is_rejected_as_radial_trigger() {
+        // Item 12: klik kiri polos tidak boleh jadi trigger radial.
+        let bare_left = RadialShortcutConfig {
+            Type: 0,
+            MouseButton: 0,
+            Key: 0,
+            Modifiers: 0,
+        };
+        assert!(radial_trigger_rejected(&bare_left));
+        // Dengan modifier apa pun boleh; tombol lain tanpa modifier
+        // juga boleh (tengah/kanan tidak merusak semua klik).
+        for cfg in [
+            RadialShortcutConfig { Type: 0, MouseButton: 0, Key: 0, Modifiers: 4 },
+            RadialShortcutConfig { Type: 0, MouseButton: 2, Key: 0, Modifiers: 0 },
+            RadialShortcutConfig { Type: 0, MouseButton: 1, Key: 0, Modifiers: 0 },
+            RadialShortcutConfig { Type: 1, MouseButton: 2, Key: 65, Modifiers: 0 },
+        ] {
+            assert!(!radial_trigger_rejected(&cfg), "{cfg:?}");
+        }
+    }
+
+    #[test]
+    fn point_in_window_rect_edges() {
+        let rect = (100, 50, 800, 600);
+        assert!(point_in_window_rect(100, 50, rect));
+        assert!(point_in_window_rect(899, 649, rect));
+        assert!(!point_in_window_rect(900, 50, rect));
+        assert!(!point_in_window_rect(99, 50, rect));
+        assert!(!point_in_window_rect(100, 650, rect));
+        assert!(!point_in_window_rect(500, 300, (0, 0, 0, 0)));
     }
 }
 
@@ -8748,27 +9265,96 @@ fn repush_panel_extra(
 
 /// Dorong baris tree Master Browser ke Slint (array sejajar:
 /// `mb-rows` + warna/ikon root — pola sama seperti `am-*`).
+/// Warna root (item 8a): hanya warna KUSTOM pilihan user yang
+/// dikirim apa adanya; warna default → transparan supaya Slint
+/// memakai `Design.accent` (mengikuti tema aktif termasuk Sakuga)
+/// — C# sendiri tidak punya dot dan nama root-nya TextPrimary;
+/// warna kustom hanya mewarnai ikon root.
 fn push_master_tree_to_ui(ui: &AppWindow, tree: &master_tree::MasterTreeState) {
     let rows = tree.flatten();
     ui.set_mb_rows(master_rows_model(&rows));
     let colors: Vec<slint::Color> = rows
         .iter()
         .map(|r| {
-            if r.is_root {
+            if r.is_root && r.custom_color {
                 panel_extra::parse_hex_color(&r.color)
                     .map(|(a, b, c)| slint::Color::from_rgb_u8(a, b, c))
-                    .unwrap_or_else(|| {
-                        slint::Color::from_rgb_u8(0x4A, 0x9E, 0xFF)
-                    })
+                    .unwrap_or_default()
             } else {
                 slint::Color::default()
             }
         })
         .collect();
     ui.set_mb_colors(slint::ModelRc::new(slint::VecModel::from(colors)));
+    ui.set_mb_color_custom(slint::ModelRc::new(slint::VecModel::from(
+        rows.iter().map(|r| r.is_root && r.custom_color).collect::<Vec<_>>(),
+    )));
     ui.set_mb_icons(sheet_model(
         rows.iter().map(|r| r.icon.clone()).collect(),
     ));
+    // Thumbnail JPG pasangan (item 8c, C# `MasterNode.HasPreview` +
+    // `ThumbnailCacheService`): didekode sekali per (path, mtime)
+    // lalu di-cache di memori (batas 400 entri seperti C#,
+    // dibersihkan sekaligus bila penuh). Gagal decode → baris
+    // tampil biasa (has-preview false), bukan placeholder rusak.
+    let (thumbs, has_preview): (Vec<slint::Image>, Vec<bool>) = rows
+        .iter()
+        .map(|r| {
+            if r.thumb_path.is_empty() {
+                return (slint::Image::default(), false);
+            }
+            match load_master_thumbnail(&r.thumb_path) {
+                Some(img) => (img, true),
+                None => (slint::Image::default(), false),
+            }
+        })
+        .unzip();
+    ui.set_mb_thumbs(slint::ModelRc::new(slint::VecModel::from(thumbs)));
+    ui.set_mb_has_preview(slint::ModelRc::new(slint::VecModel::from(
+        has_preview,
+    )));
+}
+
+/// Cache thumbnail master di memori: path → (mtime detik, piksel
+/// RGBA). Yang di-cache PIKSEL-nya, bukan `slint::Image` — Image
+/// mengandung `*mut ()` (tidak Send/Sync) sehingga tidak boleh
+/// tinggal di `static`; Image dibangun di UI thread tiap push
+/// (murah: `from_rgba8` di atas piksel yang sudah didekode).
+/// Kunci mtime supaya JPG yang diganti ikut diperbarui (C# memakai
+/// path + write ticks sebagai kunci cache).
+static MASTER_THUMB_CACHE: std::sync::OnceLock<
+    std::sync::Mutex<std::collections::HashMap<String, (u64, image::RgbaImage)>>,
+> = std::sync::OnceLock::new();
+
+/// Decode JPG pasangan jadi thumbnail Slint (sisi terpanjang 256px —
+/// kartu tampil 88px, 256px cukup untuk layar HiDPI; C# memakai
+/// 96px + disk cache, port ini memakai cache memori saja).
+fn load_master_thumbnail(jpg_path: &str) -> Option<slint::Image> {
+    let path = std::path::Path::new(jpg_path);
+    let mtime = std::fs::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let cache = MASTER_THUMB_CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    if let Ok(guard) = cache.lock() {
+        if let Some((cached_mtime, rgba)) = guard.get(jpg_path) {
+            if *cached_mtime == mtime {
+                return Some(crate::avatar::rgba_to_image(rgba));
+            }
+        }
+    }
+    let decoded = image::open(path).ok()?;
+    let rgba = decoded.thumbnail(256, 256).to_rgba8();
+    let img = crate::avatar::rgba_to_image(&rgba);
+    if let Ok(mut guard) = cache.lock() {
+        if guard.len() >= 400 {
+            guard.clear();
+        }
+        guard.insert(jpg_path.to_string(), (mtime, rgba));
+    }
+    Some(img)
 }
 
 /// Nama tampil + kesiapan target salin Master Browser (bar TARGET
@@ -11705,8 +12291,15 @@ fn main() -> Result<(), slint::PlatformError> {
     let mut toolbox_test = false;
     let mut simulate_hotkey = false;
     let mut log_arg = false;
+    // --view=EXPLORER (dipakai Ctrl+N / proses kedua, item 3a):
+    // window baru ini dibuka sebagai window Explorer (1000x700 =
+    // default ExplorerWindow C#), bukan dashboard 960x640.
+    let mut explorer_view_arg = false;
     for arg in std::env::args().skip(1) {
         if let Some(v) = arg.strip_prefix("--view=") {
+            if v == "EXPLORER" {
+                explorer_view_arg = true;
+            }
             ui.set_overlay_view(v.into());
         } else if let Some(v) = arg.strip_prefix("--group=") {
             ui.set_settings_group(v.into());
@@ -11728,6 +12321,13 @@ fn main() -> Result<(), slint::PlatformError> {
         } else if let Some(v) = arg.strip_prefix("--dialog=") {
             ui.set_dialog_open(v.into());
         }
+    }
+
+    // Window Explorer baru (Ctrl+N, item 3a): ukuran awal 1000x700
+    // (default ExplorerWindow C#), bukan 960x640 dashboard.
+    if explorer_view_arg {
+        ui.window()
+            .set_size(slint::PhysicalSize::new(1000, 700));
     }
 
     // QA helper --radial-test / --toolbox: dijalankan di AKHIR main
@@ -11927,6 +12527,11 @@ fn main() -> Result<(), slint::PlatformError> {
         let showbar = ex_db_get(&db, "Configs.Explorer.ShowPathBar");
         ui.set_ex_set_showbar(showbar != "false"); // default tampil
         ui.set_ex_show_pathbar(showbar != "false");
+        // Toolbar Explorer (item 4, 3 Des 2026 — kunci baru, C#
+        // tidak punya): default tampil.
+        let showtoolbar = ex_db_get(&db, "Configs.Explorer.ShowToolbar");
+        ui.set_ex_set_showtoolbar(showtoolbar != "false");
+        ui.set_ex_show_toolbar(showtoolbar != "false");
         // Font Explorer — hanya font bundle yang lolos ke UI (nama
         // di luar bundle dari DB → "Inter").
         let font = theme::bundled_font_family(&ex_db_get(&db, "Configs.Explorer.FontFamily"));
@@ -12590,9 +13195,12 @@ fn main() -> Result<(), slint::PlatformError> {
                 eye_style = valid_eye_style(&v);
             }
             ui.set_app_notch_eye_style(slint::SharedString::from(eye_style.as_str()));
-            // Warna pill notch (default hitam #000000; nilai tak
-            // valid → hitam via normalize_pill_hex).
-            let mut pill_hex = "#000000".to_string();
+            // Warna pill notch (3 Des 2026, item 6): "" (tidak ada
+            // nilai di DB) = ikuti tema — instalasi baru tidak lagi
+            // default hitam. Nilai LAMA "#000000" di DB tetap dibaca
+            // sebagai kustom hitam (bukan dipaksa ikut tema); nilai
+            // tak valid → ikuti tema.
+            let mut pill_hex = String::new();
             if let Some(v) = db_guard.get("Settings.Notch.PillColor") {
                 if let Some(norm) = normalize_pill_hex(&v) {
                     pill_hex = norm;
@@ -12602,16 +13210,23 @@ fn main() -> Result<(), slint::PlatformError> {
             ui.set_app_notch_pill_hex_good(slint::SharedString::from(pill_hex.as_str()));
             // Warna pill + glow disimpan ke properti `*-user`
             // (29 Nov 2026, Sakuga menyeluruh); efektif diturunkan
-            // apply_appearance dari sini + preset (Sakuga → pill
-            // pink + glow cyan).
-            ui.set_app_notch_pill_color_user(valid_pill_color(&pill_hex));
-            let mut glow_hex = "#3388ff".to_string();
+            // apply_appearance dari hex + token tema (kustom menang,
+            // kosong = ikuti tema). Bila hex kosong, warna user
+            // dibiarkan default (tidak dipakai).
+            if !pill_hex.is_empty() {
+                ui.set_app_notch_pill_color_user(valid_pill_color(&pill_hex));
+            }
+            let mut glow_hex = String::new();
             if let Some(v) = db_guard.get("Settings.Notch.GlowColor") {
                 if let Some(norm) = normalize_pill_hex(&v) {
                     glow_hex = norm;
                 }
             }
-            ui.set_app_notch_glow_color_user(valid_pill_color(&glow_hex));
+            ui.set_app_notch_glow_hex(slint::SharedString::from(glow_hex.as_str()));
+            ui.set_app_notch_glow_hex_good(slint::SharedString::from(glow_hex.as_str()));
+            if !glow_hex.is_empty() {
+                ui.set_app_notch_glow_color_user(valid_pill_color(&glow_hex));
+            }
             // Gaya radial (default "glass"; nilai tak dikenal →
             // "glass"). Jumlah segmen ring DITURUNKAN dari slot
             // terlihat (DB `Radial.Slots`, Editor Radial Menu,
@@ -13399,6 +14014,10 @@ fn main() -> Result<(), slint::PlatformError> {
         el: String,
         rl: String,
         ll: String,
+        // Nama pemilik checklist (DB `User.Name` = AppWindow
+        // `app-user-name`) — aturan badge DONE C# butuh ini
+        // (checklist bernama `#EDITING <owner>`, item 1b).
+        owner_name: String,
         show_toast: bool,
         bar_store: BarStore,
         trello_state: std::sync::Arc<trello_api::TrelloSyncState>,
@@ -13530,7 +14149,10 @@ fn main() -> Result<(), slint::PlatformError> {
                             .iter()
                             .map(|c| slint::SharedString::from(c.id.as_str()))
                             .collect();
-                        let dones: Vec<bool> = vec![false; cards.len()];
+                        // Badge DONE/TODO dari checklist API (C#
+                        // TrelloCard — aturan nama `#EDITING <owner>`,
+                        // item 1b; dulu hardcode semua TODO).
+                        let dones: Vec<bool> = trello_cards_done(&cards, &owner_name);
                         // Link web kartu dari API (`shortUrl`) — detail
                         // kartu membukanya di browser; kosong bila server
                         // tidak mengembalikannya.
@@ -13702,7 +14324,10 @@ fn main() -> Result<(), slint::PlatformError> {
                             .iter()
                             .map(|c| slint::SharedString::from(c.id.as_str()))
                             .collect();
-                        let dones: Vec<bool> = vec![false; cards.len()];
+                        // Badge DONE/TODO dari checklist API (C#
+                        // TrelloCard — aturan nama `#EDITING <owner>`,
+                        // item 1b; dulu hardcode semua TODO).
+                        let dones: Vec<bool> = trello_cards_done(&cards, &owner_name);
                         let urls: Vec<slint::SharedString> = cards
                             .iter()
                             .map(|c| {
@@ -13866,7 +14491,10 @@ fn main() -> Result<(), slint::PlatformError> {
                             .iter()
                             .map(|c| slint::SharedString::from(c.id.as_str()))
                             .collect();
-                        let dones: Vec<bool> = vec![false; cards.len()];
+                        // Badge DONE/TODO dari checklist API (C#
+                        // TrelloCard — aturan nama `#EDITING <owner>`,
+                        // item 1b; dulu hardcode semua TODO).
+                        let dones: Vec<bool> = trello_cards_done(&cards, &owner_name);
                         let urls: Vec<slint::SharedString> = cards
                             .iter()
                             .map(|c| {
@@ -14025,6 +14653,7 @@ fn main() -> Result<(), slint::PlatformError> {
             init_edit_list.clone(),
             init_rev_list.clone(),
             init_late_list.clone(),
+            ui.get_app_user_name().to_string(),
             false,
             bar_store.clone(),
             trello_sync_state.clone(),
@@ -14139,10 +14768,17 @@ fn main() -> Result<(), slint::PlatformError> {
                 ui.set_app_toggle_style_user(slint::SharedString::from("classic"));
                 ui.set_app_flyout_style_user(slint::SharedString::from("standard"));
                 ui.set_app_radial_style_user(slint::SharedString::from("glass"));
+                // Reset warna island = kembali mengikuti tema
+                // (3 Des 2026, item 6): hex dikosongkan; warna user
+                // dibiarkan default (tidak dipakai saat hex kosong).
+                // Disimpan ke DB lewat save_theme_to_db di akhir
+                // handler ini, supaya persisten.
                 ui.set_app_notch_pill_color_user(slint::Color::from_rgb_u8(0, 0, 0));
-                ui.set_app_notch_pill_hex(slint::SharedString::from("#000000"));
-                ui.set_app_notch_pill_hex_good(slint::SharedString::from("#000000"));
+                ui.set_app_notch_pill_hex(slint::SharedString::from(""));
+                ui.set_app_notch_pill_hex_good(slint::SharedString::from(""));
                 ui.set_app_notch_glow_color_user(slint::Color::from_rgb_u8(0x33, 0x88, 0xff));
+                ui.set_app_notch_glow_hex(slint::SharedString::from(""));
+                ui.set_app_notch_glow_hex_good(slint::SharedString::from(""));
                 let _ = theme::apply_appearance(&ui);
                 sync_bar_theme(&ui, &bar_cell_sync);
                 sync_radial_theme(&ui, &radial_cell_sync);
@@ -14858,6 +15494,7 @@ fn main() -> Result<(), slint::PlatformError> {
             let show_ext = ui.get_ex_set_ext();
             let zoom = ui.get_ex_set_zoom();
             let showbar = ui.get_ex_set_showbar();
+            let showtoolbar = ui.get_ex_set_showtoolbar();
             // Sanitasi font: hanya nama bundle yang disimpan; nilai
             // tersanitasi didorong balik ke field supaya yang tampil
             // sama dengan yang tersimpan.
@@ -14892,12 +15529,19 @@ fn main() -> Result<(), slint::PlatformError> {
                 "Configs.Explorer.ShowPathBar",
                 if showbar { "true" } else { "false" },
             );
+            // Toolbar (item 4): simpan + berlaku langsung.
+            ex_db_set(
+                &db_c,
+                "Configs.Explorer.ShowToolbar",
+                if showtoolbar { "true" } else { "false" },
+            );
             ex_db_set(&db_c, "Configs.Explorer.FontFamily", font.as_str());
             // Berlaku langsung tanpa restart: hidden files + root baru +
             // path bar + font. Reload SELALU (dulu hanya bila overlay ==
             // "EXPLORER" — dari EXPLORER-SETTINGS tidak pernah reload,
             // jadi sort/group/layout baru tidak terlihat saat kembali).
             ui.set_ex_show_pathbar(showbar);
+            ui.set_ex_show_toolbar(showtoolbar);
             ui.set_ex_font(slint::SharedString::from(font.as_str()));
             {
                 let mut st = ex_state.lock().unwrap();
@@ -16469,7 +17113,13 @@ fn main() -> Result<(), slint::PlatformError> {
                                 // (nama tampil + list dipulihkan).
                                 fetch_trello_boards_in_background(u.as_weak());
                             });
-                            spawn_trello_sync(ui_w, k, t, base_url, el, rl, ll, false, bar_store_thread, trello_state_thread, edited_descs_thread, card_store_thread, drag_state_thread, card_win_thread);
+                            // Owner checklist = DB User.Name
+                            // (AppWindow app-user-name, aturan C#).
+                            let owner = ui_w
+                                .upgrade()
+                                .map(|u| u.get_app_user_name().to_string())
+                                .unwrap_or_else(|| "USER".to_string());
+                            spawn_trello_sync(ui_w, k, t, base_url, el, rl, ll, owner, false, bar_store_thread, trello_state_thread, edited_descs_thread, card_store_thread, drag_state_thread, card_win_thread);
                         }
                         Err(e) => {
                             let _ = ui_w.upgrade_in_event_loop(move |u| {
@@ -16629,6 +17279,72 @@ fn main() -> Result<(), slint::PlatformError> {
             );
         });
     }
+    // Checklist Trello nyata (item 1b): panel detail -> Rust.
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_load_checklists(move |card_id| {
+            load_checklists_into_app(ui_weak.clone(), card_id.to_string());
+        });
+    }
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_toggle_check_item(move |item_id, complete| {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            let Some(card_id) = trello_active_card_id(&ui) else {
+                return;
+            };
+            spawn_trello_checklist_toggle(
+                ui_weak.clone(),
+                ui.get_trello_base_url().to_string(),
+                ui.get_trello_api_key().to_string(),
+                ui.get_trello_token().to_string(),
+                card_id,
+                item_id.to_string(),
+                complete,
+            );
+        });
+    }
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_duplicate_checklist(move |source_id, name| {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            let Some(card_id) = trello_active_card_id(&ui) else {
+                return;
+            };
+            spawn_trello_checklist_duplicate(
+                ui_weak.clone(),
+                ui.get_trello_base_url().to_string(),
+                ui.get_trello_api_key().to_string(),
+                ui.get_trello_token().to_string(),
+                card_id,
+                source_id.to_string(),
+                name.to_string(),
+            );
+        });
+    }
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_delete_checklist(move |checklist_id| {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            let Some(card_id) = trello_active_card_id(&ui) else {
+                return;
+            };
+            spawn_trello_checklist_delete(
+                ui_weak.clone(),
+                ui.get_trello_base_url().to_string(),
+                ui.get_trello_api_key().to_string(),
+                ui.get_trello_token().to_string(),
+                card_id,
+                checklist_id.to_string(),
+            );
+        });
+    }
     {
         let ui_weak = ui.as_weak();
         let bar_store_refresh = bar_store.clone();
@@ -16647,6 +17363,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     ui.get_editing_list_id().to_string(),
                     ui.get_revision_list_id().to_string(),
                     ui.get_late_list_id().to_string(),
+                    ui.get_app_user_name().to_string(),
                     true,
                     bar_store_refresh.clone(),
                     trello_state_refresh.clone(),
@@ -18102,6 +18819,110 @@ fn main() -> Result<(), slint::PlatformError> {
                             );
                         });
                     }
+                    // Checklist Trello nyata (item 1b): panel detail
+                    // window -> Rust (kembaran handler AppWindow).
+                    {
+                        let ui_weak_load = ui_weak.clone();
+                        let w_weak_load = w.as_weak();
+                        w.on_load_checklists(move |card_id| {
+                            load_checklists_into_card_window(
+                                w_weak_load.clone(),
+                                ui_weak_load.clone(),
+                                card_id.to_string(),
+                            );
+                        });
+                    }
+                    {
+                        let ui_weak_t = ui_weak.clone();
+                        let w_weak_t = w.as_weak();
+                        w.on_toggle_check_item(move |item_id, complete| {
+                            let Some(card) = w_weak_t.upgrade() else {
+                                return;
+                            };
+                            let idx = card.get_selected_idx() as usize;
+                            let ids = card.get_card_api_ids();
+                            if idx >= ids.row_count() {
+                                return;
+                            }
+                            let Some(card_id) = ids
+                                .row_data(idx)
+                                .map(|s| s.to_string())
+                                .filter(|s| !s.is_empty())
+                            else {
+                                return;
+                            };
+                            spawn_card_window_checklist_write(
+                                w_weak_t.clone(),
+                                ui_weak_t.clone(),
+                                "toggle",
+                                card_id,
+                                item_id.to_string(),
+                                if complete {
+                                    "complete".to_string()
+                                } else {
+                                    "incomplete".to_string()
+                                },
+                            );
+                        });
+                    }
+                    {
+                        let ui_weak_d = ui_weak.clone();
+                        let w_weak_d = w.as_weak();
+                        w.on_duplicate_checklist(move |source_id, name| {
+                            let Some(card) = w_weak_d.upgrade() else {
+                                return;
+                            };
+                            let idx = card.get_selected_idx() as usize;
+                            let ids = card.get_card_api_ids();
+                            if idx >= ids.row_count() {
+                                return;
+                            }
+                            let Some(card_id) = ids
+                                .row_data(idx)
+                                .map(|s| s.to_string())
+                                .filter(|s| !s.is_empty())
+                            else {
+                                return;
+                            };
+                            spawn_card_window_checklist_write(
+                                w_weak_d.clone(),
+                                ui_weak_d.clone(),
+                                "duplicate",
+                                card_id,
+                                source_id.to_string(),
+                                name.to_string(),
+                            );
+                        });
+                    }
+                    {
+                        let ui_weak_x = ui_weak.clone();
+                        let w_weak_x = w.as_weak();
+                        w.on_delete_checklist(move |checklist_id| {
+                            let Some(card) = w_weak_x.upgrade() else {
+                                return;
+                            };
+                            let idx = card.get_selected_idx() as usize;
+                            let ids = card.get_card_api_ids();
+                            if idx >= ids.row_count() {
+                                return;
+                            }
+                            let Some(card_id) = ids
+                                .row_data(idx)
+                                .map(|s| s.to_string())
+                                .filter(|s| !s.is_empty())
+                            else {
+                                return;
+                            };
+                            spawn_card_window_checklist_write(
+                                w_weak_x.clone(),
+                                ui_weak_x.clone(),
+                                "delete",
+                                card_id,
+                                checklist_id.to_string(),
+                                String::new(),
+                            );
+                        });
+                    }
                     // Tombol kontrol chrome (min/max) + drag (titlebar
                     // kustom / strip headless) + gaya chrome awal dari
                     // AppWindow (lihat DESIGN_SYSTEM.md §23).
@@ -18394,28 +19215,61 @@ fn main() -> Result<(), slint::PlatformError> {
             };
             let mode = ui.get_app_notch_mode().to_string();
             let eye_style = valid_eye_style(&ui.get_app_notch_eye_style());
-            // Warna pill kustom (default hitam): ketikan hex tak valid
-            // → kembalikan ke hex-good terakhir + toast, jangan simpan
+            // Warna pill kustom (3 Des 2026, item 6): hex KOSONG =
+            // ikuti tema (bukan nilai tak valid); hex tak valid →
+            // kembalikan ke hex-good terakhir + toast, jangan simpan
             // nilai rusak ke DB.
             let pill_hex_raw = ui.get_app_notch_pill_hex().to_string();
-            let pill_hex = match normalize_pill_hex(&pill_hex_raw) {
-                Some(norm) => norm,
-                None => {
-                    let good = ui.get_app_notch_pill_hex_good().to_string();
-                    ui.set_app_notch_pill_hex(slint::SharedString::from(good.as_str()));
-                    ui.set_app_notch_pill_color_user(valid_pill_color(&good));
-                    ui.set_toast(slint::SharedString::from(
-                        "Warna pill tidak valid — dipakai warna sebelumnya",
-                    ));
-                    good
+            let pill_hex_good = ui.get_app_notch_pill_hex_good().to_string();
+            let (pill_hex, pill_invalid) = resolve_island_hex(&pill_hex_raw, &pill_hex_good);
+            if pill_invalid {
+                ui.set_app_notch_pill_hex(slint::SharedString::from(pill_hex.as_str()));
+                if !pill_hex.trim().is_empty() {
+                    ui.set_app_notch_pill_color_user(valid_pill_color(&pill_hex));
                 }
-            };
-            let pill_color = valid_pill_color(&pill_hex);
-            ui.set_app_notch_pill_hex(slint::SharedString::from(pill_hex.as_str()));
-            ui.set_app_notch_pill_hex_good(slint::SharedString::from(pill_hex.as_str()));
+                ui.set_toast(slint::SharedString::from(if pill_hex.trim().is_empty() {
+                    "Warna pill tidak valid — kembali mengikuti tema"
+                } else {
+                    "Warna pill tidak valid — dipakai warna sebelumnya"
+                }));
+            } else if !pill_hex.trim().is_empty() {
+                ui.set_app_notch_pill_hex(slint::SharedString::from(pill_hex.as_str()));
+                ui.set_app_notch_pill_hex_good(slint::SharedString::from(pill_hex.as_str()));
+                ui.set_app_notch_pill_color_user(valid_pill_color(&pill_hex));
+            } else {
+                // Ikuti tema: hex + hex-good dikosongkan (disimpan
+                // "" ke DB di bawah); warna user dibiarkan
+                // (pratinjau memakai warna efektif, bukan user).
+                ui.set_app_notch_pill_hex(slint::SharedString::from(""));
+                ui.set_app_notch_pill_hex_good(slint::SharedString::from(""));
+            }
+            // Warna aksen/glow — pola SAMA seperti pill (baru ada
+            // UI-nya 3 Des 2026; dulu GlowColor hanya dibaca saat
+            // startup, tidak pernah disimpan dari Settings).
+            let glow_hex_raw = ui.get_app_notch_glow_hex().to_string();
+            let glow_hex_good = ui.get_app_notch_glow_hex_good().to_string();
+            let (glow_hex, glow_invalid) = resolve_island_hex(&glow_hex_raw, &glow_hex_good);
+            if glow_invalid {
+                ui.set_app_notch_glow_hex(slint::SharedString::from(glow_hex.as_str()));
+                if !glow_hex.trim().is_empty() {
+                    ui.set_app_notch_glow_color_user(valid_pill_color(&glow_hex));
+                }
+                ui.set_toast(slint::SharedString::from(if glow_hex.trim().is_empty() {
+                    "Warna aksen tidak valid — kembali mengikuti tema"
+                } else {
+                    "Warna aksen tidak valid — dipakai warna sebelumnya"
+                }));
+            } else if !glow_hex.trim().is_empty() {
+                ui.set_app_notch_glow_hex(slint::SharedString::from(glow_hex.as_str()));
+                ui.set_app_notch_glow_hex_good(slint::SharedString::from(glow_hex.as_str()));
+                ui.set_app_notch_glow_color_user(valid_pill_color(&glow_hex));
+            } else {
+                ui.set_app_notch_glow_hex(slint::SharedString::from(""));
+                ui.set_app_notch_glow_hex_good(slint::SharedString::from(""));
+            }
             // Pilihan user → properti `*-user` (29 Nov 2026, Sakuga
-            // menyeluruh); efektif (Sakuga → pink) diturunkan di sini.
-            ui.set_app_notch_pill_color_user(pill_color);
+            // menyeluruh); efektif (kustom menang, kosong = ikuti
+            // tema) diturunkan apply_appearance di bawah.
             let _ = theme::apply_appearance(&ui);
             let enabled = ui.get_app_notch_voice_enabled();
             let auto_hide = ui.get_app_notch_auto_hide();
@@ -18454,6 +19308,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     );
                     let _ = guard.set("Settings.Notch.EyeStyle", &eye_style, "String");
                     let _ = guard.set("Settings.Notch.PillColor", &pill_hex, "String");
+                    let _ = guard.set("Settings.Notch.GlowColor", &glow_hex, "String");
                     let _ = guard.set(
                         "Settings.Notch.VoiceEnabled",
                         if enabled { "true" } else { "false" },
@@ -19493,7 +20348,11 @@ fn main() -> Result<(), slint::PlatformError> {
             }
             slot.label = label.to_string();
             slot.short = radial_slots::valid_short(&short);
-            if icons::ALL_ICON_NAMES.contains(&icon.as_str()) {
+            // Ikon kosong = tanpa ikon (C# "Clear Icon" di
+            // IconPickerWindow — roda menampilkan kode singkat);
+            // nama ikon yang dikenal disimpan apa adanya, nama
+            // asing diabaikan supaya slot lama tidak rusak.
+            if icon.is_empty() || icons::ALL_ICON_NAMES.contains(&icon.as_str()) {
                 slot.icon = icon.to_string();
             }
             slot.kind = radial_slots::valid_kind(&kind);
@@ -19520,88 +20379,77 @@ fn main() -> Result<(), slint::PlatformError> {
 
         // Pilih file .jsx untuk slot (dialog file; path disimpan
         // relatif bila di bawah folder Scripts, absolut bila di luar).
+        // Dialog jalan di THREAD LATAR (item 5b) — JANGAN panggil
+        // platform::pick_file dari callback UI ini: dialog menahan
+        // thread pemanggil sampai ditutup, dan UI thread yang
+        // tertahan = app "Not Responding". Hasil diterapkan lewat
+        // invoke_from_event_loop (apply_radial_file_picked).
         let ui_weak_pick = ui_weak.clone();
         let db_pick = db_ed.clone();
-        let radial_cell_pick = radial_cell_ed.clone();
-        let radial_vis_pick = radial_vis_ed.clone();
-        let radial_page_pick = radial_page_ed.clone();
         ui.on_radial_slot_pick_jsx(move |idx| {
-            let Some(ui) = ui_weak_pick.upgrade() else {
-                return;
-            };
-            match platform::pick_file("Pilih file .jsx", "File JSX (*.jsx)|*.jsx") {
-                platform::PickResult::Picked(path) => {
-                    let mut slots = radial_slots::load_slots(&db_pick);
-                    let dir = batch_scripts_dir(&db_pick);
-                    let stored = radial_slots::store_picked_path(&dir, &path);
-                    let page = (idx / 8).clamp(0, 1) as u8;
-                    let angle = (idx % 8) * 45;
-                    if let Some(slot) = slots
-                        .iter_mut()
-                        .find(|s| s.page == page && s.angle == angle)
-                    {
-                        slot.jsx = stored;
+            let ui_weak = ui_weak_pick.clone();
+            let db = db_pick.clone();
+            std::thread::spawn(move || {
+                match platform::pick_file("Pilih file .jsx", "File JSX (*.jsx)|*.jsx") {
+                    platform::PickResult::Picked(path) => {
+                        let stored = radial_slots::store_picked_path(
+                            &batch_scripts_dir(&db),
+                            &path,
+                        );
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(ui) = ui_weak.upgrade() {
+                                apply_radial_file_picked(&ui, &db, idx, &stored, false);
+                            }
+                        });
                     }
-                    after_radial_slots_changed(
-                        &ui,
-                        &db_pick,
-                        &radial_cell_pick,
-                        &radial_vis_pick,
-                        &radial_page_pick,
-                        &slots,
-                        idx,
-                    );
+                    platform::PickResult::Cancelled => {}
+                    platform::PickResult::Unavailable(msg) => {
+                        let msg = slint::SharedString::from(msg);
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(ui) = ui_weak.upgrade() {
+                                ui.set_toast(msg);
+                            }
+                        });
+                    }
                 }
-                platform::PickResult::Cancelled => {}
-                platform::PickResult::Unavailable(msg) => {
-                    ui.set_toast(slint::SharedString::from(msg));
-                }
-            }
+            });
         });
 
         // Tambah anggota grup (pilih .jsx; duplikat ditolak).
+        // Dialog di thread latar (item 5b) — lihat
+        // on_radial_slot_pick_jsx di atas.
         let ui_weak_madd = ui_weak.clone();
         let db_madd = db_ed.clone();
-        let radial_cell_madd = radial_cell_ed.clone();
-        let radial_vis_madd = radial_vis_ed.clone();
-        let radial_page_madd = radial_page_ed.clone();
         ui.on_radial_member_add(move |idx| {
-            let Some(ui) = ui_weak_madd.upgrade() else {
-                return;
-            };
-            match platform::pick_file(
-                "Pilih file .jsx anggota grup",
-                "File JSX (*.jsx)|*.jsx",
-            ) {
-                platform::PickResult::Picked(path) => {
-                    let mut slots = radial_slots::load_slots(&db_madd);
-                    let dir = batch_scripts_dir(&db_madd);
-                    let stored = radial_slots::store_picked_path(&dir, &path);
-                    let page = (idx / 8).clamp(0, 1) as u8;
-                    let angle = (idx % 8) * 45;
-                    if let Some(slot) = slots
-                        .iter_mut()
-                        .find(|s| s.page == page && s.angle == angle)
-                    {
-                        if slot.kind == "grup" && !slot.members.contains(&stored) {
-                            slot.members.push(stored);
-                        }
+            let ui_weak = ui_weak_madd.clone();
+            let db = db_madd.clone();
+            std::thread::spawn(move || {
+                match platform::pick_file(
+                    "Pilih file .jsx anggota grup",
+                    "File JSX (*.jsx)|*.jsx",
+                ) {
+                    platform::PickResult::Picked(path) => {
+                        let stored = radial_slots::store_picked_path(
+                            &batch_scripts_dir(&db),
+                            &path,
+                        );
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(ui) = ui_weak.upgrade() {
+                                apply_radial_file_picked(&ui, &db, idx, &stored, true);
+                            }
+                        });
                     }
-                    after_radial_slots_changed(
-                        &ui,
-                        &db_madd,
-                        &radial_cell_madd,
-                        &radial_vis_madd,
-                        &radial_page_madd,
-                        &slots,
-                        idx,
-                    );
+                    platform::PickResult::Cancelled => {}
+                    platform::PickResult::Unavailable(msg) => {
+                        let msg = slint::SharedString::from(msg);
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(ui) = ui_weak.upgrade() {
+                                ui.set_toast(msg);
+                            }
+                        });
+                    }
                 }
-                platform::PickResult::Cancelled => {}
-                platform::PickResult::Unavailable(msg) => {
-                    ui.set_toast(slint::SharedString::from(msg));
-                }
-            }
+            });
         });
 
         // Hapus anggota grup.
@@ -20350,6 +21198,25 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.on_confirm_exit(move || {
             if let Some(ui) = ui_weak.upgrade() {
                 save_window_state_to_db(&db_c, &ui);
+            }
+            std::process::exit(0);
+        });
+    }
+
+    {
+        // Restart aplikasi dari dialog logout (3 Des 2026, item 7b —
+        // paritas C# RestartApplication: Process.Start(ProcessPath)
+        // + Shutdown). Spawn exe berjalan dulu, baru keluar — sama
+        // seperti C#. Gagal spawn (mis. exe sudah dipindah) → tetap
+        // keluar supaya tidak menggantung di dialog.
+        let ui_weak = ui.as_weak();
+        let db_c = db.clone();
+        ui.on_restart_app(move || {
+            if let Some(ui) = ui_weak.upgrade() {
+                save_window_state_to_db(&db_c, &ui);
+            }
+            if let Ok(exe) = std::env::current_exe() {
+                let _ = std::process::Command::new(exe).spawn();
             }
             std::process::exit(0);
         });
@@ -22821,6 +23688,37 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
+    // ---- Ctrl+N: window Explorer BARU (item 3a, 3 Des 2026) ----
+    // Parity C# NewExplorerWindowCommand (OutputExplorerViewModel
+    // NewExplorerWindow): ViewModel baru + window baru + Show(),
+    // window lama tidak disentuh. Di port ini window kedua = proses
+    // kedua dari binary yang sama dengan --view=EXPLORER --no-splash
+    // (state Explorer segar; ukuran awal 1000x700 = default
+    // ExplorerWindow C#). In-process tidak dipilih: seluruh backend
+    // Explorer (ExState + ~100 callback AppWindow) terikat satu
+    // AppWindow — window Slint kedua butuh duplikasi backend itu.
+    // Dua proses aman untuk DB: WAL + busy_timeout 15s (db.rs).
+    // Gagal spawn (binary tidak ditemukan) → toast, window lama
+    // tetap jalan.
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_open_new_explorer_window(move || {
+            let spawned = std::env::current_exe().ok().and_then(|exe| {
+                std::process::Command::new(exe)
+                    .args(["--view=EXPLORER", "--no-splash"])
+                    .spawn()
+                    .ok()
+            });
+            if let Some(ui) = ui_weak.upgrade() {
+                ui.set_toast(slint::SharedString::from(if spawned.is_some() {
+                    "Window Explorer baru dibuka"
+                } else {
+                    "Gagal membuka window Explorer baru"
+                }));
+            }
+        });
+    }
+
     // ---- Resolve root Explorer (dipakai open-explorer + tab baru) ----
     {
         let db_c = db.clone();
@@ -22988,6 +23886,12 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.set_current_shortcut_label(slint::SharedString::from(shortcut_label(&initial_shortcut)));
     let shortcut = Arc::new(Mutex::new(initial_shortcut));
     let recording = Arc::new(AtomicBool::new(false));
+    // Item 12 (3 Des 2026): rect window utama (x, y, w, h — physical
+    // px) untuk thread hook: klik kiri/kanan DI DALAM window saat
+    // merekam adalah interaksi UI (tombol Batal / kotak tampilan),
+    // bukan trigger baru. Diperbarui tiap tick timer 16ms di bawah;
+    // (0,0,0,0) = belum diketahui → guard tidak aktif (fail-open).
+    let window_rect = Arc::new(Mutex::new((0i32, 0i32, 0i32, 0i32)));
     let (hook_tx, hook_rx) = mpsc::channel::<RadialHookEvent>();
 
     {
@@ -23013,6 +23917,7 @@ fn main() -> Result<(), slint::PlatformError> {
 
     let hook_shortcut = Arc::clone(&shortcut);
     let hook_recording = Arc::clone(&recording);
+    let hook_window_rect = Arc::clone(&window_rect);
     // Latch trigger (28 Nov 2026, ronde perbaikan Windows): `active`
     // DULU `Cell<bool>` lokal thread hook — hanya di-reset oleh
     // Key/ButtonRelease yang cocok. Bila release terlewat, semua
@@ -23054,6 +23959,17 @@ fn main() -> Result<(), slint::PlatformError> {
                     BATCH_SHIFT_HELD.store(mods & 4 != 0, Ordering::SeqCst);
                     BATCH_CTRL_HELD.store(mods & 2 != 0, Ordering::SeqCst);
                     if hook_recording.load(Ordering::SeqCst) && !is_modifier_key(key) {
+                        // Item 12: Esc saat merekam = BATAL, bukan
+                        // trigger baru (dulu Esc terekam jadi trigger
+                        // keyboard 27 — tombol "Esc" sebagai shortcut
+                        // radial global; C# punya quirk yang sama:
+                        // label tombolnya "Cancel (Esc)" tapi kodenya
+                        // merekam Esc — lihat PERUBAHAN.md).
+                        if key == Key::Escape {
+                            let _ = hook_tx.send(RadialHookEvent::RecordingCancelled);
+                            hook_recording.store(false, Ordering::SeqCst);
+                            return;
+                        }
                         if let Some(vk) = rdev_key_to_vk(key) {
                             let cfg = RadialShortcutConfig {
                                 Type: 1,
@@ -23094,6 +24010,26 @@ fn main() -> Result<(), slint::PlatformError> {
                         let _ = hook_tx.send(RadialHookEvent::GlobalClick { x, y });
                     }
                     if hook_recording.load(Ordering::SeqCst) {
+                        // Item 12: klik kiri/kanan DI DALAM window
+                        // aplikasi saat merekam = interaksi UI (klik
+                        // tombol "Batal", klik kotak tampilan, klik
+                        // kanan = kembali) — BUKAN trigger baru. Tanpa
+                        // guard ini, klik "Batal" bisa terekam jadi
+                        // trigger "Mouse Left" tanpa modifier dan tiap
+                        // klik membuka radial (nyaris-buntu). Klik
+                        // tengah di dalam window tetap terekam; klik
+                        // kiri/kanan di LUAR window juga tetap terekam.
+                        if matches!(button, Button::Left | Button::Right) {
+                            let (mx, my) =
+                                LAST_MOUSE_POS.lock().map(|p| *p).unwrap_or((0, 0));
+                            let inside = hook_window_rect
+                                .lock()
+                                .map(|r| point_in_window_rect(mx, my, *r))
+                                .unwrap_or(false);
+                            if inside {
+                                return;
+                            }
+                        }
                         let mouse_button = match button {
                             Button::Left => 0,
                             Button::Right => 1,
@@ -23165,10 +24101,20 @@ fn main() -> Result<(), slint::PlatformError> {
     let popup_state_timer = popup_state_cell.clone();
     let batch_timer = batch_win_cell.clone();
     let _hook_timer = slint::Timer::default();
+    let window_rect_timer = Arc::clone(&window_rect);
     _hook_timer.start(
         slint::TimerMode::Repeated,
         std::time::Duration::from_millis(16),
         move || {
+            // Item 12: perbarui rect window utama untuk guard klik
+            // saat merekam di thread hook (lihat atas).
+            if let Some(ui) = ui_weak.upgrade() {
+                let pos = ui.window().position();
+                let size = ui.window().size();
+                if let Ok(mut rect) = window_rect_timer.lock() {
+                    *rect = (pos.x, pos.y, size.width as i32, size.height as i32);
+                }
+            }
             while let Ok(event) = hook_rx.try_recv() {
                 if let Some(ui) = ui_weak.upgrade() {
                     match event {
@@ -23211,7 +24157,28 @@ fn main() -> Result<(), slint::PlatformError> {
                                 );
                             }
                         }
+                        RadialHookEvent::RecordingCancelled => {
+                            recording_for_ui.store(false, Ordering::SeqCst);
+                            ui.set_recording_shortcut(false);
+                            ui.set_toast(slint::SharedString::from(
+                                "Perekaman shortcut dibatalkan.",
+                            ));
+                        }
                         RadialHookEvent::Recorded(cfg) => {
+                            // Item 12: TOLAK klik kiri polos (tanpa
+                            // modifier) jadi trigger — tiap klik di mana
+                            // pun akan membuka radial dan app nyaris
+                            // tidak bisa dipakai lagi (tombol Batal pun
+                            // membuka radial). Perekaman TETAP jalan
+                            // (flag hook di-arm ulang) supaya user bisa
+                            // coba kombinasi lain. C# tidak punya guard
+                            // ini — di sana kombinasi ini bisa terekam.
+                            if radial_trigger_rejected(&cfg) {
+                                recording_for_ui.store(true, Ordering::SeqCst);
+                                ui.set_toast(slint::SharedString::from(
+                                    "Klik kiri tanpa tombol modifier tidak bisa jadi shortcut radial — coba kombinasi lain.",
+                                ));
+                            } else {
                             if let Ok(mut current) = shortcut_for_ui.lock() {
                                 *current = cfg;
                             }
@@ -23230,6 +24197,7 @@ fn main() -> Result<(), slint::PlatformError> {
                             ui.set_toast(slint::SharedString::from(
                                 "Shortcut radial disimpan dan langsung aktif.",
                             ));
+                            }
                         }
                     }
                 }
@@ -23625,6 +24593,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     el,
                     rl,
                     ll,
+                    ui.get_app_user_name().to_string(),
                     false,
                     bar_store_timer.clone(),
                     state.clone(),
@@ -24602,7 +25571,9 @@ fn main() -> Result<(), slint::PlatformError> {
     // event loop ter-coalesce jadi "tak ada perubahan", `changed`
     // tidak jalan (terbukti log 1 Des 2026). Jadi panggil callback
     // ex-open langsung — callback sudah terdaftar di titik ini.
-    if ui.get_show_logpanel() {
+    // Sama untuk --view=EXPLORER (Ctrl+N, item 3a): tanpa ini window
+    // baru tampil kosong (overlay diset sebelum callback terdaftar).
+    if ui.get_show_logpanel() || ui.get_overlay_view() == "EXPLORER" {
         ui.invoke_ex_open();
     }
 

@@ -36,9 +36,11 @@
 //   klik buka, unpin, clear.
 // - Trigger Headphones/Charging (WinRT/MediaDevice + AC poll)
 //   tidak ada → notice UI + test hook saja.
-// - Panel island mengikuti warna pill (latar hitam default),
-//   BUKAN tema — panel pill lama dulu mengikuti tema; kini panel
-//   SAMA di semua mode (pill-color), supaya fitur benar-benar sama.
+// - Panel island mengikuti warna pill (BUKAN tema langsung) —
+//   panel SAMA di semua mode (pill-color), supaya fitur
+//   benar-benar sama. Warna pill-nya sendiri kini mengikuti tema
+//   bila kustom dikosongkan (3 Des 2026, item 6), jadi panel ikut
+//   berubah saat ganti tema kecuali user mengunci warna kustom.
 // - Wajah compact (mata/mood/sprite PetDex) dipertahankan sebagai
 //   identitas BENTUK, bukan konten panel — panelnya murni Aksara;
 //   kalau abeng mau wajah juga murni Aksara (mata tetap 8.4×12.4
@@ -234,8 +236,8 @@ export component MascotEyes inherits Rectangle {
 // ============================================================
 export component NotchIsland inherits Rectangle {
     // --- Masukkan dari Rust / window induk ---
-    in property <color> pill-color: #000000;   // warna body (kustom, default hitam)
-    in property <color> glow-color: #3388ff;   // aksen glow (default Aksara)
+    in property <color> pill-color: #000000;   // warna body EFEKTIF (kustom user, atau permukaan tema bila kustom dikosongkan — 3 Des 2026, item 6)
+    in property <color> glow-color: #3388ff;   // aksen glow EFEKTIF (kustom user, atau aksen tema bila dikosongkan)
     in property <bool> reduce-motion: false;   // semua durasi → 1ms
     in property <string> clock-text: "00:00";  // HH:mm (diisi Rust, tick 250ms)
     in property <string> date-text: "";         // "Sab 29 Nov" (diisi Rust)
@@ -816,9 +818,9 @@ export component NotchIsland inherits Rectangle {
                 x: 36px; y: 6px; spacing: 4px;
                 VerticalLayout {
                     alignment: center;
-                    SvgIcon { name: "clock"; size: 15px; icon-color: #ffa45b; }
+                    SvgIcon { name: "clock"; size: 15px; icon-color: Design.accent; }
                 }
-                Text { text: root.fmt-time(root.focus-remaining); font-size: 13px; font-weight: 600; color: #ffd1a8; }
+                Text { text: root.fmt-time(root.focus-remaining); font-size: 13px; font-weight: 600; color: root.ink; }
             }
             // PR #12: "♪" tidak ada di Inter → tofu; ikon vektor.
             if root.compact-content == "closed" && !root.focus-running && root.last-page == "lyrics" : HorizontalLayout {
@@ -1033,9 +1035,9 @@ export component NotchIsland inherits Rectangle {
                     spacing: 3px;
                     VerticalLayout {
                     alignment: center;
-                    SvgIcon { name: "clock"; size: 13px; icon-color: #ffa45b; }
+                    SvgIcon { name: "clock"; size: 13px; icon-color: Design.accent; }
                 }
-                    Text { text: root.fmt-time(root.focus-remaining); font-size: 12px; font-weight: 600; color: #ffd1a8; }
+                    Text { text: root.fmt-time(root.focus-remaining); font-size: 12px; font-weight: 600; color: root.ink; }
                 }
                 Text { text: root.clock-text; font-size: 13px; font-weight: 700; color: root.ink; }
             }

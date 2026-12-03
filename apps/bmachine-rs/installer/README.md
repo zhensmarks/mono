@@ -84,9 +84,15 @@ Hasil di `dist/` (root repo):
 - `BMachine-Setup-X.Y.Z.exe` — installer
 - `BMachine-Portable-X.Y.Z.exe` — exe saja (tanpa installer)
 - `SHA256SUMS.txt` — hash kedua file
-- `lan/` — `manifest.json` + `changelog.json` + `payload/` — salin ke
-  folder update LAN/NAS supaya app yang memakai sumber LAN juga dapat
-  update (Settings → Tentang → Folder update).
+- `lan/` — `manifest.json` + `changelog.json` + `payload/` — otomatis
+  didorong ke folder update NAS port Rust begitu build beres (langkah 8
+  `build-release.ps1`, best-effort — NAS tidak ada = peringatan saja,
+  build tetap berhasil). Folder NAS BARU, terpisah dari folder C#:
+  `\\delapanmataair\Editor\#MASTER DESIGN\SOFTWARE\#PROJECT ROBOT\BMachine-Rust`
+  (C# = `...\BMachine`, isinya payload C# + manifest 8.x — jangan dipakai
+  port Rust). Atur di app sekali saja: Settings → Tentang → Folder update
+  → isi path NAS di atas. Bisa ditimpa env `BMACHINE_NAS_UPDATE_DIR` atau
+  `-NasUpdateDir`; lewati dengan `-SkipNasPush`.
 
 ## Auto-update di dalam app
 

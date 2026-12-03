@@ -203,9 +203,20 @@ export component ExplorerRow inherits Rectangle {
 // Tombol kecil 24px di header grup panel (ala chip Tab 1/2 di tab DOC).
 // Satu baris tree Master Browser (C# BatchVM.MasterNodes, 30 Nov 2026).
 // Baris folder 36px, baris file 26px — sama seperti BatchTreeRow
-// (tree padat C#, tidak ikut ui-scale). Root: dot warna + ikon kustom
-// + nama tebal berwarna (C# NodeColorHex / NodeIconKey, IsRoot);
-// subfolder: chevron + nama tebal; file: ikon ▤ + nama biasa.
+// (tree padat C#, tidak ikut ui-scale). Root: ikon kustom warna
+// efektif + nama tebal warna teks utama (C# LogPanelSidebar:
+// PathIcon Foreground=NodeColorHex, nama Foreground=
+// TextPrimaryBrush, FontWeight Bold untuk SEMUA direktori via
+// RootFontWeightConverter); subfolder: chevron + nama tebal; file:
+// ikon ▤ + nama biasa. TIDAK ADA DOT di C# — dot 10px di baris root
+// port lama DICABUT 3 Des 2026 (item 8a): bukan status/indikator,
+// murni dekorasi port, dan warnanya (#4A9EFF statis) tidak mengikuti
+// tema Sakuga. Warna default ikon root kini Design.accent (ikut tema
+// aktif); warna kustom pilihan user tetap dipakai apa adanya.
+// File .psd/.psb yang punya JPG pasangan (item 8c, C# HasPreview):
+// kartu thumbnail 88px (gambar JPG + nama di overlay bawah), bukan
+// baris nama — lebar penuh (C# 2 kolom via ThumbnailWrapPanel tidak
+// bisa di model baris-flat port ini; dicatat di PERUBAHAN.md).
 // Chevron punya TouchArea sendiri (pola BatchTreeRow) supaya klik
 // chevron tidak tertelan row-touch (§18.4).
 component MasterTreeRow inherits Rectangle {
@@ -218,7 +229,14 @@ component MasterTreeRow inherits Rectangle {
     in property <bool> row-selected: false;
     in property <bool> row-is-root: false;
     in property <color> row-color: transparent;
+    // true = row-color adalah warna kustom pilihan user; false =
+    // warna default → ikon memakai Design.accent (ikut tema).
+    in property <bool> row-color-custom: false;
     in property <string> row-icon: "";
+    // Thumbnail JPG pasangan (C# HasPreview): true hanya untuk file
+    // .psd/.psb yang JPG-nya berhasil didekode Rust.
+    in property <bool> row-has-preview: false;
+    in property <image> row-thumb;
     callback row-clicked(string);
     callback row-toggle-expand(string);
     // Tooltip (1 Des 2026, C# LogPanelSidebar:120 ToolTip.Tip =
@@ -240,7 +258,9 @@ component MasterTreeRow inherits Rectangle {
     // menerima klik/hover di Slint 1.19.1, 28px ke atas jalan; ambang
     // persis di (26, 28], penyebab di dalam Slint belum dipastikan —
     // jangan "dirapikan" kembali ke 26px tanpa tes klik ulang).
-    height: row-is-dir ? 36px : 28px;
+    // Kartu thumbnail (file .psd/.psb + JPG, item 8c): 92px
+    // (kartu C# 88px + margin 2px atas-bawah).
+    height: row-has-preview ? 92px : (row-is-dir ? 36px : 28px);
     background: row-selected ? Design.accent-subtle : (row-touch.has-hover ? Design.bg-hover : transparent);
     border-radius: Design.radius-sm;
 
@@ -261,7 +281,41 @@ component MasterTreeRow inherits Rectangle {
         }
     }
 
-    HorizontalLayout {
+    // Kartu thumbnail (item 8c, C# HasPreview — Button masterPreview
+    // 88px + Image UniformToFill + nama overlay bawah): hanya untuk
+    // file .psd/.psb yang JPG pasangannya berhasil didekode.
+    // row-touch tingkat baris tetap menutupi kartu penuh (klik =
+    // seleksi, dobel-klik = salin seperti baris biasa).
+    if row-has-preview : Rectangle {
+        x: 0; y: 2px; width: 100%; height: 88px;
+        background: Design.card-bg;
+        border-color: Design.separator;
+        border-width: 1px;
+        border-radius: Design.radius-sm;
+        clip: true;
+        thumb-img := Image {
+            x: 0; y: 0; width: 100%; height: 100%;
+            source: root.row-thumb;
+            image-fit: cover;
+        }
+        Rectangle {
+            x: 0; y: parent.height - 22px; width: 100%; height: 22px;
+            background: #B3000000;
+            Text {
+                text: root.row-name;
+                font-size: 10px;
+                font-weight: 400;
+                color: #FFFFFF;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+                x: 6px;
+                width: parent.width - 12px;
+            }
+        }
+    }
+
+    if !row-has-preview : HorizontalLayout {
         padding-left: 8px + row-depth * 16px;
         padding-right: 8px;
         spacing: 6px;
@@ -298,30 +352,28 @@ component MasterTreeRow inherits Rectangle {
             }
         }
 
-        // Root: dot warna + ikon kustom (C# NodeColorHex/NodeIconKey).
-        if root.row-is-root : VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 10px;
-                height: 10px;
-                border-radius: 5px;
-                background: root.row-color;
-            }
-        }
+        // Root: ikon kustom (C# NodeColorHex/NodeIconKey) — TANPA dot
+        // (item 8a: C# tidak punya dot). Warna kustom pilihan user
+        // dipakai; tanpa pilihan, ikon mengikuti Design.accent
+        // (= tema aktif, termasuk Sakuga).
         if root.row-is-root && root.row-icon != "" : VerticalLayout {
             alignment: center;
             SvgIcon {
                 name: root.row-icon;
                 size: 13px;
-                icon-color: root.row-color;
+                icon-color: root.row-color-custom ? root.row-color : Design.accent;
             }
         }
 
         Text {
             text: root.row-name;
             font-size: 12px;
+            // C#: SEMUA direktori bold (RootFontWeightConverter /
+            // FolderFontWeightConverter: IsDirectory → Bold).
             font-weight: row-is-dir ? 700 : 400;
-            color: row-is-root ? root.row-color : (row-selected ? Design.accent : (row-is-dir ? Design.text-primary : Design.text-secondary));
+            // C#: nama root = TextPrimaryBrush (BUKAN warna kustom —
+            // warna hanya di ikon). Terseleksi = accent.
+            color: row-selected ? Design.accent : (row-is-dir ? Design.text-primary : Design.text-secondary);
             vertical-alignment: center;
             horizontal-stretch: 1;
             overflow: elide;
@@ -424,6 +476,15 @@ export component LogPanelView inherits Rectangle {
     // Breadcrumb (1 Des 2026) — sejajar: "This PC" › drive › folder.
     in property <[string]> ex-crumb-names: [];
     in property <[string]> ex-crumb-paths: [];
+    // Path bar mini mengikuti setting yang sama dengan Explorer penuh
+    // (item 3e, 3 Des 2026): SEBELUMNYA properti ini tidak ada —
+    // bar breadcrumb 32px di tab FILES selalu tampil walau "Show
+    // path bar" sudah dimatikan di Settings, karena panel mini adalah
+    // implementasi terpisah (bukan ExplorerView) dan tidak pernah
+    // menerima nilai setting itu. C#: satu OutputExplorerView yang
+    // sama dipakai di window + panel, jadi IsShowPathBar berlaku di
+    // mana-mana otomatis. Diikat dari AppWindow ex-set-showbar.
+    in property <bool> ex-show-pathbar: true;
     // Quick Access (1 Des 2026) — data YANG SAMA dengan Explorer
     // penuh (AppWindow ex-qa-*, satu sumber:
     // Configs.Explorer.QuickAccess); tambah/hapus di satu tempat
@@ -475,9 +536,16 @@ export component LogPanelView inherits Rectangle {
     // baris yang terlihat (root + turunan yang di-expand); mb-colors /
     // mb-icons sejajar mb-rows (warna + ikon ROOT, transparan / ""
     // untuk baris bukan-root). Indeks = indeks baris tampil.
+    // mb-color-custom (3 Des 2026, item 8a): warna kustom pilihan
+    // user atau bukan (bukan → ikon root ikut Design.accent).
+    // mb-thumbs/mb-has-preview (item 8c): thumbnail JPG pasangan
+    // file .psd/.psb (C# MasterNode.HasPreview).
     in property <[BatchRow]> mb-rows: [];
     in property <[color]> mb-colors: [];
     in property <[string]> mb-icons: [];
+    in property <[bool]> mb-color-custom: [];
+    in property <[image]> mb-thumbs: [];
+    in property <[bool]> mb-has-preview: [];
     // Bar TARGET ala C# `LogPanelSidebar.axaml` (PR #7, 30 Nov 2026):
     // nama folder tujuan salin (output root Forja aktif pertama) +
     // kesiapan target (hijau bila absolut = siap disalin; abu-abu
@@ -711,8 +779,11 @@ export component LogPanelView inherits Rectangle {
                 // naik + path + muat ulang; menembus sampai tepi kiri
                 // panel, di atas sidebar QA (dulu hanya selebar kolom
                 // file — ikon QA jadi tidak sejajar dengan isi).
+                // Menghormati "Show path bar" (item 3e): bila mati,
+                // bar ini hilang (tinggi 0) dan daftar file naik.
                 Rectangle {
-                    height: 32px;
+                    height: root.ex-show-pathbar ? 32px : 0px;
+                    visible: root.ex-show-pathbar;
                     background: Design.bg-input;
                     border-color: Design.border-default;
                     border-width: 1px;
@@ -892,7 +963,10 @@ export component LogPanelView inherits Rectangle {
                         // tidak ter-resolve ke tinggi ex-body. Rumus:
                         // tinggi content-rect − bar breadcrumb 32px
                         // − spacing ex-tab 8px = tinggi ex-body.
-                        height: content-rect.height - 40px;
+                        // Bila path bar disembunyikan (item 3e),
+                        // bar 32px hilang — yang dikurangi tinggal
+                        // spacing 8px.
+                        height: content-rect.height - (root.ex-show-pathbar ? 40px : 8px);
                         background: Design.card-bg;
                         border-radius: Design.radius-sm;
                         VerticalLayout {
@@ -1243,7 +1317,10 @@ export component LogPanelView inherits Rectangle {
                                 row-selected: row.selected;
                                 row-is-root: row.is-root;
                                 row-color: root.mb-colors[i];
+                                row-color-custom: root.mb-color-custom[i];
                                 row-icon: root.mb-icons[i];
+                                row-has-preview: root.mb-has-preview[i];
+                                row-thumb: root.mb-thumbs[i];
                                 // Tooltip = nama baris (C# ToolTip.Tip =
                                 // Name); anchor-x = tengah tab.
                                 tip-x: mb-tab.x + mb-tab.width / 2;

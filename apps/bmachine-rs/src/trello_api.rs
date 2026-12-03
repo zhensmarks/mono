@@ -25,6 +25,62 @@ pub struct TrelloLabel {
 #[allow(dead_code)]
 pub struct TrelloBadges {
     pub attachments: Option<i64>,
+    /// Jumlah item checklist kartu (`badges.checkItems`, C#
+    /// `ChecklistTotal` — dipakai progres, bukan badge DONE).
+    #[serde(rename = "checkItems", default)]
+    pub check_items: Option<i64>,
+    /// Item checklist yang sudah selesai (`badges.checkItemsChecked`,
+    /// C# `ChecklistCompleted`).
+    #[serde(rename = "checkItemsChecked", default)]
+    pub check_items_checked: Option<i64>,
+}
+
+/// Satu item checklist Trello (`checkItems` — C#
+/// `TrelloChecklistItem`: `state` = "complete" / "incomplete").
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(dead_code)]
+pub struct TrelloChecklistItem {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub state: String,
+}
+
+/// Satu checklist milik kartu Trello (C# `TrelloChecklist`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(dead_code)]
+pub struct TrelloChecklist {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(rename = "idCard", default)]
+    pub id_card: String,
+    #[serde(rename = "checkItems", default)]
+    pub check_items: Vec<TrelloChecklistItem>,
+}
+
+/// Nama checklist yang menandai kartu DONE (C# `TrelloCard`:
+/// `#EDITING {ChecklistOwnerName}` — owner = DB `User.Name`,
+/// default "USER"; nama duplikat di C# dibuat
+/// `#EDITING {userName.ToUpper()}`).
+pub fn checklist_done_name(owner_name: &str) -> String {
+    let owner = owner_name.trim();
+    let owner = if owner.is_empty() { "USER" } else { owner };
+    format!("#EDITING {}", owner)
+}
+
+/// DONE ala C# `TrelloCard.IsChecklistDone` /
+/// `ChecklistStatusLabel`: kartu punya checklist yang namanya
+/// (trim, tak peka huruf besar/kecil) sama dengan
+/// `#EDITING <owner>`. BUKAN "semua item selesai" — centang item
+/// tidak membalik badge; yang membalik adalah checklist bernama
+/// itu (dibuat lewat duplikat, C# `DuplicateChecklist`).
+pub fn is_checklist_done(checklist_names: &[String], owner_name: &str) -> bool {
+    let want = checklist_done_name(owner_name).to_lowercase();
+    checklist_names
+        .iter()
+        .any(|n| n.trim().to_lowercase() == want)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -38,6 +94,12 @@ pub struct TrelloCardItem {
     pub short_url: Option<String>,
     pub labels: Option<Vec<TrelloLabel>>,
     pub badges: Option<TrelloBadges>,
+    /// Checklist kartu (`checklists=all` di `fetch_cards`, C#
+    /// `GET /lists/{id}/cards?...&checklists=all` — dipakai badge
+    /// TODO/DONE tanpa buka panel). `None` bila server tidak
+    /// mengembalikannya (kantor / tanpa checklist) → badge TODO.
+    #[serde(default)]
+    pub checklists: Option<Vec<TrelloChecklist>>,
     /// Posisi kartu di list (Trello `pos`, float — dipakai hitung
     /// posisi baru saat drag reorder, ala C# `TrelloCard.Pos`).
     #[serde(default)]
@@ -361,7 +423,7 @@ impl TrelloApiService {
             .map_err(|e| e.to_string())?;
 
         let url = format!(
-            "{}?key={}&token={}&fields=name,desc,due,id,shortUrl,labels,badges,pos",
+            "{}?key={}&token={}&fields=name,desc,due,id,shortUrl,labels,badges,pos&checklists=all",
             endpoint(base_url, &format!("/lists/{}/cards", list_id.trim())),
             api_key.trim(),
             token.trim()
@@ -511,6 +573,150 @@ impl TrelloApiService {
         let comments: Vec<TrelloComment> =
             res.json().map_err(|e| format!("JSON parse error: {}", e))?;
         Ok(comments)
+    }
+
+    /// Muat checklist kartu dari Trello (`GET /cards/{id}/checklists`,
+    /// C# `SyncChecklists` — `fields=id,name,idCard&checkItems=all&
+    /// checkItem_fields=id,name,state,pos`). Server kantor mungkin
+    /// 404 (di luar 5 endpoint spek) — pemanggil menampilkan catatan,
+    /// bukan error keras.
+    pub fn fetch_checklists(
+        base_url: &str,
+        api_key: &str,
+        token: &str,
+        card_id: &str,
+    ) -> Result<Vec<TrelloChecklist>, String> {
+        let client = reqwest::blocking::Client::builder()
+            .timeout(std::time::Duration::from_secs(10))
+            .build()
+            .map_err(|e| e.to_string())?;
+        let url = format!(
+            "{}?key={}&token={}&fields=id,name,idCard&checkItems=all&checkItem_fields=id,name,state,pos",
+            endpoint(base_url, &format!("/cards/{}/checklists", card_id.trim())),
+            api_key.trim(),
+            token.trim()
+        );
+        let res = client
+            .get(&url)
+            .send()
+            .map_err(|e| format!("HTTP request gagal: {}", e))?;
+        if !res.status().is_success() {
+            return Err(format!("Gagal muat checklist: {}", res.status()));
+        }
+        let lists: Vec<TrelloChecklist> =
+            res.json().map_err(|e| format!("JSON parse error: {}", e))?;
+        Ok(lists)
+    }
+
+    /// Centang / batalkan satu item checklist (`PUT
+    /// /cards/{cardId}/checkItem/{itemId}?state=complete|incomplete`,
+    /// C# `ToggleCheckItem`). Sukses tidak membalik badge DONE
+    /// dengan sendirinya (aturan nama — lihat `is_checklist_done`);
+    /// pemanggil memuat ulang checklist + menghitung ulang badge.
+    pub fn toggle_check_item(
+        base_url: &str,
+        api_key: &str,
+        token: &str,
+        card_id: &str,
+        item_id: &str,
+        complete: bool,
+    ) -> Result<(), String> {
+        let client = reqwest::blocking::Client::builder()
+            .timeout(std::time::Duration::from_secs(10))
+            .build()
+            .map_err(|e| e.to_string())?;
+        let url = endpoint(
+            base_url,
+            &format!(
+                "/cards/{}/checkItem/{}",
+                card_id.trim(),
+                item_id.trim()
+            ),
+        );
+        let state = if complete { "complete" } else { "incomplete" };
+        let res = client
+            .put(&url)
+            .query(&[
+                ("key", api_key.trim()),
+                ("token", token.trim()),
+                ("state", state),
+            ])
+            .send()
+            .map_err(|e| format!("HTTP request gagal: {}", e))?;
+        if !res.status().is_success() {
+            return Err(format!("Gagal ubah item checklist: {}", res.status()));
+        }
+        Ok(())
+    }
+
+    /// Duplikat checklist (C# `DuplicateChecklist` — jalan kartu
+    /// jadi DONE: salin checklist sumber dengan nama
+    /// `#EDITING <owner>`): `POST /checklists?idCard=..&
+    /// idChecklistSource=..&name=..`. Tanpa sumber (`None`) Trello
+    /// membuat checklist KOSONG bernama itu (perpanjangan dari C# —
+    /// C# tidak punya jalur buat-kosong; ini satu-satunya cara kartu
+    /// tanpa checklist bisa jadi DONE tanpa keluar app).
+    pub fn duplicate_checklist(
+        base_url: &str,
+        api_key: &str,
+        token: &str,
+        card_id: &str,
+        source_id: Option<&str>,
+        name: &str,
+    ) -> Result<TrelloChecklist, String> {
+        let client = reqwest::blocking::Client::builder()
+            .timeout(std::time::Duration::from_secs(10))
+            .build()
+            .map_err(|e| e.to_string())?;
+        let url = endpoint(base_url, "/checklists");
+        let mut q: Vec<(&str, &str)> = vec![
+            ("key", api_key.trim()),
+            ("token", token.trim()),
+            ("idCard", card_id.trim()),
+            ("name", name),
+        ];
+        if let Some(src) = source_id.filter(|s| !s.trim().is_empty()) {
+            q.push(("idChecklistSource", src.trim()));
+        }
+        let res = client
+            .post(&url)
+            .query(&q)
+            .send()
+            .map_err(|e| format!("HTTP request gagal: {}", e))?;
+        if !res.status().is_success() {
+            return Err(format!("Gagal duplikat checklist: {}", res.status()));
+        }
+        res.json::<TrelloChecklist>()
+            .map_err(|e| format!("JSON parse error: {}", e))
+    }
+
+    /// Hapus checklist (`DELETE /checklists/{id}`, C#
+    /// `DeleteChecklist` — menghapus checklist `#EDITING <owner>`
+    /// mengembalikan badge jadi TODO).
+    pub fn delete_checklist(
+        base_url: &str,
+        api_key: &str,
+        token: &str,
+        checklist_id: &str,
+    ) -> Result<(), String> {
+        let client = reqwest::blocking::Client::builder()
+            .timeout(std::time::Duration::from_secs(10))
+            .build()
+            .map_err(|e| e.to_string())?;
+        let url = format!(
+            "{}?key={}&token={}",
+            endpoint(base_url, &format!("/checklists/{}", checklist_id.trim())),
+            api_key.trim(),
+            token.trim()
+        );
+        let res = client
+            .delete(&url)
+            .send()
+            .map_err(|e| format!("HTTP request gagal: {}", e))?;
+        if !res.status().is_success() {
+            return Err(format!("Gagal hapus checklist: {}", res.status()));
+        }
+        Ok(())
     }
 }
 
@@ -926,5 +1132,243 @@ mod tests {
         assert!(matches_autocomplete_filter(".51 EDITING SUSULAN", "51"));
         assert!(!matches_autocomplete_filter("E. 5 EDITING", "qc"));
         assert!(!matches_autocomplete_filter("ABENG", "xyz"));
+    }
+
+    #[test]
+    fn checklist_done_name_uses_owner_or_user_default() {
+        assert_eq!(checklist_done_name("abeng"), "#EDITING abeng");
+        assert_eq!(checklist_done_name("  ABENG  "), "#EDITING ABENG");
+        assert_eq!(checklist_done_name(""), "#EDITING USER");
+        assert_eq!(checklist_done_name("   "), "#EDITING USER");
+    }
+
+    #[test]
+    fn is_checklist_done_follows_csharp_name_rule() {
+        // DONE = ada checklist bernama "#EDITING <owner>" (trim,
+        // tak peka huruf) — C# TrelloCard.HasEditingChecklist.
+        let names = vec!["QC ABENG".to_string(), "#EDITING abeng".to_string()];
+        assert!(is_checklist_done(&names, "abeng"));
+        assert!(is_checklist_done(&names, "ABENG"));
+        assert!(is_checklist_done(&["  #editing ABENG ".to_string()], "abeng"));
+        // Nama lain / tanpa checklist / owner beda = TODO — walau
+        // semua item selesai, itu BUKAN aturan C#.
+        assert!(!is_checklist_done(&["QC ABENG".to_string()], "abeng"));
+        assert!(!is_checklist_done(&[], "abeng"));
+        assert!(!is_checklist_done(&["#EDITING fenti".to_string()], "abeng"));
+        assert!(!is_checklist_done(&["#EDITING".to_string()], "abeng"));
+    }
+
+    #[test]
+    fn fetch_checklists_parses_groups_and_item_states() {
+        // GET /cards/{id}/checklists -> array checklist + checkItems.
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let base = format!("http://127.0.0.1:{}/api", port);
+        let body = r##"[{"id":"cl-1","name":"QC ABENG","idCard":"card-9","checkItems":[{"id":"ci-1","name":"Crop foto","state":"complete","pos":10000},{"id":"ci-2","name":"Logo terlihat","state":"incomplete","pos":20000}]},{"id":"cl-2","name":"#EDITING ABENG","idCard":"card-9","checkItems":[]}]"##;
+
+        let handle = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+                .unwrap();
+            let mut buf = Vec::new();
+            let mut chunk = [0u8; 1024];
+            loop {
+                let n = stream.read(&mut chunk).unwrap();
+                if n == 0 {
+                    break;
+                }
+                buf.extend_from_slice(&chunk[..n]);
+                if buf.windows(4).position(|w| w == b"\r\n\r\n").is_some() {
+                    break;
+                }
+            }
+            let req = String::from_utf8_lossy(&buf).to_string();
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = stream.write_all(resp.as_bytes());
+            req
+        });
+
+        let r = TrelloApiService::fetch_checklists(&base, "kunci", "token", "card-9");
+        assert!(r.is_ok(), "fetch_checklists gagal: {:?}", r.err());
+        let lists = r.unwrap();
+        assert_eq!(lists.len(), 2);
+        assert_eq!(lists[0].name, "QC ABENG");
+        assert_eq!(lists[0].check_items.len(), 2);
+        assert_eq!(lists[0].check_items[0].state, "complete");
+        assert_eq!(lists[0].check_items[1].state, "incomplete");
+        assert_eq!(lists[1].name, "#EDITING ABENG");
+        let names: Vec<String> = lists.iter().map(|c| c.name.clone()).collect();
+        assert!(is_checklist_done(&names, "abeng"));
+        let req = handle.join().unwrap();
+        assert!(
+            req.starts_with("GET /api/cards/card-9/checklists?key=kunci&token=token&fields=id,name,idCard&checkItems=all&checkItem_fields=id,name,state,pos "),
+            "request line salah: {}",
+            req.lines().next().unwrap_or("")
+        );
+    }
+
+    #[test]
+    fn toggle_check_item_puts_state_to_custom_base_url() {
+        // PUT /cards/{id}/checkItem/{itemId}?key=&token=&state=complete.
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let base = format!("http://127.0.0.1:{}/api", port);
+
+        let handle = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+                .unwrap();
+            let mut buf = Vec::new();
+            let mut chunk = [0u8; 1024];
+            loop {
+                let n = stream.read(&mut chunk).unwrap();
+                if n == 0 {
+                    break;
+                }
+                buf.extend_from_slice(&chunk[..n]);
+                if buf.windows(4).position(|w| w == b"\r\n\r\n").is_some() {
+                    break;
+                }
+            }
+            let req = String::from_utf8_lossy(&buf).to_string();
+            let resp =
+                b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}";
+            let _ = stream.write_all(resp);
+            req
+        });
+
+        let r = TrelloApiService::toggle_check_item(&base, "kunci", "token", "card-9", "ci-2", true);
+        assert!(r.is_ok(), "toggle_check_item gagal: {:?}", r.err());
+        let req = handle.join().unwrap();
+        assert!(
+            req.starts_with("PUT /api/cards/card-9/checkItem/ci-2?key=kunci&token=token&state=complete "),
+            "request line salah: {}",
+            req.lines().next().unwrap_or("")
+        );
+    }
+
+    #[test]
+    fn duplicate_checklist_posts_with_source_and_name() {
+        // POST /checklists?idCard=..&idChecklistSource=..&name=.. (+key/token).
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let base = format!("http://127.0.0.1:{}/api", port);
+        let body = r##"{"id":"cl-baru","name":"#EDITING ABENG","idCard":"card-9","checkItems":[{"id":"ci-9","name":"Crop foto","state":"complete","pos":10000}]}"##;
+
+        let handle = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+                .unwrap();
+            let mut buf = Vec::new();
+            let mut chunk = [0u8; 1024];
+            loop {
+                let n = stream.read(&mut chunk).unwrap();
+                if n == 0 {
+                    break;
+                }
+                buf.extend_from_slice(&chunk[..n]);
+                if buf.windows(4).position(|w| w == b"\r\n\r\n").is_some() {
+                    break;
+                }
+            }
+            let req = String::from_utf8_lossy(&buf).to_string();
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = stream.write_all(resp.as_bytes());
+            req
+        });
+
+        let r = TrelloApiService::duplicate_checklist(
+            &base,
+            "kunci",
+            "token",
+            "card-9",
+            Some("cl-1"),
+            "#EDITING ABENG",
+        );
+        assert!(r.is_ok(), "duplicate_checklist gagal: {:?}", r.err());
+        let created = r.unwrap();
+        assert_eq!(created.id, "cl-baru");
+        assert_eq!(created.name, "#EDITING ABENG");
+        assert_eq!(created.check_items.len(), 1);
+        let req = handle.join().unwrap();
+        let first = req.lines().next().unwrap_or("").to_string();
+        assert!(
+            first.starts_with("POST /api/checklists?"),
+            "request line salah: {}",
+            first
+        );
+        for part in [
+            "key=kunci",
+            "token=token",
+            "idCard=card-9",
+            "idChecklistSource=cl-1",
+            "name=%23EDITING+ABENG",
+        ] {
+            assert!(first.contains(part), "query kurang {}: {}", part, first);
+        }
+    }
+
+    #[test]
+    fn delete_checklist_deletes_to_custom_base_url() {
+        // DELETE /checklists/{id}?key=&token=.
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let base = format!("http://127.0.0.1:{}/api", port);
+
+        let handle = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+                .unwrap();
+            let mut buf = Vec::new();
+            let mut chunk = [0u8; 1024];
+            loop {
+                let n = stream.read(&mut chunk).unwrap();
+                if n == 0 {
+                    break;
+                }
+                buf.extend_from_slice(&chunk[..n]);
+                if buf.windows(4).position(|w| w == b"\r\n\r\n").is_some() {
+                    break;
+                }
+            }
+            let req = String::from_utf8_lossy(&buf).to_string();
+            let resp =
+                b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}";
+            let _ = stream.write_all(resp);
+            req
+        });
+
+        let r = TrelloApiService::delete_checklist(&base, "kunci", "token", "cl-1");
+        assert!(r.is_ok(), "delete_checklist gagal: {:?}", r.err());
+        let req = handle.join().unwrap();
+        assert!(
+            req.starts_with("DELETE /api/checklists/cl-1?key=kunci&token=token "),
+            "request line salah: {}",
+            req.lines().next().unwrap_or("")
+        );
     }
 }

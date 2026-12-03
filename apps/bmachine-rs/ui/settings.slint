@@ -1091,12 +1091,23 @@ export component SettingsView inherits Rectangle {
     // Gaya mata maskot ("nusa" | "baymax" | "bulat") — berlaku ke
     // mata notch + blob pet bawaan (bukan sprite PetDex).
     in-out property <string> notch-eye-style: "nusa";
-    // Warna pill notch (kustom, default hitam — abeng 28 Nov
-    // 19:37). Terikat dua arah ke AppWindow; hex-good = nilai
-    // terakhir yang valid (dipakai kembalikan bila ketikan salah).
+    // Warna pill notch (3 Des 2026, item 6): kustom bila hex
+    // terisi; hex KOSONG = ikuti tema (permukaan kartu tema).
+    // Terikat dua arah ke AppWindow; hex-good = nilai terakhir
+    // yang valid (dipakai kembalikan bila ketikan salah; "" =
+    // ikut tema). `notch-pill-color-effective` = warna efektif
+    // (pratinjau saat mengikuti tema).
     in-out property <color> notch-pill-color: #000000;
-    in-out property <string> notch-pill-hex: "#000000";
-    in-out property <string> notch-pill-hex-good: "#000000";
+    in-out property <color> notch-pill-color-effective: #000000;
+    in-out property <string> notch-pill-hex: "";
+    in-out property <string> notch-pill-hex-good: "";
+    // Warna aksen/glow notch — pola SAMA seperti pill (kustom
+    // bila hex terisi; kosong = aksen tema). Baru ada UI-nya
+    // 3 Des 2026 (dulu hanya DB + default biru Aksara).
+    in-out property <color> notch-glow-color: #3388ff;
+    in-out property <color> notch-glow-color-effective: #3388ff;
+    in-out property <string> notch-glow-hex: "";
+    in-out property <string> notch-glow-hex-good: "";
     // Gaya ring radial ("glass" | "hud" | "flat") — terikat dua
     // arah ke AppWindow. Jumlah segmen ring DITURUNKAN dari slot
     // terlihat (DB `Radial.Slots`); picker "Jumlah segmen" dihapus
@@ -1115,6 +1126,11 @@ export component SettingsView inherits Rectangle {
     in-out property <[string]> radial-slot-members: [];
     in-out property <[string]> radial-slot-member-labels: [];
     in-out property <[bool]> radial-slot-member-missing: [];
+    // Ikon + nama file tiap anggota grup (didorong Rust di
+    // push_radial_editor_selection — tampil di baris anggota,
+    // ala C# MemberItems: ikon/kode + nama + nama asli file).
+    in-out property <[string]> radial-slot-member-icons: [];
+    in-out property <[string]> radial-slot-member-files: [];
     in-out property <int> radial-sel-idx: -1;
     in-out property <[string]> radial-icon-names: [];
     // File .jsx slot terpilih ada atau tidak (didorong Rust saat
@@ -1148,8 +1164,14 @@ export component SettingsView inherits Rectangle {
     property <string> radial-edit-icon: "";
     // Indeks ikon di radial-icon-names — DITULIS RUST (push saat
     // pilihan berubah) karena Slint tidak punya index-of; terikat
-    // dua arah ke AppWindow supaya ComboBox ikut berubah.
+    // dua arah ke AppWindow supaya grid picker ikut berubah.
     in-out property <int> radial-edit-icon-idx: 0;
+    // Picker ikon visual (item 2, 3 Des 2026 — ganti dropdown
+    // teks): true = grid ikon terbuka di bawah baris Ikon.
+    property <bool> radial-icon-picker-open: false;
+    // Nama ikon yang sedang di-hover di grid (pengganti tooltip
+    // C# — Slint tidak punya tooltip).
+    property <string> radial-icon-hover-name: "";
     property <int> radial-edit-kind-idx: 0;
     property <bool> radial-edit-visible: true;
     property <string> radial-edit-jsx: "";
@@ -1173,11 +1195,18 @@ export component SettingsView inherits Rectangle {
         if (root.radial-slot-ids[root.radial-editor-page * 8 + 7] == "") { return 7; }
         return -1;
     }
+    // File .jsx / anggota berubah dari Rust SESUDAH dialog pilih
+    // file ditutup di thread latar (5b: callback pick async) —
+    // muat ulang field rincian supaya TextField File .jsx ikut
+    // menampilkan path yang baru dipilih (array model diganti
+    // Rust, field edit lokal tidak ikut berubah sendiri).
+    changed radial-slot-jsx => { root.radial-load-selected(); }
     // Salin slot terpilih ke field rincian (dipanggil sesudah pilih /
     // simpan / pindah / tambah — model di Rust sudah diperbarui saat
     // callback kembali). Indeks ikon didorong Rust
     // (app-radial-edit-icon-idx) karena Slint tidak punya index-of.
     function radial-load-selected() {
+        root.radial-icon-picker-open = false;
         let idx: int = root.radial-sel-idx;
         if (idx < 0 || idx >= root.radial-slot-ids.length || root.radial-slot-ids[idx] == "") {
             root.radial-edit-label = "";
@@ -4121,18 +4150,23 @@ export component SettingsView inherits Rectangle {
                         ShortcutRow { keys: "Alt+D"; action: "Fokus address bar"; }
                         ShortcutRow { keys: "Ctrl+F"; action: "Cari file"; }
                         ShortcutRow { keys: "F2"; action: "Ganti nama"; }
+                        ShortcutRow { keys: "Return"; action: "Buka item"; }
                         ShortcutRow { keys: "Ctrl+C/X/V"; action: "Salin / potong / tempel"; }
                         ShortcutRow { keys: "Ctrl+Z"; action: "Urungkan"; }
                         ShortcutRow { keys: "Ctrl+A"; action: "Pilih semua"; }
-                        ShortcutRow { keys: "Delete"; action: "Hapus (Recycle Bin)"; }
+                        ShortcutRow { keys: "Delete / Ctrl+D"; action: "Hapus (Recycle Bin)"; }
                         ShortcutRow { keys: "Shift+Delete"; action: "Hapus permanen"; }
                         ShortcutRow { keys: "Ctrl+N"; action: "Window Explorer baru"; }
                         ShortcutRow { keys: "Ctrl+T / Ctrl+W"; action: "Tab baru / tutup tab"; }
                         ShortcutRow { keys: "Ctrl+Tab"; action: "Tab berikut"; }
                         ShortcutRow { keys: "Alt+Kiri/Kanan/Atas"; action: "Mundur / maju / naik"; }
-                        ShortcutRow { keys: "Ctrl+Shift+1-5"; action: "Ganti layout Explorer"; }
+                        ShortcutRow { keys: "Backspace"; action: "Mundur"; }
+                        ShortcutRow { keys: "Shift+Backspace"; action: "Maju"; }
+                        ShortcutRow { keys: "Ctrl+Shift+1-6"; action: "Ganti layout Explorer"; }
                         ShortcutRow { keys: "Ctrl+Shift+N"; action: "Folder baru"; }
+                        ShortcutRow { keys: "Ctrl+Shift+T"; action: "File baru"; }
                         ShortcutRow { keys: "Ctrl+Shift+C"; action: "Salin path"; }
+                        ShortcutRow { keys: "Ctrl+Shift+V"; action: "Tempel path"; }
                         ShortcutRow { keys: "F5"; action: "Muat ulang"; }
                         HorizontalLayout {
                             alignment: end;
@@ -4797,23 +4831,26 @@ export component SettingsView inherits Rectangle {
 
                         
 
-                        // Warna pill notch (kustom, default hitam —
-                        // abeng 28 Nov 19:37). Bukan warna tema: pill
-                        // selalu memakai warna ini di tema apa pun;
-                        // mata/mulut diturunkan otomatis dari warna
+                        // Warna pill notch (3 Des 2026, item 6):
+                        // kustom bila hex terisi — MENANG atas tema
+                        // di semua preset, termasuk Sakuga (dulu
+                        // Sakuga memaksa pill pink #FF2E63); hex
+                        // KOSONG = ikuti tema (permukaan kartu).
+                        // Pratinjau menampilkan warna EFEKTIF.
+                        // Mata/mulut diturunkan otomatis dari warna
                         // pill supaya tetap terbaca. Pola baris sama
                         // seperti Accent di Appearance (preview +
                         // field hex + swatch).
                         SettingRow {
                             title: "Warna pill";
-                            desc: "Warna pill notch — default hitam; ketik #RRGGBB + Enter atau pilih swatch. Mata dan mulut menyesuaikan otomatis supaya tetap terbaca";
+                            desc: "Warna pill notch — ketik #RRGGBB + Enter atau pilih swatch. Kosongkan field (atau tombol Ikuti tema) untuk kembali mengikuti tema. Mata dan mulut menyesuaikan otomatis supaya tetap terbaca";
                             stacked: root.stacked;
                             HorizontalLayout {
                                 spacing: root.stacked ? 2px : root.hex-compact ? 2px : 8px;
                                 height: 36px;
                                 Rectangle {
                                     width: 36px; height: 36px;
-                                    background: root.notch-pill-color;
+                                    background: root.notch-pill-hex == "" ? root.notch-pill-color-effective : root.notch-pill-color;
                                     border-color: Design.border-hover;
                                     border-width: 1px;
                                     border-radius: Design.radius-sm;
@@ -4821,7 +4858,7 @@ export component SettingsView inherits Rectangle {
                                 TextField {
                                     width: root.stacked ? 80px : root.hex-compact ? 96px : 120px;
                                     text <=> root.notch-pill-hex;
-                                    placeholder: "#000000";
+                                    placeholder: "Ikuti tema";
                                     edited(text) => { root.notch-pill-hex = text; }
                                     accepted(text) => {
                                         root.notch-pill-hex = text;
@@ -4831,32 +4868,128 @@ export component SettingsView inherits Rectangle {
                                 SwatchDot {
                                     swatch: #000000;
                                     compact: root.stacked;
-                                    selected: root.notch-pill-color == #000000;
+                                    selected: root.notch-pill-hex != "" && root.notch-pill-color == #000000;
                                     clicked => { root.notch-pill-color = #000000; root.notch-pill-hex = "#000000"; root.notch-pill-hex-good = "#000000"; root.notch-settings-changed(); root.toast("Warna pill #000000 diterapkan"); }
                                 }
                                 SwatchDot {
                                     swatch: #ffffff;
                                     compact: root.stacked;
-                                    selected: root.notch-pill-color == #ffffff;
+                                    selected: root.notch-pill-hex != "" && root.notch-pill-color == #ffffff;
                                     clicked => { root.notch-pill-color = #ffffff; root.notch-pill-hex = "#ffffff"; root.notch-pill-hex-good = "#ffffff"; root.notch-settings-changed(); root.toast("Warna pill #ffffff diterapkan"); }
                                 }
                                 SwatchDot {
                                     swatch: #3b82f6;
                                     compact: root.stacked;
-                                    selected: root.notch-pill-color == #3b82f6;
+                                    selected: root.notch-pill-hex != "" && root.notch-pill-color == #3b82f6;
                                     clicked => { root.notch-pill-color = #3b82f6; root.notch-pill-hex = "#3b82f6"; root.notch-pill-hex-good = "#3b82f6"; root.notch-settings-changed(); root.toast("Warna pill #3b82f6 diterapkan"); }
                                 }
                                 SwatchDot {
                                     swatch: #f97316;
                                     compact: root.stacked;
-                                    selected: root.notch-pill-color == #f97316;
+                                    selected: root.notch-pill-hex != "" && root.notch-pill-color == #f97316;
                                     clicked => { root.notch-pill-color = #f97316; root.notch-pill-hex = "#f97316"; root.notch-pill-hex-good = "#f97316"; root.notch-settings-changed(); root.toast("Warna pill #f97316 diterapkan"); }
                                 }
                                 SwatchDot {
                                     swatch: #2dd4bf;
                                     compact: root.stacked;
-                                    selected: root.notch-pill-color == #2dd4bf;
+                                    selected: root.notch-pill-hex != "" && root.notch-pill-color == #2dd4bf;
                                     clicked => { root.notch-pill-color = #2dd4bf; root.notch-pill-hex = "#2dd4bf"; root.notch-pill-hex-good = "#2dd4bf"; root.notch-settings-changed(); root.toast("Warna pill #2dd4bf diterapkan"); }
+                                }
+                            }
+                            // Baris kedua (tombol di baris yang sama
+                            // meluap di konten sempit 288px): kosongkan
+                            // hex kustom → pill kembali mengikuti tema.
+                            HorizontalLayout {
+                                spacing: 8px;
+                                height: 36px;
+                                Btn {
+                                    label: "IKUTI TEMA";
+                                    variant: "ghost";
+                                    small: true;
+                                    clicked => { root.notch-pill-hex = ""; root.notch-pill-hex-good = ""; root.notch-settings-changed(); root.toast("Warna pill mengikuti tema"); }
+                                }
+                                Text {
+                                    text: root.notch-pill-hex == "" ? "Mengikuti tema" : "Kustom " + root.notch-pill-hex;
+                                    font-size: Design.font-body;
+                                    color: Design.text-muted;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        // Warna aksen/glow notch (3 Des 2026,
+                        // item 6): pola SAMA seperti pill — kustom
+                        // bila hex terisi (menang atas tema),
+                        // kosong = aksen tema (Design.accent).
+                        SettingRow {
+                            title: "Warna aksen (glow)";
+                            desc: "Warna glow/aksen di dalam island — ketik #RRGGBB + Enter atau pilih swatch. Kosongkan field (atau tombol Ikuti tema) untuk kembali mengikuti aksen tema";
+                            stacked: root.stacked;
+                            HorizontalLayout {
+                                spacing: root.stacked ? 2px : root.hex-compact ? 2px : 8px;
+                                height: 36px;
+                                Rectangle {
+                                    width: 36px; height: 36px;
+                                    background: root.notch-glow-hex == "" ? root.notch-glow-color-effective : root.notch-glow-color;
+                                    border-color: Design.border-hover;
+                                    border-width: 1px;
+                                    border-radius: Design.radius-sm;
+                                }
+                                TextField {
+                                    width: root.stacked ? 80px : root.hex-compact ? 96px : 120px;
+                                    text <=> root.notch-glow-hex;
+                                    placeholder: "Ikuti tema";
+                                    edited(text) => { root.notch-glow-hex = text; }
+                                    accepted(text) => {
+                                        root.notch-glow-hex = text;
+                                        root.notch-settings-changed();
+                                    }
+                                }
+                                SwatchDot {
+                                    swatch: #3388ff;
+                                    compact: root.stacked;
+                                    selected: root.notch-glow-hex != "" && root.notch-glow-color == #3388ff;
+                                    clicked => { root.notch-glow-color = #3388ff; root.notch-glow-hex = "#3388ff"; root.notch-glow-hex-good = "#3388ff"; root.notch-settings-changed(); root.toast("Warna aksen #3388ff diterapkan"); }
+                                }
+                                SwatchDot {
+                                    swatch: #8b5cf6;
+                                    compact: root.stacked;
+                                    selected: root.notch-glow-hex != "" && root.notch-glow-color == #8b5cf6;
+                                    clicked => { root.notch-glow-color = #8b5cf6; root.notch-glow-hex = "#8b5cf6"; root.notch-glow-hex-good = "#8b5cf6"; root.notch-settings-changed(); root.toast("Warna aksen #8b5cf6 diterapkan"); }
+                                }
+                                SwatchDot {
+                                    swatch: #22d3ee;
+                                    compact: root.stacked;
+                                    selected: root.notch-glow-hex != "" && root.notch-glow-color == #22d3ee;
+                                    clicked => { root.notch-glow-color = #22d3ee; root.notch-glow-hex = "#22d3ee"; root.notch-glow-hex-good = "#22d3ee"; root.notch-settings-changed(); root.toast("Warna aksen #22d3ee diterapkan"); }
+                                }
+                                SwatchDot {
+                                    swatch: #ffc700;
+                                    compact: root.stacked;
+                                    selected: root.notch-glow-hex != "" && root.notch-glow-color == #ffc700;
+                                    clicked => { root.notch-glow-color = #ffc700; root.notch-glow-hex = "#ffc700"; root.notch-glow-hex-good = "#ffc700"; root.notch-settings-changed(); root.toast("Warna aksen #ffc700 diterapkan"); }
+                                }
+                                SwatchDot {
+                                    swatch: #f97316;
+                                    compact: root.stacked;
+                                    selected: root.notch-glow-hex != "" && root.notch-glow-color == #f97316;
+                                    clicked => { root.notch-glow-color = #f97316; root.notch-glow-hex = "#f97316"; root.notch-glow-hex-good = "#f97316"; root.notch-settings-changed(); root.toast("Warna aksen #f97316 diterapkan"); }
+                                }
+                            }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                height: 36px;
+                                Btn {
+                                    label: "IKUTI TEMA";
+                                    variant: "ghost";
+                                    small: true;
+                                    clicked => { root.notch-glow-hex = ""; root.notch-glow-hex-good = ""; root.notch-settings-changed(); root.toast("Warna aksen mengikuti tema"); }
+                                }
+                                Text {
+                                    text: root.notch-glow-hex == "" ? "Mengikuti tema" : "Kustom " + root.notch-glow-hex;
+                                    font-size: Design.font-body;
+                                    color: Design.text-muted;
+                                    vertical-alignment: center;
                                 }
                             }
                         }
@@ -5179,57 +5312,11 @@ export component SettingsView inherits Rectangle {
                                             letter-spacing: 1px;
                                             color: Design.text-primary;
                                         }
-                                        SettingRow {
-                                            title: "Nama slot";
-                                            desc: "Tampil di tengah roda saat di-hover";
-                                            stacked: root.stacked;
-                                            TextField {
-                                                width: root.stacked ? parent.width : 220px;
-                                                text <=> root.radial-edit-label;
-                                            }
-                                        }
-                                        SettingRow {
-                                            title: "Kode singkat";
-                                            desc: "Tampil di tombol roda (max 4 huruf)";
-                                            stacked: root.stacked;
-                                            TextField {
-                                                width: root.stacked ? parent.width : 120px;
-                                                text <=> root.radial-edit-short;
-                                            }
-                                        }
-                                        SettingRow {
-                                            title: "Ikon";
-                                            desc: "Ikon tombol roda";
-                                            stacked: root.stacked;
-                                            HorizontalLayout {
-                                                spacing: 8px;
-                                                ComboBox {
-                                                    width: 180px;
-                                                    model: root.radial-icon-names;
-                                                    current-index <=> root.radial-edit-icon-idx;
-                                                    // Mode popup (PR #3): overlay, tidak
-                                                    // mendorong konten.
-                                                    popup: true;
-                                                    popup-id: "settings-radial-icon";
-                                                    popup-result-id: root.popup-result-id;
-                                                    popup-result-index: root.popup-result-index;
-                                                    popup-result-seq: root.popup-result-seq;
-                                                    request-popup(ax, ay, aw, ah, id, idx) => {
-                                                        root.combo-popup-model = root.radial-icon-names;
-                                                        root.open-combo-popup(ax, ay, aw, ah, id, idx);
-                                                    }
-                                                    selected(i) => { root.radial-edit-icon = root.radial-icon-names[i]; }
-                                                }
-                                                if root.radial-edit-icon != "" : VerticalLayout {
-                                                    alignment: center;
-                                                    SvgIcon {
-                                                        name: root.radial-edit-icon;
-                                                        size: 20px;
-                                                        icon-color: Design.accent;
-                                                    }
-                                                }
-                                            }
-                                        }
+                                        // Jenis slot PALING ATAS (item
+                                        // 5a, 3 Des 2026): begitu pilih
+                                        // Grup, di bawahnya langsung
+                                        // muncul nama + ikon grup, lalu
+                                        // file-file anggotanya.
                                         SettingRow {
                                             title: "Jenis slot";
                                             desc: "Aksi = satu JSX; Submenu = tab DOC; Grup = beberapa JSX; Nav = pindah halaman";
@@ -5252,6 +5339,154 @@ export component SettingsView inherits Rectangle {
                                             }
                                         }
                                         SettingRow {
+                                            title: root.radial-edit-kind-idx == 2 ? "Nama grup" : "Nama slot";
+                                            desc: root.radial-edit-kind-idx == 2 ? "Nama grup yang tampil di roda" : "Tampil di tengah roda saat di-hover";
+                                            stacked: root.stacked;
+                                            TextField {
+                                                width: root.stacked ? parent.width : 220px;
+                                                text <=> root.radial-edit-label;
+                                            }
+                                        }
+                                        SettingRow {
+                                            title: "Kode singkat";
+                                            desc: "Tampil di tombol roda (max 4 huruf)";
+                                            stacked: root.stacked;
+                                            TextField {
+                                                width: root.stacked ? parent.width : 120px;
+                                                text <=> root.radial-edit-short;
+                                            }
+                                        }
+                                        SettingRow {
+                                            title: root.radial-edit-kind-idx == 2 ? "Ikon grup" : "Ikon";
+                                            desc: "Ikon tombol roda — klik untuk memilih dari grid";
+                                            stacked: root.stacked;
+                                            Rectangle {
+                                                width: root.stacked ? parent.width : 220px;
+                                                height: 36px;
+                                                background: Design.bg-input;
+                                                border-color: root.radial-icon-picker-open ? Design.accent : Design.separator;
+                                                border-width: 1px;
+                                                border-radius: Design.radius-sm;
+                                                HorizontalLayout {
+                                                    width: 100%;
+                                                    height: 100%;
+                                                    padding-left: 10px;
+                                                    padding-right: 10px;
+                                                    spacing: 8px;
+                                                    if root.radial-edit-icon != "" : VerticalLayout {
+                                                        alignment: center;
+                                                        SvgIcon {
+                                                            name: root.radial-edit-icon;
+                                                            size: 20px;
+                                                            icon-color: Design.accent;
+                                                        }
+                                                    }
+                                                    Text {
+                                                        text: root.radial-edit-icon == "" ? "Pilih ikon..." : root.radial-edit-icon;
+                                                        font-size: Design.font-body;
+                                                        color: root.radial-edit-icon == "" ? Design.text-muted : Design.text-primary;
+                                                        horizontal-stretch: 1;
+                                                        vertical-alignment: center;
+                                                        overflow: elide;
+                                                    }
+                                                    VerticalLayout {
+                                                        alignment: center;
+                                                        SvgIcon {
+                                                            name: root.radial-icon-picker-open ? "chevron-up" : "chevron-down";
+                                                            size: 16px;
+                                                            icon-color: Design.text-muted;
+                                                        }
+                                                    }
+                                                }
+                                                icon-field-touch := TouchArea {
+                                                    width: 100%;
+                                                    height: 100%;
+                                                    mouse-cursor: pointer;
+                                                    clicked => { root.radial-icon-picker-open = !root.radial-icon-picker-open; }
+                                                }
+                                            }
+                                        }
+                                        // Grid picker ikon (item 2, 3 Des
+                                        // 2026 — ala C# IconPickerWindow:
+                                        // grid tombol 38px berisi gambar
+                                        // ikonnya langsung, bukan daftar
+                                        // teks; klik = pilih + tutup).
+                                        if root.radial-icon-picker-open : Rectangle {
+                                            background: Design.card-bg;
+                                            border-color: Design.separator;
+                                            border-width: 1px;
+                                            border-radius: Design.radius-sm;
+                                            VerticalLayout {
+                                                padding: 10px;
+                                                spacing: 8px;
+                                                Text {
+                                                    text: "PILIH IKON — KLIK IKON UNTUK MEMAKAI";
+                                                    font-size: Design.font-caption;
+                                                    font-weight: 800;
+                                                    letter-spacing: 1px;
+                                                    color: Design.text-muted;
+                                                }
+                                                GridLayout {
+                                                    spacing: 4px;
+                                                    for ic[i] in root.radial-icon-names : Rectangle {
+                                                        row: floor(i / 8);
+                                                        col: mod(i, 8);
+                                                        width: 38px;
+                                                        height: 38px;
+                                                        background: root.radial-edit-icon != "" && i == root.radial-edit-icon-idx ? Design.accent-subtle : Design.bg-input;
+                                                        border-color: root.radial-edit-icon != "" && i == root.radial-edit-icon-idx ? Design.accent : Design.separator;
+                                                        border-width: 1px;
+                                                        border-radius: 4px;
+                                                        SvgIcon {
+                                                            name: root.radial-icon-names[i];
+                                                            size: 20px;
+                                                            icon-color: root.radial-edit-icon != "" && i == root.radial-edit-icon-idx ? Design.accent : Design.text-primary;
+                                                            x: 9px;
+                                                            y: 9px;
+                                                        }
+                                                        ic-touch := TouchArea {
+                                                            width: 100%;
+                                                            height: 100%;
+                                                            mouse-cursor: pointer;
+                                                            clicked => {
+                                                                root.radial-edit-icon = root.radial-icon-names[i];
+                                                                root.radial-edit-icon-idx = i;
+                                                                root.radial-icon-picker-open = false;
+                                                            }
+                                                            changed has-hover => {
+                                                                if (self.has-hover) { root.radial-icon-hover-name = root.radial-icon-names[i]; }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                HorizontalLayout {
+                                                    spacing: 8px;
+                                                    Text {
+                                                        text: root.radial-icon-hover-name == "" ? "Arahkan kursor ke ikon untuk melihat namanya" : "Ikon: " + root.radial-icon-hover-name;
+                                                        font-size: 11px;
+                                                        color: Design.text-muted;
+                                                        horizontal-stretch: 1;
+                                                        vertical-alignment: center;
+                                                        overflow: elide;
+                                                    }
+                                                    Btn {
+                                                        label: "HAPUS IKON";
+                                                        small: true;
+                                                        clicked => { root.radial-edit-icon = ""; root.radial-edit-icon-idx = -1; root.radial-icon-picker-open = false; }
+                                                    }
+                                                    Btn {
+                                                        label: "TUTUP";
+                                                        small: true;
+                                                        clicked => { root.radial-icon-picker-open = false; }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        // File .jsx hanya untuk Aksi /
+                                        // Submenu — Grup pakai file
+                                        // anggota di bawah, Nav tidak
+                                        // menjalankan file.
+                                        if root.radial-edit-kind-idx == 0 || root.radial-edit-kind-idx == 1 : SettingRow {
                                             title: "File .jsx";
                                             desc: "Kosong = jalankan by nama. File tidak ada → \"file tidak ditemukan\" saat dijalankan.";
                                             stacked: root.stacked;
@@ -5288,18 +5523,22 @@ export component SettingsView inherits Rectangle {
                                                 checked <=> root.radial-edit-visible;
                                             }
                                         }
-                                        // Anggota grup (hanya kind Grup).
+                                        // Anggota grup (hanya kind Grup):
+                                        // nama grup + ikon grup di atas,
+                                        // lalu tiap file dengan nama slot
+                                        // + ikonnya (ala C# MemberItems),
+                                        // lalu tombol tambah file lagi.
                                         if root.radial-edit-kind-idx == 2 : VerticalLayout {
                                             spacing: 4px;
                                             Text {
-                                                text: "ANGGOTA GRUP (urutan = urutan petal di roda)";
+                                                text: "FILE GRUP (urutan = urutan petal di roda)";
                                                 font-size: Design.font-caption;
                                                 font-weight: 800;
                                                 letter-spacing: 1px;
                                                 color: Design.text-primary;
                                             }
                                             for m in root.radial-slot-members.length : Rectangle {
-                                                height: 36px;
+                                                height: 44px;
                                                 background: Design.card-bg;
                                                 border-color: Design.separator;
                                                 border-width: 1px;
@@ -5309,14 +5548,44 @@ export component SettingsView inherits Rectangle {
                                                     height: 100%;
                                                     padding-left: 8px;
                                                     padding-right: 8px;
-                                                    spacing: 6px;
-                                                    Text {
-                                                        text: root.radial-slot-member-labels[m];
-                                                        font-size: 12px;
-                                                        color: Design.text-primary;
+                                                    spacing: 8px;
+                                                    // Kotak ikon 22px ala
+                                                    // C# (MemberItems).
+                                                    VerticalLayout {
+                                                        alignment: center;
+                                                        Rectangle {
+                                                            width: 22px;
+                                                            height: 22px;
+                                                            background: Design.bg-input;
+                                                            border-color: Design.separator;
+                                                            border-width: 1px;
+                                                            border-radius: 4px;
+                                                            SvgIcon {
+                                                                name: root.radial-slot-member-icons[m];
+                                                                size: 12px;
+                                                                icon-color: Design.text-primary;
+                                                                x: 5px;
+                                                                y: 5px;
+                                                            }
+                                                        }
+                                                    }
+                                                    VerticalLayout {
                                                         horizontal-stretch: 1;
-                                                        vertical-alignment: center;
-                                                        overflow: elide;
+                                                        alignment: center;
+                                                        spacing: 1px;
+                                                        Text {
+                                                            text: root.radial-slot-member-labels[m];
+                                                            font-size: 12px;
+                                                            font-weight: 600;
+                                                            color: Design.text-primary;
+                                                            overflow: elide;
+                                                        }
+                                                        Text {
+                                                            text: root.radial-slot-member-files[m];
+                                                            font-size: 10px;
+                                                            color: Design.text-muted;
+                                                            overflow: elide;
+                                                        }
                                                     }
                                                     if root.radial-slot-member-missing[m] : Text {
                                                         text: "(tidak ditemukan)";
@@ -5343,7 +5612,7 @@ export component SettingsView inherits Rectangle {
                                                 }
                                             }
                                             Btn {
-                                                label: "TAMBAH ANGGOTA";
+                                                label: "TAMBAH FILE";
                                                 variant: "secondary";
                                                 clicked => { root.radial-member-add(root.radial-sel-idx); }
                                             }
@@ -5512,7 +5781,10 @@ export component SettingsView inherits Rectangle {
                             VerticalLayout {
                                 spacing: 8px;
                                 Text {
-                                    text: root.recording-shortcut ? "MENUNGGU INPUT — tekan kombinasi keyboard / tombol mouse. Esc untuk batal." : "Shortcut saat ini:";
+                                    // Item 12 (3 Des 2026): beri tahu user
+                                    // kotak di bawah BISA diklik untuk
+                                    // merekam ulang (harapan abeng).
+                                    text: root.recording-shortcut ? "MENUNGGU INPUT — tekan kombinasi keyboard / tombol mouse. Esc untuk batal." : "Shortcut saat ini: (klik kotak untuk merekam ulang)";
                                     font-size: Design.font-caption;
                                     color: root.recording-shortcut ? Design.accent : Design.text-muted;
                                     wrap: word-wrap;
@@ -5537,6 +5809,16 @@ export component SettingsView inherits Rectangle {
                                             color: root.recording-shortcut ? Design.accent : Design.text-primary;
                                             horizontal-alignment: center;
                                             vertical-alignment: center;
+                                        }
+                                        // Item 12 (3 Des 2026): klik kotak
+                                        // tampilan = mulai merekam (harapan
+                                        // abeng; di C# hanya tombol
+                                        // "Record New" yang bisa diklik —
+                                        // tombol itu tetap ada di sini).
+                                        disp-touch := TouchArea {
+                                            width: 100%; height: 100%;
+                                            mouse-cursor: pointer;
+                                            clicked => { if (!root.recording-shortcut) { root.start-recording-shortcut(); } }
                                         }
                                     }
                                     Btn {
@@ -5563,6 +5845,13 @@ export component SettingsView inherits Rectangle {
                                             color: root.recording-shortcut ? Design.accent : Design.text-primary;
                                             horizontal-alignment: center;
                                             vertical-alignment: center;
+                                        }
+                                        // Item 12: sama seperti layout
+                                        // lebar — klik kotak = mulai merekam.
+                                        disp-touch-stacked := TouchArea {
+                                            width: 100%; height: 100%;
+                                            mouse-cursor: pointer;
+                                            clicked => { if (!root.recording-shortcut) { root.start-recording-shortcut(); } }
                                         }
                                     }
                                     Btn {

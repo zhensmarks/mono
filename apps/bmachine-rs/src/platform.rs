@@ -66,8 +66,8 @@ pub fn pick_folder(title: &str) -> PickResult {
         // (export/import DB) dan ada yang dari worker thread — keduanya
         // tidak dijamin STA; thread baru selalu bersih, jadi
         // CoInitializeEx(STA) tidak pernah kena RPC_E_CHANGED_MODE.
-        // pick_file TIDAK diubah (WinForms OpenFileDialog, belum ada
-        // bukti rusak di PC).
+        // pick_file juga sudah native sejak item 5b (3 Des 2026) —
+        // lihat win_file (PowerShell bikin app "Not Responding").
         win_folder::pick_folder_native(title)
     }
     #[cfg(not(target_os = "windows"))]
@@ -277,43 +277,246 @@ mod win_folder {
     }
 }
 
+/// Dialog pilih file modern Windows via COM native (IFileDialog).
+///
+/// Dipakai `pick_file` — cermin `win_folder`, ditambah
+/// `SetFileTypes` dari filter gaya WinForms
+/// ("Label (*.jsx)|*.jsx").
+///
+/// KENAPA DIGANTI (item 5b, 3 Des 2026 — abeng: tambah file
+/// radial bikin app lag sampai "Not Responding"): pendekatan lama
+/// men-spawn `powershell -NoProfile -STA` + `Add-Type` WinForms
+/// lalu `.output()` — SEMUA itu jalan sambil menahan UI thread
+/// Slint: cold start PowerShell + kompilasi C# runtime (±1-3 detik,
+/// lebih di disk lambat) MEMBEKUkan app SEBELUM dialog muncul,
+/// dan selama user memilih file di dialog (proses lain) event
+/// loop utama tetap tertahan → Windows menandai window
+/// "Not Responding". Dialog native di thread STA khusus muncul
+/// hampir instan (tanpa proses luar) — dan pemanggil radial
+/// (main.rs) kini menjalankannya dari worker thread + menerapkan
+/// hasil lewat `invoke_from_event_loop`, jadi UI thread tidak
+/// pernah tertahan dialog. Pemanggil lain masih blocking seperti
+/// sebelumnya, tapi tanpa cold start PowerShell.
+#[cfg(target_os = "windows")]
+mod win_file {
+    use super::PickResult;
+    use std::sync::mpsc;
+
+    /// HRESULT user menekan Cancel / menutup dialog (bukan error).
+    const HRESULT_CANCELLED: i32 = 0x8007_04C7u32 as i32;
+
+    /// Jalankan dialog di thread STA khusus; pemanggil diblokir sampai
+    /// dialog ditutup (pola sama seperti `win_folder`).
+    pub fn pick_file_native(title: &str, filter: &str) -> PickResult {
+        let title = title.to_string();
+        let filter = filter.to_string();
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let r = pick_file_sta(&title, &filter);
+            let _ = tx.send(r);
+        });
+        match rx.recv() {
+            Ok(r) => r,
+            Err(_) => PickResult::Unavailable(
+                "Thread dialog file mati sebelum selesai.".to_string(),
+            ),
+        }
+    }
+
+    /// Filter gaya WinForms "Label (*.jsx;*.js)|*.jsx;*.js" →
+    /// (label, "*.jsx;*.js") untuk COMDLG_FILTERSPEC (pola
+    /// dipisah ';' seperti aslinya). Tanpa '|' → label "File",
+    /// seluruh filter dianggap daftar pola.
+    fn win_filter_spec(filter: &str) -> (String, String) {
+        let (label_raw, pats_raw) = match filter.split_once('|') {
+            Some((l, p)) => (l, p),
+            None => ("File", filter),
+        };
+        let label = label_raw
+            .split('(')
+            .next()
+            .unwrap_or("File")
+            .trim()
+            .to_string();
+        let pats = pats_raw
+            .split(';')
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join(";");
+        (
+            if label.is_empty() {
+                "File".to_string()
+            } else {
+                label
+            },
+            if pats.is_empty() {
+                "*.*".to_string()
+            } else {
+                pats
+            },
+        )
+    }
+
+    /// String Rust → UTF-16 null-terminated untuk PCWSTR
+    /// (COMDLG_FILTERSPEC meminjam buffer hanya selama
+    /// `SetFileTypes`, jadi Vec lokal cukup).
+    fn to_wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    /// Satu kali jalan dialog di thread STA ini. `CoInitializeEx(STA)`
+    /// + `CoUninitialize` dijaga RAII (`ComSta`) supaya selalu beres
+    /// walau ada early-return.
+    fn pick_file_sta(title: &str, filter: &str) -> PickResult {
+        use windows::Win32::Foundation::S_OK;
+        use windows::Win32::System::Com::{
+            CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize,
+            CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
+        };
+        use windows::Win32::UI::Shell::{
+            COMDLG_FILTERSPEC, FileOpenDialog, FOS_FILEMUSTEXIST,
+            FOS_FORCEFILESYSTEM, FOS_PATHMUSTEXIST, IFileOpenDialog,
+            SIGDN_FILESYSPATH,
+        };
+        use windows::core::{HSTRING, PCWSTR};
+
+        struct ComSta(bool);
+        impl Drop for ComSta {
+            fn drop(&mut self) {
+                if self.0 {
+                    unsafe { CoUninitialize() };
+                }
+            }
+        }
+
+        unsafe {
+            let hr = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            if hr.is_err() {
+                return PickResult::Unavailable(format!(
+                    "Dialog file gagal: COM tidak bisa diinisialisasi (STA): {}",
+                    super::hresult_desc(hr.0)
+                ));
+            }
+            // S_FALSE = thread sudah STA (tidak mungkin di thread baru,
+            // tapi ditangani: jalan terus, tanpa CoUninitialize).
+            let _com = ComSta(hr == S_OK);
+
+            let dlg: IFileOpenDialog = match CoCreateInstance(
+                &FileOpenDialog,
+                None,
+                CLSCTX_INPROC_SERVER,
+            ) {
+                Ok(d) => d,
+                Err(e) => {
+                    return PickResult::Unavailable(format!(
+                        "Dialog file gagal: IFileDialog tidak bisa dibuat: {}",
+                        super::hresult_desc(e.code().0)
+                    ));
+                }
+            };
+            if let Err(e) = dlg.SetOptions(
+                FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST,
+            ) {
+                return PickResult::Unavailable(format!(
+                    "Dialog file gagal: SetOptions: {}",
+                    super::hresult_desc(e.code().0)
+                ));
+            }
+            let (label, pats) = win_filter_spec(filter);
+            let name_w = to_wide(&label);
+            let spec_w = to_wide(&pats);
+            let filters = [COMDLG_FILTERSPEC {
+                pszName: PCWSTR(name_w.as_ptr()),
+                pszSpec: PCWSTR(spec_w.as_ptr()),
+            }];
+            if let Err(e) = dlg.SetFileTypes(&filters) {
+                return PickResult::Unavailable(format!(
+                    "Dialog file gagal: SetFileTypes: {}",
+                    super::hresult_desc(e.code().0)
+                ));
+            }
+            if let Err(e) = dlg.SetFileTypeIndex(1) {
+                return PickResult::Unavailable(format!(
+                    "Dialog file gagal: SetFileTypeIndex: {}",
+                    super::hresult_desc(e.code().0)
+                ));
+            }
+            if !title.is_empty() {
+                if let Err(e) = dlg.SetTitle(&HSTRING::from(title)) {
+                    return PickResult::Unavailable(format!(
+                        "Dialog file gagal: SetTitle: {}",
+                        super::hresult_desc(e.code().0)
+                    ));
+                }
+            }
+            // Show(None) = tanpa parent window (top-level sendiri).
+            // Err di sini HARUS dibedakan: Cancelled = user batal (diam),
+            // HRESULT lain = error beneran (toast).
+            if let Err(e) = dlg.Show(None) {
+                if e.code().0 == HRESULT_CANCELLED {
+                    return PickResult::Cancelled;
+                }
+                return PickResult::Unavailable(format!(
+                    "Dialog file gagal: Show: {}",
+                    super::hresult_desc(e.code().0)
+                ));
+            }
+            let item = match dlg.GetResult() {
+                Ok(i) => i,
+                Err(e) => {
+                    return PickResult::Unavailable(format!(
+                        "Dialog file gagal: GetResult: {}",
+                        super::hresult_desc(e.code().0)
+                    ));
+                }
+            };
+            let raw = match item.GetDisplayName(SIGDN_FILESYSPATH) {
+                Ok(p) => p,
+                Err(e) => {
+                    return PickResult::Unavailable(format!(
+                        "Dialog file gagal: GetDisplayName: {}",
+                        super::hresult_desc(e.code().0)
+                    ));
+                }
+            };
+            // PWSTR dari GetDisplayName dialokasikan CoTaskMem — salin
+            // ke String dulu, lalu bebaskan (jangan bocor per klik).
+            let path = pwstr_to_string(&raw);
+            CoTaskMemFree(Some(raw.0 as *const std::ffi::c_void));
+            if path.is_empty() {
+                PickResult::Cancelled
+            } else {
+                PickResult::Picked(path)
+            }
+        }
+    }
+
+    /// PWSTR null-terminated → String (lossy bila bukan UTF-16 valid).
+    /// PWSTR kosong/null → string kosong (pemanggil anggap Cancelled).
+    /// Duplikat dari `win_folder` supaya modul ini mandiri (tidak
+    /// menyentuh kode folder yang sudah jalan).
+    unsafe fn pwstr_to_string(p: &windows::core::PWSTR) -> String {
+        if p.is_null() {
+            return String::new();
+        }
+        let mut len = 0usize;
+        while *p.0.add(len) != 0 {
+            len += 1;
+        }
+        let slice = std::slice::from_raw_parts(p.0, len);
+        String::from_utf16_lossy(slice)
+    }
+}
+
 pub fn pick_file(title: &str, filter: &str) -> PickResult {
     #[cfg(target_os = "windows")]
     {
-        let script = format!(
-            "Add-Type -AssemblyName System.Windows.Forms; \
-             $d = New-Object System.Windows.Forms.OpenFileDialog; \
-             $d.Title = '{}'; \
-             $d.Filter = '{}'; \
-             if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{ Write-Output $d.FileName }}",
-            title.replace('\'', "''"),
-            filter.replace('\'', "''")
-        );
-        let out = match Command::new("powershell")
-            .args(["-NoProfile", "-STA", "-Command", &script])
-            .output()
-        {
-            Ok(o) => o,
-            Err(e) => {
-                return PickResult::Unavailable(format!(
-                    "Gagal menjalankan dialog pilih file: {}",
-                    e
-                ))
-            }
-        };
-        if !out.status.success() {
-            return PickResult::Unavailable(format!(
-                "Dialog pilih file gagal (PowerShell exit {}): {}",
-                out.status.code().unwrap_or(-1),
-                String::from_utf8_lossy(&out.stderr).trim()
-            ));
-        }
-        let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        if s.is_empty() {
-            PickResult::Cancelled
-        } else {
-            PickResult::Picked(s)
-        }
+        // Dialog MODERN IFileDialog native (lihat win_file di bawah)
+        // — PENGGANTI PowerShell (item 5b, 3 Des 2026): lihat
+        // komentar di win_file kenapa PowerShell membuat app
+        // "Not Responding" saat tambah file radial.
+        win_file::pick_file_native(title, filter)
     }
     #[cfg(not(target_os = "windows"))]
     {

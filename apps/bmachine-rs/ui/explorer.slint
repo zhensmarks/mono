@@ -223,9 +223,9 @@ component ExpRow inherits Rectangle {
     }
 }
 
-// ---------- Kartu file (Horizontal / Thumbnail / Tiles) ----------
+// ---------- Kartu file (Horizontal / Thumbnail / Tiles / List) ----------
 component ExpCard inherits Rectangle {
-    in property <string> mode; // "horizontal" | "thumbnail" | "tiles"
+    in property <string> mode; // "horizontal" | "thumbnail" | "tiles" | "list"
     in property <string> name;
     in property <string> kind;
     in property <string> ext;
@@ -253,12 +253,14 @@ component ExpCard inherits Rectangle {
 
     property <color> thumb-color: kind == "folder" ? Design.accent : ext == ".jpg" || ext == ".jpeg" || ext == ".png" ? Design.cat-points : ext == ".psd" ? Design.cat-revision : Design.text-muted;
 
-    width: mode == "tiles" ? 240px : mode == "thumbnail" ? 140px : 150px;
-    height: mode == "tiles" ? 56px : mode == "thumbnail" ? 180px : 64px;
+    width: mode == "tiles" ? 240px : mode == "thumbnail" ? 140px : mode == "list" ? 200px : 150px;
+    height: mode == "tiles" ? 56px : mode == "thumbnail" ? 180px : mode == "list" ? 28px : 64px;
     background: selected ? Design.accent-subtle : (card-touch.has-hover ? Design.bg-hover : transparent);
     border-color: selected ? Design.accent : Design.separator;
-    border-width: 1px;
-    border-radius: Design.radius-md;
+    // List = baris ringkas ala Windows Explorer (ikon 16 + nama):
+    // tanpa kartu/border — seperti baris Detail, bukan kartu.
+    border-width: mode == "list" ? 0px : 1px;
+    border-radius: mode == "list" ? Design.radius-sm : Design.radius-md;
     opacity: cut ? 0.45 : 1;
 
     card-touch := TouchArea {
@@ -283,7 +285,7 @@ component ExpCard inherits Rectangle {
     // hanya bagian nama (ekstensi tidak ikut) — seperti ExpRow (C#
     // FocusAndSelectNamePart). focus() langsung sering gagal (input
     // baru muncul masih tersembunyi); timer 50ms memasangnya setelah
-    // satu tick. Tiga input (satu per mode) — hanya yang sesuai
+    // satu tick. Empat input (satu per mode) — hanya yang sesuai
     // `mode` yang terlihat; fokus ke input mode aktif.
     property <bool> rename-focus-pending: false;
     rename-focus-timer := Timer {
@@ -297,6 +299,9 @@ component ExpCard inherits Rectangle {
             } else if (root.mode == "tiles") {
                 rename-input-tiles.focus();
                 rename-input-tiles.set-selection-offsets(0, root.name.character-count - root.ext-len);
+            } else if (root.mode == "list") {
+                rename-input-list.focus();
+                rename-input-list.set-selection-offsets(0, root.name.character-count - root.ext-len);
             } else {
                 rename-input-horiz.focus();
                 rename-input-horiz.set-selection-offsets(0, root.name.character-count - root.ext-len);
@@ -311,6 +316,9 @@ component ExpCard inherits Rectangle {
             } else if (root.mode == "tiles") {
                 rename-input-tiles.focus();
                 rename-input-tiles.set-selection-offsets(0, root.name.character-count - root.ext-len);
+            } else if (root.mode == "list") {
+                rename-input-list.focus();
+                rename-input-list.set-selection-offsets(0, root.name.character-count - root.ext-len);
             } else {
                 rename-input-horiz.focus();
                 rename-input-horiz.set-selection-offsets(0, root.name.character-count - root.ext-len);
@@ -524,6 +532,74 @@ component ExpCard inherits Rectangle {
                 horizontal-alignment: center;
                 edited => { root.rename-edited(self.text); }
                 accepted => { root.rename-commit(); }
+            }
+        }
+    }
+    // List (item 3c, 3 Des 2026): baris ringkas ala Windows Explorer
+    // — ikon 16 + nama 12px rata kiri, tanpa kolom ukuran/tanggal,
+    // tanpa border kartu. Beda dari Daftar/Horizontal (kartu 150×64
+    // berikon di atas nama): List memuat lebih banyak baris per layar
+    // dan nama tidak terpotong 2 baris. C# TIDAK punya mode ini
+    // (enum ExplorerLayoutMode hanya Vertical/Horizontal/Thumbnail/
+    // Tiles/Split — Horizontal C# = WrapPanel vertikal kartu ringkas,
+    // itu yang jadi Daftar); List adalah tambahan Rust atas permintaan
+    // abeng, disimpan di kunci yang sama (Configs.Explorer.ViewMode =
+    // "List") sehingga tidak bentrok dengan C#.
+    HorizontalLayout {
+        visible: root.mode == "list";
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 8px;
+        if kind == "link" : Text {
+            text: "↪";
+            font-size: 16px;
+            font-weight: 700;
+            color: Design.text-muted;
+            vertical-alignment: center;
+        }
+        if kind != "link" : VerticalLayout {
+            alignment: center;
+            SvgIcon {
+                name: root.icon == "" ? "file-text" : root.icon;
+                size: 16px;
+                icon-color: kind == "folder" || kind == "drive" ? Design.accent : Design.text-muted;
+            }
+        }
+        Text {
+            visible: !root.renaming;
+            text: name;
+            font-size: 12px;
+            font-weight: kind == "folder" ? 700 : 400;
+            color: selected ? Design.accent : Design.text-primary;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        // Editor rename inline — sama seperti mode lain.
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            visible: root.renaming;
+            Rectangle {
+                height: 22px;
+                background: Design.bg-input;
+                border-color: Design.border-focus;
+                border-width: 1px;
+                border-radius: Design.radius-sm;
+                clip: true;
+                rename-input-list := TextInput {
+                    x: 6px;
+                    width: parent.width - 12px;
+                    height: 100%;
+                    text <=> root.rename-draft;
+                    font-size: 12px;
+                    color: Design.text-primary;
+                    selection-foreground-color: white;
+                    selection-background-color: Design.accent;
+                    vertical-alignment: center;
+                    edited => { root.rename-edited(self.text); }
+                    accepted => { root.rename-commit(); }
+                }
             }
         }
     }
@@ -878,6 +954,17 @@ export component ExplorerView inherits Rectangle {
     in-out property <string> ex-root-error: "";
     // Path bar tampil/sembunyi (C# Configs.Explorer.ShowPathBar).
     in-out property <bool> ex-show-pathbar: true;
+    // Toolbar tampil/sembunyi (item 4, 3 Des 2026 — C# TIDAK punya
+    // opsi ini; toggle di Explorer Settings, persisten di DB kunci
+    // Configs.Explorer.ShowToolbar; default tampil).
+    in-out property <bool> ex-show-toolbar: true;
+    // Toolbar disembunyikan saat masih ada dropdown terbuka → tutup
+    // dropdownnya, supaya menu tidak mengambang tanpa tombolnya.
+    changed ex-show-toolbar => {
+        if (!self.ex-show-toolbar) {
+            root.cmd-menu = "";
+        }
+    }
     // Font Explorer (C# Configs.Explorer.FontFamily).
     in-out property <string> ex-font: "Inter";
     property <bool> can-up: root.ex-can-up;
@@ -1752,8 +1839,8 @@ export component ExplorerView inherits Rectangle {
     // menutupnya (lihat esc-pressed).
     property <string> cmd-menu: "";
     // Label View aktif ("Detail" untuk Vertical — nama layout lain
-    // sama dengan labelnya).
-    property <string> layout-label: root.layout == "Vertical" ? "Detail" : root.layout == "Horizontal" ? "Daftar" : root.layout;
+    // sama dengan labelnya; "List" = mode baru item 3c).
+    property <string> layout-label: root.layout == "Vertical" ? "Detail" : root.layout == "Horizontal" ? "Daftar" : root.layout == "List" ? "List" : root.layout;
 
     // Set langsung (dari menu dropdown) — toast + pemuatan ulang
     // sama seperti cycle-*/toggle-desc di atas.
@@ -1800,7 +1887,7 @@ export component ExplorerView inherits Rectangle {
     callback set-layout(string);
     set-layout(mode) => {
         root.layout = mode;
-        root.toast("Layout: " + mode + (mode == "Vertical" ? " (Ctrl+Shift+1)" : mode == "Horizontal" ? " (Ctrl+Shift+2)" : mode == "Thumbnail" ? " (Ctrl+Shift+3)" : mode == "Tiles" ? " (Ctrl+Shift+4)" : " (Ctrl+Shift+5)"));
+        root.toast("Layout: " + mode + (mode == "Vertical" ? " (Ctrl+Shift+1)" : mode == "Horizontal" ? " (Ctrl+Shift+2)" : mode == "Thumbnail" ? " (Ctrl+Shift+3)" : mode == "Tiles" ? " (Ctrl+Shift+4)" : mode == "Split" ? " (Ctrl+Shift+5)" : " (Ctrl+Shift+6)"));
         root.view-changed-req();
     }
     callback open-search();
@@ -2290,13 +2377,27 @@ export component ExplorerView inherits Rectangle {
             // konten, PR #3; bukan PopupWindow — tidak butuh wiring
             // window Rust). Tombol ikon ber-tooltip nama + shortcut
             // (ala Win11), di bawah tombol.
+            // Toolbar bisa disembunyikan (item 4, 3 Des 2026):
+            // tinggi 0 + tidak terlihat — konten di bawah naik
+            // menutup ruangnya (visible:false saja tetap makan ruang
+            // layout, §11.1). Dropdown yang sedang terbuka ditutup
+            // lewat `changed ex-show-toolbar` di atas.
             cmd-toolbar := Rectangle {
-                width: 100%; height: 40px;
+                width: 100%; height: root.ex-show-toolbar ? 40px : 0px;
+                visible: root.ex-show-toolbar;
                 background: Design.app-bg;
+                // KIRIM di LUAR Flickable (item 3d, 3 Des 2026):
+                // tombol aksi utama dipin di tepi kanan toolbar dan
+                // selalu tampil penuh — sebelumnya ikut alur Flickable
+                // sehingga di lebar ~820px terpotong jadi "K…"
+                // (screenshot item 3). Hanya tombol + dropdown yang
+                // bisa di-scroll; KIRIM tidak pernah terpotong lagi.
+                HorizontalLayout {
+                    width: 100%; height: 100%;
                 // Scroll horizontal di layar sempit (520px): semua
                 // tombol tetap ada + label state utuh, digeser saja.
                 cmd-flick := Flickable {
-                    width: 100%; height: 100%;
+                    horizontal-stretch: 1; height: 100%;
                     HorizontalLayout {
                         height: 100%;
                         spacing: 5px;
@@ -2422,28 +2523,25 @@ export component ExplorerView inherits Rectangle {
                         vertical-alignment: center;
                         // `visible: false` tetap makan ruang layout —
                         // tanpa ikatan lebar, teks tersembunyi ini
-                        // mendorong KIRIM ~60px ke kanan sampai
-                        // terpotong di 960px (1 Des 2026).
+                        // mendorong konten ~60px ke kanan (1 Des 2026;
+                        // KIRIM kini di luar Flickable, jadi tidak lagi
+                        // terpotong oleh teks ini).
                         width: root.searching ? self.preferred-width : 0px;
                         visible: root.searching;
                     }
-                    // Tanpa spacer stretch (1 Des 2026): spacer mendorong
-                    // KIRIM ke tepi kanan konten, tapi total toolbar >
-                    // viewport 960px sehingga KIRIM terpotong ~45px
-                    // ("KIRIM KE FOR…") — aksi utama tidak boleh
-                    // setengah tersembunyi. KIRIM kini ikut alur
-                    // (selalu tampil penuh); Flickable tetap ada
-                    // untuk layar sangat sempit.
-                    VerticalLayout {
-                        alignment: center;
+                }
+                }
+                // KIRIM (dipin di tepi kanan, di luar Flickable).
+                VerticalLayout {
+                    alignment: center;
                     Btn {
                         label: "KIRIM KE " + Design.forja-name-upper;
                         small: true; variant: "primary";
                         enabled: root.sel-count > 0;
                         clicked => { root.send-selected-to-batch(); }
                     }
-                    }
                 }
+                Rectangle { width: 8px; }
                 }
             }
 
@@ -2869,6 +2967,76 @@ export component ExplorerView inherits Rectangle {
                                 }
                             }
 
+                            // -- List (baris ringkas ikon+nama, item 3c) --
+                            list-flick := Flickable {
+                                visible: root.layout == "List";
+                                width: 100%; height: 100%;
+                                VerticalLayout {
+                                    width: file-area.width;
+                                    x: 0;
+                                    spacing: 0;
+                                    GridLayout {
+                                        x: 0;
+                                        width: file-area.width;
+                                        // Rapat (2px): baris List 28px
+                                        // harus terasa seperti daftar,
+                                        // bukan grid kartu (Horizontal
+                                        // pakai 8px).
+                                        spacing: 2px;
+                                        padding: 8px;
+                                        for pos in 64 : ExpCard {
+                                    mode: "list";
+                                    row: floor(pos / 4);
+                                    col: mod(pos, 4);
+                                    width: pos < root.view-order.length && root.view-names[root.view-order[pos]] != "" ? 200px : 0px;
+                                    height: pos < root.view-order.length && root.view-names[root.view-order[pos]] != "" ? 28px : 0px;
+                                    visible: pos < root.view-order.length && root.view-names[root.view-order[pos]] != "";
+                                    name: root.view-names[root.view-order[pos]];
+                                    kind: root.view-kinds[root.view-order[pos]];
+                                    icon: root.view-icons[root.view-order[pos]];
+                                    ext: root.view-exts[root.view-order[pos]];
+                                    renaming: root.renaming != "" && root.renaming == root.view-names[root.view-order[pos]];
+                                    ext-len: root.view-exts[root.view-order[pos]].character-count;
+                                    rename-draft <=> root.rename-draft;
+                                    selected: (root.view-names[root.view-order[pos]] == root.sel-names[0] || root.view-names[root.view-order[pos]] == root.sel-names[1] || root.view-names[root.view-order[pos]] == root.sel-names[2] || root.view-names[root.view-order[pos]] == root.sel-names[3] || root.view-names[root.view-order[pos]] == root.sel-names[4] || root.view-names[root.view-order[pos]] == root.sel-names[5] || root.view-names[root.view-order[pos]] == root.sel-names[6] || root.view-names[root.view-order[pos]] == root.sel-names[7] || root.view-names[root.view-order[pos]] == root.sel-names[8] || root.view-names[root.view-order[pos]] == root.sel-names[9] || root.view-names[root.view-order[pos]] == root.sel-names[10] || root.view-names[root.view-order[pos]] == root.sel-names[11]);
+                                    cut: root.cut-folder == root.cur-key && (root.view-names[root.view-order[pos]] == root.cut-names[0] || root.view-names[root.view-order[pos]] == root.cut-names[1] || root.view-names[root.view-order[pos]] == root.cut-names[2] || root.view-names[root.view-order[pos]] == root.cut-names[3] || root.view-names[root.view-order[pos]] == root.cut-names[4] || root.view-names[root.view-order[pos]] == root.cut-names[5] || root.view-names[root.view-order[pos]] == root.cut-names[6] || root.view-names[root.view-order[pos]] == root.cut-names[7] || root.view-names[root.view-order[pos]] == root.cut-names[8] || root.view-names[root.view-order[pos]] == root.cut-names[9] || root.view-names[root.view-order[pos]] == root.cut-names[10] || root.view-names[root.view-order[pos]] == root.cut-names[11]);
+                                    modifiers(c) => { root.ctrl-held = c; }
+                                    clicked => { if (root.ctrl-held) { root.select-toggle(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.view-paths[root.view-order[pos]]); } else { root.select-only(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.view-paths[root.view-order[pos]]); } }
+                                    open => { root.open-item(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-paths[root.view-order[pos]]); }
+                                    menu(mx, my) => {
+                                    if (!(root.view-names[root.view-order[pos]] == root.sel-names[0] || root.view-names[root.view-order[pos]] == root.sel-names[1] || root.view-names[root.view-order[pos]] == root.sel-names[2] || root.view-names[root.view-order[pos]] == root.sel-names[3] || root.view-names[root.view-order[pos]] == root.sel-names[4] || root.view-names[root.view-order[pos]] == root.sel-names[5] || root.view-names[root.view-order[pos]] == root.sel-names[6] || root.view-names[root.view-order[pos]] == root.sel-names[7] || root.view-names[root.view-order[pos]] == root.sel-names[8] || root.view-names[root.view-order[pos]] == root.sel-names[9] || root.view-names[root.view-order[pos]] == root.sel-names[10] || root.view-names[root.view-order[pos]] == root.sel-names[11])) {
+                                    root.select-only(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.view-paths[root.view-order[pos]]);
+                                    }
+                                    root.open-ctx(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-paths[root.view-order[pos]], root.layout != "Thumbnail" && root.layout != "Tiles", file-area.x + mx, ex-body.y + file-area.y + ex-scroll.y + list-flick.content-y + my);
+                                    }
+                                    back => { root.go-back(); }
+                                    forward => { root.go-forward(); }
+                                    rename-commit => { root.commit-rename(); }
+                                    rename-cancel => { root.cancel-rename(); }
+                                    rename-edited(text) => { root.rename-draft = text; }
+                                    }
+                                    }
+                                    bg-area-l := Rectangle {
+                                    height: 300px;
+                                    bg-touch-list := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.clear-selection(); }
+                                    pointer-event(e) => {
+                                    if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
+                                    root.open-bg-ctx(file-area.x + bg-area-l.x + bg-touch-list.mouse-x, ex-body.y + file-area.y + ex-scroll.y + list-flick.content-y + bg-area-l.y + bg-touch-list.mouse-y);
+                                    }
+                                    if (e.button == PointerEventButton.back && e.kind == PointerEventKind.down) {
+                                        root.go-back();
+                                    }
+                                    if (e.button == PointerEventButton.forward && e.kind == PointerEventKind.down) {
+                                        root.go-forward();
+                                    }
+                                    }
+                                    }
+                                    }
+                                }
+                            }
+
                             // -- Thumbnail (grid gambar) --
                             thumb-flick := Flickable {
                                 visible: root.layout == "Thumbnail";
@@ -3248,6 +3416,16 @@ export component ExplorerView inherits Rectangle {
             enabled: !root.text-editing;
             activated => { root.do-delete(); }
         }
+        // Item 11 (3 Des 2026): C# mengikat DUA gesture ke
+        // DeleteItemCommand — ShortcutDeleteGesture "Ctrl+D" (bisa
+        // diubah di Explorer Settings) DAN "Delete" polos
+        // (OutputExplorerView.axaml.cs:393,430). Port tadinya hanya
+        // punya Delete; Ctrl+D di Explorer tidak berbuat apa-apa.
+        KeyBinding {
+            keys: @keys(Control + D);
+            enabled: !root.text-editing;
+            activated => { root.do-delete(); }
+        }
         KeyBinding {
             keys: @keys(Shift + Delete);
             enabled: !root.text-editing;
@@ -3296,6 +3474,11 @@ export component ExplorerView inherits Rectangle {
             keys: @keys(Control + Shift + "5");
             enabled: !root.text-editing;
             activated => { root.set-layout("Split"); }
+        }
+        KeyBinding {
+            keys: @keys(Control + Shift + "6");
+            enabled: !root.text-editing;
+            activated => { root.set-layout("List"); }
         }
         KeyBinding {
             keys: @keys(Control + T);
@@ -3573,20 +3756,22 @@ export component ExplorerView inherits Rectangle {
         CtxItem {
             label: "Open";
             bold: true;
-            visible: root.layout != "Horizontal";
+            // List = varian Horizontal (C#): baris ringkas tanpa
+            // Open/Open in New Tab/Open with… — hanya Refresh.
+            visible: root.layout != "Horizontal" && root.layout != "List";
             clicked => { root.ctx-open = false; root.open-item(root.ctx-name, root.ctx-kind, root.ctx-ext, root.ctx-path); }
         }
         CtxItem {
             label: "Open in New Tab";
-            visible: (root.ctx-kind == "folder" || root.ctx-kind == "drive") && root.layout != "Horizontal" && root.layout != "Split";
+            visible: (root.ctx-kind == "folder" || root.ctx-kind == "drive") && root.layout != "Horizontal" && root.layout != "List" && root.layout != "Split";
             clicked => { root.open-in-new-tab(root.ctx-path); }
         }
         CtxItem {
             label: "Open with…";
-            visible: root.ctx-kind != "folder" && root.ctx-kind != "drive" && root.layout != "Horizontal";
+            visible: root.ctx-kind != "folder" && root.ctx-kind != "drive" && root.layout != "Horizontal" && root.layout != "List";
             clicked => { root.ctx-open = false; root.open-with-req(root.ctx-path); }
         }
-        HSeparator { visible: root.layout != "Horizontal"; height: root.layout != "Horizontal" ? 1px : 0px; }
+        HSeparator { visible: root.layout != "Horizontal" && root.layout != "List"; height: root.layout != "Horizontal" && root.layout != "List" ? 1px : 0px; }
         CtxItem {
             label: "BUAT MASTER";
             bold: true;
@@ -3635,10 +3820,10 @@ export component ExplorerView inherits Rectangle {
         CtxItem {
             label: "Refresh";
             shortcut: "F5";
-            visible: root.layout == "Horizontal" && root.ctx-kind != "drive";
+            visible: (root.layout == "Horizontal" || root.layout == "List") && root.ctx-kind != "drive";
             clicked => { root.ctx-open = false; root.refresh(); }
         }
-        HSeparator { visible: root.layout == "Horizontal" && root.ctx-kind != "drive"; height: root.layout == "Horizontal" && root.ctx-kind != "drive" ? 1px : 0px; }
+        HSeparator { visible: (root.layout == "Horizontal" || root.layout == "List") && root.ctx-kind != "drive"; height: (root.layout == "Horizontal" || root.layout == "List") && root.ctx-kind != "drive" ? 1px : 0px; }
         CtxItem {
             label: "Delete";
             danger: true;
@@ -3881,9 +4066,18 @@ export component ExplorerView inherits Rectangle {
     // klik item, klik di luar (scrim), atau Esc. Pindah antar menu
     // butuh 2 klik (klik pertama = scrim menutup menu lama — sama
     // seperti menu konteks).
+    // Posisi dropdown (item 3d, 3 Des 2026): SEBELUMNYA keempat
+    // menu ini TIDAK punya x/y sama sekali, jadi Slint menaruhnya
+    // di (0,0) — pojok kiri atas Explorer, menutupi tab bar/judul,
+    // bukan di bawah tombolnya seperti klaim komentar lama. Kini
+    // dijangkar di bawah tombolnya (x = tombol + scroll Flickable,
+    // pola yang sama dengan tooltip toolbar; y = bawah toolbar +
+    // 4px) + clamp ke dalam window.
     CtxMenu {
         visible: root.cmd-menu == "new";
         width: 200px;
+        x: min(max(new-wrap.x + cmd-flick.content-x, 8px), parent.width - 208px);
+        y: min(cmd-toolbar.y + cmd-toolbar.height + 4px, parent.height - self.height - 8px);
             CtxItem {
                 icon: "folder-plus";
                 label: "Folder";
@@ -3898,6 +4092,8 @@ export component ExplorerView inherits Rectangle {
     CtxMenu {
         visible: root.cmd-menu == "sort";
         width: 200px;
+        x: min(max(sort-wrap.x + cmd-flick.content-x, 8px), parent.width - 208px);
+        y: min(cmd-toolbar.y + cmd-toolbar.height + 4px, parent.height - self.height - 8px);
             CtxItem {
                 label: (root.ex-sort == "Name" ? "✓ " : "") + "Name";
                 clicked => { root.cmd-menu = ""; root.set-sort("Name"); }
@@ -3923,6 +4119,8 @@ export component ExplorerView inherits Rectangle {
     CtxMenu {
         visible: root.cmd-menu == "view";
         width: 200px;
+        x: min(max(view-wrap.x + cmd-flick.content-x, 8px), parent.width - 208px);
+        y: min(cmd-toolbar.y + cmd-toolbar.height + 4px, parent.height - self.height - 8px);
             CtxItem {
                 label: (root.layout == "Vertical" ? "✓ " : "") + "Detail";
                 clicked => { root.cmd-menu = ""; root.set-layout("Vertical"); }
@@ -3943,10 +4141,16 @@ export component ExplorerView inherits Rectangle {
                 label: (root.layout == "Split" ? "✓ " : "") + "Split";
                 clicked => { root.cmd-menu = ""; root.set-layout("Split"); }
             }
+            CtxItem {
+                label: (root.layout == "List" ? "✓ " : "") + "List";
+                clicked => { root.cmd-menu = ""; root.set-layout("List"); }
+            }
     }
     CtxMenu {
         visible: root.cmd-menu == "group";
         width: 160px;
+        x: min(max(group-wrap.x + cmd-flick.content-x, 8px), parent.width - 168px);
+        y: min(cmd-toolbar.y + cmd-toolbar.height + 4px, parent.height - self.height - 8px);
             CtxItem {
                 label: (root.ex-group == "None" ? "✓ " : "") + "None";
                 clicked => { root.cmd-menu = ""; root.set-group("None"); }

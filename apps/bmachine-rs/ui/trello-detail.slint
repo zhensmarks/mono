@@ -283,6 +283,19 @@ export struct ApiComment {
     initial: string,
 }
 
+// Satu baris panel checklist (flatten — Slint tidak bisa `for`
+// bersarang, pola sama seperti MdLine): header grup (is-header)
+// atau satu item checklist. progress = "1/3" grup itu (hanya
+// diisi baris header); item-id kosong di baris header.
+export struct ChecklistRow {
+    is-header: bool,
+    checklist-id: string,
+    item-id: string,
+    name: string,
+    done: bool,
+    progress: string,
+}
+
 export component TrelloDetailPanel inherits Rectangle {
     // --- Input dari AppWindow ---
     in property <string> card-title;
@@ -298,6 +311,17 @@ export component TrelloDetailPanel inherits Rectangle {
     // Catatan di atas daftar komentar ("Memuat komentar…" / pesan
     // bila server tidak mendukung / "" bila tidak ada catatan).
     in property <string> comments-note: "";
+    // Checklist dari API Trello (item 1b, Des 2026): dimuat Rust
+    // saat sub-panel "checklist" dibuka (GET
+    // /cards/{id}/checklists) — baris flatten (header grup + item).
+    in property <[ChecklistRow]> checklist-rows: [];
+    // Catatan di atas daftar checklist ("Memuat checklist…" /
+    // pesan bila server tidak mendukung / "" bila tidak ada).
+    in property <string> checklist-note: "";
+    // Nama duplikat baru (default "#EDITING <user>" — diisi
+    // pemakai panel dari user-name; readonly seperti C#,
+    // ditampilkan di bawah daftar sebagai target duplikat).
+    in property <string> duplicate-name: "";
     in property <string> due-text;
     in property <bool> is-manual;
     in property <string> manual-url;
@@ -353,6 +377,17 @@ export component TrelloDetailPanel inherits Rectangle {
     // (dipicu send-comment setelah slot lokal terisi).
     callback load-comments(string);
     callback comment-posted(string);
+    // Checklist Trello nyata (item 1b, Des 2026 — C#
+    // BaseTrelloListViewModel): muat checklist kartu (GET
+    // /cards/{id}/checklists), centang item (PUT .../checkItem/
+    // {itemId}?state=), duplikat checklist jadi "#EDITING <user>"
+    // (POST /checklists — yang membalik badge TODO→DONE), hapus
+    // checklist (DELETE /checklists/{id} — hapus "#EDITING <user>"
+    // mengembalikan TODO).
+    callback load-checklists(string);
+    callback toggle-check-item(string, bool);
+    callback duplicate-checklist(string, string);
+    callback delete-checklist(string);
 
     property <string> comment-draft: "";
     // Mode edit deskripsi (tombol "Edit" di samping label
@@ -373,7 +408,6 @@ export component TrelloDetailPanel inherits Rectangle {
     property <string> move-list: "";
     property <bool> is-narrow: root.width < 360px;
     property <bool> is-points: root.category-label == "POINTS";
-    property <string> progress-text: root.done ? "3/3" : "1/3";
     property <string> card-url: root.is-manual ? root.manual-url : root.card-url-override;
     // Teks chip atas: label kartu bila ada, fallback kategori/tanggal.
     property <string> chip-1: root.label-1 != "" ? root.label-1 : root.category-label;
@@ -409,6 +443,9 @@ export component TrelloDetailPanel inherits Rectangle {
     changed sub-panel => {
         if (root.sub-panel == "comments" && root.card-id != "") {
             root.load-comments(root.card-id);
+        }
+        if (root.sub-panel == "checklist" && root.card-id != "") {
+            root.load-checklists(root.card-id);
         }
     }
 
@@ -1152,10 +1189,11 @@ export component TrelloDetailPanel inherits Rectangle {
                 }
                 Rectangle { horizontal-stretch: 1; }
                 IconBtn {
-                    glyph: "↻";
+                    // Item 10: "↻" jadi tofu di Windows — SvgIcon.
+                    icon: "refresh";
                     variant: "ghost";
                     size: 28px;
-                    clicked => { root.show-toast("Checklist disegarkan (mockup)"); }
+                    clicked => { if (root.card-id != "") { root.load-checklists(root.card-id); } }
                 }
                 IconBtn {
                     glyph: "×";
@@ -1165,70 +1203,132 @@ export component TrelloDetailPanel inherits Rectangle {
                 }
             }
             HSeparator { }
-            HorizontalLayout {
-                height: 20px;
-                spacing: 8px;
-                Text {
-                    text: root.category-label + " " + root.user-name;
-                    font-size: 15px;
-                    font-weight: 600;
-                    color: Design.text-primary;
-                    vertical-alignment: center;
-                }
-                Rectangle { horizontal-stretch: 1; }
-                Text {
-                    text: root.progress-text;
-                    font-size: 11px;
-                    color: Design.text-secondary;
-                    vertical-alignment: center;
-                }
+            // Catatan muat / gagal (Rust) — mis. "Memuat checklist…"
+            // atau "Checklist Trello tidak bisa dimuat (server tidak
+            // mendukung)" bila GET di luar 5 endpoint spek kantor.
+            if root.checklist-note != "" : Text {
+                text: root.checklist-note;
+                font-size: 12px;
+                color: Design.text-secondary;
+                wrap: word-wrap;
             }
-            for label[idx] in ["Crop foto", "Centering kepala di guide", "Logo terlihat"] : Rectangle {
-                height: 28px;
-                property <bool> checked: root.done ? true : idx == 0;
-                item-touch := TouchArea {
-                    width: 100%; height: 100%;
-                    mouse-cursor: pointer;
-                    clicked => {
-                        checked = !checked;
-                        root.show-toast(checked ? "Item checklist dicentang (mockup)" : "Centang item dibatalkan (mockup)");
+            // Daftar checklist dari API (C# Checklists + ProgressText
+            // per grup; baris flatten ChecklistRow — header grup +
+            // item; scroll bila panjang).
+            cl-scroll := Flickable {
+                vertical-stretch: 1;
+                viewport-height: cl-rows.preferred-height;
+                cl-rows := VerticalLayout {
+                    width: 100%;
+                    spacing: 4px;
+                    if root.checklist-rows.length == 0 && root.checklist-note == "" : Text {
+                        text: "No checklists found.";
+                        font-size: 12px;
+                        color: Design.text-secondary;
                     }
-                }
-                HorizontalLayout {
-                    x: 0; y: 0; width: 100%; height: 100%;
-                    spacing: 10px;
-                    Rectangle {
-                        width: 18px;
-                        height: 18px;
-                        border-radius: 4px;
-                        background: checked ? Design.accent : transparent;
-                        border-width: 1px;
-                        border-color: checked ? Design.accent : Design.border-default;
-                        Text {
-                            text: "✓";
-                            font-size: 12px;
-                            font-weight: 700;
-                            color: white;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                            width: 100%;
-                            height: 100%;
-                            visible: checked;
+                    for row in root.checklist-rows : Rectangle {
+                        height: 28px;
+                        // Header grup: nama + progres + duplikat + hapus.
+                        if row.is-header : HorizontalLayout {
+                            x: 0; y: 0; width: 100%; height: 100%;
+                            spacing: 8px;
+                            Text {
+                                text: row.name;
+                                font-size: 15px;
+                                font-weight: 600;
+                                color: Design.text-primary;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: row.progress;
+                                font-size: 11px;
+                                color: Design.text-secondary;
+                                vertical-alignment: center;
+                            }
+                            IconBtn {
+                                icon: "copy";
+                                variant: "ghost";
+                                size: 28px;
+                                clicked => { root.duplicate-checklist(row.checklist-id, root.duplicate-name); }
+                            }
+                            IconBtn {
+                                glyph: "×";
+                                variant: "ghost";
+                                size: 28px;
+                                clicked => { root.delete-checklist(row.checklist-id); }
+                            }
+                        }
+                        // Item: checkbox + nama; klik = PUT state ke API.
+                        if !row.is-header : Rectangle {
+                            x: 0; y: 0; width: 100%; height: 100%;
+                            item-touch := TouchArea {
+                                width: 100%; height: 100%;
+                                mouse-cursor: pointer;
+                                clicked => { root.toggle-check-item(row.item-id, !row.done); }
+                            }
+                            HorizontalLayout {
+                                x: 0; y: 0; width: 100%; height: 100%;
+                                spacing: 10px;
+                                Rectangle {
+                                    width: 18px;
+                                    height: 18px;
+                                    border-radius: 4px;
+                                    background: row.done ? Design.accent : transparent;
+                                    border-width: 1px;
+                                    border-color: row.done ? Design.accent : Design.border-default;
+                                    Text {
+                                        text: "✓";
+                                        font-size: 12px;
+                                        font-weight: 700;
+                                        color: white;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                        width: 100%;
+                                        height: 100%;
+                                        visible: row.done;
+                                    }
+                                }
+                                Text {
+                                    text: row.name;
+                                    font-size: 12px;
+                                    color: Design.text-primary;
+                                    vertical-alignment: center;
+                                }
+                            }
                         }
                     }
-                    Text {
-                        text: label;
-                        font-size: 12px;
-                        color: Design.text-primary;
-                        vertical-alignment: center;
-                    }
                 }
             }
-            Btn {
-                label: "DUPLICATE CHECKLIST";
-                variant: "primary";
-                width: 100%;
-                clicked => { root.show-toast("Checklist diduplikasi (mockup — Fase 6)"); }
+            // Duplikat (C# ToggleDuplicateMode + DuplicateChecklist):
+            // nama target readonly "#EDITING <user>" — salin salah
+            // satu checklist di atas (tombol copy di header grup)
+            // dengan nama itu, kartu jadi DONE. Bila kartu belum
+            // punya checklist sama sekali, tombol di bawah membuat
+            // checklist kosong bernama itu (perpanjangan dari C# —
+            // C# tidak punya jalur buat-kosong).
+            if root.card-id != "" : VerticalLayout {
+                spacing: 6px;
+                HSeparator { }
+                Text {
+                    text: "DUPLIKAT CHECKLIST";
+                    font-size: 12px;
+                    font-weight: 600;
+                    color: Design.text-primary;
+                }
+                Text {
+                    text: "Salin salah satu checklist di atas sebagai " + root.duplicate-name + " — kartu jadi DONE.";
+                    font-size: 11px;
+                    color: Design.text-secondary;
+                    wrap: word-wrap;
+                }
+                if root.checklist-rows.length == 0 && root.checklist-note == "" : Btn {
+                    label: "BUAT CHECKLIST " + root.duplicate-name;
+                    variant: "primary";
+                    width: 100%;
+                    clicked => { root.duplicate-checklist("", root.duplicate-name); }
+                }
             }
         }
     }

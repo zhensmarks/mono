@@ -120,6 +120,9 @@ export component ExplorerSettingsView inherits Rectangle {
     in-out property <bool> exp-ext: true;
     in-out property <int> exp-zoom: 100;
     in-out property <bool> exp-showbar: true;
+    // Toolbar Explorer tampil/sembunyi (item 4, 3 Des 2026 — C#
+    // tidak punya opsi ini; kunci DB Configs.Explorer.ShowToolbar).
+    in-out property <bool> exp-showtoolbar: true;
     in-out property <string> exp-font: "Inter";
     // Gaya toggle on/off ("classic" | "pill" | "outline") — diikat
     // dari AppWindow (app-toggle-style), lihat DESIGN_SYSTEM.md §5.2.
@@ -302,6 +305,16 @@ export component ExplorerSettingsView inherits Rectangle {
                         toggle-style: root.toggle-style;
                         checked: root.exp-showbar;
                         toggled(checked) => { root.exp-showbar = checked; root.save-explorer-settings(); }
+                    }
+                }
+                ExpSettingRow {
+                    title: "Show toolbar";
+                    desc: "Tampilkan toolbar Explorer (New, Cut/Copy/Paste, Sort, View, Group, KIRIM). Bila mati, ruangnya tertutup daftar file.";
+                    stacked: root.stacked;
+                    Toggle {
+                        toggle-style: root.toggle-style;
+                        checked: root.exp-showtoolbar;
+                        toggled(checked) => { root.exp-showtoolbar = checked; root.save-explorer-settings(); }
                     }
                 }
                 ExpSettingRow {

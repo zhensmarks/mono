@@ -11,7 +11,7 @@ import { ExplorerSettingsView } from "explorer-settings.slint";
 import { ToolboxView, SheetsView, LeaderboardView } from "modul.slint";
 import { LogPanelView } from "logpanel.slint";
 import { ExplorerView } from "explorer.slint";
-import { TrelloDetailPanel, MdLine, ApiComment } from "trello-detail.slint";
+import { TrelloDetailPanel, MdLine, ApiComment, ChecklistRow } from "trello-detail.slint";
 import { RadialMenuView } from "radial.slint";
 import { BatchView, BatchRow, RegulerSchoolRow } from "batch.slint";
 import { SplashView } from "splash.slint";
@@ -1274,6 +1274,10 @@ export component AppWindow inherits Window {
     callback apply-update();
     callback dismiss-update();
     callback confirm-exit();
+    // Restart aplikasi dari dialog logout (3 Des 2026, item 7b —
+    // paritas C# RestartApplicationCommand): spawn ulang exe lalu
+    // keluar; state window disimpan dulu seperti confirm-exit.
+    callback restart-app();
     callback win-minimize();
     callback win-maximize();
     callback win-move(length, length);
@@ -1298,6 +1302,13 @@ export component AppWindow inherits Window {
     // kartu (panel → Rust) + kirim komentar baru ke API.
     callback load-comments(string);
     callback comment-posted(string);
+    // Checklist Trello nyata (item 1b): muat checklist kartu +
+    // centang item (PUT state) + duplikat (POST — membalik badge
+    // TODO→DONE) + hapus checklist (DELETE — DONE→TODO).
+    callback load-checklists(string);
+    callback toggle-check-item(string, bool);
+    callback duplicate-checklist(string, string);
+    callback delete-checklist(string);
     callback refresh-leaderboard();
     // Dynamic Bar (floating mini-bar): buka/tutup dari flyout profil.
     callback open-dynamic-bar();
@@ -1451,17 +1462,26 @@ export component AppWindow inherits Window {
     // Gaya mata maskot ("nusa" | "baymax" | "bulat") — DB
     // Settings.Notch.EyeStyle, berlaku live tanpa restart.
     in-out property <string> app-notch-eye-style: "nusa";
-    // Warna pill notch (kustom, default hitam #000000 — DB
-    // Settings.Notch.PillColor, berlaku live tanpa restart).
+    // Warna pill notch (3 Des 2026, item 6): EFEKTIF
+    // (`app-notch-pill-color`) = warna kustom user bila hex
+    // terisi, atau permukaan kartu tema (Design.card-bg) bila hex
+    // dikosongkan — "Ikuti tema" (DB Settings.Notch.PillColor =
+    // "", default instalasi baru). Nilai lama "#000000" di DB
+    // tetap dibaca sebagai kustom hitam (bukan dipaksa ikut tema).
+    // Berlaku live tanpa restart.
     in-out property <color> app-notch-pill-color: #000000;
     in-out property <color> app-notch-pill-color-user: #000000;
-    // Warna glow notch (default biru Aksara #3388ff — DB
-    // Settings.Notch.GlowColor). Efektif: cyan Sakuga saat preset
-    // Sakuga aktif, selain itu nilai user (lihat apply_appearance).
+    // Warna glow notch (3 Des 2026, item 6): pola SAMA seperti
+    // pill — kustom bila hex terisi, aksen tema (Design.accent)
+    // bila dikosongkan (DB Settings.Notch.GlowColor, default
+    // instalasi baru = ikut tema; dulu default biru Aksara
+    // #3388ff tanpa UI untuk mengubahnya).
     in-out property <color> app-notch-glow-color: #3388ff;
     in-out property <color> app-notch-glow-color-user: #3388ff;
-    in-out property <string> app-notch-pill-hex: "#000000";
-    in-out property <string> app-notch-pill-hex-good: "#000000";
+    in-out property <string> app-notch-pill-hex: "";
+    in-out property <string> app-notch-pill-hex-good: "";
+    in-out property <string> app-notch-glow-hex: "";
+    in-out property <string> app-notch-glow-hex-good: "";
     // Radial: gaya ring ("glass" | "hud" | "flat", DB
     // Settings.Radial.Style) — berlaku live tanpa restart.
     // Jumlah segmen ring DITURUNKAN dari slot terlihat di DB
@@ -1485,6 +1505,8 @@ export component AppWindow inherits Window {
     in-out property <[string]> app-radial-slot-members: [];
     in-out property <[string]> app-radial-slot-member-labels: [];
     in-out property <[bool]> app-radial-slot-member-missing: [];
+    in-out property <[string]> app-radial-slot-member-icons: [];
+    in-out property <[string]> app-radial-slot-member-files: [];
     in-out property <int> app-radial-sel-idx: -1;
     in-out property <[string]> app-radial-icon-names: [];
     in-out property <bool> app-radial-sel-jsx-missing: false;
@@ -1884,9 +1906,18 @@ export component AppWindow inherits Window {
     // mb-rows = baris yang terlihat (root + turunan yang di-expand),
     // mb-colors/mb-icons = warna + ikon ROOT tiap baris (transparan /
     // "" untuk baris bukan-root). Indeks mb-* = indeks baris tampil.
+    // mb-color-custom (3 Des 2026, item 8a): true hanya bila user
+    // memilih warna root itu sendiri; false = warna default → ikon
+    // memakai Design.accent (mengikuti tema aktif termasuk Sakuga),
+    // bukan biru #4A9EFF yang statis. mb-thumbs/mb-has-preview
+    // (item 8c): thumbnail JPG pasangan file .psd/.psb (C#
+    // MasterNode.ThumbnailSourcePath + ThumbnailCacheService).
     in-out property <[BatchRow]> mb-rows: [];
     in-out property <[color]> mb-colors: [];
     in-out property <[string]> mb-icons: [];
+    in-out property <[bool]> mb-color-custom: [];
+    in-out property <[image]> mb-thumbs: [];
+    in-out property <[bool]> mb-has-preview: [];
     // Bar TARGET tab MASTER (PR #7, 30 Nov 2026): nama folder tujuan
     // salin + kesiapan target — didorong Rust tiap `push_batch_to_ui`.
     in-out property <string> mb-target-name: "";
@@ -1938,6 +1969,11 @@ export component AppWindow inherits Window {
     in-out property <bool> ex-set-showbar: true;
     in-out property <string> ex-set-font: "Inter";
     in-out property <bool> ex-show-pathbar: true;
+    // Toolbar Explorer (item 4): nilai Settings (ex-set-showtoolbar,
+    // dua arah ke toggle) vs nilai efektif (ex-show-toolbar, didorong
+    // Rust — pola yang sama dengan path bar di atas).
+    in-out property <bool> ex-set-showtoolbar: true;
+    in-out property <bool> ex-show-toolbar: true;
     in-out property <string> ex-font: "Inter";
     in-out property <string> ex-paste-path: "";
     callback ex-load-folder(string) -> bool;
@@ -1977,6 +2013,8 @@ export component AppWindow inherits Window {
     callback ex-pins-save([string], [string], [bool], [string], [int]);
     callback ex-view-changed();
     callback ex-open();
+    // Ctrl+N (item 3a): buka window Explorer baru (proses kedua).
+    callback open-new-explorer-window();
     callback ex-resolve-root() -> string;
     callback ex-join-path(string, string) -> string;
 
@@ -2026,17 +2064,32 @@ export component AppWindow inherits Window {
     // sub-panel "comments" dibuka.
     in-out property <[ApiComment]> detail-api-comments: [];
     in-out property <string> detail-comments-note: "";
+    // Checklist API kartu aktif (item 1b) — baris flatten +
+    // catatan muat/gagal; dimuat Rust saat sub-panel "checklist"
+    // dibuka (GET /cards/{id}/checklists).
+    in-out property <[ChecklistRow]> detail-checklist-rows: [];
+    in-out property <string> detail-checklist-note: "";
     // Lebar kolom detail Trello (C# UnifiedTrelloView: 400,
     // MinWidth 320, MaxWidth 650 — port: 400, clamp 320 saat sempit).
-    property <length> trello-detail-w: root.content-width >= 726px ? 400px : 320px;
+    // Bisa di-resize lewat handle di tepi kiri panel (item 1c,
+    // Des 2026): 0 = otomatis (400/320), > 0 = lebar pilihan user
+    // (clamp 320–650 ala C# + sisa minimal 330px untuk daftar).
+    // Tidak disimpan ke DB (sesi saja).
+    property <length> trello-detail-w-user: 0px;
+    property <length> trello-detail-w: root.trello-detail-w-user > 0px ? min(root.trello-detail-w-user, max(320px, root.content-width - 336px)) : (root.content-width >= 726px ? 400px : 320px);
     // Kolom detail/add-manual sedang terbuka (daftar menyusut).
     property <bool> trello-panel-open: root.selected-card != "" || root.add-manual-open;
-    // Single view Trello (keputusan abeng 28 Nov 08:14): saat lebar
-    // window mencapai minimum (520px), daftar dan panel detail TIDAK
-    // tampil berdampingan — hanya satu tampilan (daftar ATAU detail).
-    // Di atas 520 kembali split. (C# CompactThreshold = 800 sebagai
-    // pembanding — aturan abeng yang menang: 520.)
-    property <bool> trello-single-view: root.width <= 520px;
+    // Single view Trello: saat RUANG TERSEDIA sempit, daftar dan
+    // panel detail TIDAK tampil berdampingan — hanya satu tampilan
+    // (daftar ATAU detail). Ambang memakai `content-width` (lebar
+    // dashboard dikurangi Log Panel), bukan lebar window: dengan
+    // Log Panel terbuka, window 852px pun hanya menyisakan ~528px
+    // untuk Trello (item 9, Des 2026 — dulu `root.width <= 520px`,
+    // aturan 28 Nov 2026, yang kalah saat Log Panel terbuka).
+    // 680px = detail min 320 (C# MinWidth) + daftar min ~330 +
+    // celah 6 + padding 24. (C# CompactThreshold = 800 sebagai
+    // pembanding.)
+    property <bool> trello-single-view: root.content-width < 680px;
     // Lebar detail window Trello (panel 760×600, padding 16 → isi
     // 728 ≥ 726 = 400; saat window utama sempit, isi < 726 = 320).
     property <length> tw-detail-w: min(760px, root.width - 40px) - 32px >= 726px ? 400px : 320px;
@@ -2295,7 +2348,7 @@ export component AppWindow inherits Window {
         triggered => { root.toast = ""; }
     }
 
-    // Refresh Trello (C# RefreshActiveListCommand): tombol ↻ di bar
+    // Refresh Trello (C# RefreshActiveListCommand): tombol Refresh di bar
     // status. Timer ini hanya watchdog: bila thread sync tidak
     // merespons, flag ditutup tanpa toast sukses palsu — toast
     // (sukses/gagal) milik thread Rust `spawn_trello_sync`
@@ -2325,15 +2378,23 @@ export component AppWindow inherits Window {
         focus-on-click: false;
         KeyBinding {
             keys: @keys(Control + L);
+            enabled: !root.recording-shortcut;
             activated => {
                 root.overlay-view = "";
                 root.show-logpanel = true;
+                // Item 11 (3 Des 2026): panel yang sedang CIUT (strip
+                // ikon 44px) harus MEKAR lagi — tanpa ini Ctrl+L hanya
+                // menampilkan strip dan tab FILES tidak pernah terlihat,
+                // persis seperti laporan abeng (daftar bilang "Buka
+                // Panel Samping tab FILES" tapi yang muncul strip).
+                root.log-panel-collapsed = false;
                 root.logpanel-tab = "EXPLORER";
                 root.show-flyout = false;
             }
         }
         KeyBinding {
             keys: @keys(Control + Comma);
+            enabled: !root.recording-shortcut;
             activated => {
                 root.overlay-view = "SETTINGS";
                 root.show-flyout = false;
@@ -2341,27 +2402,37 @@ export component AppWindow inherits Window {
         }
         KeyBinding {
             keys: @keys(Control + N);
+            enabled: !root.recording-shortcut;
             activated => {
-                // Ctrl+N = Explorer window baru (parity C# §4.4:
-                // ShortcutNewWindowGesture, default "Ctrl+N"; dulu
-                // tab baru — duplikat Ctrl+T). Rute: callback
-                // open-explorer panel (log-panel) — logika buka yang
-                // sama dengan tombol external-link yang dihapus
-                // (1 Des 2026); path = folder panel saat ini, atau
-                // root default bila kosong. Bila overlay EXPLORER
-                // sudah terbuka, tidak berbuat apa-apa (port satu
-                // window; C# membuka window OS kedua — tidak ada
-                // padanannya di sini).
-                if (root.overlay-view != "EXPLORER") {
-                    root.show-flyout = false;
-                    log-panel.open-explorer(root.ex-cur-path == "" ? root.ex-resolve-root() : root.ex-cur-path);
-                }
+                // Ctrl+N = window Explorer BARU (item 3a, 3 Des 2026 —
+                // parity C# OutputExplorerViewModel.NewExplorerWindow:
+                // ViewModel baru + ExplorerWindow baru + Show()).
+                // SEBELUMNYA membuka overlay EXPLORER di window yang
+                // sama (menimpa dashboard + menyembunyikan log panel)
+                // dengan alasan "port satu window". Kini Rust
+                // men-spawn proses baru dengan --view=EXPLORER
+                // (proses kedua = window OS kedua, state Explorer
+                // segar seperti C#; window lama tidak disentuh sama
+                // sekali). DB aman untuk dua proses: WAL +
+                // busy_timeout 15s (src/db.rs). Beda yang disadari
+                // dari C#: ini proses kedua, bukan window kedua dalam
+                // satu proses — Esc di window baru menutup overlay ke
+                // dashboard-nya sendiri, bukan menutup window.
+                root.open-new-explorer-window();
             }
         }
         KeyBinding {
             keys: @keys(Escape);
             activated => {
-                if (root.popup-open || root.theme-popup-open) {
+                // Item 12 (3 Des 2026): Esc saat MEREKAM shortcut radial
+                // = BATAL merekam (bukan menutup Settings / merekam Esc
+                // sebagai trigger). Janji teks UI "Esc untuk batal" +
+                // label tombol C# "Cancel (Esc)" — di C# sendiri Esc
+                // malah TEREKAM jadi trigger (quirk C#, lihat
+                // PERUBAHAN.md); di port ini Esc benar-benar batal.
+                if (root.recording-shortcut) {
+                    root.cancel-recording-shortcut();
+                } else if (root.popup-open || root.theme-popup-open) {
                     // Popup OS window paling atas (flyout / daftar
                     // ComboBox / daftar tema) — Esc menutupnya dulu
                     // (PR #2; PR #3: tema juga, lewat
@@ -3171,7 +3242,7 @@ export component AppWindow inherits Window {
                             horizontal-alignment: center;
                         }
                         if !root.trello-refreshing : Text {
-                            text: "Tekan ↻ untuk memuat ulang";
+                            text: "Tekan tombol Refresh untuk memuat ulang";
                             font-size: 12px * root.ui-scale;
                             color: Design.text-muted;
                             horizontal-alignment: center;
@@ -3237,7 +3308,9 @@ export component AppWindow inherits Window {
                             IconBtn {
                                 x: 0px;
                                 y: (parent.height - 28px * root.ui-scale) / 2;
-                                glyph: "↻";
+                                // Item 10: glyph "↻" jadi tofu di Windows
+                                // — SvgIcon (pola PR #12).
+                                icon: "refresh";
                                 variant: "ghost";
                                 size: 28px;
                                 scale: root.ui-scale;
@@ -3302,8 +3375,15 @@ export component AppWindow inherits Window {
                     draft-3 <=> root.detail-draft-3;
                     api-comments <=> root.detail-api-comments;
                     comments-note <=> root.detail-comments-note;
+                    checklist-rows <=> root.detail-checklist-rows;
+                    checklist-note <=> root.detail-checklist-note;
+                    duplicate-name: "#EDITING " + root.app-user-name;
                     load-comments(id) => { root.load-comments(id); }
                     comment-posted(t) => { root.comment-posted(t); }
+                    load-checklists(id) => { root.load-checklists(id); }
+                    toggle-check-item(id, done) => { root.toggle-check-item(id, done); }
+                    duplicate-checklist(src, name) => { root.duplicate-checklist(src, name); }
+                    delete-checklist(id) => { root.delete-checklist(id); }
                     user-name: root.app-user-name;
                     user-initial: root.app-user-initial;
                     close => { root.selected-card = ""; root.detail-panel = ""; root.detail-added-count = 0; }
@@ -3314,6 +3394,39 @@ export component AppWindow inherits Window {
                     parse-md(s, w) => { root.parse-md(s, w) }
                     md-insert(kind, text, cur, anch) => { root.md-insert(kind, text, cur, anch) }
                     save-description(text) => { root.save-desc(text); }
+                }
+            }
+
+            // ----- HANDLE RESIZE panel detail Trello (item 1c,
+            // Des 2026): 8px di celah kiri panel (C# GridSplitter
+            // 6px); drag kiri = panel melebar, clamp 320–650.
+            // Sibling absolut (BUKAN anak panel — panel bergerak
+            // saat lebar berubah; pola yang sama dengan
+            // log-resize-handle). Sembunyi saat single-view (detail
+            // layar penuh) atau panel tertutup.
+            trello-detail-resize := Rectangle {
+                x: parent.width - root.trello-detail-w - 8px;
+                y: 0; width: 8px; height: 100%;
+                visible: root.current-tab == "HOME" && root.trello-panel-open && !root.trello-single-view;
+                background: transparent;
+                detail-resize-touch := TouchArea {
+                    mouse-cursor: ew-resize;
+                    property <length> press-x: 0px;
+                    property <length> start-w: 0px;
+                    property <bool> dragging: false;
+                    pointer-event(ev) => {
+                        if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                            self.press-x = self.mouse-x;
+                            self.start-w = root.trello-detail-w;
+                            self.dragging = true;
+                        } else if (ev.kind == PointerEventKind.up) {
+                            self.dragging = false;
+                        } else if (ev.kind == PointerEventKind.move && self.dragging) {
+                            // Handle di tepi kiri panel: geser kiri =
+                            // panel melebar (mouse-x − press-x negatif).
+                            root.trello-detail-w-user = clamp(self.start-w - (self.mouse-x - self.press-x), 320px, 650px);
+                        }
+                    }
                 }
             }
 
@@ -3618,6 +3731,9 @@ export component AppWindow inherits Window {
                 mb-rows: root.mb-rows;
                 mb-colors: root.mb-colors;
                 mb-icons: root.mb-icons;
+                mb-color-custom: root.mb-color-custom;
+                mb-thumbs: root.mb-thumbs;
+                mb-has-preview: root.mb-has-preview;
                 mb-target-name: root.mb-target-name;
                 mb-target-ok: root.mb-target-ok;
                 doc-school <=> root.doc-school;
@@ -3661,6 +3777,9 @@ export component AppWindow inherits Window {
                 ex-crumb-names: root.ex-crumb-names;
                 ex-crumb-paths: root.ex-crumb-paths;
                 ex-root-error: root.ex-root-error;
+                // Path bar mini mengikuti setting yang sama dengan
+                // Explorer penuh (item 3e).
+                ex-show-pathbar: root.ex-set-showbar;
                 // Quick Access — satu sumber dengan Explorer penuh
                 // (AppWindow ex-qa-*, didorong Rust dari
                 // Configs.Explorer.QuickAccess).
@@ -3770,6 +3889,13 @@ export component AppWindow inherits Window {
         notch-pill-color <=> root.app-notch-pill-color-user;
         notch-pill-hex <=> root.app-notch-pill-hex;
         notch-pill-hex-good <=> root.app-notch-pill-hex-good;
+        // Warna efektif (pratinjau saat hex dikosongkan = ikuti
+        // tema) + warna glow kustom (3 Des 2026, item 6).
+        notch-pill-color-effective <=> root.app-notch-pill-color;
+        notch-glow-color <=> root.app-notch-glow-color-user;
+        notch-glow-color-effective <=> root.app-notch-glow-color;
+        notch-glow-hex <=> root.app-notch-glow-hex;
+        notch-glow-hex-good <=> root.app-notch-glow-hex-good;
         notch-voice-enabled <=> root.app-notch-voice-enabled;
         notch-voice-name <=> root.app-notch-voice-name;
         notch-voice-volume <=> root.app-notch-voice-volume;
@@ -3809,6 +3935,8 @@ export component AppWindow inherits Window {
         radial-slot-members <=> root.app-radial-slot-members;
         radial-slot-member-labels <=> root.app-radial-slot-member-labels;
         radial-slot-member-missing <=> root.app-radial-slot-member-missing;
+        radial-slot-member-icons <=> root.app-radial-slot-member-icons;
+        radial-slot-member-files <=> root.app-radial-slot-member-files;
         radial-sel-idx <=> root.app-radial-sel-idx;
         radial-sel-jsx-missing <=> root.app-radial-sel-jsx-missing;
         radial-edit-icon-idx <=> root.app-radial-edit-icon-idx;
@@ -3943,7 +4071,13 @@ export component AppWindow inherits Window {
         am-pick-path(idx) => { root.am-pick-path(idx); }
         test-trello() => { root.test-trello(); }
         open-url(u) => { root.open-url(u); }
-        back() => { root.overlay-view = ""; }
+        back() => {
+            // Item 12: klik kanan = kembali juga MEMBATALKAN perekaman
+            // shortcut radial yang sedang jalan (kalau tidak, flag
+            // recording nyangkut true padahal Settings sudah tertutup).
+            if (root.recording-shortcut) { root.cancel-recording-shortcut(); }
+            root.overlay-view = "";
+        }
         toast(text) => { root.toast = text; }
         check-update() => { root.check-update(); }
     }
@@ -3962,6 +4096,7 @@ export component AppWindow inherits Window {
         exp-ext <=> root.ex-set-ext;
         exp-zoom <=> root.ex-set-zoom;
         exp-showbar <=> root.ex-set-showbar;
+        exp-showtoolbar <=> root.ex-set-showtoolbar;
         exp-font <=> root.ex-set-font;
         toggle-style <=> root.app-toggle-style;
         save-explorer-settings() => { root.save-explorer-settings(); }
@@ -4310,8 +4445,15 @@ export component AppWindow inherits Window {
                             draft-3 <=> root.detail-draft-3;
                             api-comments <=> root.detail-api-comments;
                             comments-note <=> root.detail-comments-note;
+                            checklist-rows <=> root.detail-checklist-rows;
+                            checklist-note <=> root.detail-checklist-note;
+                            duplicate-name: "#EDITING " + root.app-user-name;
                             load-comments(id) => { root.load-comments(id); }
                             comment-posted(t) => { root.comment-posted(t); }
+                            load-checklists(id) => { root.load-checklists(id); }
+                            toggle-check-item(id, done) => { root.toggle-check-item(id, done); }
+                            duplicate-checklist(src, name) => { root.duplicate-checklist(src, name); }
+                            delete-checklist(id) => { root.delete-checklist(id); }
                             user-name: root.app-user-name;
                             user-initial: root.app-user-initial;
                             close => { root.selected-card = ""; root.detail-panel = ""; root.detail-added-count = 0; }
@@ -4390,6 +4532,7 @@ export component AppWindow inherits Window {
         // dan tanpa menunggu callback Rust. Rust tetap menyimpan ke
         // DB + set ex-show-pathbar (dipakai window Explorer lepas).
         ex-show-pathbar: root.ex-set-showbar;
+        ex-show-toolbar: root.ex-set-showtoolbar;
         ex-font: root.ex-font;
         ex-paste-path <=> root.ex-paste-path;
         ex-undo-select <=> root.ex-undo-select;
@@ -4666,6 +4809,10 @@ export component AppWindow inherits Window {
             root.dialog-open = "";
         }
         cancelled => {
+            root.dialog-open = "";
+        }
+        restarted => {
+            root.restart-app();
             root.dialog-open = "";
         }
     }
