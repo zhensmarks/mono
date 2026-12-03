@@ -1142,8 +1142,11 @@ Trello Integration**, tanpa rombak dan tanpa rebuild:
   (`trello_api::web_url_for_card` — Trello asli → `trello.com`).
 - Tombol **Get Key** hanya tampil bila base URL = Trello asli
   (Trello kantor key-nya dari server kantor sendiri).
-- Checklist / lampiran / label / webhook BELUM dipakai API live
-  (masih mockup di UI) — Trello kantor versi pertama cukup
+- Checklist SUDAH API live (Des 2026, item 1b — lihat §15.2:
+  GET checklists + PUT centang + POST duplikat + DELETE;
+  badge DONE/TODO dari nama checklist, bukan mockup).
+  Lampiran / label / webhook BELUM dipakai API live (masih
+  mockup di UI) — Trello kantor versi pertama cukup
   menyediakan 5 endpoint di atas.
 
 ### 15.1 Daftar kartu
@@ -1160,8 +1163,16 @@ utama) + badge checklist TODO/DONE di kanan (pill 62×22px, dot
 + label 9px Bold; warna persis BoolToColorConverter C# — DONE:
 bg #173F2D, border #3FAF78, dot #45C98A, teks #9DE8C1; TODO:
 bg transparan, border #46505C, dot #7B8794, teks #AAB4BF).
-Badge = penanda apakah checklist format nama user sudah
-diceklis (DONE) atau belum (TODO) — JANGAN dihilangkan.
+Badge = penanda apakah kartu punya checklist bernama
+`#EDITING <nama user>` (C# `TrelloCard.IsChecklistDone` /
+`HasEditingChecklist` — cocok nama, trim, tak peka huruf;
+owner = DB `User.Name`, default "USER"). BUKAN "semua item
+selesai": centang item tidak membalik badge; yang membalik
+adalah duplikat checklist bernama itu (TODO→DONE) dan hapus
+checklist itu (DONE→TODO). Badge dihitung saat sync
+(`fetch_cards?checklists=all` → `trello_cards_done`) dan
+dihitung ulang sesudah duplikat/hapus/muat checklist panel.
+JANGAN dihilangkan.
 Sub + due TIDAK tampil di baris (tetap ada di detail). Klik
 checkbox = toggle seleksi (biru + ✓, tidak membuka detail);
 klik baris → buka detail + toast. Klik kanan di daftar (area
@@ -1262,14 +1273,24 @@ SemiBold + nama kartu 12px + ×; klik kanan sub-panel = kembali ke
 detail): Comments (eye toggle ◉/○, 2 komentar mockup Alif 2 jam
 lalu + Surya 5 jam lalu, tambah maks 3 komentar "abeng / baru
 saja" via Enter / tombol →, quick-reply "Siap, diperbaiki." /
-"Sudah dicek.", attach + → toast), Checklists ("EDITING abeng",
-item Crop foto / Centering kepala di guide / Logo terlihat, centang
-awal dari `done`, klik toggle + toast, ProgressText statis per kartu
-"3/3" bila DONE / "1/3" bila TODO — mockup, "Duplicate Checklist"
-→ toast), Move Card (Destination Board + Destination List, Confirm
+"Sudah dicek.", attach + → toast), Checklists — API NYATA
+(Des 2026, item 1b): dimuat saat sub-panel dibuka (GET
+/cards/{id}/checklists); per grup: nama + progres "n/m" +
+tombol duplikat (copy, POST /checklists sebagai
+"#EDITING <user>" — kartu jadi DONE) + tombol hapus ×
+(DELETE /checklists/{id}); per item: checkbox + nama, klik =
+PUT .../checkItem/{itemId}?state=complete|incomplete (centang
+saja tidak membalik badge — aturan nama, lihat §15.1);
+bila kartu belum punya checklist, tombol "BUAT CHECKLIST
+#EDITING <user>" membuat checklist kosong bernama itu
+(perpanjangan dari C# — C# tidak punya jalur buat-kosong);
+tombol refresh checklist pakai SvgIcon; catatan "Memuat
+checklist…" / "Checklist Trello tidak bisa dimuat (server
+tidak mendukung)" bila GET di luar 5 endpoint spek kantor),
+Move Card (Destination Board + Destination List, Confirm
 Move validasi keduanya terisi → toast + kembali ke detail),
-Attachments ("No attachments."). Semua logika mockup; API Trello
-asli di Fase 6.
+Attachments ("No attachments."). Komentar sudah API nyata
+sejak trello2; Move/Attachments masih mockup.
 
 Navigasi (tanpa tombol kembali — §10.11): klik kanan latar
 detail = tutup ke daftar; klik kanan sub-panel = kembali ke
@@ -1286,6 +1307,13 @@ koordinat tetap untuk semua kartu). Pelajaran 26 Nov: tombol
 sempat dikira rusak pada kartu berjudul pendek (TK ASSALAM, kartu
 manual, REVISI) — ternyata koordinat klik pengujinya yang salah
 (baris aksi kartu 1 baris ada di y~295, bukan y~360).
+
+Des 2026, item 1c (batch feedback abeng 3 Des): panel detail
+embedded bisa di-resize lewat handle 8px di celah kirinya
+(drag kiri = melebar, clamp 320–650 ala C# + sisa minimal
+330px untuk daftar; lebar user di `trello-detail-w-user`,
+sesi saja, tidak disimpan; handle sembunyi saat single-view
+atau panel tertutup).
 
 #### Markdown deskripsi + komentar (28 Nov 2026)
 
@@ -1378,6 +1406,23 @@ Tutup window: tombol × titlebar (custom/wrapped/native).
 Celah UX (28 Nov 2026, belum diperbaiki): di chrome headless
 CardListWindow tidak punya tombol tutup yang terlihat dan
 klik kanan di daftar tidak menutupnya.
+
+Des 2026, item 1a/1c/1d (batch feedback abeng 3 Des):
+statusbar "Dimuat N card" + tombol +/Refresh TIDAK lagi
+full-width di atas konten (dulu memotong atas panel detail) —
+kini di dalam kolom kiri, di atas tab, sehingga panel detail
+full-height dari bawah titlebar sampai bawah window; di
+single-view saat detail dibuka, kolom kiri (termasuk bar)
+sembunyi — detail layar penuh. Grip resize sudut kanan-bawah
+DIHAPUS (strip 16px + dot + `grip-touch` + properti
+resize-*); resize window tetap via tepi OS
+(`resize-border-width: 8px`). Panel detail bisa di-resize
+lewat handle 8px di antara daftar dan detail (drag kiri =
+melebar, clamp 320–650 ala C# + sisa minimal 300px untuk
+daftar; lebar user di `detail-w-user`, efektif di
+`detail-w-eff`, diterapkan via min/max-width kolom detail;
+sesi saja, tidak disimpan). Single-view window ikut ambang
+baru — lihat item 9.
 
 ### 15.4 Auto-refresh interval (28 Nov 2026 — ala C# DashboardViewModel)
 

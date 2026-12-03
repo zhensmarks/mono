@@ -7163,6 +7163,25 @@ fn spawn_trello_desc_put(
 /// independen, 30 Nov 2026 — fungsi ini dipakai detail dashboard;
 /// cermin derived prop list-card-ids — plain property, getter-nya
 /// privat di Rust, jadi baca model kategori yang sesuai).
+/// Badge DONE/TODO kartu dari checklist-nya (C# TrelloCard —
+/// aturan NAMA, lihat `trello_api::is_checklist_done`): DONE bila
+/// ada checklist bernama `#EDITING <owner>` — BUKAN bila semua
+/// item selesai. Kartu tanpa `checklists` dari API (server tidak
+/// mengembalikan `checklists=all`) = TODO.
+fn trello_cards_done(cards: &[trello_api::TrelloCardItem], owner_name: &str) -> Vec<bool> {
+    cards
+        .iter()
+        .map(|c| {
+            let names: Vec<String> = c
+                .checklists
+                .as_ref()
+                .map(|cs| cs.iter().map(|cl| cl.name.clone()).collect())
+                .unwrap_or_default();
+            trello_api::is_checklist_done(&names, owner_name)
+        })
+        .collect()
+}
+
 fn trello_active_card_id(ui: &AppWindow) -> Option<String> {
     if ui.get_selected_is_manual() {
         return None;
@@ -7231,6 +7250,343 @@ fn fetch_trello_comments_mapped(
         .filter(|c| c.action_type == "commentCard")
         .map(api_comment_to_slint)
         .collect())
+}
+
+/// Satu checklist API -> baris Slint `ChecklistRow` (flatten):
+/// baris header grup (is-header, progress "n/m" ala C#
+/// `ChecklistProgressText`) + satu baris per item checklist
+/// (done = state "complete").
+fn trello_checklists_to_rows(lists: &[trello_api::TrelloChecklist]) -> Vec<ChecklistRow> {
+    let mut rows = Vec::new();
+    for cl in lists {
+        let done_n = cl
+            .check_items
+            .iter()
+            .filter(|i| i.state == "complete")
+            .count();
+        let mut header = ChecklistRow::default();
+        header.is_header = true;
+        header.checklist_id = slint::SharedString::from(cl.id.as_str());
+        header.name = slint::SharedString::from(cl.name.as_str());
+        header.progress =
+            slint::SharedString::from(format!("{}/{}", done_n, cl.check_items.len()));
+        rows.push(header);
+        for item in &cl.check_items {
+            let mut row = ChecklistRow::default();
+            row.checklist_id = slint::SharedString::from(cl.id.as_str());
+            row.item_id = slint::SharedString::from(item.id.as_str());
+            row.name = slint::SharedString::from(item.name.as_str());
+            row.done = item.state == "complete";
+            rows.push(row);
+        }
+    }
+    rows
+}
+
+/// Badge DONE/TODO satu kartu dari nama-nama checklist-nya
+/// (aturan C# — lihat `trello_cards_done`): cari kartu di tiga
+/// model card-ids AppWindow, tulis flag-nya ke model done
+/// kategori itu (`set_row_data`, tanpa sync ulang). Dipakai
+/// sesudah duplikat/hapus checklist (yang membalik badge) +
+/// sesudah muat checklist panel (nama bisa berubah dari Trello
+/// lain). Mengembalikan kategori kartu bila ketemu.
+fn refresh_app_card_done(ui: &AppWindow, card_id: &str, checklist_names: &[String]) -> Option<&'static str> {
+    let owner = ui.get_app_user_name().to_string();
+    let done = trello_api::is_checklist_done(checklist_names, &owner);
+    for (cat, ids, dones) in [
+        ("EDITING", ui.get_editing_card_ids(), ui.get_editing_done()),
+        ("REVISION", ui.get_revision_card_ids(), ui.get_revision_done()),
+        ("LATE", ui.get_late_card_ids(), ui.get_late_done()),
+    ] {
+        for i in 0..ids.row_count() {
+            if ids.row_data(i).map(|s| s.to_string()) == Some(card_id.to_string()) {
+                dones.set_row_data(i, done);
+                return Some(cat);
+            }
+        }
+    }
+    None
+}
+
+/// Muat checklist kartu ke panel detail AppWindow (item 1b):
+/// GET /cards/{id}/checklists di thread latar; hasil basi (kartu
+/// sudah berganti) dibuang via `trello_active_card_id`. Sukses ->
+/// isi `detail-checklist-rows` + hitung ulang badge kartu; gagal
+/// (404 server kantor / offline) -> catatan, bukan error keras.
+fn load_checklists_into_app(ui_weak: slint::Weak<AppWindow>, card_id: String) {
+    let Some(ui) = ui_weak.upgrade() else {
+        return;
+    };
+    ui.set_detail_checklist_note(slint::SharedString::from("Memuat checklist…"));
+    ui.set_detail_checklist_rows(slint::ModelRc::new(slint::VecModel::from(
+        Vec::<ChecklistRow>::new(),
+    )));
+    let base_url = ui.get_trello_base_url().to_string();
+    let api_key = ui.get_trello_api_key().to_string();
+    let token = ui.get_trello_token().to_string();
+    let ui_weak_load = ui_weak.clone();
+    std::thread::spawn(move || {
+        let res = trello_api::TrelloApiService::fetch_checklists(&base_url, &api_key, &token, &card_id);
+        let card_id_check = card_id.clone();
+        let _ = ui_weak_load.upgrade_in_event_loop(move |u| {
+            if trello_active_card_id(&u).as_deref() != Some(card_id_check.as_str()) {
+                return;
+            }
+            match res {
+                Ok(lists) => {
+                    let names: Vec<String> = lists.iter().map(|c| c.name.clone()).collect();
+                    u.set_detail_checklist_rows(slint::ModelRc::new(slint::VecModel::from(
+                        trello_checklists_to_rows(&lists),
+                    )));
+                    u.set_detail_checklist_note(slint::SharedString::from(""));
+                    refresh_app_card_done(&u, &card_id_check, &names);
+                }
+                Err(e) => {
+                    eprintln!("[trello] fetch_checklists gagal: {}", e);
+                    u.set_detail_checklist_note(slint::SharedString::from(
+                        "Checklist Trello tidak bisa dimuat (server tidak mendukung)",
+                    ));
+                }
+            }
+        });
+    });
+}
+
+/// Centang / batalkan item checklist di thread latar (PUT
+/// .../checkItem/{itemId}?state= — C# `ToggleCheckItem`): sukses
+/// -> muat ulang checklist kartu (baris + badge ikut segar);
+/// gagal -> toast. Centang saja TIDAK membalik badge DONE
+/// (aturan nama — lihat `is_checklist_done`).
+fn spawn_trello_checklist_toggle(
+    ui_weak: slint::Weak<AppWindow>,
+    base_url: String,
+    api_key: String,
+    token: String,
+    card_id: String,
+    item_id: String,
+    complete: bool,
+) {
+    std::thread::spawn(move || {
+        let res = trello_api::TrelloApiService::toggle_check_item(
+            &base_url, &api_key, &token, &card_id, &item_id, complete,
+        );
+        let _ = ui_weak.upgrade_in_event_loop(move |u| match res {
+            Ok(()) => {
+                load_checklists_into_app(u.as_weak(), card_id);
+            }
+            Err(e) => {
+                eprintln!("[trello] toggle_check_item gagal: {}", e);
+                u.set_toast(slint::SharedString::from("Gagal mengubah item checklist"));
+            }
+        });
+    });
+}
+
+/// Duplikat checklist (POST /checklists — C#
+/// `DuplicateChecklist`): sukses -> toast + muat ulang checklist
+/// (badge kartu jadi DONE bila namanya "#EDITING <owner>");
+/// gagal -> toast. `source_id` kosong = checklist kosong bernama
+/// itu (kartu tanpa checklist — perpanjangan dari C#).
+fn spawn_trello_checklist_duplicate(
+    ui_weak: slint::Weak<AppWindow>,
+    base_url: String,
+    api_key: String,
+    token: String,
+    card_id: String,
+    source_id: String,
+    name: String,
+) {
+    std::thread::spawn(move || {
+        let source = if source_id.trim().is_empty() {
+            None
+        } else {
+            Some(source_id.as_str())
+        };
+        let res = trello_api::TrelloApiService::duplicate_checklist(
+            &base_url, &api_key, &token, &card_id, source, &name,
+        );
+        let _ = ui_weak.upgrade_in_event_loop(move |u| match res {
+            Ok(_) => {
+                u.set_toast(slint::SharedString::from(
+                    "Checklist diduplikasi — kartu jadi DONE",
+                ));
+                load_checklists_into_app(u.as_weak(), card_id);
+            }
+            Err(e) => {
+                eprintln!("[trello] duplicate_checklist gagal: {}", e);
+                u.set_toast(slint::SharedString::from("Gagal menduplikat checklist"));
+            }
+        });
+    });
+}
+
+/// Hapus checklist (DELETE /checklists/{id} — C#
+/// `DeleteChecklist`): sukses -> toast + muat ulang (hapus
+/// "#EDITING <owner>" mengembalikan badge jadi TODO); gagal ->
+/// toast.
+fn spawn_trello_checklist_delete(
+    ui_weak: slint::Weak<AppWindow>,
+    base_url: String,
+    api_key: String,
+    token: String,
+    card_id: String,
+    checklist_id: String,
+) {
+    std::thread::spawn(move || {
+        let res = trello_api::TrelloApiService::delete_checklist(
+            &base_url, &api_key, &token, &checklist_id,
+        );
+        let _ = ui_weak.upgrade_in_event_loop(move |u| match res {
+            Ok(()) => {
+                u.set_toast(slint::SharedString::from("Checklist dihapus"));
+                load_checklists_into_app(u.as_weak(), card_id);
+            }
+            Err(e) => {
+                eprintln!("[trello] delete_checklist gagal: {}", e);
+                u.set_toast(slint::SharedString::from("Gagal menghapus checklist"));
+            }
+        });
+    });
+}
+
+/// Muat checklist kartu ke panel detail CardListWindow (item 1b) —
+/// kembaran `load_checklists_into_app` untuk window (stale-check
+/// via `selected-idx` + `card-api-ids` window; kredensial dibaca
+/// dari AppWindow). Sukses ikut menghitung ulang badge kartu di
+/// AppWindow + mengisi ulang model window kategori itu.
+fn load_checklists_into_card_window(
+    w_weak: slint::Weak<CardListWindow>,
+    ui_weak: slint::Weak<AppWindow>,
+    card_id: String,
+) {
+    let Some(w) = w_weak.upgrade() else {
+        return;
+    };
+    let Some(ui) = ui_weak.upgrade() else {
+        return;
+    };
+    w.set_detail_checklist_note(slint::SharedString::from("Memuat checklist…"));
+    w.set_detail_checklist_rows(slint::ModelRc::new(slint::VecModel::from(
+        Vec::<ChecklistRow>::new(),
+    )));
+    let base_url = ui.get_trello_base_url().to_string();
+    let api_key = ui.get_trello_api_key().to_string();
+    let token = ui.get_trello_token().to_string();
+    let w_weak_load = w_weak.clone();
+    let ui_weak_load = ui_weak.clone();
+    std::thread::spawn(move || {
+        let res = trello_api::TrelloApiService::fetch_checklists(&base_url, &api_key, &token, &card_id);
+        let card_id_check = card_id.clone();
+        let _ = w_weak_load.upgrade_in_event_loop(move |w| {
+            let idx = w.get_selected_idx() as usize;
+            let ids = w.get_card_api_ids();
+            let cur = if idx < ids.row_count() {
+                ids.row_data(idx).unwrap_or_default().to_string()
+            } else {
+                String::new()
+            };
+            if cur != card_id_check {
+                return;
+            }
+            match res {
+                Ok(lists) => {
+                    let names: Vec<String> = lists.iter().map(|c| c.name.clone()).collect();
+                    w.set_detail_checklist_rows(slint::ModelRc::new(slint::VecModel::from(
+                        trello_checklists_to_rows(&lists),
+                    )));
+                    w.set_detail_checklist_note(slint::SharedString::from(""));
+                    if let Some(u) = ui_weak_load.upgrade() {
+                        if let Some(cat) = refresh_app_card_done(&u, &card_id_check, &names) {
+                            if w.get_category().as_str() == cat {
+                                fill_card_window(&w, &u, cat);
+                            }
+                        }
+                    }
+                }
+                Err(e) => {
+                    eprintln!("[trello] fetch_checklists (window) gagal: {}", e);
+                    w.set_detail_checklist_note(slint::SharedString::from(
+                        "Checklist Trello tidak bisa dimuat (server tidak mendukung)",
+                    ));
+                }
+            }
+        });
+    });
+}
+
+/// Operasi tulis checklist dari CardListWindow (PUT centang /
+/// POST duplikat / DELETE hapus) di thread latar: sukses -> toast
+/// + muat ulang checklist window; gagal -> toast. Toast lewat
+/// `invoke_toast` window (diteruskan ke AppWindow, lihat
+/// `w.on_toast`).
+fn spawn_card_window_checklist_write(
+    w_weak: slint::Weak<CardListWindow>,
+    ui_weak: slint::Weak<AppWindow>,
+    kind: &'static str,
+    card_id: String,
+    arg: String,
+    extra: String,
+) {
+    if w_weak.upgrade().is_none() {
+        return;
+    }
+    let Some(ui) = ui_weak.upgrade() else {
+        return;
+    };
+    let base_url = ui.get_trello_base_url().to_string();
+    let api_key = ui.get_trello_api_key().to_string();
+    let token = ui.get_trello_token().to_string();
+    let w_weak_op = w_weak.clone();
+    let ui_weak_op = ui_weak.clone();
+    std::thread::spawn(move || {
+        let res: Result<(), String> = match kind {
+            "toggle" => trello_api::TrelloApiService::toggle_check_item(
+                &base_url,
+                &api_key,
+                &token,
+                &card_id,
+                &arg,
+                extra == "complete",
+            ),
+            "duplicate" => trello_api::TrelloApiService::duplicate_checklist(
+                &base_url,
+                &api_key,
+                &token,
+                &card_id,
+                if arg.trim().is_empty() { None } else { Some(arg.as_str()) },
+                &extra,
+            )
+            .map(|_| ()),
+            _ => trello_api::TrelloApiService::delete_checklist(
+                &base_url, &api_key, &token, &arg,
+            ),
+        };
+        let (ok_msg, err_msg) = match kind {
+            "toggle" => (
+                "",
+                "Gagal mengubah item checklist",
+            ),
+            "duplicate" => (
+                "Checklist diduplikasi — kartu jadi DONE",
+                "Gagal menduplikat checklist",
+            ),
+            _ => ("Checklist dihapus", "Gagal menghapus checklist"),
+        };
+        let w_weak_cb = w_weak_op.clone();
+        let ui_weak_cb = ui_weak_op.clone();
+        let _ = w_weak_op.upgrade_in_event_loop(move |w| match res {
+            Ok(()) => {
+                if !ok_msg.is_empty() {
+                    w.invoke_toast(slint::SharedString::from(ok_msg));
+                }
+                load_checklists_into_card_window(w_weak_cb, ui_weak_cb, card_id);
+            }
+            Err(e) => {
+                eprintln!("[trello] checklist {} (window) gagal: {}", kind, e);
+                w.invoke_toast(slint::SharedString::from(err_msg));
+            }
+        });
+    });
 }
 
 /// Kirim komentar baru ke API Trello di thread latar (trello2,
@@ -13424,6 +13780,10 @@ fn main() -> Result<(), slint::PlatformError> {
         el: String,
         rl: String,
         ll: String,
+        // Nama pemilik checklist (DB `User.Name` = AppWindow
+        // `app-user-name`) — aturan badge DONE C# butuh ini
+        // (checklist bernama `#EDITING <owner>`, item 1b).
+        owner_name: String,
         show_toast: bool,
         bar_store: BarStore,
         trello_state: std::sync::Arc<trello_api::TrelloSyncState>,
@@ -13555,7 +13915,10 @@ fn main() -> Result<(), slint::PlatformError> {
                             .iter()
                             .map(|c| slint::SharedString::from(c.id.as_str()))
                             .collect();
-                        let dones: Vec<bool> = vec![false; cards.len()];
+                        // Badge DONE/TODO dari checklist API (C#
+                        // TrelloCard — aturan nama `#EDITING <owner>`,
+                        // item 1b; dulu hardcode semua TODO).
+                        let dones: Vec<bool> = trello_cards_done(&cards, &owner_name);
                         // Link web kartu dari API (`shortUrl`) — detail
                         // kartu membukanya di browser; kosong bila server
                         // tidak mengembalikannya.
@@ -13727,7 +14090,10 @@ fn main() -> Result<(), slint::PlatformError> {
                             .iter()
                             .map(|c| slint::SharedString::from(c.id.as_str()))
                             .collect();
-                        let dones: Vec<bool> = vec![false; cards.len()];
+                        // Badge DONE/TODO dari checklist API (C#
+                        // TrelloCard — aturan nama `#EDITING <owner>`,
+                        // item 1b; dulu hardcode semua TODO).
+                        let dones: Vec<bool> = trello_cards_done(&cards, &owner_name);
                         let urls: Vec<slint::SharedString> = cards
                             .iter()
                             .map(|c| {
@@ -13891,7 +14257,10 @@ fn main() -> Result<(), slint::PlatformError> {
                             .iter()
                             .map(|c| slint::SharedString::from(c.id.as_str()))
                             .collect();
-                        let dones: Vec<bool> = vec![false; cards.len()];
+                        // Badge DONE/TODO dari checklist API (C#
+                        // TrelloCard — aturan nama `#EDITING <owner>`,
+                        // item 1b; dulu hardcode semua TODO).
+                        let dones: Vec<bool> = trello_cards_done(&cards, &owner_name);
                         let urls: Vec<slint::SharedString> = cards
                             .iter()
                             .map(|c| {
@@ -14050,6 +14419,7 @@ fn main() -> Result<(), slint::PlatformError> {
             init_edit_list.clone(),
             init_rev_list.clone(),
             init_late_list.clone(),
+            ui.get_app_user_name().to_string(),
             false,
             bar_store.clone(),
             trello_sync_state.clone(),
@@ -16494,7 +16864,13 @@ fn main() -> Result<(), slint::PlatformError> {
                                 // (nama tampil + list dipulihkan).
                                 fetch_trello_boards_in_background(u.as_weak());
                             });
-                            spawn_trello_sync(ui_w, k, t, base_url, el, rl, ll, false, bar_store_thread, trello_state_thread, edited_descs_thread, card_store_thread, drag_state_thread, card_win_thread);
+                            // Owner checklist = DB User.Name
+                            // (AppWindow app-user-name, aturan C#).
+                            let owner = ui_w
+                                .upgrade()
+                                .map(|u| u.get_app_user_name().to_string())
+                                .unwrap_or_else(|| "USER".to_string());
+                            spawn_trello_sync(ui_w, k, t, base_url, el, rl, ll, owner, false, bar_store_thread, trello_state_thread, edited_descs_thread, card_store_thread, drag_state_thread, card_win_thread);
                         }
                         Err(e) => {
                             let _ = ui_w.upgrade_in_event_loop(move |u| {
@@ -16654,6 +17030,72 @@ fn main() -> Result<(), slint::PlatformError> {
             );
         });
     }
+    // Checklist Trello nyata (item 1b): panel detail -> Rust.
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_load_checklists(move |card_id| {
+            load_checklists_into_app(ui_weak.clone(), card_id.to_string());
+        });
+    }
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_toggle_check_item(move |item_id, complete| {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            let Some(card_id) = trello_active_card_id(&ui) else {
+                return;
+            };
+            spawn_trello_checklist_toggle(
+                ui_weak.clone(),
+                ui.get_trello_base_url().to_string(),
+                ui.get_trello_api_key().to_string(),
+                ui.get_trello_token().to_string(),
+                card_id,
+                item_id.to_string(),
+                complete,
+            );
+        });
+    }
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_duplicate_checklist(move |source_id, name| {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            let Some(card_id) = trello_active_card_id(&ui) else {
+                return;
+            };
+            spawn_trello_checklist_duplicate(
+                ui_weak.clone(),
+                ui.get_trello_base_url().to_string(),
+                ui.get_trello_api_key().to_string(),
+                ui.get_trello_token().to_string(),
+                card_id,
+                source_id.to_string(),
+                name.to_string(),
+            );
+        });
+    }
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_delete_checklist(move |checklist_id| {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            let Some(card_id) = trello_active_card_id(&ui) else {
+                return;
+            };
+            spawn_trello_checklist_delete(
+                ui_weak.clone(),
+                ui.get_trello_base_url().to_string(),
+                ui.get_trello_api_key().to_string(),
+                ui.get_trello_token().to_string(),
+                card_id,
+                checklist_id.to_string(),
+            );
+        });
+    }
     {
         let ui_weak = ui.as_weak();
         let bar_store_refresh = bar_store.clone();
@@ -16672,6 +17114,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     ui.get_editing_list_id().to_string(),
                     ui.get_revision_list_id().to_string(),
                     ui.get_late_list_id().to_string(),
+                    ui.get_app_user_name().to_string(),
                     true,
                     bar_store_refresh.clone(),
                     trello_state_refresh.clone(),
@@ -18124,6 +18567,110 @@ fn main() -> Result<(), slint::PlatformError> {
                                 ui.get_trello_token().to_string(),
                                 card_id,
                                 text.to_string(),
+                            );
+                        });
+                    }
+                    // Checklist Trello nyata (item 1b): panel detail
+                    // window -> Rust (kembaran handler AppWindow).
+                    {
+                        let ui_weak_load = ui_weak.clone();
+                        let w_weak_load = w.as_weak();
+                        w.on_load_checklists(move |card_id| {
+                            load_checklists_into_card_window(
+                                w_weak_load.clone(),
+                                ui_weak_load.clone(),
+                                card_id.to_string(),
+                            );
+                        });
+                    }
+                    {
+                        let ui_weak_t = ui_weak.clone();
+                        let w_weak_t = w.as_weak();
+                        w.on_toggle_check_item(move |item_id, complete| {
+                            let Some(card) = w_weak_t.upgrade() else {
+                                return;
+                            };
+                            let idx = card.get_selected_idx() as usize;
+                            let ids = card.get_card_api_ids();
+                            if idx >= ids.row_count() {
+                                return;
+                            }
+                            let Some(card_id) = ids
+                                .row_data(idx)
+                                .map(|s| s.to_string())
+                                .filter(|s| !s.is_empty())
+                            else {
+                                return;
+                            };
+                            spawn_card_window_checklist_write(
+                                w_weak_t.clone(),
+                                ui_weak_t.clone(),
+                                "toggle",
+                                card_id,
+                                item_id.to_string(),
+                                if complete {
+                                    "complete".to_string()
+                                } else {
+                                    "incomplete".to_string()
+                                },
+                            );
+                        });
+                    }
+                    {
+                        let ui_weak_d = ui_weak.clone();
+                        let w_weak_d = w.as_weak();
+                        w.on_duplicate_checklist(move |source_id, name| {
+                            let Some(card) = w_weak_d.upgrade() else {
+                                return;
+                            };
+                            let idx = card.get_selected_idx() as usize;
+                            let ids = card.get_card_api_ids();
+                            if idx >= ids.row_count() {
+                                return;
+                            }
+                            let Some(card_id) = ids
+                                .row_data(idx)
+                                .map(|s| s.to_string())
+                                .filter(|s| !s.is_empty())
+                            else {
+                                return;
+                            };
+                            spawn_card_window_checklist_write(
+                                w_weak_d.clone(),
+                                ui_weak_d.clone(),
+                                "duplicate",
+                                card_id,
+                                source_id.to_string(),
+                                name.to_string(),
+                            );
+                        });
+                    }
+                    {
+                        let ui_weak_x = ui_weak.clone();
+                        let w_weak_x = w.as_weak();
+                        w.on_delete_checklist(move |checklist_id| {
+                            let Some(card) = w_weak_x.upgrade() else {
+                                return;
+                            };
+                            let idx = card.get_selected_idx() as usize;
+                            let ids = card.get_card_api_ids();
+                            if idx >= ids.row_count() {
+                                return;
+                            }
+                            let Some(card_id) = ids
+                                .row_data(idx)
+                                .map(|s| s.to_string())
+                                .filter(|s| !s.is_empty())
+                            else {
+                                return;
+                            };
+                            spawn_card_window_checklist_write(
+                                w_weak_x.clone(),
+                                ui_weak_x.clone(),
+                                "delete",
+                                card_id,
+                                checklist_id.to_string(),
+                                String::new(),
                             );
                         });
                     }
@@ -23650,6 +24197,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     el,
                     rl,
                     ll,
+                    ui.get_app_user_name().to_string(),
                     false,
                     bar_store_timer.clone(),
                     state.clone(),
