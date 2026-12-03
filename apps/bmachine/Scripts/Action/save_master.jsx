@@ -208,17 +208,17 @@ function showAdvancedMode(){
  return _advResult;
 }
 function runAdvancedMode(c){
- var docNames=[];var batchMode=isBatchEnabled(c.batch);
+ var docsList=[];var batchMode=isBatchEnabled(c.batch);
  // Crop PAS FOTO dari Advanced: hasilnya ke subfolder 2x3 / 4x6, persis tombol di
  // dialog utama. TIDAK otomatis membuat <base>.jpg ukuran asli (3x4) — itu hanya
  // dibuat kalau checkbox JPG dicentang (Advanced bersifat custom).
  var crop2x3=isBatchEnabled(c.crop2x3),crop4x6=isBatchEnabled(c.crop4x6);
- if(batchMode){for(var i=0;i<app.documents.length;i++)docNames.push(app.documents[i].name);}
- else if(app.activeDocument)docNames.push(app.activeDocument.name);
+ if(batchMode){for(var i=0;i<app.documents.length;i++){docsList.push(app.documents[i]);}}
+ else if(app.activeDocument){docsList.push(app.activeDocument);}
  var ok=[],fail=[],stop=false,requested=false;
- if(!docNames.length){alert("Tidak ada dokumen untuk diproses.");return;}
+ if(!docsList.length){alert("Tidak ada dokumen untuk diproses.");return;}
  var w=new Window("palette","Advanced Save Progress");w.orientation="column";w.alignChildren=["fill","top"];w.margins=10;
- var status=w.add("statictext",undefined,(batchMode?"BATCH ON - ":"DOKUMEN AKTIF - ")+docNames.length+" dokumen");
+ var status=w.add("statictext",undefined,(batchMode?"BATCH ON - ":"DOKUMEN AKTIF - ")+docsList.length+" dokumen");
  var cancel=w.add("button",undefined,"Batal setelah langkah berjalan");
  cancel.onClick=function(){requested=true;status.text="Pembatalan diminta; menunggu langkah aktif selesai...";w.update();};
  w.show();
@@ -266,14 +266,21 @@ function runAdvancedMode(c){
  }
 
  try{
-  for(var n=0;n<docNames.length;n++){
+  for(var n=0;n<docsList.length;n++){
    if(requested){stop=true;break;}
-   var docName=docNames[n],base=docName.replace(/\.[^.]+$/,""),dup=null;
-   status.text="Memproses "+(n+1)+"/"+docNames.length+": "+docName;w.update();
+   var docRef=docsList[n],docName="",base="",dup=null;
+   try{ if(docRef&&docRef.name)docName=docRef.name; }catch(eName){}
+   base=String(docName).replace(/\.[^.]+$/,"");
+   status.text="Memproses "+(n+1)+"/"+docsList.length+": "+docName;w.update();
    try{
-    var d=null;
-    for(var k=0;k<app.documents.length;k++){if(app.documents[k].name===docName){d=app.documents[k];break;}}
-    if(!d){fail.push(docName+" (dokumen tidak ditemukan/sudah ditutup)");continue;}
+    // Pakai referensi dokumen yang dikumpulkan di awal — JANGAN cari ulang dengan
+    // app.documents[k].name===docName. Dua dokumen boleh bernama SAMA ("1.psd" di
+    // folder kelas berbeda); pencarian berbasis nama selalu mengembalikan yang
+    // PERTAMA, jadi dokumen lain tidak pernah tersimpan dan hasilnya cuma muncul
+    // di satu folder (gejala user: batch 2 PSD beda folder, JPG hanya di SUSULAN).
+    var d=docRef,masihAda=false;
+    for(var k=0;k<app.documents.length;k++){if(app.documents[k]===docRef){masihAda=true;break;}}
+    if(!d||!masihAda){fail.push(docName+" (dokumen tidak ditemukan/sudah ditutup)");continue;}
     app.activeDocument=d;
     var m=docName.match(/\.([^.]+)$/),ext=m?m[1].toLowerCase():"";
 
@@ -773,7 +780,7 @@ function main() {
         var btnMethodArtSelected = null;
         if (selArtHasAny) {
             btnMethodArtSelected = leftCol.add("button", undefined, "PROSES ART (TERPILIH)");
-            btnMethodArtSelected.helpTip = "Export artboard PNG sesuai centangan di atas (centang = root kelas, kosong = subfolder)";
+            btnMethodArtSelected.helpTip = "Export artboard JPG sesuai centangan di atas (centang = root kelas, kosong = subfolder)";
         }
         if (!selArtHasAny) {
             var noArt = leftCol.add("statictext", undefined, "(Tidak ada artboard)");
@@ -897,12 +904,13 @@ function main() {
                     doc.save();
 
                     // 2. Export artboard: SEMUA artboard ikut; centang = root kelas, kosong = subfolder
+                    //    Format = JPG, sama seperti tombol PROSES ART (401) di dialog utama.
                     if (isArtMode) {
                         app.activeDocument = doc;
                         var _allSchedule = [];
                         var _aiExp = getArtboardsData();
                         for (var _si = 0; _si < _aiExp.length; _si++) _allSchedule.push(_si);
-                        var resArt = exportArtboards(doc, true, JPG_QUALITY, _allSchedule, selRepeatByName);
+                        var resArt = exportArtboards(doc, false, JPG_QUALITY, _allSchedule, selRepeatByName);
                         artTotalSuccess += resArt.success;
                         artTotalFail += resArt.fail;
                         for (var ad = 0; ad < resArt.details.length; ad++) {
