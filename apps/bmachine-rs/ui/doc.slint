@@ -31,8 +31,12 @@
 // - Aksi Photoshop ("Dari PS" / "Kirim") di Linux hanya toast jujur
 //   (butuh Photoshop di Windows); "Tempel" logo hanya menerima
 //   clipboard berupa path file gambar yang ada di disk.
-// - Klik kanan chip TIDAK membuka menu (C# punya menu Hapus tab):
-//   aturan app — right-click = back/close. Tutup tab hanya lewat
+// - Klik kanan chip MEMBUKA menu konteks tab (item 17b, 3 Des 2026
+//   — C# DocPanelView.ShowDocChipMenu: nama sekolah tab +
+//   "Hapus tab N"). Pengecualian sadar dari aturan app
+//   "right-click = back/close": C# sendiri memakai klik kanan di
+//   chip untuk menu ini, dan aturan LANJUTKAN §2 (samakan dengan
+//   C#) yang menang di sini. Tutup tab juga tetap bisa lewat
 //   klik tengah chip (aturan C#).
 // - Grup DOKUMEN DIHAPUS PR #8: interpretasi port, tidak ada di C#
 //   dan tidak ada di gambar; data `Panel.Dokumen` di DB tidak dihapus
@@ -46,7 +50,7 @@
 // - Warna merah di gambar = aksen tema abeng saat itu (bukan hardcode):
 //   port memakai Design.accent seperti biasa.
 
-import { Design, SvgIcon } from "design.slint";
+import { Design, SvgIcon, Btn, CtxMenu, CtxItem, HSeparator } from "design.slint";
 
 // Tombol baris kecil (salinan RowBtn ui/logpanel.slint — dipakai
 // aksi field di sini supaya doc.slint mandiri; logpanel.slint punya
@@ -322,13 +326,16 @@ component DocLogoSlot inherits Rectangle {
 
 // Satu chip tab redaksi 24x24 ala C# `docChip`: nomor 11px semibold;
 // aktif = border aksen + bg aksen-subtle. Klik kiri = pilih tab;
-// klik TENGAH = tutup tab (aturan C#; klik kanan = menu di C# —
-// tidak ada di port, right-click = back/close aturan app).
+// klik TENGAH = tutup tab (aturan C#); klik KANAN = menu konteks
+// tab (item 17b — C# ShowDocChipMenu), posisi kursor diteruskan
+// supaya menu dibuka di dekat chip (pola Explorer: element.x +
+// mouse-x).
 component DocTabChip inherits Rectangle {
     in property <int> number: 1;
     in property <bool> active: false;
     callback selected();
     callback closed();
+    callback right-clicked(length, length);
 
     width: 24px;
     height: 24px;
@@ -343,6 +350,8 @@ component DocTabChip inherits Rectangle {
         pointer-event(ev) => {
             if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.middle) {
                 root.closed();
+            } else if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                root.right-clicked(self.mouse-x, self.mouse-y);
             }
         }
     }
@@ -373,6 +382,10 @@ export component DocView inherits Rectangle {
     in-out property <string> doc-school: "";
     in-out property <string> doc-address: "";
     in-out property <[string]> doc-tab-titles: ["Redaksi 1"];
+    // Nama sekolah per tab (item 17b — isi baris info menu konteks
+    // tab, C# `DocTabItem.Name`; "" = tab kosong). Diisi Rust dari
+    // DocManager (push_doc_to_ui) sejajar doc-tab-titles.
+    in-out property <[string]> doc-tab-names: [""];
     in-out property <int> doc-tab-idx: 0;
     in-out property <bool> doc-show-second-logo: false;
     in-out property <string> doc-logo-path: "";
@@ -380,10 +393,20 @@ export component DocView inherits Rectangle {
     in property <bool> doc-logo-exists: false;
     in property <bool> doc-logo2-exists: false;
 
+    // Menu konteks chip tab (item 17b): indeks tab yang menunya
+    // terbuka + posisi kursor saat klik kanan (koordinat DocView,
+    // pola Explorer: tab-strip.x + i*28px + mouse-x). -1 = tertutup.
+    property <int> tab-ctx-idx: -1;
+    property <length> tab-ctx-x: 0px;
+
     callback doc-open-settings();
     callback doc-pop-out();
     callback doc-toggle-second-logo();
     callback doc-reset();
+    // Tombol Close di window terlepas (item 17b — C#
+    // DocFloatingWindow): dock kembali ke panel. Hanya dipakai
+    // host DocWindow (di panel tombolnya disembunyikan).
+    callback doc-close();
     // Tooltip (1 Des 2026): diteruskan host (panel) ke Tooltip
     // tunggalnya; anchor dalam koordinat DocView. DocWindow tidak
     // mengisi callback ini (no-op) — tooltip DOC hanya di panel.
@@ -452,6 +475,30 @@ export component DocView inherits Rectangle {
                 show-tip(t, ax, ay, p, ah) => { root.show-tip(t, ax, ay, p, ah); }
                 hide-tip() => { root.hide-tip(); }
                 clicked => { root.doc-reset(); }
+            }
+            // Tombol Close (item 17b, 3 Des 2026 — C#
+            // DocFloatingWindow: Button secondary "Close" Height 32,
+            // Padding 10,0, di kanan atas di samping ikon-ikon).
+            // HANYA di window terlepas (show-tear-off == false ⇔
+            // sudah terlepas): di panel DOC adalah tab, tidak ada
+            // yang ditutup. Klik = dock kembali ke panel.
+            // Pembungkus lebar eksplisit 56px (pola footer dialog,
+            // DESIGN_SYSTEM §10.10 — Btn tanpa pembungkus bisa
+            // collapse): "Close" 11px ≈ 30px + padding 20px = 50px
+            // < 56px, teks tidak mungkin melebihi tombol (aturan
+            // abeng 2 Des 2026; Btn sendiri juga meng-elide).
+            if !root.show-tear-off : Rectangle {
+                width: 56px;
+                height: 32px;
+                Btn {
+                    width: 100%;
+                    height: 100%;
+                    label: "Close";
+                    variant: "secondary";
+                    small: true;
+                    height-override: 32px;
+                    clicked => { root.doc-close(); }
+                }
             }
         }
 
@@ -635,7 +682,7 @@ export component DocView inherits Rectangle {
         }
 
         // ----- Strip chip — BAWAH, tengah (C# Grid.Row=1) -----
-        HorizontalLayout {
+        tab-strip := HorizontalLayout {
             spacing: 4px;
             alignment: center;
             padding-top: 2px;
@@ -645,6 +692,14 @@ export component DocView inherits Rectangle {
                 active: root.doc-tab-idx == i;
                 selected => { root.doc-tab-select(i); }
                 closed => { root.doc-tab-close(i); }
+                // Klik kanan = menu konteks tab (item 17b, C#
+                // ShowDocChipMenu). Posisi kursor dalam koordinat
+                // DocView (pola Explorer): chip ke-i mulai di
+                // tab-strip.x + i*28px (chip 24px + spacing 4px).
+                right-clicked(mx, my) => {
+                    root.tab-ctx-idx = i;
+                    root.tab-ctx-x = tab-strip.x + i * 28px + mx;
+                }
             }
             Rectangle {
                 width: 24px;
@@ -663,6 +718,41 @@ export component DocView inherits Rectangle {
                     y: (parent.height - self.height) / 2;
                 }
             }
+        }
+    }
+
+    // ----- Menu konteks chip tab (item 17b, C# ShowDocChipMenu)
+    // ----- Isi + urutan selaras C#: baris info nama sekolah tab
+    // (disabled; "(tab kosong)" bila nama kosong), separator,
+    // "Hapus tab N" (disabled bila tinggal 1 tab — Rust
+    // DocManager.close_tab juga no-op bila 1 tab). Menu dibuka
+    // DI ATAS strip (bukan di bawah seperti menu lain): strip ada
+    // di baris paling bawah DocView, menu di bawahnya akan
+    // terpotong tepi window — C# di screenshot abeng juga membuka
+    // menu ke atas karena chip di dekat bawah layar.
+    // Lapis penutup: klik di mana saja (kiri/kanan) menutup menu.
+    if root.tab-ctx-idx >= 0 && root.tab-ctx-idx < root.doc-tab-titles.length : TouchArea {
+        x: 0; y: 0; width: 100%; height: 100%;
+        clicked => { root.tab-ctx-idx = -1; }
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                root.tab-ctx-idx = -1;
+            }
+        }
+    }
+    if root.tab-ctx-idx >= 0 && root.tab-ctx-idx < root.doc-tab-titles.length : CtxMenu {
+        width: 220px;
+        x: min(max(root.tab-ctx-x, 8px), root.width - self.width - 8px);
+        y: max(8px, tab-strip.y - self.height - 4px);
+        CtxItem {
+            label: root.tab-ctx-idx < root.doc-tab-names.length && root.doc-tab-names[root.tab-ctx-idx] != "" ? root.doc-tab-names[root.tab-ctx-idx] : "(tab kosong)";
+            disabled: true;
+        }
+        HSeparator { }
+        CtxItem {
+            label: "Hapus tab " + (root.tab-ctx-idx + 1);
+            disabled: root.doc-tab-titles.length <= 1;
+            clicked => { root.doc-tab-close(root.tab-ctx-idx); root.tab-ctx-idx = -1; }
         }
     }
 }

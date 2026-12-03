@@ -42,6 +42,7 @@ mod theme;
 mod toolbox;
 mod trello_api;
 mod voice;
+mod win_blur;
 
 use db::DatabaseService;
 #[allow(unused_imports)]
@@ -833,7 +834,12 @@ fn read_window_geometry(
     prefix: &str,
 ) -> Option<(i32, i32, i32, i32)> {
     let db_mutex = db.as_ref()?;
-    let guard = db_mutex.lock().ok()?;
+    // Item 17a (3 Des 2026): pulihkan guard bila mutex teracuni
+    // (pola item 15) — `lock().ok()?` membuat SEMUA baca geometri
+    // gagal selamanya tanpa jejak begitu satu panic meracuni lock,
+    // sehingga window terlepas tidak pernah memulihkan ukuran +
+    // posisi padahal DB berisi geometri yang benar.
+    let guard = db_mutex.lock().unwrap_or_else(|e| e.into_inner());
     let x: i32 = guard.get(&format!("{}.X", prefix))?.parse().ok()?;
     let y: i32 = guard.get(&format!("{}.Y", prefix))?.parse().ok()?;
     let w: i32 = guard.get(&format!("{}.Width", prefix))?.parse().ok()?;
@@ -853,8 +859,14 @@ fn save_window_geometry(
     let Some(db_mutex) = db.as_ref() else {
         return;
     };
-    let Ok(mut guard) = db_mutex.lock() else {
-        return;
+    // Item 17a (3 Des 2026): pulihkan guard bila mutex teracuni
+    // (pola item 15) — `let Ok(...) else { return }` membuat SEMUA
+    // simpan geometri gagal selamanya tanpa jejak begitu satu panic
+    // meracuni lock (persis kelas kegagalan "ukuran tidak ikut
+    // posisi terakhir" di item 15).
+    let mut guard = match db_mutex.lock() {
+        Ok(g) => g,
+        Err(poisoned) => poisoned.into_inner(),
     };
     let scale = win.scale_factor();
     if scale <= 0.0 {
@@ -1291,17 +1303,64 @@ fn parse_saved_window_pos(x: &str, y: &str) -> Option<(i32, i32)> {
     Some((xi, yi))
 }
 
+/// Apakah rect tersimpan (x, y, w, h) bersinggungan dengan layar
+/// virtual (vx, vy, vw, vh)? Item 15 (3 Des 2026): posisi di monitor
+/// yang sudah tidak ada = rect tidak menyinggung layar sama sekali
+/// (C# `App.axaml.cs`: `screen.Bounds.Intersects(targetRect)` ke
+/// semua layar). Fungsi murni — di-unit-test. Rect yang hanya
+/// sebagian di luar layar (mis. window di monitor kedua yang
+/// sebagian terpotong) tetap diterima.
+fn saved_rect_on_screen(
+    x: i32,
+    y: i32,
+    w: u32,
+    h: u32,
+    vx: i32,
+    vy: i32,
+    vw: i32,
+    vh: i32,
+) -> bool {
+    let (w, h) = (w as i32, h as i32);
+    x < vx + vw && y < vy + vh && x + w > vx && y + h > vy
+}
+
+/// Apakah rect tersimpan (x, y, w, h — koordinat logis) bersinggungan
+/// dengan layar virtual? Item 17a (3 Des 2026): pembungkus
+/// `saved_rect_on_screen` + `virtual_screen_rect()` untuk window
+/// terlepas (DOC) — layar tidak terbaca → anggap masih berlaku
+/// (fail safe, perilaku lama). Dipakai restore + keputusan pusatkan
+/// di `ensure_doc_window` / `detach_doc_window`.
+fn saved_rect_on_any_screen(x: i32, y: i32, w: i32, h: i32) -> bool {
+    match fullscreen::virtual_screen_rect() {
+        Some((vx, vy, vw, vh)) => {
+            saved_rect_on_screen(x, y, w as u32, h as u32, vx, vy, vw, vh)
+        }
+        None => true,
+    }
+}
+
 /// Simpan ukuran + posisi window utama ke DB (C#:
 /// MainWindow.OnClosing — hanya saat Normal; bila maximized,
 /// hanya State yang ditulis dan geometri Normal lama dipertahankan).
-/// Dipanggil dari on_close_requested dan dari
-/// on_confirm_exit (process::exit melewatkan close-requested).
+/// Dipanggil dari on_close_requested, dari on_confirm_exit
+/// (process::exit melewatkan close-requested), dan dari timer
+/// autosave live tiap 1 detik (item 15, 3 Des 2026 — simpan saat
+/// tutup saja tidak bisa diandalkan, lihat blok timer di main()).
 fn save_window_state_to_db(db: &Option<Arc<Mutex<DatabaseService>>>, ui: &AppWindow) {
     let Some(db_mutex) = db.as_ref() else {
         return;
     };
-    let Ok(mut guard) = db_mutex.lock() else {
-        return;
+    // Item 15 (3 Des 2026): JANGAN lewatkan simpan diam-diam bila
+    // mutex teracuni (sebuah thread pernah panic sambil memegang
+    // lock DB) — pulihkan guard-nya seperti pola
+    // `unwrap_or_else(|e| e.into_inner())` yang sudah dipakai di
+    // tempat lain file ini. Sebelumnya `let Ok(...) else { return }`
+    // membuat SEMUA simpan ukuran/posisi gagal selamanya tanpa jejak
+    // begitu satu panic meracuni lock (sementara app tetap jalan
+    // normal — persis gejala "ukuran tidak ikut posisi terakhir").
+    let mut guard = match db_mutex.lock() {
+        Ok(g) => g,
+        Err(poisoned) => poisoned.into_inner(),
     };
     if ui.window().is_maximized() {
         let _ = guard.set("Configs.Window.State", "Maximized", "String");
@@ -2754,9 +2813,16 @@ fn create_radial_window(
             }
             return;
         }
-        // 3. Path JSX (petal anggota grup).
+        // 3. Path JSX (petal anggota grup) — label pakai nama tampil
+        // anggota bila path itu anggota grup yang dikenal (nama
+        // kustom ikut tampil di toast), fallback nama dari file.
         if name.ends_with(".jsx") || name.contains('/') || name.contains('\\') {
-            let label = radial_slots::member_display_label(&name);
+            let label = slots
+                .iter()
+                .flat_map(|s| s.members.iter())
+                .find(|m| m.path.as_str() == name.as_str())
+                .map(|m| m.display_name())
+                .unwrap_or_else(|| radial_slots::member_display_label(&name));
             execute_radial_jsx(&ui, &db_exec, &name, &label);
             return;
         }
@@ -2847,9 +2913,9 @@ fn create_radial_window(
                     }
                 }
                 for m in &slot.members {
-                    labels.push(radial_slots::member_display_label(m));
-                    icons.push(radial_slots::member_icon(m).to_string());
-                    scripts.push(m.clone());
+                    labels.push(m.display_name());
+                    icons.push(m.display_icon());
+                    scripts.push(m.path.clone());
                 }
             } else if slot.kind == "submenu" {
                 let tabs = w.get_doc_tab_count().max(1);
@@ -4555,6 +4621,25 @@ mod radial_settings_tests {
         assert_eq!(parse_saved_window_pos("-50", "100"), Some((-50, 100)));
         assert_eq!(parse_saved_window_pos("x", "80"), None);
     }
+
+    #[test]
+    fn saved_rect_on_screen_checks_virtual_rect() {
+        // Layar virtual 0,0 3840x2160 (dua monitor 1920 berdampingan).
+        // Penuh di dalam layar utama.
+        assert!(saved_rect_on_screen(100, 80, 960, 640, 0, 0, 3840, 2160));
+        // Monitor kedua (x >= 1920) tetap diterima.
+        assert!(saved_rect_on_screen(2000, 100, 960, 640, 0, 0, 3840, 2160));
+        // Monitor di kiri (x negatif, masih dalam virtual rect).
+        assert!(saved_rect_on_screen(-1500, 100, 960, 640, -1920, 0, 3840, 2160));
+        // Sebagian di luar tepi kanan — masih diterima (C# Intersects).
+        assert!(saved_rect_on_screen(3500, 100, 960, 640, 0, 0, 3840, 2160));
+        // Sepenuhnya di luar kanan (monitor dicabut) → ditolak.
+        assert!(!saved_rect_on_screen(4000, 100, 960, 640, 0, 0, 3840, 2160));
+        // Sepenuhnya di luar bawah → ditolak.
+        assert!(!saved_rect_on_screen(100, 2200, 960, 640, 0, 0, 3840, 2160));
+        // Sepenuhnya di luar kiri → ditolak.
+        assert!(!saved_rect_on_screen(-2000, 100, 960, 640, 0, 0, 3840, 2160));
+    }
 }
 
 #[cfg(test)]
@@ -5415,6 +5500,7 @@ type PopupListCell = std::rc::Rc<std::cell::RefCell<Option<PopupListWindow>>>;
 type FlyoutWinCell = std::rc::Rc<std::cell::RefCell<Option<FlyoutWindow>>>;
 type ThemeWinCell = std::rc::Rc<std::cell::RefCell<Option<ThemePopupWindow>>>;
 type PopupStateCell = std::rc::Rc<std::cell::RefCell<Option<popup::PopupState>>>;
+type ExitWinCell = std::rc::Rc<std::cell::RefCell<Option<ExitConfirmWindow>>>;
 
 /// Kirim hasil tutup PopupListWindow ke AppWindow (kanal
 /// popup-result-*): `index >= 0` = item dipilih, `-1` = batal
@@ -5640,6 +5726,8 @@ fn create_flyout_window(
     theme_cell: &ThemeWinCell,
     state_cell: &PopupStateCell,
     batch_cell: &BatchWinCell,
+    exit_cell: &ExitWinCell,
+    exit_vis: &std::rc::Rc<std::cell::Cell<bool>>,
 ) -> Option<FlyoutWindow> {
     let w = FlyoutWindow::new().ok()?;
     {
@@ -5703,12 +5791,20 @@ fn create_flyout_window(
         let theme_cell = theme_cell.clone();
         let state_cell = state_cell.clone();
         let batch_cell = batch_cell.clone();
+        let exit_cell = exit_cell.clone();
+        let exit_vis = exit_vis.clone();
         w.on_open_exit(move || {
             let Some(ui) = ui_weak.upgrade() else {
                 return;
             };
             close_popup_windows(&ui, &list_cell, &flyout_cell, &theme_cell, &state_cell, &batch_cell);
-            ui.set_dialog_open(slint::SharedString::from("EXIT"));
+            // Dialog logout = window OS terpisah + blur Windows
+            // (item 6, 3 Des 2026). Gagal (window tidak bisa dibuat /
+            // gagal tampil / blur gagal) → overlay gelap lama, jangan
+            // crash.
+            if !open_exit_confirm_window(&ui_weak, &exit_cell, &exit_vis) {
+                ui.set_dialog_open(slint::SharedString::from("EXIT"));
+            }
         });
     }
     {
@@ -6701,6 +6797,8 @@ fn open_flyout(
     theme_cell: &ThemeWinCell,
     state_cell: &PopupStateCell,
     batch_cell: &BatchWinCell,
+    exit_cell: &ExitWinCell,
+    exit_vis: &std::rc::Rc<std::cell::Cell<bool>>,
     last_style_cell: &std::rc::Rc<std::cell::RefCell<String>>,
     anchor_x: f32,
     anchor_y: f32,
@@ -6731,6 +6829,8 @@ fn open_flyout(
                 theme_cell,
                 state_cell,
                 batch_cell,
+                exit_cell,
+                exit_vis,
             ) {
                 Some(w) => *flyout_cell.borrow_mut() = Some(w),
                 None => return,
@@ -7952,6 +8052,10 @@ fn bool_model(items: Vec<bool>) -> slint::ModelRc<bool> {
     slint::ModelRc::new(slint::VecModel::from(items))
 }
 
+fn int_model(items: Vec<i32>) -> slint::ModelRc<i32> {
+    slint::ModelRc::new(slint::VecModel::from(items))
+}
+
 fn length_model(items: Vec<f32>) -> slint::ModelRc<f32> {
     slint::ModelRc::new(slint::VecModel::from(items))
 }
@@ -8002,6 +8106,14 @@ fn push_radial_editor_selection(
     let mut member_missing: Vec<bool> = vec![];
     let mut member_icons: Vec<String> = vec![];
     let mut member_files: Vec<String> = vec![];
+    // Kode tampil + indeks ikon kustom tiap anggota (item 5, 3 Des
+    // 2026 — edit nama/kode/ikon per anggota ala C# MemberItems).
+    // `member_icons` = ikon KUSTOM saja ("" = tanpa ikon → editor
+    // menampilkan kode di kotak 22px, sama seperti C# yang
+    // menampilkan DisplayCode bila IconGeometry null); roda tetap
+    // memakai `display_icon` (kustom atau ikon per file).
+    let mut member_codes: Vec<String> = vec![];
+    let mut member_icon_idxs: Vec<i32> = vec![];
     let mut icon_idx = 0i32;
     let mut jsx_missing = false;
     if sel >= 0 && (sel as usize) < 16 {
@@ -8019,11 +8131,20 @@ fn push_radial_editor_selection(
                 && !radial_slots::resolve_jsx_path(&dir, &slot.jsx).is_file();
             if slot.kind == "grup" {
                 for m in &slot.members {
-                    members.push(m.clone());
-                    member_labels.push(radial_slots::member_display_label(m));
-                    member_missing.push(!radial_slots::resolve_jsx_path(&dir, m).is_file());
-                    member_icons.push(radial_slots::member_icon(m).to_string());
-                    member_files.push(radial_slots::member_file_name(m));
+                    members.push(m.path.clone());
+                    member_labels.push(m.display_name());
+                    member_missing
+                        .push(!radial_slots::resolve_jsx_path(&dir, &m.path).is_file());
+                    member_icons.push(m.icon.trim().to_string());
+                    member_files.push(radial_slots::member_file_name(&m.path));
+                    member_codes.push(m.display_code());
+                    member_icon_idxs.push(
+                        icons::ALL_ICON_NAMES
+                            .iter()
+                            .position(|n| *n == m.icon.trim())
+                            .map(|i| i as i32)
+                            .unwrap_or(-1),
+                    );
                 }
             }
         }
@@ -8033,6 +8154,8 @@ fn push_radial_editor_selection(
     ui.set_app_radial_slot_member_missing(bool_model(member_missing));
     ui.set_app_radial_slot_member_icons(shared_str_model(member_icons));
     ui.set_app_radial_slot_member_files(shared_str_model(member_files));
+    ui.set_app_radial_slot_member_codes(shared_str_model(member_codes));
+    ui.set_app_radial_slot_member_icon_idxs(int_model(member_icon_idxs));
     ui.set_app_radial_edit_icon_idx(icon_idx);
     ui.set_app_radial_sel_jsx_missing(jsx_missing);
 }
@@ -8160,8 +8283,11 @@ fn apply_radial_file_picked(
         .find(|s| s.page == page && s.angle == angle)
     {
         if as_member {
-            if slot.kind == "grup" && !slot.members.contains(&stored.to_string()) {
-                slot.members.push(stored.to_string());
+            if slot.kind == "grup"
+                && !slot.members.iter().any(|m| m.path == stored)
+            {
+                slot.members
+                    .push(radial_slots::RadialMember::from_path(stored));
                 changed = true;
             }
         } else if slot.jsx != stored {
@@ -8199,6 +8325,22 @@ fn open_report_bug_window(
                 vis_close.set(false);
                 if let Some(w) = w_weak.upgrade() {
                     let _ = w.hide();
+                }
+            });
+            // Drag titlebar (item 16, 3 Des 2026): dialog ini
+            // satu-satunya window sekunder tanpa drag — pola sama
+            // seperti TaskManagerWindow/BatchWindow (drag OS +
+            // move manual sebagai fallback Linux).
+            let w_weak_drag = w.as_weak();
+            w.on_drag_start(move || {
+                if let Some(w) = w_weak_drag.upgrade() {
+                    os_drag::begin_os_drag(w.window());
+                }
+            });
+            let w_weak_move = w.as_weak();
+            w.on_move_window(move |dx, dy| {
+                if let Some(w) = w_weak_move.upgrade() {
+                    os_drag::move_window_manual(w.window(), dx, dy);
                 }
             });
             let ui_weak2 = ui_weak.clone();
@@ -8327,6 +8469,112 @@ fn open_report_bug_window(
         let _ = w.show();
         visible.set(true);
     }
+}
+
+/// Dialog logout sebagai window OS terpisah dengan blur Windows
+/// (3 Des 2026, item 6 — keputusan abeng: "blur logout boleh cara
+/// lain saja kalau tidak bisa blur").
+///
+/// Window transparan no-frame always-on-top SEUKURAN window utama
+/// (menutupi app persis seperti overlay lama); di Windows,
+/// `win_blur::apply_blur_behind_window` menyalakan blur DWM di
+/// belakang seluruh window, jadi app di belakang kartu tampak blur.
+/// Di Linux tidak ada API blur — window tetap dibuka dengan dimmer
+/// Slint saja (tampilan sama seperti overlay lama).
+///
+/// Mengembalikan true bila window OS tampil; false bila window gagal
+/// dibuat / gagal tampil / blur Windows gagal — pemanggil WAJIB jatuh
+/// ke overlay lama (`dialog-open = "EXIT"`), jangan crash dan jangan
+/// tampil tanpa blur.
+fn open_exit_confirm_window(
+    ui_weak: &slint::Weak<AppWindow>,
+    cell: &ExitWinCell,
+    visible: &std::rc::Rc<std::cell::Cell<bool>>,
+) -> bool {
+    let mut opt = cell.borrow_mut();
+    // Buka-ulang setelah tutup selalu buat window baru (alasan sama
+    // seperti ReportBugDialog: hide->show reuse tidak andal).
+    if !visible.get() {
+        *opt = None;
+    }
+    if opt.is_none() {
+        let Ok(w) = ExitConfirmWindow::new() else {
+            return false;
+        };
+        let w_weak = w.as_weak();
+        let vis_close = visible.clone();
+        w.on_close_window(move || {
+            vis_close.set(false);
+            if let Some(w) = w_weak.upgrade() {
+                let _ = w.hide();
+            }
+        });
+        let ui_weak_conf = ui_weak.clone();
+        let w_weak_conf = w.as_weak();
+        w.on_confirmed(move || {
+            // Sama seperti tombol SIGN OUT di overlay lama: simpan
+            // state window lalu keluar proses (process::exit di dalam
+            // handler on_confirm_exit — baris sesudah invoke ini
+            // tidak pernah jalan, dan memang tidak perlu).
+            if let Some(ui) = ui_weak_conf.upgrade() {
+                ui.invoke_confirm_exit();
+            }
+            if let Some(w) = w_weak_conf.upgrade() {
+                let _ = w.hide();
+            }
+        });
+        let ui_weak_rest = ui_weak.clone();
+        w.on_restarted(move || {
+            // Sama seperti tombol RESTART di overlay lama.
+            if let Some(ui) = ui_weak_rest.upgrade() {
+                ui.invoke_restart_app();
+            }
+        });
+        let vis_cancel = visible.clone();
+        let w_weak_cancel = w.as_weak();
+        w.on_cancelled(move || {
+            vis_cancel.set(false);
+            if let Some(w) = w_weak_cancel.upgrade() {
+                let _ = w.hide();
+            }
+        });
+        // Alt+F4 / tutup WM: sembunyikan saja (batal), jangan keluar.
+        let vis_req = visible.clone();
+        w.window().on_close_requested(move || {
+            vis_req.set(false);
+            slint::CloseRequestResponse::HideWindow
+        });
+        *opt = Some(w);
+    }
+    let Some(w) = opt.as_ref() else {
+        return false;
+    };
+    // Seukuran + seposisi window utama (physical px — size() /
+    // position() Slint sudah physical, tanpa konversi skala).
+    let Some(ui) = ui_weak.upgrade() else {
+        return false;
+    };
+    let pos = ui.window().position();
+    let size = ui.window().size();
+    w.window()
+        .set_position(slint::PhysicalPosition::new(pos.x, pos.y));
+    w.window()
+        .set_size(slint::PhysicalSize::new(size.width, size.height));
+    let _ = w.hide();
+    if w.show().is_err() {
+        visible.set(false);
+        return false;
+    }
+    visible.set(true);
+    // Sembunyikan dari taskbar (pola PopupListWindow / Dynamic Bar).
+    let _ = hide_window_from_taskbar("BMachine — Sign Out");
+    // Blur Windows (DWM) — gagal = fallback ke overlay lama.
+    if !win_blur::apply_blur_behind_window(w.window()) {
+        visible.set(false);
+        let _ = w.hide();
+        return false;
+    }
+    true
 }
 
 #[derive(Clone, Copy)]
@@ -9071,6 +9319,10 @@ type DocWinCell = std::rc::Rc<std::cell::RefCell<Option<DocWindow>>>;
 fn push_doc_to_ui(ui: &AppWindow, mgr: &DocManager) {
     let titles: Vec<String> = mgr.tabs.iter().map(|t| t.title.clone()).collect();
     ui.set_doc_tab_titles(sheet_model(titles));
+    // Item 17b (3 Des 2026): nama sekolah per tab untuk baris info
+    // menu konteks tab (C# `DocTabItem.Name`) — sejajar titles.
+    let names: Vec<String> = mgr.tabs.iter().map(|t| t.name.clone()).collect();
+    ui.set_doc_tab_names(sheet_model(names));
     ui.set_doc_tab_idx(mgr.active_index as i32);
     if let Some(t) = mgr.active_tab() {
         ui.set_doc_school(slint::SharedString::from(t.name.clone()));
@@ -9121,6 +9373,7 @@ fn sync_doc_window(w: &DocWindow, ui: &AppWindow) {
     w.set_doc_school(ui.get_doc_school());
     w.set_doc_address(ui.get_doc_address());
     w.set_doc_tab_titles(ui.get_doc_tab_titles());
+    w.set_doc_tab_names(ui.get_doc_tab_names());
     w.set_doc_tab_idx(ui.get_doc_tab_idx());
     w.set_doc_show_second_logo(ui.get_doc_show_second_logo());
     w.set_doc_logo_path(ui.get_doc_logo_path());
@@ -9316,8 +9569,19 @@ fn push_master_tree_to_ui(ui: &AppWindow, tree: &master_tree::MasterTreeState) {
         .unzip();
     ui.set_mb_thumbs(slint::ModelRc::new(slint::VecModel::from(thumbs)));
     ui.set_mb_has_preview(slint::ModelRc::new(slint::VecModel::from(
-        has_preview,
+        has_preview.clone(),
     )));
+    // Grid thumbnail (item 4, 3 Des 2026): posisi grid tiap baris —
+    // port `ThumbnailWrapPanel` C# (2 kolom, digeneralisasi N kolom
+    // mengikuti lebar, minimal 2). `mb-cols` adalah sumber kebenaran
+    // jumlah kolom (diatur Rust saat lebar area berubah,
+    // `on_mb_width_changed`); push memakai nilai itu supaya
+    // expand/seleksi/search tidak mengubah kolom diam-diam.
+    let cols = ui.get_mb_cols().max(2) as usize;
+    let grid = master_tree::layout_master_grid(&rows, &has_preview, cols);
+    ui.set_mb_grid_row(int_model(grid.iter().map(|g| g.0).collect()));
+    ui.set_mb_grid_col(int_model(grid.iter().map(|g| g.1).collect()));
+    ui.set_mb_grid_colspan(int_model(grid.iter().map(|g| g.2).collect()));
 }
 
 /// Cache thumbnail master di memori: path → (mtime detik, piksel
@@ -10596,6 +10860,18 @@ fn dock_batch_window(
     ui.set_batch_detached(false);
 }
 
+/// Ukuran yang harus dipakai DocWindow terlepas (logis): geometri
+/// tersimpan bila ada, else default 560x640. Item 17a (3 Des 2026):
+/// dipakai ensure (pra-tampil) + detach (pasca-tampil — terapkan
+/// ulang ukuran sesudah tampil karena set_size pra-tampil tidak
+/// diteruskan WM untuk tinggi).
+fn doc_window_intended_size(db: &Option<Arc<Mutex<DatabaseService>>>) -> (i32, i32) {
+    match read_window_geometry(db, "DocWindow") {
+        Some((_x, _y, w, h)) => (w, h),
+        None => (560, 640),
+    }
+}
+
 /// Buat DocWindow bila belum ada + pasang handler (sekali per instans;
 /// dibuat baru tiap lepas-ulang setelah dock — pola sama seperti
 /// BatchWindow: hide->show reuse tidak andal di Linux).
@@ -10613,9 +10889,19 @@ fn ensure_doc_window(
         return;
     }
     if let Ok(w) = DocWindow::new() {
-        // Ukuran awal 560x640 (1 Des 2026): .slint kini hanya memegang
-        // min-width/min-height supaya window bisa di-resize — pola AppWindow.
-        w.window().set_size(slint::PhysicalSize::new(560, 640));
+        // Ukuran awal = tersimpan bila ada, else 560x640 (1 Des 2026):
+        // .slint kini hanya memegang min-width/min-height supaya
+        // window bisa di-resize — pola AppWindow. Item 17a: ukuran
+        // ini di-set pra-tampil DI SINI, lalu diterapkan ULANG
+        // sesudah tampil di detach_doc_window (set_size pra-tampil
+        // tidak diteruskan WM untuk tinggi — terbukti: 640/700 →
+        // 480 = min-height, lebarnya ikut tingginya tidak).
+        let scale0 = w.window().scale_factor();
+        let (iw0, ih0) = doc_window_intended_size(db);
+        w.window().set_size(slint::PhysicalSize::new(
+            (iw0 as f32 * scale0) as u32,
+            (ih0 as f32 * scale0) as u32,
+        ));
         // Drag titlebar lewat OS (1 Des 2026, snap/FancyZones).
         let w_weak_drag = w.as_weak();
         w.on_drag_start(move || {
@@ -10756,19 +11042,24 @@ fn ensure_doc_window(
             }
             slint::CloseRequestResponse::HideWindow
         });
-        // Geometri tersimpan (kunci "DocWindow", pola BatchWindow).
+        // Geometri tersimpan (kunci "DocWindow", pola BatchWindow):
+        // ukuran SUDAH di-set di atas dari `doc_window_intended_size`
+        // (tersimpan / default 560x640); di sini tinggal POSISI.
+        // Item 17a: posisi hanya bila rect tersimpan bersinggungan
+        // dengan layar virtual (guard off-screen item 15 — monitor
+        // yang sudah dicabut tidak boleh melempar window ke luar
+        // layar; ukuran tidak bergantung pada monitor jadi tetap
+        // dipakai). Tanpa clamp max(0) seperti dulu: window di
+        // monitor kiri memang ber-x negatif (C# juga memakai X,Y
+        // tersimpan apa adanya bila on-screen).
         let scale = w.window().scale_factor();
         if let Some((x, y, lw, lh)) = read_window_geometry(db, "DocWindow") {
-            let x = x.max(0);
-            let y = y.max(0);
-            w.window().set_position(slint::PhysicalPosition::new(
-                (x as f32 * scale) as i32,
-                (y as f32 * scale) as i32,
-            ));
-            w.window().set_size(slint::PhysicalSize::new(
-                (lw as f32 * scale) as u32,
-                (lh as f32 * scale) as u32,
-            ));
+            if saved_rect_on_any_screen(x, y, lw, lh) {
+                w.window().set_position(slint::PhysicalPosition::new(
+                    (x as f32 * scale) as i32,
+                    (y as f32 * scale) as i32,
+                ));
+            }
         }
         push_chrome_to_doc(&w, ui);
         sync_doc_window(&w, ui);
@@ -10793,12 +11084,16 @@ fn detach_doc_window(
     // pointer); tombol Pop Out tanpa geometri tersimpan -> pusatkan di
     // atas window utama; bila ada geometri tersimpan, JANGAN timpa —
     // ensure_doc_window sudah menaruh window di posisi terakhir saat
-    // dock (C# mengembalikan window ke posisi terakhirnya).
+    // dock (C# mengembalikan window ke posisi terakhirnya). Item 17a:
+    // geometri tersimpan yang OFF-SCREEN (monitor dicabut) dianggap
+    // seperti belum pernah disimpan — dipusatkan, bukan dibiarkan di
+    // luar layar (ensure sudah menolak posisinya, tapi tanpa ini
+    // detach tidak memusatkan).
     let pos: Option<(i32, i32)> = match pos {
         Some(p) => Some(p),
         None => match read_window_geometry(db, "DocWindow") {
-            Some(_) => None,
-            None => {
+            Some((x, y, lw, lh)) if saved_rect_on_any_screen(x, y, lw, lh) => None,
+            _ => {
                 let (lw, lh) = match cell.borrow().as_ref() {
                     Some(w) => {
                         let scale = w.window().scale_factor().max(1.0);
@@ -10824,6 +11119,40 @@ fn detach_doc_window(
         }
         let _ = w.hide();
         let _ = w.show();
+        // Item 17a: terapkan ulang ukuran SESUDAH tampil. Akar
+        // masalah (terbukti di Xvfb, binary 1 Des): `set_size`
+        // pra-tampil di `ensure_doc_window` TIDAK diteruskan WM
+        // untuk tinggi — tersimpan 800x700 dibuka lagi jadi 800x480
+        // (= min-height; lebarnya ikut, tingginya tidak), begitu
+        // pula default 560x640 yang muncul sebagai 560x480. Pola
+        // yang sama dipakai window utama (bootstrapper menerapkan
+        // ulang geometri sesudah splash + timer maximize 2,5 dtk).
+        // Langsung sekali di sini (show() sudah membuat window
+        // winit) + sekali lagi 150 ms kemudian via single-shot
+        // untuk jaga-jaga bila WM belum memproses tampil pertama.
+        // Timer HANYA memperbaiki bila ukuran masih sama seperti
+        // tepat sesudah show (ukuran gagal pra-tampil) — resize
+        // user dalam 150 ms pertama tidak ditimpa.
+        let scale = w.window().scale_factor();
+        let (iw, ih) = doc_window_intended_size(db);
+        let want = slint::PhysicalSize::new(
+            (iw as f32 * scale) as u32,
+            (ih as f32 * scale) as u32,
+        );
+        let size_after_show = w.window().size();
+        w.window().set_size(want);
+        let w_weak = w.as_weak();
+        slint::Timer::single_shot(std::time::Duration::from_millis(150), move || {
+            if let Some(w) = w_weak.upgrade() {
+                if !doc_window_alive(&w) {
+                    return;
+                }
+                let cur = w.window().size();
+                if cur == size_after_show && cur != want {
+                    w.window().set_size(want);
+                }
+            }
+        });
     }
     ui.set_doc_detached(true);
     // Tab DOC hilang dari panel (show-doc-tab = !doc-detached) —
@@ -10855,7 +11184,13 @@ fn dock_doc_window(
         return;
     };
     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        save_window_geometry(w.window(), db, "DocWindow");
+        // Item 17a: jangan simpan geometri saat maximized — ukuran
+        // maximize bukan ukuran restore (C# hanya menyimpan saat
+        // Normal); autosave live sudah menyimpan geometri Normal
+        // terakhir, jadi lewatkan saja dan DB tetap benar.
+        if !w.window().is_maximized() {
+            save_window_geometry(w.window(), db, "DocWindow");
+        }
     }));
     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let _ = w.hide();
@@ -12335,7 +12670,10 @@ fn main() -> Result<(), slint::PlatformError> {
 
     // Window Explorer baru (Ctrl+N, item 3a): ukuran awal 1000x700
     // (default ExplorerWindow C#), bukan 960x640 dashboard.
+    // Window Explorer mandiri (feedback abeng 3 Des 14:11): PURE
+    // Explorer saja — tidak ada dashboard (is-explorer-window).
     if explorer_view_arg {
+        ui.set_is_explorer_window(true);
         ui.window()
             .set_size(slint::PhysicalSize::new(1000, 700));
     }
@@ -12410,8 +12748,25 @@ fn main() -> Result<(), slint::PlatformError> {
                 let x = g.get("Configs.Window.X").unwrap_or_default();
                 let y = g.get("Configs.Window.Y").unwrap_or_default();
                 if let Some((px, py)) = parse_saved_window_pos(&x, &y) {
-                    ui.window().set_position(slint::PhysicalPosition::new(px, py));
-                    saved_win_pos = Some((px, py));
+                    // Item 15 (3 Des 2026): posisi di monitor yang
+                    // sudah tidak ada (rect tidak menyinggung layar
+                    // virtual — C# mengecek Intersects ke semua
+                    // layar) → posisi diabaikan, window jatuh ke
+                    // tengah lewat blok splash di bawah; UKURAN
+                    // tersimpan tetap dipakai (ukuran tidak bergantung
+                    // pada monitor). Layar tidak terbaca → posisi
+                    // tetap dipakai (fail safe, perilaku lama).
+                    let on_screen = match fullscreen::virtual_screen_rect() {
+                        Some((vx, vy, vw, vh)) => {
+                            saved_rect_on_screen(px, py, cw, ch, vx, vy, vw, vh)
+                        }
+                        None => true,
+                    };
+                    if on_screen {
+                        ui.window()
+                            .set_position(slint::PhysicalPosition::new(px, py));
+                        saved_win_pos = Some((px, py));
+                    }
                 }
             }
             g.get("Configs.Window.State").as_deref() == Some("Maximized")
@@ -12485,6 +12840,65 @@ fn main() -> Result<(), slint::PlatformError> {
             }
             std::process::exit(0);
         });
+    }
+
+    // Item 15 (3 Des 2026) — AUTOSAVE LIVE geometri window utama.
+    // Akar masalah: ukuran hanya disimpan SEKALI saat tutup, lewat
+    // `on_close_requested` — dan jalur tutup WM itu TIDAK BISA
+    // diandalkan: terbukti di Xvfb+openbox (binary 1 Des, run 3–4)
+    // `windowclose` menghancurkan window TANPA save dan TANPA exit,
+    // dan Alt+F4 dua kali berturut-turut sekali menyimpan-tanpa-keluar
+    // lalu sekali keluar-tanpa-menyimpan (DB tetap di ukuran lama
+    // sementara window sudah 900x600). Akibatnya ukuran terakhir
+    // tidak pernah sampai ke DB — sementara restore-nya sendiri
+    // TERBUKTI jalan (DB 1100x750 @100,60 dipulihkan persis dua kali).
+    // Jadi simpan JANGAN menunggu tutup: tiap 1 detik, bila geometri
+    // berubah sejak simpan terakhir, tulis ke DB. Selama drag-resize
+    // itu ~1 tulis/detik (5 upsert SQLite kecil) — murah. Tutup tetap
+    // menyimpan juga (backstop di atas).
+    // - Hanya saat `app-stage == "main"`: selama splash, window
+    //   sengaja dipindah ke tengah — posisi tengah itu BUKAN posisi
+    //   terakhir user, jangan timpa DB dengannya. Stage jadi "main"
+    //   tepat saat bootstrapper menerapkan ulang geometri tersimpan.
+    // - `catch_unwind` di sekeliling baca geometri: bila OS window
+    //   sudah dihancurkan dari luar (WM kill / XKillClient — lihat
+    //   `batch_window_alive`), `position()`/`size()` winit panic;
+    //   tangkap supaya timer tidak membunuh app, lewati tick ini.
+    // - Saat maximized, `save_window_state_to_db` hanya menulis
+    //   State=Maximized dan mempertahankan geometri Normal lama
+    //   (sama seperti C#) — ukuran maximize tidak pernah disimpan
+    //   sebagai ukuran restore.
+    let _win_autosave_timer = slint::Timer::default();
+    {
+        let ui_weak = ui.as_weak();
+        let db_c = db.clone();
+        let mut last_saved: Option<(u32, u32, i32, i32, bool)> = None;
+        _win_autosave_timer.start(
+            slint::TimerMode::Repeated,
+            std::time::Duration::from_millis(1000),
+            move || {
+                let Some(ui) = ui_weak.upgrade() else {
+                    return;
+                };
+                if ui.get_app_stage() != "main" {
+                    return;
+                }
+                let geom = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    let maximized = ui.window().is_maximized();
+                    let size = ui.window().size();
+                    let pos = ui.window().position();
+                    (size.width, size.height, pos.x, pos.y, maximized)
+                }));
+                let Ok(cur) = geom else {
+                    return; // window OS sudah mati — jangan sentuh lagi
+                };
+                if last_saved == Some(cur) {
+                    return;
+                }
+                last_saved = Some(cur);
+                save_window_state_to_db(&db_c, &ui);
+            },
+        );
     }
 
     // Dynamic Bar: state bersama (kartu terlihat + poin terakhir +
@@ -12625,6 +13039,74 @@ fn main() -> Result<(), slint::PlatformError> {
     // DocWindow terlepas (tear-off DOC, 28 Nov 2026) — pola sama dengan
     // BatchWindow; None = DOC masih di tab Panel Samping.
     let doc_win_cell: DocWinCell = std::rc::Rc::new(std::cell::RefCell::new(None));
+
+    // Item 17a (3 Des 2026) — AUTOSAVE LIVE geometri DocWindow
+    // terlepas, pola item 15 (window utama). Akar masalah: geometri
+    // DOC hanya disimpan SEKALI saat dock (`dock_doc_window`) —
+    // jalur tutup app (`on_confirm_exit` → `process::exit`) TIDAK
+    // menyimpan geometri DOC sama sekali (hanya window utama), dan
+    // window yang mati dari luar (WM kill) juga tidak sempat dock.
+    // Jadi: ubah ukuran DOC → tutup app selagi DOC terlepas →
+    // ukuran terakhir HILANG, buka lagi kembali ke 560x640 bawaan
+    // (posisi "kelihatan ikut" karena sempat tersimpan di dock
+    // sebelumnya). Simpan tiap 1 detik bila berubah (murah: 4
+    // upsert SQLite kecil). Tutup/dock tetap menyimpan juga.
+    // - Hanya saat `doc-detached`: DOC di tab tidak punya window.
+    // - Lewati saat maximized: ukuran maximize bukan ukuran
+    //   restore (C# `ScheduleBoundsSave` juga hanya saat Normal).
+    // - `catch_unwind` di sekeliling baca geometri: window OS yang
+    //   sudah dihancurkan dari luar membuat `position()` / `size()`
+    //   winit panic (pola `batch_window_alive`).
+    let _doc_autosave_timer = slint::Timer::default();
+    {
+        let ui_weak = ui.as_weak();
+        let db_c = db.clone();
+        let doc_c = doc_win_cell.clone();
+        let mut last_saved: Option<(u32, u32, i32, i32)> = None;
+        _doc_autosave_timer.start(
+            slint::TimerMode::Repeated,
+            std::time::Duration::from_millis(1000),
+            move || {
+                let Some(ui) = ui_weak.upgrade() else {
+                    return;
+                };
+                if !ui.get_doc_detached() {
+                    return;
+                }
+                let geom = {
+                    let borrowed = doc_c.borrow();
+                    let Some(w) = borrowed.as_ref() else {
+                        return;
+                    };
+                    if !doc_window_alive(w) {
+                        return;
+                    }
+                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        let maximized = w.window().is_maximized();
+                        let size = w.window().size();
+                        let pos = w.window().position();
+                        (size.width, size.height, pos.x, pos.y, maximized)
+                    }))
+                };
+                let Ok((sw, sh, px, py, maximized)) = geom else {
+                    return; // window OS sudah mati — jangan sentuh lagi
+                };
+                if maximized {
+                    return;
+                }
+                let cur = (sw, sh, px, py);
+                if last_saved == Some(cur) {
+                    return;
+                }
+                last_saved = Some(cur);
+                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    if let Some(w) = doc_c.borrow().as_ref() {
+                        save_window_geometry(w.window(), &db_c, "DocWindow");
+                    }
+                }));
+            },
+        );
+    }
     // Popup window (PR #2): PopupListWindow (daftar ComboBox) +
     // FlyoutWindow (menu profil) — dibuat EAGER di bawah (pola sama
     // dengan radial) + state popup yang sedang tampil (satu popup
@@ -19593,6 +20075,11 @@ fn main() -> Result<(), slint::PlatformError> {
         std::rc::Rc::new(std::cell::RefCell::new(None));
     let bug_visible: std::rc::Rc<std::cell::Cell<bool>> =
         std::rc::Rc::new(std::cell::Cell::new(false));
+    // Dialog logout sebagai window OS terpisah (item 6, 3 Des 2026).
+    let exit_win_cell: ExitWinCell =
+        std::rc::Rc::new(std::cell::RefCell::new(None));
+    let exit_visible: std::rc::Rc<std::cell::Cell<bool>> =
+        std::rc::Rc::new(std::cell::Cell::new(false));
     // True hanya saat window radial OS sedang tampil — membedakan
     // "tutup karena trigger dilepas" (release-to-execute) dari
     // "tutup karena back()/klik-kanan" (batal, tanpa eksekusi).
@@ -19770,6 +20257,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let theme_cell = theme_win_cell.clone();
         let state_cell = popup_state_cell.clone();
         let batch_cell = batch_win_cell.clone();
+        let exit_cell = exit_win_cell.clone();
+        let exit_vis = exit_visible.clone();
         let last_style_cell = flyout_last_style.clone();
         let ui_weak = ui.as_weak();
         ui.on_flyout_open_requested(move |ax, ay, style, nav_w| {
@@ -19783,6 +20272,8 @@ fn main() -> Result<(), slint::PlatformError> {
                 &theme_cell,
                 &state_cell,
                 &batch_cell,
+                &exit_cell,
+                &exit_vis,
                 &last_style_cell,
                 ax,
                 ay,
@@ -19995,6 +20486,8 @@ fn main() -> Result<(), slint::PlatformError> {
             &theme_win_cell,
             &popup_state_cell,
             &batch_win_cell,
+            &exit_win_cell,
+            &exit_visible,
         ) {
             Some(w) => *flyout_win_cell.borrow_mut() = Some(w),
             None => eprintln!("popup: FlyoutWindow::new() GAGAL — flyout popup tidak tersedia"),
@@ -20463,6 +20956,65 @@ fn main() -> Result<(), slint::PlatformError> {
                     }
                 }
             });
+        });
+
+        // Simpan edit anggota grup (item 5, 3 Des 2026 — ala C#
+        // ScriptItem.SaveRenameCommand: nama/kode/ikon per anggota).
+        // Nama kosong ditolak (C# diam saja; port memberi toast,
+        // sama seperti simpan slot). Kode = trim + huruf besar +
+        // max 4, kosong = auto dari nama. Ikon kosong = tanpa ikon
+        // kustom (roda memakai ikon per file); nama ikon asing
+        // diabaikan supaya anggota lama tidak rusak.
+        let ui_weak_msv = ui_weak.clone();
+        let db_msv = db_ed.clone();
+        let radial_cell_msv = radial_cell_ed.clone();
+        let radial_vis_msv = radial_vis_ed.clone();
+        let radial_page_msv = radial_page_ed.clone();
+        ui.on_radial_member_save(move |idx, midx, name, code, icon| {
+            let Some(ui) = ui_weak_msv.upgrade() else {
+                return;
+            };
+            let mut slots = radial_slots::load_slots(&db_msv);
+            let page = (idx / 8).clamp(0, 1) as u8;
+            let angle = (idx % 8) * 45;
+            let name = name.trim();
+            if name.is_empty() {
+                ui.set_toast(slint::SharedString::from(
+                    "Nama anggota tidak boleh kosong",
+                ));
+                return;
+            }
+            let mut saved = false;
+            if let Some(slot) = slots
+                .iter_mut()
+                .find(|s| s.page == page && s.angle == angle)
+            {
+                if slot.kind == "grup"
+                    && midx >= 0
+                    && (midx as usize) < slot.members.len()
+                {
+                    let m = &mut slot.members[midx as usize];
+                    m.name = name.to_string();
+                    m.code = radial_slots::valid_member_code(&code);
+                    if icon.is_empty() || icons::ALL_ICON_NAMES.contains(&icon.as_str()) {
+                        m.icon = icon.to_string();
+                    }
+                    saved = true;
+                }
+            }
+            if !saved {
+                return;
+            }
+            after_radial_slots_changed(
+                &ui,
+                &db_msv,
+                &radial_cell_msv,
+                &radial_vis_msv,
+                &radial_page_msv,
+                &slots,
+                idx,
+            );
+            ui.set_toast(slint::SharedString::from("Anggota disimpan"));
         });
 
         // Hapus anggota grup.
@@ -22610,6 +23162,27 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.on_mb_refresh(move || {
             let Some(ui) = ui_weak.upgrade() else { return };
             repush_panel_extra(&ui, &master_c, &docs_c, &view_c, &tree_c, &main_c);
+        });
+    }
+    // -- Lebar area tree Master Browser (item 4, 3 Des 2026): jumlah
+    // kolom thumbnail mengikuti lebar yang muat, minimal 2 (keputusan
+    // abeng; C# ThumbnailWrapPanel selalu 2 kolom). Slint melaporkan
+    // lebar Flickable tiap berubah (`changed width` di mb-flick);
+    // hanya bila jumlah kolom BERUBAH tree di-push ulang (drag resize
+    // menembak tiap piksel — tanpa guard ini tiap piksel me-rebuild
+    // tree + me-re-decode thumbnail).
+    {
+        let ui_weak = ui.as_weak();
+        let tree_c = master_tree_state.clone();
+        ui.on_mb_width_changed(move |width| {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let cols = master_tree::master_thumb_columns(width) as i32;
+            if cols == ui.get_mb_cols() {
+                return;
+            }
+            ui.set_mb_cols(cols);
+            let t = tree_c.lock().unwrap();
+            push_master_tree_to_ui(&ui, &t);
         });
     }
     // -- Master Browser tree (Panel Samping tab MASTER) --
@@ -25887,10 +26460,10 @@ mod tests {
         // BMachine Dark: fg #FFFFFF → sw4 abu terang.
         let dark = items.iter().find(|i| i.id.as_str() == "bmachine-dark").unwrap();
         assert_eq!(dark.sw4, gray);
-        // Sakuga Light: bg #FDFDFB → sw3 abu terang; aksen pink tetap.
+        // Sakuga Light: bg #FDFDFB → sw3 abu terang; aksen ungu tetap.
         let light = items.iter().find(|i| i.id.as_str() == "sakuga-light").unwrap();
         assert_eq!(light.sw3, gray);
-        assert_eq!(light.sw1, slint::Color::from_rgb_u8(0xFF, 0x2E, 0x63));
+        assert_eq!(light.sw1, slint::Color::from_rgb_u8(0x8B, 0x5C, 0xF6));
         // Custom: sw1 putih dari warna live → abu terang.
         let custom = items.iter().find(|i| i.id.as_str() == "custom").unwrap();
         assert_eq!(custom.sw1, gray);

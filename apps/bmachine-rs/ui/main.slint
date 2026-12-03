@@ -17,7 +17,7 @@ import { BatchView, BatchRow, RegulerSchoolRow } from "batch.slint";
 import { SplashView } from "splash.slint";
 import { TrelloTab } from "windows.slint";
 import { ExitConfirmDialog, UpdateDialog } from "dialog.slint";
-export { SpreadsheetWindow, CardListWindow, CommentWindow, RadialMenuWindow, ToolboxWindow, ReportBugDialog, DynamicBarWindow, BatchWindow, DocWindow, DocSettingsWindow, TrelloTab } from "windows.slint";
+export { SpreadsheetWindow, CardListWindow, CommentWindow, RadialMenuWindow, ToolboxWindow, ReportBugDialog, DynamicBarWindow, BatchWindow, DocWindow, DocSettingsWindow, ExitConfirmWindow, TrelloTab } from "windows.slint";
 
 
 // Satu tugas Task Manager (tahap 5). state: "queued" | "running" |
@@ -1507,6 +1507,10 @@ export component AppWindow inherits Window {
     in-out property <[bool]> app-radial-slot-member-missing: [];
     in-out property <[string]> app-radial-slot-member-icons: [];
     in-out property <[string]> app-radial-slot-member-files: [];
+    // Kode tampil + indeks ikon kustom tiap anggota grup (item 5,
+    // 3 Des 2026 — edit nama/kode/ikon per anggota ala C#).
+    in-out property <[string]> app-radial-slot-member-codes: [];
+    in-out property <[int]> app-radial-slot-member-icon-idxs: [];
     in-out property <int> app-radial-sel-idx: -1;
     in-out property <[string]> app-radial-icon-names: [];
     in-out property <bool> app-radial-sel-jsx-missing: false;
@@ -1522,6 +1526,7 @@ export component AppWindow inherits Window {
     callback radial-member-add(int);
     callback radial-member-delete(int, int);
     callback radial-member-move(int, int, int);
+    callback radial-member-save(int, int, string, string, string);
     callback radial-template-clear();
     callback radial-template-restore();
     // Drag reorder slot di roda pratinjau (C# SettingsView:
@@ -1729,6 +1734,12 @@ export component AppWindow inherits Window {
     // (TOOLBOX + RADIAL kini window OS, bukan overlay; SHEETS hanya
     // dipakai SheetsView — panah POINTS kini membuka window OS.)
     in-out property <string> overlay-view: "";
+    // Window Explorer mandiri (Ctrl+N, proses kedua --view=EXPLORER,
+    // 3 Des 2026, feedback abeng): window ini PURE Explorer saja —
+    // TIDAK ada dashboard. Bila true, dashboard disembunyikan,
+    // overlay Explorer selalu tampil, dan close() menutup window
+    // (confirm-exit) bukan kembali ke dashboard.
+    in property <bool> is-explorer-window: false;
     // Esc / shortcut global (KeyBinding di keys-scope) hanya aktif bila
     // FocusScope itu memegang fokus — klik mouse tidak memberi fokus ke
     // elemen apa pun yang bisa difokus (Btn = TouchArea), jadi begitu
@@ -1918,6 +1929,18 @@ export component AppWindow inherits Window {
     in-out property <[bool]> mb-color-custom: [];
     in-out property <[image]> mb-thumbs: [];
     in-out property <[bool]> mb-has-preview: [];
+    // Grid thumbnail (item 4, 3 Des 2026): jumlah kolom + posisi
+    // grid tiap baris (port ThumbnailWrapPanel C# — 2 kolom,
+    // digeneralisasi N kolom mengikuti lebar area, minimal 2).
+    // mb-cols = sumber kebenaran kolom (diatur Rust saat lebar area
+    // berubah); mb-grid-row/col/colspan sejajar mb-rows.
+    in-out property <int> mb-cols: 2;
+    in-out property <[int]> mb-grid-row: [];
+    in-out property <[int]> mb-grid-col: [];
+    in-out property <[int]> mb-grid-colspan: [];
+    // Lebar area tree berubah (dilaporkan LogPanelView dari
+    // `changed width` Flickable) — Rust menghitung ulang kolom.
+    callback mb-width-changed(length);
     // Bar TARGET tab MASTER (PR #7, 30 Nov 2026): nama folder tujuan
     // salin + kesiapan target — didorong Rust tiap `push_batch_to_ui`.
     in-out property <string> mb-target-name: "";
@@ -1930,6 +1953,8 @@ export component AppWindow inherits Window {
     in-out property <string> doc-school: "";
     in-out property <string> doc-address: "";
     in-out property <[string]> doc-tab-titles: ["Redaksi 1"];
+    // Nama sekolah per tab (item 17b — baris info menu konteks tab).
+    in-out property <[string]> doc-tab-names: [""];
     in-out property <int> doc-tab-idx: 0;
     in-out property <bool> doc-show-second-logo: false;
     in-out property <string> doc-logo-path: "";
@@ -2491,6 +2516,31 @@ export component AppWindow inherits Window {
         border-radius: root.app-chrome == "native" ? 0px : Design.radius-xl;
     }
 
+    // Drag headbar mode headless, pita BAWAH (item 16, 3 Des 2026):
+    // pita 28px di atas (di bawah, setelah titlebar) hanya menutup
+    // ujung atas bar navigasi — bar itu sendiri 68px*scale (mulai
+    // y=8px, kartu dashboard) sehingga hold di tengah avatar/kapsul
+    // HOME/tab FILES (±y 30–70) TIDAK memindah window, padahal di C#
+    // strip atas itu area caption (ExtendClientAreaTitleBarHeightHint
+    // 40px: ruang kosong pita judul bisa di-drag, kontrol di atasnya
+    // tetap menerima kliknya sendiri). Pita ini menutup sisa bar
+    // (y 28px s/d bawah bar nav) DENGAN WindowMoveArea yang sama,
+    // tapi dideklarasikan DI BAWAH konten (di sini, persis sesudah
+    // win-bg): elemen interaktif di atasnya (avatar, kapsul HOME,
+    // ikon layers, tab FILES/MASTER/DOC, breadcrumb) tetap menerima
+    // kliknya sendiri, hanya ruang KOSONG bar yang jadi gagang drag
+    // — pola yang sama dengan strip headless CardListWindow (TouchArea
+    // di bawah konten). TIDAK ADA TouchArea anak di dalam WindowMoveArea
+    // (pelajaran f0d9c41: TouchArea anak menutupi tombol ×).
+    // Bila overlay layar penuh terbuka, pita ini tertutup overlay —
+    // pita 28px di atas (di atas konten) tetap jadi gagang drag.
+    if root.app-chrome == "headless" && root.app-stage == "main" : WindowMoveArea {
+        x: 0;
+        y: 28px;
+        width: 100%;
+        height: max(0px, 8px + 68px * root.ui-scale - 28px);
+    }
+
     // Global radial shortcut watcher toggles this property; Rust membuka/
     // menutup window OS radial di cursor (bukan overlay). Satu-satunya
     // pemicu: hotkey global rdev (keputusan abeng 27 Nov 2026 16:54 —
@@ -2541,7 +2591,7 @@ export component AppWindow inherits Window {
         y: root.chrome-content-y + (root.chrome-wrapped ? 0px : 8px);
         width: root.width - 16px;
         height: root.height - root.chrome-content-y - (root.chrome-wrapped ? root.chrome-content-bottom : 16px);
-        visible: root.overlay-view == "";
+        visible: root.overlay-view == "" && !root.is-explorer-window;
         // --- Kartu dashboard (nav + konten). Mode wrapped: datar
         // (panel wrapped luar sudah jadi kartu — "bungkus di dalam
         // bungkus" dilarang abeng 27 Nov 22:03).
@@ -3734,11 +3784,17 @@ export component AppWindow inherits Window {
                 mb-color-custom: root.mb-color-custom;
                 mb-thumbs: root.mb-thumbs;
                 mb-has-preview: root.mb-has-preview;
+                mb-cols: root.mb-cols;
+                mb-grid-row: root.mb-grid-row;
+                mb-grid-col: root.mb-grid-col;
+                mb-grid-colspan: root.mb-grid-colspan;
+                mb-width-changed(w) => { root.mb-width-changed(w); }
                 mb-target-name: root.mb-target-name;
                 mb-target-ok: root.mb-target-ok;
                 doc-school <=> root.doc-school;
                 doc-address <=> root.doc-address;
                 doc-tab-titles <=> root.doc-tab-titles;
+                doc-tab-names <=> root.doc-tab-names;
                 doc-tab-idx <=> root.doc-tab-idx;
                 doc-show-second-logo <=> root.doc-show-second-logo;
                 doc-logo-path <=> root.doc-logo-path;
@@ -3937,6 +3993,8 @@ export component AppWindow inherits Window {
         radial-slot-member-missing <=> root.app-radial-slot-member-missing;
         radial-slot-member-icons <=> root.app-radial-slot-member-icons;
         radial-slot-member-files <=> root.app-radial-slot-member-files;
+        radial-slot-member-codes <=> root.app-radial-slot-member-codes;
+        radial-slot-member-icon-idxs <=> root.app-radial-slot-member-icon-idxs;
         radial-sel-idx <=> root.app-radial-sel-idx;
         radial-sel-jsx-missing <=> root.app-radial-sel-jsx-missing;
         radial-edit-icon-idx <=> root.app-radial-edit-icon-idx;
@@ -3950,6 +4008,7 @@ export component AppWindow inherits Window {
         radial-member-add(idx) => { root.radial-member-add(idx); }
         radial-member-delete(idx, midx) => { root.radial-member-delete(idx, midx); }
         radial-member-move(idx, midx, dir) => { root.radial-member-move(idx, midx, dir); }
+        radial-member-save(idx, midx, name, code, icon) => { root.radial-member-save(idx, midx, name, code, icon); }
         radial-template-clear() => { root.radial-template-clear(); }
         radial-template-restore() => { root.radial-template-restore(); }
         radial-drag-begin(idx) => { root.radial-drag-begin(idx); }
@@ -4479,7 +4538,8 @@ export component AppWindow inherits Window {
     explorer-view := ExplorerView {
         x: root.chrome-wrapped ? 8px : 0px; y: root.chrome-overlay-y;
         width: root.width - (root.chrome-wrapped ? 16px : 0px); height: root.height - root.chrome-overlay-y - root.chrome-content-bottom;
-        visible: root.overlay-view == "EXPLORER";
+        visible: root.overlay-view == "EXPLORER" || root.is-explorer-window;
+        standalone: root.is-explorer-window;
         start-path: root.ex-start-path;
         resolved-path: root.ex-cur-path;
         sr-names: root.ex-sr-names;
@@ -4566,6 +4626,12 @@ export component AppWindow inherits Window {
         ex-can-up: root.ex-can-up;
         toast(text) => { root.toast = text; }
         close() => {
+            // Window Explorer mandiri (is-explorer-window): TIDAK ada
+            // dashboard — tutup window (keluar proses), bukan kembali.
+            if (root.is-explorer-window) {
+                root.confirm-exit();
+                return;
+            }
             root.overlay-view = "";
             // Kembalikan panel seperti sebelum Explorer dibuka
             // (1 Des 2026) — hanya bila panel masih tertutup saat
@@ -4790,6 +4856,9 @@ export component AppWindow inherits Window {
     // ke konten (ujung atas avatar/kapsul nav ±8px). Klik tengah
     // avatar/kapsul tetap jalan; tombol header overlay duduk di
     // bawah pita ini.
+    // SISA BAR NAV (y 28px s/d bawah bar, 68px*scale) ditutup pita
+    // BAWAH di bawah konten (item 16, 3 Des 2026, sesudah win-bg):
+    // ruang kosong bar bisa di-drag, elemen interaktif tetap klik.
     // Drag via WindowMoveArea (Slint bawaan, 2 Des 2026) — alasan
     // sama seperti title-drag di atas (TouchArea manual + OS drag
     // menelan button-up → klik kiri mati sesudah resize/FancyZone).

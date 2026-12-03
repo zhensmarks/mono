@@ -530,6 +530,93 @@ pub fn copy_master_file(src: &Path, target_dir: &Path) -> Result<PathBuf, String
     Ok(dest)
 }
 
+/// Lebar kartu thumbnail minimum (px) — C# tidak punya lebar kartu
+/// tetap (kartu = setengah lebar panel, `(lebar - 8) / 2`), jadi
+/// patokan ini diambil dari lebar kartu C# pada lebar panel default
+/// 288px: (288 - 8) / 2 = 140.
+pub const MASTER_THUMB_CARD_MIN_WIDTH: f32 = 140.0;
+/// Jarak antar kolom thumbnail (px) — C#
+/// `ThumbnailWrapPanel.ColumnSpacing` = 8.
+pub const MASTER_THUMB_COLUMN_SPACING: f32 = 8.0;
+
+/// Jumlah kolom thumbnail dari lebar area konten (px): sebanyak
+/// kartu 140px yang muat (gap 8px), MINIMAL 2 bila ada thumbnail
+/// (keputusan abeng 3 Des 2026: "boleh mengikuti ukuran saja
+/// muatnya berapa, tapi minimal 2 kalau ada thumbnail"). Pada lebar
+/// panel default (konten ~264px) hasilnya 2 — sama seperti C# yang
+/// selalu 2 kolom; panel yang dilebarkan muat 3+ kolom.
+pub fn master_thumb_columns(content_width: f32) -> usize {
+    if content_width <= 0.0 {
+        return 2;
+    }
+    let cols = ((content_width + MASTER_THUMB_COLUMN_SPACING)
+        / (MASTER_THUMB_CARD_MIN_WIDTH + MASTER_THUMB_COLUMN_SPACING))
+        .floor() as usize;
+    cols.max(2)
+}
+
+/// Posisi grid (baris, kolom, colspan) tiap baris flat — port
+/// `ThumbnailWrapPanel` C# (`MeasureOverride`/`ArrangeOverride`,
+/// digeneralisasi dari 2 kolom ke N kolom): file ber-preview
+/// mengisi sel thumbnail kiri-ke-kanan; baris lain (folder / file
+/// tanpa preview) lebar penuh (colspan = cols) dan memaksa baris
+/// thumbnail yang tertunda ditutup dulu; thumbnail yang depth-nya
+/// beda (bukan saudara sekandung — C# memasangkan hanya anak dari
+/// TreeViewItem yang sama) juga memulai baris grid baru.
+/// `is_thumb[i]` = baris i benar-benar tampil sebagai kartu
+/// (decode JPG berhasil — `mb-has-preview`, BUKAN sekadar punya
+/// `thumb_path`), supaya kartu yang gagal decode tidak menyisakan
+/// sel setengah lebar.
+pub fn layout_master_grid(
+    rows: &[MasterFlatRow],
+    is_thumb: &[bool],
+    cols: usize,
+) -> Vec<(i32, i32, i32)> {
+    let cols = cols.max(1) as i32;
+    let mut out = Vec::with_capacity(rows.len());
+    let mut grid_row: i32 = 0;
+    let mut col: i32 = 0;
+    let mut thumb_depth: Option<i32> = None;
+    for (i, r) in rows.iter().enumerate() {
+        let thumb = is_thumb.get(i).copied().unwrap_or(false);
+        if thumb && thumb_depth == Some(r.depth) && col < cols {
+            // Lanjutan baris thumbnail yang sama (saudara sekandung).
+            out.push((grid_row, col, 1));
+            col += 1;
+            if col == cols {
+                grid_row += 1;
+                col = 0;
+                thumb_depth = None;
+            }
+        } else if thumb {
+            // Thumbnail pertama di baris grid baru (baris tertunda
+            // ditutup dulu bila ada — `col` langsung jadi 1 di bawah,
+            // jadi tidak perlu di-nol-kan di sini).
+            if col > 0 {
+                grid_row += 1;
+            }
+            out.push((grid_row, 0, 1));
+            col = 1;
+            thumb_depth = Some(r.depth);
+            if cols == 1 {
+                grid_row += 1;
+                col = 0;
+                thumb_depth = None;
+            }
+        } else {
+            // Baris lebar penuh: tutup baris thumbnail tertunda dulu.
+            if col > 0 {
+                grid_row += 1;
+                col = 0;
+                thumb_depth = None;
+            }
+            out.push((grid_row, 0, cols));
+            grid_row += 1;
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -794,5 +881,119 @@ mod tests {
         assert_eq!(sel.len(), 1);
         assert_eq!(sel[0].name, "template.psd");
         let _ = fs::remove_dir_all(&base);
+    }
+
+    /// Baris flat tiruan untuk tes grid: hanya depth + is_thumb yang
+    /// dipakai `layout_master_grid`.
+    fn grid_rows(specs: &[(i32, bool)]) -> (Vec<MasterFlatRow>, Vec<bool>) {
+        let rows = specs
+            .iter()
+            .enumerate()
+            .map(|(i, (depth, _))| MasterFlatRow {
+                id: format!("r{}", i),
+                name: format!("r{}", i),
+                path: format!("/r{}", i),
+                depth: *depth,
+                is_dir: false,
+                expanded: false,
+                has_kids: false,
+                selected: false,
+                is_root: false,
+                color: String::new(),
+                custom_color: false,
+                icon: String::new(),
+                thumb_path: String::new(),
+            })
+            .collect::<Vec<_>>();
+        let thumbs = specs.iter().map(|(_, t)| *t).collect::<Vec<_>>();
+        (rows, thumbs)
+    }
+
+    #[test]
+    fn thumb_columns_min_two_and_grows_with_width() {
+        // Lebar tidak valid / sangat sempit → tetap 2 (minimal).
+        assert_eq!(master_thumb_columns(0.0), 2);
+        assert_eq!(master_thumb_columns(-50.0), 2);
+        assert_eq!(master_thumb_columns(100.0), 2);
+        // Panel default: konten ~264px → 2 (sama seperti C#).
+        assert_eq!(master_thumb_columns(264.0), 2);
+        // 500px muat 3 kartu 140px (3×140 + 2×8 = 436 ≤ 500 < 592).
+        assert_eq!(master_thumb_columns(500.0), 3);
+        // 700px muat 4 (4×140 + 3×8 = 584 ≤ 700 < 740).
+        assert_eq!(master_thumb_columns(700.0), 4);
+        // 1000px muat 6 (6×140 + 5×8 = 880 ≤ 1000 < 1036).
+        assert_eq!(master_thumb_columns(1000.0), 6);
+    }
+
+    #[test]
+    fn layout_grid_pairs_thumbs_two_columns() {
+        // folder, 3 thumb (depth 1), file, 1 thumb (depth 1).
+        let (rows, thumbs) = grid_rows(&[
+            (0, false),
+            (1, true),
+            (1, true),
+            (1, true),
+            (1, false),
+            (1, true),
+        ]);
+        let grid = layout_master_grid(&rows, &thumbs, 2);
+        assert_eq!(
+            grid,
+            vec![
+                (0, 0, 2), // folder lebar penuh
+                (1, 0, 1), // thumb 1
+                (1, 1, 1), // thumb 2 (pasangan)
+                (2, 0, 1), // thumb 3 (sendiri — baris tertunda)
+                (3, 0, 2), // file lebar penuh (tutup baris tertunda)
+                (4, 0, 1), // thumb terakhir sendiri
+            ]
+        );
+    }
+
+    #[test]
+    fn layout_grid_three_columns_and_depth_break() {
+        // dir, 4 thumb depth 1, 1 thumb depth 2 (bukan saudara),
+        // dir lagi.
+        let (rows, thumbs) = grid_rows(&[
+            (0, false),
+            (1, true),
+            (1, true),
+            (1, true),
+            (1, true),
+            (2, true),
+            (0, false),
+        ]);
+        let grid = layout_master_grid(&rows, &thumbs, 3);
+        assert_eq!(
+            grid,
+            vec![
+                (0, 0, 3),
+                (1, 0, 1),
+                (1, 1, 1),
+                (1, 2, 1),
+                (2, 0, 1), // thumb ke-4 bungkus ke baris baru
+                (3, 0, 1), // depth beda → baris baru walau ada slot
+                (4, 0, 3),
+            ]
+        );
+    }
+
+    #[test]
+    fn layout_grid_failed_decode_is_full_width() {
+        // Thumb yang gagal decode (is_thumb false) = baris biasa.
+        let (rows, thumbs) = grid_rows(&[(1, true), (1, false), (1, true)]);
+        let grid = layout_master_grid(&rows, &thumbs, 2);
+        assert_eq!(grid, vec![(0, 0, 1), (1, 0, 2), (2, 0, 1)]);
+    }
+
+    #[test]
+    fn layout_grid_empty_and_no_thumbs() {
+        let (rows, thumbs) = grid_rows(&[]);
+        assert!(layout_master_grid(&rows, &thumbs, 2).is_empty());
+        let (rows, thumbs) = grid_rows(&[(0, false), (1, false)]);
+        assert_eq!(
+            layout_master_grid(&rows, &thumbs, 2),
+            vec![(0, 0, 2), (1, 0, 2)]
+        );
     }
 }

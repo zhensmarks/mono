@@ -743,6 +743,31 @@ dipakai footer `ReportBugDialog` (BATAL 90px, KIRIM
 110px). Aturan: footer dialog Window SELALU pakai
 pembungkus lebar eksplisit, jangan `Btn` telanjang.
 
+**Dialog logout = window OS terpisah + blur Windows (3 Des
+2026, item 6 — keputusan abeng: "blur logout boleh cara lain
+saja kalau tidak bisa blur").** Slint 1.19.1 tidak punya
+backdrop-blur (item 7a), jadi `ExitConfirmDialog` (overlay
+dalam window utama, dimmer `#D9000000`) kini hanya JALUR
+FALLBACK. Jalur utama: `ExitConfirmWindow` (`ui/windows.slint`)
+— window transparan `no-frame` + `always-on-top` SEUKURAN window
+utama, kartu tengahnya `ExitConfirmCard` yang SAMA dengan overlay
+(`ui/dialog.slint` — isi + tiga tombol SIGN OUT / CANCEL / RESTART
+identik), dimmer Slint `#66000000` (40%, lebih terang dari overlay
+supaya blur terbaca), Esc = batal, klik dimmer TIDAK menutup
+(paritas C#). Blur = `DwmEnableBlurBehindWindow` seluruh window
+(Rust `src/win_blur.rs`, crate `windows` fitur
+`Win32_Graphics_Dwm` + `Win32_Graphics_Gdi`) — API DWM
+terdokumentasi untuk Windows 10/11; dipilih atas
+`SetWindowCompositionAttribute` (tidak terdokumentasi, tidak ada
+di windows-rs) karena winit 0.30.13 SUDAH memanggil API ini untuk
+window transparan (dengan region kosong — tanpa blur); panggilan
+di sini hanya mengubah regionnya jadi NULL = seluruh window.
+Di Linux tidak ada API blur — window tetap dibuka dengan dimmer
+saja. Bila window gagal dibuat / gagal tampil / blur Windows
+gagal → Rust menutup window dan membuka overlay lama
+(`dialog-open = "EXIT"`) — jangan crash, jangan tampil tanpa
+blur. Disembunyikan dari taskbar (pola PopupListWindow).
+
 ### 10.11 Klik kanan = kembali / tutup [MENGIKAT — abeng, 26 Nov 16:58]
 
 Abeng menanamkan gesture klik kanan untuk kembali / menutup
@@ -1003,7 +1028,7 @@ ini MENGIKAT untuk semua pekerjaan berikutnya:
 - [x] Toolbox / Spreadsheet / Leaderboard (lihat §19) — launcher Modul DIHAPUS 26 Nov (tidak ada di C#).
 - [x] Log Panel (sidebar kanan, Ctrl+L — lihat §18): tab EXPLORER / LOG / MASTER / DOC; tab EXPLORER = compact (path D:\#GAWENA + 5 baris, klik → buka folder itu di overlay Explorer) + tombol "⧉ Buka Window Baru" → overlay "EXPLORER" (disambung Build B, 26 Nov — lihat §20).
 - [x] Explorer (Build B / LANGKAH 3, 26 Nov — ui/explorer.slint + ui/explorer-data.slint + src/main.rs, overlay "EXPLORER", lihat §20): tab (maks 4, pin badge 30px palet 8 warna), 5 layout, sort/group via dataset terurut, search rekursif (Rust) + kolom Lokasi, type-ahead, preview .txt/.docx, operasi file + undo maks 50 + Task Monitor, ctx menu + "BUAT MASTER" / "Kirim ke BATCH", Quick Access, klik-kanan latar = tutup overlay, Esc prioritas. Terverifikasi 1280×800 (Vertical, Thumbnail, search, ctx menu, Task Monitor) dan 520×600 (sidebar/preview sembunyi, toolbar scroll horizontal).
-- [x] Fase 5 — Dialog (Exit "Sign Out of Session", LAN Update manifest reader & dialog 380px, Splash screen bootstrapper 10-100% dengan 3 baris log terminal C#).
+- [x] Fase 5 — Dialog (Exit "Sign Out of Session" — sejak 3 Des 2026 item 6 sebagai window OS terpisah + blur Windows, overlay lama jadi fallback; LAN Update manifest reader & dialog 380px, Splash screen bootstrapper 10-100% dengan 3 baris log terminal C#).
 - [x] Radial Menu — Dibenahi total sesuai C#: Submenu TOOLBOX memuat 5 file skrip `_tb_*.jsx` asli (`_tb_C-REDAKSI.jsx`, `_tb_FOOTNOTE.jsx`, `_tb_IMAGE_SIZE.jsx`, `_tb_NOMORSATSET.jsx`, `_tb_SELEKSI_ALAM.jsx`), submenu SEND-* terhubung dinamis dengan tab DOC.
 - [x] Log Panel & DOC — Tab redaksi DOC multi-tab (1, 2, tambah +, hapus x) + sinkronisasi state `doc_info.json`. Buffer log proses maks 1000 entri.
 - [x] Font Inter / JetBrains Mono dibundel (PR #12, 30 Nov 2026):
@@ -2797,6 +2822,24 @@ sudah ada sebelumnya (bukan dari tugas ini): klik di celah
   "Removed") TIDAK dibangun — tree di panel samping ini yang dipakai,
   sesuai kata abeng ("panel samping dashboard"); pertanyaan terbuka
   EXPLORER_SPEC §6 kini terjawab.
+  **Thumbnail 2+ kolom (item 4, 3 Des 2026, keputusan abeng
+  "boleh mengikuti ukuran saja muatnya berapa, tapi minimal 2 kalau
+  ada thumbnail"):** file `.psd`/`.psb` yang punya JPG pasangan tampil
+  sebagai kartu thumbnail 88px (gambar cover + nama 10px di overlay
+  bawah) yang ditata GridLayout mengikuti lebar area — kolom = sebanyak
+  kartu 140px yang muat (gap antar kolom 8px), MINIMAL 2 bila ada
+  thumbnail; di lebar panel default (konten ~264px) hasilnya 2, sama
+  seperti C#. C# `ThumbnailWrapPanel` selalu tepat 2 kolom, kartu
+  `(lebar-8)/2`, gap kolom 8, gap baris 2; port menggeneralisasi ke N
+  kolom (patokan 140px = lebar kartu C# pada panel default 288px) —
+  gap vertikal antar baris tetap 8px (space-sm port, bukan 2px C#).
+  Satu thumbnail saja tetap 1 kartu setengah lebar (bukan dipaksa 2,
+  bukan dilebarkan penuh). Posisi grid dihitung Rust murni
+  (`layout_master_grid` + `master_thumb_columns` di
+  `src/master_tree.rs`, dipicu `changed width` Flickable; hanya kolom
+  yang berubah yang me-rebuild tree); baris folder/file tanpa preview
+  tetap lebar penuh dan memutus barisan thumbnail (sama seperti C#);
+  thumbnail beda depth (bukan saudara sekandung) tidak dipasangkan.
 - Tab DOC: grup "DOKUMEN" di bawah INSTAN REDAKSI — daftar dokumen kerja
   kurasi user (.doc/.docx/.pdf): + Tambah (file picker), klik teks = pilih,
   double-click / tombol buka = buka di aplikasi default, × = hapus dari
@@ -3414,7 +3457,18 @@ lama); petal grup → cek file anggota yang sama.
 ("Nama grup" saat kind Grup), kode singkat, ikon, File .jsx (hanya
 Aksi/Submenu), FILE GRUP (hanya Grup: tiap file = kotak ikon 22px
 + nama slot + nama file asli + ↑ ↓ HAPUS, lalu tombol TAMBAH FILE),
-"Terlihat di roda". Ikon dipilih dari GRID VISUAL (item 2, 3 Des
+"Terlihat di roda". **Edit per anggota (item 5, 3 Des 2026 — ala C#
+`ScriptItem.ToggleEdit`):** tiap baris anggota punya tombol pensil
+→ baris jadi mode ubah (Nama + Kode max 4 + tombol ikon 28px +
+SIMPAN/BATAL, Enter = simpan, Batal/ganti slot = buang editan);
+grid picker ikon yang sama dipakai slot + anggota (sasaran
+"slot"/"member"). Anggota = `RadialMember { path, name, code,
+icon }` di DB `Radial.Slots` (skema baru = objek; data lama = string
+path saja, tetap terbaca — fallback nama dari file, kode auto ala
+`GenerateShortName`, ikon per file — dan termigrasi ke objek saat
+disimpan). Kotak 22px menampilkan ikon KUSTOM bila ada, bila tidak
+KODE singkat (sama seperti C#); roda (petal) memakai ikon kustom
+atau ikon per file bila tanpa ikon kustom. Ikon dipilih dari GRID VISUAL (item 2, 3 Des
 2026 — ala C# `IconPickerWindow`: grid 8 kolom × sel 38px berisi
 gambar ikonnya langsung, 75 ikon `icons::ALL_ICON_NAMES`; klik =
 pilih + tutup; hover menampilkan nama; "HAPUS IKON" = tanpa ikon,
@@ -3628,7 +3682,12 @@ header, Esc (prioritas §20.6), atau klik kanan di latar overlay
   "Folder" — kanan = sisanya; 1 grup → belah dua), **List (3 Des
   2026, item 3c — tambahan Rust atas permintaan abeng, C# TIDAK
   punya: baris ringkas 28px ikon 16 + nama, COLS 4, tanpa kolom
-  ukuran/tanggal; menu konteksnya = varian Horizontal)**. Default
+  ukuran/tanggal; menu konteksnya = varian Horizontal)**. **List
+  dibaca ATAS-KE-BAWAH per kolom, lalu kolom berikutnya
+  (column-major, ala Windows Explorer biasa — 3 Des 2026, feedback
+  abeng 14:11): baris = ceil(jumlah item / 4), `row = pos mod
+  list-rows`, `col = pos / list-rows`; BUKAN kiri-ke-kanan per
+  baris.** Default
   Vertical. **TIDAK ADA tombol cycle-view-mode** (CycleViewMode
   sudah hilang di source kini — koreksi parent 26 Nov 17:13).
   Toolbar bisa disembunyikan (item 4, 3 Des 2026 — C# tidak punya):
@@ -3797,7 +3856,7 @@ item ter-cut opacity 0.45 dan bertahan lintas tab.
 | Delete (Recycle Bin) | Delete / Ctrl+D (Ctrl+D paritas C# — item 11) |
 | Permanent delete (konfirmasi) | Shift+Delete |
 | Layout Vertical/Horizontal/Thumbnail/Tiles/Split/List | Ctrl+Shift+1..6 |
-| New Window | Ctrl+N (global, `keys-scope` `main.slint` → proses kedua `--view=EXPLORER`; window lama tidak disentuh — 3 Des 2026, item 3a) |
+| New Window | Ctrl+N (global, `keys-scope` `main.slint` → proses kedua `--view=EXPLORER`; window lama tidak disentuh — 3 Des 2026, item 3a). **Window baru PURE Explorer saja, tanpa dashboard (3 Des 2026, feedback abeng 14:11, `is-explorer-window`): klik kanan latar tidak kembali ke dashboard (tidak ada dashboard), Esc/×/tutup tab terakhir menutup window (confirm-exit), bukan kembali.** |
 | New Tab / Close Tab | Ctrl+T / Ctrl+W |
 | Back / Forward / Up | Alt+Left / Alt+Right / Alt+Up; Backspace / Shift+Backspace (Backspace = permintaan abeng 2 Des; C# sengaja TIDAK mengikat Back) |
 | New Folder / New File | Ctrl+Shift+N / Ctrl+Shift+T |
@@ -3860,7 +3919,7 @@ Pill 560×46 yang SELALU menampilkan angka (`fd4ade3`) DITOLAK abeng 27 Nov 20:1
 
 ### Perilaku
 
-- **Notch minimal (mode Notch, default):** diam = pill 150×32 di TENGAH ATAS LAYAR (monitor utama, y=0), isinya maskot — sepasang mata bercahaya. **Warna pill mengikuti tema + kustom (3 Des 2026, item 6 — abeng: pill pink Sakuga TIDAK mengikuti tema; menggantikan aturan 28 Nov 2026 "pill selalu kustom, default hitam"):** penyebab pink di screenshot = `sync_design_tokens` (`src/theme.rs::apply_appearance`) memaksa pill pink `#FF2E63` + glow cyan `#22D3EE` saat preset Sakuga aktif, menimpa warna kustom user — padahal pink panas itu sendiri sudah dicabut dari Sakuga 2 Des 2026 (terlalu menor). Aturan baru, dihitung di SATU tempat (`apply_appearance`, helper `effective_island_color` + unit test): warna kustom user MENANG atas tema di SEMUA preset (termasuk Sakuga); bila hex kustom DIKOSONGKAN (Settings → Dynamic Island → "Warna pill" / "Warna aksen (glow)" → tombol "Ikuti tema", DB `Settings.Notch.PillColor` / `Settings.Notch.GlowColor` = ""), pill mengikuti tema — permukaan kartu tema (`Design.card-bg`: terang = putih, gelap = bg+8) — dan glow mengikuti aksen tema (`Design.accent`). Instalasi baru default = ikuti tema; nilai lama di DB (mis. `#000000`) tetap dibaca sebagai kustom (bukan dipaksa ikut tema). Reset tampilan mengosongkan kedua hex (persisten via `save_theme_to_db`). Mata/mulut diturunkan otomatis dari luminance warna pill EFEKTIF (Rec. 601, ambang 128 — pill gelap → mata putih `#ffffff`, pill terang → mata gelap `#111111`), pupil = warna pill itu sendiri. Panel mengembang mengikuti warna pill (bukan token tema langsung) — sejak rework 29 Nov panel SAMA di semua mode; karena warna pill-nya kini bisa mengikuti tema, panel ikut berubah saat ganti tema kecuali user mengunci warna kustom. Indikator timer fokus (ikon jam + teks waktu, compact + header panel) kini memakai `Design.accent` + tinta pill, bukan oranye hardcode `#ffa45b`/`#ffd1a8`. Dulu latar hardcode `#0d0d0d` + border putih 15% — pill nyaris tak terlihat di desktop gelap dan tetap hitam di mode Terang; lalu sempat mengikuti tema (commit 321210e) sebelum diganti kustom atas permintaan abeng ("mending diberi customisasi warna saja, defaultnya hitam saja") — kini gabungan keduanya: tema sebagai default, kustom sebagai override. **Terbuka:** pill terang di tema Terang tidak punya border (island saat ini tanpa border), jadi di wallpaper terang bisa kurang kelihatan — tambah border `Design.separator` atau tidak, tunggu keputusan abeng. **Pin layar (27 Nov 2026, abeng 22:44 + 22:57):** notch NEMPEL di tengah atas monitor ala Nusa/macOS Dynamic Island — window utama dipindah/diresize, notch TIDAK ikut bergerak; berlaku untuk mode Notch DAN mode Pet, keduanya melayang di atas semua window (window-nya sendiri sudah `always-on-top: true`). Panel mengembang (560px) juga tetap terpusat di tengah layar. Implementasi: ukuran layar dari `rdev::display_size()` (sudah dependensi, tanpa crate baru) — Windows = monitor utama (`GetSystemMetrics` SM_CXSCREEN/SM_CYSCREEN), Linux = ukuran display X; bila display tak terbaca, fallback ke tengah window utama (perilaku lama). Posisi dihitung lewat `centered_x(lebar_wadah, lebar_bar)` di `src/main.rs` + `recenter_notch` (dipakai saat mengembang/mengecil). Multi-monitor Linux: `display_size()` mengembalikan bounding box virtual, jadi "tengah layar" = tengah bounding box — per-monitor (RandR) belum dipakai.
+- **Notch minimal (mode Notch, default):** diam = pill 150×32 di TENGAH ATAS LAYAR (monitor utama, y=0), isinya maskot — sepasang mata bercahaya. **Warna pill mengikuti tema + kustom (3 Des 2026, item 6 — abeng: pill pink Sakuga TIDAK mengikuti tema; menggantikan aturan 28 Nov 2026 "pill selalu kustom, default hitam"):** penyebab pink di screenshot = `sync_design_tokens` (`src/theme.rs::apply_appearance`) memaksa pill pink `#FF2E63` + glow cyan `#22D3EE` saat preset Sakuga aktif, menimpa warna kustom user — padahal pink panas itu sendiri sudah dicabut dari Sakuga 2 Des 2026 (terlalu menor). Aturan baru, dihitung di SATU tempat (`apply_appearance`, helper `effective_island_color` + unit test): warna kustom user MENANG atas tema di SEMUA preset (termasuk Sakuga); bila hex kustom DIKOSONGKAN (Settings → Dynamic Island → "Warna pill" / "Warna aksen (glow)" → tombol "Ikuti tema", DB `Settings.Notch.PillColor` / `Settings.Notch.GlowColor` = ""), pill mengikuti tema — permukaan kartu tema (`Design.card-bg`: terang = putih, gelap = bg+8) — dan glow mengikuti aksen tema (`Design.accent`). Instalasi baru default = ikuti tema; nilai lama di DB (mis. `#000000`) tetap dibaca sebagai kustom (bukan dipaksa ikut tema). Reset tampilan mengosongkan kedua hex (persisten via `save_theme_to_db`). Mata/mulut diturunkan otomatis dari luminance warna pill EFEKTIF (Rec. 601, ambang 128 — pill gelap → mata putih `#ffffff`, pill terang → mata gelap `#111111`), pupil = warna pill itu sendiri. Panel mengembang mengikuti warna pill (bukan token tema langsung) — sejak rework 29 Nov panel SAMA di semua mode; karena warna pill-nya kini bisa mengikuti tema, panel ikut berubah saat ganti tema kecuali user mengunci warna kustom. Indikator timer fokus (ikon jam + teks waktu, compact + header panel) kini memakai `Design.accent` + tinta pill, bukan oranye hardcode `#ffa45b`/`#ffd1a8`. Dulu latar hardcode `#0d0d0d` + border putih 15% — pill nyaris tak terlihat di desktop gelap dan tetap hitam di mode Terang; lalu sempat mengikuti tema (commit 321210e) sebelum diganti kustom atas permintaan abeng ("mending diberi customisasi warna saja, defaultnya hitam saja") — kini gabungan keduanya: tema sebagai default, kustom sebagai override. **Border pill di tema Terang (3 Des 2026, item 3 — keputusan abeng: "pill terang di tema Terang boleh tambah border"):** pill bentuk "pill" kini ber-border 1px `Design.separator` HANYA saat tema terang (terang dikenali dari luminance `Design.app-bg` > 140 — rumus `is_light_rgb` yang sama dipakai `apply_appearance`; token Design disalin ke window bar saat dibuat + tiap ganti tema via `sync_design_to_bar`, jadi border ikut ganti tema secara live); tema gelap tetap tanpa border, bentuk pet (blob) dan notch (Path shoulder) tidak berubah, warna pill/glow + logika kustom-vs-tema (item 6) tidak disentuh. Border berlaku untuk pill compact maupun panel mengembang (satu Rectangle latar yang sama). **Pin layar (27 Nov 2026, abeng 22:44 + 22:57):** notch NEMPEL di tengah atas monitor ala Nusa/macOS Dynamic Island — window utama dipindah/diresize, notch TIDAK ikut bergerak; berlaku untuk mode Notch DAN mode Pet, keduanya melayang di atas semua window (window-nya sendiri sudah `always-on-top: true`). Panel mengembang (560px) juga tetap terpusat di tengah layar. Implementasi: ukuran layar dari `rdev::display_size()` (sudah dependensi, tanpa crate baru) — Windows = monitor utama (`GetSystemMetrics` SM_CXSCREEN/SM_CYSCREEN), Linux = ukuran display X; bila display tak terbaca, fallback ke tengah window utama (perilaku lama). Posisi dihitung lewat `centered_x(lebar_wadah, lebar_bar)` di `src/main.rs` + `recenter_notch` (dipakai saat mengembang/mengecil). Multi-monitor Linux: `display_size()` mengembalikan bounding box virtual, jadi "tengah layar" = tengah bounding box — per-monitor (RandR) belum dipakai.
 - **Hover mengembang:** mouse di-hover → window membesar 560×(pill + 8 + panel) dan menampilkan 4 chip angka widget dashboard (EDITING/REVISION/LATE/POINTS — sumber data SAMA dengan dashboard, disalin tiap 2 detik oleh timer sinkronisasi Rust, tidak ada angka baru) + baris kontrol volume OS + daftar notifikasi (maks 5 terbaru) + footer "Buka Dashboard". Mouse menjauh → mengecil lagi (tutup tertunda 400 ms; hover-hold counter supaya panel tidak berkedip saat kursor pindah antar elemen).
 - **Auto-hide (28 Nov 2026, ref layzee / Dynanotch, abeng 28 Nov 11:58–11:59):** tiga tingkat, timer Rust 500 ms (`_bar_autohide_timer`, satu-satunya otoritas hide/show) membaca mode notch + status layar depan + toggle tiap tick. **Normal:** pill tampil seperti biasa. **Window depan maksimal (bukan fullscreen):** notch mengecil jadi GARIS tipis 150×4 warna `Design.separator` di tengah atas — tidak menutupi tombol close tab, tidak bisa di-hover untuk mengembang (`bar-touch` disabled saat garis). **Fullscreen (video/game):** notch HILANG TOTAL (`w.hide()`) dan TIDAK muncul walau mouse ke area atas; muncul lagi saat keluar fullscreen (restore + `recenter_notch`). **Mode Avatar Pet tidak ikut mengecil/hilang saat maksimal** — pet tetap tampil penuh 84×84 (hanya fullscreen yang menyembunyikannya). Toggle "Auto-hide" di Settings → Dynamic Island → Behavior (default ON, hijau; DB `Settings.Notch.AutoHide`, Bool); saat OFF, perilaku lama (notch selalu tampil). **Batas jujur:** pemicu tingkat-2 adalah "window depan MAKSIMAL", BUKAN "video sedang diputar" — deteksi video beneran butuh Windows SMTC (`GlobalSystemMediaTransportControlsSessionManager`, WinRT/COM), belum diimplementasikan (crate `windows` tidak ada di cache offline; COM/WinRT tidak bisa dites dari VM Linux ini). Konsekuensinya: browser windowed yang memutar video tetap menampilkan pill penuh; aplikasi maksimal apa pun (bukan cuma browser) mendapat garis tipis. Deteksi fullscreen di Windows = rect foreground window menutupi seluruh monitor (bandingkan dengan work area untuk maksimal, toleransi frame tak terlihat ~8px); di Linux = x11rb `_NET_ACTIVE_WINDOW` + `_NET_WM_STATE` (FULLSCREEN / MAXIMIZED_VERT+HORZ), fallback geometri + window terbesar yang terlihat (dipakai di Xvfb tanpa WM). Logika murni di `src/fullscreen.rs` (`decide_bar_display`, `classify_rect`, `classify_coverage`) + unit test. Drag notch untuk reposisi dan hover-sengaja (bukan fly-over) dari video yang sama TIDAK dikerjakan di sini — ide terpisah.
 - **Maskot hidup:** mata berkedip (timer 3,4 detik, tutup 140 ms); pupil mengikuti kursor saat di-hover; idle 45 detik → mata tertutup (tidur); hover kembali setelah tidur → mata membesar menyapa 1,6 detik. Semua transisi mata/mulut dianimasikan 250 ms ease-in-out (Slint `animate`).
@@ -4237,7 +4296,7 @@ nilai tak dikenal → `"custom"`):**
 | Gaya | Titlebar | `no-frame` | Konten |
 |---|---|---|---|
 | `custom` (bawaan) | custom 28px | `true` | `content-y` 28, `overlay-y` 32 |
-| `headless` | tanpa titlebar | `true` | `content-y` 0, `overlay-y` 8; drag via strip 28px (lihat bawah) |
+| `headless` | tanpa titlebar | `true` | `content-y` 0, `overlay-y` 8; drag via strip 28px di atas konten + pita bawah di bawah konten s/d bawah bar nav (item 16, 3 Des 2026 — lihat bawah) |
 | `native` | OS (Windows) | `false` | `content-y` 0, `overlay-y` 8; custom titlebar disembunyikan |
 | `wrapped` | custom 28px + panel | `true` | `content-y` 36, `overlay-y` 44, `content-bottom` 8 |
 
@@ -4300,14 +4359,33 @@ terbuka / x=84 ciut); sidebar ciut jadi rail ikon 56px, DB
 chrome), rail 56px + grup bisa dipilih dari rail, persistensi
 restart, wrapped tanpa double-wrap (panel x=208/84), tema terang.
 
-**Headless — drag strip:** strip `TouchArea` 28px teratas, double-click
-= maximize, `win-move` delta → `set_position` (Rust). Strip
-dideklarasikan PALING ATAS (setelah titlebar, sebelum dialog) —
-percobaan pertama menaruhnya di bawah overlay membuat window TIDAK
-bisa dipindah saat Settings dibuka (`settings-back-touch` full-window
-+ Flickable isi menelan drag). Konsekuensi: 28px teratas jadi gagang
-drag — klik di pita itu tidak sampai ke konten (ujung atas avatar /
-kapsul nav ±8px; klik tengah avatar/kapsul tetap jalan). Jalur tutup
+**Headless — drag strip (item 16, 3 Des 2026):** DUA pita
+`WindowMoveArea` (Slint bawaan, sejak 9b38efc — ganti `TouchArea`
+manual + `os_drag`, yang menelan button-up sehingga klik mati
+sesudah resize/FancyZone; dobel-klik maximize dicabut f0d9c41
+karena `TouchArea` anak menutupi tombol ×). (1) Pita ATAS 28px,
+dideklarasikan PALING ATAS (setelah titlebar, sebelum dialog)
+supaya drag tetap jalan walau overlay layar penuh terbuka
+(`settings-back-touch` full-window + Flickable isi menelan drag).
+Konsekuensi: 28px teratas jadi gagang drag — klik di pita itu
+tidak sampai ke konten (ujung atas avatar / kapsul nav ±8px;
+klik tengah avatar/kapsul tetap jalan). (2) Pita BAWAH (item 16):
+pita 28px ternyata hanya menutup ujung atas bar nav (bar =
+68px*scale dari y=8px) sehingga hold di tengah avatar/kapsul
+HOME/tab FILES (±y 30–70, area yang dilingkari abeng) tidak
+memindah window — padahal di C# strip atas itu area caption
+(`ExtendClientAreaTitleBarHeightHint` 40px). Pita bawah menutup
+y 28px s/d bawah bar nav (`8 + 68*ui-scale`), dideklarasikan DI
+BAWAH konten (sesudah `win-bg`): elemen interaktif di atasnya
+(avatar, kapsul HOME, ikon layers, tab FILES/MASTER/DOC) tetap
+menerima kliknya sendiri, hanya ruang KOSONG bar yang jadi gagang
+drag. Tanpa `TouchArea` anak di dalam `WindowMoveArea` mana pun.
+Window sekunder: strip headless 28px di bawah konten + titlebar
+kustom (Toolbox/Spreadsheet/CardList/Comment/Batch/Doc/
+DocSettings/TaskManager); ReportBugDialog dulu TANPA drag sama
+sekali — kini drag via `TouchArea` titlebar 38px (lebar dipotong
+48px dari kanan supaya × aman) + `drag-start`/`move-window`
+di-wire Rust. Jalur tutup
 di headless: flyout profil → "Log Out" → dialog EXIT → konfirmasi.
 Minimize di headless: tidak ada tombol (taskbar/dock OS saja).
 
