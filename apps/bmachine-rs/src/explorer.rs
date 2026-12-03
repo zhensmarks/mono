@@ -696,21 +696,34 @@ pub struct SearchHit {
     pub base: String,
     pub size_display: String,
     pub date_display: String,
+    /// Ukuran byte (0 untuk folder/link-ke-folder) — dipakai sort Date
+    /// tidak, tapi sort Type pakai ext; size disimpan untuk kelengkapan
+    /// dan pemakaian mendatang.
+    pub size: u64,
+    /// Waktu modifikasi — dipakai sort Date + Group Date (H5, 4 Des
+    /// 2026; sebelumnya SearchHit tidak membawa mtime sehingga hasil
+    /// cari tidak bisa diurutkan/dikelompokkan seperti browse).
+    pub mtime: SystemTime,
     /// Nama folder induk (kolom Location, seperti C#).
     pub loc: String,
     pub path: PathBuf,
     pub is_dir: bool,
 }
 
-/// Search rekursif dari root (C#: cap 5000, `*`/`?` literal, nama saja).
-/// Mengembalikan (hasil, truncated). Urutan: folder -> link -> file,
-/// nama-asc di dalam grup.
-pub fn search_recursive(root: &Path, query: &str, show_hidden: bool) -> (Vec<SearchHit>, bool) {
-    const CAP: usize = 5000;
+/// Satu langkah walk search: panggil `emit` untuk tiap item yang
+/// cocok; `emit` mengembalikan false bila walk harus berhenti
+/// (cap tercapai / streaming dibatalkan).
+fn search_walk(
+    root: &Path,
+    query: &str,
+    show_hidden: bool,
+    cap: usize,
+    mut emit: impl FnMut(SearchHit) -> bool,
+) -> bool {
     let q = query.to_lowercase();
-    let mut hits: Vec<SearchHit> = Vec::new();
     let mut truncated = false;
     let mut stack: Vec<PathBuf> = vec![root.to_path_buf()];
+    let mut hits = 0usize;
     while let Some(dir) = stack.pop() {
         let Ok(rd) = fs::read_dir(&dir) else {
             continue;
@@ -736,51 +749,64 @@ pub fn search_recursive(root: &Path, query: &str, show_hidden: bool) -> (Vec<Sea
                 stack.push(p.clone());
             }
             if name.to_lowercase().contains(&q) {
-                if hits.len() >= CAP {
+                if hits >= cap {
                     truncated = true;
                     break;
                 }
-                let (kind, is_dir, ext, base, size_display, date_display) = if ft.is_symlink() {
-                    let target_dir = fs::metadata(&p).map(|m| m.is_dir()).unwrap_or(false);
-                    (
-                        "link".to_string(),
-                        target_dir,
-                        if target_dir {
-                            String::new()
-                        } else {
-                            ext_of(&name)
-                        },
-                        if target_dir {
-                            name.clone()
-                        } else {
-                            base_of(&name)
-                        },
-                        String::new(),
-                        String::new(),
-                    )
-                } else if ft.is_dir() {
-                    ("folder".to_string(), true, String::new(), name.clone(), String::new(), String::new())
-                } else {
-                    let md = entry.metadata().ok();
-                    let (size, mtime) = md
-                        .as_ref()
-                        .map(|m| (m.len(), m.modified().unwrap_or(UNIX_EPOCH)))
-                        .unwrap_or((0, UNIX_EPOCH));
-                    (
-                        "file".to_string(),
-                        false,
-                        ext_of(&name),
-                        base_of(&name),
-                        format_size(size),
-                        format_date(mtime),
-                    )
-                };
+                let md = entry.metadata().ok();
+                let (size, mtime) = md
+                    .as_ref()
+                    .map(|m| (m.len(), m.modified().unwrap_or(UNIX_EPOCH)))
+                    .unwrap_or((0, UNIX_EPOCH));
+                let (kind, is_dir, ext, base, size_display, date_display, size) =
+                    if ft.is_symlink() {
+                        let target_dir =
+                            fs::metadata(&p).map(|m| m.is_dir()).unwrap_or(false);
+                        (
+                            "link".to_string(),
+                            target_dir,
+                            if target_dir {
+                                String::new()
+                            } else {
+                                ext_of(&name)
+                            },
+                            if target_dir {
+                                name.clone()
+                            } else {
+                                base_of(&name)
+                            },
+                            String::new(),
+                            format_date(mtime),
+                            0,
+                        )
+                    } else if ft.is_dir() {
+                        (
+                            "folder".to_string(),
+                            true,
+                            String::new(),
+                            name.clone(),
+                            String::new(),
+                            format_date(mtime),
+                            0,
+                        )
+                    } else {
+                        (
+                            "file".to_string(),
+                            false,
+                            ext_of(&name),
+                            base_of(&name),
+                            format_size(size),
+                            format_date(mtime),
+                            size,
+                        )
+                    };
                 let loc = dir
                     .file_name()
                     .map(|s| s.to_string_lossy().into_owned())
                     .unwrap_or_default();
                 let icon = icon_for(&kind, &ext);
-                hits.push(SearchHit {
+                hits += 1;
+                if !emit(SearchHit {
                     name,
                     kind,
                     icon: icon.to_string(),
@@ -788,22 +814,251 @@ pub fn search_recursive(root: &Path, query: &str, show_hidden: bool) -> (Vec<Sea
                     base,
                     size_display,
                     date_display,
+                    size,
+                    mtime,
                     loc,
                     path: p,
                     is_dir,
-                });
+                }) {
+                    return truncated;
+                }
             }
         }
         if truncated {
             break;
         }
     }
+    truncated
+}
+
+/// Search rekursif dari root (C#: cap 5000, `*`/`?` literal, nama saja).
+/// Mengembalikan (hasil, truncated). Urutan: folder -> link -> file,
+/// nama-asc di dalam grup.
+pub fn search_recursive(root: &Path, query: &str, show_hidden: bool) -> (Vec<SearchHit>, bool) {
+    const CAP: usize = 5000;
+    let mut hits: Vec<SearchHit> = Vec::new();
+    let truncated = search_walk(root, query, show_hidden, CAP, |h| {
+        hits.push(h);
+        true
+    });
     hits.sort_by(|a, b| {
         kind_rank(&a.kind)
             .cmp(&kind_rank(&b.kind))
             .then_with(|| natural_cmp(&a.name, &b.name))
     });
     (hits, truncated)
+}
+
+/// Search rekursif STREAMING (H5, 4 Des 2026): hasil didorong per
+/// batch selagi walk masih jalan, bukan menunggu seluruh pohon selesai
+/// — folder besar tidak lagi menampilkan daftar kosong berlama-lama.
+///
+/// `on_batch` dipanggil dengan (batch-baru, selesai, truncated) tiap
+/// `batch` hit baru dan sekali di akhir (batch bisa kosong bila
+/// selesai). Kembalikan false untuk menghentikan walk lebih awal
+/// (mis. query sudah diganti — generasi baru).
+/// Urutan tiap batch = urutan walk (belum di-sort); pemanggil
+/// mengurutkan via `sort_search_hits` sebelum mendorong ke UI, atau
+/// membiarkan apa adanya untuk batch pertama yang cepat tampil.
+pub fn search_recursive_streaming(
+    root: &Path,
+    query: &str,
+    show_hidden: bool,
+    batch: usize,
+    mut on_batch: impl FnMut(&[SearchHit], bool, bool) -> bool,
+) {
+    const CAP: usize = 5000;
+    let batch = batch.max(1);
+    let mut buf: Vec<SearchHit> = Vec::with_capacity(batch);
+    let mut keep_going = true;
+    let truncated = search_walk(root, query, show_hidden, CAP, |h| {
+        buf.push(h);
+        if buf.len() >= batch {
+            let b = std::mem::take(&mut buf);
+            if !on_batch(&b, false, false) {
+                keep_going = false;
+                return false;
+            }
+        }
+        true
+    });
+    if keep_going {
+        // Batch sisa + tanda selesai (sekali saja).
+        let rest = std::mem::take(&mut buf);
+        on_batch(&rest, true, truncated);
+    }
+}
+
+/// Urutkan hasil search mengikuti sort/group yang sedang aktif di
+/// Explorer (H5, 4 Des 2026 — sebelumnya hasil cari selalu name-asc
+/// dan tanpa header grup, mengabaikan pilihan user).
+/// `sort`: "Name" | "Date" | "Type"; `desc`: menurun (balik tiap
+/// kelompok jenis, bukan balik seluruh daftar — sama seperti
+/// compute_orders); `group`: "None" | "Date" | "Type".
+/// Mengembalikan header sejajar hits ("" bila bukan awal grup).
+pub fn sort_search_hits(
+    hits: &mut Vec<SearchHit>,
+    sort: &str,
+    desc: bool,
+    group: &str,
+) -> Vec<String> {
+    // Urut dasar dulu (name-asc dalam kelompok jenis).
+    hits.sort_by(|a, b| {
+        kind_rank(&a.kind)
+            .cmp(&kind_rank(&b.kind))
+            .then_with(|| natural_cmp(&a.name, &b.name))
+    });
+    let mut order: Vec<usize> = (0..hits.len()).collect();
+    match group {
+        "Date" => {
+            // Bucket kanonis; di dalam bucket (jenis, nama natural).
+            // Folder/link yang mtime-nya epoch ikut "A long time ago".
+            let mut out: Vec<usize> = Vec::with_capacity(hits.len());
+            for b in DATE_BUCKETS {
+                let mut grp: Vec<usize> = order
+                    .iter()
+                    .copied()
+                    .filter(|&i| date_bucket(hits[i].mtime).0 == b)
+                    .collect();
+                grp.sort_by(|&a, &c| {
+                    kind_rank(&hits[a].kind)
+                        .cmp(&kind_rank(&hits[c].kind))
+                        .then_with(|| natural_cmp(&hits[a].name, &hits[c].name))
+                });
+                out.extend(grp);
+            }
+            order = out;
+        }
+        "Type" => {
+            // Folders -> Shortcut -> "XXX Files" alfabetis.
+            let mut out: Vec<usize> = Vec::with_capacity(hits.len());
+            for want in ["folder", "link"] {
+                let mut grp: Vec<usize> = order
+                    .iter()
+                    .copied()
+                    .filter(|&i| hits[i].kind == want)
+                    .collect();
+                grp.sort_by(|&a, &c| natural_cmp(&hits[a].name, &hits[c].name));
+                out.extend(grp);
+            }
+            let mut exts: Vec<String> = hits
+                .iter()
+                .filter(|h| h.kind == "file")
+                .map(|h| h.ext.to_uppercase())
+                .filter(|e| !e.is_empty())
+                .collect();
+            exts.sort();
+            exts.dedup();
+            for e in exts {
+                let mut grp: Vec<usize> = order
+                    .iter()
+                    .copied()
+                    .filter(|&i| {
+                        hits[i].kind == "file" && hits[i].ext.to_uppercase() == e
+                    })
+                    .collect();
+                grp.sort_by(|&a, &c| natural_cmp(&hits[a].name, &hits[c].name));
+                out.extend(grp);
+            }
+            // File tanpa ekstensi: JANGAN dibuang (quirk browse
+            // compute_orders grp_type yang menjatuhkan mereka) — grup
+            // sendiri di akhir, label "Files".
+            {
+                let mut grp: Vec<usize> = order
+                    .iter()
+                    .copied()
+                    .filter(|&i| hits[i].kind == "file" && hits[i].ext.is_empty())
+                    .collect();
+                grp.sort_by(|&a, &c| natural_cmp(&hits[a].name, &hits[c].name));
+                out.extend(grp);
+            }
+            order = out;
+        }
+        _ => match sort {
+            "Date" => {
+                // Dalam tiap kelompok jenis: tanggal naik (lama dulu).
+                let mut o: Vec<usize> = Vec::with_capacity(hits.len());
+                for rank in 0..=2u8 {
+                    let mut grp: Vec<usize> = order
+                        .iter()
+                        .copied()
+                        .filter(|&i| kind_rank(&hits[i].kind) == rank)
+                        .collect();
+                    grp.sort_by(|&a, &c| {
+                        hits[a]
+                            .mtime
+                            .cmp(&hits[c].mtime)
+                            .then_with(|| natural_cmp(&hits[a].name, &hits[c].name))
+                    });
+                    o.extend(grp);
+                }
+                order = o;
+            }
+            "Type" => {
+                let mut o: Vec<usize> = Vec::with_capacity(hits.len());
+                for rank in 0..=2u8 {
+                    let mut grp: Vec<usize> = order
+                        .iter()
+                        .copied()
+                        .filter(|&i| kind_rank(&hits[i].kind) == rank)
+                        .collect();
+                    grp.sort_by(|&a, &c| {
+                        hits[a]
+                            .ext
+                            .cmp(&hits[c].ext)
+                            .then_with(|| natural_cmp(&hits[a].name, &hits[c].name))
+                    });
+                    o.extend(grp);
+                }
+                order = o;
+            }
+            _ => {}
+        },
+    }
+    if desc && group != "Date" && group != "Type" {
+        // Descending = balik tiap kelompok jenis (bukan seluruh daftar).
+        let mut o: Vec<usize> = Vec::with_capacity(order.len());
+        for rank in 0..=2u8 {
+            let grp: Vec<usize> = order
+                .iter()
+                .copied()
+                .filter(|&i| kind_rank(&hits[i].kind) == rank)
+                .collect();
+            o.extend(grp.into_iter().rev());
+        }
+        order = o;
+    }
+    // Terapkan urutan + bangun header sejajar.
+    let sorted: Vec<SearchHit> = order.iter().map(|&i| hits[i].clone()).collect();
+    let mut headers: Vec<String> = Vec::with_capacity(sorted.len());
+    let mut prev = String::new();
+    for h in &sorted {
+        let cur = match group {
+            "Date" => date_bucket(h.mtime).0,
+            "Type" => {
+                if h.kind == "folder" {
+                    "Folders".to_string()
+                } else if h.kind == "link" {
+                    "Shortcut".to_string()
+                } else if h.ext.is_empty() {
+                    "Files".to_string()
+                } else {
+                    format!("{} Files", h.ext.trim_start_matches('.').to_uppercase())
+                }
+            }
+            _ => String::new(),
+        };
+        if group == "None" || cur.is_empty() {
+            headers.push(String::new());
+        } else if cur != prev {
+            headers.push(cur.clone());
+            prev = cur;
+        } else {
+            headers.push(String::new());
+        }
+    }
+    *hits = sorted;
+    headers
 }
 
 /// Nama salinan ala C# `FileNameDeduplicator.BuildCopyPath`: nama asli dulu
@@ -1347,6 +1602,319 @@ pub fn resolve_root(db_get: impl Fn(&str) -> String) -> PathBuf {
     PathBuf::new()
 }
 
+// ============================================================
+// H4 — Auto-refresh: DirWatcher (4 Des 2026).
+//
+// Pengganti polling mtime 2 detik di timer UI (main.rs). C# memakai
+// FileSystemWatcher (Created/Deleted/Renamed, debounce 400ms).
+// Crate `notify` TIDAK ada di cache offline dan Cargo.toml tidak
+// boleh disentuh di tugas ini, jadi watcher ini std-only:
+//
+// - Linux: inotify asli (libc, sudah dependency langsung) — event
+//   Created/Deleted/Moved masuk nyaris instan; bila inotify gagal,
+//   jatuh ke fingerprint.
+// - Windows/lainnya: fingerprint folder tiap 500ms di thread latar
+//   (bukan di UI thread) — tetap jauh lebih responsif dari poll 2
+//   detik, tanpa crate baru. ReadDirectoryChangesW asli TERTUNDA:
+//   butuh FFI Windows yang tidak bisa diverifikasi compile-nya di VM
+//   Linux (kode cfg(windows) tidak ikut ter-check).
+//
+// Fingerprint = (mtime folder, jumlah entri, hash nama+ukuran+mtime
+// tiap entri). Folder yang dihapus di luar -> fingerprint None ->
+// changed (pemanggil menaikkan ke induk, seperti logika lama).
+// Debounce + "diam 3 detik setelah operasi sendiri" tetap di
+// pemanggil (main.rs, logika lama dipertahankan).
+// ============================================================
+
+/// Sidik jari murah sebuah folder untuk mendeteksi perubahan.
+fn dir_fingerprint(path: &Path) -> Option<u64> {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+    let md = fs::metadata(path).ok()?;
+    if !md.is_dir() {
+        return None;
+    }
+    let mut h = DefaultHasher::new();
+    md.modified().ok().hash(&mut h);
+    let Ok(rd) = fs::read_dir(path) else {
+        return None;
+    };
+    let mut count = 0u64;
+    for e in rd.flatten() {
+        count += 1;
+        e.file_name().to_string_lossy().hash(&mut h);
+        if let Ok(m) = e.metadata() {
+            m.len().hash(&mut h);
+            m.modified().ok().hash(&mut h);
+        }
+    }
+    count.hash(&mut h);
+    Some(h.finish())
+}
+
+/// Watcher folder di thread latar. `watch()` ganti folder yang
+/// diawasi; `take_changed()` mengonsumsi flag perubahan (dipanggil
+/// pemanggil dari timer UI — murah, hanya swap AtomicBool).
+pub struct DirWatcher {
+    stop: Arc<AtomicBool>,
+    changed: Arc<AtomicBool>,
+    path: Arc<Mutex<PathBuf>>,
+    path_gen: Arc<std::sync::atomic::AtomicU64>,
+    handle: Option<std::thread::JoinHandle<()>>,
+}
+
+impl DirWatcher {
+    pub fn new() -> Self {
+        let stop = Arc::new(AtomicBool::new(false));
+        let changed = Arc::new(AtomicBool::new(false));
+        let path = Arc::new(Mutex::new(PathBuf::new()));
+        let path_gen = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let stop_t = stop.clone();
+        let changed_t = changed.clone();
+        let path_t = path.clone();
+        let gen_t = path_gen.clone();
+        let handle = std::thread::spawn(move || {
+            Self::run(stop_t, changed_t, path_t, gen_t);
+        });
+        DirWatcher {
+            stop,
+            changed,
+            path,
+            path_gen,
+            handle: Some(handle),
+        }
+    }
+
+    /// Awasi folder ini ("" / "This PC" = tidak mengawasi apa-apa).
+    pub fn watch(&self, path: &Path) {
+        if let Ok(mut p) = self.path.lock() {
+            if *p != path {
+                *p = path.to_path_buf();
+                self.path_gen
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
+        }
+    }
+
+    /// true bila ada perubahan sejak panggilan terakhir (sekali baca).
+    pub fn take_changed(&self) -> bool {
+        self.changed.swap(false, AtomicOrdering::SeqCst)
+    }
+
+    pub fn stop(&mut self) {
+        self.stop.store(true, AtomicOrdering::Relaxed);
+        if let Some(h) = self.handle.take() {
+            let _ = h.join();
+        }
+    }
+
+    fn run(
+        stop: Arc<AtomicBool>,
+        changed: Arc<AtomicBool>,
+        path: Arc<Mutex<PathBuf>>,
+        generation: Arc<std::sync::atomic::AtomicU64>,
+    ) {
+        let mut cur_path = PathBuf::new();
+        let mut cur_gen = 0u64;
+        let mut fp = dir_fingerprint(&cur_path);
+        #[cfg(target_os = "linux")]
+        let mut ino = linux_inotify::Inotify::new();
+        loop {
+            if stop.load(AtomicOrdering::Relaxed) {
+                break;
+            }
+            // Ganti folder yang diawasi bila diminta.
+            let g = generation.load(std::sync::atomic::Ordering::Relaxed);
+            if g != cur_gen {
+                cur_gen = g;
+                if let Ok(p) = path.lock() {
+                    cur_path = p.clone();
+                }
+                #[cfg(target_os = "linux")]
+                ino.rewatch(&cur_path);
+                fp = dir_fingerprint(&cur_path);
+                // Folder baru = baseline baru; jangan laporkan sebagai
+                // "berubah" (itu navigasi, bukan perubahan isi).
+                continue;
+            }
+            if cur_path.as_os_str().is_empty() || is_this_pc(&cur_path) {
+                std::thread::sleep(Duration::from_millis(500));
+                continue;
+            }
+            // Tunggu event (Linux) atau tidur (fallback) — lalu cek
+            // fingerprint; fingerprint yang menang atas event mentah
+            // supaya rename beruntun / event duplikat tidak memicu
+            // reload berulang.
+            #[cfg(target_os = "linux")]
+            let saw_event = ino.wait_timeout(500);
+            #[cfg(not(target_os = "linux"))]
+            {
+                std::thread::sleep(Duration::from_millis(500));
+            }
+            #[cfg(target_os = "linux")]
+            if !saw_event {
+                // Timeout tanpa event: tetap cek fingerprint (jaring
+                // pengaman bila ada event yang terlewat).
+            }
+            let new_fp = dir_fingerprint(&cur_path);
+            if new_fp != fp {
+                fp = new_fp;
+                changed.store(true, AtomicOrdering::SeqCst);
+            }
+            #[cfg(target_os = "linux")]
+            let _ = saw_event;
+        }
+    }
+}
+
+impl Drop for DirWatcher {
+    fn drop(&mut self) {
+        self.stop.store(true, AtomicOrdering::Relaxed);
+    }
+}
+
+/// inotify Linux (libc) — dipakai DirWatcher; modul kecil supaya
+/// kode unsafe FFI tidak mengotori struct utama.
+#[cfg(target_os = "linux")]
+mod linux_inotify {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+    use std::path::Path;
+
+    pub struct Inotify {
+        fd: i32,
+        wd: i32,
+    }
+
+    impl Inotify {
+        pub fn new() -> Self {
+            // IN_CLOEXEC | IN_NONBLOCK.
+            let fd = unsafe { libc::inotify_init1(libc::IN_CLOEXEC | libc::IN_NONBLOCK) };
+            Inotify { fd, wd: -1 }
+        }
+
+        /// Awasi folder baru (tutup watch lama). Path bukan folder /
+        /// tidak ada -> fd tetap tanpa watch (fingerprint yang bekerja).
+        pub fn rewatch(&mut self, path: &Path) {
+            if self.wd >= 0 && self.fd >= 0 {
+                unsafe { libc::inotify_rm_watch(self.fd, self.wd) };
+                self.wd = -1;
+            }
+            if self.fd < 0 || !path.is_dir() {
+                return;
+            }
+            let Ok(c) = CString::new(path.as_os_str().as_bytes()) else {
+                return;
+            };
+            // CREATE | DELETE | MOVED_FROM | MOVED_TO | MODIFY |
+            // ATTRIB | DELETE_SELF | MOVE_SELF.
+            let mask = libc::IN_CREATE
+                | libc::IN_DELETE
+                | libc::IN_MOVED_FROM
+                | libc::IN_MOVED_TO
+                | libc::IN_MODIFY
+                | libc::IN_ATTRIB
+                | libc::IN_DELETE_SELF
+                | libc::IN_MOVE_SELF;
+            let wd = unsafe { libc::inotify_add_watch(self.fd, c.as_ptr(), mask) };
+            if wd >= 0 {
+                self.wd = wd;
+            }
+        }
+
+        /// Tunggu event sampai timeout_ms; true bila ada event yang
+        /// terbaca (isi event tidak dipakai — fingerprint yang
+        /// memutuskan). false bila timeout / tanpa watch / error.
+        pub fn wait_timeout(&mut self, timeout_ms: i32) -> bool {
+            if self.fd < 0 || self.wd < 0 {
+                std::thread::sleep(std::time::Duration::from_millis(timeout_ms as u64));
+                return false;
+            }
+            let mut pfd = libc::pollfd {
+                fd: self.fd,
+                events: libc::POLLIN,
+                revents: 0,
+            };
+            let r = unsafe { libc::poll(&mut pfd, 1, timeout_ms) };
+            if r <= 0 || (pfd.revents & libc::POLLIN) == 0 {
+                return false;
+            }
+            // Kuras antrean event (non-blocking; sekali baca cukup).
+            let mut buf = [0u8; 4096];
+            let n = unsafe { libc::read(self.fd, buf.as_mut_ptr() as *mut libc::c_void, buf.len()) };
+            n > 0
+        }
+    }
+
+    impl Drop for Inotify {
+        fn drop(&mut self) {
+            if self.fd >= 0 {
+                unsafe { libc::close(self.fd) };
+            }
+        }
+    }
+}
+
+// ============================================================
+// H6 — Preview: thumbnail gambar asli (4 Des 2026).
+//
+// Sebelumnya preview hanya .txt (cap 4000 karakter, di main.rs)
+// + placeholder .docx; file gambar tidak menampilkan apa-apa.
+// Slint `Image::load_from_path` hanya SVG/PNG/JPEG (tanpa fitur
+// `image-default-formats`), jadi gambar di-decode + di-downscale
+// dulu dengan crate `image` (sudah dependency: png/jpeg/webp) ke
+// SharedPixelBuffer — file 24MP tidak dimuat mentah ke memori.
+// .svg/.bmp/.gif dicoba lewat load_from_path (SVG jalan; BMP/GIF
+// kemungkinan gagal -> None, fallback ikon). .docx TETAP placeholder
+// (butuh parser zip+xml — tidak ada crate-nya di cache offline).
+// ============================================================
+
+/// Ekstensi gambar yang preview-nya bisa dibuat (lowercase, bertitik).
+pub const IMAGE_PREVIEW_EXTS: [&str; 4] = [".jpg", ".jpeg", ".png", ".webp"];
+
+/// true bila ekstensi ini punya preview gambar (dipakai .slint untuk
+/// memutuskan panel preview tampil; .svg/.bmp/.gif ikut dicoba lewat
+/// load_from_path — lihat load_preview_image).
+pub fn is_image_ext(ext: &str) -> bool {
+    matches!(
+        ext,
+        ".jpg" | ".jpeg" | ".png" | ".webp" | ".svg" | ".bmp" | ".gif"
+    )
+}
+
+/// Batas ukuran file untuk preview gambar (32 MB — foto sekolah
+/// umumnya jauh di bawah ini; file raksasa tidak diblokir UI).
+pub const PREVIEW_IMAGE_MAX_BYTES: u64 = 32 * 1024 * 1024;
+
+/// Sisi terpanjang thumbnail preview (px). Downscale menjaga memori
+/// tetap kecil walau file aslinya 24MP.
+pub const PREVIEW_IMAGE_MAX_SIDE: u32 = 1024;
+
+/// Muat gambar sebagai `slint::Image` untuk panel preview.
+/// None = bukan gambar / file hilang / terlalu besar / gagal decode
+/// (pemanggil menampilkan placeholder/ikon seperti biasa).
+pub fn load_preview_image(path: &Path) -> Option<slint::Image> {
+    let md = fs::metadata(path).ok()?;
+    if !md.is_file() || md.len() > PREVIEW_IMAGE_MAX_BYTES {
+        return None;
+    }
+    let ext = ext_of(&path.to_string_lossy());
+    if IMAGE_PREVIEW_EXTS.contains(&ext.as_str()) {
+        let img = image::open(path).ok()?;
+        let thumb = img.thumbnail(PREVIEW_IMAGE_MAX_SIDE, PREVIEW_IMAGE_MAX_SIDE);
+        let rgb = thumb.to_rgb8();
+        let (w, h) = rgb.dimensions();
+        let mut buf =
+            slint::SharedPixelBuffer::<slint::Rgb8Pixel>::new(w, h);
+        buf.make_mut_bytes().copy_from_slice(rgb.as_raw());
+        Some(slint::Image::from_rgb8(buf))
+    } else if matches!(ext.as_str(), ".svg" | ".bmp" | ".gif") {
+        slint::Image::load_from_path(path).ok()
+    } else {
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1663,5 +2231,158 @@ mod tests {
         fs::write(d.path().join("visible.txt"), b"").unwrap();
         assert_eq!(read_folder(d.path(), false).len(), 1);
         assert_eq!(read_folder(d.path(), true).len(), 2);
+    }
+
+    #[test]
+    fn search_streaming_batches_cover_all_hits() {
+        let d = TestDir::new("t");
+        let root = d.path();
+        fs::create_dir(root.join("sub")).unwrap();
+        for n in ["a1.txt", "a2.txt", "a3.txt", "b.txt"] {
+            fs::write(root.join(n), b"x").unwrap();
+        }
+        fs::write(root.join("sub").join("a4.txt"), b"x").unwrap();
+        let (all, trunc) = search_recursive(root, "a", false);
+        assert!(!trunc);
+        assert_eq!(all.len(), 4);
+        // Streaming batch=2: 2 batch isi + 1 batch akhir (bisa kosong).
+        let mut got: Vec<SearchHit> = Vec::new();
+        let mut dones = 0;
+        let mut batches = 0;
+        search_recursive_streaming(root, "a", false, 2, |b, done, t| {
+            assert!(!t);
+            batches += 1;
+            if done {
+                dones += 1;
+            }
+            got.extend_from_slice(b);
+            true
+        });
+        assert_eq!(dones, 1);
+        assert!(batches >= 2);
+        let mut got_paths: Vec<_> = got.iter().map(|h| h.path.clone()).collect();
+        let mut all_paths: Vec<_> = all.iter().map(|h| h.path.clone()).collect();
+        got_paths.sort();
+        all_paths.sort();
+        assert_eq!(got_paths, all_paths);
+        // Berhenti lebih awal: callback false -> tidak ada batch akhir.
+        let mut early_batches = 0;
+        let mut early_done = false;
+        search_recursive_streaming(root, "a", false, 1, |_, done, _| {
+            early_batches += 1;
+            if done {
+                early_done = true;
+            }
+            false
+        });
+        assert_eq!(early_batches, 1);
+        assert!(!early_done);
+    }
+
+    #[test]
+    fn search_sort_respects_sort_and_group() {
+        let d = TestDir::new("t");
+        let root = d.path();
+        fs::create_dir(root.join("dir-a")).unwrap();
+        fs::write(root.join("zebra.txt"), b"x").unwrap();
+        fs::write(root.join("apel.jpg"), b"x").unwrap();
+        fs::write(root.join("mangga.txt"), b"x").unwrap();
+        let (mut hits, _) = search_recursive(root, "", false);
+        // Sort Name asc (default): folder dulu, lalu file name-asc.
+        let h = sort_search_hits(&mut hits, "Name", false, "None");
+        assert!(h.iter().all(|x| x.is_empty()));
+        assert_eq!(hits[0].name, "dir-a");
+        assert_eq!(hits[1].name, "apel.jpg");
+        // Sort Type: .jpg sebelum .txt di kelompok file.
+        let (mut hits2, _) = search_recursive(root, "", false);
+        sort_search_hits(&mut hits2, "Type", false, "None");
+        let jpg = hits2.iter().position(|x| x.name == "apel.jpg").unwrap();
+        let txt = hits2.iter().position(|x| x.name == "zebra.txt").unwrap();
+        assert!(jpg < txt);
+        // Group Type: header sejajar — "Folders" di awal, "JPG Files"
+        // sebelum "TXT Files".
+        let (mut hits3, _) = search_recursive(root, "", false);
+        let h3 = sort_search_hits(&mut hits3, "Name", false, "Type");
+        assert_eq!(h3[0], "Folders");
+        assert!(h3.contains(&"JPG Files".to_string()));
+        assert!(h3.contains(&"TXT Files".to_string()));
+        let jpg_h = h3.iter().position(|x| x == "JPG Files").unwrap();
+        let txt_h = h3.iter().position(|x| x == "TXT Files").unwrap();
+        assert!(jpg_h < txt_h);
+        // Group Date: semua baru -> header "Today" di awal.
+        let (mut hits4, _) = search_recursive(root, "", false);
+        let h4 = sort_search_hits(&mut hits4, "Name", false, "Date");
+        assert_eq!(h4[0], "Today");
+        // Desc Name: balik tiap kelompok — file pertama = zebra.txt.
+        let (mut hits5, _) = search_recursive(root, "", false);
+        sort_search_hits(&mut hits5, "Name", true, "None");
+        let files: Vec<&str> = hits5
+            .iter()
+            .filter(|x| x.kind == "file")
+            .map(|x| x.name.as_str())
+            .collect();
+        assert_eq!(files[0], "zebra.txt");
+        assert_eq!(*files.last().unwrap(), "apel.jpg");
+    }
+
+    #[test]
+    fn dir_watcher_detects_create_and_delete() {
+        let d = TestDir::new("t");
+        let mut w = DirWatcher::new();
+        w.watch(d.path());
+        // Baseline: belum ada perubahan.
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(!w.take_changed());
+        // Buat file -> terdeteksi (inotify / fingerprint 500ms).
+        fs::write(d.path().join("baru.txt"), b"x").unwrap();
+        let mut seen = false;
+        for _ in 0..30 {
+            std::thread::sleep(Duration::from_millis(100));
+            if w.take_changed() {
+                seen = true;
+                break;
+            }
+        }
+        assert!(seen, "watcher tidak mendeteksi file baru");
+        // Hapus file -> terdeteksi juga.
+        fs::remove_file(d.path().join("baru.txt")).unwrap();
+        let mut seen2 = false;
+        for _ in 0..30 {
+            std::thread::sleep(Duration::from_millis(100));
+            if w.take_changed() {
+                seen2 = true;
+                break;
+            }
+        }
+        assert!(seen2, "watcher tidak mendeteksi file terhapus");
+        // Ganti folder yang diawasi -> baseline baru, tidak ada flag.
+        let d2 = TestDir::new("t2");
+        w.watch(d2.path());
+        std::thread::sleep(Duration::from_millis(700));
+        assert!(!w.take_changed());
+        w.stop();
+    }
+
+    #[test]
+    fn preview_image_loads_small_png_and_rejects_text() {
+        let d = TestDir::new("t");
+        // PNG 8x8 merah via crate image (fitur png aktif).
+        let img = image::RgbImage::from_pixel(8, 8, image::Rgb([255u8, 0, 0]));
+        let p = d.path().join("foto.png");
+        img.save(&p).unwrap();
+        let loaded = load_preview_image(&p);
+        assert!(loaded.is_some());
+        let im = loaded.unwrap();
+        assert_eq!(im.size().width, 8);
+        assert_eq!(im.size().height, 8);
+        // .txt bukan gambar -> None; file hilang -> None.
+        let t = d.path().join("catatan.txt");
+        fs::write(&t, b"halo").unwrap();
+        assert!(load_preview_image(&t).is_none());
+        assert!(load_preview_image(&d.path().join("tidak-ada.jpg")).is_none());
+        assert!(is_image_ext(".jpg"));
+        assert!(is_image_ext(".png"));
+        assert!(!is_image_ext(".txt"));
+        assert!(!is_image_ext(".docx"));
     }
 }

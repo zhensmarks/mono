@@ -124,6 +124,94 @@ export component ExplorerSettingsView inherits Rectangle {
     // tidak punya opsi ini; kunci DB Configs.Explorer.ShowToolbar).
     in-out property <bool> exp-showtoolbar: true;
     in-out property <string> exp-font: "Inter";
+    // Ukuran thumbnail (G1, 4 Des 2026): "small" | "medium" | "large".
+    in-out property <string> exp-thumbsize: "medium";
+    // Sidebar Quick Access (G4, 4 Des 2026): tampil + lebar.
+    in-out property <bool> exp-sidebar-visible: true;
+    in-out property <length> exp-sidebar-width: 120px;
+    // Shortcut remap (G2, 4 Des 2026): 12 aksi — nilai ditulis
+    // persis seperti dispatcher ExplorerView membangunnya
+    // ("ctrl+" + "shift+" + "alt+" + huruf/angka). Diikat dari
+    // AppWindow (ex-set-sc-*) seperti exp-* lain; simpan lewat
+    // save-explorer-settings() (main.rs membaca prop ini).
+    in-out property <string> sc-newfolder: "ctrl+shift+N";
+    in-out property <string> sc-newfile: "ctrl+shift+T";
+    in-out property <string> sc-delete: "ctrl+d";
+    in-out property <string> sc-newtab: "ctrl+t";
+    in-out property <string> sc-closetab: "ctrl+w";
+    in-out property <string> sc-copy: "ctrl+c";
+    in-out property <string> sc-cut: "ctrl+x";
+    in-out property <string> sc-paste: "ctrl+v";
+    in-out property <string> sc-copypath: "ctrl+shift+C";
+    in-out property <string> sc-pastepath: "ctrl+shift+V";
+    in-out property <string> sc-searchbox: "ctrl+f";
+    in-out property <string> sc-addr: "alt+d";
+
+    // Rekam shortcut (G2): aksi yang sedang direkam + statusnya.
+    // Esc batal; klik baris yang sama lagi batal; klik baris lain
+    // pindah target. sc-scope (FocusScope) menangkap tombolnya.
+    property <bool> recording: false;
+    property <string> rec-action: "";
+
+    // Bentrok? true = combo sudah dipakai aksi lain (nilai saat
+    // ini) ATAU sama dengan bawaan aksi lain (statisnya tetap ada
+    // walau aksi itu sudah direkam ulang) ATAU sama dengan statis
+    // lain yang tidak bisa direkam ulang. Bawaan aksi SENDIRI
+    // diizinkan (itu cara mengembalikan ke bawaan).
+    callback sc-conflict(string, string) -> bool;
+    sc-conflict(action, combo) => {
+        if (action != "newfolder" && combo == root.sc-newfolder) { return true; }
+        if (action != "newfile" && combo == root.sc-newfile) { return true; }
+        if (action != "delete" && combo == root.sc-delete) { return true; }
+        if (action != "newtab" && combo == root.sc-newtab) { return true; }
+        if (action != "closetab" && combo == root.sc-closetab) { return true; }
+        if (action != "copy" && combo == root.sc-copy) { return true; }
+        if (action != "cut" && combo == root.sc-cut) { return true; }
+        if (action != "paste" && combo == root.sc-paste) { return true; }
+        if (action != "copypath" && combo == root.sc-copypath) { return true; }
+        if (action != "pastepath" && combo == root.sc-pastepath) { return true; }
+        if (action != "searchbox" && combo == root.sc-searchbox) { return true; }
+        if (action != "addr" && combo == root.sc-addr) { return true; }
+        if (action != "newfolder" && combo == "ctrl+shift+N") { return true; }
+        if (action != "newfile" && combo == "ctrl+shift+T") { return true; }
+        if (action != "delete" && combo == "ctrl+d") { return true; }
+        if (action != "newtab" && combo == "ctrl+t") { return true; }
+        if (action != "closetab" && combo == "ctrl+w") { return true; }
+        if (action != "copy" && combo == "ctrl+c") { return true; }
+        if (action != "cut" && combo == "ctrl+x") { return true; }
+        if (action != "paste" && combo == "ctrl+v") { return true; }
+        if (action != "copypath" && combo == "ctrl+shift+C") { return true; }
+        if (action != "pastepath" && combo == "ctrl+shift+V") { return true; }
+        if (action != "searchbox" && combo == "ctrl+f") { return true; }
+        if (action != "addr" && combo == "alt+d") { return true; }
+        if (combo == "ctrl+a" || combo == "ctrl+z" || combo == "f5" || combo == "ctrl+l" || combo == "ctrl+n" || combo == "ctrl+tab" || combo == "ctrl+shift+1" || combo == "ctrl+shift+2" || combo == "ctrl+shift+3" || combo == "ctrl+shift+4" || combo == "ctrl+shift+5" || combo == "ctrl+shift+6" || combo == "shift+delete" || combo == "alt+left" || combo == "alt+right" || combo == "alt+up" || combo == "backspace" || combo == "shift+backspace" || combo == "delete" || combo == "return") { return true; }
+        return false;
+    }
+
+    // Simpan hasil rekam (G2): tolak bila bentrok, kalau tidak
+    // tulis sc-* aksi itu + simpan ke DB lewat save-explorer-settings.
+    callback record-combo(string);
+    record-combo(combo) => {
+        if (root.sc-conflict(root.rec-action, combo)) {
+            root.toast("Bentrok dengan shortcut lain / statis.");
+            return;
+        }
+        if (root.rec-action == "newfolder") { root.sc-newfolder = combo; }
+        else if (root.rec-action == "newfile") { root.sc-newfile = combo; }
+        else if (root.rec-action == "delete") { root.sc-delete = combo; }
+        else if (root.rec-action == "newtab") { root.sc-newtab = combo; }
+        else if (root.rec-action == "closetab") { root.sc-closetab = combo; }
+        else if (root.rec-action == "copy") { root.sc-copy = combo; }
+        else if (root.rec-action == "cut") { root.sc-cut = combo; }
+        else if (root.rec-action == "paste") { root.sc-paste = combo; }
+        else if (root.rec-action == "copypath") { root.sc-copypath = combo; }
+        else if (root.rec-action == "pastepath") { root.sc-pastepath = combo; }
+        else if (root.rec-action == "searchbox") { root.sc-searchbox = combo; }
+        else if (root.rec-action == "addr") { root.sc-addr = combo; }
+        root.recording = false;
+        root.rec-action = "";
+        root.save-explorer-settings();
+    }
     // Gaya toggle on/off ("classic" | "pill" | "outline") — diikat
     // dari AppWindow (app-toggle-style), lihat DESIGN_SYSTEM.md §5.2.
     in-out property <string> toggle-style: "classic";
@@ -361,6 +449,170 @@ export component ExplorerSettingsView inherits Rectangle {
                             label: "+";
                             variant: "secondary";
                             clicked => { root.exp-zoom = min(200, root.exp-zoom + 25); root.save-explorer-settings(); }
+                        }
+                    }
+                }
+                ExpSettingRow {
+                    title: "Thumbnail size";
+                    desc: "Ukuran kartu di mode Thumbnails (Small 96×128, Medium 140×180, Large 192×240)";
+                    stacked: root.stacked;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        OptionChip {
+                            label: "SMALL";
+                            horizontal-stretch: 1;
+                            selected: root.exp-thumbsize == "small";
+                            clicked => { root.exp-thumbsize = "small"; root.save-explorer-settings(); }
+                        }
+                        OptionChip {
+                            label: "MEDIUM";
+                            horizontal-stretch: 1;
+                            selected: root.exp-thumbsize == "medium";
+                            clicked => { root.exp-thumbsize = "medium"; root.save-explorer-settings(); }
+                        }
+                        OptionChip {
+                            label: "LARGE";
+                            horizontal-stretch: 1;
+                            selected: root.exp-thumbsize == "large";
+                            clicked => { root.exp-thumbsize = "large"; root.save-explorer-settings(); }
+                        }
+                    }
+                }
+                ExpSettingRow {
+                    title: "Show sidebar";
+                    desc: "Tampilkan sidebar Quick Access (strip › di tepi kiri membukanya lagi bila disembunyikan)";
+                    stacked: root.stacked;
+                    Toggle {
+                        toggle-style: root.toggle-style;
+                        checked: root.exp-sidebar-visible;
+                        toggled(checked) => { root.exp-sidebar-visible = checked; root.save-explorer-settings(); }
+                    }
+                }
+                ExpSettingRow {
+                    title: "Sidebar width";
+                    desc: "Lebar sidebar Quick Access (80–240px)";
+                    stacked: root.stacked;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Btn {
+                            label: "−";
+                            variant: "secondary";
+                            clicked => { root.exp-sidebar-width = max(80px, root.exp-sidebar-width - 20px); root.save-explorer-settings(); }
+                        }
+                        Text {
+                            width: 64px;
+                            text: root.exp-sidebar-width / 1px + "px";
+                            font-size: Design.font-body;
+                            font-weight: 700;
+                            color: Design.text-primary;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        Btn {
+                            label: "+";
+                            variant: "secondary";
+                            clicked => { root.exp-sidebar-width = min(240px, root.exp-sidebar-width + 20px); root.save-explorer-settings(); }
+                        }
+                    }
+                }
+                // ----- Keyboard shortcuts (G2, 4 Des 2026) -----
+                // FocusScope menangkap tombol saat merekam; tingginya
+                // mengikuti isi seperti ExpSettingRow (tanpa binding
+                // height eksplisit — binding ke tinggi anak bikin loop).
+                sc-scope := FocusScope {
+                    width: 100%;
+                    key-pressed(event) => {
+                        if (!root.recording) { return reject; }
+                        // Esc (U+001B) = batal.
+                        if (event.text == "\u{001b}") {
+                            root.recording = false;
+                            root.rec-action = "";
+                            return accept;
+                        }
+                        if (event.text.character-count != 1) { return reject; }
+                        // Tombol kontrol (Tab/Return/Backspace/Delete/
+                        // Shift/Ctrl/Alt saja) diabaikan — tetap merekam.
+                        if (event.text < " " || event.text == "\u{007f}") { return reject; }
+                        if (!(event.modifiers.control || event.modifiers.shift || event.modifiers.alt)) {
+                            root.toast("Pakai minimal 1 modifier (Ctrl/Shift/Alt).");
+                            return accept;
+                        }
+                        if (!((event.text >= "a" && event.text <= "z") || (event.text >= "A" && event.text <= "Z") || (event.text >= "0" && event.text <= "9"))) {
+                            root.toast("Tombol harus huruf atau angka.");
+                            return accept;
+                        }
+                        root.record-combo((event.modifiers.control ? "ctrl+" : "") + (event.modifiers.shift ? "shift+" : "") + (event.modifiers.alt ? "alt+" : "") + event.text);
+                        return accept;
+                    }
+                    sc-rows := VerticalLayout {
+                        width: 100%;
+                        spacing: 6px;
+                        FieldLabel {
+                            title: "Keyboard shortcuts";
+                            desc: "Klik REKAM pada satu aksi, lalu tekan kombinasinya. Esc / klik lagi = batal. 9 shortcut lain (Ctrl+L, Ctrl+N, Alt+panah, F2, Shift+Delete, Ctrl+Tab) tidak bisa diubah.";
+                        }
+                        for i in 12 : Rectangle {
+                            property <string> act: i == 0 ? "newfolder" : i == 1 ? "newfile" : i == 2 ? "delete" : i == 3 ? "newtab" : i == 4 ? "closetab" : i == 5 ? "copy" : i == 6 ? "cut" : i == 7 ? "paste" : i == 8 ? "copypath" : i == 9 ? "pastepath" : i == 10 ? "searchbox" : "addr";
+                            property <string> lbl: i == 0 ? "New Folder" : i == 1 ? "New File" : i == 2 ? "Delete" : i == 3 ? "New Tab" : i == 4 ? "Close Tab" : i == 5 ? "Copy" : i == 6 ? "Cut" : i == 7 ? "Paste" : i == 8 ? "Copy Path" : i == 9 ? "Paste Path" : i == 10 ? "Focus Search Box" : "Address Bar";
+                            property <string> cmb: i == 0 ? root.sc-newfolder : i == 1 ? root.sc-newfile : i == 2 ? root.sc-delete : i == 3 ? root.sc-newtab : i == 4 ? root.sc-closetab : i == 5 ? root.sc-copy : i == 6 ? root.sc-cut : i == 7 ? root.sc-paste : i == 8 ? root.sc-copypath : i == 9 ? root.sc-pastepath : i == 10 ? root.sc-searchbox : root.sc-addr;
+                            property <bool> rec: root.recording && root.rec-action == act;
+                            height: 36px;
+                            background: rec ? Design.accent-subtle : transparent;
+                            border-color: rec ? Design.accent : Design.separator;
+                            border-width: 1px;
+                            border-radius: Design.radius-sm;
+                            HorizontalLayout {
+                                width: 100%; height: 100%;
+                                spacing: 8px;
+                                padding-left: 12px; padding-right: 8px;
+                                Text {
+                                    text: lbl;
+                                    font-size: Design.font-body;
+                                    color: Design.text-primary;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                }
+                                Text {
+                                    text: rec ? "Tekan kombinasi…" : cmb;
+                                    font-size: Design.font-body;
+                                    font-weight: 700;
+                                    color: Design.text-secondary;
+                                    vertical-alignment: center;
+                                }
+                                Btn {
+                                    label: rec ? "BATAL" : "REKAM";
+                                    variant: "secondary";
+                                    clicked => {
+                                        if (rec) {
+                                            root.recording = false;
+                                            root.rec-action = "";
+                                        } else {
+                                            root.rec-action = act;
+                                            root.recording = true;
+                                            sc-scope.focus();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Btn {
+                            label: "RESET SEMUA KE BAWAAN";
+                            variant: "secondary";
+                            clicked => {
+                                root.sc-newfolder = "ctrl+shift+N";
+                                root.sc-newfile = "ctrl+shift+T";
+                                root.sc-delete = "ctrl+d";
+                                root.sc-newtab = "ctrl+t";
+                                root.sc-closetab = "ctrl+w";
+                                root.sc-copy = "ctrl+c";
+                                root.sc-cut = "ctrl+x";
+                                root.sc-paste = "ctrl+v";
+                                root.sc-copypath = "ctrl+shift+C";
+                                root.sc-pastepath = "ctrl+shift+V";
+                                root.sc-searchbox = "ctrl+f";
+                                root.sc-addr = "alt+d";
+                                root.save-explorer-settings();
+                            }
                         }
                     }
                 }
