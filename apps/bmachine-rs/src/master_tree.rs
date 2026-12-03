@@ -42,6 +42,48 @@ pub fn is_master_file(name: &str) -> bool {
         .any(|ext| lower.ends_with(&format!(".{}", ext)))
 }
 
+/// Cari JPG/JPEG pasangan file master — port C#
+/// `ThumbnailCacheService.ResolvePairJpg`: nama dasar sama + `.jpg` /
+/// `.jpeg`, di folder yang sama; fallback scan direktori yang
+/// case-insensitive. `None` bila tidak ada pasangan (file tampil
+/// sebagai baris biasa, seperti sekarang).
+pub fn resolve_pair_jpg(file: &Path) -> Option<PathBuf> {
+    let dir = file.parent()?;
+    if !dir.is_dir() {
+        return None;
+    }
+    let stem = file.file_stem()?.to_string_lossy().into_owned();
+    if stem.is_empty() {
+        return None;
+    }
+    for ext in ["jpg", "jpeg"] {
+        let cand = dir.join(format!("{}.{}", stem, ext));
+        if cand.is_file() {
+            return Some(cand);
+        }
+    }
+    // Fallback case-insensitive (C# memindai direktori).
+    let stem_lower = stem.to_lowercase();
+    if let Ok(rd) = std::fs::read_dir(dir) {
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let lower = name.to_lowercase();
+            let is_jpg = lower.ends_with(".jpg") || lower.ends_with(".jpeg");
+            if !is_jpg {
+                continue;
+            }
+            let base = Path::new(&name)
+                .file_stem()
+                .map(|s| s.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
+            if base == stem_lower {
+                return Some(e.path());
+            }
+        }
+    }
+    None
+}
+
 /// Satu root tree master: entri path + node akar `BatchNode` (lazy).
 #[derive(Debug, Clone)]
 pub struct MasterRoot {
@@ -50,6 +92,10 @@ pub struct MasterRoot {
     pub path: PathBuf,
     /// Warna efektif root (hex, default C# `#4A9EFF`).
     pub color: String,
+    /// `true` = warna di atas dipilih user sendiri (di Settings →
+    /// Paths); `false` = default — ikon root memakai accent tema
+    /// aktif (3 Des 2026, item 8a), bukan biru statis.
+    pub custom_color: bool,
     /// Ikon efektif root (nama Lucide port, default `"folder"`).
     pub icon: String,
     /// `true` = path master utama (`LastTemplatePath`), bukan additional.
@@ -72,8 +118,13 @@ pub struct MasterFlatRow {
     pub is_root: bool,
     /// Warna root (hex); "" untuk baris bukan-root.
     pub color: String,
+    /// `true` = warna root dipilih user sendiri (lihat `MasterRoot`).
+    pub custom_color: bool,
     /// Ikon root (nama Lucide); "" untuk baris bukan-root.
     pub icon: String,
+    /// Path JPG pasangan file .psd/.psb (C# `ThumbnailSourcePath`);
+    /// "" untuk direktori / file tanpa JPG pasangan.
+    pub thumb_path: String,
 }
 
 /// State tree master: root + filter aktif + seleksi.
@@ -199,7 +250,8 @@ impl MasterTreeState {
                             path: &str,
                             color: String,
                             icon: String,
-                            is_main: bool| {
+                            is_main: bool,
+                            custom_color: bool| {
             let p = PathBuf::from(path);
             if !p.is_dir() {
                 return;
@@ -210,6 +262,7 @@ impl MasterTreeState {
                 display_name,
                 path: p,
                 color,
+                custom_color,
                 icon,
                 is_main,
                 node,
@@ -219,12 +272,14 @@ impl MasterTreeState {
             if e.path.trim().is_empty() {
                 continue;
             }
+            let custom_color = !e.color.trim().is_empty();
             add_root(
                 e.display_name(),
                 &e.path,
                 e.effective_color(),
                 e.effective_icon(),
                 false,
+                custom_color,
             );
         }
         if !main_path.trim().is_empty() {
@@ -235,6 +290,7 @@ impl MasterTreeState {
                 crate::panel_extra::DEFAULT_MASTER_COLOR.to_string(),
                 "folder".to_string(),
                 true,
+                false,
             );
         }
         if filter.is_empty() {
@@ -359,7 +415,9 @@ impl MasterTreeState {
             selected: self.selected == id,
             is_root: true,
             color: root.color.clone(),
+            custom_color: root.custom_color,
             icon: root.icon.clone(),
+            thumb_path: String::new(),
         });
         if n.expanded {
             for c in &n.children {
@@ -387,7 +445,19 @@ impl MasterTreeState {
             selected: self.selected == id,
             is_root: false,
             color: String::new(),
+            custom_color: false,
             icon: String::new(),
+            // File master: cari JPG pasangan (C# ResolvePairJpg di
+            // ScanDirectory — di sini saat flatten supaya tes +
+            // tampilan memakai satu sumber; murah: 2× stat file,
+            // scan direktori hanya bila nama berkas beda case).
+            thumb_path: if node.is_dir {
+                String::new()
+            } else {
+                resolve_pair_jpg(&node.path)
+                    .map(|p| p.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+            },
         });
         if node.is_dir && node.expanded {
             for c in &node.children {
@@ -534,6 +604,73 @@ mod tests {
         assert_eq!(st.roots[1].display_name, "master-b");
         assert_eq!(st.roots[1].color, crate::panel_extra::DEFAULT_MASTER_COLOR);
         assert_eq!(st.roots[1].icon, "folder");
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn custom_color_flag_only_when_user_picked() {
+        let base = fixture();
+        let mut st = MasterTreeState::default();
+        st.rebuild(&entries(&base), "", "");
+        // master-a: warna "#FF5722" dipilih → custom; master-b:
+        // tanpa warna → default, bukan custom.
+        assert!(st.roots[0].custom_color);
+        assert_eq!(st.roots[0].color, "#FF5722");
+        assert!(!st.roots[1].custom_color);
+        assert_eq!(st.roots[1].color, crate::panel_extra::DEFAULT_MASTER_COLOR);
+        // Main path juga bukan custom.
+        let main = base.join("master-b").to_string_lossy().into_owned();
+        let mut st2 = MasterTreeState::default();
+        st2.rebuild(&[], &main, "");
+        assert!(!st2.roots[0].custom_color);
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn resolve_pair_jpg_same_stem_jpeg_and_case() {
+        let base = fixture();
+        let dir = base.join("master-a");
+        // template.psd tanpa JPG → None.
+        assert_eq!(resolve_pair_jpg(&dir.join("template.psd")), None);
+        // Pasangan .jpg (nama sama).
+        fs::write(dir.join("template.jpg"), b"jpg").unwrap();
+        assert_eq!(
+            resolve_pair_jpg(&dir.join("template.psd")),
+            Some(dir.join("template.jpg"))
+        );
+        // Pasangan .jpeg.
+        fs::write(dir.join("contoh.jpeg"), b"jpg").unwrap();
+        assert_eq!(
+            resolve_pair_jpg(&dir.join("contoh.PSB")),
+            Some(dir.join("contoh.jpeg"))
+        );
+        // Case-insensitive: file "LAIN.PSD" + "lain.JPG".
+        fs::write(dir.join("lain.JPG"), b"jpg").unwrap();
+        assert_eq!(
+            resolve_pair_jpg(&dir.join("LAIN.PSD")),
+            Some(dir.join("lain.JPG"))
+        );
+        // Direktori → None.
+        assert_eq!(resolve_pair_jpg(&dir.join("Paket 1")), None);
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn flatten_marks_thumb_path_for_paired_files() {
+        let base = fixture();
+        let dir = base.join("master-a");
+        fs::write(dir.join("template.jpg"), b"jpg").unwrap();
+        let mut st = MasterTreeState::default();
+        st.rebuild(&entries(&base), "", "");
+        let root_path = st.roots[0].path.to_string_lossy().into_owned();
+        assert!(st.toggle_expand(&root_path));
+        let rows = st.flatten();
+        let tpl = rows.iter().find(|r| r.name == "template.psd").unwrap();
+        assert_eq!(tpl.thumb_path, dir.join("template.jpg").to_string_lossy());
+        let contoh = rows.iter().find(|r| r.name == "contoh.PSB").unwrap();
+        assert_eq!(contoh.thumb_path, "");
+        // Folder tidak punya thumb.
+        assert_eq!(rows[1].thumb_path, "");
         let _ = fs::remove_dir_all(&base);
     }
 

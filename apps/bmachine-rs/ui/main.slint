@@ -1906,9 +1906,18 @@ export component AppWindow inherits Window {
     // mb-rows = baris yang terlihat (root + turunan yang di-expand),
     // mb-colors/mb-icons = warna + ikon ROOT tiap baris (transparan /
     // "" untuk baris bukan-root). Indeks mb-* = indeks baris tampil.
+    // mb-color-custom (3 Des 2026, item 8a): true hanya bila user
+    // memilih warna root itu sendiri; false = warna default → ikon
+    // memakai Design.accent (mengikuti tema aktif termasuk Sakuga),
+    // bukan biru #4A9EFF yang statis. mb-thumbs/mb-has-preview
+    // (item 8c): thumbnail JPG pasangan file .psd/.psb (C#
+    // MasterNode.ThumbnailSourcePath + ThumbnailCacheService).
     in-out property <[BatchRow]> mb-rows: [];
     in-out property <[color]> mb-colors: [];
     in-out property <[string]> mb-icons: [];
+    in-out property <[bool]> mb-color-custom: [];
+    in-out property <[image]> mb-thumbs: [];
+    in-out property <[bool]> mb-has-preview: [];
     // Bar TARGET tab MASTER (PR #7, 30 Nov 2026): nama folder tujuan
     // salin + kesiapan target — didorong Rust tiap `push_batch_to_ui`.
     in-out property <string> mb-target-name: "";
@@ -3705,6 +3714,9 @@ export component AppWindow inherits Window {
                 mb-rows: root.mb-rows;
                 mb-colors: root.mb-colors;
                 mb-icons: root.mb-icons;
+                mb-color-custom: root.mb-color-custom;
+                mb-thumbs: root.mb-thumbs;
+                mb-has-preview: root.mb-has-preview;
                 mb-target-name: root.mb-target-name;
                 mb-target-ok: root.mb-target-ok;
                 doc-school <=> root.doc-school;

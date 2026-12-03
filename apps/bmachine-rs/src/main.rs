@@ -9216,27 +9216,96 @@ fn repush_panel_extra(
 
 /// Dorong baris tree Master Browser ke Slint (array sejajar:
 /// `mb-rows` + warna/ikon root — pola sama seperti `am-*`).
+/// Warna root (item 8a): hanya warna KUSTOM pilihan user yang
+/// dikirim apa adanya; warna default → transparan supaya Slint
+/// memakai `Design.accent` (mengikuti tema aktif termasuk Sakuga)
+/// — C# sendiri tidak punya dot dan nama root-nya TextPrimary;
+/// warna kustom hanya mewarnai ikon root.
 fn push_master_tree_to_ui(ui: &AppWindow, tree: &master_tree::MasterTreeState) {
     let rows = tree.flatten();
     ui.set_mb_rows(master_rows_model(&rows));
     let colors: Vec<slint::Color> = rows
         .iter()
         .map(|r| {
-            if r.is_root {
+            if r.is_root && r.custom_color {
                 panel_extra::parse_hex_color(&r.color)
                     .map(|(a, b, c)| slint::Color::from_rgb_u8(a, b, c))
-                    .unwrap_or_else(|| {
-                        slint::Color::from_rgb_u8(0x4A, 0x9E, 0xFF)
-                    })
+                    .unwrap_or_default()
             } else {
                 slint::Color::default()
             }
         })
         .collect();
     ui.set_mb_colors(slint::ModelRc::new(slint::VecModel::from(colors)));
+    ui.set_mb_color_custom(slint::ModelRc::new(slint::VecModel::from(
+        rows.iter().map(|r| r.is_root && r.custom_color).collect::<Vec<_>>(),
+    )));
     ui.set_mb_icons(sheet_model(
         rows.iter().map(|r| r.icon.clone()).collect(),
     ));
+    // Thumbnail JPG pasangan (item 8c, C# `MasterNode.HasPreview` +
+    // `ThumbnailCacheService`): didekode sekali per (path, mtime)
+    // lalu di-cache di memori (batas 400 entri seperti C#,
+    // dibersihkan sekaligus bila penuh). Gagal decode → baris
+    // tampil biasa (has-preview false), bukan placeholder rusak.
+    let (thumbs, has_preview): (Vec<slint::Image>, Vec<bool>) = rows
+        .iter()
+        .map(|r| {
+            if r.thumb_path.is_empty() {
+                return (slint::Image::default(), false);
+            }
+            match load_master_thumbnail(&r.thumb_path) {
+                Some(img) => (img, true),
+                None => (slint::Image::default(), false),
+            }
+        })
+        .unzip();
+    ui.set_mb_thumbs(slint::ModelRc::new(slint::VecModel::from(thumbs)));
+    ui.set_mb_has_preview(slint::ModelRc::new(slint::VecModel::from(
+        has_preview,
+    )));
+}
+
+/// Cache thumbnail master di memori: path → (mtime detik, piksel
+/// RGBA). Yang di-cache PIKSEL-nya, bukan `slint::Image` — Image
+/// mengandung `*mut ()` (tidak Send/Sync) sehingga tidak boleh
+/// tinggal di `static`; Image dibangun di UI thread tiap push
+/// (murah: `from_rgba8` di atas piksel yang sudah didekode).
+/// Kunci mtime supaya JPG yang diganti ikut diperbarui (C# memakai
+/// path + write ticks sebagai kunci cache).
+static MASTER_THUMB_CACHE: std::sync::OnceLock<
+    std::sync::Mutex<std::collections::HashMap<String, (u64, image::RgbaImage)>>,
+> = std::sync::OnceLock::new();
+
+/// Decode JPG pasangan jadi thumbnail Slint (sisi terpanjang 256px —
+/// kartu tampil 88px, 256px cukup untuk layar HiDPI; C# memakai
+/// 96px + disk cache, port ini memakai cache memori saja).
+fn load_master_thumbnail(jpg_path: &str) -> Option<slint::Image> {
+    let path = std::path::Path::new(jpg_path);
+    let mtime = std::fs::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let cache = MASTER_THUMB_CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    if let Ok(guard) = cache.lock() {
+        if let Some((cached_mtime, rgba)) = guard.get(jpg_path) {
+            if *cached_mtime == mtime {
+                return Some(crate::avatar::rgba_to_image(rgba));
+            }
+        }
+    }
+    let decoded = image::open(path).ok()?;
+    let rgba = decoded.thumbnail(256, 256).to_rgba8();
+    let img = crate::avatar::rgba_to_image(&rgba);
+    if let Ok(mut guard) = cache.lock() {
+        if guard.len() >= 400 {
+            guard.clear();
+        }
+        guard.insert(jpg_path.to_string(), (mtime, rgba));
+    }
+    Some(img)
 }
 
 /// Nama tampil + kesiapan target salin Master Browser (bar TARGET
