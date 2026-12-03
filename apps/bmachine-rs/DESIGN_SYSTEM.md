@@ -457,9 +457,10 @@ bagian dari tema, 27 Nov 2026):** `"solid" | "gradient" |
 di atas: pola = motif dekorasi di ATAS kartu; gaya = permukaan
 kartunya sendiri. Semua StatWidget membaca `bg-style:
 root.widget-style` dari AppWindow, jadi ganti satu tempat =
-ganti semua kartu. Per preset (lihat §22): BMachine Dark/Light +
-Armor = solid, Midnight OLED = outline, Catppuccin Mocha +
-Spider = gradient, Emerald Studio + Gwen = glass. Pilih manual
+ganti semua kartu. Per preset (lihat §22): BMachine Dark/Light =
+solid, Catppuccin Mocha + Sakuga = gradient, Emerald Studio =
+glass (`outline` tidak dipakai preset bawaan lagi — tetap
+tersedia untuk tema user / pilihan manual). Pilih manual
 di Settings → Appearance → "Gaya latar widget" (override →
 preset jadi `custom`); tersimpan di SQLite key
 `Settings.WidgetStyle`. AUDIT C#: C# TIDAK punya gaya latar
@@ -2381,7 +2382,7 @@ dropdown di bawah label). Aturan baru, mengikat di semua grup:
 - **Theme jadi dropdown** (in-flow, pola sama seperti ComboBox
   `ui/design.slint` — BUKAN popup overlay): tertutup menampilkan
   nama preset aktif + 4 dot warna (accent, revision, bg, fg) +
-  chevron-down; terbuka menampilkan daftar in-flow berisi 9 preset
+  chevron-down; terbuka menampilkan daftar in-flow berisi 6 preset
   + Custom + tema user (tetap bisa dihapus ×). Pilih → handler
   `apply-theme-preset` / `apply-user-theme` yang sudah ada (live +
   tersimpan DB, tanpa perubahan Rust). Tinggi eksplisit **dan**
@@ -3257,8 +3258,8 @@ kursor, `RadialMenuWindow` di `ui/windows.slint`, pemicu SATU —
 hotkey global Shift+klik tengah).
 
 **Tema (abeng 27 Nov 20:03, ref `~/workspace/radial-refs/`).**
-Segmen radial mengikuti warna aksen preset aktif — Spider =
-merah `#D9272E`, Gwen = pink, dst. — live tanpa restart.
+Segmen radial mengikuti warna aksen preset aktif — Emerald =
+hijau `#10B981`, Sakuga = ungu, dst. — live tanpa restart.
 Mekanisme: tiap OS window punya instance `Design` sendiri, jadi
 aksen disalin ke window radial lewat `theme::sync_design_to_radial`
 (`src/theme.rs`) — dipanggil saat radial dibuka, tiap handler
@@ -3903,17 +3904,22 @@ ringan, sekali klik ubah seluruh aplikasi secara konsisten.
 
 - **Satu tema = satu palet penuh.** `src/theme.rs::ThemePalette`
   (id, nama, mode, accent, bg, fg, editing, revision, late,
-  points, widget-style) + `builtin_presets()` — 9 preset
-  terkurasi: `bmachine-dark`, `bmachine-light`, `midnight-oled`,
-  `catppuccin-mocha`, `emerald-studio`, `spider`, `gwen`,
-  `armor`, `sakuga` (§22.1). Palet C# (`AppearancePalette.cs`) dipakai apa adanya
-  untuk spider/gwen/armor/midnight; sisanya palet port.
+  points, widget-style) + `builtin_presets()` — 6 preset
+  terkurasi: `bmachine-dark`, `bmachine-light`,
+  `catppuccin-mocha`, `emerald-studio`, `sakuga`,
+  `sakuga-light` (§22.1). Dihapus 3 Des 2026 (abeng, batch
+  feedback item 13): Spider Red, Gwen Pink, Armor Red,
+  Midnight Black (Midnight OLED di port), Symbiote Black —
+  DB lama yang masih menyimpan nama/id itu dipetakan ke
+  `bmachine-dark` saat dimuat (`legacy_preset_id` +
+  fallback di `load_theme_from_db`).
   Definisi palet SATU tempat di Rust — Slint hanya memanggil id.
   **Gaya latar widget per preset** (bagian dari palet, 27 Nov
   2026 — C# tidak punya padanan, invensi port): solid =
-  `bmachine-dark`, `bmachine-light`, `armor`; outline =
-  `midnight-oled`; gradient = `catppuccin-mocha`, `spider`,
-  `sakuga`; glass = `emerald-studio`, `gwen`. Lihat §8 untuk arti
+  `bmachine-dark`, `bmachine-light`; gradient =
+  `catppuccin-mocha`, `sakuga`; glass = `emerald-studio`.
+  `outline` tidak dipakai preset bawaan lagi — tetap tersedia
+  untuk tema user / pilihan manual. Lihat §8 untuk arti
   keempat gaya (solid/gradient/glass/outline) dan bedanya
   dengan pola latar widget (`widget-bg`: doodle/dots/impulse/
   none — motif dekorasi, BUKAN permukaan).
@@ -3953,8 +3959,10 @@ ringan, sekali klik ubah seluruh aplikasi secara konsisten.
   yang sama). Hapus via × di barisnya; bila tema yang dihapus
   sedang aktif → kembali ke `custom`.
 - **Persistensi (SQLite, `KeyValueStore`).** Preset bawaan:
-  `Appearance.Palette` (kompatibel C# — DB asli abeng menyimpan
-  `"spider"` di sana, dikutip JSON) + `Settings.ThemePreset`;
+  `Appearance.Palette` (kompatibel C# — DB lama yang masih
+  menyimpan nama/id tema yang dihapus, mis. `"spider"`,
+  dipetakan ke `bmachine-dark` saat dimuat) +
+  `Settings.ThemePreset`;
   mode `Settings.Theme`; aksen `Settings.Accent`; bg
   `Appearance.Background.Dark/Light`; fg `Settings.Foreground`;
   widget `Settings.Color.Editing/Revision/Late/Points`; density
@@ -4009,7 +4017,7 @@ header (avatar 48px + nama + sapaan jam), grup APLIKASI
 (`ui/design.slint`): ikon + label + ekor (hint/Toggle), hover
 `bg-hover`, ikut aturan ikon+teks §7.
 
-## 22.1. Tema spesial Sakuga — preset ke-9 + burst (abeng, 27 Nov 19:45 "gas")
+## 22.1. Tema spesial Sakuga — preset ke-5 + burst (abeng, 27 Nov 19:45 "gas")
 
 Preset `sakuga` (mode dark, widget-style gradient): aksen
 `#8B5CF6` (ungu violet — dulu pink `#FF2E63`, diganti 2 Des 2026

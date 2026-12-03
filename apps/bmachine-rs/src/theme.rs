@@ -259,20 +259,21 @@ impl ThemePalette {
     }
 }
 
-/// 9 preset terkurasi (opinionated, bukan color-picker bebas).
-/// 5 dari port (BMachine Dark/Light, Midnight OLED, Catppuccin Mocha,
-/// Emerald Studio) + 3 dari C# `AppearancePalette` (Spider Red, Gwen
-/// Pink, Armor Red — nilai diambil persis dari
-/// `AppearancePalette.cs`; Classic ≈ BMachine Dark, Midnight Black ≈
-/// Midnight OLED, Symbiote ≈ monokrom — tidak diduplikasi) + 1 tema
-/// spesial Sakuga (28 Nov 2026).
+/// 6 preset terkurasi (opinionated, bukan color-picker bebas).
+/// 4 dari port (BMachine Dark/Light, Catppuccin Mocha, Emerald
+/// Studio) + 2 tema spesial Sakuga (28–29 Nov 2026).
+/// Dihapus 3 Des 2026 (abeng, batch feedback item 13): Spider Red,
+/// Gwen Pink, Armor Red, Midnight Black (Midnight OLED di port),
+/// Symbiote Black — tidak lagi terdaftar di picker; DB lama yang
+/// masih menyimpan nama/id itu dipetakan ke BMachine Dark saat
+/// dimuat (`legacy_preset_id` + fallback di `load_theme_from_db`).
 /// Catppuccin Mocha memakai nilai palet Catppuccin (mauve/peach/red/
 /// green) — hex palet publik, bukan aset berlisensi.
 /// Gaya latar widget tiap preset (opinionated): BMachine Dark/Light
-/// + Armor = "solid" (bawaan); Midnight OLED = "outline" (hitam
-/// pekat, border aksen saja); Catppuccin Mocha + Spider Red =
-/// "gradient" (tinta aksen memudar); Emerald Studio + Gwen Pink =
-/// "glass" (permukaan terangkat).
+/// = "solid" (bawaan); Catppuccin Mocha + Sakuga =
+/// "gradient" (tinta aksen memudar); Emerald Studio =
+/// "glass" (permukaan terangkat). "outline" tidak dipakai preset
+/// bawaan lagi — tetap tersedia untuk tema user / pilihan manual.
 pub fn builtin_presets() -> Vec<ThemePalette> {
     vec![
         ThemePalette::new(
@@ -300,19 +301,6 @@ pub fn builtin_presets() -> Vec<ThemePalette> {
             "#10B981",
         ),
         ThemePalette::new(
-            "midnight-oled",
-            "Midnight OLED",
-            "dark",
-            "#38BDF8",
-            "#000000",
-            "#F8FAFC",
-            "#38BDF8",
-            "#F97316",
-            "#EF4444",
-            "#2DD4BF",
-        )
-        .with_widget_style("outline"),
-        ThemePalette::new(
             "catppuccin-mocha",
             "Catppuccin Mocha",
             "dark",
@@ -338,44 +326,6 @@ pub fn builtin_presets() -> Vec<ThemePalette> {
             "#34D399",
         )
         .with_widget_style("glass"),
-        ThemePalette::new(
-            "spider",
-            "Spider Red",
-            "dark",
-            "#D9272E",
-            "#171717",
-            "#FFFFFF",
-            "#D9272E",
-            "#1557A5",
-            "#EF4444",
-            "#F97316",
-        )
-        .with_widget_style("gradient"),
-        ThemePalette::new(
-            "gwen",
-            "Gwen Pink",
-            "dark",
-            "#F2A2C0",
-            "#24242E",
-            "#FFFFFF",
-            "#F2A2C0",
-            "#65D6D6",
-            "#EF4444",
-            "#10B981",
-        )
-        .with_widget_style("glass"),
-        ThemePalette::new(
-            "armor",
-            "Armor Red",
-            "dark",
-            "#A71930",
-            "#252525",
-            "#FFFFFF",
-            "#A71930",
-            "#D9A52E",
-            "#EF4444",
-            "#10B981",
-        ),
         // Sakuga (28 Nov 2026, abeng "gas" 27 Nov 19:45): tema ala
         // animasi sakuga — tinta hitam, aksen ungu violet, kuning
         // impact, cyan kristal. Aksen UNGU dipakai sebagai aksen
@@ -439,20 +389,28 @@ pub fn palette_for(id: &str) -> Option<ThemePalette> {
 
 /// Nama preset lama (display name, tersimpan di DB lama sebagai
 /// `Settings.ThemePreset`) → id baru. Id yang sudah benar dilewatkan.
+/// Nama/id tema yang DIHAPUS 3 Des 2026 (Spider Red, Gwen Pink,
+/// Armor Red, Midnight Black/Midnight OLED, Symbiote Black, Classic)
+/// dipetakan ke tema default `bmachine-dark` — jangan sampai DB lama
+/// meninggalkan app tanpa tema yang dikenal.
 pub fn legacy_preset_id(raw: &str) -> String {
     match unquote(raw).as_str() {
         "BMachine Dark" | "bmachine-dark" => "bmachine-dark".to_string(),
         "BMachine Light" | "bmachine-light" => "bmachine-light".to_string(),
-        "Midnight OLED" | "midnight-oled" => "midnight-oled".to_string(),
         "Catppuccin Mocha" | "catppuccin-mocha" => "catppuccin-mocha".to_string(),
         "Emerald Studio" | "emerald-studio" => "emerald-studio".to_string(),
         "Custom" | "custom" => "custom".to_string(),
+        // Tema yang dihapus (3 Des 2026) → tema default.
+        "Spider Red" | "spider" | "Gwen Pink" | "gwen" | "Armor Red" | "armor"
+        | "Midnight OLED" | "midnight-oled" | "Midnight Black" | "Midnight"
+        | "midnight" | "Symbiote Black" | "Symbiote" | "symbiote" | "Classic"
+        | "classic" => "bmachine-dark".to_string(),
         other => other.to_string(),
     }
 }
 
 /// C# menyimpan sebagian nilai KeyValueStore sebagai JSON string
-/// (mis. `"spider"`, `"#FFD9272E"`, `"Comfortable"` — lengkap dengan
+/// (mis. `"emerald-studio"`, `"#FF10B981"`, `"Comfortable"` — lengkap dengan
 /// tanda kutip). Kupas tanda kutip + spasi sebelum dipakai.
 pub fn unquote(raw: &str) -> String {
     let s = raw.trim();
@@ -1022,7 +980,7 @@ pub fn apply_appearance(ui: &AppWindow) -> Result<(), String> {
 /// Salin SEMUA token Design yang bisa berubah lewat Appearance dari
 /// satu window ke window lain. Slint memberi tiap window OS instance
 /// Design SENDIRI (terbukti 27 Nov 2026: SpreadsheetWindow tetap
-/// warna BMachine Dark setelah ganti tema Spider — dan bar yang sama).
+/// warna BMachine Dark setelah ganti tema Emerald — dan bar yang sama).
 /// Dulu tiap `sync_design_to_*` menyalin SUBSET token yang dibaca
 /// window itu — subset itu ketinggalan tiap ada token baru, dan
 /// window Spreadsheet/Toolbox/CardList/Comment/Batch/Doc TIDAK
@@ -1419,19 +1377,27 @@ pub fn load_theme_from_db(ui: &AppWindow, db: &DatabaseService) {
         ui.set_app_color_mode(SharedString::from(unquote(&v)));
     }
     // Preset: kunci C# `Appearance.Palette` didahulukan (DB asli abeng
-    // menyimpan `"spider"` di sana), fallback kunci port lama.
+    // menyimpan id preset di sana), fallback kunci port lama.
     // Nilai C# dikutip JSON — kupas dulu, lalu petakan nama lama.
+    // Id yang tidak dikenal (mis. tema yang dihapus 3 Des 2026, atau
+    // ejaan lain yang lolos `legacy_preset_id`) → tema default
+    // `bmachine-dark`, JANGAN biarkan app jalan tanpa palet yang
+    // dikenal. `custom` + tema user (`user:<slug>`) dibiarkan apa
+    // adanya — paletnya dibaca dari prop hex / DB tema user.
     let preset_raw = db
         .get("Appearance.Palette")
         .or_else(|| db.get("Settings.ThemePreset"));
     // Terapkan warna preset ke prop — tanpa ini apply_appearance di
     // akhir memakai hex default biru meski preset sudah dimuat
-    // (ditemukan saat verifikasi radial Spider: aksen tetap #3B82F6
-    // padahal Appearance.Palette = "spider"). Override eksplisit di
-    // bawah (Settings.Accent, Appearance.Background.*,
-    // Settings.Color.*) tetap menang karena ditulis setelah preset.
+    // (dulu: aksen tetap #3B82F6 padahal DB berisi preset merah).
+    // Override eksplisit di bawah (Settings.Accent,
+    // Appearance.Background.*, Settings.Color.*) tetap menang karena
+    // ditulis setelah preset.
     if let Some(v) = preset_raw.as_ref() {
-        let id = legacy_preset_id(v);
+        let mut id = legacy_preset_id(v);
+        if id != "custom" && !id.starts_with("user:") && palette_for(&id).is_none() {
+            id = "bmachine-dark".to_string();
+        }
         ui.set_app_theme_preset(SharedString::from(id.clone()));
         if let Some(p) = palette_for(&id) {
             set_hex_pair(ui, "accent", &p.accent);
@@ -1656,8 +1622,8 @@ mod tests {
 
     #[test]
     fn unquote_strips_json_quotes() {
-        assert_eq!(unquote("\"spider\""), "spider");
-        assert_eq!(unquote("\"#FFD9272E\""), "#FFD9272E");
+        assert_eq!(unquote("\"emerald-studio\""), "emerald-studio");
+        assert_eq!(unquote("\"#FF10B981\""), "#FF10B981");
         assert_eq!(unquote("dark"), "dark");
         assert_eq!(unquote("  \"Comfortable\"  "), "Comfortable");
         assert_eq!(unquote(""), "");
@@ -1665,7 +1631,7 @@ mod tests {
 
     #[test]
     fn normalize_hex_handles_csharp_argb() {
-        assert_eq!(normalize_hex("\"#FFD9272E\"").as_deref(), Some("#D9272E"));
+        assert_eq!(normalize_hex("\"#FF10B981\"").as_deref(), Some("#10B981"));
         assert_eq!(normalize_hex("#8b5cf6").as_deref(), Some("#8B5CF6"));
         assert_eq!(normalize_hex("#3b82f6").as_deref(), Some("#3B82F6"));
         assert_eq!(normalize_hex("not-a-color"), None);
@@ -1674,13 +1640,13 @@ mod tests {
     }
 
     #[test]
-    fn builtin_presets_are_ten_valid_palettes() {
+    fn builtin_presets_are_six_valid_palettes() {
         let presets = builtin_presets();
-        assert_eq!(presets.len(), 10);
+        assert_eq!(presets.len(), 6);
         let mut ids: Vec<&str> = presets.iter().map(|p| p.id.as_str()).collect();
         ids.sort_unstable();
         ids.dedup();
-        assert_eq!(ids.len(), 10, "id preset harus unik");
+        assert_eq!(ids.len(), 6, "id preset harus unik");
         for p in &presets {
             for hex in [
                 &p.accent, &p.bg, &p.fg, &p.editing, &p.revision, &p.late, &p.points,
@@ -1694,11 +1660,14 @@ mod tests {
             }
             assert!(p.mode == "dark" || p.mode == "light", "mode {}", p.id);
         }
-        // Default tetap BMachine Dark, palet C# Spider/Gwen/Armor ada.
+        // Default tetap BMachine Dark; tema yang dihapus 3 Des 2026
+        // (Spider Red, Gwen Pink, Armor Red, Midnight Black,
+        // Symbiote Black) tidak lagi ada sebagai preset.
         assert_eq!(presets[0].id, "bmachine-dark");
-        assert!(palette_for("spider").is_some());
-        assert!(palette_for("gwen").is_some());
-        assert!(palette_for("armor").is_some());
+        assert!(palette_for("spider").is_none());
+        assert!(palette_for("gwen").is_none());
+        assert!(palette_for("armor").is_none());
+        assert!(palette_for("midnight-oled").is_none());
         assert!(palette_for("sakuga").is_some());
         assert!(palette_for("sakuga-light").is_some());
         assert!(palette_for("tidak-ada").is_none());
@@ -1774,7 +1743,7 @@ mod tests {
     fn is_sakuga_preset_covers_both_variants() {
         assert!(is_sakuga_preset("sakuga"));
         assert!(is_sakuga_preset("sakuga-light"));
-        assert!(!is_sakuga_preset("spider"));
+        assert!(!is_sakuga_preset("emerald-studio"));
         assert!(!is_sakuga_preset("bmachine-dark"));
         assert!(!is_sakuga_preset("custom"));
         assert!(!is_sakuga_preset(""));
@@ -1891,11 +1860,20 @@ mod tests {
     fn legacy_preset_names_map_to_ids() {
         assert_eq!(legacy_preset_id("BMachine Dark"), "bmachine-dark");
         assert_eq!(legacy_preset_id("\"BMachine Light\""), "bmachine-light");
-        assert_eq!(legacy_preset_id("Midnight OLED"), "midnight-oled");
         assert_eq!(legacy_preset_id("Catppuccin Mocha"), "catppuccin-mocha");
         assert_eq!(legacy_preset_id("Emerald Studio"), "emerald-studio");
         assert_eq!(legacy_preset_id("\"Custom\""), "custom");
-        assert_eq!(legacy_preset_id("spider"), "spider");
+        // Nama/id tema yang dihapus 3 Des 2026 → tema default.
+        assert_eq!(legacy_preset_id("Spider Red"), "bmachine-dark");
+        assert_eq!(legacy_preset_id("spider"), "bmachine-dark");
+        assert_eq!(legacy_preset_id("Gwen Pink"), "bmachine-dark");
+        assert_eq!(legacy_preset_id("gwen"), "bmachine-dark");
+        assert_eq!(legacy_preset_id("Armor Red"), "bmachine-dark");
+        assert_eq!(legacy_preset_id("armor"), "bmachine-dark");
+        assert_eq!(legacy_preset_id("Midnight OLED"), "bmachine-dark");
+        assert_eq!(legacy_preset_id("midnight-oled"), "bmachine-dark");
+        assert_eq!(legacy_preset_id("Midnight Black"), "bmachine-dark");
+        assert_eq!(legacy_preset_id("Symbiote Black"), "bmachine-dark");
         assert_eq!(legacy_preset_id("user:tema-saya"), "user:tema-saya");
     }
 
@@ -1913,13 +1891,13 @@ mod tests {
             "user:tema-saya",
             "Tema Saya",
             "dark",
-            "#D9272E",
-            "#171717",
-            "#FFFFFF",
-            "#D9272E",
-            "#1557A5",
+            "#10B981",
+            "#0F1715",
+            "#ECFDF5",
+            "#10B981",
+            "#F59E0B",
             "#EF4444",
-            "#F97316",
+            "#34D399",
         )];
         let json = serde_json::to_string(&themes).unwrap();
         let back: Vec<ThemePalette> = serde_json::from_str(&json).unwrap();
@@ -1952,26 +1930,23 @@ mod tests {
                 p.widget_style
             );
         }
-        // Pemetaan opinionated (§22): default solid; OLED outline;
-        // Mocha + Spider gradient; Emerald + Gwen glass.
+        // Pemetaan opinionated (§22): default solid;
+        // Mocha + Sakuga gradient; Emerald glass.
         assert_eq!(palette_for("bmachine-dark").unwrap().widget_style, "solid");
         assert_eq!(palette_for("bmachine-light").unwrap().widget_style, "solid");
-        assert_eq!(palette_for("armor").unwrap().widget_style, "solid");
-        assert_eq!(palette_for("midnight-oled").unwrap().widget_style, "outline");
         assert_eq!(
             palette_for("catppuccin-mocha").unwrap().widget_style,
             "gradient"
         );
-        assert_eq!(palette_for("spider").unwrap().widget_style, "gradient");
+        assert_eq!(palette_for("sakuga").unwrap().widget_style, "gradient");
         assert_eq!(palette_for("emerald-studio").unwrap().widget_style, "glass");
-        assert_eq!(palette_for("gwen").unwrap().widget_style, "glass");
     }
 
     #[test]
     fn old_user_theme_json_without_widget_style_still_parses() {
         // Tema user yang disimpan sebelum field widget_style ada
         // (JSON tanpa field itu) harus tetap terbaca, gaya = "solid".
-        let old_json = r##"[{"id":"user:tema-lama","name":"Tema Lama","mode":"dark","accent":"#D9272E","bg":"#171717","fg":"#FFFFFF","editing":"#D9272E","revision":"#1557A5","late":"#EF4444","points":"#F97316"}]"##;
+        let old_json = r##"[{"id":"user:tema-lama","name":"Tema Lama","mode":"dark","accent":"#10B981","bg":"#0F1715","fg":"#ECFDF5","editing":"#10B981","revision":"#F59E0B","late":"#EF4444","points":"#34D399"}]"##;
         let back: Vec<ThemePalette> = serde_json::from_str(old_json).unwrap();
         assert_eq!(back.len(), 1);
         assert_eq!(back[0].widget_style, "solid");
