@@ -2812,9 +2812,16 @@ fn create_radial_window(
             }
             return;
         }
-        // 3. Path JSX (petal anggota grup).
+        // 3. Path JSX (petal anggota grup) — label pakai nama tampil
+        // anggota bila path itu anggota grup yang dikenal (nama
+        // kustom ikut tampil di toast), fallback nama dari file.
         if name.ends_with(".jsx") || name.contains('/') || name.contains('\\') {
-            let label = radial_slots::member_display_label(&name);
+            let label = slots
+                .iter()
+                .flat_map(|s| s.members.iter())
+                .find(|m| m.path.as_str() == name.as_str())
+                .map(|m| m.display_name())
+                .unwrap_or_else(|| radial_slots::member_display_label(&name));
             execute_radial_jsx(&ui, &db_exec, &name, &label);
             return;
         }
@@ -2905,9 +2912,9 @@ fn create_radial_window(
                     }
                 }
                 for m in &slot.members {
-                    labels.push(radial_slots::member_display_label(m));
-                    icons.push(radial_slots::member_icon(m).to_string());
-                    scripts.push(m.clone());
+                    labels.push(m.display_name());
+                    icons.push(m.display_icon());
+                    scripts.push(m.path.clone());
                 }
             } else if slot.kind == "submenu" {
                 let tabs = w.get_doc_tab_count().max(1);
@@ -8083,6 +8090,14 @@ fn push_radial_editor_selection(
     let mut member_missing: Vec<bool> = vec![];
     let mut member_icons: Vec<String> = vec![];
     let mut member_files: Vec<String> = vec![];
+    // Kode tampil + indeks ikon kustom tiap anggota (item 5, 3 Des
+    // 2026 — edit nama/kode/ikon per anggota ala C# MemberItems).
+    // `member_icons` = ikon KUSTOM saja ("" = tanpa ikon → editor
+    // menampilkan kode di kotak 22px, sama seperti C# yang
+    // menampilkan DisplayCode bila IconGeometry null); roda tetap
+    // memakai `display_icon` (kustom atau ikon per file).
+    let mut member_codes: Vec<String> = vec![];
+    let mut member_icon_idxs: Vec<i32> = vec![];
     let mut icon_idx = 0i32;
     let mut jsx_missing = false;
     if sel >= 0 && (sel as usize) < 16 {
@@ -8100,11 +8115,20 @@ fn push_radial_editor_selection(
                 && !radial_slots::resolve_jsx_path(&dir, &slot.jsx).is_file();
             if slot.kind == "grup" {
                 for m in &slot.members {
-                    members.push(m.clone());
-                    member_labels.push(radial_slots::member_display_label(m));
-                    member_missing.push(!radial_slots::resolve_jsx_path(&dir, m).is_file());
-                    member_icons.push(radial_slots::member_icon(m).to_string());
-                    member_files.push(radial_slots::member_file_name(m));
+                    members.push(m.path.clone());
+                    member_labels.push(m.display_name());
+                    member_missing
+                        .push(!radial_slots::resolve_jsx_path(&dir, &m.path).is_file());
+                    member_icons.push(m.icon.trim().to_string());
+                    member_files.push(radial_slots::member_file_name(&m.path));
+                    member_codes.push(m.display_code());
+                    member_icon_idxs.push(
+                        icons::ALL_ICON_NAMES
+                            .iter()
+                            .position(|n| *n == m.icon.trim())
+                            .map(|i| i as i32)
+                            .unwrap_or(-1),
+                    );
                 }
             }
         }
@@ -8114,6 +8138,8 @@ fn push_radial_editor_selection(
     ui.set_app_radial_slot_member_missing(bool_model(member_missing));
     ui.set_app_radial_slot_member_icons(shared_str_model(member_icons));
     ui.set_app_radial_slot_member_files(shared_str_model(member_files));
+    ui.set_app_radial_slot_member_codes(shared_str_model(member_codes));
+    ui.set_app_radial_slot_member_icon_idxs(int_model(member_icon_idxs));
     ui.set_app_radial_edit_icon_idx(icon_idx);
     ui.set_app_radial_sel_jsx_missing(jsx_missing);
 }
@@ -8241,8 +8267,11 @@ fn apply_radial_file_picked(
         .find(|s| s.page == page && s.angle == angle)
     {
         if as_member {
-            if slot.kind == "grup" && !slot.members.contains(&stored.to_string()) {
-                slot.members.push(stored.to_string());
+            if slot.kind == "grup"
+                && !slot.members.iter().any(|m| m.path == stored)
+            {
+                slot.members
+                    .push(radial_slots::RadialMember::from_path(stored));
                 changed = true;
             }
         } else if slot.jsx != stored {
@@ -20780,6 +20809,65 @@ fn main() -> Result<(), slint::PlatformError> {
                     }
                 }
             });
+        });
+
+        // Simpan edit anggota grup (item 5, 3 Des 2026 — ala C#
+        // ScriptItem.SaveRenameCommand: nama/kode/ikon per anggota).
+        // Nama kosong ditolak (C# diam saja; port memberi toast,
+        // sama seperti simpan slot). Kode = trim + huruf besar +
+        // max 4, kosong = auto dari nama. Ikon kosong = tanpa ikon
+        // kustom (roda memakai ikon per file); nama ikon asing
+        // diabaikan supaya anggota lama tidak rusak.
+        let ui_weak_msv = ui_weak.clone();
+        let db_msv = db_ed.clone();
+        let radial_cell_msv = radial_cell_ed.clone();
+        let radial_vis_msv = radial_vis_ed.clone();
+        let radial_page_msv = radial_page_ed.clone();
+        ui.on_radial_member_save(move |idx, midx, name, code, icon| {
+            let Some(ui) = ui_weak_msv.upgrade() else {
+                return;
+            };
+            let mut slots = radial_slots::load_slots(&db_msv);
+            let page = (idx / 8).clamp(0, 1) as u8;
+            let angle = (idx % 8) * 45;
+            let name = name.trim();
+            if name.is_empty() {
+                ui.set_toast(slint::SharedString::from(
+                    "Nama anggota tidak boleh kosong",
+                ));
+                return;
+            }
+            let mut saved = false;
+            if let Some(slot) = slots
+                .iter_mut()
+                .find(|s| s.page == page && s.angle == angle)
+            {
+                if slot.kind == "grup"
+                    && midx >= 0
+                    && (midx as usize) < slot.members.len()
+                {
+                    let m = &mut slot.members[midx as usize];
+                    m.name = name.to_string();
+                    m.code = radial_slots::valid_member_code(&code);
+                    if icon.is_empty() || icons::ALL_ICON_NAMES.contains(&icon.as_str()) {
+                        m.icon = icon.to_string();
+                    }
+                    saved = true;
+                }
+            }
+            if !saved {
+                return;
+            }
+            after_radial_slots_changed(
+                &ui,
+                &db_msv,
+                &radial_cell_msv,
+                &radial_vis_msv,
+                &radial_page_msv,
+                &slots,
+                idx,
+            );
+            ui.set_toast(slint::SharedString::from("Anggota disimpan"));
         });
 
         // Hapus anggota grup.

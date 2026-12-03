@@ -1507,6 +1507,10 @@ export component AppWindow inherits Window {
     in-out property <[bool]> app-radial-slot-member-missing: [];
     in-out property <[string]> app-radial-slot-member-icons: [];
     in-out property <[string]> app-radial-slot-member-files: [];
+    // Kode tampil + indeks ikon kustom tiap anggota grup (item 5,
+    // 3 Des 2026 — edit nama/kode/ikon per anggota ala C#).
+    in-out property <[string]> app-radial-slot-member-codes: [];
+    in-out property <[int]> app-radial-slot-member-icon-idxs: [];
     in-out property <int> app-radial-sel-idx: -1;
     in-out property <[string]> app-radial-icon-names: [];
     in-out property <bool> app-radial-sel-jsx-missing: false;
@@ -1522,6 +1526,7 @@ export component AppWindow inherits Window {
     callback radial-member-add(int);
     callback radial-member-delete(int, int);
     callback radial-member-move(int, int, int);
+    callback radial-member-save(int, int, string, string, string);
     callback radial-template-clear();
     callback radial-template-restore();
     // Drag reorder slot di roda pratinjau (C# SettingsView:
@@ -3965,6 +3970,8 @@ export component AppWindow inherits Window {
         radial-slot-member-missing <=> root.app-radial-slot-member-missing;
         radial-slot-member-icons <=> root.app-radial-slot-member-icons;
         radial-slot-member-files <=> root.app-radial-slot-member-files;
+        radial-slot-member-codes <=> root.app-radial-slot-member-codes;
+        radial-slot-member-icon-idxs <=> root.app-radial-slot-member-icon-idxs;
         radial-sel-idx <=> root.app-radial-sel-idx;
         radial-sel-jsx-missing <=> root.app-radial-sel-jsx-missing;
         radial-edit-icon-idx <=> root.app-radial-edit-icon-idx;
@@ -3978,6 +3985,7 @@ export component AppWindow inherits Window {
         radial-member-add(idx) => { root.radial-member-add(idx); }
         radial-member-delete(idx, midx) => { root.radial-member-delete(idx, midx); }
         radial-member-move(idx, midx, dir) => { root.radial-member-move(idx, midx, dir); }
+        radial-member-save(idx, midx, name, code, icon) => { root.radial-member-save(idx, midx, name, code, icon); }
         radial-template-clear() => { root.radial-template-clear(); }
         radial-template-restore() => { root.radial-template-restore(); }
         radial-drag-begin(idx) => { root.radial-drag-begin(idx); }

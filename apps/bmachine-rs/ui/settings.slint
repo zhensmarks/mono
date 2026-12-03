@@ -1129,8 +1129,15 @@ export component SettingsView inherits Rectangle {
     // Ikon + nama file tiap anggota grup (didorong Rust di
     // push_radial_editor_selection — tampil di baris anggota,
     // ala C# MemberItems: ikon/kode + nama + nama asli file).
+    // `radial-slot-member-icons` = ikon KUSTOM saja ("" = tanpa
+    // ikon → kotak menampilkan kode, sama seperti C#);
+    // `radial-slot-member-codes` = kode tampil efektif;
+    // `radial-slot-member-icon-idxs` = indeks ikon kustom di
+    // radial-icon-names (-1 = tanpa ikon kustom).
     in-out property <[string]> radial-slot-member-icons: [];
     in-out property <[string]> radial-slot-member-files: [];
+    in-out property <[string]> radial-slot-member-codes: [];
+    in-out property <[int]> radial-slot-member-icon-idxs: [];
     in-out property <int> radial-sel-idx: -1;
     in-out property <[string]> radial-icon-names: [];
     // File .jsx slot terpilih ada atau tidak (didorong Rust saat
@@ -1145,6 +1152,9 @@ export component SettingsView inherits Rectangle {
     callback radial-member-add(int);
     callback radial-member-delete(int, int);
     callback radial-member-move(int, int, int);
+    // Simpan edit anggota grup (slot idx, anggota idx, nama,
+    // kode, ikon) — ala C# ScriptItem.SaveRenameCommand.
+    callback radial-member-save(int, int, string, string, string);
     callback radial-template-clear();
     callback radial-template-restore();
     // Drag reorder slot di roda pratinjau (C# SettingsView:
@@ -1175,6 +1185,19 @@ export component SettingsView inherits Rectangle {
     property <int> radial-edit-kind-idx: 0;
     property <bool> radial-edit-visible: true;
     property <string> radial-edit-jsx: "";
+    // Edit per anggota grup (item 5, 3 Des 2026 — ala C#
+    // ScriptItem.ToggleEdit): -1 = tidak ada yang diedit; isi
+    // field edit disalin dari array anggota saat pensil diklik
+    // (ToggleEdit) dan dibuang saat Batal / ganti slot.
+    property <int> radial-member-edit-idx: -1;
+    property <string> radial-member-edit-name: "";
+    property <string> radial-member-edit-code: "";
+    property <string> radial-member-edit-icon: "";
+    property <int> radial-member-edit-icon-idx: -1;
+    // Sasaran grid picker ikon: "slot" (ikon slot) atau "member"
+    // (ikon anggota yang sedang diedit) — grid yang sama dipakai
+    // keduanya (ala C# IconPickerWindow).
+    property <string> radial-icon-picker-target: "slot";
     property <bool> radial-confirm-clear: false;
     property <bool> radial-confirm-restore: false;
     property <[string]> radial-angle-labels: ["0° (Utara)", "45° (NE)", "90° (Timur)", "135° (SE)", "180° (Selatan)", "225° (SW)", "270° (Barat)", "315° (NW)"];
@@ -1182,6 +1205,14 @@ export component SettingsView inherits Rectangle {
     // Tag jenis untuk daftar slot.
     function radial-kind-tag(kind: string) -> string {
         return kind == "submenu" ? "[Sub]" : (kind == "grup" ? "[Grup]" : (kind == "nav" ? "[Nav]" : ""));
+    }
+    // Sel grid picker yang sedang terpilih — tergantung sasaran
+    // picker (ikon slot atau ikon anggota yang sedang diedit).
+    function radial-picker-selected(i: int) -> bool {
+        if (root.radial-icon-picker-target == "member") {
+            return root.radial-member-edit-icon != "" && i == root.radial-member-edit-icon-idx;
+        }
+        return root.radial-edit-icon != "" && i == root.radial-edit-icon-idx;
     }
     // Posisi kosong pertama di halaman editor (0..7), -1 bila penuh.
     function radial-first-empty-pos() -> int {
@@ -1207,6 +1238,8 @@ export component SettingsView inherits Rectangle {
     // (app-radial-edit-icon-idx) karena Slint tidak punya index-of.
     function radial-load-selected() {
         root.radial-icon-picker-open = false;
+        root.radial-icon-picker-target = "slot";
+        root.radial-member-edit-idx = -1;
         let idx: int = root.radial-sel-idx;
         if (idx < 0 || idx >= root.radial-slot-ids.length || root.radial-slot-ids[idx] == "") {
             root.radial-edit-label = "";
@@ -5398,7 +5431,7 @@ export component SettingsView inherits Rectangle {
                                                     width: 100%;
                                                     height: 100%;
                                                     mouse-cursor: pointer;
-                                                    clicked => { root.radial-icon-picker-open = !root.radial-icon-picker-open; }
+                                                    clicked => { root.radial-icon-picker-target = "slot"; root.radial-icon-picker-open = !root.radial-icon-picker-open; }
                                                 }
                                             }
                                         }
@@ -5429,14 +5462,14 @@ export component SettingsView inherits Rectangle {
                                                         col: mod(i, 8);
                                                         width: 38px;
                                                         height: 38px;
-                                                        background: root.radial-edit-icon != "" && i == root.radial-edit-icon-idx ? Design.accent-subtle : Design.bg-input;
-                                                        border-color: root.radial-edit-icon != "" && i == root.radial-edit-icon-idx ? Design.accent : Design.separator;
+                                                        background: root.radial-picker-selected(i) ? Design.accent-subtle : Design.bg-input;
+                                                        border-color: root.radial-picker-selected(i) ? Design.accent : Design.separator;
                                                         border-width: 1px;
                                                         border-radius: 4px;
                                                         SvgIcon {
                                                             name: root.radial-icon-names[i];
                                                             size: 20px;
-                                                            icon-color: root.radial-edit-icon != "" && i == root.radial-edit-icon-idx ? Design.accent : Design.text-primary;
+                                                            icon-color: root.radial-picker-selected(i) ? Design.accent : Design.text-primary;
                                                             x: 9px;
                                                             y: 9px;
                                                         }
@@ -5445,8 +5478,13 @@ export component SettingsView inherits Rectangle {
                                                             height: 100%;
                                                             mouse-cursor: pointer;
                                                             clicked => {
-                                                                root.radial-edit-icon = root.radial-icon-names[i];
-                                                                root.radial-edit-icon-idx = i;
+                                                                if (root.radial-icon-picker-target == "member") {
+                                                                    root.radial-member-edit-icon = root.radial-icon-names[i];
+                                                                    root.radial-member-edit-icon-idx = i;
+                                                                } else {
+                                                                    root.radial-edit-icon = root.radial-icon-names[i];
+                                                                    root.radial-edit-icon-idx = i;
+                                                                }
                                                                 root.radial-icon-picker-open = false;
                                                             }
                                                             changed has-hover => {
@@ -5468,7 +5506,16 @@ export component SettingsView inherits Rectangle {
                                                     Btn {
                                                         label: "HAPUS IKON";
                                                         small: true;
-                                                        clicked => { root.radial-edit-icon = ""; root.radial-edit-icon-idx = -1; root.radial-icon-picker-open = false; }
+                                                        clicked => {
+                                                            if (root.radial-icon-picker-target == "member") {
+                                                                root.radial-member-edit-icon = "";
+                                                                root.radial-member-edit-icon-idx = -1;
+                                                            } else {
+                                                                root.radial-edit-icon = "";
+                                                                root.radial-edit-icon-idx = -1;
+                                                            }
+                                                            root.radial-icon-picker-open = false;
+                                                        }
                                                     }
                                                     Btn {
                                                         label: "TUTUP";
@@ -5534,19 +5581,27 @@ export component SettingsView inherits Rectangle {
                                                 color: Design.text-primary;
                                             }
                                             for m in root.radial-slot-members.length : Rectangle {
-                                                height: 44px;
+                                                height: root.radial-member-edit-idx == m ? 52px : 44px;
                                                 background: Design.card-bg;
                                                 border-color: Design.separator;
                                                 border-width: 1px;
                                                 border-radius: 4px;
-                                                HorizontalLayout {
+                                                // Mode lihat (ala C#
+                                                // MemberItems): kotak ikon
+                                                // 22px + nama + nama file
+                                                // asli + tombol ubah.
+                                                if root.radial-member-edit-idx != m : HorizontalLayout {
                                                     width: 100%;
                                                     height: 100%;
                                                     padding-left: 8px;
                                                     padding-right: 8px;
                                                     spacing: 8px;
                                                     // Kotak ikon 22px ala
-                                                    // C# (MemberItems).
+                                                    // C#: ikon kustom bila
+                                                    // ada, bila tidak kode
+                                                    // singkat (DisplayCode
+                                                    // saat IconGeometry
+                                                    // null di C#).
                                                     VerticalLayout {
                                                         alignment: center;
                                                         Rectangle {
@@ -5556,12 +5611,22 @@ export component SettingsView inherits Rectangle {
                                                             border-color: Design.separator;
                                                             border-width: 1px;
                                                             border-radius: 4px;
-                                                            SvgIcon {
+                                                            if root.radial-slot-member-icons[m] != "" : SvgIcon {
                                                                 name: root.radial-slot-member-icons[m];
                                                                 size: 12px;
                                                                 icon-color: Design.text-primary;
                                                                 x: 5px;
                                                                 y: 5px;
+                                                            }
+                                                            if root.radial-slot-member-icons[m] == "" : Text {
+                                                                text: root.radial-slot-member-codes[m];
+                                                                font-size: 8px;
+                                                                font-weight: 700;
+                                                                color: Design.text-secondary;
+                                                                horizontal-alignment: center;
+                                                                vertical-alignment: center;
+                                                                width: 100%;
+                                                                height: 100%;
                                                             }
                                                         }
                                                     }
@@ -5591,6 +5656,19 @@ export component SettingsView inherits Rectangle {
                                                         vertical-alignment: center;
                                                     }
                                                     Btn {
+                                                        icon: "edit-3";
+                                                        small: true;
+                                                        clicked => {
+                                                            root.radial-member-edit-idx = m;
+                                                            root.radial-member-edit-name = root.radial-slot-member-labels[m];
+                                                            root.radial-member-edit-code = root.radial-slot-member-codes[m];
+                                                            root.radial-member-edit-icon = root.radial-slot-member-icons[m];
+                                                            root.radial-member-edit-icon-idx = root.radial-slot-member-icon-idxs[m];
+                                                            root.radial-icon-picker-open = false;
+                                                            root.radial-icon-picker-target = "member";
+                                                        }
+                                                    }
+                                                    Btn {
                                                         label: "↑";
                                                         small: true;
                                                         clicked => { root.radial-member-move(root.radial-sel-idx, m, -1); }
@@ -5604,6 +5682,82 @@ export component SettingsView inherits Rectangle {
                                                         label: "HAPUS";
                                                         small: true;
                                                         clicked => { root.radial-member-delete(root.radial-sel-idx, m); }
+                                                    }
+                                                }
+                                                // Mode ubah (ala C#
+                                                // MemberItems): nama +
+                                                // kode + ikon + Simpan /
+                                                // Batal, satu baris.
+                                                // Enter di kedua field =
+                                                // simpan.
+                                                if root.radial-member-edit-idx == m : HorizontalLayout {
+                                                    width: 100%;
+                                                    height: 100%;
+                                                    padding: 8px;
+                                                    spacing: 6px;
+                                                    TextField {
+                                                        text <=> root.radial-member-edit-name;
+                                                        placeholder: "Nama";
+                                                        horizontal-stretch: 1;
+                                                        accepted => {
+                                                            root.radial-member-save(root.radial-sel-idx, m, root.radial-member-edit-name, root.radial-member-edit-code, root.radial-member-edit-icon);
+                                                            root.radial-member-edit-idx = -1;
+                                                        }
+                                                    }
+                                                    TextField {
+                                                        text <=> root.radial-member-edit-code;
+                                                        placeholder: "KODE";
+                                                        width: 52px;
+                                                        accepted => {
+                                                            root.radial-member-save(root.radial-sel-idx, m, root.radial-member-edit-name, root.radial-member-edit-code, root.radial-member-edit-icon);
+                                                            root.radial-member-edit-idx = -1;
+                                                        }
+                                                    }
+                                                    // Tombol pilih ikon
+                                                    // anggota (ala C#
+                                                    // PickIconCommand):
+                                                    // ikon kustom saat
+                                                    // ini, atau "+".
+                                                    VerticalLayout {
+                                                        alignment: center;
+                                                        Rectangle {
+                                                            width: 28px;
+                                                            height: 28px;
+                                                            background: Design.bg-input;
+                                                            border-color: Design.separator;
+                                                            border-width: 1px;
+                                                            border-radius: 4px;
+                                                            SvgIcon {
+                                                                name: root.radial-member-edit-icon != "" ? root.radial-member-edit-icon : "plus";
+                                                                size: 12px;
+                                                                icon-color: Design.text-secondary;
+                                                                x: 8px;
+                                                                y: 8px;
+                                                            }
+                                                            TouchArea {
+                                                                width: 100%;
+                                                                height: 100%;
+                                                                mouse-cursor: pointer;
+                                                                clicked => {
+                                                                    root.radial-icon-picker-target = "member";
+                                                                    root.radial-icon-picker-open = true;
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                    Btn {
+                                                        label: "SIMPAN";
+                                                        small: true;
+                                                        clicked => {
+                                                            root.radial-member-save(root.radial-sel-idx, m, root.radial-member-edit-name, root.radial-member-edit-code, root.radial-member-edit-icon);
+                                                            root.radial-member-edit-idx = -1;
+                                                        }
+                                                    }
+                                                    Btn {
+                                                        label: "BATAL";
+                                                        variant: "ghost";
+                                                        small: true;
+                                                        clicked => { root.radial-member-edit-idx = -1; }
                                                     }
                                                 }
                                             }

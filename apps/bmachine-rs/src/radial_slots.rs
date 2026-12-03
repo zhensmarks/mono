@@ -35,6 +35,120 @@ use crate::db::DatabaseService;
 /// Kunci DB untuk slot radial (data user — updater tidak boleh menimpa).
 pub const DB_KEY: &str = "Radial.Slots";
 
+/// Satu anggota grup radial — ala C# `ScriptItem` (MemberItems di
+/// `RadialGroupConfig`): nama tampil + kode singkat + ikon PER
+/// ANGGOTA, bukan cuma path file. Metadata disimpan di DB
+/// `Radial.Slots` bersama slotnya (bukan di scripts.json seperti C# —
+/// port tidak punya `ScriptConfig`/alias per file).
+///
+/// Skema JSON (3 Des 2026, item 5): anggota ditulis sebagai OBJEK
+/// `{"path": ..., "name": ..., "code": ..., "icon": ...}`; ketiga
+/// field metadata boleh kosong ("" = fallback). Data LAMA hanya
+/// menyimpan path sebagai STRING (`"Action/_tb_FOOTNOTE.jsx"`) —
+/// tetap terbaca: string diartikan sebagai anggota tanpa metadata
+/// (fallback: nama dari nama file, kode auto, ikon per file).
+/// Simpan SELALU menulis objek, jadi data lama termigrasi otomatis
+/// saat slotnya disimpan lagi.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RadialMember {
+    /// Path JSX anggota (relatif Scripts / absolut — sama seperti
+    /// `RadialSlot.jsx`).
+    pub path: String,
+    /// Nama tampil anggota; "" = nama dari nama file
+    /// (`member_display_label`).
+    #[serde(default)]
+    pub name: String,
+    /// Kode singkat (max 4, huruf besar); "" = auto dari nama
+    /// (`generate_short_name`, ala C# `GenerateShortName`).
+    #[serde(default)]
+    pub code: String,
+    /// Nama ikon SvgIcon; "" = tanpa ikon kustom (editor
+    /// menampilkan kode; roda memakai ikon per file
+    /// `member_icon`).
+    #[serde(default)]
+    pub icon: String,
+}
+
+impl RadialMember {
+    /// Anggota baru dari path saja (dipakai tambah file + seed
+    /// template + migrasi data lama).
+    pub fn from_path(path: impl Into<String>) -> Self {
+        RadialMember {
+            path: path.into(),
+            name: String::new(),
+            code: String::new(),
+            icon: String::new(),
+        }
+    }
+
+    /// Nama tampil efektif: nama kustom, atau nama dari file.
+    pub fn display_name(&self) -> String {
+        if self.name.trim().is_empty() {
+            member_display_label(&self.path)
+        } else {
+            self.name.trim().to_string()
+        }
+    }
+
+    /// Kode tampil efektif: kode kustom, atau auto dari nama tampil.
+    pub fn display_code(&self) -> String {
+        if self.code.trim().is_empty() {
+            generate_short_name(&self.display_name())
+        } else {
+            self.code.trim().to_uppercase()
+        }
+    }
+
+    /// Ikon tampil efektif di roda: ikon kustom, atau ikon per file
+    /// (`member_icon` — 5 file `_tb_` bawaan punya ikonnya sendiri).
+    pub fn display_icon(&self) -> String {
+        if self.icon.trim().is_empty() {
+            member_icon(&self.path).to_string()
+        } else {
+            self.icon.trim().to_string()
+        }
+    }
+}
+
+/// Deserializer anggota grup: terima STRING (data lama, hanya path)
+/// maupun OBJEK (skema baru) — satu array boleh campuran keduanya.
+fn de_members<'de, D>(d: D) -> Result<Vec<RadialMember>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = Vec::<serde_json::Value>::deserialize(d)?;
+    let mut out: Vec<RadialMember> = Vec::with_capacity(raw.len());
+    for v in raw {
+        match v {
+            serde_json::Value::String(s) => out.push(RadialMember::from_path(s)),
+            serde_json::Value::Object(map) => {
+                let path = map
+                    .get("path")
+                    .and_then(|p| p.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                if path.is_empty() {
+                    continue;
+                }
+                let s = |k: &str| {
+                    map.get(k)
+                        .and_then(|p| p.as_str())
+                        .unwrap_or("")
+                        .to_string()
+                };
+                out.push(RadialMember {
+                    path,
+                    name: s("name"),
+                    code: s("code"),
+                    icon: s("icon"),
+                });
+            }
+            _ => {}
+        }
+    }
+    Ok(out)
+}
+
 /// Satu slot radial.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RadialSlot {
@@ -55,9 +169,11 @@ pub struct RadialSlot {
     pub visible: bool,
     /// "aksi" | "submenu" | "grup" | "nav".
     pub kind: String,
-    /// Anggota grup (path JSX, hanya untuk kind "grup").
-    #[serde(default)]
-    pub members: Vec<String>,
+    /// Anggota grup (metadata per anggota, hanya untuk kind
+    /// "grup"). Data lama = array string (hanya path); skema baru
+    /// = array objek — keduanya terbaca (`de_members`).
+    #[serde(default, deserialize_with = "de_members")]
+    pub members: Vec<RadialMember>,
 }
 
 impl RadialSlot {
@@ -79,7 +195,7 @@ impl RadialSlot {
         angle: i32,
         jsx: &str,
         kind: &str,
-        members: Vec<String>,
+        members: Vec<RadialMember>,
     ) -> Self {
         RadialSlot {
             id: id.to_string(),
@@ -132,11 +248,11 @@ pub fn default_slots() -> Vec<RadialSlot> {
             "",
             "grup",
             vec![
-                "Action/_tb_C-REDAKSI.jsx".to_string(),
-                "Action/_tb_FOOTNOTE.jsx".to_string(),
-                "Action/_tb_IMAGE_SIZE.jsx".to_string(),
-                "Action/_tb_NOMORSATSET.jsx".to_string(),
-                "Action/_tb_SELEKSI_ALAM.jsx".to_string(),
+                RadialMember::from_path("Action/_tb_C-REDAKSI.jsx"),
+                RadialMember::from_path("Action/_tb_FOOTNOTE.jsx"),
+                RadialMember::from_path("Action/_tb_IMAGE_SIZE.jsx"),
+                RadialMember::from_path("Action/_tb_NOMORSATSET.jsx"),
+                RadialMember::from_path("Action/_tb_SELEKSI_ALAM.jsx"),
             ],
         ),
         RadialSlot::new("crop-center", "Crop Center", "CR", "crop", 0, 135, "", "aksi", vec![]),
@@ -498,6 +614,43 @@ pub fn valid_short(raw: &str) -> String {
     }
 }
 
+/// Kode singkat anggota dari nama tampil — salinan persis C#
+/// `RadialMenuItem.GenerateShortName` (dipakai bila anggota tidak
+/// punya kode kustom; komentar C# di atasnya sudah basi — yang
+/// diikuti adalah KODE-nya): nama ≤ 4 huruf → nama itu utuh
+/// ("PAS" → "PAS"); ≥ 2 kata → huruf pertama 2 kata pertama
+/// ("REPLACE PAS FOTO" → "RP"); satu kata → 2 huruf pertama
+/// ("PROFESI" → "PR"); kosong → "?".
+pub fn generate_short_name(full_name: &str) -> String {
+    let name = full_name.trim();
+    if name.is_empty() {
+        return "?".to_string();
+    }
+    if name.chars().count() <= 4 {
+        return name.to_uppercase();
+    }
+    let parts: Vec<&str> = name
+        .split(|c: char| c == ' ' || c == '_' || c == '-')
+        .filter(|w| !w.is_empty())
+        .collect();
+    if parts.len() >= 2 {
+        let mut out = String::new();
+        for p in parts.iter().take(2) {
+            if let Some(c) = p.chars().next() {
+                out.push(c.to_ascii_uppercase());
+            }
+        }
+        return out;
+    }
+    name.chars().take(2).collect::<String>().to_uppercase()
+}
+
+/// Kode kustom anggota: trim, huruf besar, max 4 karakter;
+/// kosong tetap kosong (= auto dari nama, bukan "SL" seperti slot).
+pub fn valid_member_code(raw: &str) -> String {
+    raw.trim().chars().take(4).collect::<String>().to_uppercase()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -703,6 +856,71 @@ mod tests {
         // Urutan tidak berubah setelah semua penolakan.
         assert_eq!(slot_at(&slots, 0, 90).unwrap().id, "toolbox");
         assert_eq!(slot_at(&slots, 0, 135).unwrap().id, "crop-center");
+    }
+
+    #[test]
+    fn legacy_string_members_parse_with_empty_metadata() {
+        // Data lama (item 5a): anggota = array string, hanya path.
+        let json = r#"[{"id":"toolbox","label":"Toolbox","short":"TB","icon":"wrench","page":0,"angle":90,"jsx":"","visible":true,"kind":"grup","members":["Action/_tb_FOOTNOTE.jsx","Action/FOO.jsx"]}]"#;
+        let slots = parse_slots(json).expect("parse legacy");
+        assert_eq!(slots.len(), 1);
+        assert_eq!(slots[0].members.len(), 2);
+        assert_eq!(slots[0].members[0].path, "Action/_tb_FOOTNOTE.jsx");
+        assert_eq!(slots[0].members[0].name, "");
+        assert_eq!(slots[0].members[0].code, "");
+        assert_eq!(slots[0].members[0].icon, "");
+        // Fallback: nama dari file, kode auto, ikon per file.
+        assert_eq!(slots[0].members[0].display_name(), "FOOTNOTE");
+        assert_eq!(slots[0].members[0].display_code(), "FO");
+        assert_eq!(slots[0].members[0].display_icon(), "book-open");
+        assert_eq!(slots[0].members[1].display_name(), "FOO");
+        assert_eq!(slots[0].members[1].display_code(), "FOO");
+        assert_eq!(slots[0].members[1].display_icon(), "file-text");
+        // Simpan ulang menulis OBJEK (migrasi otomatis) + terbaca lagi.
+        let json2 = slots_to_json(&slots);
+        assert!(json2.contains("\"path\":\"Action/_tb_FOOTNOTE.jsx\""));
+        let back = parse_slots(&json2).expect("parse migrated");
+        assert_eq!(back, slots);
+    }
+
+    #[test]
+    fn object_members_keep_custom_name_code_icon() {
+        let json = r#"[{"id":"g","label":"G","short":"G","icon":"","page":0,"angle":0,"jsx":"","visible":true,"kind":"grup","members":[{"path":"Action/_tb_FOOTNOTE.jsx","name":"Catatan Kaki","code":"CK","icon":"book-open"},{"path":"Action/FOO.jsx","name":"","code":"zz","icon":""}]}]"#;
+        let slots = parse_slots(json).expect("parse object");
+        let m = &slots[0].members[0];
+        assert_eq!(m.display_name(), "Catatan Kaki");
+        assert_eq!(m.display_code(), "CK");
+        assert_eq!(m.display_icon(), "book-open");
+        // Nama kosong → fallback file; kode kecil → huruf besar.
+        let m2 = &slots[0].members[1];
+        assert_eq!(m2.display_name(), "FOO");
+        assert_eq!(m2.display_code(), "ZZ");
+        assert_eq!(m2.display_icon(), "file-text");
+        // Round-trip objek utuh.
+        let back = parse_slots(&slots_to_json(&slots)).expect("parse back");
+        assert_eq!(back, slots);
+    }
+
+    #[test]
+    fn generate_short_name_mirrors_csharp() {
+        // Contoh dari komentar + kode C# GenerateShortName.
+        assert_eq!(generate_short_name("PAS"), "PAS");
+        assert_eq!(generate_short_name("PROFESI"), "PR");
+        assert_eq!(generate_short_name("REPLACE PAS FOTO"), "RP");
+        assert_eq!(generate_short_name("REPLACE PAS FOTO 4X6"), "RP");
+        assert_eq!(generate_short_name("C-REDAKSI"), "CR");
+        assert_eq!(generate_short_name("A"), "A");
+        assert_eq!(generate_short_name(""), "?");
+        assert_eq!(generate_short_name("  "), "?");
+    }
+
+    #[test]
+    fn valid_member_code_trims_uppercases_caps_at_4_keeps_empty() {
+        assert_eq!(valid_member_code("abcd"), "ABCD");
+        assert_eq!(valid_member_code("abcdef"), "ABCD");
+        assert_eq!(valid_member_code(" ab "), "AB");
+        assert_eq!(valid_member_code(""), "");
+        assert_eq!(valid_member_code("   "), "");
     }
 
     #[test]

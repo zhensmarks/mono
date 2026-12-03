@@ -3414,7 +3414,18 @@ lama); petal grup → cek file anggota yang sama.
 ("Nama grup" saat kind Grup), kode singkat, ikon, File .jsx (hanya
 Aksi/Submenu), FILE GRUP (hanya Grup: tiap file = kotak ikon 22px
 + nama slot + nama file asli + ↑ ↓ HAPUS, lalu tombol TAMBAH FILE),
-"Terlihat di roda". Ikon dipilih dari GRID VISUAL (item 2, 3 Des
+"Terlihat di roda". **Edit per anggota (item 5, 3 Des 2026 — ala C#
+`ScriptItem.ToggleEdit`):** tiap baris anggota punya tombol pensil
+→ baris jadi mode ubah (Nama + Kode max 4 + tombol ikon 28px +
+SIMPAN/BATAL, Enter = simpan, Batal/ganti slot = buang editan);
+grid picker ikon yang sama dipakai slot + anggota (sasaran
+"slot"/"member"). Anggota = `RadialMember { path, name, code,
+icon }` di DB `Radial.Slots` (skema baru = objek; data lama = string
+path saja, tetap terbaca — fallback nama dari file, kode auto ala
+`GenerateShortName`, ikon per file — dan termigrasi ke objek saat
+disimpan). Kotak 22px menampilkan ikon KUSTOM bila ada, bila tidak
+KODE singkat (sama seperti C#); roda (petal) memakai ikon kustom
+atau ikon per file bila tanpa ikon kustom. Ikon dipilih dari GRID VISUAL (item 2, 3 Des
 2026 — ala C# `IconPickerWindow`: grid 8 kolom × sel 38px berisi
 gambar ikonnya langsung, 75 ikon `icons::ALL_ICON_NAMES`; klik =
 pilih + tutup; hover menampilkan nama; "HAPUS IKON" = tanpa ikon,
