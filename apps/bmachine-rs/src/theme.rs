@@ -571,6 +571,23 @@ pub fn is_windows_light_mode() -> bool {
     false
 }
 
+/// Warna EFEKTIF Dynamic Island dari hex kustom + token tema
+/// (3 Des 2026, item 6): hex kustom terisi → warna user MENANG
+/// atas tema di semua preset (termasuk Sakuga); hex kosong ("") →
+/// ikuti tema (fallback = token tema yang sama dipakai komponen
+/// lain: pill = permukaan kartu, glow = aksen).
+pub fn effective_island_color(
+    custom_hex: &str,
+    user: (u8, u8, u8),
+    theme_fallback: (u8, u8, u8),
+) -> (u8, u8, u8) {
+    if custom_hex.trim().is_empty() {
+        theme_fallback
+    } else {
+        user
+    }
+}
+
 /// Applies all Appearance settings on `AppWindow` directly to `Design` global tokens.
 /// Returns `Ok(())` or `Err(msg)` if a typed hex string is invalid.
 pub fn apply_appearance(ui: &AppWindow) -> Result<(), String> {
@@ -718,13 +735,15 @@ pub fn apply_appearance(ui: &AppWindow) -> Result<(), String> {
     // toggle "sakuga", nav "sakuga", chrome-button "sakuga",
     // flyout "profile-fill" (header isi aksen — varian yang sudah
     // ada, paling cocok dengan pink Sakuga), corner "sharp"
-    // (sudut tajam ala poster anime), radial "sakuga", pill pink,
-    // glow cyan. Nilai PILIHAN USER disimpan di properti `*-user`
-    // dan TIDAK PERNAH ditulis di sini — jadi saat ganti ke preset
-    // lain, gaya langsung kembali ke setelan user (tidak nyangkut),
-    // di semua jalur (dropdown preset, tema user, Custom) karena
-    // semua jalur berakhir di apply_appearance. Picker Settings
-    // terikat ke properti `*-user`, bukan ke properti efektif.
+    // (sudut tajam ala poster anime), radial "sakuga". Warna pill
+    // + glow island TIDAK lagi di-override di sini (3 Des 2026,
+    // item 6 — lihat blok EFEKTIF di bawah). Nilai PILIHAN USER
+    // disimpan di properti `*-user` dan TIDAK PERNAH ditulis di
+    // sini — jadi saat ganti ke preset lain, gaya langsung kembali
+    // ke setelan user (tidak nyangkut), di semua jalur (dropdown
+    // preset, tema user, Custom) karena semua jalur berakhir di
+    // apply_appearance. Picker Settings terikat ke properti
+    // `*-user`, bukan ke properti efektif.
     ui.set_app_nav_style(if sakuga {
         SharedString::from("sakuga")
     } else {
@@ -755,16 +774,37 @@ pub fn apply_appearance(ui: &AppWindow) -> Result<(), String> {
     } else {
         ui.get_app_radial_style_user()
     });
-    ui.set_app_notch_pill_color(if sakuga {
-        slint::Color::from_rgb_u8(0xFF, 0x2E, 0x63)
+    // Warna EFEKTIF Dynamic Island (3 Des 2026, item 6 — abeng:
+    // pill pink TIDAK mengikuti tema): warna kustom user MENANG
+    // atas tema di SEMUA preset, termasuk Sakuga — dulu Sakuga
+    // memaksa pill pink #FF2E63 + glow cyan #22D3EE di sini dan
+    // menimpa pilihan user (itu pink di screenshot abeng; pink
+    // panas itu sendiri sudah dicabut dari Sakuga 2 Des 2026
+    // karena terlalu menor). Bila hex kustom DIKOSONGKAN
+    // (Settings → Dynamic Island → "Ikuti tema", DB
+    // Settings.Notch.PillColor / GlowColor = ""), pill mengikuti
+    // tema — permukaan kartu (Design.card-bg, token yang sama
+    // dipakai komponen lain; terang = putih, gelap = bg+8) —
+    // dan glow mengikuti aksen tema (Design.accent).
+    let theme_surface = if light_surface {
+        (255, 255, 255)
     } else {
-        ui.get_app_notch_pill_color_user()
-    });
-    ui.set_app_notch_glow_color(if sakuga {
-        slint::Color::from_rgb_u8(0x22, 0xD3, 0xEE)
-    } else {
-        ui.get_app_notch_glow_color_user()
-    });
+        shift(eff_bg, 8)
+    };
+    let pill_user = ui.get_app_notch_pill_color_user();
+    let pill_eff = effective_island_color(
+        &ui.get_app_notch_pill_hex().to_string(),
+        (pill_user.red(), pill_user.green(), pill_user.blue()),
+        theme_surface,
+    );
+    ui.set_app_notch_pill_color(rgb(pill_eff.0, pill_eff.1, pill_eff.2));
+    let glow_user = ui.get_app_notch_glow_color_user();
+    let glow_eff = effective_island_color(
+        &ui.get_app_notch_glow_hex().to_string(),
+        (glow_user.red(), glow_user.green(), glow_user.blue()),
+        accent_rgb,
+    );
+    ui.set_app_notch_glow_color(rgb(glow_eff.0, glow_eff.1, glow_eff.2));
 
     // Token bahasa gaya Sakuga (PR #13): outline tebal + shadow
     // offset + ungu + permukaan per mode (lihat sakuga_tokens).
@@ -1594,6 +1634,20 @@ pub fn save_theme_to_db(ui: &AppWindow, db: &mut DatabaseService) {
         _ => "Normal",
     };
     let _ = db.set("Settings.UiDensity", density, "String");
+    // Warna island (3 Des 2026, item 6): hex-good ditulis balik
+    // supaya "Reset tampilan" (hex = "") persisten — "" = ikuti
+    // tema. Dipanggil juga dari apply preset/appearance (tanpa
+    // mengubah hex), jadi nilai yang sama ditulis balik.
+    let _ = db.set(
+        "Settings.Notch.PillColor",
+        ui.get_app_notch_pill_hex_good().as_str(),
+        "String",
+    );
+    let _ = db.set(
+        "Settings.Notch.GlowColor",
+        ui.get_app_notch_glow_hex_good().as_str(),
+        "String",
+    );
 }
 
 #[cfg(test)]
@@ -1648,6 +1702,33 @@ mod tests {
         assert!(palette_for("sakuga").is_some());
         assert!(palette_for("sakuga-light").is_some());
         assert!(palette_for("tidak-ada").is_none());
+    }
+
+    #[test]
+    fn effective_island_color_empty_hex_follows_theme() {
+        // Hex kosong = ikuti tema (fallback token tema).
+        assert_eq!(
+            effective_island_color("", (0, 0, 0), (22, 22, 27)),
+            (22, 22, 27)
+        );
+        assert_eq!(
+            effective_island_color("   ", (0, 0, 0), (255, 255, 255)),
+            (255, 255, 255)
+        );
+    }
+
+    #[test]
+    fn effective_island_color_custom_hex_wins_over_theme() {
+        // Hex terisi = warna kustom menang atas tema (di semua
+        // preset, termasuk Sakuga — dulu Sakuga memaksa pink).
+        assert_eq!(
+            effective_island_color("#ff2e63", (0xFF, 0x2E, 0x63), (22, 22, 27)),
+            (0xFF, 0x2E, 0x63)
+        );
+        assert_eq!(
+            effective_island_color("#000000", (0, 0, 0), (255, 255, 255)),
+            (0, 0, 0)
+        );
     }
 
     #[test]

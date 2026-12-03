@@ -2485,10 +2485,11 @@ export component CommentWindow inherits Window {
 // saja dan bergerak sendiri (idle wander dari timer Rust).
 // Voice: maskot bicara via SAPI Windows (Rust, src/voice.rs) —
 // suara beneran, bukan bubble teks.
-// Notch sendiri memakai warna pill kustom (default hitam, abeng
-// 28 Nov 19:37) di semua tema; panel mengembang mengikuti token
-// Design aktif (sync_design_to_bar). Mata/mulut diturunkan dari
-// luminance warna pill supaya selalu kontras.
+// Notch memakai warna pill EFEKTIF (3 Des 2026, item 6):
+// kustom user bila diisi, permukaan kartu tema bila dikosongkan.
+// Mata/mulut diturunkan dari luminance warna pill supaya selalu
+// kontras. Panel mengembang mengikuti warna pill + token Design
+// aktif (sync_design_to_bar).
 // MascotEye / MascotEyes PINDAH ke ui/notch.slint
 // (dipakai NotchIsland — compact pill/pet). VolumeSlider
 // DIHAPUS 29 Nov 08:15 (volume keluar dari island — binding
@@ -2539,11 +2540,11 @@ export component DynamicBarWindow inherits Window {
     // Berlaku ke mata notch DAN mata blob pet bawaan (bukan
     // sprite PetDex — sprite adalah wajahnya sendiri).
     in-out property <string> eye-style: "nusa";
-    // Warna pill notch (kustom — abeng 28 Nov 19:37, default
-    // hitam #000000, DB Settings.Notch.PillColor; diisi Rust dari
-    // AppWindow saat bar dibuka + tiap ganti setting). Pill TIDAK
-    // lagi mengikuti tema (dulu surface-elevated, commit 321210e)
-    // — hanya panel mengembang yang tetap mengikuti tema.
+    // Warna pill notch EFEKTIF (3 Des 2026, item 6): kustom user
+    // bila hex terisi, permukaan kartu tema bila dikosongkan
+    // (DB Settings.Notch.PillColor = ""; diisi Rust dari AppWindow
+    // saat bar dibuka + tiap ganti setting/tema). Dulu pill TIDAK
+    // mengikuti tema + Sakuga memaksa pink #FF2E63.
     in-out property <color> pill-color: #000000;
     // Tinta mata/mulut diturunkan dari luminance warna pill
     // (Rec. 601): pill gelap → mata putih, pill terang → mata

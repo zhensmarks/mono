@@ -4475,6 +4475,22 @@ fn normalize_pill_hex(raw: &str) -> Option<String> {
         .map(|(r, g, b)| format!("#{:02x}{:02x}{:02x}", r, g, b))
 }
 
+/// Hex kustom warna island (pill/glow, 3 Des 2026, item 6):
+/// "" (field dikosongkan / tombol "Ikuti tema") = ikuti tema,
+/// BUKAN nilai tak valid; hex tak valid → kembalikan hex-good
+/// terakhir. Mengembalikan (hex_yang_dipakai, tak_valid) — flag
+/// kedua true hanya bila raw tak valid.
+fn resolve_island_hex(raw: &str, good: &str) -> (String, bool) {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return (String::new(), false);
+    }
+    match normalize_pill_hex(trimmed) {
+        Some(norm) => (norm, false),
+        None => (good.to_string(), true),
+    }
+}
+
 /// Gaya radial ("glass" | "hud" | "flat") — nilai tak dikenal → "glass".
 fn valid_radial_style(raw: &str) -> String {
     match theme::unquote(raw).as_str() {
@@ -4561,6 +4577,27 @@ mod eye_style_tests {
         assert_eq!(normalize_pill_hex("#3B82F6"), Some("#3b82f6".to_string()));
         assert_eq!(normalize_pill_hex("  #FFFFFF "), Some("#ffffff".to_string()));
         assert_eq!(normalize_pill_hex("bukan-warna"), None);
+    }
+
+    #[test]
+    fn resolve_island_hex_empty_means_follow_theme() {
+        // Kosong = ikuti tema (bukan tak valid): tidak ada flag
+        // invalid, hex yang dipakai "".
+        assert_eq!(resolve_island_hex("", "#000000"), (String::new(), false));
+        assert_eq!(resolve_island_hex("   ", ""), (String::new(), false));
+        // Hex valid → dinormalisasi, flag invalid false.
+        assert_eq!(
+            resolve_island_hex("#3B82F6", ""),
+            ("#3b82f6".to_string(), false)
+        );
+        // Hex tak valid → kembalikan hex-good + flag invalid true.
+        assert_eq!(
+            resolve_island_hex("#zzz", "#000000"),
+            ("#000000".to_string(), true)
+        );
+        // Hex tak valid saat sedang mengikuti tema (good kosong)
+        // → kembali ke "" (ikuti tema), tetap flag invalid.
+        assert_eq!(resolve_island_hex("xx", ""), (String::new(), true));
     }
 }
 
@@ -5040,8 +5077,8 @@ fn open_dynamic_bar_window(
             w.set_eye_style(slint::SharedString::from(valid_eye_style(
                 &ui.get_app_notch_eye_style(),
             )));
-            // Warna pill kustom dari AppWindow (sumber kebenaran) —
-            // berlaku live ke window bar yang sedang tampil.
+            // Warna pill EFEKTIF dari AppWindow (sumber kebenaran)
+            // — berlaku live ke window bar yang sedang tampil.
             w.set_pill_color(ui.get_app_notch_pill_color());
         }
         // Posisi: mode pet = simpanan dulu (default tengah atas
@@ -5298,9 +5335,10 @@ fn hide_dynamic_bar_window(
 fn sync_bar_theme(ui: &AppWindow, cell: &std::rc::Rc<std::cell::RefCell<Option<DynamicBarWindow>>>) {
     if let Some(w) = cell.borrow().as_ref() {
         theme::sync_design_to_bar(ui, w);
-        // Warna pill + glow EFEKTIF (Sakuga → pill pink + glow
-        // cyan) ikut tema — tanpa ini bar yang sudah tampil tidak
-        // berubah saat ganti tema (29 Nov 2026, Sakuga menyeluruh).
+        // Warna pill + glow EFEKTIF (3 Des 2026, item 6: kustom
+        // menang atas tema, kosong = ikuti tema) ikut tema — tanpa
+        // ini bar yang sudah tampil tidak berubah saat ganti tema
+        // (29 Nov 2026, Sakuga menyeluruh).
         w.set_pill_color(ui.get_app_notch_pill_color());
         w.set_notch_glow_color(ui.get_app_notch_glow_color());
     }
@@ -13039,9 +13077,12 @@ fn main() -> Result<(), slint::PlatformError> {
                 eye_style = valid_eye_style(&v);
             }
             ui.set_app_notch_eye_style(slint::SharedString::from(eye_style.as_str()));
-            // Warna pill notch (default hitam #000000; nilai tak
-            // valid → hitam via normalize_pill_hex).
-            let mut pill_hex = "#000000".to_string();
+            // Warna pill notch (3 Des 2026, item 6): "" (tidak ada
+            // nilai di DB) = ikuti tema — instalasi baru tidak lagi
+            // default hitam. Nilai LAMA "#000000" di DB tetap dibaca
+            // sebagai kustom hitam (bukan dipaksa ikut tema); nilai
+            // tak valid → ikuti tema.
+            let mut pill_hex = String::new();
             if let Some(v) = db_guard.get("Settings.Notch.PillColor") {
                 if let Some(norm) = normalize_pill_hex(&v) {
                     pill_hex = norm;
@@ -13051,16 +13092,23 @@ fn main() -> Result<(), slint::PlatformError> {
             ui.set_app_notch_pill_hex_good(slint::SharedString::from(pill_hex.as_str()));
             // Warna pill + glow disimpan ke properti `*-user`
             // (29 Nov 2026, Sakuga menyeluruh); efektif diturunkan
-            // apply_appearance dari sini + preset (Sakuga → pill
-            // pink + glow cyan).
-            ui.set_app_notch_pill_color_user(valid_pill_color(&pill_hex));
-            let mut glow_hex = "#3388ff".to_string();
+            // apply_appearance dari hex + token tema (kustom menang,
+            // kosong = ikuti tema). Bila hex kosong, warna user
+            // dibiarkan default (tidak dipakai).
+            if !pill_hex.is_empty() {
+                ui.set_app_notch_pill_color_user(valid_pill_color(&pill_hex));
+            }
+            let mut glow_hex = String::new();
             if let Some(v) = db_guard.get("Settings.Notch.GlowColor") {
                 if let Some(norm) = normalize_pill_hex(&v) {
                     glow_hex = norm;
                 }
             }
-            ui.set_app_notch_glow_color_user(valid_pill_color(&glow_hex));
+            ui.set_app_notch_glow_hex(slint::SharedString::from(glow_hex.as_str()));
+            ui.set_app_notch_glow_hex_good(slint::SharedString::from(glow_hex.as_str()));
+            if !glow_hex.is_empty() {
+                ui.set_app_notch_glow_color_user(valid_pill_color(&glow_hex));
+            }
             // Gaya radial (default "glass"; nilai tak dikenal →
             // "glass"). Jumlah segmen ring DITURUNKAN dari slot
             // terlihat (DB `Radial.Slots`, Editor Radial Menu,
@@ -14602,10 +14650,17 @@ fn main() -> Result<(), slint::PlatformError> {
                 ui.set_app_toggle_style_user(slint::SharedString::from("classic"));
                 ui.set_app_flyout_style_user(slint::SharedString::from("standard"));
                 ui.set_app_radial_style_user(slint::SharedString::from("glass"));
+                // Reset warna island = kembali mengikuti tema
+                // (3 Des 2026, item 6): hex dikosongkan; warna user
+                // dibiarkan default (tidak dipakai saat hex kosong).
+                // Disimpan ke DB lewat save_theme_to_db di akhir
+                // handler ini, supaya persisten.
                 ui.set_app_notch_pill_color_user(slint::Color::from_rgb_u8(0, 0, 0));
-                ui.set_app_notch_pill_hex(slint::SharedString::from("#000000"));
-                ui.set_app_notch_pill_hex_good(slint::SharedString::from("#000000"));
+                ui.set_app_notch_pill_hex(slint::SharedString::from(""));
+                ui.set_app_notch_pill_hex_good(slint::SharedString::from(""));
                 ui.set_app_notch_glow_color_user(slint::Color::from_rgb_u8(0x33, 0x88, 0xff));
+                ui.set_app_notch_glow_hex(slint::SharedString::from(""));
+                ui.set_app_notch_glow_hex_good(slint::SharedString::from(""));
                 let _ = theme::apply_appearance(&ui);
                 sync_bar_theme(&ui, &bar_cell_sync);
                 sync_radial_theme(&ui, &radial_cell_sync);
@@ -19042,28 +19097,61 @@ fn main() -> Result<(), slint::PlatformError> {
             };
             let mode = ui.get_app_notch_mode().to_string();
             let eye_style = valid_eye_style(&ui.get_app_notch_eye_style());
-            // Warna pill kustom (default hitam): ketikan hex tak valid
-            // → kembalikan ke hex-good terakhir + toast, jangan simpan
+            // Warna pill kustom (3 Des 2026, item 6): hex KOSONG =
+            // ikuti tema (bukan nilai tak valid); hex tak valid →
+            // kembalikan ke hex-good terakhir + toast, jangan simpan
             // nilai rusak ke DB.
             let pill_hex_raw = ui.get_app_notch_pill_hex().to_string();
-            let pill_hex = match normalize_pill_hex(&pill_hex_raw) {
-                Some(norm) => norm,
-                None => {
-                    let good = ui.get_app_notch_pill_hex_good().to_string();
-                    ui.set_app_notch_pill_hex(slint::SharedString::from(good.as_str()));
-                    ui.set_app_notch_pill_color_user(valid_pill_color(&good));
-                    ui.set_toast(slint::SharedString::from(
-                        "Warna pill tidak valid — dipakai warna sebelumnya",
-                    ));
-                    good
+            let pill_hex_good = ui.get_app_notch_pill_hex_good().to_string();
+            let (pill_hex, pill_invalid) = resolve_island_hex(&pill_hex_raw, &pill_hex_good);
+            if pill_invalid {
+                ui.set_app_notch_pill_hex(slint::SharedString::from(pill_hex.as_str()));
+                if !pill_hex.trim().is_empty() {
+                    ui.set_app_notch_pill_color_user(valid_pill_color(&pill_hex));
                 }
-            };
-            let pill_color = valid_pill_color(&pill_hex);
-            ui.set_app_notch_pill_hex(slint::SharedString::from(pill_hex.as_str()));
-            ui.set_app_notch_pill_hex_good(slint::SharedString::from(pill_hex.as_str()));
+                ui.set_toast(slint::SharedString::from(if pill_hex.trim().is_empty() {
+                    "Warna pill tidak valid — kembali mengikuti tema"
+                } else {
+                    "Warna pill tidak valid — dipakai warna sebelumnya"
+                }));
+            } else if !pill_hex.trim().is_empty() {
+                ui.set_app_notch_pill_hex(slint::SharedString::from(pill_hex.as_str()));
+                ui.set_app_notch_pill_hex_good(slint::SharedString::from(pill_hex.as_str()));
+                ui.set_app_notch_pill_color_user(valid_pill_color(&pill_hex));
+            } else {
+                // Ikuti tema: hex + hex-good dikosongkan (disimpan
+                // "" ke DB di bawah); warna user dibiarkan
+                // (pratinjau memakai warna efektif, bukan user).
+                ui.set_app_notch_pill_hex(slint::SharedString::from(""));
+                ui.set_app_notch_pill_hex_good(slint::SharedString::from(""));
+            }
+            // Warna aksen/glow — pola SAMA seperti pill (baru ada
+            // UI-nya 3 Des 2026; dulu GlowColor hanya dibaca saat
+            // startup, tidak pernah disimpan dari Settings).
+            let glow_hex_raw = ui.get_app_notch_glow_hex().to_string();
+            let glow_hex_good = ui.get_app_notch_glow_hex_good().to_string();
+            let (glow_hex, glow_invalid) = resolve_island_hex(&glow_hex_raw, &glow_hex_good);
+            if glow_invalid {
+                ui.set_app_notch_glow_hex(slint::SharedString::from(glow_hex.as_str()));
+                if !glow_hex.trim().is_empty() {
+                    ui.set_app_notch_glow_color_user(valid_pill_color(&glow_hex));
+                }
+                ui.set_toast(slint::SharedString::from(if glow_hex.trim().is_empty() {
+                    "Warna aksen tidak valid — kembali mengikuti tema"
+                } else {
+                    "Warna aksen tidak valid — dipakai warna sebelumnya"
+                }));
+            } else if !glow_hex.trim().is_empty() {
+                ui.set_app_notch_glow_hex(slint::SharedString::from(glow_hex.as_str()));
+                ui.set_app_notch_glow_hex_good(slint::SharedString::from(glow_hex.as_str()));
+                ui.set_app_notch_glow_color_user(valid_pill_color(&glow_hex));
+            } else {
+                ui.set_app_notch_glow_hex(slint::SharedString::from(""));
+                ui.set_app_notch_glow_hex_good(slint::SharedString::from(""));
+            }
             // Pilihan user → properti `*-user` (29 Nov 2026, Sakuga
-            // menyeluruh); efektif (Sakuga → pink) diturunkan di sini.
-            ui.set_app_notch_pill_color_user(pill_color);
+            // menyeluruh); efektif (kustom menang, kosong = ikuti
+            // tema) diturunkan apply_appearance di bawah.
             let _ = theme::apply_appearance(&ui);
             let enabled = ui.get_app_notch_voice_enabled();
             let auto_hide = ui.get_app_notch_auto_hide();
@@ -19102,6 +19190,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     );
                     let _ = guard.set("Settings.Notch.EyeStyle", &eye_style, "String");
                     let _ = guard.set("Settings.Notch.PillColor", &pill_hex, "String");
+                    let _ = guard.set("Settings.Notch.GlowColor", &glow_hex, "String");
                     let _ = guard.set(
                         "Settings.Notch.VoiceEnabled",
                         if enabled { "true" } else { "false" },

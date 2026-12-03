@@ -1091,12 +1091,23 @@ export component SettingsView inherits Rectangle {
     // Gaya mata maskot ("nusa" | "baymax" | "bulat") — berlaku ke
     // mata notch + blob pet bawaan (bukan sprite PetDex).
     in-out property <string> notch-eye-style: "nusa";
-    // Warna pill notch (kustom, default hitam — abeng 28 Nov
-    // 19:37). Terikat dua arah ke AppWindow; hex-good = nilai
-    // terakhir yang valid (dipakai kembalikan bila ketikan salah).
+    // Warna pill notch (3 Des 2026, item 6): kustom bila hex
+    // terisi; hex KOSONG = ikuti tema (permukaan kartu tema).
+    // Terikat dua arah ke AppWindow; hex-good = nilai terakhir
+    // yang valid (dipakai kembalikan bila ketikan salah; "" =
+    // ikut tema). `notch-pill-color-effective` = warna efektif
+    // (pratinjau saat mengikuti tema).
     in-out property <color> notch-pill-color: #000000;
-    in-out property <string> notch-pill-hex: "#000000";
-    in-out property <string> notch-pill-hex-good: "#000000";
+    in-out property <color> notch-pill-color-effective: #000000;
+    in-out property <string> notch-pill-hex: "";
+    in-out property <string> notch-pill-hex-good: "";
+    // Warna aksen/glow notch — pola SAMA seperti pill (kustom
+    // bila hex terisi; kosong = aksen tema). Baru ada UI-nya
+    // 3 Des 2026 (dulu hanya DB + default biru Aksara).
+    in-out property <color> notch-glow-color: #3388ff;
+    in-out property <color> notch-glow-color-effective: #3388ff;
+    in-out property <string> notch-glow-hex: "";
+    in-out property <string> notch-glow-hex-good: "";
     // Gaya ring radial ("glass" | "hud" | "flat") — terikat dua
     // arah ke AppWindow. Jumlah segmen ring DITURUNKAN dari slot
     // terlihat (DB `Radial.Slots`); picker "Jumlah segmen" dihapus
@@ -4815,23 +4826,26 @@ export component SettingsView inherits Rectangle {
 
                         
 
-                        // Warna pill notch (kustom, default hitam —
-                        // abeng 28 Nov 19:37). Bukan warna tema: pill
-                        // selalu memakai warna ini di tema apa pun;
-                        // mata/mulut diturunkan otomatis dari warna
+                        // Warna pill notch (3 Des 2026, item 6):
+                        // kustom bila hex terisi — MENANG atas tema
+                        // di semua preset, termasuk Sakuga (dulu
+                        // Sakuga memaksa pill pink #FF2E63); hex
+                        // KOSONG = ikuti tema (permukaan kartu).
+                        // Pratinjau menampilkan warna EFEKTIF.
+                        // Mata/mulut diturunkan otomatis dari warna
                         // pill supaya tetap terbaca. Pola baris sama
                         // seperti Accent di Appearance (preview +
                         // field hex + swatch).
                         SettingRow {
                             title: "Warna pill";
-                            desc: "Warna pill notch — default hitam; ketik #RRGGBB + Enter atau pilih swatch. Mata dan mulut menyesuaikan otomatis supaya tetap terbaca";
+                            desc: "Warna pill notch — ketik #RRGGBB + Enter atau pilih swatch. Kosongkan field (atau tombol Ikuti tema) untuk kembali mengikuti tema. Mata dan mulut menyesuaikan otomatis supaya tetap terbaca";
                             stacked: root.stacked;
                             HorizontalLayout {
                                 spacing: root.stacked ? 2px : root.hex-compact ? 2px : 8px;
                                 height: 36px;
                                 Rectangle {
                                     width: 36px; height: 36px;
-                                    background: root.notch-pill-color;
+                                    background: root.notch-pill-hex == "" ? root.notch-pill-color-effective : root.notch-pill-color;
                                     border-color: Design.border-hover;
                                     border-width: 1px;
                                     border-radius: Design.radius-sm;
@@ -4839,7 +4853,7 @@ export component SettingsView inherits Rectangle {
                                 TextField {
                                     width: root.stacked ? 80px : root.hex-compact ? 96px : 120px;
                                     text <=> root.notch-pill-hex;
-                                    placeholder: "#000000";
+                                    placeholder: "Ikuti tema";
                                     edited(text) => { root.notch-pill-hex = text; }
                                     accepted(text) => {
                                         root.notch-pill-hex = text;
@@ -4849,32 +4863,128 @@ export component SettingsView inherits Rectangle {
                                 SwatchDot {
                                     swatch: #000000;
                                     compact: root.stacked;
-                                    selected: root.notch-pill-color == #000000;
+                                    selected: root.notch-pill-hex != "" && root.notch-pill-color == #000000;
                                     clicked => { root.notch-pill-color = #000000; root.notch-pill-hex = "#000000"; root.notch-pill-hex-good = "#000000"; root.notch-settings-changed(); root.toast("Warna pill #000000 diterapkan"); }
                                 }
                                 SwatchDot {
                                     swatch: #ffffff;
                                     compact: root.stacked;
-                                    selected: root.notch-pill-color == #ffffff;
+                                    selected: root.notch-pill-hex != "" && root.notch-pill-color == #ffffff;
                                     clicked => { root.notch-pill-color = #ffffff; root.notch-pill-hex = "#ffffff"; root.notch-pill-hex-good = "#ffffff"; root.notch-settings-changed(); root.toast("Warna pill #ffffff diterapkan"); }
                                 }
                                 SwatchDot {
                                     swatch: #3b82f6;
                                     compact: root.stacked;
-                                    selected: root.notch-pill-color == #3b82f6;
+                                    selected: root.notch-pill-hex != "" && root.notch-pill-color == #3b82f6;
                                     clicked => { root.notch-pill-color = #3b82f6; root.notch-pill-hex = "#3b82f6"; root.notch-pill-hex-good = "#3b82f6"; root.notch-settings-changed(); root.toast("Warna pill #3b82f6 diterapkan"); }
                                 }
                                 SwatchDot {
                                     swatch: #f97316;
                                     compact: root.stacked;
-                                    selected: root.notch-pill-color == #f97316;
+                                    selected: root.notch-pill-hex != "" && root.notch-pill-color == #f97316;
                                     clicked => { root.notch-pill-color = #f97316; root.notch-pill-hex = "#f97316"; root.notch-pill-hex-good = "#f97316"; root.notch-settings-changed(); root.toast("Warna pill #f97316 diterapkan"); }
                                 }
                                 SwatchDot {
                                     swatch: #2dd4bf;
                                     compact: root.stacked;
-                                    selected: root.notch-pill-color == #2dd4bf;
+                                    selected: root.notch-pill-hex != "" && root.notch-pill-color == #2dd4bf;
                                     clicked => { root.notch-pill-color = #2dd4bf; root.notch-pill-hex = "#2dd4bf"; root.notch-pill-hex-good = "#2dd4bf"; root.notch-settings-changed(); root.toast("Warna pill #2dd4bf diterapkan"); }
+                                }
+                            }
+                            // Baris kedua (tombol di baris yang sama
+                            // meluap di konten sempit 288px): kosongkan
+                            // hex kustom → pill kembali mengikuti tema.
+                            HorizontalLayout {
+                                spacing: 8px;
+                                height: 36px;
+                                Btn {
+                                    label: "IKUTI TEMA";
+                                    variant: "ghost";
+                                    small: true;
+                                    clicked => { root.notch-pill-hex = ""; root.notch-pill-hex-good = ""; root.notch-settings-changed(); root.toast("Warna pill mengikuti tema"); }
+                                }
+                                Text {
+                                    text: root.notch-pill-hex == "" ? "Mengikuti tema" : "Kustom " + root.notch-pill-hex;
+                                    font-size: Design.font-body;
+                                    color: Design.text-muted;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        // Warna aksen/glow notch (3 Des 2026,
+                        // item 6): pola SAMA seperti pill — kustom
+                        // bila hex terisi (menang atas tema),
+                        // kosong = aksen tema (Design.accent).
+                        SettingRow {
+                            title: "Warna aksen (glow)";
+                            desc: "Warna glow/aksen di dalam island — ketik #RRGGBB + Enter atau pilih swatch. Kosongkan field (atau tombol Ikuti tema) untuk kembali mengikuti aksen tema";
+                            stacked: root.stacked;
+                            HorizontalLayout {
+                                spacing: root.stacked ? 2px : root.hex-compact ? 2px : 8px;
+                                height: 36px;
+                                Rectangle {
+                                    width: 36px; height: 36px;
+                                    background: root.notch-glow-hex == "" ? root.notch-glow-color-effective : root.notch-glow-color;
+                                    border-color: Design.border-hover;
+                                    border-width: 1px;
+                                    border-radius: Design.radius-sm;
+                                }
+                                TextField {
+                                    width: root.stacked ? 80px : root.hex-compact ? 96px : 120px;
+                                    text <=> root.notch-glow-hex;
+                                    placeholder: "Ikuti tema";
+                                    edited(text) => { root.notch-glow-hex = text; }
+                                    accepted(text) => {
+                                        root.notch-glow-hex = text;
+                                        root.notch-settings-changed();
+                                    }
+                                }
+                                SwatchDot {
+                                    swatch: #3388ff;
+                                    compact: root.stacked;
+                                    selected: root.notch-glow-hex != "" && root.notch-glow-color == #3388ff;
+                                    clicked => { root.notch-glow-color = #3388ff; root.notch-glow-hex = "#3388ff"; root.notch-glow-hex-good = "#3388ff"; root.notch-settings-changed(); root.toast("Warna aksen #3388ff diterapkan"); }
+                                }
+                                SwatchDot {
+                                    swatch: #8b5cf6;
+                                    compact: root.stacked;
+                                    selected: root.notch-glow-hex != "" && root.notch-glow-color == #8b5cf6;
+                                    clicked => { root.notch-glow-color = #8b5cf6; root.notch-glow-hex = "#8b5cf6"; root.notch-glow-hex-good = "#8b5cf6"; root.notch-settings-changed(); root.toast("Warna aksen #8b5cf6 diterapkan"); }
+                                }
+                                SwatchDot {
+                                    swatch: #22d3ee;
+                                    compact: root.stacked;
+                                    selected: root.notch-glow-hex != "" && root.notch-glow-color == #22d3ee;
+                                    clicked => { root.notch-glow-color = #22d3ee; root.notch-glow-hex = "#22d3ee"; root.notch-glow-hex-good = "#22d3ee"; root.notch-settings-changed(); root.toast("Warna aksen #22d3ee diterapkan"); }
+                                }
+                                SwatchDot {
+                                    swatch: #ffc700;
+                                    compact: root.stacked;
+                                    selected: root.notch-glow-hex != "" && root.notch-glow-color == #ffc700;
+                                    clicked => { root.notch-glow-color = #ffc700; root.notch-glow-hex = "#ffc700"; root.notch-glow-hex-good = "#ffc700"; root.notch-settings-changed(); root.toast("Warna aksen #ffc700 diterapkan"); }
+                                }
+                                SwatchDot {
+                                    swatch: #f97316;
+                                    compact: root.stacked;
+                                    selected: root.notch-glow-hex != "" && root.notch-glow-color == #f97316;
+                                    clicked => { root.notch-glow-color = #f97316; root.notch-glow-hex = "#f97316"; root.notch-glow-hex-good = "#f97316"; root.notch-settings-changed(); root.toast("Warna aksen #f97316 diterapkan"); }
+                                }
+                            }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                height: 36px;
+                                Btn {
+                                    label: "IKUTI TEMA";
+                                    variant: "ghost";
+                                    small: true;
+                                    clicked => { root.notch-glow-hex = ""; root.notch-glow-hex-good = ""; root.notch-settings-changed(); root.toast("Warna aksen mengikuti tema"); }
+                                }
+                                Text {
+                                    text: root.notch-glow-hex == "" ? "Mengikuti tema" : "Kustom " + root.notch-glow-hex;
+                                    font-size: Design.font-body;
+                                    color: Design.text-muted;
+                                    vertical-alignment: center;
                                 }
                             }
                         }

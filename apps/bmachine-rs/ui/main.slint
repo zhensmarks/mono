@@ -1458,17 +1458,26 @@ export component AppWindow inherits Window {
     // Gaya mata maskot ("nusa" | "baymax" | "bulat") — DB
     // Settings.Notch.EyeStyle, berlaku live tanpa restart.
     in-out property <string> app-notch-eye-style: "nusa";
-    // Warna pill notch (kustom, default hitam #000000 — DB
-    // Settings.Notch.PillColor, berlaku live tanpa restart).
+    // Warna pill notch (3 Des 2026, item 6): EFEKTIF
+    // (`app-notch-pill-color`) = warna kustom user bila hex
+    // terisi, atau permukaan kartu tema (Design.card-bg) bila hex
+    // dikosongkan — "Ikuti tema" (DB Settings.Notch.PillColor =
+    // "", default instalasi baru). Nilai lama "#000000" di DB
+    // tetap dibaca sebagai kustom hitam (bukan dipaksa ikut tema).
+    // Berlaku live tanpa restart.
     in-out property <color> app-notch-pill-color: #000000;
     in-out property <color> app-notch-pill-color-user: #000000;
-    // Warna glow notch (default biru Aksara #3388ff — DB
-    // Settings.Notch.GlowColor). Efektif: cyan Sakuga saat preset
-    // Sakuga aktif, selain itu nilai user (lihat apply_appearance).
+    // Warna glow notch (3 Des 2026, item 6): pola SAMA seperti
+    // pill — kustom bila hex terisi, aksen tema (Design.accent)
+    // bila dikosongkan (DB Settings.Notch.GlowColor, default
+    // instalasi baru = ikut tema; dulu default biru Aksara
+    // #3388ff tanpa UI untuk mengubahnya).
     in-out property <color> app-notch-glow-color: #3388ff;
     in-out property <color> app-notch-glow-color-user: #3388ff;
-    in-out property <string> app-notch-pill-hex: "#000000";
-    in-out property <string> app-notch-pill-hex-good: "#000000";
+    in-out property <string> app-notch-pill-hex: "";
+    in-out property <string> app-notch-pill-hex-good: "";
+    in-out property <string> app-notch-glow-hex: "";
+    in-out property <string> app-notch-glow-hex-good: "";
     // Radial: gaya ring ("glass" | "hud" | "flat", DB
     // Settings.Radial.Style) — berlaku live tanpa restart.
     // Jumlah segmen ring DITURUNKAN dari slot terlihat di DB
@@ -3847,6 +3856,13 @@ export component AppWindow inherits Window {
         notch-pill-color <=> root.app-notch-pill-color-user;
         notch-pill-hex <=> root.app-notch-pill-hex;
         notch-pill-hex-good <=> root.app-notch-pill-hex-good;
+        // Warna efektif (pratinjau saat hex dikosongkan = ikuti
+        // tema) + warna glow kustom (3 Des 2026, item 6).
+        notch-pill-color-effective <=> root.app-notch-pill-color;
+        notch-glow-color <=> root.app-notch-glow-color-user;
+        notch-glow-color-effective <=> root.app-notch-glow-color;
+        notch-glow-hex <=> root.app-notch-glow-hex;
+        notch-glow-hex-good <=> root.app-notch-glow-hex-good;
         notch-voice-enabled <=> root.app-notch-voice-enabled;
         notch-voice-name <=> root.app-notch-voice-name;
         notch-voice-volume <=> root.app-notch-voice-volume;
