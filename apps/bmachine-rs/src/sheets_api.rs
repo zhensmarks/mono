@@ -356,6 +356,173 @@ impl SheetsClient {
         Ok(())
     }
 
+    /// Tulis banyak sel sekaligus, dikelompokkan per mode input seperti
+    /// C# SaveChanges (satu batchUpdate RAW + satu USER_ENTERED bila
+    /// perlu — Values API hanya menerima satu valueInputOption per
+    /// request). `update_cells` lama (semua USER_ENTERED) dipertahankan
+    /// untuk kompatibilitas pemanggil lama.
+    pub fn update_cells_mapped(
+        &mut self,
+        sheet_id: &str,
+        updates: &[MappedCellUpdate],
+    ) -> Result<(), String> {
+        if updates.is_empty() {
+            return Ok(());
+        }
+        let token = self.access_token()?;
+        let url = format!(
+            "{}/v4/spreadsheets/{}/values:batchUpdate",
+            self.api_base, sheet_id
+        );
+        for mode in [CellInputMode::Raw, CellInputMode::UserEntered] {
+            let data: Vec<serde_json::Value> = updates
+                .iter()
+                .filter(|u| u.mode == mode)
+                .map(|u| {
+                    serde_json::json!({
+                        "range": u.range,
+                        "majorDimension": "ROWS",
+                        "values": [[u.value.clone()]],
+                    })
+                })
+                .collect();
+            if data.is_empty() {
+                continue;
+            }
+            let mode_str = match mode {
+                CellInputMode::Raw => "RAW",
+                CellInputMode::UserEntered => "USER_ENTERED",
+            };
+            let res = self
+                .http
+                .post(&url)
+                .bearer_auth(&token)
+                .json(&serde_json::json!({
+                    "valueInputOption": mode_str,
+                    "data": data,
+                }))
+                .send()
+                .map_err(|e| format!("batchUpdate gagal: {}", e))?;
+            if !res.status().is_success() {
+                return Err(format!("Sheets batchUpdate error: {}", res.status()));
+            }
+        }
+        Ok(())
+    }
+
+    /// GET spreadsheets.get (metadata) — `fields` + `ranges` opsional
+    /// (C# memakainya untuk gid + lebar kolom + locale).
+    pub fn get_spreadsheet_metadata(
+        &mut self,
+        sheet_id: &str,
+        ranges: &[String],
+        fields: &str,
+    ) -> Result<SpreadsheetMetadata, String> {
+        let token = self.access_token()?;
+        let mut url = format!(
+            "{}/v4/spreadsheets/{}?fields={}",
+            self.api_base,
+            sheet_id,
+            fields
+        );
+        for r in ranges {
+            url.push_str(&format!("&ranges={}", encode_range(r)));
+        }
+        let res = self
+            .http
+            .get(&url)
+            .bearer_auth(&token)
+            .send()
+            .map_err(|e| format!("GET metadata gagal: {}", e))?;
+        if !res.status().is_success() {
+            return Err(format!("Sheets metadata error: {}", res.status()));
+        }
+        res.json()
+            .map_err(|e| format!("Metadata response tidak bisa dibaca: {}", e))
+    }
+
+    /// Gid numerik tab (C# `_sheetGid` — dipakai update lebar kolom).
+    /// None bila tab tidak ditemukan (metadata tetap terbaca).
+    pub fn get_sheet_gid(
+        &mut self,
+        sheet_id: &str,
+        sheet_name: &str,
+    ) -> Result<Option<i32>, String> {
+        let meta = self.get_spreadsheet_metadata(sheet_id, &[], "sheets(properties)")?;
+        Ok(meta
+            .sheets
+            .iter()
+            .find(|s| s.properties.title == sheet_name)
+            .map(|s| s.properties.sheet_id))
+    }
+
+    /// Lebar kolom (px) dari metadata sheet untuk satu range
+    /// (C# `data.columnMetadata(pixelSize)` — dipakai sebagai lebar
+    /// awal kolom sebelum override DB).
+    pub fn get_sheet_column_widths(
+        &mut self,
+        sheet_id: &str,
+        range: &str,
+    ) -> Result<Vec<f32>, String> {
+        let meta = self.get_spreadsheet_metadata(
+            sheet_id,
+            &[range.to_string()],
+            "sheets(properties(title),data(columnMetadata(pixelSize)))",
+        )?;
+        Ok(meta
+            .sheets
+            .first()
+            .and_then(|s| s.data.first())
+            .map(|d| {
+                d.column_metadata
+                    .iter()
+                    .map(|c| c.pixel_size.unwrap_or(0.0))
+                    .collect()
+            })
+            .unwrap_or_default())
+    }
+
+    /// Tulis lebar kolom ke sheet (C# SaveColumnWidthsToSheetAsync):
+    /// `spreadsheets.batchUpdate` updateDimensionProperties.
+    /// Mengembalikan jumlah kolom yang benar-benar dikirim (0 bila
+    /// tidak ada lebar >= 30). Gagal = Err (pemanggil memutuskan:
+    /// C# menelan gagal ini — simpan sel tetap dianggap berhasil).
+    pub fn update_column_widths(
+        &mut self,
+        sheet_id: &str,
+        sheet_gid: i32,
+        start_col: usize,
+        widths: &[(usize, f32)],
+    ) -> Result<usize, String> {
+        let body = build_width_update_requests(sheet_gid, start_col, widths);
+        let n = body["requests"]
+            .as_array()
+            .map(|a| a.len())
+            .unwrap_or(0);
+        if n == 0 {
+            return Ok(0);
+        }
+        let token = self.access_token()?;
+        let url = format!(
+            "{}/v4/spreadsheets/{}:batchUpdate",
+            self.api_base, sheet_id
+        );
+        let res = self
+            .http
+            .post(&url)
+            .bearer_auth(&token)
+            .json(&body)
+            .send()
+            .map_err(|e| format!("batchUpdate lebar kolom gagal: {}", e))?;
+        if !res.status().is_success() {
+            return Err(format!(
+                "Sheets batchUpdate lebar kolom error: {}",
+                res.status()
+            ));
+        }
+        Ok(n)
+    }
+
     /// Tambah baris baru di akhir tab (values.append).
     pub fn append_row(
         &mut self,
@@ -389,6 +556,317 @@ impl SheetsClient {
 }
 
 pub struct GoogleSheetsService;
+
+// ================= Pemetaan tulis ala C# SpreadsheetValueMapper =================
+// Port `SpreadsheetValueMapper.MapForWrite` (4 Des 2026, audit paritas):
+// HANYA nilai berawalan `=` yang dikirim USER_ENTERED (formula);
+// angka/tanggal dikirim sebagai nilai JSON (number / serial OADate)
+// via RAW; sisanya teks via RAW — supaya ID ber-nol di depan
+// ("00123") + teks mirip tanggal/angka di kolom teks TIDAK ditafsir
+// ulang oleh Sheets (cacat lama: semua dikirim USER_ENTERED).
+// Jenis kolom diambil dari header (seperti C# InferColumnKind);
+// nilai asli mentah bertipe tidak tersedia di Rust (bacaan API sudah
+// string FORMATTED_VALUE), jadi tidak ada inferensi dari nilai asli.
+
+/// Mode input satu nilai tulis (C# SpreadsheetValueInputMode).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CellInputMode {
+    Raw,
+    UserEntered,
+}
+
+/// Nilai sel yang sudah dipetakan untuk ditulis.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MappedCellValue {
+    pub value: serde_json::Value,
+    pub mode: CellInputMode,
+}
+
+/// Satu update sel yang sudah dipetakan (range A1 + nilai + mode).
+#[derive(Debug, Clone)]
+pub struct MappedCellUpdate {
+    pub range: String,
+    pub value: serde_json::Value,
+    pub mode: CellInputMode,
+}
+
+/// Parse angka gaya sheet kantor. C# memakai kultur sheet (locale
+/// metadata, umumnya id): pemisah ribuan '.', desimal ','. Karena
+/// locale tidak dibaca port (dan bisa en), aturan heuristik ini
+/// menangani kedua gaya: bila '.' dan ',' sama-sama ada, yang
+/// TERAKHIR = desimal ("1.234,5" / "1,234.5" -> 1234.5); bila hanya
+/// satu pemisah dengan 3 digit di belakangnya = ribuan ("1,000" /
+/// "1.000" -> 1000); bila 1–2 digit di belakangnya = desimal
+/// ("72,5" / "72.5" -> 72.5; "72.0" -> 72.0).
+pub fn parse_sheet_number(text: &str) -> Option<f64> {
+    let t = text.trim();
+    if t.is_empty() {
+        return None;
+    }
+    let (neg, t) = match t.strip_prefix('-') {
+        Some(r) => (true, r),
+        None => match t.strip_prefix('+') {
+            Some(r) => (false, r),
+            None => (false, t),
+        },
+    };
+    let t = t.trim();
+    if t.is_empty() || !t.chars().next().map(|c| c.is_ascii_digit()).unwrap_or(false) {
+        return None;
+    }
+    let has_dot = t.contains('.');
+    let has_comma = t.contains(',');
+    let norm: String = if has_dot && has_comma {
+        let last_dot = t.rfind('.').unwrap();
+        let last_comma = t.rfind(',').unwrap();
+        if last_dot > last_comma {
+            // 1,234.5 -> hapus koma.
+            t.chars().filter(|c| *c != ',').collect()
+        } else {
+            // 1.234,5 -> hapus titik, koma jadi titik.
+            t.chars()
+                .filter(|c| *c != '.')
+                .map(|c| if c == ',' { '.' } else { c })
+                .collect()
+        }
+    } else if has_dot || has_comma {
+        let sep = if has_dot { '.' } else { ',' };
+        let last = t.rfind(sep).unwrap();
+        let after = &t[last + 1..];
+        if after.len() == 3 && after.chars().all(|c| c.is_ascii_digit()) {
+            // "1.000" / "1,000" -> ribuan (hapus pemisah).
+            t.chars().filter(|c| *c != sep).collect()
+        } else {
+            // "72.5" / "72,5" / "72.0" -> desimal.
+            t.chars()
+                .map(|c| if c == sep { '.' } else { c })
+                .collect()
+        }
+    } else {
+        t.to_string()
+    };
+    let v: f64 = norm.parse().ok()?;
+    if !v.is_finite() {
+        return None;
+    }
+    Some(if neg { -v } else { v })
+}
+
+/// Parse tanggal gaya sheet: ISO `yyyy-MM-dd` (+ jam, seperti C#
+/// TryParseExact) dan gaya Indonesia `dd/MM/yyyy` / `dd-MM-yyyy`.
+/// Mengembalikan (tahun, bulan, hari, pecahan hari 0..1).
+pub fn parse_sheet_date(text: &str) -> Option<(i32, u32, u32, f64)> {
+    use chrono::{Datelike, NaiveDate, NaiveDateTime, Timelike};
+    let t = text.trim();
+    if t.is_empty() {
+        return None;
+    }
+    // ISO dulu (format simpan port + C#).
+    for fmt in [
+        "%Y-%m-%d %H:%M:%S",
+        "%Y-%m-%d %H:%M",
+        "%Y-%m-%dT%H:%M:%S",
+        "%Y-%m-%d",
+    ] {
+        if let Ok(dt) = NaiveDateTime::parse_from_str(t, fmt) {
+            let frac = dt.time().num_seconds_from_midnight() as f64 / 86400.0;
+            let d = dt.date();
+            return Some((d.year(), d.month(), d.day(), frac));
+        }
+        if let Ok(d) = NaiveDate::parse_from_str(t, fmt) {
+            return Some((d.year(), d.month(), d.day(), 0.0));
+        }
+    }
+    // Gaya Indonesia.
+    for fmt in ["%d/%m/%Y %H:%M", "%d-%m-%Y %H:%M", "%d/%m/%Y", "%d-%m-%Y"] {
+        if let Ok(dt) = NaiveDateTime::parse_from_str(t, fmt) {
+            let frac = dt.time().num_seconds_from_midnight() as f64 / 86400.0;
+            let d = dt.date();
+            return Some((d.year(), d.month(), d.day(), frac));
+        }
+        if let Ok(d) = NaiveDate::parse_from_str(t, fmt) {
+            return Some((d.year(), d.month(), d.day(), 0.0));
+        }
+    }
+    None
+}
+
+/// Serial tanggal Excel (C# DateTime.ToOADate): hari sejak 1899-12-30
+/// + pecahan hari — SELISIH BIASA, tanpa penyesuaian tambahan.
+/// (Bug 1900 sudah terkandung dalam epoch 1899-12-30 itu sendiri:
+/// ToOADate(1900-01-01) = 2.0 dan ToOADate(1900-03-01) = 61.0,
+/// persis seperti .NET; Sheets membaca angka RAW ini sebagai serial
+/// yang sama untuk semua tanggal >= 1 Mar 1900.)
+pub fn date_to_oadate(year: i32, month: u32, day: u32, day_fraction: f64) -> Option<f64> {
+    use chrono::NaiveDate;
+    let date = NaiveDate::from_ymd_opt(year, month, day)?;
+    let base = NaiveDate::from_ymd_opt(1899, 12, 30)?;
+    let days = date.signed_duration_since(base).num_days();
+    Some(days as f64 + day_fraction)
+}
+
+/// Port C# `SpreadsheetValueMapper.MapForWrite` (tanpa nilai asli
+/// mentah bertipe — lihat catatan di atas).
+pub fn map_for_write(input: &str, column_kind: SheetColKind) -> MappedCellValue {
+    let text = input;
+    if text.is_empty() {
+        return MappedCellValue {
+            value: serde_json::Value::String(String::new()),
+            mode: CellInputMode::Raw,
+        };
+    }
+    // Formula adalah satu-satunya nilai yang sengaja lewat parser Sheets.
+    if text.starts_with('=') {
+        return MappedCellValue {
+            value: serde_json::Value::String(text.to_string()),
+            mode: CellInputMode::UserEntered,
+        };
+    }
+    match column_kind {
+        SheetColKind::Number => {
+            if let Some(n) = parse_sheet_number(text) {
+                return MappedCellValue {
+                    value: serde_json::json!(n),
+                    mode: CellInputMode::Raw,
+                };
+            }
+        }
+        SheetColKind::Date => {
+            if let Some((y, m, d, frac)) = parse_sheet_date(text) {
+                if let Some(serial) = date_to_oadate(y, m, d, frac) {
+                    return MappedCellValue {
+                        value: serde_json::json!(serial),
+                        mode: CellInputMode::Raw,
+                    };
+                }
+            }
+            // Tanggal yang diketik sebagai serial angka tetap angka.
+            if let Some(n) = parse_sheet_number(text) {
+                return MappedCellValue {
+                    value: serde_json::json!(n),
+                    mode: CellInputMode::Raw,
+                };
+            }
+        }
+        // Teks/dropdown (+ Boolean C# tidak ada padanannya di kolom
+        // Rust — "TRUE"/"FALSE" tetap teks RAW, seperti C# untuk
+        // kolom teks).
+        SheetColKind::Text | SheetColKind::Dropdown => {}
+    }
+    // RAW menjaga ID, nol di depan, dan teks mirip tanggal/angka dari
+    // tafsir ulang Sheets.
+    MappedCellValue {
+        value: serde_json::Value::String(text.to_string()),
+        mode: CellInputMode::Raw,
+    }
+}
+
+// ================= Metadata sheet + lebar kolom =================
+// Port C# SaveColumnWidthsToSheetAsync + metadata load (4 Des 2026):
+// gid tab dari `spreadsheets.get`, lebar kolom dari
+// `data.columnMetadata(pixelSize)`, tulis balik via
+// `spreadsheets.batchUpdate` (updateDimensionProperties).
+
+/// Metadata spreadsheet minimal (gid + lebar kolom dari sheet).
+#[derive(Debug, Clone, Deserialize)]
+pub struct SpreadsheetMetadata {
+    #[serde(default)]
+    pub sheets: Vec<SheetMetadataEntry>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct SheetMetadataEntry {
+    #[serde(default)]
+    pub properties: SheetProperties,
+    #[serde(default)]
+    pub data: Vec<SheetGridData>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct SheetProperties {
+    #[serde(rename = "sheetId", default)]
+    pub sheet_id: i32,
+    #[serde(default)]
+    pub title: String,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct SheetGridData {
+    #[serde(rename = "columnMetadata", default)]
+    pub column_metadata: Vec<ColumnMetadata>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct ColumnMetadata {
+    #[serde(rename = "pixelSize", default)]
+    pub pixel_size: Option<f32>,
+}
+
+/// Parse awal range A1 ("A3:Z" -> (3, 0); "ALL DATA REGULER!AA10:AB"
+/// -> (10, 26); "J14" -> (14, 9); tanpa angka -> baris 1).
+/// Port C# SpreadsheetValueMapper.ParseRangeStart (tanpa throw —
+/// fallback baris 1 / kolom 0).
+pub fn parse_range_start(range: &str) -> (i32, usize) {
+    let start = range
+        .split(':')
+        .next()
+        .unwrap_or(range)
+        .trim()
+        .replace('$', "");
+    let after_bang = start.rsplit('!').next().unwrap_or(start.as_str());
+    let letters: String = after_bang
+        .chars()
+        .take_while(|c| c.is_ascii_alphabetic())
+        .collect();
+    let digits: String = after_bang
+        .chars()
+        .skip_while(|c| c.is_ascii_alphabetic())
+        .take_while(|c| c.is_ascii_digit())
+        .collect();
+    let col = if letters.is_empty() {
+        0
+    } else {
+        letters
+            .to_uppercase()
+            .chars()
+            .fold(0usize, |acc, c| {
+                acc * 26 + (c as usize - 'A' as usize + 1)
+            })
+            .saturating_sub(1)
+    };
+    let row = digits.parse::<i32>().unwrap_or(1).max(1);
+    (row, col)
+}
+
+/// Bangun body requests updateDimensionProperties (murni — bisa
+/// dites tanpa jaringan). `widths`: (indeks kolom 0-based DALAM
+/// RANGE, lebar px). Hanya lebar >= 30 yang dikirim (C#
+/// MinColumnWidth 30).
+pub fn build_width_update_requests(
+    sheet_gid: i32,
+    start_col: usize,
+    widths: &[(usize, f32)],
+) -> serde_json::Value {
+    let requests: Vec<serde_json::Value> = widths
+        .iter()
+        .filter(|(_, w)| *w >= 30.0)
+        .map(|(i, w)| {
+            serde_json::json!({
+                "updateDimensionProperties": {
+                    "range": {
+                        "sheetId": sheet_gid,
+                        "dimension": "COLUMNS",
+                        "startIndex": start_col + i,
+                        "endIndex": start_col + i + 1
+                    },
+                    "properties": { "pixelSize": w.round() as i32 },
+                    "fields": "pixelSize"
+                }
+            })
+        })
+        .collect();
+    serde_json::json!({ "requests": requests })
+}
 
 #[allow(dead_code)]
 impl GoogleSheetsService {
@@ -916,5 +1394,155 @@ QUdHNUacLZwJw8fCCvjWHs4R
         assert_eq!(rows[1][1], "TRUE");
         assert_eq!(rows[2][0], "x");
         assert_eq!(rows[2][1], "");
+    }
+
+    #[test]
+    fn parse_sheet_number_both_locales() {
+        assert_eq!(parse_sheet_number("72"), Some(72.0));
+        assert_eq!(parse_sheet_number("72.0"), Some(72.0));
+        assert_eq!(parse_sheet_number("72,5"), Some(72.5));
+        assert_eq!(parse_sheet_number("72.5"), Some(72.5));
+        assert_eq!(parse_sheet_number("1.234,5"), Some(1234.5));
+        assert_eq!(parse_sheet_number("1,234.5"), Some(1234.5));
+        assert_eq!(parse_sheet_number("1,000"), Some(1000.0));
+        assert_eq!(parse_sheet_number("1.000"), Some(1000.0));
+        assert_eq!(parse_sheet_number("-12,5"), Some(-12.5));
+        assert_eq!(parse_sheet_number("  42  "), Some(42.0));
+        assert_eq!(parse_sheet_number("abc"), None);
+        assert_eq!(parse_sheet_number(""), None);
+        assert_eq!(parse_sheet_number("12a"), None);
+    }
+
+    #[test]
+    fn parse_sheet_date_formats() {
+        assert_eq!(
+            parse_sheet_date("2026-12-04"),
+            Some((2026, 12, 4, 0.0))
+        );
+        assert_eq!(
+            parse_sheet_date("2026-2-4"),
+            Some((2026, 2, 4, 0.0))
+        );
+        assert_eq!(
+            parse_sheet_date("04/12/2026"),
+            Some((2026, 12, 4, 0.0))
+        );
+        assert_eq!(
+            parse_sheet_date("04-12-2026"),
+            Some((2026, 12, 4, 0.0))
+        );
+        // Jam ikut jadi pecahan hari (13:06 = 47160 detik).
+        let (_, _, _, frac) = parse_sheet_date("2026-07-01 13:06").expect("jam");
+        assert!((frac - 47160.0 / 86400.0).abs() < 1e-9);
+        assert_eq!(parse_sheet_date("2026-13-01"), None);
+        assert_eq!(parse_sheet_date("2026-02-30"), None);
+        assert_eq!(parse_sheet_date("bukan tanggal"), None);
+    }
+
+    #[test]
+    fn oadate_serial_matches_csharp() {
+        // ToOADate: 1899-12-30 = 0; 1900-01-01 = 2; 1900-02-28 = 60;
+        // 1900-03-01 = 61 (bug 1900 terkandung dalam epoch).
+        assert_eq!(date_to_oadate(1899, 12, 30, 0.0), Some(0.0));
+        assert_eq!(date_to_oadate(1900, 1, 1, 0.0), Some(2.0));
+        assert_eq!(date_to_oadate(1900, 2, 28, 0.0), Some(60.0));
+        assert_eq!(date_to_oadate(1900, 3, 1, 0.0), Some(61.0));
+        assert_eq!(date_to_oadate(2026, 12, 4, 0.0), Some(46360.0));
+        assert_eq!(date_to_oadate(2026, 2, 30, 0.0), None);
+    }
+
+    #[test]
+    fn map_for_write_like_csharp() {
+        use SheetColKind as K;
+        // Kosong -> RAW "".
+        let m = map_for_write("", K::Text);
+        assert_eq!(m.mode, CellInputMode::Raw);
+        assert_eq!(m.value, serde_json::Value::String(String::new()));
+        // Formula -> USER_ENTERED (satu-satunya).
+        let m = map_for_write("=SUM(A1:A2)", K::Number);
+        assert_eq!(m.mode, CellInputMode::UserEntered);
+        assert_eq!(m.value, serde_json::json!("=SUM(A1:A2)"));
+        // Angka di kolom angka -> RAW number.
+        let m = map_for_write("72", K::Number);
+        assert_eq!(m.mode, CellInputMode::Raw);
+        assert_eq!(m.value, serde_json::json!(72.0));
+        let m = map_for_write("1.234,5", K::Number);
+        assert_eq!(m.value, serde_json::json!(1234.5));
+        // Angka yang tidak bisa diparse -> RAW teks (bukan USER_ENTERED).
+        let m = map_for_write("72x", K::Number);
+        assert_eq!(m.mode, CellInputMode::Raw);
+        assert_eq!(m.value, serde_json::json!("72x"));
+        // Tanggal di kolom tanggal -> RAW serial OADate.
+        let m = map_for_write("2026-12-04", K::Date);
+        assert_eq!(m.mode, CellInputMode::Raw);
+        assert_eq!(m.value, serde_json::json!(46360.0));
+        // ID ber-nol di depan di kolom teks -> RAW teks (tidak jadi 123).
+        let m = map_for_write("00123", K::Text);
+        assert_eq!(m.mode, CellInputMode::Raw);
+        assert_eq!(m.value, serde_json::json!("00123"));
+        // Teks mirip tanggal di kolom teks -> RAW teks.
+        let m = map_for_write("2026-12-04", K::Text);
+        assert_eq!(m.value, serde_json::json!("2026-12-04"));
+        // Angka di kolom teks -> RAW teks (bukan number).
+        let m = map_for_write("72", K::Text);
+        assert_eq!(m.value, serde_json::json!("72"));
+    }
+
+    #[test]
+    fn parse_range_start_like_csharp() {
+        assert_eq!(parse_range_start("A3:Z"), (3, 0));
+        assert_eq!(parse_range_start("ALL DATA REGULER!AA10:AB"), (10, 26));
+        assert_eq!(parse_range_start("J14"), (14, 9));
+        assert_eq!(parse_range_start("A1:Z"), (1, 0));
+        assert_eq!(parse_range_start("$A$3:$Z"), (3, 0));
+        assert_eq!(parse_range_start("EDITOR HARIAN!J14"), (14, 9));
+        assert_eq!(parse_range_start(""), (1, 0));
+    }
+
+    #[test]
+    fn width_update_requests_shape() {
+        let body = build_width_update_requests(123, 0, &[(0, 177.0), (1, 20.0), (2, 103.2)]);
+        let reqs = body["requests"].as_array().expect("requests");
+        // Lebar 20 (< 30) tidak dikirim.
+        assert_eq!(reqs.len(), 2);
+        let r0 = &reqs[0]["updateDimensionProperties"];
+        assert_eq!(r0["range"]["sheetId"], serde_json::json!(123));
+        assert_eq!(r0["range"]["dimension"], serde_json::json!("COLUMNS"));
+        assert_eq!(r0["range"]["startIndex"], serde_json::json!(0));
+        assert_eq!(r0["range"]["endIndex"], serde_json::json!(1));
+        assert_eq!(r0["properties"]["pixelSize"], serde_json::json!(177));
+        assert_eq!(r0["fields"], serde_json::json!("pixelSize"));
+        // Kolom ke-2 (indeks 2) + start_col 5 -> 7..8.
+        let body2 = build_width_update_requests(7, 5, &[(2, 100.0)]);
+        assert_eq!(
+            body2["requests"][0]["updateDimensionProperties"]["range"]["startIndex"],
+            serde_json::json!(7)
+        );
+        assert!(build_width_update_requests(1, 0, &[])
+            .get("requests")
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .is_empty());
+    }
+
+    #[test]
+    fn metadata_parses_gid_and_widths() {
+        let json = r#"{"sheets":[
+            {"properties":{"sheetId":987,"title":"ALL DATA REGULER"},
+             "data":[{"columnMetadata":[{"pixelSize":177},{"pixelSize":103.2},{}, {"pixelSize":0}]}]},
+            {"properties":{"sheetId":5,"title":"EDITOR HARIAN"},"data":[]}
+        ]}"#;
+        let meta: SpreadsheetMetadata = serde_json::from_str(json).expect("parse");
+        assert_eq!(meta.sheets.len(), 2);
+        let first = &meta.sheets[0];
+        assert_eq!(first.properties.sheet_id, 987);
+        assert_eq!(first.properties.title, "ALL DATA REGULER");
+        let widths: Vec<f32> = first.data[0]
+            .column_metadata
+            .iter()
+            .map(|c| c.pixel_size.unwrap_or(0.0))
+            .collect();
+        assert_eq!(widths, vec![177.0, 103.2, 0.0, 0.0]);
     }
 }

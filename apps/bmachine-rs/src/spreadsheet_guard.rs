@@ -305,6 +305,169 @@ pub fn describe_mismatches(mismatches: &[AnchorMismatch], headers: &[String]) ->
     )
 }
 
+// ================= Filter + copy/paste (paritas C# 4 Des 2026) =================
+// Port `SpreadsheetViewModel.FilterRows` (teks + tanggal) dan
+// `CopyId` (menu "Copy Row ID") — dipakai tampilan + Simpan agar
+// pemetaan baris jendela -> baris absolut TIDAK PERNAH memakai
+// posisi jendela saat filter aktif (ANTI-MENCLOK).
+
+/// Indeks baris `rows` yang lolos filter C# FilterRows:
+/// (1) teks — potongan dipisah " AND " / " and " (case-sensitive
+/// seperti C#), tiap potongan harus cocok; potongan `kolom:nilai`
+/// mencari di kolom yang headernya mengandung nama kolom
+/// (case-insensitive), bila tidak ada kolom yang cocok fallback ke
+/// semua sel dengan teks lengkap potongan; tanpa ':' cari di semua
+/// sel (contains, case-insensitive). (2) tanggal — nilai kolom
+/// "ORDER TIME" harus diawali `yyyy-MM-dd`; bila tidak ada kolom
+/// ORDER TIME, filter tanggal diabaikan (seperti C#).
+/// `date_filter`: Some("yyyy-MM-dd") atau None.
+pub fn filter_row_indices(
+    rows: &[Vec<String>],
+    headers: &[String],
+    query: &str,
+    date_filter: Option<&str>,
+) -> Vec<usize> {
+    let parts = split_and_parts(query);
+    let time_col = date_filter
+        .and_then(|_| headers.iter().position(|h| h.to_uppercase().contains("ORDER TIME")));
+    let mut out = Vec::new();
+    for (idx, row) in rows.iter().enumerate() {
+        if let (Some(df), Some(tc)) = (date_filter, time_col) {
+            let v = row.get(tc).map(|s| s.as_str()).unwrap_or("");
+            if !v.starts_with(df) {
+                continue;
+            }
+        }
+        let mut ok = true;
+        for p in &parts {
+            if !row_matches_part(row, headers, p) {
+                ok = false;
+                break;
+            }
+        }
+        if ok {
+            out.push(idx);
+        }
+    }
+    out
+}
+
+/// Pisah query seperti C# `Split([" AND ", " and "])`.
+fn split_and_parts(query: &str) -> Vec<String> {
+    let mut parts = vec![query.to_string()];
+    for sep in [" AND ", " and "] {
+        let mut next = Vec::new();
+        for p in parts {
+            for s in p.split(sep) {
+                next.push(s.to_string());
+            }
+        }
+        parts = next;
+    }
+    parts
+        .into_iter()
+        .map(|p| p.trim().to_string())
+        .filter(|p| !p.is_empty())
+        .collect()
+}
+
+/// Satu potongan pencarian cocok di satu baris?
+fn row_matches_part(row: &[String], headers: &[String], part: &str) -> bool {
+    let lower = part.to_lowercase();
+    if let Some(ci) = lower.find(':') {
+        if ci > 0 {
+            let col_name = lower[..ci].trim();
+            let search = lower[ci + 1..].trim();
+            let targets: Vec<usize> = headers
+                .iter()
+                .enumerate()
+                .filter(|(_, h)| h.to_lowercase().contains(col_name))
+                .map(|(i, _)| i)
+                .collect();
+            if !targets.is_empty() {
+                return targets.iter().any(|&c| {
+                    row.get(c)
+                        .map(|v| v.to_lowercase().contains(search))
+                        .unwrap_or(false)
+                });
+            }
+            // Fallback C#: cari teks lengkap (termasuk ':') di semua sel.
+        }
+    }
+    row.iter().any(|v| v.to_lowercase().contains(&lower))
+}
+
+/// Teks untuk Ctrl+C: bila > 1 baris terpilih, nilai kolom fokus
+/// baris-baris terpilih (satu per baris, ala Excel); bila satu baris,
+/// nilai sel aktif. Dipakai copy-cells (Rust membacanya dari grid
+/// jendela + menulis clipboard via platform::copy_to_clipboard).
+pub fn copy_selection_text(
+    grid: &[Vec<String>],
+    focus_col: usize,
+    selected: &[bool],
+    active_row: usize,
+    active_col: usize,
+) -> String {
+    let sel_count = selected.iter().filter(|s| **s).count();
+    if sel_count > 1 {
+        let mut lines = Vec::new();
+        for (r, s) in selected.iter().enumerate() {
+            if *s {
+                lines.push(
+                    grid.get(r)
+                        .and_then(|row| row.get(focus_col))
+                        .cloned()
+                        .unwrap_or_default(),
+                );
+            }
+        }
+        lines.join("\n")
+    } else {
+        grid.get(active_row)
+            .and_then(|row| row.get(active_col))
+            .cloned()
+            .unwrap_or_default()
+    }
+}
+
+/// ID baris untuk "SALIN ID" (C# CopyId): kolom pertama yang
+/// headernya mengandung "ID" (case-insensitive — C# case-sensitive
+/// "ID", header kantor huruf besar semua); bila tidak ada, kolom
+/// kunci; bila kosong juga, "".
+pub fn copy_row_id(row: &[String], headers: &[String], key_col: Option<usize>) -> String {
+    if let Some(i) = headers
+        .iter()
+        .position(|h| h.to_uppercase().contains("ID"))
+    {
+        if let Some(v) = row.get(i) {
+            if !v.trim().is_empty() {
+                return v.clone();
+            }
+        }
+    }
+    match key_col {
+        Some(k) => row.get(k).cloned().unwrap_or_default(),
+        None => String::new(),
+    }
+}
+
+/// Pecah teks clipboard jadi nilai per baris (Ctrl+V): pisah
+/// baris, buang ekor kosong (salinan Excel diakhiri newline), tiap
+/// baris ambil kolom pertama bila ada Tab (tempel satu kolom).
+pub fn parse_paste_lines(text: &str) -> Vec<String> {
+    let mut lines: Vec<String> = text
+        .split('\n')
+        .map(|l| {
+            let l = l.strip_suffix('\r').unwrap_or(l);
+            l.split('\t').next().unwrap_or("").to_string()
+        })
+        .collect();
+    while lines.last().map(|l| l.is_empty()).unwrap_or(false) {
+        lines.pop();
+    }
+    lines
+}
+
 /// Satu perubahan yang belum dikirim ke sheet (skema JSON C# +
 /// `RowKey` — kunci tetap baris, ANTI-MENCLOK). Draft lama tanpa
 /// `RowKey` tetap bisa dibaca (`#[serde(default)]` -> kunci kosong)
@@ -461,10 +624,40 @@ pub struct SpreadsheetState {
     /// Edit sel TIDAK diblokir selama flight; draft yang masuk selama
     /// flight dipertahankan di tick SavePushed (lihat main.rs).
     pub saving_live: bool,
+    /// Filter tampil (paritas C# 4 Des 2026 — sesi saja, tidak
+    /// dipersist): teks pencarian + tanggal (yyyy-MM-dd, Some =
+    /// filter TODAY atau tanggal lain). Filter TIDAK mengubah
+    /// `loaded` — jendela dihitung dari indeks (lihat view_window).
+    pub search_query: String,
+    pub date_filter: Option<String>,
+    /// Kolom tersembunyi per indeks (C# Spreadsheet.HiddenColumns —
+    /// dipersist main.rs sebagai indeks dipisah koma). true =
+    /// tersembunyi; lebar tampil 0 (lihat display_columns).
+    pub hidden: Vec<bool>,
+    /// Lebar kolom saat dimuat (SEBELUM override DB — dipakai
+    /// changed_widths untuk sinkronisasi lebar ke sheet, seperti C#
+    /// OriginalWidthPixels dari metadata; diisi main.rs di
+    /// apply_live_to_state).
+    pub loaded_widths: Vec<f32>,
+    /// Cache indeks jendela terakhir (posisi jendela -> indeks
+    /// absolut) — dipakai view_row_absolute supaya edit/fill/clear
+    /// saat filter aktif TIDAK memakai posisi jendela. Diisi tiap
+    /// view_window; valid bila panjangnya == loaded.len().
+    view_cache: std::cell::RefCell<Vec<usize>>,
 }
 
 /// Jumlah baris per halaman jendela grid.
 pub const SHEET_PAGE_SIZE: usize = 100;
+
+/// Hasil jendela tampil setelah filter (dipakai push grid): baris
+/// tampil + baris asli yang sama + nomor baris sheet absolut per
+/// baris jendela (gutter) + total terfilter.
+pub struct SheetView {
+    pub win_display: Vec<Vec<String>>,
+    pub win_loaded: Vec<Vec<String>>,
+    pub row_nums: Vec<i32>,
+    pub total: usize,
+}
 
 impl SpreadsheetState {
     pub fn new(
@@ -491,6 +684,11 @@ impl SpreadsheetState {
             anchors,
             drafts: Vec::new(),
             saving_live: false,
+            search_query: String::new(),
+            date_filter: None,
+            hidden: vec![false; column_count],
+            loaded_widths: Vec::new(),
+            view_cache: std::cell::RefCell::new(Vec::new()),
         }
     }
 
@@ -517,6 +715,11 @@ impl SpreadsheetState {
         self.first_sheet_row = first_sheet_row;
         self.live = true;
         self.page_start = 0;
+        // Kolom baru: pertahankan status sembunyi per indeks lama.
+        let mut h = std::mem::take(&mut self.hidden);
+        h.resize(self.column_count, false);
+        self.hidden = h;
+        self.view_cache.borrow_mut().clear();
     }
 
     /// Kembali ke model lokal 7 kolom (offline / tanpa kredensial).
@@ -531,6 +734,190 @@ impl SpreadsheetState {
             .collect();
         self.live = false;
         self.page_start = 0;
+        let mut h = std::mem::take(&mut self.hidden);
+        h.resize(self.column_count, false);
+        self.hidden = h;
+        self.view_cache.borrow_mut().clear();
+    }
+
+    // ===== Filter tampil + sembunyikan kolom + lebar (4 Des 2026) =====
+
+    /// Atur filter tampil (pencarian + tanggal); halaman kembali ke
+    /// awal, cache jendela dibersihkan.
+    pub fn set_filter(&mut self, query: String, date: Option<String>) {
+        self.search_query = query;
+        self.date_filter = date;
+        self.page_start = 0;
+        self.view_cache.borrow_mut().clear();
+    }
+
+    /// True bila ada filter aktif (teks tak-kosong / tanggal).
+    pub fn has_filter(&self) -> bool {
+        !self.search_query.trim().is_empty() || self.date_filter.is_some()
+    }
+
+    /// Indeks baris tampil (terfilter atau semua) atas `display`
+    /// (loaded + draft — nilai draft ikut dicari, seperti C# yang
+    /// memfilter Rows yang sudah berisi edit).
+    pub fn view_indices(&self, display: &[Vec<String>]) -> Vec<usize> {
+        if !self.has_filter() {
+            return (0..display.len()).collect();
+        }
+        filter_row_indices(
+            display,
+            &self.headers,
+            &self.search_query,
+            self.date_filter.as_deref(),
+        )
+    }
+
+    /// Jendela tampil (halaman) + nomor baris sheet absolut per baris
+    /// jendela (gutter) + total terfilter. Mengisi cache indeks untuk
+    /// view_row_absolute. `display` = loaded + draft; `win_loaded` =
+    /// nilai ASLI baris yang sama (grid-orig).
+    pub fn view_window(&self, display: &[Vec<String>]) -> SheetView {
+        let idx = self.view_indices(display);
+        let total = idx.len();
+        let start = self.page_start.min(total);
+        let end = (start + self.page_size).min(total);
+        let win_idx = &idx[start..end];
+        let win_display: Vec<Vec<String>> = win_idx
+            .iter()
+            .map(|&i| display.get(i).cloned().unwrap_or_default())
+            .collect();
+        let win_loaded: Vec<Vec<String>> = win_idx
+            .iter()
+            .map(|&i| {
+                self.loaded
+                    .get(i)
+                    .cloned()
+                    .unwrap_or_else(|| vec![String::new(); self.column_count])
+            })
+            .collect();
+        let row_nums: Vec<i32> = win_idx
+            .iter()
+            .map(|&i| self.first_sheet_row + i as i32)
+            .collect();
+        *self.view_cache.borrow_mut() = idx;
+        SheetView {
+            win_display,
+            win_loaded,
+            row_nums,
+            total,
+        }
+    }
+
+    /// Indeks absolut (di loaded/display) baris jendela ke-`window_row`
+    /// — ANTI-MENCLOK: pemetaan edit/fill/clear/simpan saat filter
+    /// aktif memakai cache jendela terakhir, BUKAN page_start + r.
+    /// Fallback identitas bila cache tidak cocok (mis. belum ada push
+    /// sejak filter diubah — tidak terjadi di alur normal karena
+    /// setiap perubahan filter langsung push).
+    pub fn view_row_absolute(&self, window_row: usize) -> usize {
+        let cache = self.view_cache.borrow();
+        if cache.len() == self.loaded.len() {
+            if let Some(&abs) = cache.get(self.page_start + window_row) {
+                return abs;
+            }
+        }
+        self.page_start + window_row
+    }
+
+    /// Indeks absolut baris-baris jendela (untuk merge saat Simpan):
+    /// `page_len` baris mulai `page_start` dari jendela tampil.
+    pub fn view_absolute_indices(
+        &self,
+        display: &[Vec<String>],
+        page_start: usize,
+        page_len: usize,
+    ) -> Vec<usize> {
+        let idx = self.view_indices(display);
+        idx.iter().skip(page_start).take(page_len).copied().collect()
+    }
+
+    /// Atur kolom tersembunyi dari indeks (dipakai load dari DB
+    /// `Spreadsheet.HiddenColumns`).
+    pub fn set_hidden_columns(&mut self, indices: &[usize]) {
+        self.hidden = vec![false; self.column_count];
+        for &i in indices {
+            if i < self.hidden.len() {
+                self.hidden[i] = true;
+            }
+        }
+    }
+
+    /// Balik status sembunyi satu kolom; mengembalikan true bila kini
+    /// tersembunyi.
+    pub fn toggle_hidden(&mut self, col: usize) -> bool {
+        if col >= self.hidden.len() {
+            return false;
+        }
+        self.hidden[col] = !self.hidden[col];
+        self.hidden[col]
+    }
+
+    /// Tampilkan semua kolom lagi (C# ShowAllColumns).
+    pub fn show_all_columns(&mut self) {
+        for h in self.hidden.iter_mut() {
+            *h = false;
+        }
+    }
+
+    /// Indeks kolom tersembunyi (dipersist ke DB).
+    pub fn hidden_indices(&self) -> Vec<usize> {
+        self.hidden
+            .iter()
+            .enumerate()
+            .filter(|(_, h)| **h)
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    /// Definisi kolom untuk tampil: kolom tersembunyi lebarnya 0
+    /// (offset kumulatif + hit-test Rust ikut 0 — kolom dilewati).
+    pub fn display_columns(&self) -> Vec<crate::sheet_model::DynColumn> {
+        self.columns
+            .iter()
+            .enumerate()
+            .map(|(i, c)| {
+                let mut d = c.clone();
+                if self.hidden.get(i).copied().unwrap_or(false) {
+                    d.width_px = 0.0;
+                }
+                d
+            })
+            .collect()
+    }
+
+    /// Simpan lebar saat dimuat (acuan changed_widths — diisi main.rs
+    /// dari lebar heuristik SEBELUM override DB).
+    pub fn set_loaded_widths(&mut self, widths: Vec<f32>) {
+        self.loaded_widths = widths;
+    }
+
+    /// Lebar yang berubah >= 1px sejak dimuat (dan >= 30px) — untuk
+    /// sinkronisasi ke sheet saat Simpan (C# hanya mengirim yang
+    /// berubah dari OriginalWidthPixels).
+    pub fn changed_widths(&self) -> Vec<(usize, f32)> {
+        self.columns
+            .iter()
+            .enumerate()
+            .filter_map(|(i, c)| {
+                let orig = self.loaded_widths.get(i).copied().unwrap_or(0.0);
+                if (c.width_px - orig).abs() >= 1.0 && c.width_px >= 30.0 {
+                    Some((i, c.width_px))
+                } else {
+                    None
+                }
+            })
+            .collect()
+    }
+
+    /// Setelah lebar berhasil disinkronkan ke sheet: jadikan lebar
+    /// saat ini sebagai acuan supaya Simpan berikutnya tidak mengirim
+    /// ulang (C# meng-update OriginalWidthPixels).
+    pub fn mark_widths_synced(&mut self) {
+        self.loaded_widths = self.columns.iter().map(|c| c.width_px).collect();
     }
 
     /// Jendela baris yang dirender Slint dari `rows` penuh
@@ -958,5 +1345,230 @@ mod tests {
         assert!(applied.is_empty());
         assert_eq!(remaining.len(), 1);
         assert!(rows.iter().all(|r| r[1] == "DONE"));
+    }
+
+    #[test]
+    fn filter_rows_text_and_colon_and_and() {
+        let headers = vec![
+            "NO FAKTUR".to_string(),
+            "ORDER TIME".to_string(),
+            "SEKOLAH".to_string(),
+            "STATUS".to_string(),
+        ];
+        let rows = vec![
+            row(&["F001", "2026-12-04 09:00", "SDN A", "SELESAI"]),
+            row(&["F002", "2026-12-03 10:00", "SDN B", "PROSES"]),
+            row(&["F003", "2026-12-04 11:00", "PAUD C", "SELESAI"]),
+        ];
+        // Cari bebas (case-insensitive, semua sel).
+        assert_eq!(filter_row_indices(&rows, &headers, "sdn", None), vec![0, 1]);
+        assert_eq!(filter_row_indices(&rows, &headers, "SDN A", None), vec![0]);
+        // AND: kedua potongan harus cocok.
+        assert_eq!(
+            filter_row_indices(&rows, &headers, "sdn AND selesai", None),
+            vec![0]
+        );
+        assert_eq!(
+            filter_row_indices(&rows, &headers, "sdn and proses", None),
+            vec![1]
+        );
+        // kolom:nilai — header mengandung nama kolom.
+        assert_eq!(
+            filter_row_indices(&rows, &headers, "status:selesai", None),
+            vec![0, 2]
+        );
+        assert_eq!(
+            filter_row_indices(&rows, &headers, "sekolah:paud", None),
+            vec![2]
+        );
+        // Kolom tidak dikenal -> fallback semua sel (teks lengkap).
+        assert_eq!(
+            filter_row_indices(&rows, &headers, "tidakada:selesai", None),
+            Vec::<usize>::new()
+        );
+        // Kosong -> semua.
+        assert_eq!(
+            filter_row_indices(&rows, &headers, "", None),
+            vec![0, 1, 2]
+        );
+        assert_eq!(
+            filter_row_indices(&rows, &headers, "   ", None),
+            vec![0, 1, 2]
+        );
+    }
+
+    #[test]
+    fn filter_rows_today_targets_order_time() {
+        let headers = vec![
+            "NO FAKTUR".to_string(),
+            "ORDER TIME".to_string(),
+            "SEKOLAH".to_string(),
+        ];
+        let rows = vec![
+            row(&["F001", "2026-12-04 09:00", "SDN A"]),
+            row(&["F002", "2026-12-03 10:00", "SDN B"]),
+            row(&["F003", "2026-12-04 11:00", "PAUD C"]),
+        ];
+        // Hanya baris yang ORDER TIME-nya diawali tanggal itu.
+        assert_eq!(
+            filter_row_indices(&rows, &headers, "", Some("2026-12-04")),
+            vec![0, 2]
+        );
+        // Dikombinasi dengan teks.
+        assert_eq!(
+            filter_row_indices(&rows, &headers, "paud", Some("2026-12-04")),
+            vec![2]
+        );
+        // Tanpa kolom ORDER TIME -> filter tanggal diabaikan.
+        let headers2 = vec!["NO FAKTUR".to_string(), "SEKOLAH".to_string()];
+        let rows2 = vec![row(&["F001", "SDN A"]), row(&["F002", "SDN B"])];
+        assert_eq!(
+            filter_row_indices(&rows2, &headers2, "", Some("2026-12-04")),
+            vec![0, 1]
+        );
+    }
+
+    #[test]
+    fn view_window_maps_through_filter_not_position() {
+        // ANTI-MENCLOK (bukti unit): saat filter aktif, baris jendela
+        // ke-0 BUKAN baris loaded ke-0 — pemetaan edit harus memakai
+        // indeks terfilter, bukan page_start + r.
+        let mut state = SpreadsheetState::new(
+            "id".into(),
+            "S".into(),
+            4,
+            3,
+            vec![
+                row(&["F001", "SDN A", "SD"]),
+                row(&["F002", "SDN B", "SD"]),
+                row(&["F003", "SDN C", "SD"]),
+            ],
+            Some(0),
+        );
+        state.set_headers(vec![
+            "NO FAKTUR".to_string(),
+            "SEKOLAH".to_string(),
+            "JENJANG".to_string(),
+        ]);
+        state.set_filter("sdn c".to_string(), None);
+        let display = state.loaded.clone();
+        let view = state.view_window(&display);
+        assert_eq!(view.total, 1);
+        assert_eq!(view.win_display, vec![row(&["F003", "SDN C", "SD"])]);
+        // Gutter = nomor baris sheet asli (4 + indeks 2 = 6).
+        assert_eq!(view.row_nums, vec![6]);
+        // Baris jendela 0 -> absolut 2 (bukan 0).
+        assert_eq!(state.view_row_absolute(0), 2);
+        // Edit lewat pemetaan ini mendarat di kunci yang benar.
+        assert!(state.record_edit(state.view_row_absolute(0), 1, "SDN C", "SDN C EDIT"));
+        assert_eq!(state.drafts[0].row_key, "F003");
+        // Tanpa filter: identitas.
+        state.set_filter(String::new(), None);
+        let view2 = state.view_window(&display);
+        assert_eq!(view2.total, 3);
+        assert_eq!(state.view_row_absolute(1), 1);
+    }
+
+    #[test]
+    fn hide_column_zeroes_width_and_toggles() {
+        let mut state = SpreadsheetState::new(
+            "id".into(),
+            "S".into(),
+            1,
+            3,
+            vec![row(&["A", "B", "C"])],
+            Some(0),
+        );
+        assert!(state.hidden_indices().is_empty());
+        assert!(state.toggle_hidden(1));
+        assert_eq!(state.hidden_indices(), vec![1]);
+        let cols = state.display_columns();
+        assert_eq!(cols.len(), 3);
+        // Kolom tersembunyi lebar 0; yang lain tetap.
+        assert_eq!(cols[1].width_px, 0.0);
+        assert!(!state.toggle_hidden(1));
+        assert!(state.hidden_indices().is_empty());
+        state.set_hidden_columns(&[0, 2]);
+        assert_eq!(state.hidden_indices(), vec![0, 2]);
+        state.show_all_columns();
+        assert!(state.hidden_indices().is_empty());
+        // Indeks di luar jangkauan diabaikan.
+        state.set_hidden_columns(&[99]);
+        assert!(state.hidden_indices().is_empty());
+    }
+
+    #[test]
+    fn changed_widths_only_reports_real_changes() {
+        let mut state = SpreadsheetState::new(
+            "id".into(),
+            "S".into(),
+            1,
+            2,
+            vec![row(&["A", "B"])],
+            Some(0),
+        );
+        state.set_loaded_widths(vec![100.0, 200.0]);
+        assert!(state.changed_widths().is_empty());
+        // Ubah lebar kolom 1 (simulasi resize nanti).
+        state.columns[1].width_px = 250.0;
+        assert_eq!(state.changed_widths(), vec![(1, 250.0)]);
+        // Selisih < 1px bukan perubahan; < 30px tidak dikirim.
+        state.columns[1].width_px = 200.4;
+        assert!(state.changed_widths().is_empty());
+        state.columns[0].width_px = 20.0;
+        assert!(state.changed_widths().is_empty());
+        state.mark_widths_synced();
+        assert!(state.changed_widths().is_empty());
+    }
+
+    #[test]
+    fn copy_selection_and_row_id() {
+        let headers = vec![
+            "NO FAKTUR".to_string(),
+            "SEKOLAH".to_string(),
+            "STATUS".to_string(),
+        ];
+        let grid = vec![
+            row(&["F001", "SDN A", "SELESAI"]),
+            row(&["F002", "SDN B", "PROSES"]),
+            row(&["F003", "SDN C", "SELESAI"]),
+        ];
+        // Satu sel aktif.
+        assert_eq!(
+            copy_selection_text(&grid, 1, &[true, false, false], 0, 1),
+            "SDN A"
+        );
+        // Multi-baris: kolom fokus semua baris terpilih.
+        assert_eq!(
+            copy_selection_text(&grid, 1, &[true, false, true], 0, 1),
+            "SDN A\nSDN C"
+        );
+        // CopyId: kolom header mengandung "ID" — di sini tidak ada
+        // "ID" di header ("NO FAKTUR" tidak mengandung "ID") -> kunci.
+        assert_eq!(copy_row_id(&grid[1], &headers, Some(0)), "F002");
+        // Bila ada kolom ID TRELLO, itu yang dipakai.
+        let headers2 = vec![
+            "NO FAKTUR".to_string(),
+            "ID TRELLO".to_string(),
+            "SEKOLAH".to_string(),
+        ];
+        let row2 = row(&["F002", "abc123", "SDN B"]);
+        assert_eq!(copy_row_id(&row2, &headers2, Some(0)), "abc123");
+    }
+
+    #[test]
+    fn paste_lines_split_and_trim() {
+        assert_eq!(parse_paste_lines("SDN A\n"), vec!["SDN A"]);
+        assert_eq!(
+            parse_paste_lines("SDN A\r\nSDN B\r\n"),
+            vec!["SDN A", "SDN B"]
+        );
+        // Salinan multi-kolom Excel: ambil kolom pertama saja.
+        assert_eq!(
+            parse_paste_lines("SDN A\tSD\nSDN B\tSD\n"),
+            vec!["SDN A", "SDN B"]
+        );
+        assert_eq!(parse_paste_lines(""), Vec::<String>::new());
+        assert_eq!(parse_paste_lines("\n\n"), Vec::<String>::new());
     }
 }

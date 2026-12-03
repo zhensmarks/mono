@@ -181,6 +181,15 @@ export component SpreadsheetComponent inherits Rectangle {
     in-out property <bool> has-draft: false;
     in-out property <int> draft-count: 0;
     in-out property <float> zoom-level: 1.0;
+    // Filter tanggal TODAY aktif (tombol toolbar — state tampil saja,
+    // filter sebenarnya dipegang Rust).
+    in-out property <bool> date-filter-active: false;
+    // Menu sembunyikan kolom terbuka (panel di bawah toolbar).
+    in-out property <bool> col-menu-open: false;
+    // Nomor baris sheet absolut per baris jendela (didorong Rust saat
+    // filter aktif — gutter + footer tidak lagi memakai
+    // row-num-base + r yang salah saat baris terfilter).
+    in-out property <[int]> row-nums: [];
 
     // Sel aktif saat ini: row 0-based DALAM JENDELA halaman, col 0-based.
     in-out property <int> active-row: 0;
@@ -212,6 +221,24 @@ export component SpreadsheetComponent inherits Rectangle {
     callback cal-open(string);
     callback cal-nav(int);
     callback add-row();
+    // Paritas C# 4 Des 2026 (diteruskan ke Rust via main.rs +
+    // windows.slint/modul.slint oleh koordinator; sebelum di-wire,
+    // callback ini no-op dan UI tetap jalan):
+    // search-changed = kotak pencarian difungsikan (filter isi sheet,
+    // C# FilterRows: AND + `kolom:nilai`); filter-today = filter
+    // tanggal TODAY (kolom ORDER TIME); toggle-column = sembunyikan/
+    // tampilkan kolom (arg -1 = tampilkan semua); zoom-changed =
+    // zoom dipersist (Configs.Spreadsheet.ZoomLevel 0,5–3,0);
+    // copy-cells = Ctrl+C (sel aktif / baris terpilih kolom fokus);
+    // copy-row-id = SALIN ID baris jendela (C# Copy Row ID);
+    // paste-cells = Ctrl+V (tempel ke sel aktif / baris terpilih).
+    callback search-changed(string);
+    callback filter-today();
+    callback toggle-column(int);
+    callback zoom-changed(float);
+    callback copy-cells();
+    callback copy-row-id(int);
+    callback paste-cells();
     // Pindah halaman jendela grid (Rust menggeser page-start + mendorong
     // ulang jendela; no-op bila sudah di ujung).
     callback prev-page();
@@ -267,26 +294,28 @@ export component SpreadsheetComponent inherits Rectangle {
     property <int> row-count: root.grid.length;
     property <int> col-count: root.col-headers.length;
     // Lebar isi grid (gutter 42px + seluruh kolom) + tinggi isi
-    // (padding 2px + header 28px + baris 32px).
-    property <float> content-width: 42 + (root.col-count > 0 ? root.col-x-offsets[root.col-count - 1] + root.col-widths[root.col-count - 1] : 0);
-    property <length> content-height: 2px + 28px + root.row-count * 32px;
+    // (padding 2px + header 28px + baris 32px) — SEMUANYA diskalakan
+    // zoom-level (C# ScaleTransform pada DataGrid; font tetap supaya
+    // tetap terbaca di zoom kecil).
+    property <float> content-width: (42 + (root.col-count > 0 ? root.col-x-offsets[root.col-count - 1] + root.col-widths[root.col-count - 1] : 0)) * root.zoom-level;
+    property <length> content-height: 2px + 28px * root.zoom-level + root.row-count * 32px * root.zoom-level;
 
     // Geometri overlay dropdown & kalender (KOORDINAT ISI Flickable —
     // overlay kini anak content-rect, jadi ikut scroll + terpotong
     // viewport; dulu anak root dengan grid-rect.x/y + hdr-*.x).
-    property <length> dd-list-height: root.dd-items.length * 32px + 2px;
+    property <length> dd-list-height: root.dd-items.length * 32px * root.zoom-level + 2px;
     // Opsi dropdown kolom aktif (properti murni — `for` tidak boleh
     // memanggil fungsi impure seperti dropdown-items()).
     property <[string]> dd-items: root.active-col >= 0 && root.active-col < root.col-items.length ? root.col-items[root.active-col] : [];
-    property <length> dd-cell-top: 1px + 28px + root.active-row * 32px;
-    property <length> dd-col-x: 1px + 42px + (root.active-col >= 0 && root.active-col < root.col-count ? root.col-x-offsets[root.active-col] * 1px : 0px);
-    property <length> dd-col-width: root.active-col >= 0 && root.active-col < root.col-count ? root.col-widths[root.active-col] * 1px : 120px;
-    property <bool> dd-below: root.dd-cell-top + 32px + root.dd-list-height <= root.content-height - 8px;
+    property <length> dd-cell-top: 1px + 28px * root.zoom-level + root.active-row * 32px * root.zoom-level;
+    property <length> dd-col-x: 1px + 42px * root.zoom-level + (root.active-col >= 0 && root.active-col < root.col-count ? root.col-x-offsets[root.active-col] * root.zoom-level * 1px : 0px);
+    property <length> dd-col-width: root.active-col >= 0 && root.active-col < root.col-count ? root.col-widths[root.active-col] * root.zoom-level * 1px : 120px;
+    property <bool> dd-below: root.dd-cell-top + 32px * root.zoom-level + root.dd-list-height <= root.content-height - 8px;
     // Tinggi kalender: header 32 + nama hari 20 + 6 baris × 28 +
     // 7 celah × 2 + padding 4×2 = 242px (228px sebelumnya memotong
     // setengah baris minggu ke-6, mis. tgl 30 November 2026).
     property <length> cal-height: 242px;
-    property <bool> cal-below: root.dd-cell-top + 32px + root.cal-height <= root.content-height - 8px;
+    property <bool> cal-below: root.dd-cell-top + 32px * root.zoom-level + root.cal-height <= root.content-height - 8px;
     // Jepit horizontal supaya overlay tidak keluar isi (kolom paling
     // kanan: kalender 240px akan terpotong di tepi isi).
     property <length> dd-x: max(0px, min(root.dd-col-x, root.content-width * 1px - max(root.dd-col-width, 120px)));
@@ -342,6 +371,19 @@ export component SpreadsheetComponent inherits Rectangle {
             root.focus-col = max(root.col-count - 1, 0);
         }
     }
+    // Pencarian: tiap ketikan diteruskan ke Rust (filter isi sheet).
+    // Rust tidak pernah menulis search-query balik, jadi tidak ada
+    // putaran callback.
+    changed search-query => {
+        root.search-changed(root.search-query);
+    }
+    // Zoom: tiap perubahan diteruskan ke Rust untuk dipersist
+    // (Configs.Spreadsheet.ZoomLevel); saat Rust memuat zoom
+    // tersimpan, callback ini ikut jalan tapi hanya menulis nilai
+    // yang sama kembali ke DB.
+    changed zoom-level => {
+        root.zoom-changed(root.zoom-level);
+    }
     public function col-is-locked(c: int) -> bool {
         c >= 0 && c < root.col-locked.length ? root.col-locked[c] : false
     }
@@ -386,11 +428,12 @@ export component SpreadsheetComponent inherits Rectangle {
     // Hit-test overlay (koordinat isi Flickable): kolom dari posisi x
     // via callback Rust hit-col (gutter 42px + padding 1px, jadi x<43
     // = gutter); baris dari posisi y (header 28px, baris 32px).
+    // Keduanya diskalakan zoom-level (isi ikut membesar/mengecil).
     public function row-from-y(y: length) -> int {
-        if (y < 29px) {
+        if (y < 1px + 28px * root.zoom-level) {
             return -1;
         }
-        let idx = floor((y - 29px) / 32px);
+        let idx = floor((y - 1px - 28px * root.zoom-level) / (32px * root.zoom-level));
         idx >= root.row-count ? -1 : idx
     }
 
@@ -651,6 +694,23 @@ export component SpreadsheetComponent inherits Rectangle {
                 }
             }
 
+            // Filter tanggal TODAY (C# FilterToday — toggle; cari di
+            // kolom ORDER TIME; tombol aktif = primary).
+            Btn {
+                label: "TODAY";
+                variant: root.date-filter-active ? "primary" : "secondary";
+                small: true;
+                clicked => { root.date-filter-active = !root.date-filter-active; root.filter-today(); }
+            }
+
+            // Menu sembunyikan kolom (C# ToggleColumn / ShowAllColumns)
+            Btn {
+                label: "KOLOM";
+                variant: root.col-menu-open ? "primary" : "secondary";
+                small: true;
+                clicked => { root.col-menu-open = !root.col-menu-open; }
+            }
+
             // Tombol Tambah Baris
             Btn {
                 label: "+ BARIS";
@@ -665,6 +725,15 @@ export component SpreadsheetComponent inherits Rectangle {
                 variant: "secondary";
                 small: true;
                 clicked => { root.calc-auto-sum(); }
+            }
+
+            // Salin ID baris aktif (C# Copy Row ID — kolom berisi "ID",
+            // kalau tidak ada kolom kunci) ke clipboard.
+            Btn {
+                label: "SALIN ID";
+                variant: "ghost";
+                small: true;
+                clicked => { root.copy-row-id(root.active-row); }
             }
 
             // Zoom Controls
@@ -685,7 +754,8 @@ export component SpreadsheetComponent inherits Rectangle {
                         TouchArea {
                             mouse-cursor: pointer;
                             clicked => {
-                                if (root.zoom-level > 0.8) { root.zoom-level -= 0.1; }
+                                // C# ZoomOut: batas bawah 0.5 (dulu 0.8).
+                                if (root.zoom-level > 0.5) { root.zoom-level -= 0.1; }
                             }
                         }
                         Text {
@@ -703,7 +773,8 @@ export component SpreadsheetComponent inherits Rectangle {
                         TouchArea {
                             mouse-cursor: pointer;
                             clicked => {
-                                if (root.zoom-level < 1.4) { root.zoom-level += 0.1; }
+                                // C# ZoomIn: batas atas 3.0 (dulu 1.4).
+                                if (root.zoom-level < 3.0) { root.zoom-level += 0.1; }
                             }
                         }
                         Text {
@@ -802,6 +873,87 @@ export component SpreadsheetComponent inherits Rectangle {
             }
         }
 
+        // ===== 1b. Panel sembunyikan kolom (C# ToggleColumn /
+        // ShowAllColumns) — panel in-flow di bawah toolbar (grid
+        // mengecil saat terbuka) supaya tidak perlu posisi absolut.
+        // Tampil/sembunyi dibaca dari lebar kolom (0 = tersembunyi,
+        // didorong Rust); klik baris = balik status kolom itu,
+        // TAMPILKAN SEMUA = kembalikan semua (toggle-column(-1)).
+        if root.col-menu-open : Rectangle {
+            height: 216px;
+            background: Design.surface-elevated;
+            border-color: Design.border-default;
+            border-width: 1px;
+            border-radius: Design.radius-md;
+            clip: true;
+            VerticalLayout {
+                padding: 8px;
+                spacing: 4px;
+                HorizontalLayout {
+                    height: 28px;
+                    spacing: 8px;
+                    Text {
+                        text: "KOLOM TAMPIL";
+                        font-size: 11px;
+                        font-weight: 800;
+                        color: Design.text-secondary;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    Btn {
+                        label: "TAMPILKAN SEMUA";
+                        variant: "ghost";
+                        small: true;
+                        clicked => { root.toggle-column(-1); }
+                    }
+                    Btn {
+                        label: "TUTUP";
+                        variant: "ghost";
+                        small: true;
+                        clicked => { root.col-menu-open = false; }
+                    }
+                }
+                col-menu-flick := Flickable {
+                    vertical-stretch: 1;
+                    content-height: root.col-count * 28px;
+                    VerticalLayout {
+                        width: parent.width;
+                        height: root.col-count * 28px;
+                        spacing: 0;
+                        for c in root.col-count : Rectangle {
+                            height: 28px;
+                            background: col-row-touch.has-hover ? Design.bg-hover : transparent;
+                            border-radius: Design.radius-sm;
+                            col-row-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.toggle-column(c); }
+                            }
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 8px;
+                                spacing: 8px;
+                                Text {
+                                    text: root.col-letters[c] + "  " + root.col-headers[c];
+                                    font-size: 12px;
+                                    color: Design.text-primary;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: c < root.col-widths.length && root.col-widths[c] > 0 ? "✓ tampil" : "✕ tersembunyi";
+                                    font-size: 11px;
+                                    font-weight: 700;
+                                    color: c < root.col-widths.length && root.col-widths[c] > 0 ? Design.status-success : Design.text-muted;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // ===== 2. Tabel DataGrid Spreadsheet =====
         // Flickable dua arah: kolom fixed-px (lebar dari header sheet)
         // bisa melewati lebar window (20 kolom ALL DATA REGULER ≈ 2,5
@@ -841,6 +993,14 @@ export component SpreadsheetComponent inherits Rectangle {
                 KeyBinding { keys: @keys(Control + D); activated => { if (!root.editing) { root.fill-down(); } } }
                 KeyBinding { keys: @keys(Delete); activated => { if (!root.editing) { root.clear-cells(); } } }
                 KeyBinding { keys: @keys(Backspace); activated => { if (!root.editing) { root.clear-cells(); } } }
+                // Copy/paste sel (C# Copy Row ID ada di tombol SALIN ID):
+                // Ctrl+C = sel aktif (atau baris terpilih, kolom fokus),
+                // Ctrl+V = tempel clipboard ke sel aktif / baris terpilih.
+                // Guard !editing supaya Ctrl+C/V editor teks tidak
+                // direbut (editor TextInput menangani salin/tempelnya
+                // sendiri saat mengedit).
+                KeyBinding { keys: @keys(Control + C); activated => { if (!root.editing) { root.copy-cells(); } } }
+                KeyBinding { keys: @keys(Control + V); activated => { if (!root.editing) { root.paste-cells(); } } }
                 KeyBinding { keys: @keys(Escape); activated => { if (root.editing) { root.cancel-edit(); } } }
                 // Ketik langsung saat sel terpilih (type-to-edit, pola
                 // explorer.slint): satu karakter tercetak, tanpa modifier.
@@ -872,12 +1032,12 @@ export component SpreadsheetComponent inherits Rectangle {
 
                             // Header Kolom (huruf + nama, dari Rust)
                             HorizontalLayout {
-                                height: 28px;
+                                height: 28px * root.zoom-level;
                                 spacing: 0;
 
                                 // Header baris kosong di pojok kiri atas
                                 Rectangle {
-                                    width: 42px;
+                                    width: 42px * root.zoom-level;
                                     background: Design.surface-elevated;
                                     border-color: Design.separator;
                                     border-width: 0.5px;
@@ -885,7 +1045,7 @@ export component SpreadsheetComponent inherits Rectangle {
                                 }
 
                                 for c in root.col-count : GridCell {
-                                    width: root.col-widths[c] * 1px;
+                                    width: root.col-widths[c] * root.zoom-level * 1px;
                                     text: root.col-letters[c] + "  " + root.col-headers[c];
                                     is-header: true;
                                     is-numeric: root.col-kinds[c] == "number";
@@ -894,18 +1054,19 @@ export component SpreadsheetComponent inherits Rectangle {
 
                             // Baris-baris DataGrid (jendela halaman)
                             for r in root.row-count : HorizontalLayout {
-                                height: 32px;
+                                height: 32px * root.zoom-level;
                                 spacing: 0;
 
                                 // Nomor Baris (nomor sheet asli, bukan 1..N
-                                // jendela — live: header_row + view_start).
+                                // jendela — live: header_row + view_start;
+                                // saat filter aktif dari row-nums Rust).
                                 Rectangle {
-                                    width: 42px;
+                                    width: 42px * root.zoom-level;
                                     background: root.active-row == r ? Design.accent-subtle : Design.surface-elevated;
                                     border-color: Design.separator;
                                     border-width: 0.5px;
                                     Text {
-                                        text: root.row-num-base + r;
+                                        text: root.row-nums.length == root.row-count ? root.row-nums[r] : root.row-num-base + r;
                                         font-size: 11px;
                                         font-weight: 700;
                                         font-family: "JetBrains Mono";
@@ -916,7 +1077,7 @@ export component SpreadsheetComponent inherits Rectangle {
                                 }
 
                                 for c in root.col-count : GridCell {
-                                    width: root.col-widths[c] * 1px;
+                                    width: root.col-widths[c] * root.zoom-level * 1px;
                                     text: root.grid[r][c];
                                     is-numeric: root.col-kinds[c] == "number";
                                     text-color: root.col-headers[c] == "STATUS" ? (root.grid[r][c] == "SELESAI" ? Design.status-success : root.grid[r][c] == "REVISI" ? Design.status-danger : Design.status-warning) : root.col-headers[c] == "POIN" ? Design.cat-points : Design.text-primary;
@@ -953,13 +1114,13 @@ export component SpreadsheetComponent inherits Rectangle {
                                 if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
                                     grid-scope.focus();
                                     if (ev.modifiers.shift) {
-                                        root.extend-selection(root.row-from-y(self.mouse-y), root.hit-col(self.mouse-x));
+                                        root.extend-selection(root.row-from-y(self.mouse-y), root.hit-col(self.mouse-x / root.zoom-level));
                                         root.dragging = true;
                                     } else if (ev.modifiers.control) {
-                                        root.toggle-row(root.row-from-y(self.mouse-y), root.hit-col(self.mouse-x));
+                                        root.toggle-row(root.row-from-y(self.mouse-y), root.hit-col(self.mouse-x / root.zoom-level));
                                         root.dragging = true;
                                     } else {
-                                        root.select-cell(root.row-from-y(self.mouse-y), root.hit-col(self.mouse-x));
+                                        root.select-cell(root.row-from-y(self.mouse-y), root.hit-col(self.mouse-x / root.zoom-level));
                                         // Tekan sel dropdown/tanggal langsung buka editor
                                         // (C#) — pointer-up-nya hilang karena overlay
                                         // nonaktif saat mengedit, jadi drag TIDAK boleh
@@ -974,7 +1135,7 @@ export component SpreadsheetComponent inherits Rectangle {
                                 } else if (ev.kind == PointerEventKind.up) {
                                     root.dragging = false;
                                 } else if (ev.kind == PointerEventKind.move && root.dragging) {
-                                    root.extend-selection(root.row-from-y(self.mouse-y), root.hit-col(self.mouse-x));
+                                    root.extend-selection(root.row-from-y(self.mouse-y), root.hit-col(self.mouse-x / root.zoom-level));
                                 }
                             }
                             double-clicked => { root.begin-edit(); }
@@ -983,7 +1144,7 @@ export component SpreadsheetComponent inherits Rectangle {
     // Daftar opsi dropdown (C# ComboBox — langsung terbuka saat edit).
     if root.editing && root.col-kinds[root.active-col] == "dropdown" : Rectangle {
         x: root.dd-x;
-        y: root.dd-below ? root.dd-cell-top + 32px : root.dd-cell-top - root.dd-list-height;
+        y: root.dd-below ? root.dd-cell-top + 32px * root.zoom-level : root.dd-cell-top - root.dd-list-height;
         width: max(root.dd-col-width, 120px);
         height: root.dd-list-height;
         background: Design.surface-elevated;
@@ -993,7 +1154,7 @@ export component SpreadsheetComponent inherits Rectangle {
         clip: true;
         VerticalLayout {
             for item[idx] in root.dd-items : Rectangle {
-                height: 32px;
+                height: 32px * root.zoom-level;
                 background: idx == root.dd-highlight ? Design.accent-subtle : transparent;
                 dd-touch := TouchArea {
                     mouse-cursor: pointer;
@@ -1025,7 +1186,7 @@ export component SpreadsheetComponent inherits Rectangle {
     // Kalender tanggal (C# Calendar SingleDate + tombol TODAY).
     if root.editing && root.col-kinds[root.active-col] == "date" : Rectangle {
         x: root.cal-x;
-        y: root.cal-below ? root.dd-cell-top + 32px : root.dd-cell-top - root.cal-height;
+        y: root.cal-below ? root.dd-cell-top + 32px * root.zoom-level : root.dd-cell-top - root.cal-height;
         width: 240px;
         height: root.cal-height;
         background: Design.surface-elevated;
@@ -1138,7 +1299,7 @@ export component SpreadsheetComponent inherits Rectangle {
             }
 
             Text {
-                text: root.total-rows == 0 ? "Belum ada baris" : "Menampilkan " + (root.page-start + 1) + "–" + (root.page-start + root.row-count) + " dari " + root.total-rows + " · Kolom: " + root.col-count + " (" + root.col-letters[0] + "–" + root.col-letters[root.col-count - 1] + ") · Sel Aktif: " + root.col-letters[root.active-col] + (root.row-num-base + root.active-row);
+                text: root.total-rows == 0 ? "Belum ada baris" : "Menampilkan " + (root.page-start + 1) + "–" + (root.page-start + root.row-count) + " dari " + root.total-rows + " · Kolom: " + root.col-count + " (" + root.col-letters[0] + "–" + root.col-letters[root.col-count - 1] + ") · Sel Aktif: " + root.col-letters[root.active-col] + (root.row-nums.length == root.row-count && root.active-row < root.row-nums.length ? root.row-nums[root.active-row] : root.row-num-base + root.active-row);
                 font-size: 10px;
                 font-family: "JetBrains Mono";
                 color: Design.text-muted;
