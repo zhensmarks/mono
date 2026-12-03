@@ -1222,6 +1222,11 @@ export component AppWindow inherits Window {
     in-out property <int> sheet-cal-days-in-month: 31;
     in-out property <string> sheet-cal-today-iso: "";
     in-out property <int> sheet-cal-selected-day: 0;
+    in-out property <float> sheet-zoom-level: 1.0;
+    in-out property <bool> sheet-date-filter-active: false;
+    in-out property <int> sheet-active-row: 0;
+    in-out property <int> sheet-active-col: 1;
+    in-out property <[int]> sheet-row-nums: [];
     in-out property <string> lb-harian-range: "A2:C10";
     in-out property <string> lb-bulanan-range: "A2:C10";
 
@@ -1239,6 +1244,13 @@ export component AppWindow inherits Window {
     callback sheet-hit-col(length) -> int;
     callback sheet-select-rows(int, int, int, int) -> [bool];
     callback sheet-is-typeahead-char(string) -> bool;
+    callback sheet-search-changed(string);
+    callback sheet-filter-today();
+    callback sheet-toggle-column(int);
+    callback sheet-zoom-changed(float);
+    callback sheet-copy-cells();
+    callback sheet-copy-row-id(int);
+    callback sheet-paste-cells();
 
     callback save-account-settings();
     callback apply-appearance();
@@ -4223,6 +4235,18 @@ export component AppWindow inherits Window {
         sheet-hit-col(x) => { return root.sheet-hit-col(x); }
         sheet-select-rows(r, c, m, a) => { return root.sheet-select-rows(r, c, m, a); }
         sheet-is-typeahead-char(t) => { return root.sheet-is-typeahead-char(t); }
+        zoom-level <=> root.sheet-zoom-level;
+        date-filter-active <=> root.sheet-date-filter-active;
+        active-row <=> root.sheet-active-row;
+        active-col <=> root.sheet-active-col;
+        row-nums <=> root.sheet-row-nums;
+        sheet-search-changed(q) => { root.sheet-search-changed(q); }
+        sheet-filter-today() => { root.sheet-filter-today(); }
+        sheet-toggle-column(c) => { root.sheet-toggle-column(c); }
+        sheet-zoom-changed(z) => { root.sheet-zoom-changed(z); }
+        sheet-copy-cells() => { root.sheet-copy-cells(); }
+        sheet-copy-row-id(r) => { root.sheet-copy-row-id(r); }
+        sheet-paste-cells() => { root.sheet-paste-cells(); }
         back() => { root.overlay-view = ""; }
         toast(text) => { root.toast = text; }
         popout-window() => { root.open-new-sheet-window(); }

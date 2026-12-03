@@ -1604,8 +1604,14 @@ fn page_label(st: &spreadsheet_guard::SpreadsheetState, total: usize) -> String 
 /// Dorong definisi kolom + paging dari state ke window utama.
 /// Dipanggil tiap push grid (kolom bisa berubah saat beralih
 /// lokal <-> live).
-fn push_sheet_defs_main(ui: &AppWindow, st: &spreadsheet_guard::SpreadsheetState) {
-    let cols = &st.columns;
+fn push_sheet_defs_main(
+    ui: &AppWindow,
+    st: &spreadsheet_guard::SpreadsheetState,
+    total: usize,
+    row_nums: &[i32],
+) {
+    let display_cols = st.display_columns();
+    let cols = &display_cols;
     ui.set_sheet_col_headers(sheet_model(
         cols.iter().map(|c| c.header.clone()).collect(),
     ));
@@ -1624,14 +1630,21 @@ fn push_sheet_defs_main(ui: &AppWindow, st: &spreadsheet_guard::SpreadsheetState
     ui.set_sheet_key_col(st.key_column.map(|k| k as i32).unwrap_or(-1));
     ui.set_sheet_page_start(st.page_start as i32);
     ui.set_sheet_page_size(st.page_size as i32);
-    ui.set_sheet_total_rows(st.loaded.len() as i32);
+    ui.set_sheet_total_rows(total as i32);
     ui.set_sheet_row_num_base(st.row_num_base());
-    ui.set_sheet_page_label(slint::SharedString::from(page_label(st, st.loaded.len())));
+    ui.set_sheet_page_label(slint::SharedString::from(page_label(st, total)));
+    ui.set_sheet_row_nums(sheet_int_model(row_nums.to_vec()));
 }
 
 /// Sama untuk SpreadsheetWindow.
-fn push_sheet_defs_win(w: &SpreadsheetWindow, st: &spreadsheet_guard::SpreadsheetState) {
-    let cols = &st.columns;
+fn push_sheet_defs_win(
+    w: &SpreadsheetWindow,
+    st: &spreadsheet_guard::SpreadsheetState,
+    total: usize,
+    row_nums: &[i32],
+) {
+    let display_cols = st.display_columns();
+    let cols = &display_cols;
     w.set_col_headers(sheet_model(
         cols.iter().map(|c| c.header.clone()).collect(),
     ));
@@ -1650,9 +1663,10 @@ fn push_sheet_defs_win(w: &SpreadsheetWindow, st: &spreadsheet_guard::Spreadshee
     w.set_key_col(st.key_column.map(|k| k as i32).unwrap_or(-1));
     w.set_page_start(st.page_start as i32);
     w.set_page_size(st.page_size as i32);
-    w.set_total_rows(st.loaded.len() as i32);
+    w.set_total_rows(total as i32);
     w.set_row_num_base(st.row_num_base());
-    w.set_page_label(slint::SharedString::from(page_label(st, st.loaded.len())));
+    w.set_page_label(slint::SharedString::from(page_label(st, total)));
+    w.set_row_nums(sheet_int_model(row_nums.to_vec()));
 }
 
 /// Dorong state kalender (bulan yang ditampilkan + sel hari) ke window
@@ -1699,25 +1713,30 @@ fn add_sheet_row(
     sheet_win: &std::rc::Rc<std::cell::RefCell<Option<SpreadsheetWindow>>>,
     grid: Vec<Vec<String>>,
 ) -> usize {
-    // Baris baru di akhir data penuh.
+    // Baris baru di akhir data penuh (bukan akhir jendela — bila
+    // jendela bukan halaman terakhir, lompat dulu ke halaman terakhir).
+    // Bila filter aktif, tambah baris DITOLAK di handler (toast) —
+    // baris kosong tidak cocok dengan filter.
     let full_len = st.loaded.len().max(st.page_start + grid.len());
     let last_start = full_len.saturating_sub(1) / st.page_size * st.page_size;
-    let mut display = if st.page_start != last_start {
+    let was_last = st.page_start == last_start;
+    if !was_last {
         st.page_start = last_start;
-        st.window_rows(&sheet_display_rows(st))
-    } else {
-        grid
-    };
-    display.push(vec![String::new(); st.column_count]);
-    // Nilai asli per baris tampil: baris baru + baris-baris baru
-    // sebelumnya yang belum tersimpan semuanya "".
-    let mut orig = st.window_rows(&st.loaded);
+    }
+    let full_display = sheet_display_rows(st);
+    let view = st.view_window(&full_display);
+    let mut display = if was_last { grid } else { view.win_display };
+    let mut orig = view.win_loaded;
     while orig.len() < display.len() {
         orig.push(vec![String::new(); st.column_count]);
     }
-    push_window_grid_to_main(ui, st, &display, &orig);
+    display.push(vec![String::new(); st.column_count]);
+    let mut row_nums = view.row_nums.clone();
+    row_nums.push(st.first_sheet_row + full_len as i32);
+    let total = view.total + 1;
+    push_window_grid_to_main(ui, st, &display, &orig, total, &row_nums);
     if let Some(w) = sheet_win.borrow().as_ref() {
-        push_window_grid_to_sheet_win(w, st, &display, &orig);
+        push_window_grid_to_sheet_win(w, st, &display, &orig, total, &row_nums);
     }
     display.len()
 }
@@ -1743,7 +1762,7 @@ fn apply_sheet_edits_and_refresh(
             .map(|s| s.as_str())
             .unwrap_or("");
         // Edit (r, c) dari jendela halaman -> baris absolut.
-        if st.record_edit(*r + st.page_start, *c, orig, val) {
+        if st.record_edit(st.view_row_absolute(*r), *c, orig, val) {
             changed += 1;
         }
     }
@@ -1799,6 +1818,33 @@ fn merge_page_into_full(
     out
 }
 
+/// Gabungkan grid jendela halaman kembali ke grid penuh — varian
+/// terfilter: `indices` = indeks absolut baris-baris jendela
+/// (dari st.view_absolute_indices); tanpa filter sama dengan
+/// merge_page_into_full biasa.
+fn merge_view_page_into_full(
+    full: &[Vec<String>],
+    page: Vec<Vec<String>>,
+    indices: &[usize],
+    col_count: usize,
+) -> Vec<Vec<String>> {
+    let mut out = full.to_vec();
+    for (i, row) in page.into_iter().enumerate() {
+        let Some(&idx) = indices.get(i) else { continue };
+        let mut r = row;
+        r.resize(col_count, String::new());
+        if idx < out.len() {
+            out[idx] = r;
+        } else {
+            while out.len() < idx {
+                out.push(vec![String::new(); col_count]);
+            }
+            out.push(r);
+        }
+    }
+    out
+}
+
 /// Dorong jendela halaman (sudah diiris) + definisi kolom + paging ke
 /// window utama. Seleksi dipertahankan sepanjang mungkin (ukuran =
 /// jendela; baris pertama terpilih bila sebelumnya kosong).
@@ -1807,10 +1853,12 @@ fn push_window_grid_to_main(
     st: &spreadsheet_guard::SpreadsheetState,
     win_display: &[Vec<String>],
     win_loaded: &[Vec<String>],
+    total: usize,
+    row_nums: &[i32],
 ) {
     ui.set_sheet_grid(str_nested_model(win_display));
     ui.set_sheet_grid_orig(str_nested_model(win_loaded));
-    push_sheet_defs_main(ui, st);
+    push_sheet_defs_main(ui, st, total, row_nums);
     let mut sel = read_bool_model(ui.get_sheet_sel_rows());
     sel.resize(win_display.len(), false);
     if sel.iter().all(|s| !*s) && !win_display.is_empty() {
@@ -1825,10 +1873,12 @@ fn push_window_grid_to_sheet_win(
     st: &spreadsheet_guard::SpreadsheetState,
     win_display: &[Vec<String>],
     win_loaded: &[Vec<String>],
+    total: usize,
+    row_nums: &[i32],
 ) {
     w.set_grid(str_nested_model(win_display));
     w.set_grid_orig(str_nested_model(win_loaded));
-    push_sheet_defs_win(w, st);
+    push_sheet_defs_win(w, st, total, row_nums);
     let mut sel = read_bool_model(w.get_sel_rows());
     sel.resize(win_display.len(), false);
     if sel.iter().all(|s| !*s) && !win_display.is_empty() {
@@ -1844,9 +1894,8 @@ fn push_grid_to_main(
     st: &spreadsheet_guard::SpreadsheetState,
     display: &[Vec<String>],
 ) {
-    let win_display = st.window_rows(display);
-    let win_loaded = st.window_rows(&st.loaded);
-    push_window_grid_to_main(ui, st, &win_display, &win_loaded);
+    let view = st.view_window(display);
+    push_window_grid_to_main(ui, st, &view.win_display, &view.win_loaded, view.total, &view.row_nums);
 }
 
 /// Dorong baris tampil + baris asli (penuh) ke SpreadsheetWindow.
@@ -1855,9 +1904,8 @@ fn push_grid_to_sheet_win(
     st: &spreadsheet_guard::SpreadsheetState,
     display: &[Vec<String>],
 ) {
-    let win_display = st.window_rows(display);
-    let win_loaded = st.window_rows(&st.loaded);
-    push_window_grid_to_sheet_win(w, st, &win_display, &win_loaded);
+    let view = st.view_window(display);
+    push_window_grid_to_sheet_win(w, st, &view.win_display, &view.win_loaded, view.total, &view.row_nums);
 }
 
 /// Baca snapshot sheet dari DB; bila belum ada, inisialisasi dari data
@@ -1981,11 +2029,11 @@ fn turn_sheet_page(
     sheet_win: &std::rc::Rc<std::cell::RefCell<Option<SpreadsheetWindow>>>,
     delta: i32,
 ) {
-    let total = st.loaded.len();
+    let display = sheet_display_rows(st);
+    let total = st.view_window(&display).total;
     if !st.turn_page(delta, total) {
         return;
     }
-    let display = sheet_display_rows(st);
     push_grid_to_main(ui, st, &display);
     if let Some(w) = sheet_win.borrow().as_ref() {
         push_grid_to_sheet_win(w, st, &display);
@@ -2267,6 +2315,10 @@ fn apply_live_to_state(
         .map(|(i, c)| widths.get(&i).copied().unwrap_or(c.width_px))
         .collect();
     let cols = sheets_api::to_dyn_columns(&fetch.live, Some(&widths_vec));
+    // Acuan lebar = heuristik sheet SEBELUM override DB (C#
+    // OriginalWidthPixels dari metadata) — supaya lebar dari DB
+    // yang berbeda ikut tersinkron ke sheet saat Simpan.
+    st.set_loaded_widths(fetch.live.columns.iter().map(|c| c.width_px).collect());
     st.set_live_columns(
         cols,
         fetch.live.key_col,
@@ -2352,9 +2404,10 @@ fn find_row_by_key(
 /// dipakai mendeteksi draft yang masuk SELAMA save flight.
 #[derive(Debug)]
 struct LiveSavePlan {
-    updates: Vec<(String, String)>,
+    updates: Vec<sheets_api::MappedCellUpdate>,
     appends: Vec<Vec<String>>,
     draft_snapshot: Vec<spreadsheet_guard::DraftEntry>,
+    width_updates: Vec<(usize, f32)>,
 }
 
 /// Hitung rencana tulis dari draft + grid penuh (jalan di thread UI,
@@ -2367,7 +2420,7 @@ fn compute_live_save(
     range_start_row: i32,
 ) -> Result<LiveSavePlan, String> {
     let first_row = range_start_row + live.header_row as i32 + 1;
-    let mut updates: Vec<(String, String)> = Vec::new();
+    let mut updates: Vec<sheets_api::MappedCellUpdate> = Vec::new();
     // Draft berkunci -> update sel di baris yang KUNCINYA sama (bukan
     // nomor baris — sisipan di atas tidak menggeser).
     for d in &st.drafts {
@@ -2389,7 +2442,12 @@ fn compute_live_save(
             col.letter,
             first_row + idx as i32
         );
-        updates.push((range, d.value.clone()));
+        let mapped = sheets_api::map_for_write(&d.value, col.kind);
+        updates.push(sheets_api::MappedCellUpdate {
+            range,
+            value: mapped.value,
+            mode: mapped.mode,
+        });
     }
     // Baris baru = baris di grid yang kunci (NO FAKTUR)-nya masih
     // kosong. Baris baru TANPA NO FAKTUR memblokir simpan — tanpa
@@ -2428,6 +2486,7 @@ fn compute_live_save(
         updates,
         appends,
         draft_snapshot: st.drafts.clone(),
+        width_updates: st.changed_widths(),
     })
 }
 
@@ -2440,9 +2499,18 @@ fn push_live_updates(
     let creds = sheets_api::ServiceAccount::from_file(&cfg.creds_path)?;
     let mut client =
         sheets_api::SheetsClient::new(creds).with_bases(&cfg.api_base, &cfg.token_url);
-    client.update_cells(&cfg.sheet_id, &plan.updates)?;
+    client.update_cells_mapped(&cfg.sheet_id, &plan.updates)?;
     for row in &plan.appends {
         client.append_row(&cfg.sheet_id, &cfg.values_range(), row)?;
+    }
+    // Sinkronisasi lebar kolom yang berubah ke sheet (C#
+    // SaveColumnWidthsToSheetAsync) — gagal di sini TIDAK
+    // menggagalkan simpan (seperti C# yang menelan error-nya).
+    if !plan.width_updates.is_empty() {
+        if let Ok(Some(gid)) = client.get_sheet_gid(&cfg.sheet_id, &cfg.sheet_name) {
+            let (_, start_col) = sheets_api::parse_range_start(&cfg.range);
+            let _ = client.update_column_widths(&cfg.sheet_id, gid, start_col, &plan.width_updates);
+        }
     }
     Ok(())
 }
@@ -14274,6 +14342,25 @@ fn main() -> Result<(), slint::PlatformError> {
         // C# RestoreDraftsAsync; sisa tetap tersimpan di DB).
         let (display, applied, remaining) = st.reload(snap.rows.clone());
         persist_sheet_drafts(&db, &st.drafts);
+        // Pulihkan zoom + kolom tersembunyi (paritas C# 4 Des 2026).
+        // Hidden HARUS sebelum push pertama (defs memakai
+        // display_columns); zoom hanya properti tampil.
+        if let Some(db_mutex) = db.as_ref() {
+            if let Ok(g) = db_mutex.lock() {
+                if let Some(raw) = g.get("Configs.Spreadsheet.ZoomLevel") {
+                    if let Ok(z) = raw.trim().parse::<f64>() {
+                        ui.set_sheet_zoom_level(z.clamp(0.5, 3.0) as f32);
+                    }
+                }
+                if let Some(raw) = g.get("Spreadsheet.HiddenColumns") {
+                    let idx: Vec<usize> = raw
+                        .split(',')
+                        .filter_map(|s| s.trim().parse::<usize>().ok())
+                        .collect();
+                    st.set_hidden_columns(&idx);
+                }
+            }
+        }
         push_grid_to_main(&ui, &st, &display);
         // Kalender bulan ini.
         {
@@ -18206,8 +18293,8 @@ fn main() -> Result<(), slint::PlatformError> {
                     let db_edit = db_clone.clone();
                     w.on_sheet_cell_edited(move |row, col, orig, val| {
                         let mut st = state_edit.borrow_mut();
-                        // Baris dari jendela halaman -> baris absolut.
-                        let abs_row = row as usize + st.page_start;
+                        // Baris dari jendela halaman -> baris absolut (lewat cache jendela — benar saat filter aktif).
+                        let abs_row = st.view_row_absolute(row as usize);
                         if st.record_edit(abs_row, col as usize, orig.as_str(), val.as_str())
                         {
                             persist_sheet_drafts(&db_edit, &st.drafts);
@@ -18228,10 +18315,15 @@ fn main() -> Result<(), slint::PlatformError> {
                             let page_start = st.page_start;
                             let col_count = st.column_count;
                             let full_display = sheet_display_rows(&st);
-                            let merged = merge_page_into_full(
+                            let indices = st.view_absolute_indices(
+                                &full_display,
+                                page_start,
+                                current_grid.len(),
+                            );
+                            let merged = merge_view_page_into_full(
                                 &full_display,
                                 current_grid,
-                                page_start,
+                                &indices,
                                 col_count,
                             );
                             // Mode live: baca data live terbaru DULU
@@ -18471,6 +18563,15 @@ fn main() -> Result<(), slint::PlatformError> {
                             let grid = grid_from_sheet_win(&w);
                             let mut st = state_add.borrow_mut();
                             if let Some(ui) = ui_weak_add.upgrade() {
+                                if st.has_filter() {
+                                    // Baris baru (kosong) tidak cocok dengan
+                                    // filter sehingga langsung hilang dari
+                                    // tampilan — tolak dengan pesan jelas.
+                                    ui.set_toast(slint::SharedString::from(
+                                        "Hapus pencarian / filter TODAY dulu untuk menambah baris.",
+                                    ));
+                                    return;
+                                }
                                 let n = add_sheet_row(&mut st, &ui, &sheet_add, grid);
                                 ui.set_toast(slint::SharedString::from(format!(
                                     "Baris {} ditambahkan",
@@ -18490,7 +18591,7 @@ fn main() -> Result<(), slint::PlatformError> {
                         let state = sheet_state.clone();
                         w.on_sheet_hit_col(move |x| {
                             let st = state.borrow();
-                            sheet_hit_col(x, &st.columns)
+                            sheet_hit_col(x, &st.display_columns())
                         });
                     }
                     {
@@ -18509,6 +18610,225 @@ fn main() -> Result<(), slint::PlatformError> {
                             sheet_model_bool(Vec::new())
                         });
                     }
+                    // ---- Paritas C# 4 Des 2026: pencarian / filter
+                    // TODAY / sembunyikan kolom / zoom / copy-paste ----
+                    let state_search = sheet_state.clone();
+                    let w_weak_search = w.as_weak();
+                    let ui_weak_search = ui_weak.clone();
+                    w.on_sheet_search_changed(move |q| {
+                        if let Some(w) = w_weak_search.upgrade() {
+                            let mut st = state_search.borrow_mut();
+                            let date = st.date_filter.clone();
+                            st.set_filter(q.to_string(), date);
+                            let display = sheet_display_rows(&st);
+                            let total = st.view_window(&display).total;
+                            let status = if st.has_filter() {
+                                format!("{} ditemukan (dari {} baris)", total, st.loaded.len())
+                            } else if st.live {
+                                live_sheet_status(&st, 0, &[])
+                            } else {
+                                offline_sheet_status(&st)
+                            };
+                            push_grid_to_sheet_win(&w, &st, &display);
+                            w.set_sheet_status_text(slint::SharedString::from(status.clone()));
+                            if let Some(ui) = ui_weak_search.upgrade() {
+                                push_grid_to_main(&ui, &st, &display);
+                                ui.set_sheet_status_text(slint::SharedString::from(status));
+                            }
+                        }
+                    });
+                    let state_today = sheet_state.clone();
+                    let w_weak_today = w.as_weak();
+                    let ui_weak_today = ui_weak.clone();
+                    w.on_sheet_filter_today(move || {
+                        if let Some(w) = w_weak_today.upgrade() {
+                            let mut st = state_today.borrow_mut();
+                            let date = if st.date_filter.is_some() {
+                                None
+                            } else {
+                                Some(sheet_model::today_iso())
+                            };
+                            let q = st.search_query.clone();
+                            st.set_filter(q, date);
+                            let active = st.date_filter.is_some();
+                            let display = sheet_display_rows(&st);
+                            let total = st.view_window(&display).total;
+                            let status = if let Some(d) = &st.date_filter {
+                                format!("Filter TODAY ({}): {} ditemukan (dari {} baris)", d, total, st.loaded.len())
+                            } else if st.live {
+                                live_sheet_status(&st, 0, &[])
+                            } else {
+                                offline_sheet_status(&st)
+                            };
+                            push_grid_to_sheet_win(&w, &st, &display);
+                            w.set_sheet_status_text(slint::SharedString::from(status.clone()));
+                            w.set_date_filter_active(active);
+                            if let Some(ui) = ui_weak_today.upgrade() {
+                                push_grid_to_main(&ui, &st, &display);
+                                ui.set_sheet_status_text(slint::SharedString::from(status));
+                                ui.set_sheet_date_filter_active(active);
+                            }
+                        }
+                    });
+                    let state_col = sheet_state.clone();
+                    let db_col = db_clone.clone();
+                    let w_weak_col = w.as_weak();
+                    let ui_weak_col = ui_weak.clone();
+                    w.on_sheet_toggle_column(move |c| {
+                        if let Some(w) = w_weak_col.upgrade() {
+                            let mut st = state_col.borrow_mut();
+                            if c < 0 {
+                                st.show_all_columns();
+                            } else {
+                                st.toggle_hidden(c as usize);
+                            }
+                            // Persist (C# Spreadsheet.HiddenColumns).
+                            if let Some(db_mutex) = db_col.as_ref() {
+                                if let Ok(mut g) = db_mutex.lock() {
+                                    let s = st.hidden_indices().iter().map(|i| i.to_string()).collect::<Vec<_>>().join(",");
+                                    let _ = g.set("Spreadsheet.HiddenColumns", &s, "String");
+                                }
+                            }
+                            let display = sheet_display_rows(&st);
+                            push_grid_to_sheet_win(&w, &st, &display);
+                            if let Some(ui) = ui_weak_col.upgrade() {
+                                push_grid_to_main(&ui, &st, &display);
+                            }
+                        }
+                    });
+                    let db_zoom = db_clone.clone();
+                    let ui_weak_zoom = ui_weak.clone();
+                    w.on_sheet_zoom_changed(move |z| {
+                        // Bulatkan 1 desimal (hindari 1.10000002384 di DB).
+                        let z = ((z * 10.0).round() / 10.0).clamp(0.5, 3.0);
+                        if let Some(db_mutex) = db_zoom.as_ref() {
+                            if let Ok(mut g) = db_mutex.lock() {
+                                let _ = g.set("Configs.Spreadsheet.ZoomLevel", &z.to_string(), "String");
+                            }
+                        }
+                        // Sinkronkan zoom ke tampilan embedded.
+                        if let Some(ui) = ui_weak_zoom.upgrade() {
+                            ui.set_sheet_zoom_level(z);
+                        }
+                    });
+                    let w_weak_copy = w.as_weak();
+                    let ui_weak_copy = ui_weak.clone();
+                    w.on_sheet_copy_cells(move || {
+                        if let Some(w) = w_weak_copy.upgrade() {
+                            let grid = grid_from_sheet_win(&w);
+                            let sel = read_bool_model(w.get_sel_rows());
+                            let text = spreadsheet_guard::copy_selection_text(
+                                &grid,
+                                w.get_focus_col() as usize,
+                                &sel,
+                                w.get_active_row() as usize,
+                                w.get_active_col() as usize,
+                            );
+                            let msg = match platform::copy_to_clipboard(&text) {
+                                Ok(()) => format!("Disalin: {}", text.lines().next().unwrap_or("")),
+                                Err(e) => format!("Gagal menyalin: {}", e),
+                            };
+                            if let Some(ui) = ui_weak_copy.upgrade() {
+                                ui.set_toast(slint::SharedString::from(msg));
+                            }
+                        }
+                    });
+                    let state_id = sheet_state.clone();
+                    let w_weak_id = w.as_weak();
+                    let ui_weak_id = ui_weak.clone();
+                    w.on_sheet_copy_row_id(move |r| {
+                        if let Some(w) = w_weak_id.upgrade() {
+                            let st = state_id.borrow();
+                            let display = sheet_display_rows(&st);
+                            let abs = st.view_row_absolute(r.max(0) as usize);
+                            let msg = match display.get(abs) {
+                                Some(row) => {
+                                    let id = spreadsheet_guard::copy_row_id(row, &st.headers, st.key_column);
+                                    if id.is_empty() {
+                                        "Baris ini belum punya ID".to_string()
+                                    } else {
+                                        match platform::copy_to_clipboard(&id) {
+                                            Ok(()) => format!("Copied ID: {}", id),
+                                            Err(e) => format!("Gagal menyalin ID: {}", e),
+                                        }
+                                    }
+                                }
+                                None => "Tidak ada baris aktif".to_string(),
+                            };
+                            if let Some(ui) = ui_weak_id.upgrade() {
+                                ui.set_toast(slint::SharedString::from(msg));
+                            }
+                        }
+                    });
+                    let state_paste = sheet_state.clone();
+                    let db_paste = db_clone.clone();
+                    let w_weak_paste = w.as_weak();
+                    let ui_weak_paste = ui_weak.clone();
+                    let sheet_paste = sheet_cell.clone();
+                    w.on_sheet_paste_cells(move || {
+                        if let Some(w) = w_weak_paste.upgrade() {
+                            let text = match platform::paste_from_clipboard() {
+                                Ok(t) => t,
+                                Err(e) => {
+                                    if let Some(ui) = ui_weak_paste.upgrade() {
+                                        ui.set_toast(slint::SharedString::from(format!("Gagal membaca clipboard: {}", e)));
+                                    }
+                                    return;
+                                }
+                            };
+                            let lines = spreadsheet_guard::parse_paste_lines(&text);
+                            if lines.is_empty() {
+                                return;
+                            }
+                            let grid = grid_from_sheet_win(&w);
+                            let sel = read_bool_model(w.get_sel_rows());
+                            let focus = w.get_focus_col() as usize;
+                            let active_row = w.get_active_row() as usize;
+                            let mut st = state_paste.borrow_mut();
+                            // Target: baris terpilih (bila > 1) atau
+                            // berurutan dari sel aktif — kolom fokus.
+                            let targets: Vec<usize> = {
+                                let sel_rows: Vec<usize> = sel.iter().enumerate().filter(|(_, s)| **s).map(|(i, _)| i).collect();
+                                if sel_rows.len() > 1 {
+                                    sel_rows
+                                } else {
+                                    (active_row..active_row + lines.len()).collect()
+                                }
+                            };
+                            let display = sheet_display_rows(&st);
+                            let mut edits: Vec<(usize, usize, String)> = Vec::new();
+                            for (k, wr) in targets.iter().enumerate() {
+                                let Some(val) = lines.get(k) else { break };
+                                let Some(col) = st.columns.get(focus) else { break };
+                                if col.locked {
+                                    // Kolom kunci: hanya sel kosong
+                                    // (baris baru) boleh diisi.
+                                    let abs = st.view_row_absolute(*wr);
+                                    let cur = display.get(abs).and_then(|row| row.get(focus)).map(|s| s.as_str()).unwrap_or("");
+                                    if !(Some(focus) == st.key_column && cur.is_empty()) {
+                                        continue;
+                                    }
+                                }
+                                let abs = st.view_row_absolute(*wr);
+                                let cur = display.get(abs).and_then(|row| row.get(focus)).map(|s| s.as_str()).unwrap_or("");
+                                if cur != val.as_str() {
+                                    edits.push((*wr, focus, val.clone()));
+                                }
+                            }
+                            // apply_sheet_edits_and_refresh memetakan
+                            // baris jendela -> absolut + mencatat draft
+                            // (lihat B7 — JANGAN pakai page_start lagi).
+                            if let Some(ui) = ui_weak_paste.upgrade() {
+                                let n = apply_sheet_edits_and_refresh(&mut st, &db_paste, &ui, &sheet_paste, &grid, &edits);
+                                let msg = if n == 0 {
+                                    "Tidak ada sel yang ditempel (sel terkunci / nilai sama)".to_string()
+                                } else {
+                                    format!("✓ Ditempel: {} sel", n)
+                                };
+                                ui.set_toast(slint::SharedString::from(msg));
+                            }
+                        }
+                    });
                     *opt = Some(w);
                 }
             }
@@ -18586,8 +18906,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let db_clone = db.clone();
         ui.on_sheet_cell_edited(move |row, col, orig, val| {
             let mut st = state.borrow_mut();
-            // Baris dari jendela halaman -> baris absolut.
-            let abs_row = row as usize + st.page_start;
+            // Baris dari jendela halaman -> baris absolut (lewat cache jendela — benar saat filter aktif).
+            let abs_row = st.view_row_absolute(row as usize);
             if st.record_edit(abs_row, col as usize, orig.as_str(), val.as_str()) {
                 persist_sheet_drafts(&db_clone, &st.drafts);
             }
@@ -18609,10 +18929,15 @@ fn main() -> Result<(), slint::PlatformError> {
                 let page_start = st.page_start;
                 let col_count = st.column_count;
                 let full_display = sheet_display_rows(&st);
-                let merged = merge_page_into_full(
+                let indices = st.view_absolute_indices(
+                    &full_display,
+                    page_start,
+                    current_grid.len(),
+                );
+                let merged = merge_view_page_into_full(
                     &full_display,
                     current_grid,
-                    page_start,
+                    &indices,
                     col_count,
                 );
                 // Mode live: ANTI-MENCLOK — baca data live terbaru
@@ -18835,6 +19160,15 @@ fn main() -> Result<(), slint::PlatformError> {
             if let Some(ui) = ui_weak.upgrade() {
                 let grid = grid_from_main(&ui);
                 let mut st = state.borrow_mut();
+                if st.has_filter() {
+                    // Baris baru (kosong) tidak cocok dengan
+                    // filter sehingga langsung hilang dari
+                    // tampilan — tolak dengan pesan jelas.
+                    ui.set_toast(slint::SharedString::from(
+                        "Hapus pencarian / filter TODAY dulu untuk menambah baris.",
+                    ));
+                    return;
+                }
                 let n = add_sheet_row(&mut st, &ui, &sheet_cell, grid);
                 ui.set_toast(slint::SharedString::from(format!(
                     "Baris {} ditambahkan",
@@ -18856,7 +19190,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let state = sheet_state.clone();
         ui.on_sheet_hit_col(move |x| {
             let st = state.borrow();
-            sheet_hit_col(x, &st.columns)
+            sheet_hit_col(x, &st.display_columns())
         });
     }
     {
@@ -18873,6 +19207,226 @@ fn main() -> Result<(), slint::PlatformError> {
                 return sheet_model_bool(sel);
             }
             sheet_model_bool(Vec::new())
+        });
+    }
+
+    // ---- Spreadsheet paritas C# 4 Des 2026: pencarian / filter
+    // TODAY / sembunyikan kolom / zoom / copy-paste (embedded) ----
+    {
+        let state = sheet_state.clone();
+        let ui_weak = ui.as_weak();
+        let sheet_cell = sheet_win_cell.clone();
+        ui.on_sheet_search_changed(move |q| {
+            if let Some(ui) = ui_weak.upgrade() {
+                let mut st = state.borrow_mut();
+                let date = st.date_filter.clone();
+                st.set_filter(q.to_string(), date);
+                let display = sheet_display_rows(&st);
+                let total = st.view_window(&display).total;
+                let status = if st.has_filter() {
+                    format!("{} ditemukan (dari {} baris)", total, st.loaded.len())
+                } else if st.live {
+                    live_sheet_status(&st, 0, &[])
+                } else {
+                    offline_sheet_status(&st)
+                };
+                push_grid_to_main(&ui, &st, &display);
+                ui.set_sheet_status_text(slint::SharedString::from(status.clone()));
+                if let Some(w) = sheet_cell.borrow().as_ref() {
+                    push_grid_to_sheet_win(w, &st, &display);
+                    w.set_sheet_status_text(slint::SharedString::from(status));
+                }
+            }
+        });
+    }
+    {
+        let state = sheet_state.clone();
+        let ui_weak = ui.as_weak();
+        let sheet_cell = sheet_win_cell.clone();
+        ui.on_sheet_filter_today(move || {
+            if let Some(ui) = ui_weak.upgrade() {
+                let mut st = state.borrow_mut();
+                let date = if st.date_filter.is_some() {
+                    None
+                } else {
+                    Some(sheet_model::today_iso())
+                };
+                let q = st.search_query.clone();
+                st.set_filter(q, date);
+                let active = st.date_filter.is_some();
+                let display = sheet_display_rows(&st);
+                let total = st.view_window(&display).total;
+                let status = if let Some(d) = &st.date_filter {
+                    format!("Filter TODAY ({}): {} ditemukan (dari {} baris)", d, total, st.loaded.len())
+                } else if st.live {
+                    live_sheet_status(&st, 0, &[])
+                } else {
+                    offline_sheet_status(&st)
+                };
+                push_grid_to_main(&ui, &st, &display);
+                ui.set_sheet_status_text(slint::SharedString::from(status.clone()));
+                ui.set_sheet_date_filter_active(active);
+                if let Some(w) = sheet_cell.borrow().as_ref() {
+                    push_grid_to_sheet_win(w, &st, &display);
+                    w.set_sheet_status_text(slint::SharedString::from(status));
+                    w.set_date_filter_active(active);
+                }
+            }
+        });
+    }
+    {
+        let state = sheet_state.clone();
+        let db_clone = db.clone();
+        let ui_weak = ui.as_weak();
+        let sheet_cell = sheet_win_cell.clone();
+        ui.on_sheet_toggle_column(move |c| {
+            if let Some(ui) = ui_weak.upgrade() {
+                let mut st = state.borrow_mut();
+                if c < 0 {
+                    st.show_all_columns();
+                } else {
+                    st.toggle_hidden(c as usize);
+                }
+                // Persist (C# Spreadsheet.HiddenColumns).
+                if let Some(db_mutex) = db_clone.as_ref() {
+                    if let Ok(mut g) = db_mutex.lock() {
+                        let s = st.hidden_indices().iter().map(|i| i.to_string()).collect::<Vec<_>>().join(",");
+                        let _ = g.set("Spreadsheet.HiddenColumns", &s, "String");
+                    }
+                }
+                let display = sheet_display_rows(&st);
+                push_grid_to_main(&ui, &st, &display);
+                if let Some(w) = sheet_cell.borrow().as_ref() {
+                    push_grid_to_sheet_win(w, &st, &display);
+                }
+            }
+        });
+    }
+    {
+        let db_clone = db.clone();
+        let sheet_cell = sheet_win_cell.clone();
+        ui.on_sheet_zoom_changed(move |z| {
+            // Bulatkan 1 desimal (hindari 1.10000002384 di DB).
+            let z = ((z * 10.0).round() / 10.0).clamp(0.5, 3.0);
+            if let Some(db_mutex) = db_clone.as_ref() {
+                if let Ok(mut g) = db_mutex.lock() {
+                    let _ = g.set("Configs.Spreadsheet.ZoomLevel", &z.to_string(), "String");
+                }
+            }
+            // Sinkronkan zoom ke SpreadsheetWindow bila terbuka.
+            if let Some(w) = sheet_cell.borrow().as_ref() {
+                w.set_zoom_level(z);
+            }
+        });
+    }
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_sheet_copy_cells(move || {
+            if let Some(ui) = ui_weak.upgrade() {
+                let grid = grid_from_main(&ui);
+                let sel = read_bool_model(ui.get_sheet_sel_rows());
+                let text = spreadsheet_guard::copy_selection_text(
+                    &grid,
+                    ui.get_sheet_focus_col() as usize,
+                    &sel,
+                    ui.get_sheet_active_row() as usize,
+                    ui.get_sheet_active_col() as usize,
+                );
+                let msg = match platform::copy_to_clipboard(&text) {
+                    Ok(()) => format!("Disalin: {}", text.lines().next().unwrap_or("")),
+                    Err(e) => format!("Gagal menyalin: {}", e),
+                };
+                ui.set_toast(slint::SharedString::from(msg));
+            }
+        });
+    }
+    {
+        let state = sheet_state.clone();
+        let ui_weak = ui.as_weak();
+        ui.on_sheet_copy_row_id(move |r| {
+            if let Some(ui) = ui_weak.upgrade() {
+                let st = state.borrow();
+                let display = sheet_display_rows(&st);
+                let abs = st.view_row_absolute(r.max(0) as usize);
+                let msg = match display.get(abs) {
+                    Some(row) => {
+                        let id = spreadsheet_guard::copy_row_id(row, &st.headers, st.key_column);
+                        if id.is_empty() {
+                            "Baris ini belum punya ID".to_string()
+                        } else {
+                            match platform::copy_to_clipboard(&id) {
+                                Ok(()) => format!("Copied ID: {}", id),
+                                Err(e) => format!("Gagal menyalin ID: {}", e),
+                            }
+                        }
+                    }
+                    None => "Tidak ada baris aktif".to_string(),
+                };
+                ui.set_toast(slint::SharedString::from(msg));
+            }
+        });
+    }
+    {
+        let state = sheet_state.clone();
+        let db_clone = db.clone();
+        let ui_weak = ui.as_weak();
+        let sheet_cell = sheet_win_cell.clone();
+        ui.on_sheet_paste_cells(move || {
+            if let Some(ui) = ui_weak.upgrade() {
+                let text = match platform::paste_from_clipboard() {
+                    Ok(t) => t,
+                    Err(e) => {
+                        ui.set_toast(slint::SharedString::from(format!("Gagal membaca clipboard: {}", e)));
+                        return;
+                    }
+                };
+                let lines = spreadsheet_guard::parse_paste_lines(&text);
+                if lines.is_empty() {
+                    return;
+                }
+                let grid = grid_from_main(&ui);
+                let sel = read_bool_model(ui.get_sheet_sel_rows());
+                let focus = ui.get_sheet_focus_col() as usize;
+                let active_row = ui.get_sheet_active_row() as usize;
+                let mut st = state.borrow_mut();
+                // Target: baris terpilih (bila > 1) atau
+                // berurutan dari sel aktif — kolom fokus.
+                let targets: Vec<usize> = {
+                    let sel_rows: Vec<usize> = sel.iter().enumerate().filter(|(_, s)| **s).map(|(i, _)| i).collect();
+                    if sel_rows.len() > 1 {
+                        sel_rows
+                    } else {
+                        (active_row..active_row + lines.len()).collect()
+                    }
+                };
+                let display = sheet_display_rows(&st);
+                let mut edits: Vec<(usize, usize, String)> = Vec::new();
+                for (k, wr) in targets.iter().enumerate() {
+                    let Some(val) = lines.get(k) else { break };
+                    let Some(col) = st.columns.get(focus) else { break };
+                    if col.locked {
+                        // Kolom kunci: hanya sel kosong
+                        // (baris baru) boleh diisi.
+                        let abs = st.view_row_absolute(*wr);
+                        let cur = display.get(abs).and_then(|row| row.get(focus)).map(|s| s.as_str()).unwrap_or("");
+                        if !(Some(focus) == st.key_column && cur.is_empty()) {
+                            continue;
+                        }
+                    }
+                    let abs = st.view_row_absolute(*wr);
+                    let cur = display.get(abs).and_then(|row| row.get(focus)).map(|s| s.as_str()).unwrap_or("");
+                    if cur != val.as_str() {
+                        edits.push((*wr, focus, val.clone()));
+                    }
+                }
+                let n = apply_sheet_edits_and_refresh(&mut st, &db_clone, &ui, &sheet_cell, &grid, &edits);
+                let msg = if n == 0 {
+                    "Tidak ada sel yang ditempel (sel terkunci / nilai sama)".to_string()
+                } else {
+                    format!("✓ Ditempel: {} sel", n)
+                };
+                ui.set_toast(slint::SharedString::from(msg));
+            }
         });
     }
 
@@ -25592,6 +26146,7 @@ fn main() -> Result<(), slint::PlatformError> {
                             // apply_drafts tetap cocok).
                             let current_drafts = st.drafts.clone();
                             st.commit_save(pending.merged.clone());
+                            st.mark_widths_synced();
                             persist_sheet_snapshot(
                                 &db_inbox,
                                 &spreadsheet_guard::SheetSnapshot {
@@ -26463,10 +27018,13 @@ mod tests {
         ];
         let plan = compute_live_save(&st, &live, &merged, 1).expect("rencana harus jadi");
         // Baris 6CCC002 kini di baris sheet 6 (4 + 2), BUKAN baris 5.
+        assert_eq!(plan.updates.len(), 1);
+        assert_eq!(plan.updates[0].range, "ALL DATA REGULER!B6");
         assert_eq!(
-            plan.updates,
-            vec![("ALL DATA REGULER!B6".to_string(), "TESTER".to_string())]
+            plan.updates[0].value,
+            serde_json::Value::String("TESTER".to_string())
         );
+        assert_eq!(plan.updates[0].mode, sheets_api::CellInputMode::Raw);
         assert!(plan.appends.is_empty());
     }
 

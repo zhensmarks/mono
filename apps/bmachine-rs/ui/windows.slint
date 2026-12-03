@@ -795,6 +795,13 @@ export component SpreadsheetWindow inherits Window {
     callback sheet-hit-col(length) -> int;
     callback sheet-select-rows(int, int, int, int) -> [bool];
     callback sheet-is-typeahead-char(string) -> bool;
+    callback sheet-search-changed(string);
+    callback sheet-filter-today();
+    callback sheet-toggle-column(int);
+    callback sheet-zoom-changed(float);
+    callback sheet-copy-cells();
+    callback sheet-copy-row-id(int);
+    callback sheet-paste-cells();
     // Data grid DINAMIS (28 Nov 2026 — nested model, kolom dari
     // header sheet) + nilai asli + status guard/draft (diisi Rust saat window dibuat).
     // Default KOSONG (27 Nov 2026, keputusan abeng: default publish harus bersih).
@@ -829,6 +836,11 @@ export component SpreadsheetWindow inherits Window {
     in-out property <int> cal-days-in-month: 31;
     in-out property <string> cal-today-iso: "";
     in-out property <int> cal-selected-day: 0;
+    in-out property <float> zoom-level: 1.0;
+    in-out property <bool> date-filter-active: false;
+    in-out property <int> active-row: 0;
+    in-out property <int> active-col: 1;
+    in-out property <[int]> row-nums: [];
     // Drag window (C# SpreadsheetWindow.axaml: drag handle 46px di kiri,
     // Margin 0,0,420,0 — kanan 420px bebas untuk toolbar/tombol close).
     callback move-window(length, length);
@@ -1008,6 +1020,18 @@ export component SpreadsheetWindow inherits Window {
             cal-selected-day <=> root.cal-selected-day;
             sel-rows <=> root.sel-rows;
             focus-col <=> root.focus-col;
+            zoom-level <=> root.zoom-level;
+            date-filter-active <=> root.date-filter-active;
+            active-row <=> root.active-row;
+            active-col <=> root.active-col;
+            row-nums <=> root.row-nums;
+            search-changed(q) => { root.sheet-search-changed(q); }
+            filter-today() => { root.sheet-filter-today(); }
+            toggle-column(c) => { root.sheet-toggle-column(c); }
+            zoom-changed(z) => { root.sheet-zoom-changed(z); }
+            copy-cells() => { root.sheet-copy-cells(); }
+            copy-row-id(r) => { root.sheet-copy-row-id(r); }
+            paste-cells() => { root.sheet-paste-cells(); }
             has-draft <=> root.sheet-has-draft;
             draft-count <=> root.sheet-draft-count;
             status-text <=> root.sheet-status-text;

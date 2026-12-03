@@ -1498,6 +1498,13 @@ export component SheetsView inherits Rectangle {
     callback sheet-hit-col(length) -> int;
     callback sheet-select-rows(int, int, int, int) -> [bool];
     callback sheet-is-typeahead-char(string) -> bool;
+    callback sheet-search-changed(string);
+    callback sheet-filter-today();
+    callback sheet-toggle-column(int);
+    callback sheet-zoom-changed(float);
+    callback sheet-copy-cells();
+    callback sheet-copy-row-id(int);
+    callback sheet-paste-cells();
 
     // Baris sheet dari akun (kompatibilitas binding main.slint)
     in-out property <string> sheet-s1: "";
@@ -1541,6 +1548,11 @@ export component SheetsView inherits Rectangle {
     in-out property <int> cal-days-in-month: 31;
     in-out property <string> cal-today-iso: "";
     in-out property <int> cal-selected-day: 0;
+    in-out property <float> zoom-level: 1.0;
+    in-out property <bool> date-filter-active: false;
+    in-out property <int> active-row: 0;
+    in-out property <int> active-col: 1;
+    in-out property <[int]> row-nums: [];
 
     // Klik kanan = kembali ke dashboard
     sheets-back-touch := TouchArea {
@@ -1614,6 +1626,18 @@ export component SheetsView inherits Rectangle {
             cal-selected-day <=> root.cal-selected-day;
             sel-rows <=> root.sel-rows;
             focus-col <=> root.focus-col;
+            zoom-level <=> root.zoom-level;
+            date-filter-active <=> root.date-filter-active;
+            active-row <=> root.active-row;
+            active-col <=> root.active-col;
+            row-nums <=> root.row-nums;
+            search-changed(q) => { root.sheet-search-changed(q); }
+            filter-today() => { root.sheet-filter-today(); }
+            toggle-column(c) => { root.sheet-toggle-column(c); }
+            zoom-changed(z) => { root.sheet-zoom-changed(z); }
+            copy-cells() => { root.sheet-copy-cells(); }
+            copy-row-id(r) => { root.sheet-copy-row-id(r); }
+            paste-cells() => { root.sheet-paste-cells(); }
             has-draft <=> root.sheet-has-draft;
             draft-count <=> root.sheet-draft-count;
             status-text <=> root.sheet-status-text;
