@@ -1140,8 +1140,16 @@ export component ExplorerView inherits Rectangle {
     // Baris per kolom mode List (3 Des 2026, feedback abeng — acuan
     // Windows Explorer biasa): List dibaca ATAS-KE-BAWAH per kolom,
     // lalu kolom berikutnya (column-major), BUKAN kiri-ke-kanan per
-    // baris. 4 kolom tetap; baris = ceil(jumlah item / 4).
-    property <int> list-rows: max(1, floor(root.view-order.length / 4) + (mod(root.view-order.length, 4) > 0 ? 1 : 0));
+    // baris. Jumlah baris MENGIKUTI tinggi window (bukan 4 kolom
+    // tetap): baris 28px + spacing 2px = 30px, padding grid 8px
+    // atas+bawah → baris = floor((tinggi area - 14px) / 30px).
+    // Bila item melebihi tinggi window, lanjut ke kolom KANAN;
+    // kolom bertambah ke kanan + scroll horizontal.
+    property <int> list-rows: max(1, floor((list-flick.height - 14px) / 30px));
+    // Kolom List = ceil(jumlah item / baris); lebar isi = kolom ×
+    // 200px + spacing + padding (untuk scroll horizontal).
+    property <int> list-cols: max(1, ceil(root.view-order.length / root.list-rows));
+    property <length> list-content-width: root.list-cols * 200px + (root.list-cols - 1) * 2px + 16px;
     property <[string]> view-headers: root.searching-results ? root.no-headers : root.disp-headers;
     property <int> view-count: root.view-names.length;
     property <int> shown-count: root.searching-results ? root.sr-names.length : root.it-names.length;
@@ -2985,12 +2993,12 @@ export component ExplorerView inherits Rectangle {
                                 visible: root.layout == "List";
                                 width: 100%; height: 100%;
                                 VerticalLayout {
-                                    width: file-area.width;
+                                    width: max(file-area.width, root.list-content-width);
                                     x: 0;
                                     spacing: 0;
                                     GridLayout {
                                         x: 0;
-                                        width: file-area.width;
+                                        width: root.list-content-width;
                                         // Rapat (2px): baris List 28px
                                         // harus terasa seperti daftar,
                                         // bukan grid kartu (Horizontal
@@ -2999,12 +3007,15 @@ export component ExplorerView inherits Rectangle {
                                         // bawah per kolom, lalu kolom
                                         // berikutnya — row = pos mod
                                         // list-rows, col = pos / rows.
+                                        // Baris mengikuti tinggi window;
+                                        // kolom ke kanan + scroll
+                                        // horizontal bila melebihi lebar.
                                         spacing: 2px;
                                         padding: 8px;
                                         for pos in 64 : ExpCard {
                                     mode: "list";
-                                    row: mod(pos, root.list-rows);
-                                    col: floor(pos / root.list-rows);
+                                    row: pos < root.view-order.length ? mod(pos, root.list-rows) : 0;
+                                    col: pos < root.view-order.length ? floor(pos / root.list-rows) : 0;
                                     width: pos < root.view-order.length && root.view-names[root.view-order[pos]] != "" ? 200px : 0px;
                                     height: pos < root.view-order.length && root.view-names[root.view-order[pos]] != "" ? 28px : 0px;
                                     visible: pos < root.view-order.length && root.view-names[root.view-order[pos]] != "";
@@ -3024,7 +3035,7 @@ export component ExplorerView inherits Rectangle {
                                     if (!(root.view-names[root.view-order[pos]] == root.sel-names[0] || root.view-names[root.view-order[pos]] == root.sel-names[1] || root.view-names[root.view-order[pos]] == root.sel-names[2] || root.view-names[root.view-order[pos]] == root.sel-names[3] || root.view-names[root.view-order[pos]] == root.sel-names[4] || root.view-names[root.view-order[pos]] == root.sel-names[5] || root.view-names[root.view-order[pos]] == root.sel-names[6] || root.view-names[root.view-order[pos]] == root.sel-names[7] || root.view-names[root.view-order[pos]] == root.sel-names[8] || root.view-names[root.view-order[pos]] == root.sel-names[9] || root.view-names[root.view-order[pos]] == root.sel-names[10] || root.view-names[root.view-order[pos]] == root.sel-names[11])) {
                                     root.select-only(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-sizes[root.view-order[pos]], root.view-dates[root.view-order[pos]], root.view-previews[root.view-order[pos]], root.view-paths[root.view-order[pos]]);
                                     }
-                                    root.open-ctx(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-paths[root.view-order[pos]], root.layout != "Thumbnail" && root.layout != "Tiles", file-area.x + mx, ex-body.y + file-area.y + ex-scroll.y + list-flick.content-y + my);
+                                    root.open-ctx(root.view-names[root.view-order[pos]], root.view-kinds[root.view-order[pos]], root.view-exts[root.view-order[pos]], root.view-bases[root.view-order[pos]], root.view-paths[root.view-order[pos]], root.layout != "Thumbnail" && root.layout != "Tiles", file-area.x + list-flick.content-x + mx, ex-body.y + file-area.y + ex-scroll.y + list-flick.content-y + my);
                                     }
                                     back => { root.go-back(); }
                                     forward => { root.go-forward(); }
@@ -3040,7 +3051,7 @@ export component ExplorerView inherits Rectangle {
                                     clicked => { root.clear-selection(); }
                                     pointer-event(e) => {
                                     if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
-                                    root.open-bg-ctx(file-area.x + bg-area-l.x + bg-touch-list.mouse-x, ex-body.y + file-area.y + ex-scroll.y + list-flick.content-y + bg-area-l.y + bg-touch-list.mouse-y);
+                                    root.open-bg-ctx(file-area.x + list-flick.content-x + bg-area-l.x + bg-touch-list.mouse-x, ex-body.y + file-area.y + ex-scroll.y + list-flick.content-y + bg-area-l.y + bg-touch-list.mouse-y);
                                     }
                                     if (e.button == PointerEventButton.back && e.kind == PointerEventKind.down) {
                                         root.go-back();
