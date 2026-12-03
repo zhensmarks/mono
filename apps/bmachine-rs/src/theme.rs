@@ -511,15 +511,18 @@ fn is_light_rgb(c: (u8, u8, u8)) -> bool {
 pub fn is_windows_light_mode() -> bool {
     #[cfg(target_os = "windows")]
     {
-        if let Ok(out) = std::process::Command::new("reg")
-            .args([
-                "query",
-                r"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
-                "/v",
-                "AppsUseLightTheme",
-            ])
-            .output()
-        {
+        // Item 14 (3 Des 2026): `reg.exe` tanpa CREATE_NO_WINDOW
+        // bikin console kedip sebentar saat startup (apply_appearance
+        // dipanggil sebelum splash bila mode warna = "system").
+        let mut cmd = std::process::Command::new("reg");
+        cmd.args([
+            "query",
+            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+            "/v",
+            "AppsUseLightTheme",
+        ]);
+        crate::platform::no_console_window(&mut cmd);
+        if let Ok(out) = cmd.output() {
             let text = String::from_utf8_lossy(&out.stdout);
             if text.contains("0x1") {
                 return true;

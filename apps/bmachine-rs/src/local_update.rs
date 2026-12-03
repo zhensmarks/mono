@@ -1292,18 +1292,20 @@ fn apply_github(info: &UpdateInfo) -> ApplyResult {
         "Start-Sleep -Seconds 2; Start-Process -FilePath '{}'",
         setup_path.to_string_lossy().replace('\'', "''")
     );
-    match std::process::Command::new("powershell.exe")
-        .args([
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-WindowStyle",
-            "Hidden",
-            "-Command",
-            &ps,
-        ])
-        .spawn()
-    {
+    // Item 14 (3 Des 2026): powershell.exe tanpa CREATE_NO_WINDOW
+    // bikin console kedip (walau sudah -WindowStyle Hidden).
+    let mut cmd = std::process::Command::new("powershell.exe");
+    cmd.args([
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-WindowStyle",
+        "Hidden",
+        "-Command",
+        &ps,
+    ]);
+    crate::platform::no_console_window(&mut cmd);
+    match cmd.spawn() {
         Ok(_) => ApplyResult::ok(
             "Installer BMachine akan berjalan setelah aplikasi menutup.",
             true,
@@ -1379,18 +1381,20 @@ fn apply_lan(info: &UpdateInfo, install_dir: &Path) -> ApplyResult {
     if let Err(e) = fs::write(&script_path, &script) {
         return ApplyResult::err(format!("Gagal menulis helper update: {}", e));
     }
-    match std::process::Command::new("powershell.exe")
-        .args([
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-WindowStyle",
-            "Hidden",
-            "-File",
-            &script_path.to_string_lossy(),
-        ])
-        .spawn()
-    {
+    // Item 14 (3 Des 2026): lihat installer di atas — powershell
+    // helper update juga tanpa console.
+    let mut cmd = std::process::Command::new("powershell.exe");
+    cmd.args([
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-WindowStyle",
+        "Hidden",
+        "-File",
+        &script_path.to_string_lossy(),
+    ]);
+    crate::platform::no_console_window(&mut cmd);
+    match cmd.spawn() {
         Ok(_) => ApplyResult::ok(
             format!(
                 "Update disiapkan ({}). Aplikasi akan menutup lalu terbuka lagi dengan versi baru.",

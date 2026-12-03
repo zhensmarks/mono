@@ -87,9 +87,12 @@ impl BatchRunHandle {
 pub fn kill_process_tree(pid: u32) {
     #[cfg(target_os = "windows")]
     {
-        let _ = Command::new("taskkill")
-            .args(["/PID", &pid.to_string(), "/T", "/F"])
-            .output();
+        // Item 14 (3 Des 2026): taskkill console tanpa
+        // CREATE_NO_WINDOW bikin console kedip saat Stop.
+        let mut cmd = Command::new("taskkill");
+        cmd.args(["/PID", &pid.to_string(), "/T", "/F"]);
+        crate::platform::no_console_window(&mut cmd);
+        let _ = cmd.output();
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -224,6 +227,9 @@ fn run_one_root(
             Ok(())
         });
     }
+    // Item 14 (3 Des 2026): python console tanpa CREATE_NO_WINDOW
+    // bikin console kedip di Windows; helper no-op di Linux.
+    crate::platform::no_console_window(&mut cmd);
     let mut child: Child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => {
