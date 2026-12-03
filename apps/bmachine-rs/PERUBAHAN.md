@@ -1,3 +1,12 @@
+## 2026-12-03 — Dex (ronde RDP 14, URGENT) — Build Windows pecah COMDLG_FILTERSPEC (item 5b) diperbaiki
+
+- Diubah:
+  - `src/platform.rs` (`win_file::pick_file_sta`): `COMDLG_FILTERSPEC` dipindah import-nya dari `windows::Win32::UI::Shell::{...}` ke `windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC` (di crate `windows` 0.62 tipe itu tinggal di `Shell::Common`, bukan `Shell` langsung).
+  - `Cargo.toml`: fitur `windows` ditambah `Win32_UI_Shell_Common`.
+- Alasan: commit 827dfd4 (item 5b, dialog file native `IFileOpenDialog`) memecahkan build Windows — error E0432 `COMDLG_FILTERSPEC` tak ditemukan + E0599 `SetFileTypes` tak ditemukan. Agen RDP 14 sudah perbaiki LOKAL di PC (belum commit); perbaikan yang sama diterapkan di repo VM di sini supaya build berikutnya jalan. `cargo check` Linux tidak menangkap ini (kode `#[cfg(windows)]`).
+- Terverifikasi: `cargo check` VM exit 0 (73 warning pra-ada). Check target Windows di VM sebelumnya (agen item 14) menunjukkan error ini pra-ada di HEAD bersih — perbaikan ini yang mengatasinya; verifikasi build Windows sesungguhnya di PC (build rilis berikutnya).
+- Catatan: commit "REPLACE SESI" 46096f4 yang disebut RDP 14 sebagai "4609f4 belum di-push" ternyata SUDAH ada di origin/main (leluhur HEAD 73f45db) — PC hanya belum pull; tidak ada kerja abeng yang tertimpa. File junk "../tatus --short" tidak ada di repo VM; keygen.html tidak berubah di repo VM (perubahan salt/hash hanya di PC — tidak ikut commit).
+
 ## 2026-12-03 — Dex (batch feedback abeng 3 Des, item 16) — Drag headbar mode headless kini sampai ke tengah bar nav + ReportBugDialog bisa di-drag
 
 - Akar masalah (penyelidikan): di C# `MainWindow.axaml` memakai `ExtendClientAreaToDecorationsHint="True"` + `ExtendClientAreaTitleBarHeightHint="40"` — 40px teratas adalah area caption: ruang kosong bisa di-drag, kontrol di atasnya tetap menerima kliknya sendiri. Di Rust, strip headless hanya 28px (`WindowMoveArea` y 0–28, commit 9b38efc) — padahal bar nav tingginya `68px*ui-scale` mulai y=8px (`ui/main.slint`, kartu dashboard `y = chrome-content-y + 8px`), jadi hold di tengah avatar/kapsul HOME/tab FILES (±y 30–70, area yang dilingkari abeng) tidak memindah window. Window sekunder `ReportBugDialog` malah TANPA drag sama sekali (satu-satunya).

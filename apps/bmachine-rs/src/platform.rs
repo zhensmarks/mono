@@ -399,10 +399,14 @@ mod win_file {
             CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
         };
         use windows::Win32::UI::Shell::{
-            COMDLG_FILTERSPEC, FileOpenDialog, FOS_FILEMUSTEXIST,
-            FOS_FORCEFILESYSTEM, FOS_PATHMUSTEXIST, IFileOpenDialog,
-            SIGDN_FILESYSPATH,
+            FileOpenDialog, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_PATHMUSTEXIST,
+            IFileOpenDialog, SIGDN_FILESYSPATH,
         };
+        // COMDLG_FILTERSPEC tinggal di Shell::Common, bukan Shell
+        // langsung — butuh fitur Win32_UI_Shell_Common di Cargo.toml
+        // (perbaikan build Windows, ronde RDP 14, 3 Des 2026; tanpa ini
+        // E0432 saat build Windows).
+        use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
         use windows::core::{HSTRING, PCWSTR};
 
         struct ComSta(bool);
