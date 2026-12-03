@@ -833,7 +833,12 @@ fn read_window_geometry(
     prefix: &str,
 ) -> Option<(i32, i32, i32, i32)> {
     let db_mutex = db.as_ref()?;
-    let guard = db_mutex.lock().ok()?;
+    // Item 17a (3 Des 2026): pulihkan guard bila mutex teracuni
+    // (pola item 15) — `lock().ok()?` membuat SEMUA baca geometri
+    // gagal selamanya tanpa jejak begitu satu panic meracuni lock,
+    // sehingga window terlepas tidak pernah memulihkan ukuran +
+    // posisi padahal DB berisi geometri yang benar.
+    let guard = db_mutex.lock().unwrap_or_else(|e| e.into_inner());
     let x: i32 = guard.get(&format!("{}.X", prefix))?.parse().ok()?;
     let y: i32 = guard.get(&format!("{}.Y", prefix))?.parse().ok()?;
     let w: i32 = guard.get(&format!("{}.Width", prefix))?.parse().ok()?;
@@ -853,8 +858,14 @@ fn save_window_geometry(
     let Some(db_mutex) = db.as_ref() else {
         return;
     };
-    let Ok(mut guard) = db_mutex.lock() else {
-        return;
+    // Item 17a (3 Des 2026): pulihkan guard bila mutex teracuni
+    // (pola item 15) — `let Ok(...) else { return }` membuat SEMUA
+    // simpan geometri gagal selamanya tanpa jejak begitu satu panic
+    // meracuni lock (persis kelas kegagalan "ukuran tidak ikut
+    // posisi terakhir" di item 15).
+    let mut guard = match db_mutex.lock() {
+        Ok(g) => g,
+        Err(poisoned) => poisoned.into_inner(),
     };
     let scale = win.scale_factor();
     if scale <= 0.0 {
@@ -1310,6 +1321,21 @@ fn saved_rect_on_screen(
 ) -> bool {
     let (w, h) = (w as i32, h as i32);
     x < vx + vw && y < vy + vh && x + w > vx && y + h > vy
+}
+
+/// Apakah rect tersimpan (x, y, w, h — koordinat logis) bersinggungan
+/// dengan layar virtual? Item 17a (3 Des 2026): pembungkus
+/// `saved_rect_on_screen` + `virtual_screen_rect()` untuk window
+/// terlepas (DOC) — layar tidak terbaca → anggap masih berlaku
+/// (fail safe, perilaku lama). Dipakai restore + keputusan pusatkan
+/// di `ensure_doc_window` / `detach_doc_window`.
+fn saved_rect_on_any_screen(x: i32, y: i32, w: i32, h: i32) -> bool {
+    match fullscreen::virtual_screen_rect() {
+        Some((vx, vy, vw, vh)) => {
+            saved_rect_on_screen(x, y, w as u32, h as u32, vx, vy, vw, vh)
+        }
+        None => true,
+    }
 }
 
 /// Simpan ukuran + posisi window utama ke DB (C#:
@@ -10663,6 +10689,18 @@ fn dock_batch_window(
     ui.set_batch_detached(false);
 }
 
+/// Ukuran yang harus dipakai DocWindow terlepas (logis): geometri
+/// tersimpan bila ada, else default 560x640. Item 17a (3 Des 2026):
+/// dipakai ensure (pra-tampil) + detach (pasca-tampil — terapkan
+/// ulang ukuran sesudah tampil karena set_size pra-tampil tidak
+/// diteruskan WM untuk tinggi).
+fn doc_window_intended_size(db: &Option<Arc<Mutex<DatabaseService>>>) -> (i32, i32) {
+    match read_window_geometry(db, "DocWindow") {
+        Some((_x, _y, w, h)) => (w, h),
+        None => (560, 640),
+    }
+}
+
 /// Buat DocWindow bila belum ada + pasang handler (sekali per instans;
 /// dibuat baru tiap lepas-ulang setelah dock — pola sama seperti
 /// BatchWindow: hide->show reuse tidak andal di Linux).
@@ -10680,9 +10718,19 @@ fn ensure_doc_window(
         return;
     }
     if let Ok(w) = DocWindow::new() {
-        // Ukuran awal 560x640 (1 Des 2026): .slint kini hanya memegang
-        // min-width/min-height supaya window bisa di-resize — pola AppWindow.
-        w.window().set_size(slint::PhysicalSize::new(560, 640));
+        // Ukuran awal = tersimpan bila ada, else 560x640 (1 Des 2026):
+        // .slint kini hanya memegang min-width/min-height supaya
+        // window bisa di-resize — pola AppWindow. Item 17a: ukuran
+        // ini di-set pra-tampil DI SINI, lalu diterapkan ULANG
+        // sesudah tampil di detach_doc_window (set_size pra-tampil
+        // tidak diteruskan WM untuk tinggi — terbukti: 640/700 →
+        // 480 = min-height, lebarnya ikut tingginya tidak).
+        let scale0 = w.window().scale_factor();
+        let (iw0, ih0) = doc_window_intended_size(db);
+        w.window().set_size(slint::PhysicalSize::new(
+            (iw0 as f32 * scale0) as u32,
+            (ih0 as f32 * scale0) as u32,
+        ));
         // Drag titlebar lewat OS (1 Des 2026, snap/FancyZones).
         let w_weak_drag = w.as_weak();
         w.on_drag_start(move || {
@@ -10823,19 +10871,24 @@ fn ensure_doc_window(
             }
             slint::CloseRequestResponse::HideWindow
         });
-        // Geometri tersimpan (kunci "DocWindow", pola BatchWindow).
+        // Geometri tersimpan (kunci "DocWindow", pola BatchWindow):
+        // ukuran SUDAH di-set di atas dari `doc_window_intended_size`
+        // (tersimpan / default 560x640); di sini tinggal POSISI.
+        // Item 17a: posisi hanya bila rect tersimpan bersinggungan
+        // dengan layar virtual (guard off-screen item 15 — monitor
+        // yang sudah dicabut tidak boleh melempar window ke luar
+        // layar; ukuran tidak bergantung pada monitor jadi tetap
+        // dipakai). Tanpa clamp max(0) seperti dulu: window di
+        // monitor kiri memang ber-x negatif (C# juga memakai X,Y
+        // tersimpan apa adanya bila on-screen).
         let scale = w.window().scale_factor();
         if let Some((x, y, lw, lh)) = read_window_geometry(db, "DocWindow") {
-            let x = x.max(0);
-            let y = y.max(0);
-            w.window().set_position(slint::PhysicalPosition::new(
-                (x as f32 * scale) as i32,
-                (y as f32 * scale) as i32,
-            ));
-            w.window().set_size(slint::PhysicalSize::new(
-                (lw as f32 * scale) as u32,
-                (lh as f32 * scale) as u32,
-            ));
+            if saved_rect_on_any_screen(x, y, lw, lh) {
+                w.window().set_position(slint::PhysicalPosition::new(
+                    (x as f32 * scale) as i32,
+                    (y as f32 * scale) as i32,
+                ));
+            }
         }
         push_chrome_to_doc(&w, ui);
         sync_doc_window(&w, ui);
@@ -10860,12 +10913,16 @@ fn detach_doc_window(
     // pointer); tombol Pop Out tanpa geometri tersimpan -> pusatkan di
     // atas window utama; bila ada geometri tersimpan, JANGAN timpa —
     // ensure_doc_window sudah menaruh window di posisi terakhir saat
-    // dock (C# mengembalikan window ke posisi terakhirnya).
+    // dock (C# mengembalikan window ke posisi terakhirnya). Item 17a:
+    // geometri tersimpan yang OFF-SCREEN (monitor dicabut) dianggap
+    // seperti belum pernah disimpan — dipusatkan, bukan dibiarkan di
+    // luar layar (ensure sudah menolak posisinya, tapi tanpa ini
+    // detach tidak memusatkan).
     let pos: Option<(i32, i32)> = match pos {
         Some(p) => Some(p),
         None => match read_window_geometry(db, "DocWindow") {
-            Some(_) => None,
-            None => {
+            Some((x, y, lw, lh)) if saved_rect_on_any_screen(x, y, lw, lh) => None,
+            _ => {
                 let (lw, lh) = match cell.borrow().as_ref() {
                     Some(w) => {
                         let scale = w.window().scale_factor().max(1.0);
@@ -10891,6 +10948,40 @@ fn detach_doc_window(
         }
         let _ = w.hide();
         let _ = w.show();
+        // Item 17a: terapkan ulang ukuran SESUDAH tampil. Akar
+        // masalah (terbukti di Xvfb, binary 1 Des): `set_size`
+        // pra-tampil di `ensure_doc_window` TIDAK diteruskan WM
+        // untuk tinggi — tersimpan 800x700 dibuka lagi jadi 800x480
+        // (= min-height; lebarnya ikut, tingginya tidak), begitu
+        // pula default 560x640 yang muncul sebagai 560x480. Pola
+        // yang sama dipakai window utama (bootstrapper menerapkan
+        // ulang geometri sesudah splash + timer maximize 2,5 dtk).
+        // Langsung sekali di sini (show() sudah membuat window
+        // winit) + sekali lagi 150 ms kemudian via single-shot
+        // untuk jaga-jaga bila WM belum memproses tampil pertama.
+        // Timer HANYA memperbaiki bila ukuran masih sama seperti
+        // tepat sesudah show (ukuran gagal pra-tampil) — resize
+        // user dalam 150 ms pertama tidak ditimpa.
+        let scale = w.window().scale_factor();
+        let (iw, ih) = doc_window_intended_size(db);
+        let want = slint::PhysicalSize::new(
+            (iw as f32 * scale) as u32,
+            (ih as f32 * scale) as u32,
+        );
+        let size_after_show = w.window().size();
+        w.window().set_size(want);
+        let w_weak = w.as_weak();
+        slint::Timer::single_shot(std::time::Duration::from_millis(150), move || {
+            if let Some(w) = w_weak.upgrade() {
+                if !doc_window_alive(&w) {
+                    return;
+                }
+                let cur = w.window().size();
+                if cur == size_after_show && cur != want {
+                    w.window().set_size(want);
+                }
+            }
+        });
     }
     ui.set_doc_detached(true);
     // Tab DOC hilang dari panel (show-doc-tab = !doc-detached) —
@@ -10922,7 +11013,13 @@ fn dock_doc_window(
         return;
     };
     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        save_window_geometry(w.window(), db, "DocWindow");
+        // Item 17a: jangan simpan geometri saat maximized — ukuran
+        // maximize bukan ukuran restore (C# hanya menyimpan saat
+        // Normal); autosave live sudah menyimpan geometri Normal
+        // terakhir, jadi lewatkan saja dan DB tetap benar.
+        if !w.window().is_maximized() {
+            save_window_geometry(w.window(), db, "DocWindow");
+        }
     }));
     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let _ = w.hide();
@@ -12768,6 +12865,74 @@ fn main() -> Result<(), slint::PlatformError> {
     // DocWindow terlepas (tear-off DOC, 28 Nov 2026) — pola sama dengan
     // BatchWindow; None = DOC masih di tab Panel Samping.
     let doc_win_cell: DocWinCell = std::rc::Rc::new(std::cell::RefCell::new(None));
+
+    // Item 17a (3 Des 2026) — AUTOSAVE LIVE geometri DocWindow
+    // terlepas, pola item 15 (window utama). Akar masalah: geometri
+    // DOC hanya disimpan SEKALI saat dock (`dock_doc_window`) —
+    // jalur tutup app (`on_confirm_exit` → `process::exit`) TIDAK
+    // menyimpan geometri DOC sama sekali (hanya window utama), dan
+    // window yang mati dari luar (WM kill) juga tidak sempat dock.
+    // Jadi: ubah ukuran DOC → tutup app selagi DOC terlepas →
+    // ukuran terakhir HILANG, buka lagi kembali ke 560x640 bawaan
+    // (posisi "kelihatan ikut" karena sempat tersimpan di dock
+    // sebelumnya). Simpan tiap 1 detik bila berubah (murah: 4
+    // upsert SQLite kecil). Tutup/dock tetap menyimpan juga.
+    // - Hanya saat `doc-detached`: DOC di tab tidak punya window.
+    // - Lewati saat maximized: ukuran maximize bukan ukuran
+    //   restore (C# `ScheduleBoundsSave` juga hanya saat Normal).
+    // - `catch_unwind` di sekeliling baca geometri: window OS yang
+    //   sudah dihancurkan dari luar membuat `position()` / `size()`
+    //   winit panic (pola `batch_window_alive`).
+    let _doc_autosave_timer = slint::Timer::default();
+    {
+        let ui_weak = ui.as_weak();
+        let db_c = db.clone();
+        let doc_c = doc_win_cell.clone();
+        let mut last_saved: Option<(u32, u32, i32, i32)> = None;
+        _doc_autosave_timer.start(
+            slint::TimerMode::Repeated,
+            std::time::Duration::from_millis(1000),
+            move || {
+                let Some(ui) = ui_weak.upgrade() else {
+                    return;
+                };
+                if !ui.get_doc_detached() {
+                    return;
+                }
+                let geom = {
+                    let borrowed = doc_c.borrow();
+                    let Some(w) = borrowed.as_ref() else {
+                        return;
+                    };
+                    if !doc_window_alive(w) {
+                        return;
+                    }
+                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        let maximized = w.window().is_maximized();
+                        let size = w.window().size();
+                        let pos = w.window().position();
+                        (size.width, size.height, pos.x, pos.y, maximized)
+                    }))
+                };
+                let Ok((sw, sh, px, py, maximized)) = geom else {
+                    return; // window OS sudah mati — jangan sentuh lagi
+                };
+                if maximized {
+                    return;
+                }
+                let cur = (sw, sh, px, py);
+                if last_saved == Some(cur) {
+                    return;
+                }
+                last_saved = Some(cur);
+                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    if let Some(w) = doc_c.borrow().as_ref() {
+                        save_window_geometry(w.window(), &db_c, "DocWindow");
+                    }
+                }));
+            },
+        );
+    }
     // Popup window (PR #2): PopupListWindow (daftar ComboBox) +
     // FlyoutWindow (menu profil) — dibuat EAGER di bawah (pola sama
     // dengan radial) + state popup yang sedang tampil (satu popup
