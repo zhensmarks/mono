@@ -2123,9 +2123,9 @@ export component CommentWindow inherits Window {
     // string (tidak ada di bahasa Slint).
     in-out property <[BoardMember]> mention-members: [];
     in-out property <[BoardMember]> mention-filtered: [];
-    property <bool> mention-open: false;
-    property <int> mention-start: -1;
-    property <string> mention-query: "";
+    in-out property <bool> mention-open: false;
+    in-out property <int> mention-start: -1;
+    in-out property <string> mention-query: "";
     // --- Lampiran komentar (audit paritas 4 Des 2026, C#
     // PendingAttachments — picker file + daftar tertunda) ---
     in-out property <[PendingAttachment]> attachments: [];
@@ -2190,7 +2190,10 @@ export component CommentWindow inherits Window {
     pure callback parse-md(string, length) -> [MdLine];
     callback md-insert(string, string, int, int) -> string;
 
-    property <string> comment-draft: "";
+    // Draft komentar (in-out, 4 Des 2026): Rust membaca/menulisnya
+    // (insert_mention, kirim) — `property` privat tidak bisa diakses
+    // dari main.rs (lihat GANJALAN 1 patch wiring Comment).
+    in-out property <string> comment-draft: "";
 
     // Tiap draft berubah (diketik / preset / sisipan toolbar):
     // pindai @mention. Cursor diambil dari TextInput komentar.

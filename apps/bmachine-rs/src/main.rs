@@ -9,6 +9,7 @@ slint::include_modules!();
 mod avatar;
 mod batch;
 mod batch_exec;
+mod comment;
 mod credman;
 mod db;
 mod doc_manager;
@@ -8803,6 +8804,10 @@ fn card_window_active_card_id(w: &CardListWindow) -> Option<String> {
 /// tidak mendukung / token tanpa tulis / offline) -> toast
 /// "Komentar tersimpan lokal (Trello tidak mendukung)" — komentar
 /// tetap tampil lokal di slot draft sesi ini.
+/// POST komentar Trello + lampiran tertunda (audit paritas 4 Des 2026,
+/// C# SendComment): upload tiap file DULU, sisipkan `![nama](url)` ke
+/// teks bila gambar, baru POST komentar. `attachments` = path-path dari
+/// model `attachments` CommentWindow (kosong = alur lama persis).
 fn spawn_trello_comment_post(
     ui_weak: slint::Weak<AppWindow>,
     base_url: String,
@@ -8810,10 +8815,33 @@ fn spawn_trello_comment_post(
     token: String,
     card_id: String,
     text: String,
+    attachments: Vec<String>,
 ) {
     std::thread::spawn(move || {
+        let mut full_text = text;
+        for path in &attachments {
+            match comment::upload_attachment(&base_url, &api_key, &token, &card_id, path) {
+                Ok(url) => {
+                    if !url.is_empty() && comment::is_image_path(path) {
+                        full_text = comment::append_image_markdown(
+                            &full_text,
+                            &url,
+                            &comment::file_name_of(path),
+                        );
+                    }
+                    // Non-gambar: hanya ter-upload (menempel di kartu);
+                    // URL tidak disisip — C# AppendImageMarkdown hanya
+                    // untuk gambar.
+                }
+                Err(e) => {
+                    // Upload satu file gagal ≠ komentar batal: catat,
+                    // lanjut ke file berikut + tetap POST komentar.
+                    eprintln!("[trello] upload_attachment gagal ({}): {}", path, e);
+                }
+            }
+        }
         let res = trello_api::TrelloApiService::add_comment(
-            &base_url, &api_key, &token, &card_id, &text,
+            &base_url, &api_key, &token, &card_id, &full_text,
         );
         let _ = ui_weak.upgrade_in_event_loop(move |u| match res {
             Ok(()) => {
@@ -8872,6 +8900,167 @@ fn load_comments_into_comment_window(
     });
 }
 
+/// Board id untuk kategori kartu ("REVISION"/"LATE"/lainnya = EDITING —
+/// pemetaan sama seperti `trello_active_card_id`). Dipakai
+/// `show_comment_window` untuk GET anggota board (popup @mention).
+fn board_id_for_category(ui: &AppWindow, cat: &str) -> String {
+    let row = match cat {
+        "REVISION" => TrelloPickerRow::Revision,
+        "LATE" => TrelloPickerRow::Late,
+        _ => TrelloPickerRow::Editing,
+    };
+    get_trello_picker_saved_id(ui, row, true)
+}
+
+/// Baca preset Quick Reply dari DB (kunci `CommentPresets`).
+/// Belum ada / rusak = 2 default (`comment::parse_presets_json`);
+/// `"[]"` = user sengaja mengosongkan. Tanpa tulis-balik seed ke DB —
+/// seed baru tersimpan saat preset pertama ditambah/dihapus.
+fn read_comment_presets(db: &Option<Arc<Mutex<DatabaseService>>>) -> Vec<String> {
+    let raw = db
+        .as_ref()
+        .and_then(|m| m.lock().ok())
+        .and_then(|g| g.get(comment::PRESETS_DB_KEY));
+    comment::parse_presets_json(raw.as_deref())
+}
+
+/// Simpan preset Quick Reply ke DB (JSON array). `db.get` aman untuk
+/// JSON array: `unquote_db_string` hanya mengupas nilai string JSON
+/// dikutip (db.rs) — array lewat apa adanya.
+fn save_comment_presets(db: &Option<Arc<Mutex<DatabaseService>>>, list: &[String]) {
+    if let Some(m) = db.as_ref() {
+        if let Ok(mut g) = m.lock() {
+            let _ = g.set(
+                comment::PRESETS_DB_KEY,
+                &comment::presets_to_json(list),
+                "String",
+            );
+        }
+    }
+}
+
+/// Isi model `quick-replies` CommentWindow sebagai Vec<String>
+/// (dipakai handler tambah/hapus preset).
+fn quick_replies_of(w: &CommentWindow) -> Vec<String> {
+    let m = w.get_quick_replies();
+    let mut out = Vec::new();
+    for i in 0..m.row_count() {
+        if let Some(s) = m.row_data(i) {
+            out.push(s.to_string());
+        }
+    }
+    out
+}
+
+/// Muat anggota board ke CommentWindow (audit paritas 4 Des 2026):
+/// GET /boards/{id}/members di thread latar; hasil basi (window sudah
+/// dibuka untuk kartu lain) dibuang via `card-id` — pola
+/// `load_comments_into_comment_window`. Gagal = popup mention tidak
+/// pernah terbuka (komentar tetap bisa diketik, bukan error keras).
+fn load_board_members_into_comment_window(
+    w_weak: slint::Weak<CommentWindow>,
+    base_url: String,
+    api_key: String,
+    token: String,
+    board_id: String,
+    card_id: String,
+) {
+    if board_id.is_empty() || card_id.is_empty() {
+        return;
+    }
+    if let Some(w) = w_weak.upgrade() {
+        w.set_mention_members(slint::ModelRc::new(slint::VecModel::from(
+            Vec::<BoardMember>::new(),
+        )));
+    }
+    std::thread::spawn(move || {
+        let res = comment::fetch_board_members(&base_url, &api_key, &token, &board_id);
+        let card_id_check = card_id.clone();
+        let _ = w_weak.upgrade_in_event_loop(move |w| {
+            if w.get_card_id().to_string() != card_id_check {
+                return;
+            }
+            match res {
+                Ok(members) => {
+                    let rows = members
+                        .into_iter()
+                        .map(|m| {
+                            let mut r = BoardMember::default();
+                            r.name = slint::SharedString::from(m.name);
+                            r.username = slint::SharedString::from(m.username);
+                            r.initial = slint::SharedString::from(m.initial);
+                            r
+                        })
+                        .collect::<Vec<_>>();
+                    w.set_mention_members(slint::ModelRc::new(slint::VecModel::from(rows)));
+                }
+                Err(e) => {
+                    eprintln!("[trello] fetch_board_members gagal: {}", e);
+                    w.set_mention_members(slint::ModelRc::new(slint::VecModel::from(
+                        Vec::<BoardMember>::new(),
+                    )));
+                }
+            }
+        });
+    });
+}
+
+/// Muat aktivitas kartu ke CommentWindow (audit paritas 4 Des 2026):
+/// 1× GET actions TAMBAHAN di thread latar (di samping GET komentar
+/// yang sudah ada — C# hanya 1× GET lalu dipisah; penyatuan butuh
+/// ubah `trello_api.rs`, di luar area ini). Pola
+/// `load_comments_into_comment_window`. Gagal (mis. server 404) =
+/// catatan di `activities-note`, bukan error keras.
+fn load_activities_into_comment_window(
+    w_weak: slint::Weak<CommentWindow>,
+    base_url: String,
+    api_key: String,
+    token: String,
+    card_id: String,
+) {
+    if card_id.is_empty() {
+        return;
+    }
+    if let Some(w) = w_weak.upgrade() {
+        w.set_activities_note(slint::SharedString::from("Memuat aktivitas…"));
+        w.set_api_activities(slint::ModelRc::new(slint::VecModel::from(
+            Vec::<CardActivity>::new(),
+        )));
+    }
+    std::thread::spawn(move || {
+        let res = comment::fetch_card_activities(&base_url, &api_key, &token, &card_id);
+        let card_id_check = card_id.clone();
+        let _ = w_weak.upgrade_in_event_loop(move |w| {
+            if w.get_card_id().to_string() != card_id_check {
+                return;
+            }
+            match res {
+                Ok(list) => {
+                    let rows = list
+                        .into_iter()
+                        .map(|a| {
+                            let mut r = CardActivity::default();
+                            r.author = slint::SharedString::from(a.author);
+                            r.time = slint::SharedString::from(a.time);
+                            r.text = slint::SharedString::from(a.text);
+                            r.initial = slint::SharedString::from(a.initial);
+                            r
+                        })
+                        .collect::<Vec<_>>();
+                    w.set_api_activities(slint::ModelRc::new(slint::VecModel::from(rows)));
+                    w.set_activities_note(slint::SharedString::from(""));
+                }
+                Err(e) => {
+                    eprintln!("[trello] fetch_card_activities gagal: {}", e);
+                    w.set_activities_note(slint::SharedString::from(
+                        "Aktivitas tidak bisa dimuat (server tidak mendukung)",
+                    ));
+                }
+            }
+        });
+    });
+}
+
 /// VM yang sama untuk CommentWindow + CardDetailPanelHost).
 fn ensure_comment_window(
     cell: &std::rc::Rc<std::cell::RefCell<Option<CommentWindow>>>,
@@ -8879,6 +9068,7 @@ fn ensure_comment_window(
     source: &std::rc::Rc<std::cell::Cell<u8>>,
     ui_weak: &slint::Weak<AppWindow>,
     card_cell: &std::rc::Rc<std::cell::RefCell<Option<CardListWindow>>>,
+    db: &Option<Arc<Mutex<DatabaseService>>>,
 ) {
     let mut opt = cell.borrow_mut();
     if !vis.get() {
@@ -8954,6 +9144,150 @@ fn ensure_comment_window(
                 }
             }
         });
+        // --- Comment paritas 4 Des 2026: @mention + lampiran +
+        // Quick Reply (callback Slint — lihat ui/windows.slint). ---
+        // @mention: pindai "@query" sebelum kursor, filter anggota
+        // board (mention-members, dimuat saat window dibuka).
+        let w_weak_scan = w.as_weak();
+        w.on_mention_scan(move |draft, caret| {
+            let Some(w) = w_weak_scan.upgrade() else {
+                return;
+            };
+            let scan = comment::scan_mention(draft.as_str(), caret);
+            if !scan.open {
+                w.set_mention_open(false);
+                w.set_mention_query(slint::SharedString::from(""));
+                return;
+            }
+            let members = w.get_mention_members();
+            let mut filtered: Vec<BoardMember> = Vec::new();
+            for i in 0..members.row_count() {
+                if let Some(m) = members.row_data(i) {
+                    if comment::mention_matches(m.username.as_str(), m.name.as_str(), &scan.query)
+                    {
+                        filtered.push(m);
+                    }
+                }
+            }
+            w.set_mention_filtered(slint::ModelRc::new(slint::VecModel::from(filtered)));
+            w.set_mention_start(scan.start);
+            w.set_mention_query(slint::SharedString::from(scan.query));
+            w.set_mention_open(true);
+        });
+        // @mention: sisipkan "@username " ke draft (posisi dari
+        // mention-scan terakhir). Set draft memicu `changed` ->
+        // mention-scan lagi, tapi sesudah sisipan ada spasi jadi
+        // popup menutup sendiri — tetap tutup eksplisit.
+        let w_weak_sel = w.as_weak();
+        w.on_select_mention(move |username| {
+            let Some(w) = w_weak_sel.upgrade() else {
+                return;
+            };
+            let draft = w.get_comment_draft().to_string();
+            let new = comment::insert_mention(
+                &draft,
+                w.get_mention_start(),
+                w.get_mention_query().as_str(),
+                username.as_str(),
+            );
+            w.set_comment_draft(slint::SharedString::from(new));
+            w.set_mention_open(false);
+        });
+        // Lampiran: picker file OS (satu file per buka dialog —
+        // platform::pick_file; tekan + berulang untuk banyak file).
+        // Pola match PickResult sama seperti `on_nama_add_files`.
+        let w_weak_pick = w.as_weak();
+        let ui_weak_pick = ui_weak.clone();
+        w.on_pick_attachments(move || {
+            let Some(w) = w_weak_pick.upgrade() else {
+                return;
+            };
+            match platform::pick_file("Pilih lampiran", "Semua file (*.*)|*.*") {
+                platform::PickResult::Cancelled => {}
+                platform::PickResult::Unavailable(msg) => {
+                    if let Some(ui) = ui_weak_pick.upgrade() {
+                        ui.set_toast(slint::SharedString::from(msg));
+                    }
+                }
+                platform::PickResult::Picked(path) => {
+                    let mut row = PendingAttachment::default();
+                    row.name = slint::SharedString::from(comment::file_name_of(&path));
+                    row.path = slint::SharedString::from(path.clone());
+                    row.is_image = comment::is_image_path(&path);
+                    row.thumb = if row.is_image {
+                        slint::Image::load_from_path(std::path::Path::new(&path))
+                            .unwrap_or_default()
+                    } else {
+                        slint::Image::default()
+                    };
+                    let cur = w.get_attachments();
+                    let mut rows: Vec<PendingAttachment> = Vec::new();
+                    for i in 0..cur.row_count() {
+                        if let Some(a) = cur.row_data(i) {
+                            rows.push(a);
+                        }
+                    }
+                    rows.push(row);
+                    w.set_attachments(slint::ModelRc::new(slint::VecModel::from(rows)));
+                }
+            }
+        });
+        // Lampiran: hapus satu tile (rebuild model tanpa indeks itu —
+        // tidak ada downcast VecModel di codebase ini).
+        let w_weak_rm = w.as_weak();
+        w.on_remove_attachment(move |idx| {
+            let Some(w) = w_weak_rm.upgrade() else {
+                return;
+            };
+            if idx < 0 {
+                return;
+            }
+            let cur = w.get_attachments();
+            let mut rows: Vec<PendingAttachment> = Vec::new();
+            for i in 0..cur.row_count() {
+                if i != idx as usize {
+                    if let Some(a) = cur.row_data(i) {
+                        rows.push(a);
+                    }
+                }
+            }
+            w.set_attachments(slint::ModelRc::new(slint::VecModel::from(rows)));
+        });
+        // Quick Reply: tambah preset (validasi kosong/maks 5 di
+        // comment::add_preset) + simpan DB; ditolak = toast.
+        let w_weak_add = w.as_weak();
+        let db_add = db.clone();
+        let ui_weak_add = ui_weak.clone();
+        w.on_add_quick_reply(move |text| {
+            let Some(w) = w_weak_add.upgrade() else {
+                return;
+            };
+            let mut list = quick_replies_of(&w);
+            if comment::add_preset(&mut list, text.as_str()) {
+                save_comment_presets(&db_add, &list);
+                w.set_quick_replies(shared_str_model(list));
+            } else if let Some(ui) = ui_weak_add.upgrade() {
+                ui.set_toast(slint::SharedString::from(
+                    "Preset kosong atau sudah maks 5",
+                ));
+            }
+        });
+        // Quick Reply: hapus preset + simpan DB.
+        let w_weak_del = w.as_weak();
+        let db_del = db.clone();
+        w.on_delete_quick_reply(move |idx| {
+            let Some(w) = w_weak_del.upgrade() else {
+                return;
+            };
+            if idx < 0 {
+                return;
+            }
+            let mut list = quick_replies_of(&w);
+            if comment::delete_preset(&mut list, idx as usize) {
+                save_comment_presets(&db_del, &list);
+                w.set_quick_replies(shared_str_model(list));
+            }
+        });
         // Tombol kontrol chrome (min/max) + drag (titlebar kustom /
         // strip headless) + gaya chrome awal dari AppWindow (lihat
         // DESIGN_SYSTEM.md §23).
@@ -8979,7 +9313,8 @@ fn ensure_comment_window(
             }
         });
         // Komentar baru dikirim dari CommentWindow (trello2, item 4):
-        // POST ke API Trello (id dari `card-id` window).
+        // POST ke API Trello (id dari `card-id` window) + lampiran
+        // tertunda (paritas 4 Des 2026 — upload dulu, baru POST).
         let ui_weak_post = ui_weak.clone();
         let w_weak_post = w.as_weak();
         w.on_comment_posted(move |text| {
@@ -8993,6 +9328,23 @@ fn ensure_comment_window(
             if card_id.is_empty() {
                 return;
             }
+            // Lampiran tertunda: ambil path, lalu kosongkan panel
+            // (kirim = konsumsi — klik preset/kirim ulang tidak
+            // meng-upload ganda).
+            let atts = w.get_attachments();
+            let mut paths: Vec<String> = Vec::new();
+            for i in 0..atts.row_count() {
+                if let Some(a) = atts.row_data(i) {
+                    if !a.path.trim().is_empty() {
+                        paths.push(a.path.to_string());
+                    }
+                }
+            }
+            if !paths.is_empty() {
+                w.set_attachments(slint::ModelRc::new(slint::VecModel::from(
+                    Vec::<PendingAttachment>::new(),
+                )));
+            }
             spawn_trello_comment_post(
                 ui_weak_post.clone(),
                 ui.get_trello_base_url().to_string(),
@@ -9000,6 +9352,7 @@ fn ensure_comment_window(
                 ui.get_trello_token().to_string(),
                 card_id,
                 text.to_string(),
+                paths,
             );
         });
         if let Some(ui) = ui_weak.upgrade() {
@@ -9016,6 +9369,7 @@ fn show_comment_window(
     cell: &std::rc::Rc<std::cell::RefCell<Option<CommentWindow>>>,
     vis: &std::rc::Rc<std::cell::Cell<bool>>,
     ui: &AppWindow,
+    db: &Option<Arc<Mutex<DatabaseService>>>,
     title: slint::SharedString,
     date: slint::SharedString,
     user_name: slint::SharedString,
@@ -9025,6 +9379,7 @@ fn show_comment_window(
     d2: slint::SharedString,
     d3: slint::SharedString,
     card_id: slint::SharedString,
+    board_id: String,
 ) {
     if let Some(w) = cell.borrow().as_ref() {
         push_chrome_to_comment(w, ui);
@@ -9037,6 +9392,14 @@ fn show_comment_window(
         w.set_draft_2(d2);
         w.set_draft_3(d3);
         w.set_card_id(card_id.clone());
+        // Reset state popup @mention dari buka sebelumnya (window
+        // dipakai ulang bila masih terlihat).
+        w.set_mention_open(false);
+        w.set_mention_start(-1);
+        w.set_mention_query(slint::SharedString::from(""));
+        // Preset Quick Reply dari DB (paritas 4 Des 2026 — sinkron,
+        // DB lokal; belum ada = 2 default, lihat read_comment_presets).
+        w.set_quick_replies(shared_str_model(read_comment_presets(db)));
         // Komentar API kartu ini (trello2, item 4).
         load_comments_into_comment_window(
             w.as_weak(),
@@ -9045,6 +9408,23 @@ fn show_comment_window(
             ui.get_trello_token().to_string(),
             card_id.to_string(),
             ui.get_trello_my_member_id().to_string(),
+        );
+        // Anggota board (popup @mention) + aktivitas kartu (paritas
+        // 4 Des 2026) — masing-masing 1× GET di thread latar.
+        load_board_members_into_comment_window(
+            w.as_weak(),
+            ui.get_trello_base_url().to_string(),
+            ui.get_trello_api_key().to_string(),
+            ui.get_trello_token().to_string(),
+            board_id,
+            card_id.to_string(),
+        );
+        load_activities_into_comment_window(
+            w.as_weak(),
+            ui.get_trello_base_url().to_string(),
+            ui.get_trello_api_key().to_string(),
+            ui.get_trello_token().to_string(),
+            card_id.to_string(),
         );
         // Tengah window utama (C# CenterScreen; 400x600 sesuai
         // ukuran CommentWindow di .slint).
@@ -18864,6 +19244,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 ui.get_trello_token().to_string(),
                 card_id,
                 text.to_string(),
+                Vec::new(),
             );
         });
     }
@@ -21101,6 +21482,7 @@ fn main() -> Result<(), slint::PlatformError> {
                                 ui.get_trello_token().to_string(),
                                 card_id,
                                 text.to_string(),
+                                Vec::new(),
                             );
                         });
                     }
@@ -21624,6 +22006,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     let ui_weak_cw = ui_weak.clone();
                     let card_cell_cw = card_cell.clone();
                     let card_weak_cw = w.as_weak();
+                    let db_comment_cw = db_cw.clone();
                     w.on_open_comment_window(move || {
                         let Some(card) = card_weak_cw.upgrade() else {
                             return;
@@ -21637,6 +22020,7 @@ fn main() -> Result<(), slint::PlatformError> {
                             &comment_src_cw,
                             &ui_weak_cw,
                             &card_cell_cw,
+                            &db_comment_cw,
                         );
                         comment_src_cw.set(1);
                         let idx = card.get_selected_idx() as usize;
@@ -21662,6 +22046,7 @@ fn main() -> Result<(), slint::PlatformError> {
                             &comment_cell_cw,
                             &comment_vis_cw,
                             &ui,
+                            &db_comment_cw,
                             title,
                             date,
                             ui.get_app_user_name(),
@@ -21671,6 +22056,7 @@ fn main() -> Result<(), slint::PlatformError> {
                             card.get_detail_draft_2(),
                             card.get_detail_draft_3(),
                             card_id,
+                            board_id_for_category(&ui, card.get_category().as_str()),
                         );
                     });
                     *opt = Some(w);
@@ -21717,6 +22103,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let comment_src = comment_source.clone();
         let card_cell = card_win_cell.clone();
         let ui_weak = ui.as_weak();
+        let db_comment = db.clone();
         ui.on_open_comment_window(move || {
             let Some(ui) = ui_weak.upgrade() else {
                 return;
@@ -21727,6 +22114,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 &comment_src,
                 &ui_weak,
                 &card_cell,
+                &db_comment,
             );
             comment_src.set(0);
             let title = ui.get_selected_card();
@@ -21745,6 +22133,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 &comment_cell,
                 &comment_vis,
                 &ui,
+                &db_comment,
                 title,
                 date,
                 ui.get_app_user_name(),
@@ -21756,6 +22145,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 trello_active_card_id(&ui)
                     .map(slint::SharedString::from)
                     .unwrap_or_default(),
+                board_id_for_category(&ui, ui.get_list_category().as_str()),
             );
             // C#: tutup panel Comments inline saat window dibuka.
             if ui.get_detail_panel() == "comments" {
