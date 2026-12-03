@@ -1501,7 +1501,7 @@ function main() {
 
     var btnSession = grpBtn2.add("button", undefined, "REPLACE SESI");
     btnSession.preferredSize = [170, 30];
-    btnSession.helpTip = "Replace sebagian dulu (mis. 30 dari 70 file). Sisa file disimpan di History dan bisa dilanjutkan dengan klik 2x di daftar SESI TERSIMPAN.";
+    btnSession.helpTip = "Replace sebagian dulu (mis. 30 dari 70 file). Berlaku juga untuk semua isi Antrian (kuota dibagi berurutan). Sisa file disimpan di History dan bisa dilanjutkan dengan klik 2x di daftar SESI TERSIMPAN.";
 
     var btnCancel = grpBtn2.add("button", undefined, "Batal", { name: "cancel" });
     btnCancel.preferredSize = [80, 30];
@@ -1649,6 +1649,18 @@ function main() {
             alert("Tidak ada Job. Isi Folder Master & Input, atau tambahkan dulu ke Antrian.");
             return;
         }
+
+        // Buang pasangan ganda (mis. job yang ada di Antrian sekaligus di field):
+        // satu pasangan = satu entri History, kalau dobel justru saling menimpa.
+        var seenJob = {};
+        var uniqJobs = [];
+        for (var uj = 0; uj < sessionJobs.length; uj++) {
+            var uKey = sessionPathKey(sessionJobs[uj].master) + "|" + sessionPathKey(sessionJobs[uj].input);
+            if (seenJob[uKey]) continue;
+            seenJob[uKey] = true;
+            uniqJobs.push(sessionJobs[uj]);
+        }
+        sessionJobs = uniqJobs;
 
         for (var vj = 0; vj < sessionJobs.length; vj++) {
             var mChk = new Folder(sessionJobs[vj].master);
