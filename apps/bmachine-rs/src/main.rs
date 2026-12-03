@@ -921,9 +921,38 @@ struct BarState {
     pub water: notch_state::WaterState,
     pub todo: notch_state::TodoState,
     pub shelf: notch_state::ShelfState,
+    /// Bulan kalender yang DITAMPILKAN halaman Kalender island
+    /// (bukan hari ini — agenda selalu hari ini). Diisi saat
+    /// startup ke bulan berjalan (B4); tombol ‹ › menggesernya.
+    pub cal_year: i32,
+    pub cal_month: u32,
+    /// Sesi media terakhir dari thread poll SMTC (None = tidak ada
+    /// sesi / poll masih stub). `media_polled_at` = kapan snapshot
+    /// ini diterima (posisi maju lokal dari titik ini).
+    pub media: Option<notch_state::notch_smtc::MediaInfo>,
+    pub media_polled_at: Option<Instant>,
+    /// Lirik lagu yang sedang diputar (None = belum di-fetch).
+    /// Diperbarui atomik bersama `media` lewat MediaUpdate (B2).
+    pub lyrics: Option<notch_state::notch_lrc::LrcResult>,
 }
 
 type BarStore = Arc<Mutex<BarState>>;
+
+/// Update media dari thread poll SMTC ke UI thread (lewat channel
+/// + tick 250ms; JANGAN `slint::invoke_from_event_loop` — lihat
+/// E0277 pra-ada di main.rs:21832). Dikirim hanya saat ada
+/// perubahan: sesi hilang, lagu berganti, atau playing flip.
+/// Posisi maju lokal dari `media_polled_at`, bukan dari pesan
+/// tiap detik.
+enum MediaUpdate {
+    /// Tidak ada sesi media aktif.
+    NoMedia,
+    /// Lagu (baru / playing berubah) + lirik hasil fetch.
+    Track {
+        info: notch_state::notch_smtc::MediaInfo,
+        lyrics: notch_state::notch_lrc::LrcResult,
+    },
+}
 
 /// Muat state island Notch (Water/Todo/Shelf) dari DB ke BarState.
 /// Dipanggil sekali saat startup (sebelum bar dibuka). Kunci:
@@ -1109,6 +1138,130 @@ fn push_notch_to_bar(
     w.set_notch_shelf_details(slint::ModelRc::new(slint::VecModel::from(details)));
     w.set_notch_shelf_is_image(slint::ModelRc::new(slint::VecModel::from(is_image)));
     w.set_notch_shelf_is_folder(slint::ModelRc::new(slint::VecModel::from(is_folder)));
+    // --- Bapil: kalender (4 Des 2026) — bulan dari BarState
+    // (tombol ‹ › mengubahnya, handler B5). Agenda selalu HARI
+    // INI, apa pun bulan yang ditampilkan. Bila cal_* belum
+    // diinisialisasi (0), fallback ke bulan berjalan.
+    use chrono::Datelike;
+    let today = chrono::Local::now().date_naive();
+    let (cal_year, cal_month) = if st.cal_year > 0 && (1..=12).contains(&st.cal_month) {
+        (st.cal_year, st.cal_month)
+    } else {
+        (today.year(), today.month())
+    };
+    let cm = notch_state::calendar_month(cal_year, cal_month, today);
+    w.set_notch_cal_month_label(slint::SharedString::from(cm.label.as_str()));
+    w.set_notch_cal_days(slint::ModelRc::new(slint::VecModel::from(cm.days.to_vec())));
+    w.set_notch_cal_today_cell(cm.today_cell);
+    w.set_notch_cal_holiday_cells(slint::ModelRc::new(slint::VecModel::from(
+        cm.holidays.to_vec(),
+    )));
+    let agenda: Vec<slint::SharedString> = notch_state::calendar_agenda(&st.todo.items, today)
+        .iter()
+        .map(|s| slint::SharedString::from(s.as_str()))
+        .collect();
+    w.set_notch_cal_agenda(slint::ModelRc::new(slint::VecModel::from(agenda)));
+    // Label di samping "HARI INI": libur hari ini bila ada.
+    let today_label = match notch_state::holiday_for(today) {
+        Some((name, true)) => format!("Cuti bersama: {}", name),
+        Some((name, false)) => format!("Libur: {}", name),
+        None => String::new(),
+    };
+    w.set_notch_cal_today_label(slint::SharedString::from(today_label.as_str()));
+    // --- Bapil: media SMTC + lirik (4 Des 2026) ---
+    // Posisi efektif: posisi saat poll + waktu berlalu bila
+    // sedang main (tick 250ms mendorong ulang; poll 1 dtk).
+    // Selama poll masih stub, st.media selalu None → panel
+    // tetap "Tidak ada media" (bukan crash, bukan angka ngawur).
+    let mut pos_ms: u64 = 0;
+    if let Some(info) = &st.media {
+        pos_ms = info.position_ms;
+        if info.playing {
+            if let Some(at) = st.media_polled_at {
+                pos_ms = pos_ms.saturating_add(at.elapsed().as_millis() as u64);
+            }
+            if info.duration_ms > 0 {
+                pos_ms = pos_ms.min(info.duration_ms);
+            }
+        }
+    }
+    if let Some(info) = &st.media {
+        w.set_notch_media_playing(info.playing);
+        w.set_notch_media_has_media(true);
+        w.set_notch_media_title(slint::SharedString::from(info.title.as_str()));
+        w.set_notch_media_artist(slint::SharedString::from(info.artist.as_str()));
+        w.set_notch_media_position_ms(pos_ms.min(i32::MAX as u64) as i32);
+        w.set_notch_media_duration_ms((info.duration_ms.min(i32::MAX as u64)) as i32);
+        w.set_notch_media_position_text(slint::SharedString::from(
+            notch_state::notch_smtc::fmt_media_time(pos_ms).as_str(),
+        ));
+        w.set_notch_media_duration_text(slint::SharedString::from(
+            notch_state::notch_smtc::fmt_media_remaining(info.duration_ms, pos_ms).as_str(),
+        ));
+    } else {
+        w.set_notch_media_playing(false);
+        w.set_notch_media_has_media(false);
+        w.set_notch_media_title(slint::SharedString::from(""));
+        w.set_notch_media_artist(slint::SharedString::from(""));
+        w.set_notch_media_position_ms(0);
+        w.set_notch_media_duration_ms(0);
+        w.set_notch_media_position_text(slint::SharedString::from("0:00"));
+        w.set_notch_media_duration_text(slint::SharedString::from("-0:00"));
+    }
+    // Lirik: status/lines/plain dari LrcResult; baris aktif hanya
+    // bila status "synced" (plain/instrumental/error tidak punya
+    // baris aktif). Cabang (Some, None) tidak terjangkau selama
+    // update Track atomik (B2/B6) — pengaman saja.
+    match (&st.media, &st.lyrics) {
+        (None, _) => {
+            w.set_notch_lyrics_status(slint::SharedString::from("no-track"));
+            w.set_notch_lyrics_lines(slint::ModelRc::new(slint::VecModel::from(
+                Vec::<slint::SharedString>::new(),
+            )));
+            w.set_notch_lyrics_times(slint::ModelRc::new(slint::VecModel::from(Vec::<
+                i32,
+            >::new())));
+            w.set_notch_lyrics_active(-1);
+            w.set_notch_lyrics_plain(slint::SharedString::from(""));
+        }
+        (Some(_), Some(r)) => {
+            w.set_notch_lyrics_status(slint::SharedString::from(r.status.as_str()));
+            let lines: Vec<slint::SharedString> = r
+                .lines
+                .iter()
+                .map(|l| slint::SharedString::from(l.text.as_str()))
+                .collect();
+            let times: Vec<i32> = r
+                .lines
+                .iter()
+                .map(|l| l.t_ms.min(i32::MAX as u64) as i32)
+                .collect();
+            w.set_notch_lyrics_lines(slint::ModelRc::new(slint::VecModel::from(lines)));
+            w.set_notch_lyrics_times(slint::ModelRc::new(slint::VecModel::from(times)));
+            let active = if r.status == "synced" {
+                notch_state::notch_lrc::active_line(&r.lines, pos_ms)
+                    .map(|i| i as i32)
+                    .unwrap_or(-1)
+            } else {
+                -1
+            };
+            w.set_notch_lyrics_active(active);
+            w.set_notch_lyrics_plain(slint::SharedString::from(
+                r.plain.as_deref().unwrap_or(""),
+            ));
+        }
+        (Some(_), None) => {
+            w.set_notch_lyrics_status(slint::SharedString::from("not-found"));
+            w.set_notch_lyrics_lines(slint::ModelRc::new(slint::VecModel::from(
+                Vec::<slint::SharedString>::new(),
+            )));
+            w.set_notch_lyrics_times(slint::ModelRc::new(slint::VecModel::from(Vec::<
+                i32,
+            >::new())));
+            w.set_notch_lyrics_active(-1);
+            w.set_notch_lyrics_plain(slint::SharedString::from(""));
+        }
+    }
 }
 
 /// Set mood maskot (PetDex + blob notch) dengan kedaluwarsa —
@@ -5313,6 +5466,70 @@ fn open_dynamic_bar_window(
                         save_notch_shelf(&db_sc, &st.shelf);
                     }
                     refresh_sc();
+                });
+            }
+            // Aksi Media SMTC (Bapil, 4 Des 2026) — kirim media key
+            // sistem; debounce play/pause 380ms di dalam media_key.
+            // Tidak perlu push: ikon/posisi ikut thread poll (B6)
+            // bila SMTC-read sudah ada. Selama poll masih stub,
+            // klik tetap mengontrol pemutar, panel tetap
+            // "Tidak ada media" (bukan error).
+            w.on_notch_media_play_pause(move || {
+                notch_state::notch_smtc::media_key("play-pause");
+            });
+            w.on_notch_media_next(move || {
+                notch_state::notch_smtc::media_key("next");
+            });
+            w.on_notch_media_prev(move || {
+                notch_state::notch_smtc::media_key("prev");
+            });
+            // Aksi Kalender (Bapil, 4 Des 2026) — geser bulan yang
+            // ditampilkan (bukan hari ini); agenda tetap hari ini.
+            {
+                let store_c = bar_store.clone();
+                let w_weak_c = w.as_weak();
+                let refresh_c = move || {
+                    if let Some(w) = w_weak_c.upgrade() {
+                        if let Ok(st) = store_c.lock() {
+                            let (clock, date) = notch_state::clock_and_date();
+                            let battery = notch_state::battery_pct().unwrap_or(-1);
+                            push_notch_to_bar(&w, &st, &clock, &date, battery);
+                        }
+                    }
+                };
+                let store_cp = bar_store.clone();
+                let refresh_cp = refresh_c.clone();
+                w.on_notch_cal_prev_month(move || {
+                    if let Ok(mut st) = store_cp.lock() {
+                        if st.cal_year <= 0 || !(1..=12).contains(&st.cal_month) {
+                            use chrono::Datelike;
+                            let now = chrono::Local::now();
+                            st.cal_year = now.year();
+                            st.cal_month = now.month();
+                        }
+                        let (y, m) =
+                            notch_state::shift_month(st.cal_year, st.cal_month, -1);
+                        st.cal_year = y;
+                        st.cal_month = m;
+                    }
+                    refresh_cp();
+                });
+                let store_cn = bar_store.clone();
+                let refresh_cn = refresh_c.clone();
+                w.on_notch_cal_next_month(move || {
+                    if let Ok(mut st) = store_cn.lock() {
+                        if st.cal_year <= 0 || !(1..=12).contains(&st.cal_month) {
+                            use chrono::Datelike;
+                            let now = chrono::Local::now();
+                            st.cal_year = now.year();
+                            st.cal_month = now.month();
+                        }
+                        let (y, m) =
+                            notch_state::shift_month(st.cal_year, st.cal_month, 1);
+                        st.cal_year = y;
+                        st.cal_month = m;
+                    }
+                    refresh_cn();
                 });
             }
             *opt = Some(w);
@@ -14377,6 +14594,15 @@ fn main() -> Result<(), slint::PlatformError> {
     // Island Notch (Aksara): muat Water/Todo/Shelf dari DB ke
     // BarState (sekali saat startup; Focus ephemeral).
     load_notch_island_from_db(&bar_store, &db);
+
+    // Bapil: bulan kalender awal = bulan berjalan (4 Des 2026).
+    // (Tidak dipersist — tiap startup kembali ke bulan ini.)
+    if let Ok(mut st) = bar_store.lock() {
+        use chrono::Datelike;
+        let now = chrono::Local::now();
+        st.cal_year = now.year();
+        st.cal_month = now.month();
+    }
 
     // Explorer nyata (src/explorer.rs): state bersama — folder saat ini,
     // clipboard, undo, tugas file, Quick Access. Dibuat awal supaya
@@ -27757,6 +27983,69 @@ fn main() -> Result<(), slint::PlatformError> {
         },
     );
 
+    // ---- Bapil: thread poll SMTC + fetch lirik (4 Des 2026) ----
+    // Poll 1 dtk. Selama `poll_now_playing()` masih stub → None
+    // SELALU: thread ini tidak memanggil `fetch_lyrics`, tidak
+    // mengirim apa pun (kecuali satu NoMedia saat sesi hilang),
+    // tidak spam jaringan, tidak crash. Fetch lirik (blocking,
+    // jaringan LRCLIB) hanya saat identitas lagu BERGANTI, sekali
+    // per lagu — jangan pernah pindah ke UI thread / tick 250ms.
+    // Hasil masuk ke BarState lewat channel (dikuras tick di B7);
+    // thread mati sendiri saat semua pengirim di-drop (tutup app)
+    // — `send` gagal → `break`.
+    let (media_tx, media_rx) = mpsc::channel::<MediaUpdate>();
+    let media_rx = Arc::new(Mutex::new(media_rx));
+    std::thread::spawn(move || {
+        let mut last_identity: Option<(String, String, u64)> = None;
+        let mut last_lyrics: Option<notch_state::notch_lrc::LrcResult> = None;
+        let mut last_playing: Option<bool> = None;
+        let mut had_media = false;
+        loop {
+            match notch_state::notch_smtc::poll_now_playing() {
+                None => {
+                    if had_media {
+                        had_media = false;
+                        last_identity = None;
+                        last_lyrics = None;
+                        last_playing = None;
+                        if media_tx.send(MediaUpdate::NoMedia).is_err() {
+                            break;
+                        }
+                    }
+                }
+                Some(info) => {
+                    had_media = true;
+                    let identity =
+                        (info.title.clone(), info.artist.clone(), info.duration_ms);
+                    let identity_changed = last_identity.as_ref() != Some(&identity);
+                    if identity_changed {
+                        let lyrics = notch_state::notch_lrc::fetch_lyrics(
+                            &info.artist,
+                            &info.title,
+                            info.duration_ms as f64 / 1000.0,
+                        );
+                        last_lyrics = Some(lyrics);
+                        last_identity = Some(identity);
+                    }
+                    let Some(lyrics) = last_lyrics.clone() else {
+                        std::thread::sleep(std::time::Duration::from_secs(1));
+                        continue;
+                    };
+                    if identity_changed || last_playing != Some(info.playing) {
+                        last_playing = Some(info.playing);
+                        if media_tx
+                            .send(MediaUpdate::Track { info, lyrics })
+                            .is_err()
+                        {
+                            break;
+                        }
+                    }
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+    });
+
     // ---- Island Notch (Aksara): UI tick 250ms (spek §6) ----
     // Jam + tanggal + baterai + countdown Fokus didorong ke window
     // bar tiap 250ms (sama seperti tick UI Aksara). Bila Focus
@@ -27767,6 +28056,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let bar_cell_tick = bar_win_cell.clone();
         let bar_store_tick = bar_store.clone();
         let ui_weak_tick = ui.as_weak();
+        let media_rx_tick = media_rx.clone();
         _notch_tick_timer.start(
             slint::TimerMode::Repeated,
             std::time::Duration::from_millis(250),
@@ -27788,6 +28078,27 @@ fn main() -> Result<(), slint::PlatformError> {
                     #[cfg(target_os = "windows")]
                     {
                         voice::speak_event("Focus complete.");
+                    }
+                }
+                // Media/lirik: kuras update dari thread poll SMTC
+                // (channel; pola _sheets_inbox_timer). Update
+                // bersifat atomik per lagu (info + lirik satu paket).
+                if let Ok(rx) = media_rx_tick.lock() {
+                    while let Ok(upd) = rx.try_recv() {
+                        if let Ok(mut st) = bar_store_tick.lock() {
+                            match upd {
+                                MediaUpdate::NoMedia => {
+                                    st.media = None;
+                                    st.lyrics = None;
+                                    st.media_polled_at = None;
+                                }
+                                MediaUpdate::Track { info, lyrics } => {
+                                    st.media = Some(info);
+                                    st.lyrics = Some(lyrics);
+                                    st.media_polled_at = Some(Instant::now());
+                                }
+                            }
+                        }
                     }
                 }
                 // Dorong jam + Focus + Water + Todo + Shelf ke bar.

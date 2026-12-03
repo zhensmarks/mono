@@ -2963,6 +2963,36 @@ export component DynamicBarWindow inherits Window {
     in-out property <[string]> notch-shelf-details: [];
     in-out property <[bool]> notch-shelf-is-image: [];
     in-out property <[bool]> notch-shelf-is-folder: [];
+    // --- Media SMTC (Bapil, 4 Des 2026) — diisi Rust (thread poll
+    // SMTC + tick 250ms). playing menggerakkan WaveBars + ikon
+    // play/pause (dulu hardcode `playing: false` di NotchIsland
+    // di bawah). has-media false = "Tidak ada media".
+    in-out property <bool> notch-media-playing: false;
+    in-out property <bool> notch-media-has-media: false;
+    in-out property <string> notch-media-title: "";
+    in-out property <string> notch-media-artist: "";
+    in-out property <int> notch-media-position-ms: 0;
+    in-out property <int> notch-media-duration-ms: 0;
+    in-out property <string> notch-media-position-text: "0:00";
+    in-out property <string> notch-media-duration-text: "-0:00";
+    // --- Lirik LRCLIB (Bapil, 4 Des 2026) — diisi Rust.
+    // status: "no-track" | "synced" | "plain" | "not-found" |
+    // "instrumental" | "error". times = ms per baris.
+    in-out property <string> notch-lyrics-status: "no-track";
+    in-out property <[string]> notch-lyrics-lines: [];
+    in-out property <[int]> notch-lyrics-times: [];
+    in-out property <int> notch-lyrics-active: -1;
+    in-out property <string> notch-lyrics-plain: "";
+    // --- Kalender/agenda (Bapil, 4 Des 2026) — diisi Rust.
+    // days = 42 sel (0 = kosong); today-cell = indeks hari ini
+    // (-1 bila bulan lain); holiday-cells = libur SKB 2025–2027;
+    // agenda = baris agenda HARI INI (libur + Todo belum selesai).
+    in-out property <string> notch-cal-month-label: "";
+    in-out property <[int]> notch-cal-days: [];
+    in-out property <int> notch-cal-today-cell: -1;
+    in-out property <[bool]> notch-cal-holiday-cells: [];
+    in-out property <[string]> notch-cal-agenda: [];
+    in-out property <string> notch-cal-today-label: "";
     // Trigger notice dari Rust (naikkan counter).
     in-out property <int> notch-playback-trigger: 0;
     in-out property <string> notch-playback-kind: "play";
@@ -2987,6 +3017,11 @@ export component DynamicBarWindow inherits Window {
     callback notch-shelf-open(int);
     callback notch-shelf-unpin(int);
     callback notch-shelf-clear();
+    callback notch-media-play-pause();
+    callback notch-media-next();
+    callback notch-media-prev();
+    callback notch-cal-prev-month();
+    callback notch-cal-next-month();
     // True saat mouse di dalam window (dipakai Rust: pet tidak
     // wander saat sedang di-hover). Diisi dari `notch-pointer-
     // inside` (posisi kursor nyata dari Rust, tick 250ms) —
@@ -3098,7 +3133,7 @@ export component DynamicBarWindow inherits Window {
         clock-text: root.notch-clock;
         date-text: root.notch-date;
         battery-pct: root.notch-battery;
-        playing: false;
+        playing: root.notch-media-playing;
         focus-remaining: root.notch-focus-remaining;
         focus-running: root.notch-focus-running;
         focus-is-break: root.notch-focus-is-break;
@@ -3117,6 +3152,24 @@ export component DynamicBarWindow inherits Window {
         shelf-details: root.notch-shelf-details;
         shelf-is-image: root.notch-shelf-is-image;
         shelf-is-folder: root.notch-shelf-is-folder;
+        media-has-media: root.notch-media-has-media;
+        media-title: root.notch-media-title;
+        media-artist: root.notch-media-artist;
+        media-position-ms: root.notch-media-position-ms;
+        media-duration-ms: root.notch-media-duration-ms;
+        media-position-text: root.notch-media-position-text;
+        media-duration-text: root.notch-media-duration-text;
+        lyrics-status: root.notch-lyrics-status;
+        lyrics-lines: root.notch-lyrics-lines;
+        lyrics-times: root.notch-lyrics-times;
+        lyrics-active: root.notch-lyrics-active;
+        lyrics-plain: root.notch-lyrics-plain;
+        cal-month-label: root.notch-cal-month-label;
+        cal-days: root.notch-cal-days;
+        cal-today-cell: root.notch-cal-today-cell;
+        cal-holiday-cells: root.notch-cal-holiday-cells;
+        cal-agenda: root.notch-cal-agenda;
+        cal-today-label: root.notch-cal-today-label;
         playback-notice-trigger: root.notch-playback-trigger;
         playback-notice-kind: root.notch-playback-kind;
         playback-notice-title: root.notch-playback-title;
@@ -3158,6 +3211,11 @@ export component DynamicBarWindow inherits Window {
         shelf-open(i) => { root.notch-shelf-open(i); }
         shelf-unpin(i) => { root.notch-shelf-unpin(i); }
         shelf-clear => { root.notch-shelf-clear(); }
+        media-play-pause => { root.notch-media-play-pause(); }
+        media-next => { root.notch-media-next(); }
+        media-prev => { root.notch-media-prev(); }
+        cal-prev-month => { root.notch-cal-prev-month(); }
+        cal-next-month => { root.notch-cal-next-month(); }
         move-window(dx, dy) => { root.move-window(dx, dy); }
         save-position => { root.save-position(); }
     }
