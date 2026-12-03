@@ -51,6 +51,20 @@ def get_path_from_config(config, name):
     return ""
 
 
+def _jenis_extra_flags(unknown):
+    """Flag copy-edit untuk skrip JENIS (pasfoto/manasik/wisuda/profesi_flat).
+
+    Default = copy-edit (fase 1 + manifest stabil), sama seperti buat_master.py,
+    supaya tombol satuan di app ikut alur #MASTER + tombol DUPLIKAT PSD.
+    Override dari pemanggil: --mode=direct, --phase=1|2, --auto, --no-open,
+    --manifest=<path> (semua flag tak dikenal diteruskan apa adanya).
+    """
+    flags = [a for a in unknown if a.startswith("--")]
+    if not any(a.lower().startswith("--mode=") for a in flags):
+        flags.append("--mode=copy-edit")
+    return flags
+
+
 def main():
     parser = argparse.ArgumentParser(description="Batch wrapper to call Python scripts with named args")
     parser.add_argument('--target', required=True, help='Target script filename (in same Python folder)')
@@ -96,15 +110,15 @@ def main():
             oke_base = args.output  # fallback to output
         
         # Ensure we pass 4 args strictly as expected by pasfoto.py
-        cmd = [sys.executable, target_path, args.master, args.pilihan, args.output, oke_base]
+        cmd = [sys.executable, target_path, args.master, args.pilihan, args.output, oke_base] + _jenis_extra_flags(unknown)
 
     elif args.target == 'manasik.py':
         # manasik.py <master> <pilihan> <output> <master2> <okebase>
-        cmd = [sys.executable, target_path, args.master, args.pilihan, args.output, args.master2, args.okebase]
+        cmd = [sys.executable, target_path, args.master, args.pilihan, args.output, args.master2, args.okebase] + _jenis_extra_flags(unknown)
         
     elif args.target == 'wisuda.py':
         # wisuda.py <master> <pilihan> <output> <master2> <okebase>
-        cmd = [sys.executable, target_path, args.master, args.pilihan, args.output, args.master2, args.okebase]
+        cmd = [sys.executable, target_path, args.master, args.pilihan, args.output, args.master2, args.okebase] + _jenis_extra_flags(unknown)
     elif args.target == 'profesi_flat.py':
         # profesi_flat.py <master_profesi> <master_sporty> <pilihan> <output> <oke_base> <mappings_b64> <files_to_reprocess> <master_profesi_8r>
         master_profesi = args.master
@@ -134,7 +148,7 @@ def main():
         if not oke_base:
             oke_base = args.output
         
-        cmd = [sys.executable, target_path, master_profesi, master_sporty, args.pilihan, args.output, oke_base, "", "", master_profesi_8r]
+        cmd = [sys.executable, target_path, master_profesi, master_sporty, args.pilihan, args.output, oke_base, "", "", master_profesi_8r] + _jenis_extra_flags(unknown)
     elif args.target == 'buat_master.py':
         # buat_master.py <pilihan_path> <output_base> <oke_base>
         oke_base = args.okebase

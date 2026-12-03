@@ -935,26 +935,49 @@ if __name__ == "__main__":
         except Exception:
             pass
 
-    # Flag copy-edit: --mode=copy-edit [--phase=1] [--manifest=<path>]
-    _opts = {"mode": "direct", "phase": None, "manifest": None}
+    # Flag copy-edit dipisah dari argumen posisional (supaya argv[4]/argv[5] aman)
+    # --phase=1 = fase 1 saja | --phase=2 = fase 2 saja (duplikasi) |
+    # tanpa --phase = fase 1 saja lalu cetak instruksi MANUAL |
+    # --auto = fase 1 + fase 2 otomatis | --no-open = jangan auto-buka template.
+    _opts = {"mode": "direct", "phase": None, "manifest": None,
+             "auto": False, "no_open": False}
     for _a in sys.argv:
         if _a.startswith("--mode="): _opts["mode"] = _a.split("=", 1)[1].lower()
         elif _a.startswith("--phase="): _opts["phase"] = _a.split("=", 1)[1].strip()
         elif _a.startswith("--manifest="): _opts["manifest"] = _a.split("=", 1)[1]
+        elif _a.lower() == "--auto": _opts["auto"] = True
+        elif _a.lower() == "--no-open": _opts["no_open"] = True
+    if any(a.startswith("--") for a in sys.argv):
+        sys.argv = [a for a in sys.argv if not a.startswith("--")]
     _ce = _opts["mode"] == "copy-edit"
-    if _ce:
-        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-        import tempfile as _tempfile
-        COPY_EDIT = True
-        MANIFEST_PATH = _opts["manifest"] or os.path.join(
-            _tempfile.gettempdir(), f"bm_copy_edit_{os.getpid()}.json")
-        print(f"[MODE] copy-edit fase 1 (manifest: {MANIFEST_PATH})")
 
     master_pasfoto_path, pilihan_path, output_base_path, oke_base_path = resolve_paths_from_cli(sys.argv)
 
     if not all([master_pasfoto_path, pilihan_path, output_base_path, oke_base_path]):
         print("[ERROR] Argumen tidak lengkap. Diperlukan: master_path, pilihan_path, output_path, oke_base_path", file=sys.stderr)
         sys.exit(1)
+
+    if _ce:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from _photoshop_utils import (manifest_path_for, load_manifest,
+                                      open_edit_psds, run_duplicate_only)
+        # Manifest STABIL per folder PILIHAN — path yang SAMA dengan buat_master.py,
+        # supaya tombol DUPLIKAT PSD / BUKA EDIT PSD menemukannya lagi setelah
+        # proses fase 1 selesai (dulu file temp ber-pid, jadi tidak bisa ditemukan).
+        _pilihan_dir = os.path.dirname(pilihan_path) if os.path.isfile(pilihan_path) else pilihan_path
+        COPY_EDIT = True
+        MANIFEST_PATH = _opts["manifest"] or manifest_path_for(_pilihan_dir, output_base_path)
+
+        # FASE 2 SAJA (--phase=2): gandakan dari manifest yang sudah ada, TANPA fase 1.
+        if _opts["phase"] == "2":
+            print(f"[MODE] copy-edit fase 2 SAJA (manifest: {MANIFEST_PATH})")
+            if not load_manifest(MANIFEST_PATH):
+                print(f"[ERROR] Manifest kosong/tidak ada: {MANIFEST_PATH}", file=sys.stderr)
+                print("[ERROR] Jalankan dulu fase 1 (--mode=copy-edit) untuk PILIHAN ini.", file=sys.stderr)
+                sys.exit(1)
+            sys.exit(0 if run_duplicate_only(MANIFEST_PATH) else 1)
+
+        print(f"[MODE] copy-edit fase 1 (manifest: {MANIFEST_PATH})")
 
     output_folder = main(master_pasfoto_path, pilihan_path, output_base_path)
 
@@ -968,9 +991,19 @@ if __name__ == "__main__":
     if output_folder is not None:
         create_shortcuts_in_output_local(output_folder, pilihan_path, oke_base_path, user_name, output_base_path)
 
-    # Copy-Edit standalone (tanpa --phase=1): fase 1 selesai -> langsung fase 2
-    # (buka semua di Photoshop, tunggu ditutup, sinkron duplikat).
-    if _ce and _opts["phase"] != "1":
-        from _photoshop_utils import run_copy_edit_phase2
-        ok = run_copy_edit_phase2(MANIFEST_PATH)
-        sys.exit(0 if ok else 1)
+    # Copy-Edit: DEFAULT fase 1 saja (user edit PS, lalu tekan tombol DUPLIKAT PSD).
+    if _ce:
+        if _opts["auto"]:
+            from _photoshop_utils import run_copy_edit_phase2
+            sys.exit(0 if run_copy_edit_phase2(MANIFEST_PATH) else 1)
+        if _opts["phase"] != "1":
+            _entries = load_manifest(MANIFEST_PATH)
+            _jobs = sum(len(e.get("jobs") or []) for e in _entries)
+            if _entries and not _opts["no_open"]:
+                open_edit_psds(MANIFEST_PATH)
+            print("=" * 60)
+            print(f"[MANUAL] {len(_entries)} template edit siap, {_jobs} file tujuan menunggu.")
+            print("[MANUAL] 1) Edit + SAVE PSD-nya di Photoshop (sesuka hati, tanpa timer).")
+            print("[MANUAL] 2) Setelah selesai: klik tombol 'DUPLIKAT PSD'.")
+            print(f"[MANUAL] Manifest: {MANIFEST_PATH}")
+            print("=" * 60)

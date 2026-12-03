@@ -306,9 +306,12 @@ def main():
     mode = "copy-edit"
     auto_duplikat = False
     auto_open = True
+    only = ""   # --only=manasik  -> SATUAN: hanya jenis ini yang dijalankan
     for _a in sys.argv:
         if _a.startswith("--mode="):
             mode = _a.split("=", 1)[1].lower()
+        elif _a.lower().startswith("--only="):
+            only = _a.split("=", 1)[1].strip().lower()
         elif _a.lower() == "--auto":
             auto_duplikat = True
         elif _a.lower() == "--no-open":
@@ -320,7 +323,8 @@ def main():
         mode = "copy-edit"
     if len(sys.argv) < 2:
         print("[ERROR] Usage: buat_master.py <pilihan_path> [output_base] [oke_base] "
-              "[--mode=copy-edit|direct] [--auto] [--no-open]", file=sys.stderr)
+              "[--mode=copy-edit|direct] [--only=profesi|pasfoto|manasik|wisuda|tambahan] "
+              "[--auto] [--no-open]", file=sys.stderr)
         sys.exit(1)
     print(f"[INFO] Mode buat master: {mode}"
           + (" (auto-duplikat)" if auto_duplikat else " (MANUAL: tekan tombol DUPLIKAT PSD)"))
@@ -394,6 +398,19 @@ def main():
     detected = detect_folder_types(pilihan_path)
     if extra_prefixes:
         detected.add('tambahan')
+
+    # SATUAN (--only=...): jalankan HANYA jenis yang diminta, tanpa memproses
+    # jenis lain yang ikut terdeteksi di folder PILIHAN yang sama.
+    if only:
+        _ALL_KINDS = {"profesi", "pasfoto", "manasik", "wisuda", "tambahan"}
+        wanted = {p.strip() for p in re.split(r"[,\s]+", only) if p.strip()}
+        unknown_only = sorted(wanted - _ALL_KINDS)
+        if unknown_only:
+            print(f"[WARNING] --only tidak dikenal: {', '.join(unknown_only)} "
+                  f"(pilihan: {', '.join(sorted(_ALL_KINDS))})", file=sys.stderr)
+        detected = {d for d in detected if d in wanted}
+        print(f"[INFO] --only={only}: filter jenis aktif.")
+
     print(f"[INFO] Terdeteksi jenis master: {', '.join(sorted(detected)) or 'tidak ada'}")
 
     if not detected:
@@ -428,11 +445,15 @@ def main():
             sys.path.insert(0, script_dir)
         from _photoshop_utils import manifest_path_for
         manifest_path = manifest_path_for(pilihan_path, output_base)
-        if os.path.isfile(manifest_path):
+        # Hapus manifest lama HANYA untuk run penuh. Run satuan (--only) MERGE ke
+        # manifest yang ada supaya rencana jenis lain tidak ikut terhapus.
+        if os.path.isfile(manifest_path) and not only:
             try:
                 os.remove(manifest_path)
             except OSError:
                 pass
+        elif only and os.path.isfile(manifest_path):
+            print("[INFO] --only: manifest lama dipertahankan (di-merge, tidak dihapus).")
         script_flags = ["--mode=copy-edit", "--phase=1", f"--manifest={manifest_path}"]
         print(f"[INFO] Manifest copy-edit: {manifest_path}")
 

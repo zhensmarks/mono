@@ -1018,13 +1018,20 @@ def main():
         files_reproc   = sys.argv[7].split(',') if len(sys.argv) > 7 and sys.argv[7] else []
         master_profesi_8r = sys.argv[8] if len(sys.argv) > 8 and sys.argv[8] else None
         
-        # Flag copy-edit: --mode=copy-edit [--phase=1] [--manifest=<path>]
-        # (dipisah dari argumen posisional supaya argv[5..8] aman)
+        # Flag copy-edit: --mode=copy-edit [--phase=1|2] [--manifest=<path>]
+        # [--auto] [--no-open] — dipisah dari argumen posisional supaya argv[5..8] aman.
+        # --phase=1 = fase 1 saja | --phase=2 = fase 2 saja (duplikasi) |
+        # tanpa --phase = fase 1 saja lalu cetak instruksi MANUAL | --auto = fase 1+2.
         mode, phase, manifest_path = "direct", None, None
+        auto_phase2, no_open, _explicit_manifest = False, False, None
         for arg in sys.argv:
             if arg.startswith("--mode="): mode = arg.split("=", 1)[1].lower()
             elif arg.startswith("--phase="): phase = arg.split("=", 1)[1].strip()
-            elif arg.startswith("--manifest="): manifest_path = arg.split("=", 1)[1]
+            elif arg.startswith("--manifest="):
+                manifest_path = arg.split("=", 1)[1]
+                _explicit_manifest = manifest_path
+            elif arg.lower() == "--auto": auto_phase2 = True
+            elif arg.lower() == "--no-open": no_open = True
         if any(a.startswith("--") for a in sys.argv):
             sys.argv = [a for a in sys.argv if not a.startswith("--")]
 
@@ -1032,25 +1039,59 @@ def main():
             print(f"[WARNING] Mode tidak dikenal: {mode}. Menggunakan 'direct'.", file=sys.stderr)
             mode = "direct"
         if mode == "copy-edit" and not manifest_path:
-            import tempfile as _tf
-            manifest_path = os.path.join(_tf.gettempdir(), f"bm_copy_edit_{os.getpid()}.json")
+            # Manifest STABIL per folder PILIHAN (path sama dengan buat_master.py),
+            # supaya tombol DUPLIKAT PSD / BUKA EDIT PSD menemukannya lagi.
+            try:
+                from _photoshop_utils import manifest_path_for
+                _pdir = os.path.dirname(pilihan) if os.path.isfile(pilihan) else pilihan
+                manifest_path = manifest_path_for(_pdir, output)
+            except Exception:
+                import tempfile as _tf
+                manifest_path = os.path.join(_tf.gettempdir(), f"bm_copy_edit_{os.getpid()}.json")
         # Simpan ke global supaya create_shortcuts_in_output_local()
         # bisa menyisipkannya ke snap.bat (pola manasik/pasfoto/
         # wisuda); mode direct -> None -> snap.bat tidak hapus apa pun.
         global MANIFEST_PATH
         MANIFEST_PATH = manifest_path
+        if mode == "copy-edit" and phase != "2":
+            # Path manifest dicetak supaya sama jelasnya dengan manasik/wisuda/pasfoto.
+            print(f"[MODE] copy-edit fase 1 (manifest: {manifest_path})", flush=True)
         print(f"[INFO] Mode: {mode}" + (f" (fase {phase})" if phase else ""), flush=True)
 
         cfg = load_config()
         if mode == "copy-edit":
+            if phase == "2":
+                # FASE 2 SAJA: gandakan dari manifest yang sudah ada, TANPA fase 1.
+                from _photoshop_utils import load_manifest, run_duplicate_only
+                print(f"[MODE] copy-edit fase 2 SAJA (manifest: {manifest_path})", flush=True)
+                if not load_manifest(manifest_path):
+                    print(f"[ERROR] Manifest kosong/tidak ada: {manifest_path}", file=sys.stderr)
+                    print("[ERROR] Jalankan dulu fase 1 (--mode=copy-edit) untuk PILIHAN ini.", file=sys.stderr)
+                    sys.exit(1)
+                sys.exit(0 if run_duplicate_only(manifest_path) else 1)
+
             process_images(master_profesi, master_sporty, pilihan, output, cfg,
                            files_to_reprocess=files_reproc, mappings_b64=mappings_b64,
                            oke_base_path=oke_base_path, master_path_profesi_8r=master_profesi_8r,
                            copy_edit=True, manifest_path=manifest_path)
-            if phase != "1":
+
+            # DEFAULT fase 1 saja (user edit PS, lalu tekan DUPLIKAT PSD).
+            if auto_phase2:
                 from _photoshop_utils import run_copy_edit_phase2
                 ok = run_copy_edit_phase2(manifest_path)
                 sys.exit(0 if ok else 1)
+            if phase != "1":
+                from _photoshop_utils import load_manifest, open_edit_psds
+                _entries = load_manifest(manifest_path)
+                _jobs = sum(len(e.get("jobs") or []) for e in _entries)
+                if _entries and not no_open:
+                    open_edit_psds(manifest_path)
+                print("=" * 60)
+                print(f"[MANUAL] {len(_entries)} template edit siap, {_jobs} file tujuan menunggu.")
+                print("[MANUAL] 1) Edit + SAVE PSD-nya di Photoshop (sesuka hati, tanpa timer).")
+                print("[MANUAL] 2) Setelah selesai: klik tombol 'DUPLIKAT PSD'.")
+                print(f"[MANUAL] Manifest: {manifest_path}")
+                print("=" * 60)
         else:
             process_images(master_profesi, master_sporty, pilihan, output, cfg,
                            files_to_reprocess=files_reproc, mappings_b64=mappings_b64, oke_base_path=oke_base_path, master_path_profesi_8r=master_profesi_8r)
