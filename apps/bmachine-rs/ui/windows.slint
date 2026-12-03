@@ -3212,6 +3212,8 @@ export component DocWindow inherits Window {
     in-out property <string> doc-school: "";
     in-out property <string> doc-address: "";
     in-out property <[string]> doc-tab-titles: ["Redaksi 1"];
+    // Nama sekolah per tab (item 17b — baris info menu konteks tab).
+    in-out property <[string]> doc-tab-names: [""];
     in-out property <int> doc-tab-idx: 0;
     in-out property <bool> doc-show-second-logo: false;
     in-out property <string> doc-logo-path: "";
@@ -3386,6 +3388,7 @@ export component DocWindow inherits Window {
                     doc-school <=> root.doc-school;
                     doc-address <=> root.doc-address;
                     doc-tab-titles <=> root.doc-tab-titles;
+                    doc-tab-names <=> root.doc-tab-names;
                     doc-tab-idx <=> root.doc-tab-idx;
                     doc-show-second-logo <=> root.doc-show-second-logo;
                     doc-logo-path <=> root.doc-logo-path;
@@ -3395,6 +3398,8 @@ export component DocWindow inherits Window {
                     doc-open-settings() => { root.doc-open-settings(); }
                     doc-toggle-second-logo() => { root.doc-toggle-second-logo(); }
                     doc-reset() => { root.doc-reset(); }
+                    // Tombol Close header (item 17b): dock ke panel.
+                    doc-close() => { root.close-window(); }
                     doc-tab-add() => { root.doc-tab-add(); }
                     doc-tab-select(idx) => { root.doc-tab-select(idx); }
                     doc-tab-close(idx) => { root.doc-tab-close(idx); }

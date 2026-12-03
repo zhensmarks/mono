@@ -521,6 +521,8 @@ export component LogPanelView inherits Rectangle {
     in-out property <string> doc-school: "";
     in-out property <string> doc-address: "";
     in-out property <[string]> doc-tab-titles: ["Redaksi 1"];
+    // Nama sekolah per tab (item 17b — baris info menu konteks tab).
+    in-out property <[string]> doc-tab-names: [""];
     in-out property <int> doc-tab-idx: 0;
     in-out property <bool> doc-show-second-logo: false;
     in-out property <string> doc-logo-path: "";
@@ -1465,6 +1467,7 @@ export component LogPanelView inherits Rectangle {
                 doc-school <=> root.doc-school;
                 doc-address <=> root.doc-address;
                 doc-tab-titles <=> root.doc-tab-titles;
+                doc-tab-names <=> root.doc-tab-names;
                 doc-tab-idx <=> root.doc-tab-idx;
                 doc-show-second-logo <=> root.doc-show-second-logo;
                 doc-logo-path <=> root.doc-logo-path;

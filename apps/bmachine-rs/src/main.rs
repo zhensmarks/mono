@@ -9164,6 +9164,10 @@ type DocWinCell = std::rc::Rc<std::cell::RefCell<Option<DocWindow>>>;
 fn push_doc_to_ui(ui: &AppWindow, mgr: &DocManager) {
     let titles: Vec<String> = mgr.tabs.iter().map(|t| t.title.clone()).collect();
     ui.set_doc_tab_titles(sheet_model(titles));
+    // Item 17b (3 Des 2026): nama sekolah per tab untuk baris info
+    // menu konteks tab (C# `DocTabItem.Name`) — sejajar titles.
+    let names: Vec<String> = mgr.tabs.iter().map(|t| t.name.clone()).collect();
+    ui.set_doc_tab_names(sheet_model(names));
     ui.set_doc_tab_idx(mgr.active_index as i32);
     if let Some(t) = mgr.active_tab() {
         ui.set_doc_school(slint::SharedString::from(t.name.clone()));
@@ -9214,6 +9218,7 @@ fn sync_doc_window(w: &DocWindow, ui: &AppWindow) {
     w.set_doc_school(ui.get_doc_school());
     w.set_doc_address(ui.get_doc_address());
     w.set_doc_tab_titles(ui.get_doc_tab_titles());
+    w.set_doc_tab_names(ui.get_doc_tab_names());
     w.set_doc_tab_idx(ui.get_doc_tab_idx());
     w.set_doc_show_second_logo(ui.get_doc_show_second_logo());
     w.set_doc_logo_path(ui.get_doc_logo_path());
