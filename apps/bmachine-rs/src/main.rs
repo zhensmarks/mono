@@ -1857,42 +1857,34 @@ fn push_cal_state_win(w: &SpreadsheetWindow, year: i32, month: u32, selected_day
 
 /// Tambah baris kosong di AKHIR data penuh (bukan akhir jendela —
 /// bila jendela bukan halaman terakhir, lompat dulu ke halaman
-/// terakhir). Baris baru belum ada di sheet — nilai aslinya ""
-/// (jangkar UI saja; `st.loaded` tidak diubah sampai Simpan, supaya
-/// guard tidak menganggap sheet berubah). Dipakai tombol "+ Baris"
-/// di kedua tampilan. Mengembalikan jumlah baris jendela.
+/// terakhir). Baris baru tinggal di `st.pending_rows` (bukan ditempel
+/// ke model dorongan — cara lama membuatnya lenyap saat re-push apa
+/// pun, mis. klik TAMPILKAN SEMUA; 4 Des 2026) sampai Simpan
+/// (pindah ke `loaded` lewat `commit_save`) atau Muat Ulang.
+/// Dipakai tombol "+ Baris" di kedua tampilan. Mengembalikan jumlah
+/// baris jendela.
 fn add_sheet_row(
     st: &mut spreadsheet_guard::SpreadsheetState,
     ui: &AppWindow,
     sheet_win: &std::rc::Rc<std::cell::RefCell<Option<SpreadsheetWindow>>>,
-    grid: Vec<Vec<String>>,
 ) -> usize {
     // Baris baru di akhir data penuh (bukan akhir jendela — bila
     // jendela bukan halaman terakhir, lompat dulu ke halaman terakhir).
     // Bila filter aktif, tambah baris DITOLAK di handler (toast) —
     // baris kosong tidak cocok dengan filter.
-    let full_len = st.loaded.len().max(st.page_start + grid.len());
+    let full_len = st.loaded.len() + st.pending_rows.len();
     let last_start = full_len.saturating_sub(1) / st.page_size * st.page_size;
-    let was_last = st.page_start == last_start;
-    if !was_last {
+    if st.page_start != last_start {
         st.page_start = last_start;
     }
-    let full_display = sheet_display_rows(st);
-    let view = st.view_window(&full_display);
-    let mut display = if was_last { grid } else { view.win_display };
-    let mut orig = view.win_loaded;
-    while orig.len() < display.len() {
-        orig.push(vec![String::new(); st.column_count]);
-    }
-    display.push(vec![String::new(); st.column_count]);
-    let mut row_nums = view.row_nums.clone();
-    row_nums.push(st.first_sheet_row + full_len as i32);
-    let total = view.total + 1;
-    push_window_grid_to_main(ui, st, &display, &orig, total, &row_nums);
+    st.pending_rows.push(vec![String::new(); st.column_count]);
+    let display = sheet_display_rows(st);
+    let n = st.view_window(&display).win_display.len();
+    push_grid_to_main(ui, st, &display);
     if let Some(w) = sheet_win.borrow().as_ref() {
-        push_window_grid_to_sheet_win(w, st, &display, &orig, total, &row_nums);
+        push_grid_to_sheet_win(w, st, &display);
     }
-    display.len()
+    n
 }
 
 /// Terapkan daftar edit sel (r, c, nilai baru) ke state bersama: catat
@@ -2013,6 +2005,10 @@ fn push_window_grid_to_main(
     ui.set_sheet_grid(str_nested_model(win_display));
     ui.set_sheet_grid_orig(str_nested_model(win_loaded));
     push_sheet_defs_main(ui, st, total, row_nums);
+    // Zoom milik state (4 Des 2026): tiap push grid mendorongnya
+    // ulang supaya re-push tidak pernah mereset zoom ke 100%.
+    // Nilai sama = no-op di Slint (changed tidak menembak).
+    ui.set_sheet_zoom_level(st.zoom_level);
     let mut sel = read_bool_model(ui.get_sheet_sel_rows());
     sel.resize(win_display.len(), false);
     if sel.iter().all(|s| !*s) && !win_display.is_empty() {
@@ -2033,6 +2029,12 @@ fn push_window_grid_to_sheet_win(
     w.set_grid(str_nested_model(win_display));
     w.set_grid_orig(str_nested_model(win_loaded));
     push_sheet_defs_win(w, st, total, row_nums);
+    // Zoom milik state (4 Des 2026): tiap push grid mendorongnya
+    // ulang supaya re-push tidak pernah mereset zoom ke 100%.
+    // Nilai sama = no-op di Slint (changed tidak menembak). Window
+    // yang baru dibuka pun langsung memakai zoom tersimpan, bukan
+    // selalu 100%.
+    w.set_zoom_level(st.zoom_level);
     let mut sel = read_bool_model(w.get_sel_rows());
     sel.resize(win_display.len(), false);
     if sel.iter().all(|s| !*s) && !win_display.is_empty() {
@@ -2159,6 +2161,10 @@ fn sheet_display_rows(state: &spreadsheet_guard::SpreadsheetState) -> Vec<Vec<St
         state.first_sheet_row,
         state.key_column,
     );
+    // Baris baru (+BARIS) yang belum disimpan ikut tampil sampai
+    // Simpan / Muat Ulang (4 Des 2026) — sebelumnya baris baru hanya
+    // ditempel ke model dorongan sehingga lenyap saat re-push apa pun.
+    display.extend(state.pending_rows.iter().cloned());
     display
 }
 
@@ -2503,7 +2509,7 @@ fn apply_live_to_state(
 fn offline_sheet_status(st: &spreadsheet_guard::SpreadsheetState) -> String {
     format!(
         "Data lokal ({} baris) · Belum terhubung ke Google Sheets",
-        st.loaded.len()
+        st.full_row_count()
     )
 }
 
@@ -2516,7 +2522,7 @@ fn live_sheet_status(
 ) -> String {
     let base = format!(
         "✓ Terhubung ke Google Sheets — {} baris · {} kolom ({})",
-        st.loaded.len(),
+        st.full_row_count(),
         st.column_count,
         st.sheet_name
     );
@@ -15888,6 +15894,18 @@ fn main() -> Result<(), slint::PlatformError> {
                     .map(|c| c.header.to_string())
                     .collect(),
             );
+            // Lebar kolom tersimpan (C# Configs.Spreadsheet.ColumnWidths)
+            // berlaku juga untuk kolom lokal — tanpa ini lebar kembali
+            // ke default tiap restart offline (jalur live sudah
+            // memakainya lewat parse_live_sheet). Nilai 0 dilewati:
+            // lebar 0 = tersembunyi, dan sembunyi diatur HiddenColumns.
+            for (i, w) in read_column_widths(&db) {
+                if w > 0.0 {
+                    if let Some(c) = st.columns.get_mut(i) {
+                        c.width_px = w;
+                    }
+                }
+            }
         }
         st.drafts = load_sheet_drafts(&db);
         // Pulihkan draft ke grid (hanya yang nilai aslinya masih cocok —
@@ -15901,7 +15919,9 @@ fn main() -> Result<(), slint::PlatformError> {
             if let Ok(g) = db_mutex.lock() {
                 if let Some(raw) = g.get("Configs.Spreadsheet.ZoomLevel") {
                     if let Ok(z) = raw.trim().parse::<f64>() {
-                        ui.set_sheet_zoom_level(z.clamp(0.5, 3.0) as f32);
+                        let z = z.clamp(0.5, 3.0) as f32;
+                        st.zoom_level = z;
+                        ui.set_sheet_zoom_level(z);
                     }
                 }
                 if let Some(raw) = g.get("Spreadsheet.HiddenColumns") {
@@ -20425,8 +20445,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     let ui_weak_add = ui_weak.clone();
                     let sheet_add = sheet_cell.clone();
                     w.on_sheet_add_row(move || {
-                        if let Some(w) = w_weak_add.upgrade() {
-                            let grid = grid_from_sheet_win(&w);
+                        if w_weak_add.upgrade().is_some() {
                             let mut st = state_add.borrow_mut();
                             if let Some(ui) = ui_weak_add.upgrade() {
                                 if st.has_filter() {
@@ -20438,7 +20457,7 @@ fn main() -> Result<(), slint::PlatformError> {
                                     ));
                                     return;
                                 }
-                                let n = add_sheet_row(&mut st, &ui, &sheet_add, grid);
+                                let n = add_sheet_row(&mut st, &ui, &sheet_add);
                                 ui.set_toast(slint::SharedString::from(format!(
                                     "Baris {} ditambahkan",
                                     n
@@ -20489,7 +20508,7 @@ fn main() -> Result<(), slint::PlatformError> {
                             let display = sheet_display_rows(&st);
                             let total = st.view_window(&display).total;
                             let status = if st.has_filter() {
-                                format!("{} ditemukan (dari {} baris)", total, st.loaded.len())
+                                format!("{} ditemukan (dari {} baris)", total, st.full_row_count())
                             } else if st.live {
                                 live_sheet_status(&st, 0, &[])
                             } else {
@@ -20520,7 +20539,7 @@ fn main() -> Result<(), slint::PlatformError> {
                             let display = sheet_display_rows(&st);
                             let total = st.view_window(&display).total;
                             let status = if let Some(d) = &st.date_filter {
-                                format!("Filter TODAY ({}): {} ditemukan (dari {} baris)", d, total, st.loaded.len())
+                                format!("Filter TODAY ({}): {} ditemukan (dari {} baris)", d, total, st.full_row_count())
                             } else if st.live {
                                 live_sheet_status(&st, 0, &[])
                             } else {
@@ -20564,9 +20583,14 @@ fn main() -> Result<(), slint::PlatformError> {
                     });
                     let db_zoom = db_clone.clone();
                     let ui_weak_zoom = ui_weak.clone();
+                    let state_zoom = sheet_state.clone();
                     w.on_sheet_zoom_changed(move |z| {
                         // Bulatkan 1 desimal (hindari 1.10000002384 di DB).
                         let z = ((z * 10.0).round() / 10.0).clamp(0.5, 3.0);
+                        // Zoom milik state (4 Des 2026): tiap push grid
+                        // mendorongnya ulang ke kedua tampilan supaya
+                        // re-push tidak mereset zoom.
+                        state_zoom.borrow_mut().zoom_level = z;
                         if let Some(db_mutex) = db_zoom.as_ref() {
                             if let Ok(mut g) = db_mutex.lock() {
                                 let _ = g.set("Configs.Spreadsheet.ZoomLevel", &z.to_string(), "String");
@@ -21024,7 +21048,6 @@ fn main() -> Result<(), slint::PlatformError> {
         let sheet_cell = sheet_win_cell.clone();
         ui.on_sheet_add_row(move || {
             if let Some(ui) = ui_weak.upgrade() {
-                let grid = grid_from_main(&ui);
                 let mut st = state.borrow_mut();
                 if st.has_filter() {
                     // Baris baru (kosong) tidak cocok dengan
@@ -21035,7 +21058,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     ));
                     return;
                 }
-                let n = add_sheet_row(&mut st, &ui, &sheet_cell, grid);
+                let n = add_sheet_row(&mut st, &ui, &sheet_cell);
                 ui.set_toast(slint::SharedString::from(format!(
                     "Baris {} ditambahkan",
                     n
@@ -21090,7 +21113,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 let display = sheet_display_rows(&st);
                 let total = st.view_window(&display).total;
                 let status = if st.has_filter() {
-                    format!("{} ditemukan (dari {} baris)", total, st.loaded.len())
+                    format!("{} ditemukan (dari {} baris)", total, st.full_row_count())
                 } else if st.live {
                     live_sheet_status(&st, 0, &[])
                 } else {
@@ -21123,7 +21146,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 let display = sheet_display_rows(&st);
                 let total = st.view_window(&display).total;
                 let status = if let Some(d) = &st.date_filter {
-                    format!("Filter TODAY ({}): {} ditemukan (dari {} baris)", d, total, st.loaded.len())
+                    format!("Filter TODAY ({}): {} ditemukan (dari {} baris)", d, total, st.full_row_count())
                 } else if st.live {
                     live_sheet_status(&st, 0, &[])
                 } else {
@@ -21171,9 +21194,14 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         let db_clone = db.clone();
         let sheet_cell = sheet_win_cell.clone();
+        let state_zoom = sheet_state.clone();
         ui.on_sheet_zoom_changed(move |z| {
             // Bulatkan 1 desimal (hindari 1.10000002384 di DB).
             let z = ((z * 10.0).round() / 10.0).clamp(0.5, 3.0);
+            // Zoom milik state (4 Des 2026): tiap push grid
+            // mendorongnya ulang ke kedua tampilan supaya re-push
+            // tidak mereset zoom.
+            state_zoom.borrow_mut().zoom_level = z;
             if let Some(db_mutex) = db_clone.as_ref() {
                 if let Ok(mut g) = db_mutex.lock() {
                     let _ = g.set("Configs.Spreadsheet.ZoomLevel", &z.to_string(), "String");

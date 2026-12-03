@@ -634,6 +634,21 @@ pub struct SpreadsheetState {
     /// dipersist main.rs sebagai indeks dipisah koma). true =
     /// tersembunyi; lebar tampil 0 (lihat display_columns).
     pub hidden: Vec<bool>,
+    /// Baris baru dari tombol +BARIS yang belum disimpan (4 Des 2026).
+    /// Dulu baris baru hanya ditempel ke model yang didorong (lihat
+    /// `add_sheet_row` lama) sehingga lenyap saat re-push apa pun;
+    /// kini barisnya tinggal di state dan `sheet_display_rows`
+    /// menempelkannya di akhir tiap tampilan sampai Simpan (saat itu
+    /// `commit_save` memindahkannya ke `loaded`) atau Muat Ulang.
+    /// Edit sel di baris ini ditulis langsung ke sini oleh
+    /// `record_edit` — BUKAN draft, karena draft tanpa `row_key`
+    /// tidak pernah diterapkan ulang (`apply_drafts`, ANTI-MENCLOK).
+    pub pending_rows: Vec<Vec<String>>,
+    /// Zoom grid milik state (0,5–3,0; dari DB
+    /// `Configs.Spreadsheet.ZoomLevel`) — didorong ulang ke kedua
+    /// tampilan tiap push grid supaya re-push tidak pernah mereset
+    /// zoom ke 100% (laporan 4 Des 2026 butir 2b).
+    pub zoom_level: f32,
     /// Lebar kolom saat dimuat (SEBELUM override DB — dipakai
     /// changed_widths untuk sinkronisasi lebar ke sheet, seperti C#
     /// OriginalWidthPixels dari metadata; diisi main.rs di
@@ -687,6 +702,8 @@ impl SpreadsheetState {
             search_query: String::new(),
             date_filter: None,
             hidden: vec![false; column_count],
+            pending_rows: Vec::new(),
+            zoom_level: 1.0,
             loaded_widths: Vec::new(),
             view_cache: std::cell::RefCell::new(Vec::new()),
         }
@@ -715,6 +732,9 @@ impl SpreadsheetState {
         self.first_sheet_row = first_sheet_row;
         self.live = true;
         self.page_start = 0;
+        // Set kolom berubah: baris pending dibuat untuk lebar kolom
+        // lama — buang (pengguna menambah lagi sesudahnya).
+        self.pending_rows.clear();
         // Kolom baru: pertahankan status sembunyi per indeks lama.
         let mut h = std::mem::take(&mut self.hidden);
         h.resize(self.column_count, false);
@@ -734,6 +754,9 @@ impl SpreadsheetState {
             .collect();
         self.live = false;
         self.page_start = 0;
+        // Set kolom berubah: baris pending dibuat untuk lebar kolom
+        // lama — buang (pengguna menambah lagi sesudahnya).
+        self.pending_rows.clear();
         let mut h = std::mem::take(&mut self.hidden);
         h.resize(self.column_count, false);
         self.hidden = h;
@@ -815,12 +838,21 @@ impl SpreadsheetState {
     /// setiap perubahan filter langsung push).
     pub fn view_row_absolute(&self, window_row: usize) -> usize {
         let cache = self.view_cache.borrow();
-        if cache.len() == self.loaded.len() {
+        // Cache jendela tanpa filter panjangnya = seluruh baris tampil
+        // (loaded + pending); bila sama, pemetaan cache valid.
+        if cache.len() == self.loaded.len() + self.pending_rows.len() {
             if let Some(&abs) = cache.get(self.page_start + window_row) {
                 return abs;
             }
         }
         self.page_start + window_row
+    }
+
+    /// Jumlah seluruh baris (data + baris baru yang belum disimpan) —
+    /// dipakai status bar supaya angkanya sama dengan footer
+    /// ("Menampilkan X–Y dari Z", yang memakai total jendela).
+    pub fn full_row_count(&self) -> usize {
+        self.loaded.len() + self.pending_rows.len()
     }
 
     /// Indeks absolut baris-baris jendela (untuk merge saat Simpan):
@@ -967,6 +999,22 @@ impl SpreadsheetState {
     /// sel yang sama menimpa entri lama). Draft membawa `row_key` baris
     /// (ANTI-MENCLOK). Mengembalikan true bila ada perubahan draft.
     pub fn record_edit(&mut self, row0: usize, col: usize, original: &str, value: &str) -> bool {
+        // Baris baru yang belum disimpan (pending_rows): nilainya
+        // tinggal di baris itu sendiri, BUKAN draft — draft tanpa
+        // row_key tidak pernah diterapkan ulang (apply_drafts,
+        // ANTI-MENCLOK), jadi edit di baris baru akan hilang saat
+        // re-push bila dicatat sebagai draft. Mengembalikan true bila
+        // nilai berubah (pemanggil me-refresh tampilan).
+        if row0 >= self.loaded.len() {
+            let Some(prow) = self.pending_rows.get_mut(row0 - self.loaded.len()) else {
+                return false;
+            };
+            if col >= prow.len() || original == value {
+                return false;
+            }
+            prow[col] = value.to_string();
+            return true;
+        }
         let sheet_row = self.first_sheet_row + row0 as i32;
         let row_key = self.row_key_at(row0);
         if let Some(e) = self.drafts.iter_mut().find(|d| {
@@ -1044,9 +1092,11 @@ impl SpreadsheetState {
     }
 
     /// Setelah simpan berhasil: nilai baru menjadi nilai asli, jangkar
-    /// dibangun ulang, draft dibersihkan.
+    /// dibangun ulang, draft dibersihkan. Baris pending sudah termasuk
+    /// di nilai baru (grid yang disimpan) sehingga ikut dibersihkan.
     pub fn commit_save(&mut self, new_values: Vec<Vec<String>>) {
         self.loaded = new_values;
+        self.pending_rows.clear();
         self.anchors = build_anchors(
             &self.loaded,
             self.first_sheet_row,
@@ -1069,6 +1119,9 @@ impl SpreadsheetState {
         &mut self,
         fresh_rows: Vec<Vec<String>>,
     ) -> (Vec<Vec<String>>, usize, Vec<DraftEntry>) {
+        // Muat ulang eksplisit membuang baris pending (belum disimpan,
+        // tanpa kunci — sama seperti C# yang membaca ulang sheet).
+        self.pending_rows.clear();
         self.loaded = fresh_rows;
         self.anchors = build_anchors(
             &self.loaded,

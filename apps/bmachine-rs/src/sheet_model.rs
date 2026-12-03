@@ -102,8 +102,24 @@ impl From<&SheetColumn> for DynColumn {
 
 /// Kolom model lokal 7 kolom sebagai `DynColumn` (untuk pemanggil
 /// umum `fill_down`/`clear_cells`).
+/// Lebar default = default `.slint` `col-widths` (110/200/80/100/
+/// 90/200/100). `From<&SheetColumn>` memberi 0.0 — lebar 0 membuat
+/// grid lokal tidak pernah tampil dan panel KOLOM membaca semua kolom
+/// "tersembunyi" (labelnya memakai lebar > 0), sehingga toggle kolom
+/// tampak mati padahal handler Rust jalan (bukti GUI 4 Des 2026:
+/// klik TAMPILKAN SEMUA me-re-push grid — paging 1→0, baris +BARIS
+/// lenyap — tapi label tetap "tersembunyi" dan grid tetap kosong).
 pub fn local_columns() -> Vec<DynColumn> {
-    SHEET_COLUMNS.iter().map(DynColumn::from).collect()
+    const WIDTHS: [f32; SHEET_COLUMN_COUNT] = [110.0, 200.0, 80.0, 100.0, 90.0, 200.0, 100.0];
+    SHEET_COLUMNS
+        .iter()
+        .enumerate()
+        .map(|(i, c)| {
+            let mut d = DynColumn::from(c);
+            d.width_px = WIDTHS.get(i).copied().unwrap_or(110.0);
+            d
+        })
+        .collect()
 }
 
 /// Jumlah kolom sheet di port (A–G).

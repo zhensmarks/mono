@@ -751,16 +751,22 @@ export component SpreadsheetComponent inherits Rectangle {
 
                     Rectangle {
                         width: 24px; height: 100%;
+                        Text {
+                            text: "-"; font-size: 14px; font-weight: 800;
+                            color: Design.text-secondary; horizontal-alignment: center; vertical-alignment: center;
+                        }
+                        // TouchArea PALING AKHIR + geometri eksplisit
+                        // (pola Btn/TrelloTab — 4 Des 2026: TouchArea
+                        // sebelum Text tidak pernah menerima klik,
+                        // zoom mentok 100% di verifikasi GUI padahal
+                        // tombol + diklik; bukti vm-0580-zoom3.png).
                         TouchArea {
+                            width: 100%; height: 100%;
                             mouse-cursor: pointer;
                             clicked => {
                                 // C# ZoomOut: batas bawah 0.5 (dulu 0.8).
                                 if (root.zoom-level > 0.5) { root.zoom-level -= 0.1; }
                             }
-                        }
-                        Text {
-                            text: "-"; font-size: 14px; font-weight: 800;
-                            color: Design.text-secondary; horizontal-alignment: center; vertical-alignment: center;
                         }
                     }
                     Text {
@@ -770,16 +776,19 @@ export component SpreadsheetComponent inherits Rectangle {
                     }
                     Rectangle {
                         width: 24px; height: 100%;
+                        Text {
+                            text: "+"; font-size: 14px; font-weight: 800;
+                            color: Design.text-secondary; horizontal-alignment: center; vertical-alignment: center;
+                        }
+                        // TouchArea PALING AKHIR + geometri eksplisit
+                        // (pola Btn/TrelloTab — lihat tombol "−").
                         TouchArea {
+                            width: 100%; height: 100%;
                             mouse-cursor: pointer;
                             clicked => {
                                 // C# ZoomIn: batas atas 3.0 (dulu 1.4).
                                 if (root.zoom-level < 3.0) { root.zoom-level += 0.1; }
                             }
-                        }
-                        Text {
-                            text: "+"; font-size: 14px; font-weight: 800;
-                            color: Design.text-secondary; horizontal-alignment: center; vertical-alignment: center;
                         }
                     }
                 }
@@ -801,13 +810,16 @@ export component SpreadsheetComponent inherits Rectangle {
 
                     Rectangle {
                         width: 24px; height: 100%;
-                        TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.commit-edit(); root.prev-page(); }
-                        }
                         Text {
                             text: "‹"; font-size: 16px; font-weight: 800;
                             color: Design.text-secondary; horizontal-alignment: center; vertical-alignment: center;
+                        }
+                        // TouchArea PALING AKHIR + geometri eksplisit
+                        // (pola Btn/TrelloTab — sama seperti tombol zoom).
+                        TouchArea {
+                            width: 100%; height: 100%;
+                            mouse-cursor: pointer;
+                            clicked => { root.commit-edit(); root.prev-page(); }
                         }
                     }
                     Text {
@@ -820,13 +832,16 @@ export component SpreadsheetComponent inherits Rectangle {
                     }
                     Rectangle {
                         width: 24px; height: 100%;
-                        TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.commit-edit(); root.next-page(); }
-                        }
                         Text {
                             text: "›"; font-size: 16px; font-weight: 800;
                             color: Design.text-secondary; horizontal-alignment: center; vertical-alignment: center;
+                        }
+                        // TouchArea PALING AKHIR + geometri eksplisit
+                        // (pola Btn/TrelloTab — sama seperti tombol zoom).
+                        TouchArea {
+                            width: 100%; height: 100%;
+                            mouse-cursor: pointer;
+                            clicked => { root.commit-edit(); root.next-page(); }
                         }
                     }
                 }
@@ -859,16 +874,19 @@ export component SpreadsheetComponent inherits Rectangle {
                 border-radius: Design.radius-sm;
                 border-color: Design.separator;
                 border-width: 1px;
-                pop-touch := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.commit-edit(); root.popout-window(); }
-                }
                 SvgIcon {
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
                     name: "external-link";
                     size: 14px;
                     icon-color: Design.text-secondary;
+                }
+                // TouchArea PALING AKHIR + geometri eksplisit
+                // (pola Btn/TrelloTab — sama seperti tombol zoom).
+                pop-touch := TouchArea {
+                    width: 100%; height: 100%;
+                    mouse-cursor: pointer;
+                    clicked => { root.commit-edit(); root.popout-window(); }
                 }
             }
         }
@@ -924,10 +942,6 @@ export component SpreadsheetComponent inherits Rectangle {
                             height: 28px;
                             background: col-row-touch.has-hover ? Design.bg-hover : transparent;
                             border-radius: Design.radius-sm;
-                            col-row-touch := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => { root.toggle-column(c); }
-                            }
                             HorizontalLayout {
                                 padding-left: 8px;
                                 padding-right: 8px;
@@ -947,6 +961,16 @@ export component SpreadsheetComponent inherits Rectangle {
                                     color: c < root.col-widths.length && root.col-widths[c] > 0 ? Design.status-success : Design.text-muted;
                                     vertical-alignment: center;
                                 }
+                            }
+                            // TouchArea PALING AKHIR + geometri eksplisit
+                            // (pola Btn/TrelloTab — 4 Des 2026: TouchArea
+                            // sebelum HorizontalLayout tidak pernah
+                            // menerima hover/klik, baris tidak highlight
+                            // dan toggle-column tidak jalan di GUI).
+                            col-row-touch := TouchArea {
+                                width: 100%; height: 100%;
+                                mouse-cursor: pointer;
+                                clicked => { root.toggle-column(c); }
                             }
                         }
                     }
