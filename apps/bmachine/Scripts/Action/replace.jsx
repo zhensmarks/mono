@@ -121,6 +121,20 @@ function loadSessionHistory() {
             for (var i = 0; i < data.sessions.length; i++) {
                 var s = data.sessions[i];
                 if (!s || !s.master || !s.input) continue;
+                var parts = [];
+                if (s.parts && s.parts.length > 0) {
+                    for (var pi = 0; pi < s.parts.length; pi++) {
+                        var pp = s.parts[pi];
+                        if (!pp || !pp.master || !pp.input) continue;
+                        parts.push({
+                            master: String(pp.master),
+                            input: String(pp.input),
+                            total: parseInt(pp.total, 10) || 0,
+                            start: parseInt(pp.start, 10) || 0,
+                            count: parseInt(pp.count, 10) || 0
+                        });
+                    }
+                }
                 list.push({
                     id: String(s.id || makeSessionId(i)),
                     master: String(s.master),
@@ -130,7 +144,10 @@ function loadSessionHistory() {
                     count: parseInt(s.count, 10) || 0,
                     label: s.label ? String(s.label) : "",
                     batch: s.batch ? String(s.batch) : "",
+                    batchTotal: parseInt(s.batchTotal, 10) || 0,
+                    size: parseInt(s.size, 10) || 0,
                     order: parseInt(s.order, 10) || 0,
+                    parts: parts,
                     createdAt: s.createdAt ? String(s.createdAt) : ""
                 });
             }
@@ -155,12 +172,30 @@ function saveSessionHistory(list) {
                 ',"count":' + (parseInt(s.count, 10) || 0) +
                 ',"label":"' + jsonEscapeString(s.label) + '"' +
                 ',"batch":"' + jsonEscapeString(s.batch) + '"' +
+                ',"batchTotal":' + (parseInt(s.batchTotal, 10) || 0) +
+                ',"size":' + (parseInt(s.size, 10) || 0) +
                 ',"order":' + (parseInt(s.order, 10) || 0) +
+                ',"parts":' + sessionPartsJson(s.parts) +
                 ',"createdAt":"' + jsonEscapeString(s.createdAt) + '"}');
         }
         f.write('{"sessions":[' + arr.join(",") + ']}');
         f.close();
     } catch (e) { }
+}
+
+// Array "parts" = potongan job dalam SATU sesi antrian.
+function sessionPartsJson(parts) {
+    if (!parts || parts.length === 0) return "[]";
+    var arr = [];
+    for (var i = 0; i < parts.length; i++) {
+        var p = parts[i];
+        arr.push('{"master":"' + jsonEscapeString(p.master) +
+            '","input":"' + jsonEscapeString(p.input) +
+            '","total":' + (parseInt(p.total, 10) || 0) +
+            ',"start":' + (parseInt(p.start, 10) || 0) +
+            ',"count":' + (parseInt(p.count, 10) || 0) + '}');
+    }
+    return "[" + arr.join(",") + "]";
 }
 
 // Simpan sisa sesi SEBELUM sesi dijalankan (aman kalau Photoshop crash/ditutup),
@@ -211,8 +246,8 @@ function persistSessionChunks(job) {
         }
     }
 
-    var batch = job.batch ? String(job.batch) : "";
-    var order = (job.order === 0 || job.order) ? parseInt(job.order, 10) : 0;
+    var batch = ""; // sesi antrian ditangani persistBatchSessions, bukan di sini
+    var order = 0;
     var totalChunks = Math.ceil(job.total / size);
     var added = 0;
     var s = nextStart;
@@ -227,9 +262,7 @@ function persistSessionChunks(job) {
             total: job.total,
             offset: s,
             count: cnt,
-            // Entri sesi antrian tidak pakai nomor "Sesi k/n" (nomornya global lintas job);
-            // label dikosongkan supaya daftar menampilkan "Antrian #n sisa x/y".
-            label: batch ? "" : ("Sesi " + chunkNo + "/" + totalChunks),
+            label: "Sesi " + chunkNo + "/" + totalChunks,
             batch: batch,
             order: order,
             createdAt: (new Date()).toString()
@@ -291,31 +324,145 @@ function batchRemainingTotal(entries) {
     return tot;
 }
 
-// Ambil `size` file pertama dari daftar sesi sisa -> item yang dijalankan sekarang.
-function allocateFromEntries(entries, size) {
-    var budget = size;
-    var items = [];
-    for (var i = 0; i < entries.length; i++) {
-        if (budget <= 0) break;
-        var e = entries[i];
-        var avail = (e.count && e.count > 0) ? e.count : ((e.total || 0) - (e.offset || 0));
-        if (avail <= 0) continue;
-        var take = (avail > budget) ? budget : avail;
-        items.push({
-            master: e.master,
-            input: e.input,
-            start: e.offset,
-            count: take,
-            total: e.total,
-            ran: take,
-            size: size,
-            batch: e.batch,
-            order: e.order,
-            sessionId: e.id
-        });
-        budget -= take;
+// Kurangi daftar parts dengan rentang yang SUDAH dikerjakan (termasuk klik tidak berurutan).
+function subtractParts(parts, executed) {
+    var out = [];
+    for (var i = 0; i < parts.length; i++) {
+        var p = parts[i];
+        var key = sessionPathKey(p.master) + "|" + sessionPathKey(p.input);
+        var pStart = parseInt(p.start, 10) || 0;
+        var pEnd = pStart + (parseInt(p.count, 10) || 0);
+        var segs = [{ start: pStart, end: pEnd }];
+
+        for (var j = 0; j < executed.length; j++) {
+            var ex = executed[j];
+            if ((sessionPathKey(ex.master) + "|" + sessionPathKey(ex.input)) !== key) continue;
+            var eStart = parseInt(ex.start, 10) || 0;
+            var eEnd = eStart + (parseInt(ex.count, 10) || 0);
+            var next = [];
+            for (var k = 0; k < segs.length; k++) {
+                var sg = segs[k];
+                if (eEnd <= sg.start || eStart >= sg.end) { next.push(sg); continue; }
+                if (eStart > sg.start) next.push({ start: sg.start, end: eStart });
+                if (eEnd < sg.end) next.push({ start: eEnd, end: sg.end });
+            }
+            segs = next;
+        }
+
+        for (var m = 0; m < segs.length; m++) {
+            if (segs[m].end > segs[m].start) {
+                out.push({
+                    master: p.master,
+                    input: p.input,
+                    total: parseInt(p.total, 10) || 0,
+                    start: segs[m].start,
+                    count: segs[m].end - segs[m].start
+                });
+            }
+        }
     }
-    return items;
+    return out;
+}
+
+// Bagi daftar parts jadi sesi-sesi berukuran `size` file (satu sesi boleh lintas job).
+function chunkParts(parts, size) {
+    var sessions = [];
+    var cur = [];
+    var curCount = 0;
+    if (!size || size <= 0) size = CURRENT_SESSION_CHUNK;
+    if (!size || size <= 0) size = 30;
+
+    for (var i = 0; i < parts.length; i++) {
+        var off = parseInt(parts[i].start, 10) || 0;
+        var cnt = parseInt(parts[i].count, 10) || 0;
+        while (cnt > 0) {
+            var room = size - curCount;
+            if (room <= 0) {
+                sessions.push(cur); cur = []; curCount = 0; room = size;
+            }
+            var take = (cnt > room) ? room : cnt;
+            cur.push({
+                master: parts[i].master,
+                input: parts[i].input,
+                total: parseInt(parts[i].total, 10) || 0,
+                start: off,
+                count: take
+            });
+            curCount += take;
+            off += take;
+            cnt -= take;
+            if (curCount >= size) {
+                sessions.push(cur); cur = []; curCount = 0;
+            }
+        }
+    }
+    if (cur.length > 0) sessions.push(cur);
+    return sessions;
+}
+
+// Tulis ulang seluruh sisa BATCH ANTRIAN sebagai entri = 1 SESI (bukan per job).
+// seedParts dipakai saat sesi pertama: rencana penuh semua job sebelum ada entri.
+function persistBatchSessions(batchId, batchTotal, size, executedParts, seedParts) {
+    var base = [];
+    if (seedParts && seedParts.length > 0) {
+        base = seedParts;
+    } else {
+        var entries = sessionEntriesOfBatch(batchId);
+        for (var i = 0; i < entries.length; i++) {
+            var ps = entries[i].parts || [];
+            for (var j = 0; j < ps.length; j++) base.push(ps[j]);
+        }
+    }
+
+    var after = subtractParts(base, executedParts);
+    var sessions = chunkParts(after, size);
+
+    var list = loadSessionHistory();
+    var kept = [];
+    for (var k = 0; k < list.length; k++) {
+        if (String(list[k].batch || "") !== String(batchId)) kept.push(list[k]);
+    }
+
+    var remainTotal = 0;
+    for (var a = 0; a < after.length; a++) remainTotal += parseInt(after[a].count, 10) || 0;
+    var done = batchTotal - remainTotal;
+    if (done < 0) done = 0;
+
+    var totalSessions = Math.ceil(batchTotal / size);
+    if (totalSessions <= 0) totalSessions = 1;
+    var doneSoFar = done;
+
+    for (var s = 0; s < sessions.length; s++) {
+        var cntSum = 0;
+        var jobCount = 0;
+        var lastKey = "";
+        for (var c = 0; c < sessions[s].length; c++) {
+            cntSum += sessions[s][c].count;
+            var jk = sessionPathKey(sessions[s][c].master) + "|" + sessionPathKey(sessions[s][c].input);
+            if (jk !== lastKey) { jobCount++; lastKey = jk; }
+        }
+        var sessionNo = Math.floor(doneSoFar / size) + 1;
+        if (sessionNo > totalSessions) sessionNo = totalSessions;
+        kept.push({
+            id: makeSessionId(doneSoFar) + "-b" + sessionNo,
+            master: sessions[s][0].master,
+            input: sessions[s][0].input,
+            total: batchTotal,
+            offset: doneSoFar,
+            count: cntSum,
+            label: "Sesi " + sessionNo + "/" + totalSessions + " \u2022 antrian " + sessions[s].length + " bagian (" + jobCount + " job)",
+            batch: batchId,
+            batchTotal: batchTotal,
+            size: size,
+            order: s,
+            parts: sessions[s],
+            createdAt: (new Date()).toString()
+        });
+        doneSoFar += cntSum;
+    }
+
+    saveSessionHistory(kept);
+    return sessions.length;
 }
 
 // Dialog tanya jumlah file untuk satu sesi. Return angka, atau null kalau Batal.
@@ -440,36 +587,56 @@ function sessionRemainingOf(plan) {
 function runSessionQueue(items) {
     if (!items || items.length === 0) return;
 
-    var batchId = (items[0] && items[0].batch) ? String(items[0].batch) : "";
-    var chunk = 0;
-    for (var c = 0; c < items.length; c++) {
-        if (items[c].size && items[c].size > 0) { chunk = Math.floor(items[c].size); break; }
-        if (items[c].count && items[c].count > 0) { chunk = Math.floor(items[c].count); break; }
+    // Normalisasi: setiap item selalu punya daftar `parts`.
+    for (var n0 = 0; n0 < items.length; n0++) {
+        if (!items[n0].parts) {
+            items[n0].parts = [{
+                master: items[n0].master,
+                input: items[n0].input,
+                total: items[n0].total,
+                start: items[n0].start,
+                count: items[n0].count
+            }];
+        }
     }
-    if (!chunk || chunk <= 0) chunk = CURRENT_SESSION_CHUNK;
-    if (!chunk || chunk <= 0) chunk = 30;
 
-    // Pecah sisa jadi sesi-sesi berikutnya SEBELUM dijalankan:
-    // kalau Photoshop ditutup/crash, History sudah tercatat.
+    // 1) Catat sisa SESI SEBELUM menjalankan (aman kalau Photoshop ditutup/crash).
+    var batchSeen = {};
     for (var i = 0; i < items.length; i++) {
-        persistSessionChunks(items[i]);
+        var it = items[i];
+        if (it.batch) {
+            if (batchSeen[it.batch]) continue;
+            batchSeen[it.batch] = true;
+            var exec = [];
+            for (var b = 0; b < items.length; b++) {
+                if (items[b].batch !== it.batch) continue;
+                for (var e = 0; e < items[b].parts.length; e++) exec.push(items[b].parts[e]);
+            }
+            persistBatchSessions(it.batch, it.batchTotal || 0, it.size || CURRENT_SESSION_CHUNK, exec, it.seedParts || null);
+        } else {
+            persistSessionChunks(it);
+        }
     }
 
+    // 2) Jalankan semua bagian.
     var results = [];
     var previousDisplayDialogs = app.displayDialogs;
     app.displayDialogs = DialogModes.NO;
     try {
-        for (var j = 0; j < items.length; j++) {
-            var it = items[j];
-            var mFolder = new Folder(it.master);
-            var iFolder = new Folder(it.input);
-            if (!mFolder.exists || !iFolder.exists) {
-                alert("Folder Master/Input sesi tidak ditemukan:\nMaster: " + it.master + "\nInput: " + it.input);
-                continue;
+        for (var p = 0; p < items.length; p++) {
+            var parts = items[p].parts || [];
+            for (var q = 0; q < parts.length; q++) {
+                var part = parts[q];
+                if (!part.count || part.count <= 0) continue;
+                var mFolder = new Folder(part.master);
+                var iFolder = new Folder(part.input);
+                if (!mFolder.exists || !iFolder.exists) {
+                    alert("Folder Master/Input sesi tidak ditemukan:\nMaster: " + part.master + "\nInput: " + part.input);
+                    continue;
+                }
+                var res = runReplacementLogic(mFolder, iFolder, true, false, part.start, part.count);
+                if (res) results.push(res);
             }
-            if (!it.count || it.count <= 0) continue; // job ini belum kebagian kuota
-            var res = runReplacementLogic(mFolder, iFolder, true, false, it.start, it.count);
-            if (res) results.push(res);
         }
     } catch (e) {
         alert("Replace Sesi gagal:\n" + e.message);
@@ -479,14 +646,17 @@ function runSessionQueue(items) {
 
     if (results.length > 0) showCombinedReport(results, "standard");
 
-    if (batchId) {
-        // Sesi antrian: sisa lintas job, satu tawaran lanjutan saja.
-        offerBatchContinue(batchId, chunk);
-        return;
-    }
-
-    for (var k = 0; k < items.length; k++) {
-        offerSessionContinue(items[k], sessionRemainingOf(items[k]));
+    // 3) Tawarkan lanjutan (satu tawaran per sesi/batch).
+    var offerSeen = {};
+    for (var r = 0; r < items.length; r++) {
+        var oi = items[r];
+        if (oi.batch) {
+            if (offerSeen[oi.batch]) continue;
+            offerSeen[oi.batch] = true;
+            offerBatchContinue(oi.batch);
+        } else {
+            offerSessionContinue(oi, sessionRemainingOf(oi));
+        }
     }
 }
 
@@ -546,7 +716,7 @@ function offerSessionContinue(plan, remaining) {
 }
 
 // Tawaran lanjutan untuk sesi ANTRIAN (sisa lintas job).
-function offerBatchContinue(batchId, size) {
+function offerBatchContinue(batchId) {
     var entries = sessionEntriesOfBatch(batchId);
     var remaining = batchRemainingTotal(entries);
     if (remaining <= 0) {
@@ -554,16 +724,15 @@ function offerBatchContinue(batchId, size) {
         return;
     }
 
-    var chunk = (size && size > 0) ? Math.floor(size) : CURRENT_SESSION_CHUNK;
-    if (!chunk || chunk <= 0) chunk = 30;
-    if (chunk > remaining) chunk = remaining;
-
-    var jobsLeft = 0;
-    for (var i = 0; i < entries.length; i++) {
-        var av = (entries[i].count && entries[i].count > 0)
-            ? entries[i].count
-            : ((entries[i].total || 0) - (entries[i].offset || 0));
-        if (av > 0) jobsLeft++;
+    var first = entries[0];
+    var chunk = parseInt(first.count, 10) || CURRENT_SESSION_CHUNK;
+    var sessionsLeft = entries.length;
+    var jobCount = 0;
+    var lastKey = "";
+    var ps = first.parts || [];
+    for (var i = 0; i < ps.length; i++) {
+        var jk = sessionPathKey(ps[i].master) + "|" + sessionPathKey(ps[i].input);
+        if (jk !== lastKey) { jobCount++; lastKey = jk; }
     }
 
     var d = new Window("dialog", "Lanjut Sesi Antrian?");
@@ -571,17 +740,16 @@ function offerBatchContinue(batchId, size) {
     d.alignChildren = ["fill", "top"];
     d.spacing = 12;
     d.margins = 16;
-    d.preferredSize.width = 470;
+    d.preferredSize.width = 480;
 
     var lbl = d.add("statictext", undefined,
         "Sesi antrian ini selesai.\n\n" +
-        "Sisa antrian   : " + remaining + " file dari " + jobsLeft + " job\n" +
-        "Sesi berikutnya: " + chunk + " file\n\n" +
-        "Tips: simpan/tutup PSD yang sudah selesai dulu supaya Photoshop tetap ringan.\n" +
-        "Kalau pilih 'Nanti', semua sisa sudah tercatat di daftar SESI TERSIMPAN\n" +
-        "dan bisa dijalankan satu per satu (klik 2x).",
+        "Sisa antrian   : " + remaining + " file (" + sessionsLeft + " sesi lagi)\n" +
+        "Sesi berikutnya: " + chunk + " file dari " + jobCount + " job\n\n" +
+        "Kalau pilih 'Nanti', sisa tadi sudah tersimpan sebagai daftar SESI\n" +
+        "(1 entri = 1 sesi siap jalan). Klik 2x untuk menjalankannya.",
         { multiline: true });
-    lbl.preferredSize.width = 440;
+    lbl.preferredSize.width = 450;
 
     var grpBtn = d.add("group");
     grpBtn.alignment = "center";
@@ -599,7 +767,13 @@ function offerBatchContinue(batchId, size) {
     d.show();
     if (!go) return;
 
-    runSessionQueue(allocateFromEntries(entries, chunk));
+    runSessionQueue([{
+        parts: first.parts,
+        batch: batchId,
+        batchTotal: first.batchTotal,
+        size: first.size || chunk,
+        sessionId: first.id
+    }]);
 }
 
 // === Path Helpers & Auto-Detect Logic ===
@@ -1401,41 +1575,99 @@ function main() {
         refreshQueueLayout();
     }
 
+    // Indeks entri History yang dipilih (dukung multi-select).
+    function selectedHistoryIndices() {
+        var out = [];
+        if (!listHistory || !listHistory.selection) return out;
+        var sel = listHistory.selection;
+        if (sel.length !== undefined) {
+            for (var si = 0; si < sel.length; si++) out.push(sel[si].index);
+        } else {
+            out.push(sel.index);
+        }
+        return out;
+    }
+
     function continueHistorySession(askCount) {
-        if (!listHistory || !listHistory.selection) {
+        var idx = selectedHistoryIndices();
+        if (idx.length == 0) {
             alert("Pilih sesi yang mau dilanjutkan dulu.");
             return;
         }
-        var item = sessionHistory[listHistory.selection.index];
-        var rem = historyRemaining(item);
-        if (rem <= 0) {
-            alert("Sesi ini sudah selesai.");
+        idx.sort(function (a, b) { return a - b; });
+
+        var pushed = 0;
+        for (var hi = 0; hi < idx.length; hi++) {
+            var item = sessionHistory[idx[hi]];
+            if (!item) continue;
+            var rem = historyRemaining(item);
+            if (rem <= 0) continue;
+
+            // Cek folder hanya untuk entri yang benar-benar akan dijalankan.
+            var partsOk = true;
+            if (item.batch && item.parts && item.parts.length > 0) {
+                for (var pi = 0; pi < item.parts.length; pi++) {
+                    if (!new Folder(item.parts[pi].master).exists || !new Folder(item.parts[pi].input).exists) partsOk = false;
+                }
+            } else if (!new Folder(item.master).exists || !new Folder(item.input).exists) {
+                partsOk = false;
+            }
+            if (!partsOk) {
+                alert("Folder Master/Input sesi ini tidak ditemukan:\nMaster: " + item.master + "\nInput: " + item.input);
+                return;
+            }
+
+            // Entri sesi ANTRIAN: 1 entri = 1 sesi (parts bisa berisi beberapa job).
+            if (item.batch && item.parts && item.parts.length > 0) {
+                var bSize = item.size || item.count || rem;
+                var bParts = item.parts;
+                if (askCount && idx.length == 1) {
+                    var bSuggested = CURRENT_SESSION_CHUNK > 0 ? CURRENT_SESSION_CHUNK : bSize;
+                    if (bSuggested > rem) bSuggested = rem;
+                    var bPicked = askSessionCount(rem, bSuggested, rem, 0);
+                    if (bPicked === null) return;
+                    CURRENT_SESSION_CHUNK = bPicked;
+                    bSize = bPicked;
+                    bParts = chunkParts(item.parts, bPicked)[0];
+                }
+                sessionRunQueue.push({
+                    parts: bParts,
+                    batch: item.batch,
+                    batchTotal: item.batchTotal,
+                    size: bSize,
+                    sessionId: item.id
+                });
+                pushed++;
+                continue;
+            }
+
+            var n = (item.count && item.count > 0) ? item.count : rem;
+            if (n > rem) n = rem;
+            if (askCount && idx.length == 1) {
+                var suggested = CURRENT_SESSION_CHUNK > 0 ? CURRENT_SESSION_CHUNK : n;
+                if (suggested > rem) suggested = rem;
+                var picked = askSessionCount(rem, suggested, rem, 0);
+                if (picked === null) return;
+                n = picked;
+                CURRENT_SESSION_CHUNK = n;
+            }
+            sessionRunQueue.push({
+                master: item.master,
+                input: item.input,
+                start: item.offset,
+                count: n,
+                total: item.total,
+                ran: n,
+                size: n,
+                sessionId: item.id
+            });
+            pushed++;
+        }
+
+        if (pushed == 0) {
+            alert("Sesi yang dipilih sudah selesai.");
             return;
         }
-        var mOk = new Folder(item.master).exists;
-        var iOk = new Folder(item.input).exists;
-        if (!mOk || !iOk) {
-            alert("Folder Master/Input sesi ini tidak ditemukan:\nMaster: " + item.master + "\nInput: " + item.input);
-            return;
-        }
-        var n = (item.count && item.count > 0) ? item.count : rem;
-        if (n > rem) n = rem;
-        if (askCount) {
-            var suggested = CURRENT_SESSION_CHUNK > 0 ? CURRENT_SESSION_CHUNK : n;
-            if (suggested > rem) suggested = rem;
-            var picked = askSessionCount(rem, suggested, rem, 0);
-            if (picked === null) return;
-            n = picked;
-            CURRENT_SESSION_CHUNK = n;
-        }
-        sessionRunQueue.push({
-            master: item.master,
-            input: item.input,
-            start: item.offset,
-            count: n,
-            total: item.total,
-            sessionId: item.id
-        });
         w.close(3); // SESSION RUN
     }
 
@@ -1448,8 +1680,8 @@ function main() {
         grpHistory.spacing = 6;
         grpHistory.margins = 10;
 
-        grpHistory.add("statictext", undefined, "Klik 2x = jalankan sesi ini (1 sesi = 1 potong file). Tombol Lanjutkan Sebagian = pecah lagi.");
-        listHistory = grpHistory.add("listbox", undefined, []);
+        grpHistory.add("statictext", undefined, "1 entri = 1 sesi siap jalan. Klik 2x = jalankan. Bisa pilih beberapa (Ctrl+klik) untuk dijalankan berurutan.");
+        listHistory = grpHistory.add("listbox", undefined, [], { multiselect: true });
         listHistory.preferredSize.width = 500;
         listHistory.preferredSize.height = historyListHeight();
         for (var hi = 0; hi < sessionHistory.length; hi++) {
@@ -1694,26 +1926,32 @@ function main() {
                 settings.baseInputServer || "", settings.baseMasterServer || "", CURRENT_INPUT_EXT_MODE, CURRENT_SESSION_CHUNK);
 
             var batchId = "q" + makeSessionId(0);
-            var budget = sessionN;
-            for (var bj = 0; bj < qplan.jobs.length; bj++) {
-                var jb = qplan.jobs[bj];
-                var take = jb.matched;
-                if (take > budget) take = budget;
-                if (take < 0) take = 0;
-                budget -= take;
-                sessionRunQueue.push({
-                    master: jb.master,
-                    input: jb.input,
-                    start: 0,
-                    count: take,
-                    total: jb.matched,
-                    ran: take,
-                    size: sessionN,
-                    batch: batchId,
-                    order: jb.order,
-                    sessionId: null
-                });
+
+            // Rencana penuh semua job = "seed": dipakai untuk menghitung sisa sesi
+            // (semua job digabung dulu, baru dipotong per sesi).
+            var seedParts = [];
+            for (var sp = 0; sp < qplan.jobs.length; sp++) {
+                if (qplan.jobs[sp].matched > 0) {
+                    seedParts.push({
+                        master: qplan.jobs[sp].master,
+                        input: qplan.jobs[sp].input,
+                        total: qplan.jobs[sp].matched,
+                        start: 0,
+                        count: qplan.jobs[sp].matched
+                    });
+                }
             }
+
+            // Sesi pertama = potongan pertama dari rencana gabungan itu.
+            var runParts = chunkParts(seedParts, sessionN)[0];
+            sessionRunQueue.push({
+                parts: runParts,
+                seedParts: seedParts,
+                batch: batchId,
+                batchTotal: qplan.matched,
+                size: sessionN,
+                sessionId: null
+            });
             w.close(3); // SESSION RUN
             return;
         }
