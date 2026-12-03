@@ -5306,7 +5306,12 @@ fn recenter_notch_live(w: &DynamicBarWindow) {
 fn open_shelf_path(path: &str) {
     #[cfg(target_os = "windows")]
     {
-        let _ = std::process::Command::new("explorer").arg(path).spawn();
+        // Item 14 (3 Des 2026): explorer GUI — flag tidak ada efek,
+        // tapi semua spawn dilewatkan helper yang sama.
+        let mut cmd = std::process::Command::new("explorer");
+        cmd.arg(path);
+        platform::no_console_window(&mut cmd);
+        let _ = cmd.spawn();
     }
     #[cfg(target_os = "linux")]
     {
@@ -11204,7 +11209,12 @@ fn batch_launch_replace(
                 wrapper.display()
             );
         }
-        match std::process::Command::new(ps_path.trim()).arg(&wrapper).spawn() {
+        // Item 14 (3 Des 2026): Photoshop GUI — flag tidak ada efek,
+        // konsistensi: semua spawn lewat helper.
+        let mut ps_cmd = std::process::Command::new(ps_path.trim());
+        ps_cmd.arg(&wrapper);
+        platform::no_console_window(&mut ps_cmd);
+        match ps_cmd.spawn() {
             Ok(_) => {
                 let msg = format!("Replace diluncurkan ({} pasangan) ke Photoshop.", pairs.len());
                 proc_log.lock().unwrap().add_log(format!("[INFO] {}", msg));
@@ -16896,6 +16906,9 @@ fn main() -> Result<(), slint::PlatformError> {
                 if let Some(dir) = parent {
                     cmd.current_dir(dir);
                 }
+                // Item 14 (3 Des 2026): snap.bat (KIRIM) jalan via cmd
+                // — tanpa CREATE_NO_WINDOW console-nya kedip tiap kirim.
+                platform::no_console_window(&mut cmd);
                 if let Err(e) = cmd.spawn() {
                     ui.set_toast(slint::SharedString::from(format!(
                         "Gagal menjalankan snap.bat: {e}"
@@ -21216,7 +21229,11 @@ fn main() -> Result<(), slint::PlatformError> {
                 save_window_state_to_db(&db_c, &ui);
             }
             if let Ok(exe) = std::env::current_exe() {
-                let _ = std::process::Command::new(exe).spawn();
+                // Item 14 (3 Des 2026): exe sendiri GUI-subsystem —
+                // flag tidak ada efek, konsistensi semua spawn.
+                let mut cmd = std::process::Command::new(exe);
+                platform::no_console_window(&mut cmd);
+                let _ = cmd.spawn();
             }
             std::process::exit(0);
         });
@@ -22128,10 +22145,12 @@ fn main() -> Result<(), slint::PlatformError> {
             };
             #[cfg(windows)]
             {
-                match std::process::Command::new("rundll32")
-                    .args(["shell32.dll,OpenAs_RunDLL", path.as_str()])
-                    .spawn()
-                {
+                // Item 14 (3 Des 2026): rundll32 OpenAs — dialog GUI,
+                // flag tidak ada efek, konsistensi semua spawn.
+                let mut open_with = std::process::Command::new("rundll32");
+                open_with.args(["shell32.dll,OpenAs_RunDLL", path.as_str()]);
+                platform::no_console_window(&mut open_with);
+                match open_with.spawn() {
                     Ok(_) => {
                         ui.set_toast(slint::SharedString::from(
                             "Pilih aplikasi untuk membuka file ini.",
@@ -23704,10 +23723,12 @@ fn main() -> Result<(), slint::PlatformError> {
         let ui_weak = ui.as_weak();
         ui.on_open_new_explorer_window(move || {
             let spawned = std::env::current_exe().ok().and_then(|exe| {
-                std::process::Command::new(exe)
-                    .args(["--view=EXPLORER", "--no-splash"])
-                    .spawn()
-                    .ok()
+                // Item 14 (3 Des 2026): exe sendiri GUI-subsystem —
+                // flag tidak ada efek, konsistensi semua spawn.
+                let mut cmd = std::process::Command::new(exe);
+                cmd.args(["--view=EXPLORER", "--no-splash"]);
+                platform::no_console_window(&mut cmd);
+                cmd.spawn().ok()
             });
             if let Some(ui) = ui_weak.upgrade() {
                 ui.set_toast(slint::SharedString::from(if spawned.is_some() {
@@ -25778,7 +25799,7 @@ mod tests {
         // daftar lama) + Custom + tema user; Sakuga terkunci tanpa
         // lisensi; yang aktif terpilih; tema user deletable.
         let presets = theme::builtin_presets();
-        assert_eq!(presets.len(), 10);
+        assert_eq!(presets.len(), 6);
         let user = vec![theme::ThemePalette {
             id: "user-1".to_string(),
             name: "Tema Saya".to_string(),
@@ -25800,27 +25821,27 @@ mod tests {
             slint::Color::from_rgb_u8(10, 11, 12),
         );
         let items =
-            theme_popup_items_from(&presets, &user, "spider", false, custom_sw);
-        // 10 preset + Custom + 1 tema user.
-        assert_eq!(items.len(), 12);
+            theme_popup_items_from(&presets, &user, "emerald-studio", false, custom_sw);
+        // 6 preset + Custom + 1 tema user.
+        assert_eq!(items.len(), 8);
         assert_eq!(items[0].id.as_str(), "bmachine-dark");
-        assert_eq!(items[5].id.as_str(), "spider");
-        assert!(items[5].selected);
-        assert_eq!(items[5].sw1, slint::Color::from_rgb_u8(0xD9, 0x27, 0x2E));
-        assert_eq!(items[5].sw2, slint::Color::from_rgb_u8(0x15, 0x57, 0xA5));
+        assert_eq!(items[3].id.as_str(), "emerald-studio");
+        assert!(items[3].selected);
+        assert_eq!(items[3].sw1, slint::Color::from_rgb_u8(0x10, 0xB9, 0x81));
+        assert_eq!(items[3].sw2, slint::Color::from_rgb_u8(0xF5, 0x9E, 0x0B));
         // Sakuga terkunci tanpa lisensi, tidak terpilih.
         let sakuga = items.iter().find(|i| i.id.as_str() == "sakuga").unwrap();
         assert!(sakuga.locked);
         assert!(!sakuga.selected);
         assert!(!sakuga.deletable);
         // Custom: warna live + terpilih bila preset aktif "custom".
-        assert_eq!(items[10].id.as_str(), "custom");
-        assert_eq!(items[10].sw1, custom_sw.0);
-        assert!(!items[10].selected);
+        assert_eq!(items[6].id.as_str(), "custom");
+        assert_eq!(items[6].sw1, custom_sw.0);
+        assert!(!items[6].selected);
         // Tema user: deletable + tidak terkunci.
-        assert_eq!(items[11].id.as_str(), "user-1");
-        assert!(items[11].deletable);
-        assert!(!items[11].locked);
+        assert_eq!(items[7].id.as_str(), "user-1");
+        assert!(items[7].deletable);
+        assert!(!items[7].locked);
     }
 
     #[test]
@@ -25841,8 +25862,8 @@ mod tests {
         let sakuga = items.iter().find(|i| i.id.as_str() == "sakuga").unwrap();
         assert!(!sakuga.locked);
         assert!(sakuga.selected);
-        // Tanpa tema user: 10 preset + Custom.
-        assert_eq!(items.len(), 11);
+        // Tanpa tema user: 6 preset + Custom.
+        assert_eq!(items.len(), 7);
     }
 
     #[test]

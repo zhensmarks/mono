@@ -43,6 +43,9 @@ impl ScriptExecutor {
             }
         }
 
+        // Item 14 (3 Des 2026): python console tanpa CREATE_NO_WINDOW
+        // bikin console kedip di Windows; helper no-op di Linux.
+        crate::platform::no_console_window(&mut cmd);
         match cmd.spawn() {
             Ok(mut child) => match child.wait() {
                 Ok(status) => Ok(status.code().unwrap_or(-1)),
@@ -56,18 +59,22 @@ impl ScriptExecutor {
     pub fn open_in_photoshop(ps_path: Option<&str>, target_file: &str) -> Result<(), String> {
         if let Some(path) = ps_path {
             if Path::new(path).exists() {
-                Command::new(path)
-                    .arg(target_file)
-                    .spawn()
+                let mut cmd = Command::new(path);
+                cmd.arg(target_file);
+                // Item 14 (3 Des 2026): tanpa CREATE_NO_WINDOW, spawn
+                // exe via `cmd /c start` di bawah bikin console kedip.
+                crate::platform::no_console_window(&mut cmd);
+                cmd.spawn()
                     .map_err(|e| format!("Gagal membuka via executable Photoshop: {}", e))?;
                 return Ok(());
             }
         }
 
         // Fallback default Windows association (rundll32 / cmd start)
-        Command::new("cmd")
-            .args(&["/c", "start", "", target_file])
-            .spawn()
+        let mut cmd = Command::new("cmd");
+        cmd.args(&["/c", "start", "", target_file]);
+        crate::platform::no_console_window(&mut cmd);
+        cmd.spawn()
             .map_err(|e| format!("Gagal membuka default shell: {}", e))?;
         Ok(())
     }
@@ -84,10 +91,12 @@ impl ScriptExecutor {
     /// hanyalah "exe tidak ada" — pemanggil wajib memeriksa dulu path
     /// Photoshop-nya (paritas C#: `IsExecutableValid`).
     pub fn run_jsx_in_photoshop(photoshop_path: &str, jsx_path: &Path) -> Result<(), String> {
-        Command::new(photoshop_path)
-            .arg("-r")
-            .arg(jsx_path)
-            .spawn()
+        let mut cmd = Command::new(photoshop_path);
+        cmd.arg("-r").arg(jsx_path);
+        // Item 14 (3 Des 2026): CREATE_NO_WINDOW — Photoshop GUI
+        // tidak kena efek, tapi konsistensi: semua spawn lewat helper.
+        crate::platform::no_console_window(&mut cmd);
+        cmd.spawn()
             .map_err(|e| {
                 format!(
                     "Gagal meluncurkan Photoshop ({}): {}",

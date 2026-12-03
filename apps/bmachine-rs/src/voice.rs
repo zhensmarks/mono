@@ -183,18 +183,21 @@ fn speak_with(cfg: &VoiceConfig, text: &str, force: bool) {
                 Some(cfg.voice_name.clone())
             };
             let script = build_speak_script(&text, voice.as_deref(), cfg.volume as u8);
-            let _ = std::process::Command::new("powershell.exe")
-                .args([
-                    "-NoProfile",
-                    "-NonInteractive",
-                    "-WindowStyle",
-                    "Hidden",
-                    "-Command",
-                    &script,
-                ])
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .status();
+            // Item 14 (3 Des 2026): powershell.exe tanpa
+            // CREATE_NO_WINDOW bikin console kedip tiap bicara.
+            let mut cmd = std::process::Command::new("powershell.exe");
+            cmd.args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-WindowStyle",
+                "Hidden",
+                "-Command",
+                &script,
+            ])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+            crate::platform::no_console_window(&mut cmd);
+            let _ = cmd.status();
         });
     }
     #[cfg(not(windows))]
@@ -224,16 +227,19 @@ fn list_voices_windows() -> Vec<VoiceInfo> {
     let script = "Add-Type -AssemblyName System.Speech; (New-Object System.Speech.Synthesis.SpeechSynthesizer).GetInstalledVoices() | ForEach-Object { $_.VoiceInfo.Name + '|' + $_.VoiceInfo.Culture.Name }";
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        let out = std::process::Command::new("powershell.exe")
-            .args([
-                "-NoProfile",
-                "-NonInteractive",
-                "-WindowStyle",
-                "Hidden",
-                "-Command",
-                script,
-            ])
-            .output();
+        // Item 14 (3 Des 2026): lihat speak — enumerasi suara juga
+        // tanpa console (dipanggil sekali saat startup).
+        let mut cmd = std::process::Command::new("powershell.exe");
+        cmd.args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-WindowStyle",
+            "Hidden",
+            "-Command",
+            script,
+        ]);
+        crate::platform::no_console_window(&mut cmd);
+        let out = cmd.output();
         let _ = tx.send(out);
     });
     let out = match rx.recv_timeout(Duration::from_secs(6)) {

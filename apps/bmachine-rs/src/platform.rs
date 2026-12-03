@@ -1,5 +1,28 @@
 use std::process::Command;
 
+/// Pasang `CREATE_NO_WINDOW` (0x08000000) pada `Command` di Windows
+/// supaya program console (reg, powershell, cmd, python, taskkill,
+/// ...) TIDAK memunculkan jendela console yang kedip sebentar —
+/// item 14 (3 Des 2026): exe utama memang sudah GUI-subsystem
+/// (`#![windows_subsystem = "windows"]` di main.rs), tapi spawn
+/// program console tanpa flag ini tetap bikin console muncul-hilang,
+/// paling kentara saat startup (`is_windows_light_mode()` di theme.rs
+/// → `reg.exe`, dipanggil `apply_appearance` sebelum splash).
+/// No-op di non-Windows (cfg-gated) supaya port Linux tetap jalan.
+/// Hanya tambah flag — argumen, stdin/stdout, dan return code
+/// program TIDAK berubah.
+pub fn no_console_window(cmd: &mut Command) {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = cmd;
+    }
+}
+
 /// Hasil dialog pilih file/folder — dibedakan karena penanganannya
 /// beda (27 Nov 2026, perbaikan export/import database):
 /// - Picked: user memilih sesuatu → lanjut.
@@ -23,9 +46,10 @@ pub fn open_url(url: &str) -> Result<(), String> {
     }
     #[cfg(target_os = "windows")]
     {
-        Command::new("cmd")
-            .args(["/c", "start", "", u])
-            .spawn()
+        let mut cmd = Command::new("cmd");
+        cmd.args(["/c", "start", "", u]);
+        no_console_window(&mut cmd);
+        cmd.spawn()
             .map_err(|e| format!("Gagal membuka browser: {}", e))?;
         return Ok(());
     }
@@ -625,9 +649,11 @@ pub fn copy_to_clipboard(text: &str) -> Result<(), String> {
     use std::io::Write;
     #[cfg(target_os = "windows")]
     {
-        let mut child = Command::new("cmd")
-            .args(["/c", "clip"])
-            .stdin(std::process::Stdio::piped())
+        let mut cmd = Command::new("cmd");
+        cmd.args(["/c", "clip"])
+            .stdin(std::process::Stdio::piped());
+        no_console_window(&mut cmd);
+        let mut child = cmd
             .spawn()
             .map_err(|e| format!("Gagal menjalankan clip: {}", e))?;
         child
@@ -729,8 +755,10 @@ pub fn copy_image_to_clipboard(path: &str) -> Result<(), String> {
              [System.Windows.Forms.Clipboard]::SetImage($img); $img.Dispose()",
             escaped
         );
-        let out = Command::new("powershell")
-            .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        let mut cmd = Command::new("powershell");
+        cmd.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
+        no_console_window(&mut cmd);
+        let out = cmd
             .output()
             .map_err(|e| format!("Gagal menjalankan powershell: {}", e))?;
         if out.status.success() {
@@ -793,8 +821,10 @@ pub fn copy_image_to_clipboard(path: &str) -> Result<(), String> {
 pub fn paste_from_clipboard() -> Result<String, String> {
     #[cfg(target_os = "windows")]
     {
-        let out = Command::new("powershell")
-            .args(["-NoProfile", "-Command", "Get-Clipboard -Raw"])
+        let mut cmd = Command::new("powershell");
+        cmd.args(["-NoProfile", "-Command", "Get-Clipboard -Raw"]);
+        no_console_window(&mut cmd);
+        let out = cmd
             .output()
             .map_err(|e| format!("Gagal menjalankan powershell: {}", e))?;
         if out.status.success() {
@@ -842,9 +872,10 @@ pub fn open_path(path: &str) -> Result<(), String> {
     }
     #[cfg(target_os = "windows")]
     {
-        Command::new("cmd")
-            .args(["/c", "start", "", p])
-            .spawn()
+        let mut cmd = Command::new("cmd");
+        cmd.args(["/c", "start", "", p]);
+        no_console_window(&mut cmd);
+        cmd.spawn()
             .map_err(|e| format!("Gagal membuka {}: {}", p, e))?;
         Ok(())
     }
@@ -905,8 +936,10 @@ pub fn move_to_trash(path: &str) -> Result<(), String> {
              $s.NameSpace(0xA).MoveHere('{}')",
             esc
         );
-        let out = Command::new("powershell")
-            .args(["-NoProfile", "-Command", &script])
+        let mut cmd = Command::new("powershell");
+        cmd.args(["-NoProfile", "-Command", &script]);
+        no_console_window(&mut cmd);
+        let out = cmd
             .output()
             .map_err(|e| format!("Gagal menjalankan PowerShell: {}", e))?;
         if out.status.success() {
@@ -967,6 +1000,19 @@ pub fn move_to_trash(path: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn no_console_window_keeps_command_usable() {
+        // Item 14 (3 Des 2026): helper CREATE_NO_WINDOW tidak boleh
+        // merusak spawn — di Linux ini no-op, di Windows hanya tambah
+        // creation flag (argumen + return code tetap sama).
+        let mut cmd = Command::new("echo");
+        cmd.arg("ok");
+        no_console_window(&mut cmd);
+        let out = cmd.output().expect("echo tersedia");
+        assert!(out.status.success());
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "ok");
+    }
 
     #[test]
     fn win_filter_parts_windows_style() {

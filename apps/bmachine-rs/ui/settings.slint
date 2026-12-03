@@ -986,7 +986,7 @@ export component SettingsView inherits Rectangle {
     callback save-update-settings();
     callback appearance-changed();
     callback reset-appearance();
-    // Tema preset (id, mis. "spider") diterapkan Rust — satu palet
+    // Tema preset (id, mis. "emerald-studio") diterapkan Rust — satu palet
     // penuh (mode + aksen + bg + fg + 4 warna widget).
     callback apply-theme-preset(string);
     // Tema user: simpan snapshot tampilan saat ini (nama) / pakai /
@@ -1433,7 +1433,7 @@ export component SettingsView inherits Rectangle {
     // di bawah. Prinsip umum: semua view matang dari 520 ke besar.
     property <bool> stacked: content-rect.width < 560px;
 
-    // Dropdown preset tema (abeng, 28 Nov 09:57): daftar 9+ baris
+    // Dropdown preset tema (abeng, 28 Nov 09:57): daftar 6+ baris
     // boros tempat → satu field dropdown; keadaan tertutup
     // menampilkan nama preset aktif + 4 dot paletnya.
     // (PR #3: daftar kini ThemePopupWindow — OS window, overlay.
@@ -1445,12 +1445,8 @@ export component SettingsView inherits Rectangle {
     // lewat `for` di field dropdown (nama diambil dari array).
     property <string> theme-cur-name: root.theme-preset == "bmachine-dark" ? "BMachine Dark"
         : root.theme-preset == "bmachine-light" ? "BMachine Light"
-        : root.theme-preset == "midnight-oled" ? "Midnight OLED"
         : root.theme-preset == "catppuccin-mocha" ? "Catppuccin Mocha"
         : root.theme-preset == "emerald-studio" ? "Emerald Studio"
-        : root.theme-preset == "spider" ? "Spider Red"
-        : root.theme-preset == "gwen" ? "Gwen Pink"
-        : root.theme-preset == "armor" ? "Armor Red"
         : root.theme-preset == "sakuga" ? "Sakuga"
         : root.theme-preset == "sakuga-light" ? "Sakuga Light"
         : root.theme-preset == "custom" ? "Custom" : "";
@@ -5730,7 +5726,7 @@ export component SettingsView inherits Rectangle {
                                     wrap: word-wrap;
                                 }
                                 Text {
-                                    text: "Segmen radial mengikuti warna aksen tema aktif (Spider = merah, Gwen = pink) — berlaku langsung tanpa restart. Jumlah segmen mengikuti jumlah slot yang terlihat di roda (Editor Radial Menu, 29 Nov 2026).";
+                                    text: "Segmen radial mengikuti warna aksen tema aktif (Emerald = hijau, Sakuga = ungu) — berlaku langsung tanpa restart. Jumlah segmen mengikuti jumlah slot yang terlihat di roda (Editor Radial Menu, 29 Nov 2026).";
                                     font-size: Design.font-caption;
                                     color: Design.text-muted;
                                     wrap: word-wrap;
