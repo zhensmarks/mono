@@ -1,3 +1,15 @@
+## 2026-12-03 — Dex (batch feedback abeng 3 Des ~08:53, item 10) — Ikon refresh Trello pakai SvgIcon (tofu "↻")
+
+- Diubah:
+  - `ui/main.slint`: tombol refresh dashboard Trello `glyph: "↻"` → `icon: "refresh"` (SvgIcon, pola PR #12); teks empty-state "Tekan ↻ untuk memuat ulang" → "Tekan tombol Refresh untuk memuat ulang".
+  - `ui/trello-detail.slint`: tombol refresh panel checklist `glyph: "↻"` → `icon: "refresh"` (ikut commit item 1 — panel checklist baru ditulis langsung dengan SvgIcon).
+  - `ui/windows.slint`: teks "Tutup window ini lalu tekan ↻ di dashboard..." → "...tekan tombol Refresh di dashboard..."; komentar ↻ disesuaikan.
+  - `DESIGN_SYSTEM.md` §15.1: tombol Refresh didokumentasikan sebagai SvgIcon.
+- Alasan: screenshot abeng item 10 — tombol refresh tampil kotak/tofu di PC Windows. Inter mengandung U+21BB (terbukti fontTools 3 Des), jadi akar kemungkinan pemilihan/fallback font di `Text`, bukan glyph hilang — SvgIcon tetap jalan keluar yang benar dan sesuai instruksi (sudah dipakai tombol refresh window + glyph lain).
+- Terverifikasi: `cargo check` VM exit 0 (73 warning pra-ada, sama seperti baseline). Glyph "↻" tidak ada lagi di kode Trello (sisa hanya di komentar + batch/modul di luar Trello). GUI VM TIDAK bisa (cargo build link OOM — lihat item 1).
+- Masih terbuka:
+  - Bukti akhir tofu hilang hanya bisa di PC Windows (di Linux glyph tampil normal) — verifikasi RDP: tombol refresh dashboard + checklist terlihat sebagai ikon panah melingkar, bukan kotak.
+
 ## 2026-12-03 — Dex (batch feedback abeng 3 Des ~08:53, item 9) — Card detail single view bila ruang sempit
 
 - Diubah:

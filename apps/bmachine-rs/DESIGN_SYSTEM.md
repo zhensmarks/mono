@@ -1185,11 +1185,14 @@ Bar status (C# UnifiedTrelloView Row 0/Row 3, ditambahkan 26 Nov
 dot status hijau (online) + teks "Dimuat N card" (12px Medium,
 secondary; N = kartu tab aktif + kartu manual di EDITING) +
 tombol + (ghost, HANYA di EDITING — Add Manual Cards) + tombol
-↻ (ghost, RefreshActiveListCommand — memuat ulang daftar aktif,
-tombol redup 0.4 saat memuat, toast "Trello di-refresh — N card
-dimuat"). Di C# embedded bar ini aslinya ada di BAWAH (Row 3);
-di port ditaruh di atas sesuai screenshot abeng. Bar ini hanya
-ada di daftar embedded — CardListWindow C# tidak punya bar ini.
+Refresh (ghost, SvgIcon `icon: "refresh"` — glyph "↻" jadi tofu
+di Windows, item 10 Des 2026; RefreshActiveListCommand —
+memuat ulang daftar aktif, tombol redup 0.4 saat memuat, toast
+"Trello di-refresh — N card dimuat"). Di C# embedded bar ini
+aslinya ada di BAWAH (Row 3); di port ditaruh di atas sesuai
+screenshot abeng. Bar ini hanya ada di daftar embedded —
+CardListWindow C# tidak punya bar ini (di port, bar window ada
+di dalam kolom kiri, lihat §15.3).
 Daftar TETAP tampil (menyempit) saat detail maupun Add Manual
 terbuka di kolom kanan — jangan sembunyikan daftar (bug 26 Nov:
 `visible` daftar sempat mengecualikan `add-manual-open`).

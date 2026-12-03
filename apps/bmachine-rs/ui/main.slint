@@ -2317,7 +2317,7 @@ export component AppWindow inherits Window {
         triggered => { root.toast = ""; }
     }
 
-    // Refresh Trello (C# RefreshActiveListCommand): tombol ↻ di bar
+    // Refresh Trello (C# RefreshActiveListCommand): tombol Refresh di bar
     // status. Timer ini hanya watchdog: bila thread sync tidak
     // merespons, flag ditutup tanpa toast sukses palsu — toast
     // (sukses/gagal) milik thread Rust `spawn_trello_sync`
@@ -3193,7 +3193,7 @@ export component AppWindow inherits Window {
                             horizontal-alignment: center;
                         }
                         if !root.trello-refreshing : Text {
-                            text: "Tekan ↻ untuk memuat ulang";
+                            text: "Tekan tombol Refresh untuk memuat ulang";
                             font-size: 12px * root.ui-scale;
                             color: Design.text-muted;
                             horizontal-alignment: center;
@@ -3259,7 +3259,9 @@ export component AppWindow inherits Window {
                             IconBtn {
                                 x: 0px;
                                 y: (parent.height - 28px * root.ui-scale) / 2;
-                                glyph: "↻";
+                                // Item 10: glyph "↻" jadi tofu di Windows
+                                // — SvgIcon (pola PR #12).
+                                icon: "refresh";
                                 variant: "ghost";
                                 size: 28px;
                                 scale: root.ui-scale;
