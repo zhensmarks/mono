@@ -1260,11 +1260,10 @@ export component CardListWindow inherits Window {
     callback close-window();
     callback minimize-window();
     callback maximize-window();
-    callback move-window(length, length);
-    // Drag titlebar lewat OS (1 Des 2026): diteruskan ke
-    // `os_drag::begin_os_drag` di Rust supaya Windows Snap +
-    // FancyZones bekerja dengan chrome custom.
-    callback drag-start();
+    // Callback drag-start / move-window DICABUT 3 Des 2026: drag
+    // window kini WindowMoveArea (Slint bawaan) — tidak ada lagi
+    // TouchArea manual + os_drag::begin_os_drag di window ini
+    // (klik mati sesudah pindah window, bug abeng 3 Des 20:42).
     // Ganti tab di dalam window (EDITING/REVISION/LATE) — Rust
     // mengisi ulang model kartu window dari model AppWindow kategori
     // itu; tab window INDEPENDEN dari tab dashboard (30 Nov 2026).
@@ -1309,71 +1308,40 @@ export component CardListWindow inherits Window {
     // Drag strip mode headless (tanpa titlebar): seret 28px teratas
     // konten (di bawah elemen interaktif — search bar tetap
     // menerima kliknya sendiri).
-    if root.chrome-style == "headless" : TouchArea {
+    // WindowMoveArea (Slint bawaan, 3 Des 2026 — ganti TouchArea
+    // manual + drag-start OS): loop drag OS menelan button-up
+    // sehingga flag `dragging` + state pointer Slint macet, lalu
+    // klik kiri sesudah pindah window tidak merespons (bug abeng
+    // 3 Des 20:42: window Trello baru dipindah lalu gabisa di klik,
+    // seperti ada penghalang, harus klik kanan dulu — klik kanan itu
+    // `up` yang membersihkan flag macet). Pola sama seperti AppWindow
+    // (main.slint, 2 Des 2026).
+    if root.chrome-style == "headless" : WindowMoveArea {
         x: 0; y: 0;
         width: 100%;
         height: 28px;
-        property <length> press-x: 0px;
-        property <length> press-y: 0px;
-        property <bool> dragging: false;
-        pointer-event(ev) => {
-            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
-                self.press-x = self.mouse-x;
-                self.press-y = self.mouse-y;
-                self.dragging = true;
-                root.drag-start();
-            } else if (ev.kind == PointerEventKind.up) {
-                self.dragging = false;
-            } else if (ev.kind == PointerEventKind.cancel) {
-                self.dragging = false;
-            } else if (ev.kind == PointerEventKind.move && self.dragging) {
-                root.move-window(self.mouse-x - self.press-x, self.mouse-y - self.press-y);
-            }
-        }
     }
 
     VerticalLayout {
         padding: 0;
         spacing: 0;
 
-        // Drag strip mode "headless" (2 Des 2026, abeng): saat
-        // headless TIDAK ADA titlebar sama sekali, jadi window tidak
-        // bisa di-move/drag — tidak ada area grab. Strip tipis 20px
-        // transparan di puncak window ini jadi gagang drag-nya
-        // (pola sama card-drag di titlebar: drag-start saat tekan,
-        // move-window saat geser). Tetap transparan supaya tampilan
-        // headless bersih; kursor grab memberi tahu bisa ditarik.
-        if root.chrome-style == "headless" : Rectangle {
-            height: 20px;
-            background: transparent;
-            headless-drag := TouchArea {
-                mouse-cursor: grab;
-                property <length> press-x: 0px;
-                property <length> press-y: 0px;
-                property <bool> dragging: false;
-                pointer-event(ev) => {
-                    if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
-                        self.press-x = self.mouse-x;
-                        self.press-y = self.mouse-y;
-                        self.dragging = true;
-                        root.drag-start();
-                    } else if (ev.kind == PointerEventKind.up) {
-                        self.dragging = false;
-                    } else if (ev.kind == PointerEventKind.cancel) {
-                        self.dragging = false;
-                    } else if (ev.kind == PointerEventKind.move && self.dragging) {
-                        root.move-window(self.mouse-x - self.press-x, self.mouse-y - self.press-y);
-                    }
-                }
-            }
-        }
+        // Strip 20px transparan di puncak (2 Des 2026) DICABUT
+        // 3 Des 2026: TouchArea drag-nya sudah diganti WindowMoveArea
+        // 28px di atas (di luar VerticalLayout) — strip ini jadi
+        // sekadar spacer kosong yang menggeser konten 20px ke bawah
+        // tanpa guna. Drag headless kini lewat strip 28px + bar
+        // status di bawah.
 
         // Custom Titlebar Card List Window (hanya saat chrome
         // "custom" / "wrapped"; saat "native" titlebar OS yang
         // tampil, saat "headless" tidak ada titlebar sama sekali).
-        // Drag via TouchArea (dulu window ini mengandalkan frame OS
-        // untuk dipindah — sejak chrome kustom, drag harus ada di
-        // titlebar sendiri).
+        // Drag via WindowMoveArea (Slint bawaan, 3 Des 2026 —
+        // ganti TouchArea manual + drag-start OS, alasan sama
+        // seperti strip headless di atas: klik mati sesudah
+        // pindah window). Dobel-klik maximize DICABUT (pola
+        // AppWindow 3 Des 05:15 — TouchArea dobel-klik menutupi
+        // tombol ×); maximize tetap via tombol maximize / Win+Up.
         if root.chrome-style == "custom" || root.chrome-style == "wrapped" : Rectangle {
             height: 38px;
             background: Design.surface-elevated;
@@ -1382,29 +1350,11 @@ export component CardListWindow inherits Window {
             border-color: Design.separator;
             border-width: 0.5px;
 
-            card-drag := TouchArea {
+            title-drag := WindowMoveArea {
                 x: root.chrome-button-position == "left" ? 130px : 0px;
                 y: 0;
                 width: parent.width - (root.chrome-button-position == "left" ? 130px : 108px);
                 height: 100%;
-                property <length> press-x: 0px;
-                property <length> press-y: 0px;
-                property <bool> dragging: false;
-                pointer-event(ev) => {
-                    if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
-                        self.press-x = self.mouse-x;
-                        self.press-y = self.mouse-y;
-                        self.dragging = true;
-                        root.drag-start();
-                    } else if (ev.kind == PointerEventKind.up) {
-                        self.dragging = false;
-                    } else if (ev.kind == PointerEventKind.cancel) {
-                        self.dragging = false;
-                    } else if (ev.kind == PointerEventKind.move && self.dragging) {
-                        root.move-window(self.mouse-x - self.press-x, self.mouse-y - self.press-y);
-                    }
-                }
-                double-clicked => { root.maximize-window(); }
             }
 
             HorizontalLayout {
@@ -1548,31 +1498,15 @@ export component CardListWindow inherits Window {
                         // Gagang drag mode headless (2 Des 2026, abeng: window
                         // baru headless harus bisa dipindah dengan menahan
                         // bagiannya) — bar status di atas ini jadi gagang drag
-                        // saat headless (strip 20px transparan di puncak tetap
-                        // ada, tapi bar ini yang kelihatan dan wajar dipegang).
-                        // TouchArea di sini (SEBELUM HorizontalLayout) supaya
-                        // tombol + / Refresh tetap menerima kliknya sendiri —
-                        // TouchArea hanya kena area kosong bar.
-                        if root.chrome-style == "headless" : TouchArea {
+                        // saat headless (bar ini yang kelihatan dan wajar
+                        // dipegang). WindowMoveArea di sini (SEBELUM
+                        // HorizontalLayout) supaya tombol + / Refresh tetap
+                        // menerima kliknya sendiri — WindowMoveArea hanya
+                        // kena area kosong bar. Ganti TouchArea manual
+                        // 3 Des 2026 (alasan sama: klik mati sesudah
+                        // pindah window, bug abeng 3 Des 20:42).
+                        if root.chrome-style == "headless" : WindowMoveArea {
                             x: 0; y: 0; width: 100%; height: 100%;
-                            mouse-cursor: grab;
-                            property <length> press-x: 0px;
-                            property <length> press-y: 0px;
-                            property <bool> dragging: false;
-                            pointer-event(ev) => {
-                                if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
-                                    self.press-x = self.mouse-x;
-                                    self.press-y = self.mouse-y;
-                                    self.dragging = true;
-                                    root.drag-start();
-                                } else if (ev.kind == PointerEventKind.up) {
-                                    self.dragging = false;
-                                } else if (ev.kind == PointerEventKind.cancel) {
-                                    self.dragging = false;
-                                } else if (ev.kind == PointerEventKind.move && self.dragging) {
-                                    root.move-window(self.mouse-x - self.press-x, self.mouse-y - self.press-y);
-                                }
-                            }
                         }
                         HorizontalLayout {
                             padding-left: 8px;

@@ -18761,13 +18761,9 @@ fn main() -> Result<(), slint::PlatformError> {
                     // memegang min-width/min-height supaya window bisa
                     // di-resize — pola AppWindow.
                     w.window().set_size(slint::PhysicalSize::new(450, 600));
-                    // Drag titlebar lewat OS (1 Des 2026, snap/FancyZones).
-                    let w_weak_drag = w.as_weak();
-                    w.on_drag_start(move || {
-                        if let Some(w) = w_weak_drag.upgrade() {
-                            os_drag::begin_os_drag(w.window());
-                        }
-                    });
+                    // Drag window kini WindowMoveArea di .slint
+                    // (3 Des 2026) — wiring drag-start / move-window
+                    // dicabut (klik mati sesudah pindah window).
                     let w_weak = w.as_weak();
                     let vis_close = card_visible.clone();
                     let ui_weak_close = ui_weak.clone();
@@ -19432,12 +19428,6 @@ fn main() -> Result<(), slint::PlatformError> {
                         if let Some(w) = w_weak_max.upgrade() {
                             let m = w.window().is_maximized();
                             w.window().set_maximized(!m);
-                        }
-                    });
-                    let w_weak_move = w.as_weak();
-                    w.on_move_window(move |dx, dy| {
-                        if let Some(w) = w_weak_move.upgrade() {
-                            os_drag::move_window_manual(w.window(), dx, dy);
                         }
                     });
                     // Resize via grip sudut kanan-bawah: SEPENUHNYA di

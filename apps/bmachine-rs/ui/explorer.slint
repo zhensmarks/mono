@@ -2989,9 +2989,45 @@ export component ExplorerView inherits Rectangle {
                             }
 
                             // -- List (baris ringkas ikon+nama, item 3c) --
+                            // Scroll HANYA horizontal (3 Des 2026, abeng):
+                            // Windows Explorer List tidak pernah scroll
+                            // vertikal — baris mengikuti tinggi window,
+                            // kelebihan item lanjut ke kolom KANAN. Dulu
+                            // `bg-area-l` (300px) di bawah grid menambah
+                            // tinggi isi → scrollbar vertikal muncul dan
+                            // window kecil malah scroll ke BAWAH. Kini
+                            // latar jadi anak langsung Flickable DI
+                            // BELAKANG grid, setinggi viewport (100%) —
+                            // tinggi isi = tinggi viewport persis, tidak
+                            // ada scroll vertikal; lebar isi =
+                            // list-content-width → scroll horizontal.
+                            // Klik-kanan di ruang kosong (kanan kolom /
+                            // bawah kolom) kini kena bg-touch-list karena
+                            // latar menutupi seluruh area isi, bukan hanya
+                            // 300px di bawah grid yang di luar lipatan.
                             list-flick := Flickable {
                                 visible: root.layout == "List";
                                 width: 100%; height: 100%;
+                                bg-area-l := Rectangle {
+                                    x: 0; y: 0;
+                                    width: max(file-area.width, root.list-content-width);
+                                    height: 100%;
+                                    bg-touch-list := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.clear-selection(); }
+                                        pointer-event(e) => {
+                                            if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
+                                                root.open-bg-ctx(file-area.x + list-flick.content-x + bg-touch-list.mouse-x, ex-body.y + file-area.y + ex-scroll.y + list-flick.content-y + bg-touch-list.mouse-y);
+                                            }
+                                            if (e.button == PointerEventButton.back && e.kind == PointerEventKind.down) {
+                                                root.go-back();
+                                            }
+                                            if (e.button == PointerEventButton.forward && e.kind == PointerEventKind.down) {
+                                                root.go-forward();
+                                            }
+                                        }
+                                    }
+                                }
                                 VerticalLayout {
                                     width: max(file-area.width, root.list-content-width);
                                     x: 0;
@@ -3042,24 +3078,6 @@ export component ExplorerView inherits Rectangle {
                                     rename-commit => { root.commit-rename(); }
                                     rename-cancel => { root.cancel-rename(); }
                                     rename-edited(text) => { root.rename-draft = text; }
-                                    }
-                                    }
-                                    bg-area-l := Rectangle {
-                                    height: 300px;
-                                    bg-touch-list := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => { root.clear-selection(); }
-                                    pointer-event(e) => {
-                                    if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
-                                    root.open-bg-ctx(file-area.x + list-flick.content-x + bg-area-l.x + bg-touch-list.mouse-x, ex-body.y + file-area.y + ex-scroll.y + list-flick.content-y + bg-area-l.y + bg-touch-list.mouse-y);
-                                    }
-                                    if (e.button == PointerEventButton.back && e.kind == PointerEventKind.down) {
-                                        root.go-back();
-                                    }
-                                    if (e.button == PointerEventButton.forward && e.kind == PointerEventKind.down) {
-                                        root.go-forward();
-                                    }
-                                    }
                                     }
                                     }
                                 }
@@ -3776,11 +3794,19 @@ export component ExplorerView inherits Rectangle {
     // New Tab; Thumbnail/Tiles TIDAK punya menu item — klik-kanan
     // item jatuh ke menu background (di open-ctx). Label Title
     // Case (C#; §1.3). Posisi di dekat kursor + clamp.
+    // Clamp menu di dalam window (3 Des 2026): bila window lebih
+    // kecil dari menu (lebar < 248px / tinggi < tinggi menu),
+    // `parent.width - 248px` / `parent.height - self.height - 8px`
+    // jadi NEGATIF dan menu terlempar ke luar layar kiri/atas
+    // (tidak kelihatan sama sekali). `max(..., 8px)` menahan menu
+    // di tepi kiri/atas — menu boleh meluber ke kanan/bawah (tidak
+    // terhindarkan bila window lebih kecil dari menu), tapi tetap
+    // kelihatan dan bisa dipakai.
     item-menu := CtxMenu {
         visible: root.ctx-open && !root.ctx-is-bg;
         width: 240px;
-        x: min(max(root.ctx-x, 8px), parent.width - 248px);
-        y: min(max(root.ctx-y, 8px), parent.height - self.height - 8px);
+        x: min(max(root.ctx-x, 8px), max(parent.width - 248px, 8px));
+        y: min(max(root.ctx-y, 8px), max(parent.height - self.height - 8px, 8px));
         CtxItem {
             label: "Open";
             bold: true;
@@ -3898,8 +3924,8 @@ export component ExplorerView inherits Rectangle {
     bg-menu := CtxMenu {
         visible: root.ctx-open && root.ctx-is-bg;
         width: 240px;
-        x: min(max(root.ctx-x, 8px), parent.width - 248px);
-        y: min(max(root.ctx-y, 8px), parent.height - self.height - 8px);
+        x: min(max(root.ctx-x, 8px), max(parent.width - 248px, 8px));
+        y: min(max(root.ctx-y, 8px), max(parent.height - self.height - 8px, 8px));
         CtxItem {
             label: "Sort by";
             has-submenu: true;
@@ -3966,8 +3992,8 @@ export component ExplorerView inherits Rectangle {
     CtxMenu {
         visible: root.ctx-open && root.ctx-is-bg && root.ctx-sub == "sort";
         width: 200px;
-        x: bg-menu.x + bg-menu.width - 4px + 200px > parent.width ? bg-menu.x - 200px + 4px : bg-menu.x + bg-menu.width - 4px;
-        y: min(max(bg-menu.y + 6px, 8px), parent.height - 173px - 8px);
+        x: max(bg-menu.x + bg-menu.width - 4px + 200px > parent.width ? bg-menu.x - 200px + 4px : bg-menu.x + bg-menu.width - 4px, 8px);
+        y: min(max(bg-menu.y + 6px, 8px), max(parent.height - 173px - 8px, 8px));
         CtxItem {
             label: (root.ex-sort == "Name" ? "✓ " : "") + "Name";
             clicked => { root.ctx-open = false; root.ctx-sub = ""; root.set-sort("Name"); }
@@ -3996,8 +4022,8 @@ export component ExplorerView inherits Rectangle {
     CtxMenu {
         visible: root.ctx-open && root.ctx-is-bg && root.ctx-sub == "group";
         width: 160px;
-        x: bg-menu.x + bg-menu.width - 4px + 160px > parent.width ? bg-menu.x - 160px + 4px : bg-menu.x + bg-menu.width - 4px;
-        y: min(max(bg-menu.y + 38px, 8px), parent.height - 108px - 8px);
+        x: max(bg-menu.x + bg-menu.width - 4px + 160px > parent.width ? bg-menu.x - 160px + 4px : bg-menu.x + bg-menu.width - 4px, 8px);
+        y: min(max(bg-menu.y + 38px, 8px), max(parent.height - 108px - 8px, 8px));
         CtxItem {
             label: (root.ex-group == "None" ? "✓ " : "") + "None";
             clicked => { root.ctx-open = false; root.ctx-sub = ""; root.set-group("None"); }
@@ -4018,8 +4044,8 @@ export component ExplorerView inherits Rectangle {
     CtxMenu {
         visible: root.ctx-open && root.ctx-is-bg && root.ctx-sub == "new";
         width: 200px;
-        x: bg-menu.x + bg-menu.width - 4px + 200px > parent.width ? bg-menu.x - 200px + 4px : bg-menu.x + bg-menu.width - 4px;
-        y: min(max(bg-menu.y + 136px, 8px), parent.height - 76px - 8px);
+        x: max(bg-menu.x + bg-menu.width - 4px + 200px > parent.width ? bg-menu.x - 200px + 4px : bg-menu.x + bg-menu.width - 4px, 8px);
+        y: min(max(bg-menu.y + 136px, 8px), max(parent.height - 76px - 8px, 8px));
         CtxItem {
             icon: "folder-plus";
             label: "Folder";
@@ -4041,7 +4067,7 @@ export component ExplorerView inherits Rectangle {
     CtxMenu {
         visible: root.tab-ctx >= 0;
         width: 200px;
-        x: min(max(root.tab-ctx-x, 8px), parent.width - 208px);
+        x: min(max(root.tab-ctx-x, 8px), max(parent.width - 208px, 8px));
         y: 40px;
         CtxItem {
             label: "Pin Tab";
@@ -4080,8 +4106,8 @@ export component ExplorerView inherits Rectangle {
     CtxMenu {
         visible: root.qa-ctx >= 0;
         width: 160px;
-        x: min(max(root.qa-ctx-x, 8px), parent.width - 168px);
-        y: min(max(root.qa-ctx-y, 8px), parent.height - self.height - 8px);
+        x: min(max(root.qa-ctx-x, 8px), max(parent.width - 168px, 8px));
+        y: min(max(root.qa-ctx-y, 8px), max(parent.height - self.height - 8px, 8px));
         CtxItem {
             label: "Remove Pin";
             clicked => { root.remove-qa(root.qa-ctx); root.qa-ctx = -1; }
