@@ -120,8 +120,20 @@ export component LockerPasswordDialog inherits Rectangle {
 export component ExitConfirmDialog inherits Rectangle {
     callback confirmed();
     callback cancelled();
+    // Restart aplikasi (3 Des 2026, item 7 — paritas C#
+    // MainWindow.axaml: tombol ketiga di dialog ini,
+    // RestartApplicationCommand: Process.Start(ProcessPath) +
+    // Shutdown; di port: spawn current_exe + exit(0)).
+    callback restarted();
 
-    background: #B3000000; // Window dimmer C#
+    // Dimmer diperkuat #B3 → #D9 (3 Des 2026, item 7a): Slint
+    // 1.19.1 TIDAK punya backdrop-blur (tidak ada API
+    // backdrop-filter di compiler Slint 1.19.1 — dicek di registry
+    // cargo), jadi "blur" diganti overlay gelap 85% + drop-shadow
+    // dialog (C# DropShadowEffect BlurRadius 24 / Opacity 0.28 /
+    // OffsetY 8) supaya latar benar-benar tenggelam dan fokus ke
+    // dialog. Ini overlay gelap, BUKAN blur — jangan klaim blur.
+    background: #D9000000; // Window dimmer (diperkuat dari #B3000000 C#)
 
     TouchArea {
         width: 100%;
@@ -131,13 +143,18 @@ export component ExitConfirmDialog inherits Rectangle {
 
     Rectangle {
         x: (parent.width - 360px) / 2;
-        y: (parent.height - 240px) / 2;
+        y: (parent.height - 312px) / 2;
         width: 360px;
-        height: 240px;
+        height: 312px;
         background: Design.surface-elevated;
         border-color: Design.separator;
         border-width: 1px;
         border-radius: Design.radius-md;
+        // Bayangan angkat dialog dari latar (C# DropShadowEffect).
+        drop-shadow-color: #47000000;
+        drop-shadow-blur: 24px;
+        drop-shadow-offset-x: 0px;
+        drop-shadow-offset-y: 8px;
 
         VerticalLayout {
             padding: 20px;
@@ -173,8 +190,12 @@ export component ExitConfirmDialog inherits Rectangle {
 
             Rectangle { height: 8px; }
 
-            HorizontalLayout {
-                spacing: 10px;
+            // C# (MainWindow.axaml): tiga tombol TUMPUK vertikal
+            // penuh-lebar — Sign Out (merah) / Cancel / Restart
+            // (transparan). Port lama hanya punya dua tombol
+            // berdampingan dan Restart tidak pernah di-port.
+            VerticalLayout {
+                spacing: 8px;
                 Btn {
                     label: "SIGN OUT";
                     variant: "danger";
@@ -186,6 +207,12 @@ export component ExitConfirmDialog inherits Rectangle {
                     variant: "secondary";
                     horizontal-stretch: 1;
                     clicked => { root.cancelled(); }
+                }
+                Btn {
+                    label: "RESTART";
+                    variant: "ghost";
+                    horizontal-stretch: 1;
+                    clicked => { root.restarted(); }
                 }
             }
         }

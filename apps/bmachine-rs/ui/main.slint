@@ -1274,6 +1274,10 @@ export component AppWindow inherits Window {
     callback apply-update();
     callback dismiss-update();
     callback confirm-exit();
+    // Restart aplikasi dari dialog logout (3 Des 2026, item 7b —
+    // paritas C# RestartApplicationCommand): spawn ulang exe lalu
+    // keluar; state window disimpan dulu seperti confirm-exit.
+    callback restart-app();
     callback win-minimize();
     callback win-maximize();
     callback win-move(length, length);
@@ -4770,6 +4774,10 @@ export component AppWindow inherits Window {
             root.dialog-open = "";
         }
         cancelled => {
+            root.dialog-open = "";
+        }
+        restarted => {
+            root.restart-app();
             root.dialog-open = "";
         }
     }

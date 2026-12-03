@@ -1,3 +1,17 @@
+## 2026-12-03 — Dex (batch feedback abeng 3 Des, item 7) — Logout: tombol Restart kembali + latar benar-benar fokus
+
+- Penyelidikan (baca C# dulu): tombol Restart TIDAK PERNAH di-port — bukan dihapus/kondisional. C# `MainWindow.axaml` (dialog exit confirm) punya TIGA tombol tumpuk vertikal penuh-lebar: Sign Out (merah #B83A4B) / Cancel / Restart (transparan, `RestartApplicationCommand` → `Process.Start(ProcessPath)` + `Shutdown`). Port lama hanya punya SIGN OUT + CANCEL berdampingan. Dimmer C# `#B3000000` + `DropShadowEffect` (BlurRadius 24, Opacity 0.28, OffsetY 8) pada dialog.
+- Blur (item 7a): Slint 1.19.1 TIDAK punya backdrop-blur — dicek di source compiler registry cargo (`slint-1.19.1`, tidak ada API backdrop-filter/backdrop-blur), jadi yang dibuat BUKAN blur: dimmer diperkuat `#B3000000` → `#D9000000` (85%) + drop-shadow dialog (offset-y 8px, blur 24px, hitam 28% — sama seperti C#) supaya latar tenggelam dan fokus ke dialog. Jangan klaim ini blur.
+- Diubah:
+  - `ui/dialog.slint` (`ExitConfirmDialog`): callback baru `restarted()`; dimmer `#D9000000`; dialog 240px → 312px + drop-shadow; tombol jadi vertikal penuh-lebar: SIGN OUT (danger) / CANCEL (secondary) / RESTART (ghost — transparan seperti C#, tanpa border: varian ghost Btn memang tanpa border; dicatat sebagai penyimpangan kecil).
+  - `ui/main.slint`: callback baru `restart-app()`; blok EXIT meneruskan `restarted => root.restart-app()`.
+  - `src/main.rs`: handler `on_restart_app` — simpan state window dulu (seperti `on_confirm_exit`), spawn `std::env::current_exe()` lalu `process::exit(0)`; gagal spawn → tetap keluar (tidak menggantung di dialog).
+- Terverifikasi: `cargo check` VM exit 0 (73 warning pra-ada). `cargo check --tests` exit 0. Tes GUI VM TIDAK BISA: `cargo build` dicoba sekali 3 Des — rustc kena SIGKILL (OOM kill, exit 137) saat link, sama seperti `cargo test` (link binary test juga OOM, exit 137); binary GUI tidak bisa dibangun di VM ini. Tidak ada screenshot — jangan klaim ada.
+- Masih terbuka:
+  - Verifikasi RDP di PC (butuh build rilis): buka dialog logout → latar jauh lebih gelap + dialog terangkat (bayangan); klik RESTART → aplikasi menutup lalu membuka lagi (bukan sekadar keluar); klik SIGN OUT / CANCEL tetap seperti dulu; Esc tetap menutup dialog.
+  - Penyimpangan kecil yang disadari: tombol RESTART port tanpa border (C# punya border separator 1px); ikon power 48px di atas judul (C# `IconPower`) TIDAK di-port — sudah tidak ada sejak port awal, di luar item ini.
+  - Bila abeng tetap mau blur sungguhan: Slint tidak bisa — opsinya hanya overlay gelap ini, atau dialog logout jadi window OS terpisah dengan efek blur Windows (pekerjaan besar, butuh keputusan abeng).
+
 ## 2026-12-03 — Dex (batch feedback abeng 3 Des, item 6) — Dynamic Island mengikuti tema + warna kustom (pill & glow)
 
 - Akar pink (terbukti dari baca kode): `src/theme.rs::apply_appearance` (`sync_design_tokens`) memaksa pill pink `#FF2E63` + glow cyan `#22D3EE` saat preset Sakuga aktif, menimpa warna kustom user — itu pink di screenshot abeng. Pink panas itu sendiri sudah dicabut dari Sakuga 2 Des 2026 (terlalu menor), tapi override hardcode ini ketinggalan. Aturan 28 Nov 2026 ("pill selalu kustom, default hitam") diganti atas permintaan abeng sendiri di item ini: tema sebagai default, kustom sebagai override.

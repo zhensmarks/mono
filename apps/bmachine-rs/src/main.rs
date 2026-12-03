@@ -21085,6 +21085,25 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
+    {
+        // Restart aplikasi dari dialog logout (3 Des 2026, item 7b —
+        // paritas C# RestartApplication: Process.Start(ProcessPath)
+        // + Shutdown). Spawn exe berjalan dulu, baru keluar — sama
+        // seperti C#. Gagal spawn (mis. exe sudah dipindah) → tetap
+        // keluar supaya tidak menggantung di dialog.
+        let ui_weak = ui.as_weak();
+        let db_c = db.clone();
+        ui.on_restart_app(move || {
+            if let Some(ui) = ui_weak.upgrade() {
+                save_window_state_to_db(&db_c, &ui);
+            }
+            if let Ok(exe) = std::env::current_exe() {
+                let _ = std::process::Command::new(exe).spawn();
+            }
+            std::process::exit(0);
+        });
+    }
+
     // ---- FASE 5: DOC TAB DYNAMICS ----
     // Tab DOC di Panel Samping + DocWindow terlepas di-wiring lewat
     // handler `on_doc_*` (lihat blok handler DOC di bawah) — DocManager
