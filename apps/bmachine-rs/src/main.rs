@@ -281,6 +281,14 @@ fn rdev_key_to_vk(key: Key) -> Option<u32> {
         Key::BackSlash => Some(220),
         Key::RightBracket => Some(221),
         Key::Quote => Some(222),
+        // Windows: `Key::Unknown(vk)` = tombol yang tidak punya varian enum di
+        // rdev (mis. VK_OEM_7 = 222 saat event datang mentah dari driver
+        // mouse yang mengirim kombinasi keyboard). Nilainya SUDAH VK, jadi
+        // diteruskan apa adanya — tanpa lengan ini trigger keyboard
+        // Win+Shift+' dari tombol mouse tidak pernah cocok. Linux: Unknown =
+        // evdev keycode, BUKAN VK, jadi sengaja tidak dipetakan.
+        #[cfg(target_os = "windows")]
+        Key::Unknown(vk) => Some(vk as u32),
         _ => None,
     }
 }
@@ -307,9 +315,22 @@ fn shortcut_matches(
     }
     match config.Type {
         0 => button == mouse_button_index_to_rdev(config.MouseButton),
-        1 => key == vk_to_rdev_key(config.Key),
+        1 => key.map(|k| key_matches_vk(k, config.Key)).unwrap_or(false),
         _ => false,
     }
+}
+
+/// Tombol fisik == VK yang disimpan, dibandingkan DUA ARAH.
+///
+/// Kenapa (keluhan abeng 4 Des 2026: "shortcut Win + Shift + ' dari tombol
+/// mouse tidak terbaca"): sebuah tombol mouse yang dipetakan driver ke
+/// kombinasi keyboard bisa tiba sebagai `Key::Unknown(vk)` (mis. VK_OEM_7 =
+/// 222) alih-alih varian enum yang rapi. Perbandingan lama
+/// (`vk_to_rdev_key(cfg.Key) == Some(key)`) → `Some(Quote) != Some(Unknown(222))`
+/// → trigger tidak pernah cocok. Arah kedua (VK dari tombol == VK config)
+/// menutup celah itu tanpa mengubah perilaku tombol normal.
+fn key_matches_vk(key: Key, vk: u32) -> bool {
+    vk_to_rdev_key(vk) == Some(key) || rdev_key_to_vk(key) == Some(vk)
 }
 
 /// Item 12 (3 Des 2026): klik kiri polos (tanpa modifier) tidak boleh
@@ -597,6 +618,16 @@ fn radial_debug_log(msg: &str) {
 /// Mengembalikan true bila SetWindowPos berhasil.
 #[cfg(target_os = "windows")]
 fn force_radial_to_front() -> bool {
+    force_window_to_front("BMachine Radial Menu")
+}
+
+/// Windows saja: paksa window berjudul `title` ke PALING ATAS tanpa
+/// mencuri fokus (`SetWindowPos(HWND_TOPMOST, SWP_NOACTIVATE)`).
+/// Dipakai window mengambang (radial, island/Dynamic Bar, flyout) supaya
+/// tidak tertutup taskbar atau window lain — keluhan abeng 4 Des 2026:
+/// "tampilan yang muncul tidak boleh di belakang taskbar".
+#[cfg(target_os = "windows")]
+fn force_window_to_front(title: &str) -> bool {
     use std::ffi::c_void;
     unsafe extern "system" {
         fn FindWindowW(class_name: *const u16, window_name: *const u16) -> *mut c_void;
@@ -615,16 +646,14 @@ fn force_radial_to_front() -> bool {
     const SWP_NOMOVE: u32 = 0x0002;
     const SWP_NOACTIVATE: u32 = 0x0010;
     const SWP_SHOWWINDOW: u32 = 0x0040;
-    // Judul harus sama dengan `title` RadialMenuWindow di
-    // ui/windows.slint.
-    let mut title: Vec<u16> = "BMachine Radial Menu".encode_utf16().collect();
-    title.push(0);
-    let hwnd = unsafe { FindWindowW(std::ptr::null(), title.as_ptr()) };
+    let mut wide: Vec<u16> = title.encode_utf16().collect();
+    wide.push(0);
+    let hwnd = unsafe { FindWindowW(std::ptr::null(), wide.as_ptr()) };
     if hwnd.is_null() {
-        radial_debug_log("to-front: FindWindowW tidak menemukan window radial");
+        radial_debug_log(&format!("to-front: window \"{title}\" tidak ditemukan"));
         return false;
     }
-    let ok = unsafe {
+    (unsafe {
         SetWindowPos(
             hwnd,
             HWND_TOPMOST,
@@ -634,14 +663,19 @@ fn force_radial_to_front() -> bool {
             0,
             SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
         )
-    } != 0;
-    radial_debug_log(&format!("to-front: SetWindowPos(HWND_TOPMOST) = {ok}"));
-    ok
+    }) != 0
 }
+
 
 /// Di luar Windows tidak ada window C# yang menyaingi — no-op.
 #[cfg(not(target_os = "windows"))]
 fn force_radial_to_front() -> bool {
+    false
+}
+
+/// Di luar Windows: tidak ada taskbar Win32 — no-op.
+#[cfg(not(target_os = "windows"))]
+fn force_window_to_front(_title: &str) -> bool {
     false
 }
 
@@ -1432,6 +1466,29 @@ fn read_bar_position(db: &Option<Arc<Mutex<DatabaseService>>>) -> Option<(i32, i
 /// bertentangan dengan MinWidth 520 port (keputusan abeng 27 Nov
 /// 2026) — OnOpened sendiri hanya mensyaratkan W > MinWidth — jadi
 /// floor lebar mengikuti MinWidth port. None bila key tidak ada/rusak.
+
+/// Geser sebuah window ke posisi (x, y) yang DIJAMIN ada di dalam area
+/// kerja monitor (di luar taskbar). Semua window yang diposisikan
+/// programatik harus lewat sini — keluhan abeng 4 Des 2026: "tampilan
+/// atau window yang muncul tidak boleh di belakang atau menabrak
+/// taskbar". Ukuran window diambil saat itu juga supaya window besar
+/// tetap menempel di tepi area kerja, bukan keluar layar.
+fn place_window(win: &slint::Window, x: i32, y: i32) {
+    let size = win.size();
+    let (x, y) = clamp_window_pos((x, y), (size.width, size.height));
+    win.set_position(slint::PhysicalPosition::new(x, y));
+}
+
+/// Bagian murni dari `place_window` (di-unit-test).
+fn clamp_window_pos(pos: (i32, i32), size: (u32, u32)) -> (i32, i32) {
+    let Some((wx, wy, wr, wb)) = fullscreen::work_area_for_point(pos.0, pos.1) else {
+        return pos;
+    };
+    let max_x = (wr - size.0 as i32).max(wx);
+    let max_y = (wb - size.1 as i32).max(wy);
+    (pos.0.clamp(wx, max_x), pos.1.clamp(wy, max_y))
+}
+
 fn parse_saved_window_size(w: &str, h: &str) -> Option<(u32, u32)> {
     let wf: f64 = w.trim().parse().ok()?;
     let hf: f64 = h.trim().parse().ok()?;
@@ -4655,8 +4712,7 @@ fn open_toolbox_window(
         w.set_tool_tab(slint::SharedString::from(tab));
         if let Some(ui) = ui_weak.upgrade() {
             let (cx, cy) = center_over_main(&ui, 1024, 730);
-            w.window()
-                .set_position(slint::PhysicalPosition::new(cx, cy));
+            place_window(&w.window(), cx, cy);
         }
         // Hide + show = naik ke depan (Slint tidak punya Activate).
         let _ = w.hide();
@@ -5169,8 +5225,7 @@ fn open_dynamic_bar_window(
                         nx = nx.clamp(bx0, (bx1 - size.width as i32).max(bx0));
                         ny = ny.clamp(by0, (by1 - size.height as i32).max(by0));
                     }
-                    w.window()
-                        .set_position(slint::PhysicalPosition::new(nx, ny));
+                    place_window(&w.window(), nx, ny);
                 }
             });
             // Posisi pet sebelum panel mengembang — dipakai
@@ -5249,12 +5304,10 @@ fn open_dynamic_bar_window(
                     let nx = pos.x.clamp(bx0, (bx1 - pw).max(bx0));
                     let ny = pos.y.clamp(by0, (by1 - ph).max(by0));
                     if nx != pos.x || ny != pos.y {
-                        w.window()
-                            .set_position(slint::PhysicalPosition::new(nx, ny));
+                        place_window(&w.window(), nx, ny);
                     }
                 } else if let Some((px, py)) = *pet_pos_exp.borrow() {
-                    w.window()
-                        .set_position(slint::PhysicalPosition::new(px, py));
+                    place_window(&w.window(), px, py);
                 }
             });
             // ---- Island Notch (Aksara) — morph-follow + aksi ----
@@ -5642,10 +5695,8 @@ fn open_dynamic_bar_window(
         let scale = w.window().scale_factor();
         if mode == "pet" {
             if let Some((x, y)) = read_bar_position(db) {
-                w.window().set_position(slint::PhysicalPosition::new(
-                    ((x.max(0)) as f32 * scale) as i32,
-                    ((y.max(0)) as f32 * scale) as i32,
-                ));
+                place_window(&w.window(), ((x.max(0)) as f32 * scale) as i32,
+                    ((y.max(0)) as f32 * scale) as i32);
             } else if let Some(ui) = ui_weak.upgrade() {
                 let bw = (84f32 * scale) as i32;
                 let cy = (60f32 * scale) as i32;
@@ -5658,8 +5709,7 @@ fn open_dynamic_bar_window(
                         (pos.x + (size.width as i32 - bw) / 2).max(0)
                     }
                 };
-                w.window()
-                    .set_position(slint::PhysicalPosition::new(cx, cy.max(0)));
+                place_window(&w.window(), cx, cy.max(0));
             }
         } else if let Some(ui) = ui_weak.upgrade() {
             let bw = (150f32 * scale) as i32;
@@ -5678,8 +5728,7 @@ fn open_dynamic_bar_window(
             } else {
                 0
             };
-            w.window()
-                .set_position(slint::PhysicalPosition::new(cx, cy));
+            place_window(&w.window(), cx, cy);
         }
         // Tema disalin eksplisit (tiap window OS punya instance
         // Design sendiri).
@@ -5715,6 +5764,8 @@ fn open_dynamic_bar_window(
         // ui/windows.slint. Bar dibuat baru tiap buka, jadi gaya
         // diterapkan tiap buka (bukan sekali saat startup).
         let _ = hide_window_from_taskbar("BMachine — Dynamic Bar");
+        // island/Dynamic Bar: pastikan di ATAS taskbar/window lain (topmost).
+        let _ = force_window_to_front("BMachine — Dynamic Bar");
         visible.set(true);
         if let Some(db_mutex) = db {
             if let Ok(mut guard) = db_mutex.lock() {
@@ -5832,8 +5883,7 @@ fn recenter_notch_live(w: &DynamicBarWindow) {
         None => w.window().position().x,
     };
     let cur = w.window().position();
-    w.window()
-        .set_position(slint::PhysicalPosition::new(cx, cur.y));
+    place_window(&w.window(), cx, cur.y);
 }
 
 /// Buka path Shelf dengan aplikasi OS (shell execute): file dibuka
@@ -6470,8 +6520,7 @@ fn show_popup_list(
     w.set_current_index(current_index);
     w.set_model(slint::ModelRc::new(slint::VecModel::from(items)));
     theme::sync_design_to_popup_list(ui, w);
-    w.window()
-        .set_position(slint::PhysicalPosition::new(px, py));
+    place_window(&w.window(), px, py);
     if w.show().is_err() {
         return false;
     }
@@ -6479,6 +6528,8 @@ fn show_popup_list(
     // PR #2 sempat muncul sebentar di taskbar). Judul harus sama
     // dengan `title` PopupListWindow di ui/main.slint.
     let _ = hide_window_from_taskbar("BMachine — Popup");
+        // popup list: pastikan di ATAS taskbar/window lain (topmost).
+        let _ = force_window_to_front("BMachine — Popup");
     // Paksa repaint penuh sesudah show + posisi: window dipakai ulang
     // antar buka (dan antar ukuran) — tanpa ini piksel dari isi lama
     // bisa tertinggal di area yang tidak dianggap rusak oleh
@@ -7202,8 +7253,7 @@ fn open_theme_popup(
     w.set_popup_height(popup_h);
     w.set_model(slint::ModelRc::new(slint::VecModel::from(items)));
     theme::sync_design_to_theme_popup(ui, w);
-    w.window()
-        .set_position(slint::PhysicalPosition::new(px, py));
+    place_window(&w.window(), px, py);
     if w.show().is_err() {
         ui.set_theme_popup_open(false);
         return;
@@ -7211,6 +7261,8 @@ fn open_theme_popup(
     // Windows: sembunyikan dari taskbar (PR #1). Judul harus sama
     // dengan `title` ThemePopupWindow di ui/main.slint.
     let _ = hide_window_from_taskbar("BMachine — Theme");
+        // popup tema: pastikan di ATAS taskbar/window lain (topmost).
+        let _ = force_window_to_front("BMachine — Theme");
     w.window().request_redraw();
     *state_cell.borrow_mut() = Some(popup::PopupState::new(
         popup::PopupKind::Theme,
@@ -7333,14 +7385,15 @@ fn open_flyout(
         screen,
         true,
     );
-    w.window()
-        .set_position(slint::PhysicalPosition::new(px0, py0));
+    place_window(&w.window(), px0, py0);
     if w.show().is_err() {
         return;
     }
     // Windows: sembunyikan dari taskbar (PR #1). Judul harus sama
     // dengan `title` FlyoutWindow di ui/main.slint.
     let _ = hide_window_from_taskbar("BMachine — Flyout");
+        // flyout: pastikan di ATAS taskbar/window lain (topmost).
+        let _ = force_window_to_front("BMachine — Flyout");
     // Paksa repaint penuh sesudah show (lihat open_popup_list:
     // window dipakai ulang antar ukuran — piksel isi lama bisa
     // tertinggal tanpa ini).
@@ -7358,8 +7411,7 @@ fn open_flyout(
         true,
     );
     if (px, py) != (px0, py0) {
-        w.window()
-            .set_position(slint::PhysicalPosition::new(px, py));
+        place_window(&w.window(), px, py);
     }
     *state_cell.borrow_mut() = Some(popup::PopupState::new(
         popup::PopupKind::Flyout,
@@ -9763,8 +9815,7 @@ fn show_comment_window(
         // Tengah window utama (C# CenterScreen; 400x600 sesuai
         // ukuran CommentWindow di .slint).
         let (cx, cy) = center_over_main(ui, 400, 600);
-        w.window()
-            .set_position(slint::PhysicalPosition::new(cx, cy));
+        place_window(&w.window(), cx, cy);
         // Hide + show = naik ke depan (Slint tidak punya Activate).
         // show() saja tidak andal di sini.
         let _ = w.hide();
@@ -10232,8 +10283,7 @@ fn open_report_bug_window(
         w.set_detail_text(slint::SharedString::from(""));
         if let Some(ui) = ui_weak.upgrade() {
             let (cx, cy) = center_over_main(&ui, 560, 400);
-            w.window()
-                .set_position(slint::PhysicalPosition::new(cx, cy));
+            place_window(&w.window(), cx, cy);
         }
         let _ = w.hide();
         let _ = w.show();
@@ -10326,8 +10376,7 @@ fn open_exit_confirm_window(
     };
     let pos = ui.window().position();
     let size = ui.window().size();
-    w.window()
-        .set_position(slint::PhysicalPosition::new(pos.x, pos.y));
+    place_window(&w.window(), pos.x, pos.y);
     w.window()
         .set_size(slint::PhysicalSize::new(size.width, size.height));
     let _ = w.hide();
@@ -10338,6 +10387,8 @@ fn open_exit_confirm_window(
     visible.set(true);
     // Sembunyikan dari taskbar (pola PopupListWindow / Dynamic Bar).
     let _ = hide_window_from_taskbar("BMachine — Sign Out");
+        // overlay sign out: pastikan di ATAS taskbar/window lain (topmost).
+        let _ = force_window_to_front("BMachine — Sign Out");
     // Blur Windows (DWM) — gagal = fallback ke overlay lama.
     if !win_blur::apply_blur_behind_window(w.window()) {
         visible.set(false);
@@ -10406,6 +10457,23 @@ mod radial_shortcut_tests {
         assert!(!shortcut_matches(&cfg, Some(Key::Quote), None, 13));
         assert!(!shortcut_matches(&cfg, Some(Key::F1), None, 12));
         assert!(!shortcut_matches(&cfg, None, Some(Button::Middle), 12));
+    }
+
+    #[test]
+    fn keyboard_trigger_matches_unknown_vk_variant() {
+        // Regresi 4 Des 2026 (abeng): tombol mouse yang dipetakan driver ke
+        // Win + Shift + ' bisa tiba sebagai Key::Unknown(222) (VK_OEM_7) dan
+        // SEBELUMNYA tidak pernah cocok dengan config Key=222.
+        let cfg = RadialShortcutConfig {
+            Type: 1,
+            MouseButton: 2,
+            Key: 222,
+            Modifiers: 12,
+        };
+        assert!(shortcut_matches(&cfg, Some(Key::Unknown(222)), None, 12));
+        assert!(!shortcut_matches(&cfg, Some(Key::Unknown(222)), None, 4));
+        assert!(key_matches_vk(Key::Unknown(222), 222));
+        assert!(!key_matches_vk(Key::Unknown(222), 221));
     }
 
     #[test]
@@ -12142,8 +12210,7 @@ fn open_task_manager_window(
         w.set_chrome_style(slint::SharedString::from(ui.get_app_chrome()));
         push_tasks_to_panel(cell, &st.lock().unwrap());
         let (x, y) = dock_task_panel_pos(ui);
-        w.window()
-            .set_position(slint::PhysicalPosition::new(x, y));
+        place_window(&w.window(), x, y);
         let _ = w.show();
         visible.set(true);
         ui.set_task_manager_open(true);
@@ -12465,10 +12532,8 @@ fn ensure_batch_window(
         if let Some((x, y, lw, lh)) = read_window_geometry(db, "BatchWindow") {
             let x = x.max(0);
             let y = y.max(0);
-            w.window().set_position(slint::PhysicalPosition::new(
-                (x as f32 * scale) as i32,
-                (y as f32 * scale) as i32,
-            ));
+            place_window(&w.window(), (x as f32 * scale) as i32,
+                (y as f32 * scale) as i32);
             w.window().set_size(slint::PhysicalSize::new(
                 (lw as f32 * scale) as u32,
                 (lh as f32 * scale) as u32,
@@ -12531,8 +12596,7 @@ fn detach_batch_window(
     };
     if let Some(w) = cell.borrow().as_ref() {
         if let Some((px, py)) = pos {
-            w.window()
-                .set_position(slint::PhysicalPosition::new(px, py));
+            place_window(&w.window(), px, py);
         }
         let _ = w.hide();
         let _ = w.show();
@@ -12838,10 +12902,8 @@ fn ensure_doc_window(
         let scale = w.window().scale_factor();
         if let Some((x, y, lw, lh)) = read_window_geometry(db, "DocWindow") {
             if saved_rect_on_any_screen(x, y, lw, lh) {
-                w.window().set_position(slint::PhysicalPosition::new(
-                    (x as f32 * scale) as i32,
-                    (y as f32 * scale) as i32,
-                ));
+                place_window(&w.window(), (x as f32 * scale) as i32,
+                    (y as f32 * scale) as i32);
             }
         }
         push_chrome_to_doc(&w, ui);
@@ -12897,8 +12959,7 @@ fn detach_doc_window(
     };
     if let Some(w) = cell.borrow().as_ref() {
         if let Some((px, py)) = pos {
-            w.window()
-                .set_position(slint::PhysicalPosition::new(px, py));
+            place_window(&w.window(), px, py);
         }
         let _ = w.hide();
         let _ = w.show();
@@ -13065,8 +13126,7 @@ fn open_doc_settings_window(
     });
     if let Some(ui) = ui_weak.upgrade() {
         let (cx, cy) = center_over_main(&ui, 520, 460);
-        w.window()
-            .set_position(slint::PhysicalPosition::new(cx, cy));
+        place_window(&w.window(), cx, cy);
     }
     let _ = w.show();
 }
@@ -13127,8 +13187,7 @@ fn open_explorer_settings_window(
     if let Some(ui) = ui_weak.upgrade() {
         sync_from_ui(&w, &ui);
         let (cx, cy) = center_over_main(&ui, 680, 640);
-        w.window()
-            .set_position(slint::PhysicalPosition::new(cx, cy));
+        place_window(&w.window(), cx, cy);
     }
 
     let w_weak_close = w.as_weak();
@@ -14701,8 +14760,7 @@ fn main() -> Result<(), slint::PlatformError> {
                         None => true,
                     };
                     if on_screen {
-                        ui.window()
-                            .set_position(slint::PhysicalPosition::new(px, py));
+                        place_window(&ui.window(), px, py);
                         saved_win_pos = Some((px, py));
                     }
                 }
@@ -14732,7 +14790,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 size.width as i32,
                 size.height as i32,
             );
-            ui.window().set_position(slint::PhysicalPosition::new(cx, cy));
+            place_window(&ui.window(), cx, cy);
         }
     }
 
@@ -21164,10 +21222,8 @@ fn main() -> Result<(), slint::PlatformError> {
                 {
                     let x = x.max(0);
                     let y = y.max(0);
-                    w.window().set_position(slint::PhysicalPosition::new(
-                        (x as f32 * scale) as i32,
-                        (y as f32 * scale) as i32,
-                    ));
+                    place_window(&w.window(), (x as f32 * scale) as i32,
+                        (y as f32 * scale) as i32);
                     w.window().set_size(slint::PhysicalSize {
                         width: (lw as f32 * scale) as u32,
                         height: (lh as f32 * scale) as u32,
@@ -21176,8 +21232,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     // Belum ada simpanan: tengah window utama (ukuran
                     // default 1000x600 sudah di .slint).
                     let (cx, cy) = center_over_main(&ui, 1000, 600);
-                    w.window()
-                        .set_position(slint::PhysicalPosition::new(cx, cy));
+                    place_window(&w.window(), cx, cy);
                 }
                 // Isi grid dari state bersama (nilai tampil + nilai asli
                 // + status draft) — sinkron dengan tampilan embedded.
@@ -23017,8 +23072,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     // Tengah window utama (C# CenterScreen; 450x600
                     // sesuai ukuran CardListWindow di .slint).
                     let (cx, cy) = center_over_main(&main_ui, 450, 600);
-                    w.window()
-                        .set_position(slint::PhysicalPosition::new(cx, cy));
+                    place_window(&w.window(), cx, cy);
                 }
                 // Hide + show = naik ke depan (Slint tidak punya
                 // Activate). show() saja tidak andal di sini.
@@ -23602,8 +23656,7 @@ fn main() -> Result<(), slint::PlatformError> {
                         radial_debug_log(&format!(
                             "cursor={cursor:?} scale={scale} origin=({ox},{oy})"
                         ));
-                        w.window()
-                            .set_position(slint::PhysicalPosition::new(ox, oy));
+                        place_window(&w.window(), ox, oy);
                     } else {
                         radial_debug_log(
                             "cursor_screen_position() = None — posisi default",
@@ -25058,8 +25111,7 @@ fn main() -> Result<(), slint::PlatformError> {
                             ui.window().set_size(slint::PhysicalSize::new(w, h));
                         }
                         if let Some((x, y)) = saved_win_pos {
-                            ui.window()
-                                .set_position(slint::PhysicalPosition::new(x, y));
+                            place_window(&ui.window(), x, y);
                         }
                         ui.set_app_stage(slint::SharedString::from("main"));
                     }
@@ -28165,7 +28217,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
                 EventType::KeyRelease(key) => {
                     let cfg = *hook_shortcut.lock().unwrap();
-                    if active.load(Ordering::SeqCst) && cfg.Type == 1 && vk_to_rdev_key(cfg.Key) == Some(key) {
+                    if active.load(Ordering::SeqCst) && cfg.Type == 1 && key_matches_vk(key, cfg.Key) {
                         active.store(false, Ordering::SeqCst);
                         let _ = hook_tx.send(RadialHookEvent::TriggerUp);
                     }
@@ -29328,10 +29380,8 @@ fn main() -> Result<(), slint::PlatformError> {
                 let step_x = if step_x == 0 { dx.signum() } else { step_x };
                 let step_y = ((dy as f32 * 0.08) as i32).clamp(-5, 5);
                 let step_y = if step_y == 0 { dy.signum() } else { step_y };
-                w.window().set_position(slint::PhysicalPosition::new(
-                    pos.x + step_x,
-                    pos.y + step_y,
-                ));
+                place_window(&w.window(), pos.x + step_x,
+                    pos.y + step_y);
             }
         },
     );

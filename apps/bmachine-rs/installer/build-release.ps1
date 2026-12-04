@@ -57,6 +57,13 @@ if ($NasUpdateDir -eq "") {
     else { $NasUpdateDir = "\\delapanmataair\Editor\#MASTER DESIGN\SOFTWARE\#PROJECT ROBOT\BMachine-Rust" }
 }
 
+# Tulis teks UTF-8 TANPA BOM. Set-Content -Encoding UTF8 di Windows PowerShell
+# 5.1 menulis BOM, dan serde_json di app MENOLAK BOM ("Format json salah di
+# \\delapanmataair\..."). Gejala asli: user tidak pernah ditawari update.
+function Write-TextNoBom([string]$Path, [string]$Text) {
+    [System.IO.File]::WriteAllText($Path, $Text, (New-Object System.Text.UTF8Encoding($false)))
+}
+
 # --- 1. Versi dari Cargo.toml ---------------------------------------------
 $cargoText = Get-Content (Join-Path $AppDir "Cargo.toml") -Raw
 if ($cargoText -notmatch '(?m)^version\s*=\s*"([^"]+)"') {
@@ -110,12 +117,13 @@ $staged = Get-ChildItem -LiteralPath $StagingDir -Recurse -File |
     ForEach-Object { $_.FullName.Substring($StagingDir.Length).TrimStart('\') } |
     Sort-Object
 $staged += "installed-files.txt"
-$staged | Set-Content -LiteralPath (Join-Path $StagingDir "installed-files.txt") -Encoding UTF8
+Write-TextNoBom (Join-Path $StagingDir "installed-files.txt") (($staged -join "`r`n") + "`r`n")
 
 # --- Hash SHA-256 (dipakai manifest + SHA256SUMS.txt) -----------------------
 function Get-Sha256Hex([string]$Path) {
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLower()
 }
+
 $exeHash = Get-Sha256Hex (Join-Path $StagingDir "BMachine.exe")
 $exeSize = (Get-Item (Join-Path $StagingDir "BMachine.exe")).Length
 
@@ -154,9 +162,8 @@ $manifest = @{
     sizeBytes = $exeSize
     components = $components
 }
-$manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $LanDir "manifest.json") -Encoding UTF8
-@(@{ version = $Version; notes = $notes }) | ConvertTo-Json -Depth 4 |
-    Set-Content -LiteralPath (Join-Path $LanDir "changelog.json") -Encoding UTF8
+$manifest | ConvertTo-Json -Depth 6 | ForEach-Object { Write-TextNoBom (Join-Path $LanDir "manifest.json") $_ }
+Write-TextNoBom (Join-Path $LanDir "changelog.json") ((@(@{ version = $Version; notes = $notes }) | ConvertTo-Json -Depth 4))
 
 # --- 5. Installer NSIS ------------------------------------------------------
 if (-not $SkipInstaller) {
@@ -194,7 +201,7 @@ foreach ($pair in @(
         $sums += "$(Get-Sha256Hex $pair[1])  $($pair[0])"
     }
 }
-$sums | Set-Content -LiteralPath (Join-Path $DistDir "SHA256SUMS.txt") -Encoding UTF8
+Write-TextNoBom (Join-Path $DistDir "SHA256SUMS.txt") (($sums -join "`r`n") + "`r`n")
 
 # --- 8. Dorong payload LAN ke NAS (best-effort) ---------------------------
 # Abeng, 3 Des 2026: begitu build beres, payload otomatis ke NAS supaya

@@ -2436,6 +2436,8 @@ export component CommentWindow inherits Window {
                 vertical-stretch: 1;
                 clip: true;
                 comments-flick := Flickable {
+                    // Desktop: jangan geser konten dengan drag mouse
+                    mouse-drag-pan-enabled: false;
                     x: 0; y: 0; width: 100%; height: 100%;
                     VerticalLayout {
                         x: 0; width: parent.width;
@@ -2534,6 +2536,8 @@ export component CommentWindow inherits Window {
                 height: 28px;
                 spacing: 8px;
                 qr-flick := Flickable {
+                    // Desktop: jangan geser konten dengan drag mouse
+                    mouse-drag-pan-enabled: false;
                     horizontal-stretch: 1;
                     height: 100%;
                     content-width: qr-row.preferred-width;
@@ -2585,6 +2589,8 @@ export component CommentWindow inherits Window {
                         color: Design.text-secondary;
                     }
                     att-flick := Flickable {
+                        // Desktop: jangan geser konten dengan drag mouse
+                        mouse-drag-pan-enabled: false;
                         height: 80px;
                         content-width: att-row.preferred-width;
                         att-row := HorizontalLayout {
@@ -2733,6 +2739,8 @@ export component CommentWindow inherits Window {
                 VerticalLayout {
                     padding: 8px;
                     mention-flick := Flickable {
+                        // Desktop: jangan geser konten dengan drag mouse
+                        mouse-drag-pan-enabled: false;
                         height: min(160px, mention-list.preferred-height);
                         content-height: mention-list.preferred-height;
                         mention-list := VerticalLayout {
@@ -2839,6 +2847,8 @@ export component CommentWindow inherits Window {
                 height: min(100px, comment-preview-md.preferred-height);
                 clip: true;
                 Flickable {
+                    // Desktop: jangan geser konten dengan drag mouse
+                    mouse-drag-pan-enabled: false;
                     x: 0; y: 0; width: 100%; height: 100%;
                     viewport-height: comment-preview-md.preferred-height;
                     comment-preview-md := MarkdownView {

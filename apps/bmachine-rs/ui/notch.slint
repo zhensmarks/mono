@@ -1712,6 +1712,8 @@ export component NotchIsland inherits Rectangle {
                 font-size: 11.5px; color: #808080;
             }
             if root.todo-texts.length > 0 : Flickable {
+                // Desktop: jangan geser konten dengan drag mouse
+                mouse-drag-pan-enabled: false;
                 x: 202px; y: 34px; width: 184px; height: 90px;
                 content-height: root.todo-texts.length * 31px;
                 VerticalLayout {

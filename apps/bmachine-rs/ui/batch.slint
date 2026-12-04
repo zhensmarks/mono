@@ -844,6 +844,8 @@ export component BatchView inherits Rectangle {
                                 vertical-stretch: 1;
                                 clip: true;
                                 Flickable {
+                                    // Desktop: jangan geser konten dengan drag mouse
+                                    mouse-drag-pan-enabled: false;
                                     x: 0; y: 0; width: 100%; height: 100%;
                                     VerticalLayout {
                                         x: 0;
@@ -1033,6 +1035,8 @@ export component BatchView inherits Rectangle {
                                     }
                                 }
                                 Flickable {
+                                    // Desktop: jangan geser konten dengan drag mouse
+                                    mouse-drag-pan-enabled: false;
                                     x: 0; y: 0; width: 100%; height: 100%;
                                     visible: !root.out-empty;
                                     VerticalLayout {
@@ -1211,6 +1215,8 @@ export component BatchView inherits Rectangle {
                         // lebar — chip di luar lebar tampil jadi scroll,
                         // bukan terpotong/menumpuk).
                         chips-flick := Flickable {
+                            // Desktop: jangan geser konten dengan drag mouse
+                            mouse-drag-pan-enabled: false;
                             height: 36px * root.ui-scale;
                             // Lebar konten = lebar baris chip (bukan
                             // lebar Flickable): chip di luar lebar
@@ -1462,6 +1468,8 @@ export component BatchView inherits Rectangle {
                                 vertical-stretch: 1;
                                 clip: true;
                                 list-scroll := Flickable {
+                                    // Desktop: jangan geser konten dengan drag mouse
+                                    mouse-drag-pan-enabled: false;
                                     x: 0; y: 0; width: 100%; height: 100%;
                                     VerticalLayout {
                                         width: list-scroll.width;

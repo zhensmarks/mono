@@ -219,6 +219,23 @@ pub fn centered_window_pos(sw: i32, sh: i32, ww: i32, wh: i32) -> (i32, i32) {
     (((sw - ww) / 2).max(0), ((sh - wh) / 2).max(0))
 }
 
+/// Area kerja monitor TERDEKAT dengan titik (x, y) — (kiri, atas, kanan,
+/// bawah) physical px, SUDAH di luar taskbar. Dipakai semua pemosisian
+/// window supaya tidak pernah muncul di belakang / menabrak taskbar
+/// (keluhan abeng 4 Des 2026). Fail safe: None → pemanggil tidak
+/// menggeser posisi.
+pub fn work_area_for_point(x: i32, y: i32) -> Option<(i32, i32, i32, i32)> {
+    #[cfg(target_os = "windows")]
+    {
+        imp::work_area_for_point(x, y)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (x, y);
+        None
+    }
+}
+
 /// Bounding box SELURUH layar virtual (semua monitor), (x, y, w, h)
 /// physical px — atau None bila tidak bisa dibaca. Dipakai restore
 /// window utama (item 15, 3 Des 2026): posisi tersimpan yang tidak
@@ -347,6 +364,45 @@ mod imp {
                 return None;
             }
             Some((r.left, r.top, r.right, r.bottom))
+        }
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    struct MonitorInfo {
+        cb_size: u32,
+        rc_monitor: Rect,
+        rc_work: Rect,
+        flags: u32,
+    }
+
+    const MONITOR_DEFAULTTONEAREST: u32 = 2;
+
+    #[link(name = "user32")]
+    unsafe extern "C" {
+        fn MonitorFromPoint(pt: Point, flags: u32) -> *mut c_void;
+        fn GetMonitorInfoW(hmon: *mut c_void, info: *mut MonitorInfo) -> i32;
+    }
+
+    /// Area kerja monitor TERDEKAT titik (x, y) — sudah DI LUAR taskbar.
+    /// Dipakai clamp posisi window supaya tidak menabrak/tertutup taskbar.
+    /// Fallback: area kerja monitor utama; None bila keduanya gagal.
+    pub fn work_area_for_point(x: i32, y: i32) -> Option<(i32, i32, i32, i32)> {
+        unsafe {
+            let hmon = MonitorFromPoint(Point { x, y }, MONITOR_DEFAULTTONEAREST);
+            if !hmon.is_null() {
+                let mut info = MonitorInfo {
+                    cb_size: std::mem::size_of::<MonitorInfo>() as u32,
+                    ..Default::default()
+                };
+                if GetMonitorInfoW(hmon, &mut info) != 0 {
+                    let r = info.rc_work;
+                    if r.right > r.left && r.bottom > r.top {
+                        return Some((r.left, r.top, r.right, r.bottom));
+                    }
+                }
+            }
+            work_area()
         }
     }
 }

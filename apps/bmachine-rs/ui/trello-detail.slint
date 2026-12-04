@@ -638,6 +638,8 @@ export component TrelloDetailPanel inherits Rectangle {
     // bila ada masalah hit-test lagi — ukur dulu posisi render
     // tombolnya sebelum menyalahkan layout.
     card-view := Flickable {
+        // Desktop: jangan geser konten dengan drag mouse
+        mouse-drag-pan-enabled: false;
         x: 0; y: 0; width: 100%; height: 100%;
         visible: root.sub-panel == "" && !root.is-points;
         viewport-height: card-content.preferred-height;
@@ -959,6 +961,8 @@ export component TrelloDetailPanel inherits Rectangle {
             height: min(240px, desc-md.preferred-height);
             clip: true;
             desc-flick := Flickable {
+                // Desktop: jangan geser konten dengan drag mouse
+                mouse-drag-pan-enabled: false;
                 x: 0; y: 0; width: 100%; height: 100%;
                 viewport-height: desc-md.preferred-height;
                 // Deskripsi read-only: bisa diblok + copy (keluhan abeng
@@ -1020,6 +1024,8 @@ export component TrelloDetailPanel inherits Rectangle {
                 height: min(140px, desc-preview-md.preferred-height);
                 clip: true;
                 Flickable {
+                    // Desktop: jangan geser konten dengan drag mouse
+                    mouse-drag-pan-enabled: false;
                     x: 0; y: 0; width: 100%; height: 100%;
                     viewport-height: desc-preview-md.preferred-height;
                     desc-preview-md := MarkdownView {
@@ -1176,6 +1182,8 @@ export component TrelloDetailPanel inherits Rectangle {
                 vertical-stretch: 1;
                 clip: true;
                 comments-flick := Flickable {
+                    // Desktop: jangan geser konten dengan drag mouse
+                    mouse-drag-pan-enabled: false;
                     x: 0; y: 0; width: 100%; height: 100%;
                     VerticalLayout {
                         x: 0; width: parent.width;
@@ -1346,6 +1354,8 @@ export component TrelloDetailPanel inherits Rectangle {
                 height: min(100px, comment-preview-md.preferred-height);
                 clip: true;
                 Flickable {
+                    // Desktop: jangan geser konten dengan drag mouse
+                    mouse-drag-pan-enabled: false;
                     x: 0; y: 0; width: 100%; height: 100%;
                     viewport-height: comment-preview-md.preferred-height;
                     comment-preview-md := MarkdownView {
@@ -1416,6 +1426,8 @@ export component TrelloDetailPanel inherits Rectangle {
             // per grup; baris flatten ChecklistRow — header grup +
             // item; scroll bila panjang).
             cl-scroll := Flickable {
+                // Desktop: jangan geser konten dengan drag mouse
+                mouse-drag-pan-enabled: false;
                 vertical-stretch: 1;
                 viewport-height: cl-rows.preferred-height;
                 cl-rows := VerticalLayout {
@@ -1671,6 +1683,8 @@ export component TrelloDetailPanel inherits Rectangle {
                 vertical-stretch: 1;
                 clip: true;
                 move-boards-flick := Flickable {
+                    // Desktop: jangan geser konten dengan drag mouse
+                    mouse-drag-pan-enabled: false;
                     x: 0; y: 0; width: 100%; height: 100%;
                     viewport-height: move-boards-rows.preferred-height;
                     move-boards-rows := VerticalLayout {
@@ -1761,6 +1775,8 @@ export component TrelloDetailPanel inherits Rectangle {
                 vertical-stretch: 1;
                 clip: true;
                 move-lists-flick := Flickable {
+                    // Desktop: jangan geser konten dengan drag mouse
+                    mouse-drag-pan-enabled: false;
                     x: 0; y: 0; width: 100%; height: 100%;
                     viewport-height: move-lists-rows.preferred-height;
                     move-lists-rows := VerticalLayout {
@@ -1880,6 +1896,8 @@ export component TrelloDetailPanel inherits Rectangle {
                 vertical-stretch: 1;
                 clip: true;
                 attachments-flick := Flickable {
+                    // Desktop: jangan geser konten dengan drag mouse
+                    mouse-drag-pan-enabled: false;
                     x: 0; y: 0; width: 100%; height: 100%;
                     viewport-height: attachments-rows.preferred-height;
                     attachments-rows := VerticalLayout {

@@ -560,6 +560,8 @@ export component ThemePopupWindow inherits Window {
             clip: true;
 
             Flickable {
+                // Desktop: jangan geser konten dengan drag mouse
+                mouse-drag-pan-enabled: false;
                 width: 100%;
                 height: 100%;
                 // Lebar konten = lebar layout (bukan preferred-width):
@@ -1038,6 +1040,8 @@ export component TaskManagerWindow inherits Window {
                 horizontal-stretch: 1;
             }
             task-list-scroll := Flickable {
+                // Desktop: jangan geser konten dengan drag mouse
+                mouse-drag-pan-enabled: false;
                 vertical-stretch: 1;
                 task-list-layout := VerticalLayout {
                     spacing: Design.space-sm;
@@ -3088,6 +3092,8 @@ export component AppWindow inherits Window {
                 list-card := Card {
                     vertical-stretch: 1;
                     Flickable {
+                        // Desktop: jangan geser konten dengan drag mouse
+                        mouse-drag-pan-enabled: false;
                         x: 0; y: 0; width: 100%; height: 100%;
                         VerticalLayout {
                             x: 0; width: list-card.width;

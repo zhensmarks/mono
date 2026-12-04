@@ -518,7 +518,7 @@ fn read_notes(value: &serde_json::Value) -> Vec<String> {
 /// urut naik — dipakai dialog update saat user tertinggal beberapa versi.
 fn read_changelog(folder: &Path, latest_version: &str) -> Vec<ChangelogSection> {
     let mut sections = Vec::new();
-    let Ok(content) = fs::read_to_string(folder.join(CHANGELOG_FILE_NAME)) else {
+    let Ok(content) = read_text_no_bom(&folder.join(CHANGELOG_FILE_NAME)) else {
         return sections;
     };
     let Ok(doc) = serde_json::from_str::<serde_json::Value>(&content) else {
@@ -585,7 +585,7 @@ fn check_lan(folder: Option<&str>) -> Result<(UpdateInfo, String), String> {
             errors.push(format!("manifest.json tidak ditemukan di {}", candidate));
             continue;
         }
-        let content = match fs::read_to_string(&manifest_path) {
+        let content = match read_text_no_bom(&manifest_path) {
             Ok(c) => c,
             Err(e) => {
                 errors.push(format!("Gagal membaca {}: {}", candidate, e));
@@ -823,8 +823,19 @@ pub fn read_applied_hot_version() -> Option<String> {
     read_applied_hot_version_from(&applied_hot_file())
 }
 
+/// Baca teks dan buang BOM UTF-8 di awal. Manifest/changelog/sums bisa ditulis
+/// alat lain (script rilis PowerShell) yang menambahkan BOM, dan serde_json
+/// MENOLAK BOM ("Format json salah di ..."). Semua pembacaan lewat helper ini.
+pub fn read_text_no_bom(path: &Path) -> std::io::Result<String> {
+    let text = fs::read_to_string(path)?;
+    Ok(match text.strip_prefix('\u{feff}') {
+        Some(rest) => rest.to_string(),
+        None => text,
+    })
+}
+
 pub fn read_applied_hot_version_from(path: &Path) -> Option<String> {
-    fs::read_to_string(path)
+    read_text_no_bom(path)
         .ok()
         .map(|s| s.trim().trim_start_matches('v').to_string())
         .filter(|s| !s.is_empty())
@@ -1284,7 +1295,7 @@ fn apply_github(info: &UpdateInfo) -> ApplyResult {
         let sums_path = temp.join("BMachine-SHA256SUMS.txt");
         match download_to_file(&info.sha256sums_url, &sums_path) {
             Ok(_) => {
-                if let Ok(text) = fs::read_to_string(&sums_path) {
+                if let Ok(text) = read_text_no_bom(&sums_path) {
                     let sums = parse_sha256sums(&text);
                     let file_name = setup_path
                         .file_name()
@@ -1743,6 +1754,26 @@ mod tests {
         assert!(!script.contains("Scripts/Action"));
         // Hapus diri sendiri setelah selesai.
         assert!(script.contains("MyInvocation.MyCommand.Path"));
+    }
+
+    #[test]
+    fn manifest_with_utf8_bom_still_parses() {
+        // Regresi 4 Des 2026: script rilis PowerShell menulis manifest.json
+        // dengan BOM -> serde_json gagal -> dialog update berkata
+        // "Format json salah di \\delapanmataair\...". Manifest dengan BOM
+        // harus tetap terbaca (dan rilis baru menulis tanpa BOM).
+        let dir = std::env::temp_dir().join("bm-test-manifest-bom");
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::create_dir_all(&dir);
+        let body = r#"{"version":"9.9.9","notes":["naik"],"sha256":"abc","sizeBytes":12}"#;
+        let mut bytes = vec![0xEF, 0xBB, 0xBF];
+        bytes.extend_from_slice(body.as_bytes());
+        write_file(&dir.join(MANIFEST_FILE_NAME), &bytes);
+
+        let (info, status) = check_lan(Some(&dir.to_string_lossy())).expect("LAN harus OK");
+        assert_eq!(info.latest_version, "9.9.9", "status: {status}");
+        assert!(info.is_update_available);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -207,17 +207,20 @@ component SettingRow inherits VerticalLayout {
         spacing: 16px;
         if !stacked : FieldLabel { title: title; desc: desc; horizontal-stretch: 1; }
         VerticalLayout {
-            alignment: center;
+            // Rata KANAN di kolomnya (keluhan abeng 4 Des 2026: "toggle
+            // menyisakan space, kanannya kosong") — kontrol tidak lagi
+            // melayang di tengah kolom 200px.
+            alignment: end;
             // Jarak antar anak bila kontrol terdiri dari beberapa
             // baris (mis. chip + pratinjau di "Gaya toggle").
             spacing: 8px;
+            // Lebar kontrol SERAGAM (Design.control-width) supaya tepi
+            // kiri tiap kontrol lurus dari atas ke bawah; mode stacked
+            // melebar penuh. Slint melarang 'width' bersama min/max,
+            // jadi min=max saat tidak stacked.
+            max-width: stacked ? 100000px : Design.control-width;
+            min-width: stacked ? 0px : Design.control-width;
             horizontal-stretch: stacked ? 1 : 0;
-            // Item 12 (permintaan abeng 4 Des 2026): lebar kontrol
-            // seragam minimal 200px supaya tepi kanan/lebar tombol,
-            // textbox, dan dropdown tidak "menclok" beda-beda antar
-            // baris dari atas ke bawah. min-width (bukan width) agar
-            // kontrol yang memang lebih lebar tetap utuh.
-            min-width: 200px;
             @children
         }
     }
@@ -1804,6 +1807,8 @@ export component SettingsView inherits Rectangle {
                     // (About + tombol Ciutkan terpotong); judul, search,
                     // dan tombol Ciutkan tetap di tempat.
                     sidebar-scroll := Flickable {
+                        // Desktop: jangan geser konten dengan drag mouse
+                        mouse-drag-pan-enabled: false;
                         vertical-stretch: 1;
                         VerticalLayout {
                             width: sidebar-scroll.width;
@@ -1998,6 +2003,8 @@ export component SettingsView inherits Rectangle {
 
                 // ===== APPEARANCE =====
                 sv-appearance := Flickable {
+                    // Desktop: jangan geser konten dengan drag mouse
+                    mouse-drag-pan-enabled: false;
                     x: 0; y: 0; width: 100%; height: 100%;
                     visible: root.group == "Appearance";
                     VerticalLayout {
@@ -2109,7 +2116,7 @@ export component SettingsView inherits Rectangle {
                                 // Lebar: 360px saat lebar, penuh saat
                                 // menumpuk. Tinggi TETAP 36px (field
                                 // saja) — daftar hidup di ThemePopupWindow.
-                                width: root.stacked ? parent.width : 360px;
+                                width: root.stacked ? parent.width : Design.control-width;
                                 height: 36px;
                                 preferred-height: 36px;
                                 // Field tertutup.
@@ -2192,7 +2199,7 @@ export component SettingsView inherits Rectangle {
                             stacked: root.stacked;
                             VerticalLayout {
                                 spacing: 8px;
-                                width: root.stacked ? parent.width : 360px;
+                                width: root.stacked ? parent.width : Design.control-width;
                                 // ID komputer + tombol salin.
                                 HorizontalLayout {
                                     spacing: Design.space-sm;
@@ -2281,7 +2288,7 @@ export component SettingsView inherits Rectangle {
                             stacked: root.stacked;
                             HorizontalLayout {
                                 spacing: Design.space-sm;
-                                width: root.stacked ? parent.width : 360px;
+                                width: root.stacked ? parent.width : Design.control-width;
                                 height: 36px;
                                 TextField {
                                     horizontal-stretch: 1;
@@ -2578,7 +2585,7 @@ export component SettingsView inherits Rectangle {
                             // mendorong konten. Kartu di bawah tetap ada
                             // sebagai pratinjau weight.
                             ComboBox {
-                                width: root.stacked ? parent.width : 260px;
+                                width: root.stacked ? parent.width : Design.control-width;
                                 model: ["Inter", "JetBrains Mono", "Sakuga Manga"];
                                 current-index: root.font-choice == "JetBrains Mono" ? 1 : root.font-choice == "Sakuga Manga" ? 2 : 0;
                                 popup: true;
@@ -3175,6 +3182,8 @@ export component SettingsView inherits Rectangle {
 
                 // ===== ACCOUNT (Trello & Google Spreadsheet — persis C#) =====
                 sv-account := Flickable {
+                    // Desktop: jangan geser konten dengan drag mouse
+                    mouse-drag-pan-enabled: false;
                     x: 0; y: 0; width: 100%; height: 100%;
                     visible: root.group == "Account";
                     VerticalLayout {
@@ -3216,7 +3225,7 @@ export component SettingsView inherits Rectangle {
                                     stacked: root.stacked;
                                     HorizontalLayout {
                                         spacing: 8px;
-                                        width: root.stacked ? parent.width : 420px;
+                                        width: root.stacked ? parent.width : Design.control-width;
                                         TextField {
                                             horizontal-stretch: 1;
                                             text: root.trello-api-key;
@@ -3240,7 +3249,7 @@ export component SettingsView inherits Rectangle {
                                     stacked: root.stacked;
                                     HorizontalLayout {
                                         spacing: 8px;
-                                        width: root.stacked ? parent.width : 420px;
+                                        width: root.stacked ? parent.width : Design.control-width;
                                         TextField {
                                             horizontal-stretch: 1;
                                             text: root.trello-token;
@@ -3291,7 +3300,7 @@ export component SettingsView inherits Rectangle {
                                     stacked: root.stacked;
                                     HorizontalLayout {
                                         spacing: 8px;
-                                        width: root.stacked ? parent.width : 420px;
+                                        width: root.stacked ? parent.width : Design.control-width;
                                         TextField {
                                             horizontal-stretch: 1;
                                             text: root.google-creds-path;
@@ -3311,7 +3320,7 @@ export component SettingsView inherits Rectangle {
                                     desc: "ID unik dari link Google Sheet";
                                     stacked: root.stacked;
                                     TextField {
-                                        width: root.stacked ? parent.width : 420px;
+                                        width: root.stacked ? parent.width : Design.control-width;
                                         text: root.google-sheet-id;
                                         placeholder: "Google Sheet ID";
                                         edited(text) => { root.google-sheet-id = text; }
@@ -3653,6 +3662,8 @@ export component SettingsView inherits Rectangle {
 
                 // ===== EXTENSIONS (Plugins DLL) =====
                 sv-extensions := Flickable {
+                    // Desktop: jangan geser konten dengan drag mouse
+                    mouse-drag-pan-enabled: false;
                     x: 0; y: 0; width: 100%; height: 100%;
                     visible: root.group == "Extensions";
                     VerticalLayout {
@@ -3815,6 +3826,8 @@ export component SettingsView inherits Rectangle {
 
                 // ===== SCRIPT MANAGER (Master Scripts & Radial Actions) =====
                 sv-scripts := Flickable {
+                    // Desktop: jangan geser konten dengan drag mouse
+                    mouse-drag-pan-enabled: false;
                     x: 0; y: 0; width: 100%; height: 100%;
                     visible: root.group == "Script Manager";
                     VerticalLayout {
@@ -3897,6 +3910,8 @@ export component SettingsView inherits Rectangle {
 
                 // ===== GENERAL =====
                 sv-general := Flickable {
+                    // Desktop: jangan geser konten dengan drag mouse
+                    mouse-drag-pan-enabled: false;
                     x: 0; y: 0; width: 100%; height: 100%;
                     visible: root.group == "General";
                     VerticalLayout {
@@ -3928,7 +3943,7 @@ export component SettingsView inherits Rectangle {
                             desc: "Bahasa antarmuka aplikasi";
                             stacked: root.stacked;
                             ComboBox {
-                                width: root.stacked ? parent.width : 200px;
+                                width: root.stacked ? parent.width : Design.control-width;
                                 model: ["English", "Indonesia"];
                                 current-index: root.lang == "Indonesia" ? 1 : 0;
                                 // Mode popup (PR #3): daftar overlay di
@@ -3955,7 +3970,7 @@ export component SettingsView inherits Rectangle {
                             desc: "Filter file saat " + Design.forja-name + " (kosong = semua)";
                             stacked: root.stacked;
                             TextField {
-                                width: root.stacked ? parent.width : 200px;
+                                width: root.stacked ? parent.width : Design.control-width;
                                 text: root.batch-file-filter;
                                 placeholder: "All (*)";
                                 edited(text) => { root.batch-file-filter = text; }
@@ -4183,6 +4198,8 @@ export component SettingsView inherits Rectangle {
 
                 // ===== SHORTCUTS =====
                 sv-shortcuts := Flickable {
+                    // Desktop: jangan geser konten dengan drag mouse
+                    mouse-drag-pan-enabled: false;
                     x: 0; y: 0; width: 100%; height: 100%;
                     visible: root.group == "Shortcuts";
                     viewport-height: shortcuts-layout.preferred-height;
@@ -4244,6 +4261,8 @@ export component SettingsView inherits Rectangle {
 
                 // ===== PATHS =====
                 sv-paths := Flickable {
+                    // Desktop: jangan geser konten dengan drag mouse
+                    mouse-drag-pan-enabled: false;
                     x: 0; y: 0; width: 100%; height: 100%;
                     visible: root.group == "Paths";
                     // Drag reorder kartu TAMBAHAN MASTER: saat pointer
@@ -4284,7 +4303,7 @@ export component SettingsView inherits Rectangle {
                             stacked: root.stacked;
                             HorizontalLayout {
                                 spacing: 8px;
-                                width: root.stacked ? parent.width : 420px;
+                                width: root.stacked ? parent.width : Design.control-width;
                                 TextField {
                                     horizontal-stretch: 1;
                                     text: root.path-local;
@@ -4304,7 +4323,7 @@ export component SettingsView inherits Rectangle {
                             stacked: root.stacked;
                             HorizontalLayout {
                                 spacing: 8px;
-                                width: root.stacked ? parent.width : 420px;
+                                width: root.stacked ? parent.width : Design.control-width;
                                 TextField {
                                     horizontal-stretch: 1;
                                     text: root.path-okebase;
@@ -4325,7 +4344,7 @@ export component SettingsView inherits Rectangle {
                             stacked: root.stacked;
                             HorizontalLayout {
                                 spacing: 8px;
-                                width: root.stacked ? parent.width : 420px;
+                                width: root.stacked ? parent.width : Design.control-width;
                                 TextField {
                                     horizontal-stretch: 1;
                                     text: root.path-photoshop;
@@ -4409,7 +4428,7 @@ export component SettingsView inherits Rectangle {
                             stacked: root.stacked;
                             HorizontalLayout {
                                 spacing: 8px;
-                                width: root.stacked ? parent.width : 420px;
+                                width: root.stacked ? parent.width : Design.control-width;
                                 TextField {
                                     horizontal-stretch: 1;
                                     // Two-way (bukan one-way + edited):
@@ -4448,7 +4467,7 @@ export component SettingsView inherits Rectangle {
                             stacked: root.stacked;
                             HorizontalLayout {
                                 spacing: 8px;
-                                width: root.stacked ? parent.width : 420px;
+                                width: root.stacked ? parent.width : Design.control-width;
                                 TextField {
                                     horizontal-stretch: 1;
                                     text: root.path-profesi;
@@ -4468,7 +4487,7 @@ export component SettingsView inherits Rectangle {
                             stacked: root.stacked;
                             HorizontalLayout {
                                 spacing: 8px;
-                                width: root.stacked ? parent.width : 420px;
+                                width: root.stacked ? parent.width : Design.control-width;
                                 TextField {
                                     horizontal-stretch: 1;
                                     text: root.path-profesi-8r;
@@ -4488,7 +4507,7 @@ export component SettingsView inherits Rectangle {
                             stacked: root.stacked;
                             HorizontalLayout {
                                 spacing: 8px;
-                                width: root.stacked ? parent.width : 420px;
+                                width: root.stacked ? parent.width : Design.control-width;
                                 TextField {
                                     horizontal-stretch: 1;
                                     text: root.path-sporty;
@@ -4514,7 +4533,7 @@ export component SettingsView inherits Rectangle {
                             stacked: root.stacked;
                             HorizontalLayout {
                                 spacing: 8px;
-                                width: root.stacked ? parent.width : 420px;
+                                width: root.stacked ? parent.width : Design.control-width;
                                 TextField {
                                     horizontal-stretch: 1;
                                     text: root.path-manasik;
@@ -4534,7 +4553,7 @@ export component SettingsView inherits Rectangle {
                             stacked: root.stacked;
                             HorizontalLayout {
                                 spacing: 8px;
-                                width: root.stacked ? parent.width : 420px;
+                                width: root.stacked ? parent.width : Design.control-width;
                                 TextField {
                                     horizontal-stretch: 1;
                                     text: root.path-manasik-8r;
@@ -4560,7 +4579,7 @@ export component SettingsView inherits Rectangle {
                             stacked: root.stacked;
                             HorizontalLayout {
                                 spacing: 8px;
-                                width: root.stacked ? parent.width : 420px;
+                                width: root.stacked ? parent.width : Design.control-width;
                                 TextField {
                                     horizontal-stretch: 1;
                                     text: root.path-wisuda;
@@ -4580,7 +4599,7 @@ export component SettingsView inherits Rectangle {
                             stacked: root.stacked;
                             HorizontalLayout {
                                 spacing: 8px;
-                                width: root.stacked ? parent.width : 420px;
+                                width: root.stacked ? parent.width : Design.control-width;
                                 TextField {
                                     horizontal-stretch: 1;
                                     text: root.path-wisuda-8r;
@@ -4606,7 +4625,7 @@ export component SettingsView inherits Rectangle {
                             stacked: root.stacked;
                             HorizontalLayout {
                                 spacing: 8px;
-                                width: root.stacked ? parent.width : 420px;
+                                width: root.stacked ? parent.width : Design.control-width;
                                 TextField {
                                     horizontal-stretch: 1;
                                     text: root.path-pasfoto;
@@ -4738,6 +4757,8 @@ export component SettingsView inherits Rectangle {
 
                 // ===== DYNAMIC ISLAND =====
                 sv-dynamic-island := Flickable {
+                    // Desktop: jangan geser konten dengan drag mouse
+                    mouse-drag-pan-enabled: false;
                     x: 0; y: 0; width: 100%; height: 100%;
                     visible: root.group == "Dynamic Island";
                     VerticalLayout {
@@ -5075,7 +5096,7 @@ export component SettingsView inherits Rectangle {
                             desc: "Suara Windows yang terpasang — Otomatis memakai Bahasa Indonesia bila ada";
                             stacked: root.stacked;
                             ComboBox {
-                                width: root.stacked ? parent.width : 260px;
+                                width: root.stacked ? parent.width : Design.control-width;
                                 model: root.notch-voices;
                                 current-index: root.notch-voice-index;
                                 // Mode popup (PR #3): overlay, tidak
@@ -5143,7 +5164,7 @@ export component SettingsView inherits Rectangle {
                                 desc: "Maskot mode Avatar Pet — blob bawaan, atau pet animasi dari galeri PetDex (gratis, 5340+ pet). Ketik slug atau nama pet, lalu Install. Kredit pembuat tampil di bawah nama.";
                                 stacked: root.stacked;
                                 ComboBox {
-                                    width: root.stacked ? parent.width : 260px;
+                                    width: root.stacked ? parent.width : Design.control-width;
                                     model: root.pet-names;
                                     current-index: root.pet-active-index;
                                     // Mode popup (PR #3): overlay, tidak
@@ -5213,6 +5234,8 @@ export component SettingsView inherits Rectangle {
                     x: 0; y: 0; width: 100%; height: 100%;
                     visible: root.group == "Radial Menu";
                     radial-scroll := Flickable {
+                        // Desktop: jangan geser konten dengan drag mouse
+                        mouse-drag-pan-enabled: false;
                         x: 0; y: 0; width: 100%; height: 100%;
                         interactive: !root.radial-wheel-pressed;
                         VerticalLayout {
@@ -5381,7 +5404,7 @@ export component SettingsView inherits Rectangle {
                                             desc: "Aksi = satu JSX; Submenu = tab DOC; Grup = beberapa JSX; Nav = pindah halaman";
                                             stacked: root.stacked;
                                             ComboBox {
-                                                width: root.stacked ? parent.width : 180px;
+                                                width: root.stacked ? parent.width : Design.control-width;
                                                 model: root.radial-kind-labels;
                                                 current-index <=> root.radial-edit-kind-idx;
                                                 // Mode popup (PR #3): overlay, tidak
@@ -5402,7 +5425,7 @@ export component SettingsView inherits Rectangle {
                                             desc: root.radial-edit-kind-idx == 2 ? "Nama grup yang tampil di roda" : "Tampil di tengah roda saat di-hover";
                                             stacked: root.stacked;
                                             TextField {
-                                                width: root.stacked ? parent.width : 220px;
+                                                width: root.stacked ? parent.width : Design.control-width;
                                                 text <=> root.radial-edit-label;
                                             }
                                         }
@@ -5411,7 +5434,7 @@ export component SettingsView inherits Rectangle {
                                             desc: "Tampil di tombol roda (max 4 huruf)";
                                             stacked: root.stacked;
                                             TextField {
-                                                width: root.stacked ? parent.width : 120px;
+                                                width: root.stacked ? parent.width : Design.control-width;
                                                 text <=> root.radial-edit-short;
                                             }
                                         }
@@ -5420,7 +5443,7 @@ export component SettingsView inherits Rectangle {
                                             desc: "Ikon tombol roda — klik untuk memilih dari grid";
                                             stacked: root.stacked;
                                             Rectangle {
-                                                width: root.stacked ? parent.width : 220px;
+                                                width: root.stacked ? parent.width : Design.control-width;
                                                 height: 36px;
                                                 background: Design.bg-input;
                                                 border-color: root.radial-icon-picker-open ? Design.accent : Design.separator;
@@ -5566,7 +5589,7 @@ export component SettingsView inherits Rectangle {
                                             VerticalLayout {
                                                 spacing: 6px;
                                                 TextField {
-                                                    width: 220px;
+                                                    width: Design.control-width;
                                                     text <=> root.radial-edit-jsx;
                                                     placeholder: "Action/NAMA.jsx";
                                                 }
@@ -6067,6 +6090,8 @@ export component SettingsView inherits Rectangle {
 
                 // ===== PROFILE =====
                 sv-profile := Flickable {
+                    // Desktop: jangan geser konten dengan drag mouse
+                    mouse-drag-pan-enabled: false;
                     x: 0; y: 0; width: 100%; height: 100%;
                     visible: root.group == "Profile";
                     VerticalLayout {
@@ -6161,7 +6186,7 @@ export component SettingsView inherits Rectangle {
                             stacked: root.stacked;
                             TextField {
                                 // Secukupnya (260px) saat lebar, penuh saat menumpuk.
-                                width: root.stacked ? parent.width : 260px;
+                                width: root.stacked ? parent.width : Design.control-width;
                                 text: root.user-name;
                                 placeholder: "Nama user";
                                 edited(text) => { root.user-name = text; }
@@ -6173,7 +6198,7 @@ export component SettingsView inherits Rectangle {
                             desc: "Tampilan menu profil saat klik avatar — Standar (kartu biasa), Blob (gumpalan + avatar besar), Nav melebar (pill nav memanjang ke bawah), atau Isi profil (header warna aksen). Berlaku langsung.";
                             stacked: root.stacked;
                             ComboBox {
-                                width: root.stacked ? parent.width : 260px;
+                                width: root.stacked ? parent.width : Design.control-width;
                                 model: ["Standar", "Blob", "Nav melebar", "Isi profil"];
                                 current-index: root.flyout-style == "blob" ? 1 : root.flyout-style == "nav-expand" ? 2 : root.flyout-style == "profile-fill" ? 3 : 0;
                                 // Mode popup (PR #2): daftar dibuka di
@@ -6215,6 +6240,8 @@ export component SettingsView inherits Rectangle {
 
                 // ===== ABOUT =====
                 sv-about := Flickable {
+                    // Desktop: jangan geser konten dengan drag mouse
+                    mouse-drag-pan-enabled: false;
                     x: 0; y: 0; width: 100%; height: 100%;
                     visible: root.group == "About";
                     VerticalLayout {
@@ -6296,7 +6323,7 @@ export component SettingsView inherits Rectangle {
                                         // Lebar eksplisit WAJIB (pola baris lain):
                                         // tanpa ini field menciut 0px saat
                                         // tidak menumpuk dan jadi tak terlihat.
-                                        width: root.stacked ? parent.width : 360px;
+                                        width: root.stacked ? parent.width : Design.control-width;
                                         text: root.update-folder;
                                         placeholder: "\\\\server\\folder-update (opsional)";
                                         edited(text) => { root.update-folder = text; }

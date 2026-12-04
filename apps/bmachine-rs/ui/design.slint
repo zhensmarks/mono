@@ -38,6 +38,10 @@ export global Design {
     // apply_appearance (src/theme.rs) + disalin ke window sekunder
     // via sync_design_tokens; berlaku live tanpa restart. Dipakai
     // nav/header/judul window Forja (bukan hardcode "BATCH" lagi).
+    // Lebar SERAGAM semua kontrol baris Settings/Explorer Settings
+    // (keluhan abeng 4 Des 2026: "textbox masih beda-beda ukurannya").
+    // Satu token = satu tempat mengubah kalau perlu lebih lebar.
+    out property <length> control-width: 200px;
     in-out property <string> forja-name: "Forja";
     // Versi CAPSLOCK nama yang sama ("FORJA" / "KAZE") — dipakai
     // label tombol/nav saja (aturan capslock 29 Nov 2026: nav +
@@ -1659,8 +1663,9 @@ export component Toggle inherits Rectangle {
     // atas toggle tidak pernah sampai ke penangkap di bawahnya.
     callback right-clicked();
 
-    // Standard semua Toggle: kapsul 64×24.
-    width: 64px;
+    // Standard semua Toggle. Pill lebih ramping (keluhan abeng 4 Des 2026:
+    // "pill toggle terlalu lebar"), gaya lain 44px. Tinggi tetap 24px.
+    width: root.toggle-style == "pill" ? 52px : 44px;
     height: 24px;
     background: root.toggle-style == "pill" ? #111111 : root.toggle-style == "outline" ? transparent : checked ? Design.accent : Design.toggle-off-bg;
     // Sakuga (PR #13): track ber-outline tebal sk-ink (galeri:
