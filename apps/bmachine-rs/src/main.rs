@@ -20548,10 +20548,87 @@ fn main() -> Result<(), slint::PlatformError> {
                             push_grid_to_sheet_win(&w, &st, &display);
                             w.set_sheet_status_text(slint::SharedString::from(status.clone()));
                             w.set_date_filter_active(active);
+                            // Sinkronkan tampilan tanggal filter header
+                            // (C# FilterDateDisplay / HasManualDateFilter).
+                            let disp = st.date_filter.clone().unwrap_or_default();
+                            let manual = st
+                                .date_filter
+                                .as_ref()
+                                .map(|d| d.as_str() != sheet_model::today_iso().as_str())
+                                .unwrap_or(false);
+                            w.set_filter_date_display(slint::SharedString::from(disp.clone()));
+                            w.set_has_manual_date_filter(manual);
                             if let Some(ui) = ui_weak_today.upgrade() {
                                 push_grid_to_main(&ui, &st, &display);
                                 ui.set_sheet_status_text(slint::SharedString::from(status));
                                 ui.set_sheet_date_filter_active(active);
+                                ui.set_sheet_filter_date_display(slint::SharedString::from(disp));
+                                ui.set_sheet_has_manual_date_filter(manual);
+                            }
+                        }
+                    });
+                    // ---- Paritas header C# 4 Des 2026: pilih tanggal
+                    // manual dari kalender header + hapus filter tanggal
+                    // (C# SelectedDateFilter / ClearDateFilterCommand) ----
+                    let state_picked = sheet_state.clone();
+                    let w_weak_picked = w.as_weak();
+                    let ui_weak_picked = ui_weak.clone();
+                    w.on_sheet_filter_date_picked(move |iso| {
+                        if let Some(w) = w_weak_picked.upgrade() {
+                            let mut st = state_picked.borrow_mut();
+                            let q = st.search_query.clone();
+                            st.set_filter(q, Some(iso.to_string()));
+                            let display = sheet_display_rows(&st);
+                            let total = st.view_window(&display).total;
+                            let status = format!(
+                                "Filter tanggal ({}): {} ditemukan (dari {} baris)",
+                                iso,
+                                total,
+                                st.full_row_count()
+                            );
+                            let manual =
+                                iso.as_str() != sheet_model::today_iso().as_str();
+                            push_grid_to_sheet_win(&w, &st, &display);
+                            w.set_sheet_status_text(slint::SharedString::from(status.clone()));
+                            w.set_date_filter_active(true);
+                            w.set_filter_date_display(slint::SharedString::from(iso.to_string()));
+                            w.set_has_manual_date_filter(manual);
+                            if let Some(ui) = ui_weak_picked.upgrade() {
+                                push_grid_to_main(&ui, &st, &display);
+                                ui.set_sheet_status_text(slint::SharedString::from(status));
+                                ui.set_sheet_date_filter_active(true);
+                                ui.set_sheet_filter_date_display(slint::SharedString::from(
+                                    iso.to_string(),
+                                ));
+                                ui.set_sheet_has_manual_date_filter(manual);
+                            }
+                        }
+                    });
+                    let state_clear = sheet_state.clone();
+                    let w_weak_clear = w.as_weak();
+                    let ui_weak_clear = ui_weak.clone();
+                    w.on_sheet_clear_date_filter(move || {
+                        if let Some(w) = w_weak_clear.upgrade() {
+                            let mut st = state_clear.borrow_mut();
+                            let q = st.search_query.clone();
+                            st.set_filter(q, None);
+                            let display = sheet_display_rows(&st);
+                            let status = if st.live {
+                                live_sheet_status(&st, 0, &[])
+                            } else {
+                                offline_sheet_status(&st)
+                            };
+                            push_grid_to_sheet_win(&w, &st, &display);
+                            w.set_sheet_status_text(slint::SharedString::from(status.clone()));
+                            w.set_date_filter_active(false);
+                            w.set_filter_date_display(slint::SharedString::from(""));
+                            w.set_has_manual_date_filter(false);
+                            if let Some(ui) = ui_weak_clear.upgrade() {
+                                push_grid_to_main(&ui, &st, &display);
+                                ui.set_sheet_status_text(slint::SharedString::from(status));
+                                ui.set_sheet_date_filter_active(false);
+                                ui.set_sheet_filter_date_display(slint::SharedString::from(""));
+                                ui.set_sheet_has_manual_date_filter(false);
                             }
                         }
                     });
@@ -21155,10 +21232,88 @@ fn main() -> Result<(), slint::PlatformError> {
                 push_grid_to_main(&ui, &st, &display);
                 ui.set_sheet_status_text(slint::SharedString::from(status.clone()));
                 ui.set_sheet_date_filter_active(active);
+                // Sinkronkan tampilan tanggal filter header
+                // (C# FilterDateDisplay / HasManualDateFilter).
+                let disp = st.date_filter.clone().unwrap_or_default();
+                let manual = st
+                    .date_filter
+                    .as_ref()
+                    .map(|d| d.as_str() != sheet_model::today_iso().as_str())
+                    .unwrap_or(false);
+                ui.set_sheet_filter_date_display(slint::SharedString::from(disp.clone()));
+                ui.set_sheet_has_manual_date_filter(manual);
                 if let Some(w) = sheet_cell.borrow().as_ref() {
                     push_grid_to_sheet_win(w, &st, &display);
                     w.set_sheet_status_text(slint::SharedString::from(status));
                     w.set_date_filter_active(active);
+                    w.set_filter_date_display(slint::SharedString::from(disp));
+                    w.set_has_manual_date_filter(manual);
+                }
+            }
+        });
+    }
+    // ---- Paritas header C# 4 Des 2026: pilih tanggal manual +
+    // hapus filter tanggal (embedded, C# SelectedDateFilter /
+    // ClearDateFilterCommand) ----
+    {
+        let state = sheet_state.clone();
+        let ui_weak = ui.as_weak();
+        let sheet_cell = sheet_win_cell.clone();
+        ui.on_sheet_filter_date_picked(move |iso| {
+            if let Some(ui) = ui_weak.upgrade() {
+                let mut st = state.borrow_mut();
+                let q = st.search_query.clone();
+                st.set_filter(q, Some(iso.to_string()));
+                let display = sheet_display_rows(&st);
+                let total = st.view_window(&display).total;
+                let status = format!(
+                    "Filter tanggal ({}): {} ditemukan (dari {} baris)",
+                    iso,
+                    total,
+                    st.full_row_count()
+                );
+                let manual = iso.as_str() != sheet_model::today_iso().as_str();
+                push_grid_to_main(&ui, &st, &display);
+                ui.set_sheet_status_text(slint::SharedString::from(status.clone()));
+                ui.set_sheet_date_filter_active(true);
+                ui.set_sheet_filter_date_display(slint::SharedString::from(iso.to_string()));
+                ui.set_sheet_has_manual_date_filter(manual);
+                if let Some(w) = sheet_cell.borrow().as_ref() {
+                    push_grid_to_sheet_win(w, &st, &display);
+                    w.set_sheet_status_text(slint::SharedString::from(status));
+                    w.set_date_filter_active(true);
+                    w.set_filter_date_display(slint::SharedString::from(iso.to_string()));
+                    w.set_has_manual_date_filter(manual);
+                }
+            }
+        });
+    }
+    {
+        let state = sheet_state.clone();
+        let ui_weak = ui.as_weak();
+        let sheet_cell = sheet_win_cell.clone();
+        ui.on_sheet_clear_date_filter(move || {
+            if let Some(ui) = ui_weak.upgrade() {
+                let mut st = state.borrow_mut();
+                let q = st.search_query.clone();
+                st.set_filter(q, None);
+                let display = sheet_display_rows(&st);
+                let status = if st.live {
+                    live_sheet_status(&st, 0, &[])
+                } else {
+                    offline_sheet_status(&st)
+                };
+                push_grid_to_main(&ui, &st, &display);
+                ui.set_sheet_status_text(slint::SharedString::from(status.clone()));
+                ui.set_sheet_date_filter_active(false);
+                ui.set_sheet_filter_date_display(slint::SharedString::from(""));
+                ui.set_sheet_has_manual_date_filter(false);
+                if let Some(w) = sheet_cell.borrow().as_ref() {
+                    push_grid_to_sheet_win(w, &st, &display);
+                    w.set_sheet_status_text(slint::SharedString::from(status));
+                    w.set_date_filter_active(false);
+                    w.set_filter_date_display(slint::SharedString::from(""));
+                    w.set_has_manual_date_filter(false);
                 }
             }
         });

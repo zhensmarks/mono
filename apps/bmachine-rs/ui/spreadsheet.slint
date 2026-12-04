@@ -184,6 +184,16 @@ export component SpreadsheetComponent inherits Rectangle {
     // Filter tanggal TODAY aktif (tombol toolbar — state tampil saja,
     // filter sebenarnya dipegang Rust).
     in-out property <bool> date-filter-active: false;
+    // Filter tanggal manual (C# SelectedDateFilter / FilterDateDisplay /
+    // HasManualDateFilter): tanggal terpilih "yyyy-MM-dd" atau "" bila
+    // tidak ada filter; has-manual = ada tanggal DAN bukan hari ini
+    // (C#: tanggal hari ini tampil sebagai "Pilih Tanggal").
+    in-out property <string> filter-date-display: "";
+    in-out property <bool> has-manual-date-filter: false;
+    // Popup kalender pemilih tanggal header terbuka + kalender sedang
+    // dipakai untuk filter (bukan edit sel tanggal).
+    in-out property <bool> date-picker-open: false;
+    in-out property <bool> cal-for-filter: false;
     // Menu sembunyikan kolom terbuka (panel di bawah toolbar).
     in-out property <bool> col-menu-open: false;
     // Nomor baris sheet absolut per baris jendela (didorong Rust saat
@@ -234,6 +244,10 @@ export component SpreadsheetComponent inherits Rectangle {
     // paste-cells = Ctrl+V (tempel ke sel aktif / baris terpilih).
     callback search-changed(string);
     callback filter-today();
+    // Pilih tanggal manual dari kalender header (C# SelectedDateFilter)
+    // + hapus filter tanggal (C# ClearDateFilterCommand).
+    callback filter-date-picked(string);
+    callback clear-date-filter();
     callback toggle-column(int);
     callback zoom-changed(float);
     callback copy-cells();
@@ -580,21 +594,37 @@ export component SpreadsheetComponent inherits Rectangle {
         grid-scope.focus();
     }
     // Pilih tanggal dari kalender (format yyyy-MM-dd, seperti C#).
+    // Mode filter header (cal-for-filter): tanggal jadi filter
+    // (filter-date-picked) + kalender ditutup; bukan edit sel.
     public function pick-date(day: int) {
         if (day >= 1 && day <= root.cal-days-in-month) {
-            root.apply-cell-edit("" + root.cal-year + "-" + (root.cal-month < 10 ? "0" + root.cal-month : root.cal-month) + "-" + (day < 10 ? "0" + day : day));
-            root.dragging = false;
-            root.editing = false;
-            grid-scope.focus();
+            let iso: string = "" + root.cal-year + "-" + (root.cal-month < 10 ? "0" + root.cal-month : root.cal-month) + "-" + (day < 10 ? "0" + day : day);
+            if (root.cal-for-filter) {
+                root.filter-date-picked(iso);
+                root.date-picker-open = false;
+                root.cal-for-filter = false;
+            } else {
+                root.apply-cell-edit(iso);
+                root.dragging = false;
+                root.editing = false;
+                grid-scope.focus();
+            }
         }
     }
     // Tombol TODAY: tulis tanggal hari ini (cal-today-iso dari Rust) —
     // BUKAN hari yang sama di bulan yang sedang ditampilkan.
+    // Mode filter header: hari ini jadi filter tanggal.
     public function pick-today() {
-        root.apply-cell-edit(root.cal-today-iso);
-        root.dragging = false;
-        root.editing = false;
-        grid-scope.focus();
+        if (root.cal-for-filter) {
+            root.filter-date-picked(root.cal-today-iso);
+            root.date-picker-open = false;
+            root.cal-for-filter = false;
+        } else {
+            root.apply-cell-edit(root.cal-today-iso);
+            root.dragging = false;
+            root.editing = false;
+            grid-scope.focus();
+        }
     }
     // Geser hari terpilih di kalender (panah keyboard).
     public function cal-move(dx: int) {
@@ -662,9 +692,108 @@ export component SpreadsheetComponent inherits Rectangle {
             height: 36px;
             spacing: Design.space-sm;
 
-            // Search Bar
+            // Judul (C# SpreadsheetView header: ikon grid + "Data Spreadsheet").
+            HorizontalLayout {
+                spacing: 8px;
+                VerticalLayout {
+                    alignment: center;
+                    SvgIcon {
+                        name: "grid";
+                        size: 15px;
+                        icon-color: Design.text-muted;
+                    }
+                }
+                Text {
+                    text: "Data Spreadsheet";
+                    font-size: 12.5px;
+                    font-weight: 600;
+                    color: Design.text-primary;
+                    vertical-alignment: center;
+                }
+            }
+
+            // Pemisah vertikal (C# 1px × 18px).
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 1px;
+                    height: 18px;
+                    background: Design.separator;
+                }
+            }
+
+            // Filter tanggal TODAY (C# FilterToday — toggle; cari di
+            // kolom ORDER TIME; tombol aktif = primary).
+            Btn {
+                label: "TODAY";
+                icon: "calendar";
+                variant: root.date-filter-active ? "primary" : "secondary";
+                small: true;
+                clicked => { root.date-filter-active = !root.date-filter-active; root.filter-today(); }
+            }
+
+            // Pilih tanggal manual (C# "Pilih Tanggal" / FilterDateDisplay
+            // + flyout Calendar) — buka kalender popup di bawah header;
+            // pilih hari = filter tanggal itu (filter-date-picked).
+            Btn {
+                label: root.has-manual-date-filter ? root.filter-date-display : "Pilih Tanggal";
+                icon: "calendar";
+                variant: root.date-picker-open ? "primary" : "secondary";
+                small: true;
+                clicked => {
+                    if (root.date-picker-open) {
+                        root.date-picker-open = false;
+                        root.cal-for-filter = false;
+                    } else {
+                        root.cal-for-filter = true;
+                        root.date-picker-open = true;
+                        root.cal-open(root.filter-date-display == "" ? root.cal-today-iso : root.filter-date-display);
+                    }
+                }
+            }
+
+            // Hapus filter tanggal (C# ClearDateFilterCommand — tombol X,
+            // tampil bila ada tanggal terpilih, termasuk TODAY).
+            if root.filter-date-display != "" : Rectangle {
+                width: 24px;
+                height: 26px;
+                background: clear-date-touch.has-hover ? Design.bg-hover : transparent;
+                border-radius: Design.radius-sm;
+                border-color: Design.separator;
+                border-width: 1px;
+                SvgIcon {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    name: "x";
+                    size: 14px;
+                    icon-color: Design.text-secondary;
+                }
+                // TouchArea PALING AKHIR + geometri eksplisit
+                // (pola Btn/TrelloTab — sama seperti tombol zoom).
+                clear-date-touch := TouchArea {
+                    width: 100%;
+                    height: 100%;
+                    mouse-cursor: pointer;
+                    clicked => { root.clear-date-filter(); }
+                }
+            }
+
+            // (KOLOM / + BARIS / ∑ SUM / SALIN ID pindah ke footer —
+            // C# menaruh kontrol cepat di status bar, bukan header.)
+
+            // (Zoom pindah ke footer — C# menaruhnya di status bar.)
+
+            // (Paging pindah ke footer — C# tidak punya paging.)
+
+            // (MUAT ULANG + Simpan pindah ke footer — C# menaruh
+            // Refresh + Save di status bar.)
+
+            // Spacer: pencarian C# di kanan (kolom Auto, bukan stretch).
+            Rectangle { horizontal-stretch: 1; }
+
+            // Pencarian (C# kanan: ikon + watermark "Smart Search (nama: teks)...").
             Rectangle {
-                horizontal-stretch: 1;
+                width: 220px;
                 height: 34px;
                 border-radius: Design.radius-sm;
                 background: Design.bg-input;
@@ -692,179 +821,16 @@ export component SpreadsheetComponent inherits Rectangle {
                         horizontal-stretch: 1;
                     }
                 }
-            }
-
-            // Filter tanggal TODAY (C# FilterToday — toggle; cari di
-            // kolom ORDER TIME; tombol aktif = primary).
-            Btn {
-                label: "TODAY";
-                variant: root.date-filter-active ? "primary" : "secondary";
-                small: true;
-                clicked => { root.date-filter-active = !root.date-filter-active; root.filter-today(); }
-            }
-
-            // Menu sembunyikan kolom (C# ToggleColumn / ShowAllColumns)
-            Btn {
-                label: "KOLOM";
-                variant: root.col-menu-open ? "primary" : "secondary";
-                small: true;
-                clicked => { root.col-menu-open = !root.col-menu-open; }
-            }
-
-            // Tombol Tambah Baris
-            Btn {
-                label: "+ BARIS";
-                variant: "secondary";
-                small: true;
-                clicked => { root.commit-edit(); root.add-new-row(); }
-            }
-
-            // Tombol Auto-Sum
-            Btn {
-                label: "∑ SUM";
-                variant: "secondary";
-                small: true;
-                clicked => { root.calc-auto-sum(); }
-            }
-
-            // Salin ID baris aktif (C# Copy Row ID — kolom berisi "ID",
-            // kalau tidak ada kolom kunci) ke clipboard.
-            Btn {
-                label: "SALIN ID";
-                variant: "ghost";
-                small: true;
-                clicked => { root.copy-row-id(root.active-row); }
-            }
-
-            // Zoom Controls
-            Rectangle {
-                width: 90px;
-                height: 32px;
-                background: Design.surface-elevated;
-                border-color: Design.separator;
-                border-width: 1px;
-                border-radius: Design.radius-sm;
-
-                HorizontalLayout {
-                    alignment: center;
-                    spacing: 4px;
-
-                    Rectangle {
-                        width: 24px; height: 100%;
-                        Text {
-                            text: "-"; font-size: 14px; font-weight: 800;
-                            color: Design.text-secondary; horizontal-alignment: center; vertical-alignment: center;
-                        }
-                        // TouchArea PALING AKHIR + geometri eksplisit
-                        // (pola Btn/TrelloTab — 4 Des 2026: TouchArea
-                        // sebelum Text tidak pernah menerima klik,
-                        // zoom mentok 100% di verifikasi GUI padahal
-                        // tombol + diklik; bukti vm-0580-zoom3.png).
-                        TouchArea {
-                            width: 100%; height: 100%;
-                            mouse-cursor: pointer;
-                            clicked => {
-                                // C# ZoomOut: batas bawah 0.5 (dulu 0.8).
-                                if (root.zoom-level > 0.5) { root.zoom-level -= 0.1; }
-                            }
-                        }
-                    }
-                    Text {
-                        text: (floor(root.zoom-level * 100)) + "%";
-                        font-size: 10px; font-weight: 700; font-family: "JetBrains Mono";
-                        color: Design.text-primary; vertical-alignment: center;
-                    }
-                    Rectangle {
-                        width: 24px; height: 100%;
-                        Text {
-                            text: "+"; font-size: 14px; font-weight: 800;
-                            color: Design.text-secondary; horizontal-alignment: center; vertical-alignment: center;
-                        }
-                        // TouchArea PALING AKHIR + geometri eksplisit
-                        // (pola Btn/TrelloTab — lihat tombol "−").
-                        TouchArea {
-                            width: 100%; height: 100%;
-                            mouse-cursor: pointer;
-                            clicked => {
-                                // C# ZoomIn: batas atas 3.0 (dulu 1.4).
-                                if (root.zoom-level < 3.0) { root.zoom-level += 0.1; }
-                            }
-                        }
-                    }
+                // Watermark (pola TextField: Text overlay, tampil bila
+                // kosong — TextInput Slint tidak punya placeholder).
+                Text {
+                    text: "Smart Search (nama: teks)...";
+                    font-size: Design.font-body;
+                    color: Design.text-muted;
+                    y: (parent.height - self.height) / 2;
+                    x: 30px;
+                    visible: root.search-query == "";
                 }
-            }
-
-            // Paging jendela grid (100 baris/halaman — Slint tidak
-            // memvirtualisasi; Rust memegang seluruh data).
-            Rectangle {
-                width: 148px;
-                height: 32px;
-                background: Design.surface-elevated;
-                border-color: Design.separator;
-                border-width: 1px;
-                border-radius: Design.radius-sm;
-
-                HorizontalLayout {
-                    alignment: center;
-                    spacing: 2px;
-
-                    Rectangle {
-                        width: 24px; height: 100%;
-                        Text {
-                            text: "‹"; font-size: 16px; font-weight: 800;
-                            color: Design.text-secondary; horizontal-alignment: center; vertical-alignment: center;
-                        }
-                        // TouchArea PALING AKHIR + geometri eksplisit
-                        // (pola Btn/TrelloTab — sama seperti tombol zoom).
-                        TouchArea {
-                            width: 100%; height: 100%;
-                            mouse-cursor: pointer;
-                            clicked => { root.commit-edit(); root.prev-page(); }
-                        }
-                    }
-                    Text {
-                        text: root.page-label;
-                        font-size: 10px;
-                        font-weight: 700;
-                        font-family: "JetBrains Mono";
-                        color: Design.text-primary;
-                        vertical-alignment: center;
-                    }
-                    Rectangle {
-                        width: 24px; height: 100%;
-                        Text {
-                            text: "›"; font-size: 16px; font-weight: 800;
-                            color: Design.text-secondary; horizontal-alignment: center; vertical-alignment: center;
-                        }
-                        // TouchArea PALING AKHIR + geometri eksplisit
-                        // (pola Btn/TrelloTab — sama seperti tombol zoom).
-                        TouchArea {
-                            width: 100%; height: 100%;
-                            mouse-cursor: pointer;
-                            clicked => { root.commit-edit(); root.next-page(); }
-                        }
-                    }
-                }
-            }
-
-            // Refresh Data
-            Btn {
-                label: "MUAT ULANG";
-                variant: "ghost";
-                small: true;
-                clicked => {
-                    root.commit-edit();
-                    root.refresh-data();
-                    root.toast("Memuat ulang data dari Google Sheet...");
-                }
-            }
-
-            // Simpan / Commit
-            Btn {
-                label: root.has-draft ? "Simpan (" + root.draft-count + ")" : "Simpan";
-                variant: root.has-draft ? "primary" : "secondary";
-                small: true;
-                clicked => { root.commit-save(); }
             }
 
             // Tombol Buka Window Baru (jika sedang embedded) atau Tutup (jika standalone)
@@ -1208,9 +1174,13 @@ export component SpreadsheetComponent inherits Rectangle {
     }
 
     // Kalender tanggal (C# Calendar SingleDate + tombol TODAY).
-    if root.editing && root.col-kinds[root.active-col] == "date" : Rectangle {
-        x: root.cal-x;
-        y: root.cal-below ? root.dd-cell-top + 32px * root.zoom-level : root.dd-cell-top - root.cal-height;
+    // Dua mode: edit sel tanggal (posisi di sel aktif) atau pemilih
+    // tanggal filter header (date-picker-open — posisi tetap di bawah
+    // header, x ~ tombol "Pilih Tanggal"; kalender ikut scroll grid
+    // bila grid di-scroll — padanan terdekat flyout C#).
+    if (root.editing && root.col-kinds[root.active-col] == "date") || root.date-picker-open : Rectangle {
+        x: root.date-picker-open ? 260px : root.cal-x;
+        y: root.date-picker-open ? 0px : (root.cal-below ? root.dd-cell-top + 32px * root.zoom-level : root.dd-cell-top - root.cal-height);
         width: 240px;
         height: root.cal-height;
         background: Design.surface-elevated;
@@ -1303,31 +1273,206 @@ export component SpreadsheetComponent inherits Rectangle {
             } // tutup grid-scope
         } // tutup grid-rect
 
-        // ===== 3. Footer Status Bar =====
-        // Pesan guard anti-menclok panjang (menyebut NO FAKTUR + kolom
-        // + nilai lama/baru + "klik Muat Ulang") — status harus wrap ke
-        // 2 baris, bukan elide satu baris (28 Nov 2026: pesan blokir
-        // terpotong "..." sehingga instruksi Muat Ulang tak terbaca).
+        // ===== 3. Footer Status Bar (C# SpreadsheetView Row 2) =====
+        // Kiri: ikon simpan + StatusText (11.5 Medium, TextSecondary).
+        // Kanan: kontrol cepat C# — zoom, kolom, refresh, simpan —
+        // didahului aksi baris Rust (+ BARIS / ∑ SUM / SALIN ID /
+        // paging) yang tidak ada di C# tapi fungsinya dipakai harian.
+        // Pesan guard panjang tetap wrap ke 2 baris (28 Nov 2026:
+        // pesan blokir terpotong "..." sehingga instruksi Muat Ulang
+        // tak terbaca). Teks "Menampilkan X–Y dari Z · Kolom · Sel
+        // Aktif" dicabut — C# tidak punya; info halaman ada di paging.
         HorizontalLayout {
-            min-height: 22px;
+            min-height: 30px;
             spacing: Design.space-sm;
 
+            VerticalLayout {
+                alignment: center;
+                SvgIcon {
+                    name: "save";
+                    size: 14px;
+                    icon-color: Design.text-muted;
+                }
+            }
             Text {
                 text: root.status-text;
-                font-size: Design.font-caption;
-                font-weight: 600;
-                color: root.has-draft ? Design.status-warning : Design.status-success;
+                font-size: 11.5px;
+                font-weight: 500;
+                color: Design.text-secondary;
                 vertical-alignment: center;
                 horizontal-stretch: 1;
                 wrap: word-wrap;
             }
 
-            Text {
-                text: root.total-rows == 0 ? "Belum ada baris" : "Menampilkan " + (root.page-start + 1) + "–" + (root.page-start + root.row-count) + " dari " + root.total-rows + " · Kolom: " + root.col-count + " (" + root.col-letters[0] + "–" + root.col-letters[root.col-count - 1] + ") · Sel Aktif: " + root.col-letters[root.active-col] + (root.row-nums.length == root.row-count && root.active-row < root.row-nums.length ? root.row-nums[root.active-row] : root.row-num-base + root.active-row);
-                font-size: 10px;
-                font-family: "JetBrains Mono";
-                color: Design.text-muted;
-                vertical-alignment: center;
+            // Aksi baris (tambahan Rust — tidak ada di header/footer C#).
+            Btn {
+                label: "+ BARIS";
+                variant: "secondary";
+                small: true;
+                height-override: 26px;
+                clicked => { root.commit-edit(); root.add-new-row(); }
+            }
+            Btn {
+                label: "∑ SUM";
+                variant: "secondary";
+                small: true;
+                height-override: 26px;
+                clicked => { root.calc-auto-sum(); }
+            }
+            // Salin ID baris aktif (C# Copy Row ID — kolom berisi "ID",
+            // kalau tidak ada kolom kunci) ke clipboard.
+            Btn {
+                label: "SALIN ID";
+                variant: "ghost";
+                small: true;
+                height-override: 26px;
+                clicked => { root.copy-row-id(root.active-row); }
+            }
+
+            // Paging jendela grid (100 baris/halaman — Slint tidak
+            // memvirtualisasi; Rust memegang seluruh data).
+            Rectangle {
+                width: 148px;
+                height: 26px;
+                background: Design.surface-elevated;
+                border-color: Design.separator;
+                border-width: 1px;
+                border-radius: Design.radius-sm;
+
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 2px;
+
+                    Rectangle {
+                        width: 24px; height: 100%;
+                        Text {
+                            text: "‹"; font-size: 16px; font-weight: 800;
+                            color: Design.text-secondary; horizontal-alignment: center; vertical-alignment: center;
+                        }
+                        // TouchArea PALING AKHIR + geometri eksplisit
+                        // (pola Btn/TrelloTab — sama seperti tombol zoom).
+                        TouchArea {
+                            width: 100%; height: 100%;
+                            mouse-cursor: pointer;
+                            clicked => { root.commit-edit(); root.prev-page(); }
+                        }
+                    }
+                    Text {
+                        text: root.page-label;
+                        font-size: 10px;
+                        font-weight: 700;
+                        font-family: "JetBrains Mono";
+                        color: Design.text-primary;
+                        vertical-alignment: center;
+                    }
+                    Rectangle {
+                        width: 24px; height: 100%;
+                        Text {
+                            text: "›"; font-size: 16px; font-weight: 800;
+                            color: Design.text-secondary; horizontal-alignment: center; vertical-alignment: center;
+                        }
+                        // TouchArea PALING AKHIR + geometri eksplisit
+                        // (pola Btn/TrelloTab — sama seperti tombol zoom).
+                        TouchArea {
+                            width: 100%; height: 100%;
+                            mouse-cursor: pointer;
+                            clicked => { root.commit-edit(); root.next-page(); }
+                        }
+                    }
+                }
+            }
+
+            // Zoom (C# footer: −, persen P0, +).
+            Rectangle {
+                width: 90px;
+                height: 26px;
+                background: Design.surface-elevated;
+                border-color: Design.separator;
+                border-width: 1px;
+                border-radius: Design.radius-sm;
+
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 4px;
+
+                    Rectangle {
+                        width: 24px; height: 100%;
+                        Text {
+                            text: "-"; font-size: 14px; font-weight: 800;
+                            color: Design.text-secondary; horizontal-alignment: center; vertical-alignment: center;
+                        }
+                        // TouchArea PALING AKHIR + geometri eksplisit
+                        // (pola Btn/TrelloTab — 4 Des 2026: TouchArea
+                        // sebelum Text tidak pernah menerima klik,
+                        // zoom mentok 100% di verifikasi GUI padahal
+                        // tombol + diklik; bukti vm-0580-zoom3.png).
+                        TouchArea {
+                            width: 100%; height: 100%;
+                            mouse-cursor: pointer;
+                            clicked => {
+                                // C# ZoomOut: batas bawah 0.5 (dulu 0.8).
+                                if (root.zoom-level > 0.5) { root.zoom-level -= 0.1; }
+                            }
+                        }
+                    }
+                    Text {
+                        text: (floor(root.zoom-level * 100)) + "%";
+                        font-size: 10px; font-weight: 700; font-family: "JetBrains Mono";
+                        color: Design.text-primary; vertical-alignment: center;
+                    }
+                    Rectangle {
+                        width: 24px; height: 100%;
+                        Text {
+                            text: "+"; font-size: 14px; font-weight: 800;
+                            color: Design.text-secondary; horizontal-alignment: center; vertical-alignment: center;
+                        }
+                        // TouchArea PALING AKHIR + geometri eksplisit
+                        // (pola Btn/TrelloTab — lihat tombol "−").
+                        TouchArea {
+                            width: 100%; height: 100%;
+                            mouse-cursor: pointer;
+                            clicked => {
+                                // C# ZoomIn: batas atas 3.0 (dulu 1.4).
+                                if (root.zoom-level < 3.0) { root.zoom-level += 0.1; }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Kolom (C# ikon saja + flyout checkbox; panel Rust tetap
+            // in-flow di bawah header).
+            Btn {
+                label: "";
+                icon: "grid";
+                variant: root.col-menu-open ? "primary" : "secondary";
+                small: true;
+                height-override: 26px;
+                clicked => { root.col-menu-open = !root.col-menu-open; }
+            }
+
+            // Refresh (C# ikon saja).
+            Btn {
+                label: "";
+                icon: "refresh";
+                variant: "secondary";
+                small: true;
+                height-override: 26px;
+                clicked => {
+                    root.commit-edit();
+                    root.refresh-data();
+                    root.toast("Memuat ulang data dari Google Sheet...");
+                }
+            }
+
+            // Simpan (C# ikon + "Save", Primary).
+            Btn {
+                label: root.has-draft ? "Simpan (" + root.draft-count + ")" : "Simpan";
+                icon: "save";
+                variant: root.has-draft ? "primary" : "secondary";
+                small: true;
+                height-override: 26px;
+                clicked => { root.commit-save(); }
             }
         }
     }

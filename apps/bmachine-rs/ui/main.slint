@@ -1230,6 +1230,8 @@ export component AppWindow inherits Window {
     in-out property <int> sheet-cal-selected-day: 0;
     in-out property <float> sheet-zoom-level: 1.0;
     in-out property <bool> sheet-date-filter-active: false;
+    in-out property <string> sheet-filter-date-display: "";
+    in-out property <bool> sheet-has-manual-date-filter: false;
     in-out property <int> sheet-active-row: 0;
     in-out property <int> sheet-active-col: 1;
     in-out property <[int]> sheet-row-nums: [];
@@ -1252,6 +1254,8 @@ export component AppWindow inherits Window {
     callback sheet-is-typeahead-char(string) -> bool;
     callback sheet-search-changed(string);
     callback sheet-filter-today();
+    callback sheet-filter-date-picked(string);
+    callback sheet-clear-date-filter();
     callback sheet-toggle-column(int);
     callback sheet-zoom-changed(float);
     callback sheet-copy-cells();
@@ -4360,11 +4364,15 @@ export component AppWindow inherits Window {
         sheet-is-typeahead-char(t) => { return root.sheet-is-typeahead-char(t); }
         zoom-level <=> root.sheet-zoom-level;
         date-filter-active <=> root.sheet-date-filter-active;
+        filter-date-display <=> root.sheet-filter-date-display;
+        has-manual-date-filter <=> root.sheet-has-manual-date-filter;
         active-row <=> root.sheet-active-row;
         active-col <=> root.sheet-active-col;
         row-nums <=> root.sheet-row-nums;
         sheet-search-changed(q) => { root.sheet-search-changed(q); }
         sheet-filter-today() => { root.sheet-filter-today(); }
+        sheet-filter-date-picked(iso) => { root.sheet-filter-date-picked(iso); }
+        sheet-clear-date-filter() => { root.sheet-clear-date-filter(); }
         sheet-toggle-column(c) => { root.sheet-toggle-column(c); }
         sheet-zoom-changed(z) => { root.sheet-zoom-changed(z); }
         sheet-copy-cells() => { root.sheet-copy-cells(); }
