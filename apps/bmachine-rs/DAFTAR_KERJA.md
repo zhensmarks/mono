@@ -120,3 +120,31 @@
 14. Sidebar icon-only + drag live — min width 48px, teks/tombol X hilang di bawah 80px, lebar berubah live saat drag; **belum dites drag 48px di VM**.
 
 Status honest (4 Des 2026, 23:45): versi **0.2.3 sudah terbit** — commit `989ff80`, build release `EXIT=0` (6/6 langkah), manifest NAS `\\delapanmataair\...\BMachine-Rust` versi 0.2.3 dengan sha256 `ed36db79…` sama dengan payload lokal. Build + `cargo test --offline -- --test-threads=1` = 492 passed / 0 failed sebelum rilis. Yang MASIH belum terbukti dan sengaja tidak diklaim selesai: item 1 (Sakuga), 3 (taskbar-top), 4 (animasi Sakuga), 6 (menu shortcut dedicated — belum dikerjakan), 8 (parity radial), 11 (waktu start release), 12 (akar resize folder), 14 (drag 48px) — semuanya butuh screenshot/ukur di VM.
+
+## Hasil tes user 0.2.3 (4 Des 2026, malam) — daftar keluhan baris per baris
+
+Tes yang **tidak ada perubahan sama sekali** menurut user: nomor **3** (klik folder + status bar),
+**5** (Explorer Settings ikut Sakuga), **6** (animasi tab Sakuga), **7** (island vs taskbar),
+**8** (preview radial). Artinya kode 0.2.3 untuk lima item itu belum menghasilkan perubahan yang
+terlihat di mesin user — perlu dibuktikan ulang di VM sebelum diklaim.
+
+| # | Keluhan user | Status di 0.2.4 |
+|---|---|---|
+| A | Klik-kiri lalu geser = gesture ala touchscreen (di beberapa tampilan) | **DIPERBAIKI**: `mouse-drag-pan-enabled: false` di 55 Flickable |
+| B | Window muncul di belakang / menabrak taskbar | **DIPERBAIKI**: `place_window()` menglem ke area kerja monitor (30 situs) + island/popup/flyout dipaksa topmost |
+| C | Update LAN: "Format json salah di \\delapanmataair\..." | **DIPERBAIKI**: manifest ditulis tanpa BOM + pembaca toleran BOM |
+| D | Teksbox masih beda-beda ukurannya | **DIPERBAIKI (Settings)**: token `Design.control-width` 200px, 30 field diseragamkan; audit panel lain belum |
+| E | Pill toggle terlalu lebar | **DIPERBAIKI**: pill 64→52px, gaya lain 44px |
+| F | Toggle menyisakan ruang kosong di kanan (menempel tidak rata) | **DIPERBAIKI**: kolom kontrol SettingRow rata KANAN |
+| G | Shortcut radial tidak membaca Win+Shift+' dari tombol mouse | **DIPERBAIKI (kode)**: `rdev_key_to_vk(Key::Unknown(vk))` + pencocokan dua arah `key_matches_vk`; **uji di mesin user belum** |
+| H | Icon menu untuk shortcut belum ada | **BELUM** — menu shortcut dedicated + ikon |
+| I | Semua action harus bisa di-custom shortcut, dihapus, di-reset | **BELUM** |
+| J | Forja Reguler di window kecil: prioritaskan tabel, tombol tetap bisa dipakai, dropdown bulan boleh lebih kecil | **BELUM** |
+| K | Forja Kelola: harus bisa hapus sekolah yang sudah didaftarkan | **BELUM** |
+| L | Forja Kelola: hapus tombol KIRIM & REPLACE (REPLACE pindah ke menu konteks, KIRIM sejajar DAFTAR/TUGAS/LEPAS) | **BELUM** |
+| M | Di semua tampilan: kalau konten terpotong tanpa scrollbar, harus tetap bisa di-scroll | **BELUM** — audit: 81 `clip: true`, kebanyakan kosmetik; perlu screenshot VM untuk tahu mana yang benar-benar memotong konten |
+
+Catatan teknis item G: trigger dari mouse yang dipetakan driver ke kombinasi keyboard bisa tiba
+sebagai `Key::Unknown(222)`; sekarang VK-nya diteruskan dan tombol dicocokkan dua arah. Modifier
+tetap dibandingkan PERSIS (bitmask) seperti C#. Unit test regresi: `keyboard_trigger_matches_unknown_vk_variant`.
+
