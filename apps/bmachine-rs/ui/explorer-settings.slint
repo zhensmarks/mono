@@ -121,6 +121,7 @@ export component ExplorerSettingsView inherits Rectangle {
     in-out property <bool> exp-ext: true;
     in-out property <int> exp-zoom: 100;
     in-out property <bool> exp-showbar: true;
+    in-out property <bool> exp-showstatus: true;
     // Toolbar Explorer tampil/sembunyi (item 4, 3 Des 2026 — C#
     // tidak punya opsi ini; kunci DB Configs.Explorer.ShowToolbar).
     in-out property <bool> exp-showtoolbar: true;
@@ -216,6 +217,7 @@ export component ExplorerSettingsView inherits Rectangle {
     // Gaya toggle on/off ("classic" | "pill" | "outline") — diikat
     // dari AppWindow (app-toggle-style), lihat DESIGN_SYSTEM.md §5.2.
     in-out property <string> toggle-style: "classic";
+    in-out property <string> toggle-style-effective: "classic";
 
     // Menumpuk saat lebar view < 560px (window 520) — kontrol pindah
     // ke bawah label (pola SettingRow di ui/settings.slint §17.4).
@@ -371,7 +373,7 @@ export component ExplorerSettingsView inherits Rectangle {
                     desc: "Tampilkan file & folder tersembunyi";
                     stacked: root.stacked;
                     Toggle {
-                        toggle-style: root.toggle-style;
+                        toggle-style: root.toggle-style-effective;
                         checked: root.exp-hidden;
                         toggled(checked) => { root.exp-hidden = checked; root.save-explorer-settings(); }
                     }
@@ -381,7 +383,7 @@ export component ExplorerSettingsView inherits Rectangle {
                     desc: "Tampilkan ekstensi file (.psd, .jpg, …)";
                     stacked: root.stacked;
                     Toggle {
-                        toggle-style: root.toggle-style;
+                        toggle-style: root.toggle-style-effective;
                         checked: root.exp-ext;
                         toggled(checked) => { root.exp-ext = checked; root.save-explorer-settings(); }
                     }
@@ -391,7 +393,7 @@ export component ExplorerSettingsView inherits Rectangle {
                     desc: "Tampilkan baris navigasi (Back/Forward/Up + address bar)";
                     stacked: root.stacked;
                     Toggle {
-                        toggle-style: root.toggle-style;
+                        toggle-style: root.toggle-style-effective;
                         checked: root.exp-showbar;
                         toggled(checked) => { root.exp-showbar = checked; root.save-explorer-settings(); }
                     }
@@ -401,9 +403,19 @@ export component ExplorerSettingsView inherits Rectangle {
                     desc: "Tampilkan toolbar Explorer (New, Cut/Copy/Paste, Sort, View, Group, KIRIM). Bila mati, ruangnya tertutup daftar file.";
                     stacked: root.stacked;
                     Toggle {
-                        toggle-style: root.toggle-style;
+                        toggle-style: root.toggle-style-effective;
                         checked: root.exp-showtoolbar;
                         toggled(checked) => { root.exp-showtoolbar = checked; root.save-explorer-settings(); }
+                    }
+                }
+                ExpSettingRow {
+                    title: "Show status bar";
+                    desc: "Tampilkan hitungan item dan seleksi di bagian bawah Explorer";
+                    stacked: root.stacked;
+                    Toggle {
+                        toggle-style: root.toggle-style-effective;
+                        checked: root.exp-showstatus;
+                        toggled(checked) => { root.exp-showstatus = checked; root.save-explorer-settings(); }
                     }
                 }
                 ExpSettingRow {
@@ -480,25 +492,15 @@ export component ExplorerSettingsView inherits Rectangle {
                     }
                 }
                 ExpSettingRow {
-                    title: "Show sidebar";
-                    desc: "Tampilkan sidebar Quick Access (strip › di tepi kiri membukanya lagi bila disembunyikan)";
-                    stacked: root.stacked;
-                    Toggle {
-                        toggle-style: root.toggle-style;
-                        checked: root.exp-sidebar-visible;
-                        toggled(checked) => { root.exp-sidebar-visible = checked; root.save-explorer-settings(); }
-                    }
-                }
-                ExpSettingRow {
                     title: "Sidebar width";
-                    desc: "Lebar sidebar Quick Access (80–240px)";
+                    desc: "Lebar sidebar Quick Access (48px = ikon saja; 48–400px)";
                     stacked: root.stacked;
                     HorizontalLayout {
                         spacing: 8px;
                         Btn {
                             label: "−";
                             variant: "secondary";
-                            clicked => { root.exp-sidebar-width = max(80px, root.exp-sidebar-width - 20px); root.save-explorer-settings(); }
+                            clicked => { root.exp-sidebar-width = max(48px, root.exp-sidebar-width - 20px); root.save-explorer-settings(); }
                         }
                         Text {
                             width: 64px;

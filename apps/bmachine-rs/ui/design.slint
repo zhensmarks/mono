@@ -1659,7 +1659,8 @@ export component Toggle inherits Rectangle {
     // atas toggle tidak pernah sampai ke penangkap di bawahnya.
     callback right-clicked();
 
-    width: root.toggle-style == "pill" ? 64px : 44px;
+    // Standard semua Toggle: kapsul 64×24.
+    width: 64px;
     height: 24px;
     background: root.toggle-style == "pill" ? #111111 : root.toggle-style == "outline" ? transparent : checked ? Design.accent : Design.toggle-off-bg;
     // Sakuga (PR #13): track ber-outline tebal sk-ink (galeri:
@@ -1671,7 +1672,8 @@ export component Toggle inherits Rectangle {
     border-width: root.toggle-style == "outline" ? 2px : root.toggle-style == "sakuga" ? 2px : 0px;
     // Sakuga = track PIL seperti galeri (dulu radius-sm tajam —
     // tidak cocok dengan "track pil" galeri, 1 Des 2026).
-    border-radius: Design.radius-xl;
+    // Toggle selalu berbentuk kapsul penuh, apa pun variannya.
+    border-radius: 12px;
 
     animate background { duration: Design.anim-slow; easing: ease-in-out; }
     animate border-color { duration: Design.anim-slow; easing: ease-in-out; }
@@ -1888,9 +1890,9 @@ export component NavTab inherits Rectangle {
     in-out property <float> select-t: 0;
     in-out property <float> select-fade: 1;
 
-    animate select-t { duration: 400ms; easing: spring(0.5); }
-    animate select-fade { duration: 450ms; easing: ease-out; }
-    animate y { duration: 200ms; easing: spring(0.6); }
+    animate select-t { duration: 260ms; easing: spring(0.55); }
+    animate select-fade { duration: 280ms; easing: ease-out; }
+    animate y { duration: 180ms; easing: spring(0.6); }
 
     changed select-fx-active => {
         if (root.select-fx-active) {

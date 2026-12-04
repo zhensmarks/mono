@@ -101,3 +101,22 @@
 - **Item 10 (sisa)** - kalau abeng mau tombol panah tidak bergerak sama sekali antar halaman, body island perlu lebar tetap per grup; Ctrl+scroll belum dipisah dari roda biasa.
 - **Item 12 (sisa)** - seragamkan lebar kontrol di luar Settings (panel Trello, Explorer Settings, dialog Batch) dan angkat nilai kolom (200px) jadi konstanta design system.
 - Verifikasi GUI yang masih menggantung: roda List (item 3b), popup Settings Explorer (item 4), drag sidebar (item 13), window Comment resize/move (item 9), roda navigasi island (item 10).
+
+## Lanjutan 4 Des 2026 — daftar baru pengguna (0.2.3, belum terbit)
+
+1. Explorer Settings ikut tema/Sakuga — **kode parsial**: window terpisah kini menerima toggle-style efektif; screenshot uji saat ini tema default, Sakuga belum dibuktikan.
+2. Lebar kontrol seragam semua layar — **belum selesai**: General language/filter dan Worksheet Point tiga kolom diseragamkan; masih perlu audit semua page/controls (Trello, Batch, autocomplete, dropdown).
+3. Dynamic Island selalu di atas/taskbar — kode 0.2.2 sudah `always-on-top: true` dan `hide_window_from_taskbar`; **uji taskbar-top belum dilakukan**.
+4. Animasi tab Sakuga — durasi NavTab dipersingkat 400/450→260/280ms; **belum dibuktikan visual pada Sakuga**.
+5. Toggle jadi pill — lebar 64px, radius 12px semua Toggle.
+6. Menu shortcut dedicated + editable semua action — **belum dikerjakan**; menu saat ini masih tersebar/static untuk sebagian shortcut.
+7. Textbox kontrol di screenshot — sebagian (worksheet-point: ketiga kolom sama stretch; General language/filter 200px); audit semua group masih.
+8. Preview Radial harus sama tema aktual — RadialWheelPreview kini menerima radial-style efektif + gaya warna Sakuga/HUD/flat; **layout/hover/outer ring belum parity; screenshot belum**.
+9. Pilihan sumber update + LAN otomatis — **kode parsial sedang dibuat**: default NAS port Rust + pilihan GitHub/LAN/otomatis; belum build/test/VM.
+10. Splash terpisah dari geometri dashboard — kode restore ukuran hanya diterapkan ke splash saat `--no-splash`; splash biasa tetap 960×640, restore dashboard sesudah bootstrapper. **Belum diuji screenshot**.
+11. Explorer window lambat dibuka — eager popup list/flyout/theme/radial dilewati pada proses Explorer; **belum diukur waktu start release**.
+12. Folder klik resize & status bar — status bar sekarang punya toggle persisten `Configs.Explorer.ShowStatusBar`; **akar resize saat buka folder belum terbukti/terpecahkan**.
+13. Quick Access selalu tampil — auto-hide dan tombol Hide dinonaktifkan; rail ikon pada lebar kecil.
+14. Sidebar icon-only + drag live — min width 48px, teks/tombol X hilang di bawah 80px, lebar berubah live saat drag; **belum dites drag 48px di VM**.
+
+Status honest: source edit sedang berjalan, build/test terakhir yang lengkap sebelum perubahan terbaru bukan final. Belum bump versi, commit, push atau publish LAN untuk daftar baru ini. Tidak mengklaim daftar baru selesai sampai semua 14 item terverifikasi; item yang masih belum punya bukti dicatat eksplisit di atas.

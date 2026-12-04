@@ -54,6 +54,8 @@ pub const SHA256SUMS_ASSET: &str = "SHA256SUMS.txt";
 pub const MANIFEST_FILE_NAME: &str = "manifest.json";
 pub const CHANGELOG_FILE_NAME: &str = "changelog.json";
 pub const REMOVE_LIST_FILE_NAME: &str = "remove-on-update.txt";
+/// Folder NAS port Rust (terpisah dari payload C#). Default otomatis di UI.
+pub const DEFAULT_LAN_UPDATE_DIR: &str = r"\\delapanmataair\Editor\#MASTER DESIGN\SOFTWARE\#PROJECT ROBOT\BMachine-Rust";
 
 /// Folder update LAN default C# SENGAJA tidak dipakai di port ini:
 /// folder itu (`\\delapanmataair\...`) berisi payload C# (`BMachine.App.exe`,
@@ -761,6 +763,28 @@ pub fn check(folder: Option<&str>) -> (UpdateInfo, String) {
     prefer_update(check_github(), || check_lan(folder))
 }
 
+/// Cek hanya dari sumber yang dipilih pengguna; tidak melakukan dua query.
+/// `auto` mempertahankan perilaku GitHub lalu LAN untuk pengguna lama.
+pub fn check_source(folder: Option<&str>, source: &str) -> (UpdateInfo, String) {
+    match source {
+        "github" => check_github().unwrap_or_else(|err| {
+            let mut info = UpdateInfo::default();
+            info.is_github_source = true;
+            (info, format!("Gagal memeriksa GitHub: {err}"))
+        }),
+        "lan" => {
+            let selected = folder
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or(DEFAULT_LAN_UPDATE_DIR);
+            check_lan(Some(selected)).unwrap_or_else(|err| {
+                let mut info = UpdateInfo::default();
+                (info, format!("Gagal memeriksa folder LAN: {err}"))
+            })
+        }
+        _ => check(folder),
+    }
+}
+
 pub struct LocalUpdateService;
 
 impl LocalUpdateService {
@@ -770,6 +794,10 @@ impl LocalUpdateService {
 
     pub fn check(folder: Option<&str>) -> (UpdateInfo, String) {
         check(folder)
+    }
+
+    pub fn check_source(folder: Option<&str>, source: &str) -> (UpdateInfo, String) {
+        check_source(folder, source)
     }
 
     /// Terapkan update yang sudah dicek (lihat `apply_update`).

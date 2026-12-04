@@ -370,6 +370,7 @@ component RadialWheelPreview inherits Rectangle {
     in property <[bool]> slot-visible;
     in property <[string]> shorts;
     in property <int> page: 0;
+    in property <string> radial-style: "glass";
     // Drag reorder slot (C# SettingsView: tekan slot di roda, geser
     // 8px → drag; ghost 36px kode singkat, slot asal redup 0.35,
     // cincin highlight 44px di target terdekat (radius 60px);
@@ -407,9 +408,9 @@ component RadialWheelPreview inherits Rectangle {
     width: 200px;
     height: 200px;
     border-radius: 100px;
-    background: Design.surface-elevated;
-    border-color: Design.separator;
-    border-width: 1px;
+    background: root.radial-style == "sakuga" ? Design.sk-ink : root.radial-style == "hud" ? transparent : (root.radial-style == "flat" ? Design.card-bg : Design.surface-elevated);
+    border-color: root.radial-style == "sakuga" ? Design.accent : (root.radial-style == "hud" ? Design.accent.with-alpha(0.45) : Design.separator);
+    border-width: root.radial-style == "sakuga" ? 2px : 1px;
     clip: true;
 
     // 8 Pembatas sektor
@@ -417,9 +418,9 @@ component RadialWheelPreview inherits Rectangle {
         width: 100%; height: 100%;
         viewbox-x: 0; viewbox-y: 0; viewbox-width: 200; viewbox-height: 200;
         fill: transparent;
-        stroke: Design.text-primary;
-        stroke-width: 1px;
-        opacity: 0.15;
+        stroke: root.radial-style == "sakuga" ? Design.cat-revision : (root.radial-style == "hud" ? Design.accent : Design.text-primary);
+        stroke-width: root.radial-style == "sakuga" ? 1.5px : 1px;
+        opacity: root.radial-style == "sakuga" ? 0.75 : (root.radial-style == "hud" ? 0.35 : 0.15);
         commands: "M 116.84 59.35 L 138.27 7.61 M 140.65 83.16 L 192.39 61.73 M 140.65 116.84 L 192.39 138.27 M 116.84 140.65 L 138.27 192.39 M 83.16 140.65 L 61.73 192.39 M 59.35 116.84 L 7.61 138.27 M 59.35 83.16 L 7.61 61.73 M 83.16 59.35 L 61.73 7.61";
     }
 
@@ -427,14 +428,14 @@ component RadialWheelPreview inherits Rectangle {
     Rectangle {
         x: 56px; y: 56px; width: 88px; height: 88px;
         border-radius: 44px;
-        background: Design.card-bg;
-        border-color: Design.separator;
-        border-width: 1px;
+        background: root.radial-style == "sakuga" ? Design.accent : (root.radial-style == "flat" ? Design.card-bg : Design.card-bg);
+        border-color: root.radial-style == "sakuga" ? Design.cat-revision : Design.separator;
+        border-width: root.radial-style == "sakuga" ? 2px : 1px;
         VerticalLayout {
             alignment: center;
             spacing: 2px;
-            Text { text: "RADIAL"; font-size: 10px; font-weight: 800; letter-spacing: 1px; color: Design.text-primary; horizontal-alignment: center; }
-            Text { text: root.page == 0 ? "HAL. 1" : "HAL. 2"; font-size: 8px; font-weight: 600; color: Design.accent; horizontal-alignment: center; }
+            Text { text: "RADIAL"; font-size: 10px; font-weight: 800; letter-spacing: 1px; color: root.radial-style == "sakuga" ? Design.sk-ink : Design.text-primary; horizontal-alignment: center; }
+            Text { text: root.page == 0 ? "HAL. 1" : "HAL. 2"; font-size: 8px; font-weight: 600; color: root.radial-style == "sakuga" ? Design.sk-ink : Design.accent; horizontal-alignment: center; }
         }
     }
 
@@ -442,8 +443,8 @@ component RadialWheelPreview inherits Rectangle {
         x: root.px[pos];
         y: root.py[pos];
         width: 32px; height: 32px; border-radius: 16px;
-        background: root.kinds[root.page * 8 + pos] == "nav" ? Design.accent-subtle : Design.card-bg;
-        border-color: root.icons[root.page * 8 + pos] == "" ? Design.separator : (root.kinds[root.page * 8 + pos] == "submenu" || root.kinds[root.page * 8 + pos] == "grup" ? Design.accent : Design.separator);
+        background: root.radial-style == "sakuga" ? Design.sk-ink : (root.kinds[root.page * 8 + pos] == "nav" ? Design.accent-subtle : Design.card-bg);
+        border-color: root.radial-style == "sakuga" ? (root.kinds[root.page * 8 + pos] == "nav" ? Design.cat-revision : Design.accent) : root.icons[root.page * 8 + pos] == "" ? Design.separator : (root.kinds[root.page * 8 + pos] == "submenu" || root.kinds[root.page * 8 + pos] == "grup" ? Design.accent : Design.separator);
         border-width: root.kinds[root.page * 8 + pos] == "submenu" || root.kinds[root.page * 8 + pos] == "grup" ? 1.5px : 1px;
         opacity: (root.drag-active && pos == root.drag-source) ? 0.35 : (root.icons[root.page * 8 + pos] == "" ? 0.45 : (root.slot-visible[root.page * 8 + pos] ? 1.0 : 0.35));
         if root.icons[root.page * 8 + pos] != "" : SvgIcon {
@@ -1121,6 +1122,7 @@ export component SettingsView inherits Rectangle {
     // terlihat (DB `Radial.Slots`); picker "Jumlah segmen" dihapus
     // 29 Nov 2026 (Editor Radial Menu).
     in-out property <string> radial-style: "glass";
+    in property <string> radial-style-effective: "glass";
     // Editor slot radial (DB `Radial.Slots`): 16 posisi
     // (halaman*8 + sudut/45), "" = kosong; anggota = JSX slot
     // terpilih (kind "grup") + label tampil + ada-tidaknya file.
@@ -1569,7 +1571,9 @@ export component SettingsView inherits Rectangle {
     in-out property <string> port-version: "";
     // Folder update LAN (opsional; kosong = hanya GitHub). DB `Update.Folder`.
     in-out property <string> update-folder: "";
-    // Periksa otomatis saat aplikasi dibuka (butuh jaringan untuk GitHub).
+    // Sumber tunggal: github | lan | auto (legacy). Default github, tidak query dua sumber.
+    in-out property <string> update-source: "github";
+    // Periksa otomatis saat aplikasi dibuka (mengikuti sumber yang dipilih).
     // DB `Update.AutoCheck` ("true"/"false"); default true.
     in-out property <bool> update-auto-check: true;
     // Status hasil cek terakhir (diisi Rust).
@@ -1817,6 +1821,14 @@ export component SettingsView inherits Rectangle {
                                 shown: root.show-general;
                                 collapsed: root.sidebar-collapsed;
                                 clicked => { root.group = "General"; }
+                            }
+                            GroupRow {
+                                icon: "keyboard";
+                                label: "SHORTCUTS";
+                                selected: root.group == "Shortcuts";
+                                shown: true;
+                                collapsed: root.sidebar-collapsed;
+                                clicked => { root.group = "Shortcuts"; }
                             }
                             GroupRow {
                                 icon: "sun";
@@ -3321,7 +3333,7 @@ export component SettingsView inherits Rectangle {
                                         }
                                     }
                                     VerticalLayout {
-                                        width: 80px;
+                                        horizontal-stretch: 1;
                                         spacing: 4px;
                                         FieldLabel { title: "Kolom"; desc: "Kolom sel"; }
                                         TextField {
@@ -3916,7 +3928,7 @@ export component SettingsView inherits Rectangle {
                             desc: "Bahasa antarmuka aplikasi";
                             stacked: root.stacked;
                             ComboBox {
-                                width: root.stacked ? parent.width : 140px;
+                                width: root.stacked ? parent.width : 200px;
                                 model: ["English", "Indonesia"];
                                 current-index: root.lang == "Indonesia" ? 1 : 0;
                                 // Mode popup (PR #3): daftar overlay di
@@ -3943,7 +3955,7 @@ export component SettingsView inherits Rectangle {
                             desc: "Filter file saat " + Design.forja-name + " (kosong = semua)";
                             stacked: root.stacked;
                             TextField {
-                                width: root.stacked ? parent.width : 140px;
+                                width: root.stacked ? parent.width : 200px;
                                 text: root.batch-file-filter;
                                 placeholder: "All (*)";
                                 edited(text) => { root.batch-file-filter = text; }
@@ -4153,58 +4165,6 @@ export component SettingsView inherits Rectangle {
                                 toggled(checked) => { root.dash-explorer-visible = checked; root.dash-explorer-changed(); root.toast(checked ? "Disimpan: Tab Explorer di panel tampil" : "Disimpan: Tab Explorer di panel disembunyikan"); }
                             }
                         }
-                        // PINTASAN KEYBOARD (1 Des 2026): daftar
-                        // pintasan yang MEMANG ADA di kode (KeyBinding
-                        // di ui/main.slint + ui/explorer.slint, hotkey
-                        // global radial, klik kanan kembali) — hanya
-                        // yang terverifikasi dari sumber, jangan tambah
-                        // yang belum ada.
-                        Text {
-                            text: "PINTASAN KEYBOARD";
-                            font-size: Design.font-h3;
-                            font-weight: 700;
-                            color: Design.text-primary;
-                        }
-                        Text {
-                            text: "GLOBAL";
-                            font-size: 11px;
-                            font-weight: 700;
-                            letter-spacing: 1px;
-                            color: Design.text-muted;
-                        }
-                        ShortcutRow { keys: "Ctrl+L"; action: "Buka Panel Samping tab FILES"; }
-                        ShortcutRow { keys: "Ctrl+,"; action: "Buka Settings"; }
-                        ShortcutRow { keys: "Esc"; action: "Tutup popup / overlay / dialog"; }
-                        ShortcutRow { keys: "Shift + klik tengah"; action: "Buka Radial Menu"; }
-                        ShortcutRow { keys: "Klik kanan"; action: "Kembali / tutup"; }
-                        Text {
-                            text: "EXPLORER";
-                            font-size: 11px;
-                            font-weight: 700;
-                            letter-spacing: 1px;
-                            color: Design.text-muted;
-                        }
-                        ShortcutRow { keys: "Alt+D"; action: "Fokus address bar"; }
-                        ShortcutRow { keys: "Ctrl+F"; action: "Cari file"; }
-                        ShortcutRow { keys: "F2"; action: "Ganti nama"; }
-                        ShortcutRow { keys: "Return"; action: "Buka item"; }
-                        ShortcutRow { keys: "Ctrl+C/X/V"; action: "Salin / potong / tempel"; }
-                        ShortcutRow { keys: "Ctrl+Z"; action: "Urungkan"; }
-                        ShortcutRow { keys: "Ctrl+A"; action: "Pilih semua"; }
-                        ShortcutRow { keys: "Delete / Ctrl+D"; action: "Hapus (Recycle Bin)"; }
-                        ShortcutRow { keys: "Shift+Delete"; action: "Hapus permanen"; }
-                        ShortcutRow { keys: "Ctrl+N"; action: "Window Explorer baru"; }
-                        ShortcutRow { keys: "Ctrl+T / Ctrl+W"; action: "Tab baru / tutup tab"; }
-                        ShortcutRow { keys: "Ctrl+Tab"; action: "Tab berikut"; }
-                        ShortcutRow { keys: "Alt+Kiri/Kanan/Atas"; action: "Mundur / maju / naik"; }
-                        ShortcutRow { keys: "Backspace"; action: "Mundur"; }
-                        ShortcutRow { keys: "Shift+Backspace"; action: "Maju"; }
-                        ShortcutRow { keys: "Ctrl+Shift+1-6"; action: "Ganti layout Explorer"; }
-                        ShortcutRow { keys: "Ctrl+Shift+N"; action: "Folder baru"; }
-                        ShortcutRow { keys: "Ctrl+Shift+T"; action: "File baru"; }
-                        ShortcutRow { keys: "Ctrl+Shift+C"; action: "Salin path"; }
-                        ShortcutRow { keys: "Ctrl+Shift+V"; action: "Tempel path"; }
-                        ShortcutRow { keys: "F5"; action: "Muat ulang"; }
                         HorizontalLayout {
                             alignment: end;
                             padding-top: Design.space-md;
@@ -4218,6 +4178,67 @@ export component SettingsView inherits Rectangle {
                                 }
                             }
                         }
+                    }
+                }
+
+                // ===== SHORTCUTS =====
+                sv-shortcuts := Flickable {
+                    x: 0; y: 0; width: 100%; height: 100%;
+                    visible: root.group == "Shortcuts";
+                    viewport-height: shortcuts-layout.preferred-height;
+                    shortcuts-layout := VerticalLayout {
+                        x: 0; width: content-rect.width;
+                        alignment: start;
+                        spacing: Design.space-lg;
+                        padding-left: 16px; padding-right: 16px;
+                        padding-top: 16px; padding-bottom: Design.space-lg;
+                        Text { text: "SHORTCUTS"; font-size: Design.font-h3; font-weight: 800; color: Design.text-primary; }
+                        SettingRow {
+                            title: "Shortcut Radial Menu";
+                            desc: "Rekam kombinasi keyboard/tombol mouse, atau hapus untuk menonaktifkan.";
+                            stacked: root.stacked;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text {
+                                    text: root.recording-shortcut ? "MENUNGGU INPUT…" : root.current-shortcut-label;
+                                    horizontal-stretch: 1; height: 36px;
+                                    vertical-alignment: center;
+                                    color: root.recording-shortcut ? Design.accent : Design.text-primary;
+                                }
+                                Btn {
+                                    label: root.recording-shortcut ? "BATAL" : "REKAM";
+                                    variant: root.recording-shortcut ? "secondary" : "primary";
+                                    clicked => { if (root.recording-shortcut) { root.cancel-recording-shortcut(); } else { root.start-recording-shortcut(); } }
+                                }
+                                Btn {
+                                    label: "HAPUS";
+                                    variant: "ghost";
+                                    enabled: !root.recording-shortcut;
+                                    clicked => { root.clear-shortcut(); }
+                                }
+                            }
+                        }
+                        Text { text: "REFERENSI PINTASAN"; font-size: Design.font-caption; font-weight: 800; color: Design.text-muted; }
+                        ShortcutRow { keys: "Ctrl+L"; action: "Buka Panel Samping tab FILES"; }
+                        ShortcutRow { keys: "Ctrl+,"; action: "Buka Settings"; }
+                        ShortcutRow { keys: "Esc"; action: "Tutup popup / overlay / dialog"; }
+                        ShortcutRow { keys: "Klik kanan"; action: "Kembali / tutup"; }
+                        ShortcutRow { keys: "Alt+D"; action: "Explorer: address bar"; }
+                        ShortcutRow { keys: "Ctrl+F"; action: "Explorer: cari file"; }
+                        ShortcutRow { keys: "F2"; action: "Explorer: ganti nama"; }
+                        ShortcutRow { keys: "Return"; action: "Explorer: buka item"; }
+                        ShortcutRow { keys: "Ctrl+C/X/V"; action: "Explorer: salin / potong / tempel"; }
+                        ShortcutRow { keys: "Ctrl+Z / Ctrl+A"; action: "Explorer: urungkan / pilih semua"; }
+                        ShortcutRow { keys: "Delete / Ctrl+D"; action: "Explorer: hapus ke Recycle Bin"; }
+                        ShortcutRow { keys: "Shift+Delete"; action: "Explorer: hapus permanen"; }
+                        ShortcutRow { keys: "Ctrl+N"; action: "Explorer: window baru"; }
+                        ShortcutRow { keys: "Ctrl+T / Ctrl+W"; action: "Explorer: tab baru / tutup tab"; }
+                        ShortcutRow { keys: "Ctrl+Tab"; action: "Explorer: tab berikut"; }
+                        ShortcutRow { keys: "Alt+Kiri/Kanan/Atas"; action: "Explorer: mundur / maju / naik"; }
+                        ShortcutRow { keys: "Ctrl+Shift+1–6"; action: "Explorer: ganti layout"; }
+                        ShortcutRow { keys: "Ctrl+Shift+N/T"; action: "Explorer: folder baru / file baru"; }
+                        ShortcutRow { keys: "Ctrl+Shift+C/V"; action: "Explorer: salin / tempel path"; }
+                        ShortcutRow { keys: "F5"; action: "Explorer: muat ulang"; }
                     }
                 }
 
@@ -5255,6 +5276,7 @@ export component SettingsView inherits Rectangle {
                                         slot-visible: root.radial-slot-visible;
                                         shorts: root.radial-slot-shorts;
                                         page: root.radial-editor-page;
+                                        radial-style: root.radial-style-effective;
                                         drag-begin(idx) => { root.radial-drag-begin(idx); }
                                         drag-preview(src, tgt) => { root.radial-drag-preview(src, tgt); }
                                         drag-commit(idx) => { root.radial-drag-commit(idx); }
@@ -5933,6 +5955,8 @@ export component SettingsView inherits Rectangle {
                         }
 
                         SettingRow {
+                            visible: false; // Pindah ke Settings > SHORTCUTS (4 Des 2026).
+                            height: 0px;
                             title: "Shortcut menu";
                             desc: "Shortcut global membuka radial tepat di posisi cursor";
                             stacked: root.stacked;
@@ -6239,8 +6263,34 @@ export component SettingsView inherits Rectangle {
                                 // Sumber: rilis GitHub zhensmarks/mono tag
                                 // `bmachine-v*` (utama); folder LAN (cadangan).
                                 SettingRow {
+                                    title: "Sumber update";
+                                    desc: "Pilih satu sumber saja agar aplikasi tidak memeriksa GitHub dan LAN dua kali";
+                                    stacked: root.stacked;
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        OptionChip {
+                                            label: "GITHUB";
+                                            horizontal-stretch: 1;
+                                            selected: root.update-source == "github";
+                                            clicked => { root.update-source = "github"; root.save-update-settings(); }
+                                        }
+                                        OptionChip {
+                                            label: "LAN";
+                                            horizontal-stretch: 1;
+                                            selected: root.update-source == "lan";
+                                            clicked => { root.update-source = "lan"; root.save-update-settings(); }
+                                        }
+                                        OptionChip {
+                                            label: "OTOMATIS";
+                                            horizontal-stretch: 1;
+                                            selected: root.update-source == "auto";
+                                            clicked => { root.update-source = "auto"; root.save-update-settings(); }
+                                        }
+                                    }
+                                }
+                                SettingRow {
                                     title: "Folder update (LAN)";
-                                    desc: "Folder jaringan berisi manifest.json — cadangan bila GitHub tidak terjangkau. Kosong = hanya GitHub.";
+                                    desc: "Folder LAN terisi otomatis ke NAS BMachine-Rust; ubah hanya jika server berbeda.";
                                     stacked: root.stacked;
                                     TextField {
                                         // Lebar eksplisit WAJIB (pola baris lain):

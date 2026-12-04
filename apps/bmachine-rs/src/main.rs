@@ -13086,6 +13086,7 @@ fn open_explorer_settings_window(
         w.set_exp_ext(ui.get_ex_set_ext());
         w.set_exp_zoom(ui.get_ex_set_zoom());
         w.set_exp_showbar(ui.get_ex_set_showbar());
+        w.set_exp_showstatus(ui.get_ex_show_status());
         w.set_exp_showtoolbar(ui.get_ex_set_showtoolbar());
         w.set_exp_font(ui.get_ex_set_font());
         w.set_exp_thumbsize(ui.get_ex_set_thumbsize());
@@ -13103,7 +13104,8 @@ fn open_explorer_settings_window(
         w.set_sc_pastepath(ui.get_ex_set_sc_pastepath());
         w.set_sc_searchbox(ui.get_ex_set_sc_searchbox());
         w.set_sc_addr(ui.get_ex_set_sc_addr());
-        w.set_toggle_style(ui.get_app_toggle_style());
+        w.set_toggle_style(ui.get_app_toggle_style_user());
+        w.set_toggle_style_effective(ui.get_app_toggle_style());
     };
 
     if let Some(w) = cell.borrow().as_ref() {
@@ -13162,6 +13164,7 @@ fn open_explorer_settings_window(
             ui.set_ex_set_ext(w.get_exp_ext());
             ui.set_ex_set_zoom(w.get_exp_zoom());
             ui.set_ex_set_showbar(w.get_exp_showbar());
+            ui.set_ex_show_status(w.get_exp_showstatus());
             ui.set_ex_set_showtoolbar(w.get_exp_showtoolbar());
             ui.set_ex_set_font(w.get_exp_font());
             ui.set_ex_set_thumbsize(w.get_exp_thumbsize());
@@ -14673,7 +14676,12 @@ fn main() -> Result<(), slint::PlatformError> {
             // (GetSavedWindowState mengembalikan null) — posisi pun
             // tidak diterapkan.
             if let Some((cw, ch)) = parse_saved_window_size(&w, &h) {
-                ui.window().set_size(slint::PhysicalSize::new(cw, ch));
+                // Splash punya geometri sendiri (fallback 960x640 di atas).
+                // Dashboard restore size hanya di bootstrapper sesudah splash;
+                // QA --no-splash langsung pakai geometri tersimpan.
+                if no_splash {
+                    ui.window().set_size(slint::PhysicalSize::new(cw, ch));
+                }
                 saved_win_size = Some((cw, ch));
                 let x = g.get(&format!("{}.X", win_prefix)).unwrap_or_default();
                 let y = g.get(&format!("{}.Y", win_prefix)).unwrap_or_default();
@@ -14918,6 +14926,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let showbar = ex_db_get(&db, "Configs.Explorer.ShowPathBar");
         ui.set_ex_set_showbar(showbar != "false"); // default tampil
         ui.set_ex_show_pathbar(showbar != "false");
+        let showstatus = ex_db_get(&db, "Configs.Explorer.ShowStatusBar");
+        ui.set_ex_show_status(showstatus != "false");
         // Toolbar Explorer (item 4, 3 Des 2026 — kunci baru, C#
         // tidak punya): default tampil.
         let showtoolbar = ex_db_get(&db, "Configs.Explorer.ShowToolbar");
@@ -14938,11 +14948,13 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.set_ex_set_thumbsize(slint::SharedString::from(thumbsize));
         // Sidebar Quick Access (G4): tampil + lebar (80–240px, bawaan 120).
         // Nilai Settings + cermin efektif diisi sama (pola toolbar di atas).
-        let sidebar_visible = ex_db_get(&db, "Configs.Explorer.SidebarVisible") != "false";
         let sidebar_width = ex_db_get(&db, "Configs.Explorer.SidebarWidth")
             .parse::<f32>()
             .unwrap_or(120.0)
-            .clamp(80.0, 400.0);
+            .clamp(48.0, 400.0);
+        // Sidebar Quick Access tetap ada; `SidebarVisible=false` lama
+        // diabaikan agar jantung Explorer tidak hilang.
+        let sidebar_visible = true;
         ui.set_ex_set_sidebar_visible(sidebar_visible);
         ui.set_ex_set_sidebar_width(sidebar_width);
         ui.set_ex_sidebar_visible(sidebar_visible);
@@ -15991,9 +16003,17 @@ fn main() -> Result<(), slint::PlatformError> {
             }
             // Pembaruan (29 Nov 2026): folder LAN + auto-check.
             // Default auto-check true bila belum pernah disimpan.
-            if let Some(v) = db_guard.get("Update.Folder") {
-                ui.set_app_update_folder(slint::SharedString::from(v));
-            }
+            let update_folder = db_guard
+                .get("Update.Folder")
+                .filter(|v| !v.trim().is_empty())
+                .unwrap_or_else(|| local_update::DEFAULT_LAN_UPDATE_DIR.to_string());
+            ui.set_app_update_folder(slint::SharedString::from(update_folder));
+            let update_source = db_guard.get("Update.Source").unwrap_or_else(|| "github".to_string());
+            ui.set_app_update_source(slint::SharedString::from(match update_source.as_str() {
+                "lan" => "lan",
+                "auto" => "auto",
+                _ => "github",
+            }));
             if let Some(v) = db_guard.get("Update.AutoCheck") {
                 let on = !(v.eq_ignore_ascii_case("false") || v == "0");
                 ui.set_app_update_auto_check(on);
@@ -18016,6 +18036,11 @@ fn main() -> Result<(), slint::PlatformError> {
                             "String",
                         );
                         let _ = db_guard.set(
+                            "Update.Source",
+                            ui.get_app_update_source().as_str(),
+                            "String",
+                        );
+                        let _ = db_guard.set(
                             "Update.AutoCheck",
                             if ui.get_app_update_auto_check() {
                                 "true"
@@ -18044,7 +18069,7 @@ fn main() -> Result<(), slint::PlatformError> {
             let Some(ui) = ui_weak.upgrade() else { return; };
             // 80–400 (4 Des 2026): drag handle sidebar bisa sampai 400px;
             // dulu 240 membatasi nilai yang tersimpan.
-            let width = width.clamp(80.0, 400.0);
+            let width = width.clamp(48.0, 400.0);
             ex_db_set(
                 &db_c,
                 "Configs.Explorer.SidebarVisible",
@@ -18073,12 +18098,13 @@ fn main() -> Result<(), slint::PlatformError> {
             let show_ext = ui.get_ex_set_ext();
             let zoom = ui.get_ex_set_zoom();
             let showbar = ui.get_ex_set_showbar();
+            let showstatus = ui.get_ex_show_status();
             let showtoolbar = ui.get_ex_set_showtoolbar();
             // Nilai baru G1/G2/G4 — dibaca dari prop ex-set-* yang sama
             // (sudah terikat dua arah ke ExplorerSettingsView via S4).
             let thumbsize = ui.get_ex_set_thumbsize().to_string();
             let sidebar_visible = ui.get_ex_set_sidebar_visible();
-            let sidebar_width = ui.get_ex_set_sidebar_width().clamp(80.0, 240.0);
+            let sidebar_width = ui.get_ex_set_sidebar_width().clamp(48.0, 400.0);
             let sc_newfolder = ui.get_ex_set_sc_newfolder().to_string();
             let sc_newfile = ui.get_ex_set_sc_newfile().to_string();
             let sc_delete = ui.get_ex_set_sc_delete().to_string();
@@ -18130,6 +18156,11 @@ fn main() -> Result<(), slint::PlatformError> {
                 &db_c,
                 "Configs.Explorer.ShowToolbar",
                 if showtoolbar { "true" } else { "false" },
+            );
+            ex_db_set(
+                &db_c,
+                "Configs.Explorer.ShowStatusBar",
+                if showstatus { "true" } else { "false" },
             );
             ex_db_set(&db_c, "Configs.Explorer.FontFamily", font.as_str());
             // Thumbnail + sidebar + 12 shortcut (G1/G2/G4).
@@ -23857,6 +23888,10 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
+    // Explorer proses kedua: popup flyout/list/theme dan radial dibuat
+    // lazy bila memang diminta. Membuat empat OS-window tersembunyi
+    // saat startup membebani buka Explorer tanpa fungsi yang dipakai.
+    if !explorer_view_arg {
     // Popup window dibuat EAGER di sini (tersembunyi) — alasan sama
     // dengan radial (29 Nov 2026): pembuatan window Slint deferred,
     // `show()` saat dibuka harus bekerja pada native window yang
@@ -23945,6 +23980,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
             }
         }
+    }
     }
 
     // Gaya radial berubah di Settings: simpan ke DB; bila window
@@ -25045,6 +25081,8 @@ fn main() -> Result<(), slint::PlatformError> {
                 return;
             };
             let folder = ui.get_app_update_folder().to_string();
+            let source = ui.get_app_update_source().to_string();
+            let source = if matches!(source.as_str(), "github" | "lan" | "auto") { source } else { "github".to_string() };
             let folder_opt = if folder.trim().is_empty() {
                 None
             } else {
@@ -25058,7 +25096,7 @@ fn main() -> Result<(), slint::PlatformError> {
             let last_update = std::sync::Arc::clone(&last_update);
             std::thread::spawn(move || {
                 // Cek jaringan bisa makan waktu — jangan blokir UI.
-                let (info, status) = LocalUpdateService::check(folder_opt.as_deref());
+                let (info, status) = LocalUpdateService::check_source(folder_opt.as_deref(), &source);
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(ui) = ui_weak.upgrade() {
                         if info.is_update_available {
@@ -25135,6 +25173,7 @@ fn main() -> Result<(), slint::PlatformError> {
     if !explorer_view_arg {
         let ui_weak = ui.as_weak();
         let folder = ui.get_app_update_folder().to_string();
+        let source = ui.get_app_update_source().to_string();
         let auto = ui.get_app_update_auto_check();
         let last_update = std::sync::Arc::clone(&last_update);
         std::thread::spawn(move || {
@@ -25147,7 +25186,7 @@ fn main() -> Result<(), slint::PlatformError> {
             } else {
                 Some(folder.as_str())
             };
-            let (info, status) = LocalUpdateService::check(folder_opt);
+            let (info, status) = LocalUpdateService::check_source(folder_opt, &source);
             if !info.is_update_available {
                 return;
             }

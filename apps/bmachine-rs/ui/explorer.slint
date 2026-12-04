@@ -997,6 +997,7 @@ export component ExplorerView inherits Rectangle {
     // opsi ini; toggle di Explorer Settings, persisten di DB kunci
     // Configs.Explorer.ShowToolbar; default tampil).
     in-out property <bool> ex-show-toolbar: true;
+    in-out property <bool> ex-show-status: true;
     // Sidebar Quick Access (G4, 4 Des 2026): bisa disembunyikan +
     // lebar persisten (DB Configs.Explorer.SidebarVisible /
     // SidebarWidth, snippet main.rs). Saat disembunyikan, strip
@@ -2698,10 +2699,11 @@ export component ExplorerView inherits Rectangle {
                 vertical-stretch: 1;
                 spacing: 0;
 
-                // ----- Sidebar Quick Access (sembunyi bila < 700px) -----
+                // Sidebar Quick Access selalu ada: pada lebar kecil ia
+                // tetap terlihat sebagai rail ikon, tidak di-collapse otomatis.
                 ex-sidebar := Rectangle {
-                    width: root.ex-sidebar-visible && root.width >= 700px ? root.ex-sidebar-width : 0px;
-                    visible: root.ex-sidebar-visible && root.width >= 700px;
+                    width: root.ex-sidebar-width;
+                    visible: true;
                     background: Design.card-bg;
                     VerticalLayout {
                         width: 100%; height: 100%;
@@ -2759,6 +2761,7 @@ export component ExplorerView inherits Rectangle {
                                     }
                                 }
                                 Text {
+                                    visible: root.ex-sidebar-width >= 80px;
                                     text: root.qa-labels[i];
                                     font-size: 12px;
                                     color: root.cur-path == root.qa-paths[i] ? Design.accent : Design.text-primary;
@@ -2766,15 +2769,8 @@ export component ExplorerView inherits Rectangle {
                                     horizontal-stretch: 1;
                                     overflow: elide;
                                 }
-                                // Ruang untuk tombol × (overlay di atas
-                                // TouchArea baris).
-                                Rectangle { width: 18px; }
+                                Rectangle { width: root.ex-sidebar-width < 80px ? 0px : 18px; }
                             }
-                            // TouchArea baris + geometri penuh (1 Des
-                            // 2026): sebelumnya dideklarasi pertama
-                            // TANPA geometri — klik baris QA belum tentu
-                            // sampai. Tombol × overlay sesudahnya supaya
-                            // tetap bisa diklik.
                             qa-touch := TouchArea {
                                 width: 100%; height: 100%;
                                 mouse-cursor: pointer;
@@ -2807,7 +2803,7 @@ export component ExplorerView inherits Rectangle {
                                 // Lihat komentar hover di background
                                 // baris di atas: tanpa OR ini ×
                                 // menghilang saat kursor di atasnya.
-                                visible: qa-touch.has-hover || qa-x-touch.has-hover;
+                                visible: root.ex-sidebar-width >= 80px && (qa-touch.has-hover || qa-x-touch.has-hover);
                                 Text {
                                     text: "×";
                                     font-size: 12px; color: Design.text-muted;
@@ -2852,6 +2848,7 @@ export component ExplorerView inherits Rectangle {
                                     }
                                 }
                                 Text {
+                                    visible: root.ex-sidebar-width >= 80px;
                                     text: "Settings";
                                     font-size: 12px;
                                     color: Design.text-primary;
@@ -2891,7 +2888,8 @@ export component ExplorerView inherits Rectangle {
                                     vertical-alignment: center;
                                 }
                                 Text {
-                                    text: "Hide sidebar";
+                                    visible: root.ex-sidebar-width >= 80px;
+                                    text: "Quick Access tetap";
                                     font-size: 12px;
                                     color: Design.text-primary;
                                     vertical-alignment: center;
@@ -2901,7 +2899,7 @@ export component ExplorerView inherits Rectangle {
                             hide-sb-touch := TouchArea {
                                 width: 100%; height: 100%;
                                 mouse-cursor: pointer;
-                                clicked => { root.ex-sidebar-visible = false; root.save-sidebar-req(false, root.ex-sidebar-width); }
+                                clicked => { root.toast("Quick Access selalu ditampilkan."); }
                             }
                         }
                     }
@@ -2919,16 +2917,10 @@ export component ExplorerView inherits Rectangle {
                     }
                 }
 
-                // Handle resize sidebar Quick Access (permintaan abeng
-                // 4 Des 2026): 8px di tepi kanan sidebar; drag kanan =
-                // melebar. Delta dari kursor ABSOLUT (handle ikut bergeser
-                // saat lebar berubah → delta relatif = umpan balik, pola
-                // yang sama dengan panel log/detail Trello). Clamp 80–400
-                // (dulu 80–240 dari Settings; drag kini bisa lebih lebar).
-                // Disimpan saat drag dilepas lewat callback yang sudah ada
-                // (`save-sidebar-req` → Configs.Explorer.SidebarWidth +
-                // sinkron nilai Settings).
-                if root.ex-sidebar-visible && root.width >= 700px : ex-sb-resize := Rectangle {
+                // Handle resize sidebar Quick Access: 8px di tepi kanan.
+                // Lebar diterapkan langsung selama drag (live preview),
+                // disimpan ketika dilepas. Clamp 48px (rail ikon saja)–400px.
+                ex-sb-resize := Rectangle {
                     width: 8px; height: 100%;
                     background: transparent;
                     ex-sb-touch := TouchArea {
@@ -2947,7 +2939,7 @@ export component ExplorerView inherits Rectangle {
                                     root.save-sidebar-req(true, root.ex-sidebar-width);
                                 }
                             } else if (ev.kind == PointerEventKind.move && self.dragging) {
-                                root.ex-sidebar-width = clamp(self.start-w + ((ex-sb-resize.x + self.mouse-x) - self.press-abs), 80px, 400px);
+                                root.ex-sidebar-width = clamp(self.start-w + ((ex-sb-resize.x + self.mouse-x) - self.press-abs), 48px, 400px);
                             }
                         }
                     }
@@ -2956,8 +2948,8 @@ export component ExplorerView inherits Rectangle {
                 // Strip buka-sidebar (G4, 4 Des 2026): tampil saat
                 // sidebar disembunyikan — klik "›" menampilkan lagi.
                 Rectangle {
-                    width: !root.ex-sidebar-visible && root.width >= 700px ? 16px : 0px;
-                    visible: !root.ex-sidebar-visible && root.width >= 700px;
+                    width: 0px;
+                    visible: false;
                     background: Design.card-bg;
                     Text {
                         text: "›";
@@ -3639,9 +3631,10 @@ export component ExplorerView inherits Rectangle {
             // Win11 menampilkan hitungan di bar bawah. Pil seleksi
             // + type-ahead + Task Monitor digeser naik 28px supaya
             // tidak menutupi bar ini (lihat bawah).
-            HSeparator { }
+            HSeparator { visible: root.ex-show-status; height: root.ex-show-status ? 1px : 0px; }
             Rectangle {
-                width: 100%; height: 28px;
+                width: 100%; height: root.ex-show-status ? 28px : 0px;
+                visible: root.ex-show-status;
                 background: Design.card-bg;
                 Text {
                     text: root.shown-count + " items" + (root.sel-count > 0 ? "   •   " + root.sel-count + " selected" : "");

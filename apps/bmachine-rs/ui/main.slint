@@ -1643,6 +1643,7 @@ export component AppWindow inherits Window {
     // dari Cargo.toml + pengaturan sumber update (GitHub utama, LAN cadangan).
     in-out property <string> port-version: "";
     in-out property <string> app-update-folder: "";
+    in-out property <string> app-update-source: "github";
     in-out property <bool> app-update-auto-check: true;
     in-out property <string> app-update-status: "";
 
@@ -2068,6 +2069,7 @@ export component AppWindow inherits Window {
     in-out property <length> ex-set-sidebar-width: 120px;
     in-out property <bool> ex-sidebar-visible: true;
     in-out property <length> ex-sidebar-width: 120px;
+    in-out property <bool> ex-show-status: true;
     // Shortcut remap (G2): 12 aksi, format kanonis dispatcher
     // ("ctrl+" + "shift+" + "alt+" + huruf/angka).
     in-out property <string> ex-set-sc-newfolder: "ctrl+shift+N";
@@ -4131,6 +4133,7 @@ export component AppWindow inherits Window {
         open-dynamic-bar() => { root.open-dynamic-bar(); }
         hide-dynamic-bar() => { root.hide-dynamic-bar(); }
         radial-style <=> root.app-radial-style-user;
+        radial-style-effective: root.app-radial-style;
         radial-settings-changed() => { root.radial-settings-changed(); }
         // Popup window (PR #2): kanal hasil PopupListWindow + model
         // yang sedang dibuka + permintaan buka popup dari ComboBox.
@@ -4223,6 +4226,7 @@ export component AppWindow inherits Window {
         am-appearance-open <=> root.am-appearance-open;
         port-version <=> root.port-version;
         update-folder <=> root.app-update-folder;
+        update-source <=> root.app-update-source;
         update-auto-check <=> root.app-update-auto-check;
         update-status <=> root.app-update-status;
         save-update-settings() => { root.save-update-settings(); }
@@ -4351,6 +4355,7 @@ export component AppWindow inherits Window {
         exp-font <=> root.ex-set-font;
         exp-thumbsize <=> root.ex-set-thumbsize;
         exp-sidebar-visible <=> root.ex-set-sidebar-visible;
+        exp-showstatus <=> root.ex-show-status;
         exp-sidebar-width <=> root.ex-set-sidebar-width;
         sc-newfolder <=> root.ex-set-sc-newfolder;
         sc-newfile <=> root.ex-set-sc-newfile;
@@ -4841,6 +4846,7 @@ export component AppWindow inherits Window {
         // DB + set ex-show-pathbar (dipakai window Explorer lepas).
         ex-show-pathbar: root.ex-set-showbar;
         ex-show-toolbar: root.ex-set-showtoolbar;
+        ex-show-status: root.ex-show-status;
         ex-thumb-size: root.ex-set-thumbsize;
         ex-sidebar-visible <=> root.ex-sidebar-visible;
         ex-sidebar-width <=> root.ex-sidebar-width;

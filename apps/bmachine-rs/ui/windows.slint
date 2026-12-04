@@ -4188,6 +4188,7 @@ export component ExplorerSettingsWindow inherits Window {
     in-out property <bool> exp-ext: true;
     in-out property <int> exp-zoom: 100;
     in-out property <bool> exp-showbar: true;
+    in-out property <bool> exp-showstatus: true;
     in-out property <bool> exp-showtoolbar: true;
     in-out property <string> exp-font: "Inter";
     in-out property <string> exp-thumbsize: "medium";
@@ -4205,7 +4206,9 @@ export component ExplorerSettingsWindow inherits Window {
     in-out property <string> sc-pastepath: "ctrl+shift+V";
     in-out property <string> sc-searchbox: "ctrl+f";
     in-out property <string> sc-addr: "alt+d";
-    in-out property <string> toggle-style: "default";
+    in-out property <string> toggle-style: "classic";
+    // Sakuga menurunkan toggle-style efektif (bukan pilihan user classic/pill).
+    in-out property <string> toggle-style-effective: "classic";
 
     win-bg := Rectangle {
         x: 0; y: 0; width: 100%; height: 100%;
@@ -4247,6 +4250,7 @@ export component ExplorerSettingsWindow inherits Window {
             exp-ext <=> root.exp-ext;
             exp-zoom <=> root.exp-zoom;
             exp-showbar <=> root.exp-showbar;
+            exp-showstatus <=> root.exp-showstatus;
             exp-showtoolbar <=> root.exp-showtoolbar;
             exp-font <=> root.exp-font;
             exp-thumbsize <=> root.exp-thumbsize;
@@ -4265,6 +4269,7 @@ export component ExplorerSettingsWindow inherits Window {
             sc-searchbox <=> root.sc-searchbox;
             sc-addr <=> root.sc-addr;
             toggle-style <=> root.toggle-style;
+            toggle-style-effective <=> root.toggle-style-effective;
             save-explorer-settings() => { root.save-explorer-settings(); }
             browse-path(k) => { root.browse-path(k); }
             back() => { root.close-window(); }
