@@ -1069,9 +1069,21 @@ export component NotchIsland inherits Rectangle {
     // — window persis seukuran island, jadi area di luar island
     // memang tidak tertutup window; lihat PERUBAHAN.md.)
     island-touch := TouchArea {
-        x: 0; y: 0; width: 100%; height: 100%;
-        mouse-cursor: pointer;
-        clicked => {
+            x: 0; y: 0; width: 100%; height: 100%;
+            mouse-cursor: pointer;
+            // Navigasi roda (item 10, permintaan abeng 4 Des 2026):
+            // roda atas = halaman sebelumnya, roda bawah = berikutnya
+            // (wrap). Tombol-tombol halaman menolak event scroll, jadi
+            // event-nya turun sampai ke TouchArea latar island ini —
+            // tidak perlu elemen baru (tidak mengubah z-order/klik).
+            // Hanya saat panel terbuka; di compact roda diabaikan.
+            scroll-event(ev) => {
+                if (!root.is-panel) { reject }
+                else if (ev.delta-y < 0px) { root.nav-prev(); accept }
+                else if (ev.delta-y > 0px) { root.nav-next(); accept }
+                else { reject }
+            }
+            clicked => {
             if (root.just-dragged) { return; }
             if (root.island-mode == "notice" || root.island-mode == "headphones" || root.island-mode == "charging") {
                 // Klik notice → buka panel Music.
@@ -1145,11 +1157,20 @@ export component NotchIsland inherits Rectangle {
             // (22,12) menempati pojok kiri atas.
             if root.panel-content != "music" : Text {
                 x: 15px; y: 9px;
+                // Item 10 (4 Des 2026): lebar dibatasi 115px + elide —
+                // judul tidak boleh menabrak klaster tengah / tombol.
+                width: 115px;
+                overflow: elide;
                 text: root.panel-content == "music" ? "Music" : (root.panel-content == "focus" ? "Focus" : (root.panel-content == "water" ? "Water" : (root.panel-content == "shelf" ? "Shelf" : (root.panel-content == "todo" ? "Todo" : "Kalender"))));
                 font-size: 15px; font-weight: 600; color: root.ink;
             }
             HorizontalLayout {
-                x: 138.5px; y: 9px; width: 238px; height: 20px;
+                // Item 10 (4 Des 2026): dulu lebar konstan 238px (asumsi
+                // body 420px) → di halaman sempit (notice 320px) klaster
+                // ini menabrak tombol ›. Sekarang berhenti 38px sebelum
+                // tepi kanan.
+                x: 138.5px; y: 9px;
+                width: max(root.body-w - 176.5px, 60px); height: 20px;
                 spacing: 8px; alignment: center;
                 Rectangle {
                     width: 15px; height: 15px;
@@ -1168,7 +1189,7 @@ export component NotchIsland inherits Rectangle {
                 }
                     Text { text: root.fmt-time(root.focus-remaining); font-size: 12px; font-weight: 600; color: root.ink; }
                 }
-                Text { text: root.clock-text; font-size: 13px; font-weight: 700; color: root.ink; }
+                Text { text: root.clock-text; font-size: 13px; font-weight: 700; color: root.ink; overflow: elide; }
             }
             NotchWaveBars {
                 x: 386px; y: 11px;

@@ -162,8 +162,12 @@ component GridCell inherits Rectangle {
     // dari Rust tidak sampai ke editor — sel aktif menampilkan nilai
     // lama (27 Nov 2026: setelah Muat Ulang, B1 tetap menampilkan
     // nilai draft padahal grid sudah dimuat ulang dari sheet).
+    // 4 Des 2026: editor dipakai ulang untuk sel lain (hidup terus lewat
+    // `visible`, bukan `if`). Karena binding sudah putus, pindah sel saat
+    // masih mengedit harus ikut mengganti isi editor — kalau tidak, Enter
+    // menyimpan teks sel sebelumnya ke sel yang baru.
     changed text => {
-        if (!root.editing) { editor.text = root.text; }
+        if (!root.editing || editor.text != root.text) { editor.text = root.text; }
     }
 }
 

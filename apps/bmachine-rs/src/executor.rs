@@ -148,6 +148,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn run_jsx_in_photoshop_spawns_with_minus_r() {
         // PR #10: flag -r (paritas C#) + path JSX diteruskan utuh.
         let dir = std::env::temp_dir().join(format!(

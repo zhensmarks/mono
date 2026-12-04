@@ -212,6 +212,12 @@ component SettingRow inherits VerticalLayout {
             // baris (mis. chip + pratinjau di "Gaya toggle").
             spacing: 8px;
             horizontal-stretch: stacked ? 1 : 0;
+            // Item 12 (permintaan abeng 4 Des 2026): lebar kontrol
+            // seragam minimal 200px supaya tepi kanan/lebar tombol,
+            // textbox, dan dropdown tidak "menclok" beda-beda antar
+            // baris dari atas ke bawah. min-width (bukan width) agar
+            // kontrol yang memang lebih lebar tetap utuh.
+            min-width: 200px;
             @children
         }
     }
@@ -1070,6 +1076,8 @@ export component SettingsView inherits Rectangle {
     callback open-url(string);
     // ShortcutConfig sama seperti C#: trigger direkam, disimpan ke SQLite, lalu hook aktif diperbarui.
     callback start-recording-shortcut();
+    // Kosongkan/nonaktifkan shortcut (4 Des 2026).
+    callback clear-shortcut();
     callback cancel-recording-shortcut();
     in-out property <bool> recording-shortcut: false;
     in-out property <string> current-shortcut-label: "Shift + Mouse Middle"; // default C# TriggerConfig (Mouse/Middle/Shift) — di-overwrite Rust saat startup
@@ -5978,6 +5986,13 @@ export component SettingsView inherits Rectangle {
                                             if (root.recording-shortcut) { root.cancel-recording-shortcut(); }
                                             else { root.start-recording-shortcut(); }
                                         }
+                                    // Hapus shortcut (4 Des 2026): kosongkan trigger — user bisa pakai app tanpa hotkey global.
+                                    Btn {
+                                        label: "Hapus";
+                                        variant: "ghost";
+                                        enabled: !root.recording-shortcut;
+                                        clicked => { root.clear-shortcut(); }
+                                    }
                                     }
                                 }
                                 if root.stacked : VerticalLayout {
@@ -6011,6 +6026,13 @@ export component SettingsView inherits Rectangle {
                                             if (root.recording-shortcut) { root.cancel-recording-shortcut(); }
                                             else { root.start-recording-shortcut(); }
                                         }
+                                    // Hapus shortcut (4 Des 2026): kosongkan trigger — user bisa pakai app tanpa hotkey global.
+                                    Btn {
+                                        label: "Hapus";
+                                        variant: "ghost";
+                                        enabled: !root.recording-shortcut;
+                                        clicked => { root.clear-shortcut(); }
+                                    }
                                     }
                                 }
                             }

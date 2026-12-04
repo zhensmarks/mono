@@ -378,6 +378,12 @@ fn vk_to_display(vk: u32) -> String {
 }
 
 fn shortcut_label(config: &RadialShortcutConfig) -> String {
+    // 4 Des 2026: state "dihapus/nonaktif" = config yang sudah ditolak
+    // `radial_trigger_rejected` (Mouse kiri tanpa modifier). Label harus
+    // jujur "Tidak ada (nonaktif)", bukan "Mouse Left".
+    if radial_trigger_rejected(config) {
+        return "Tidak ada (nonaktif)".to_string();
+    }
     // Urutan modifier = paritas C# TriggerConfig.ToString():
     // Ctrl, Shift, Alt, Win ("Shift + Win + '" — bukan "Win + Shift").
     let mut parts = Vec::new();
@@ -1553,14 +1559,21 @@ fn window_looks_maximized(win: &slint::Window) -> bool {
     let Some((sw, sh)) = fullscreen::screen_size() else {
         return false;
     };
-    // Maksimal/fullscreen menurut classify_coverage (selebar layar
-    // + setinggi work area, toleransi 80px — pola fullscreen.rs).
-    // Hanya penjaga simpan: false-positive di sini cuma menunda
-    // satu tick autosave / menulis State=Maximized saat tutup.
-    matches!(
-        fullscreen::classify_coverage(size.width as i32, size.height as i32, sw, sh),
-        fullscreen::ScreenState::Maximized | fullscreen::ScreenState::Fullscreen
-    )
+    // Penjaga simpan: geometri menutupi layar. Toleransi KETAT 8px
+    // (`geometry_covers_screen`) — 4 Des 2026, keluhan "ukuran window
+    // selalu reset": dulu memakai `classify_coverage` yang bertoleransi
+    // 80px, jadi window besar yang BUKAN maximise (mis. selebar layar
+    // + setinggi work area − 1px) dianggap maximise → `save_window_state_to_db`
+    // menulis State saja dan UKURAN/POSISI tidak pernah tersimpan,
+    // sehingga relaunch kembali ke geometri lama.
+    geometry_covers_screen(size.width as i32, size.height as i32, sw, sh)
+}
+
+/// Geometri benar-benar menutupi layar (±8px) — hanya ini yang
+/// dianggap maximise untuk penjaga simpan geometri. Dipisah jadi
+/// fungsi murni supaya bisa di-unit-test.
+fn geometry_covers_screen(w: i32, h: i32, sw: i32, sh: i32) -> bool {
+    w >= sw - 8 && h >= sh - 8
 }
 
 /// State maximize efektif window utama: flag yang dilacak sendiri
@@ -1603,12 +1616,25 @@ fn save_window_state_to_db(
         Ok(g) => g,
         Err(poisoned) => poisoned.into_inner(),
     };
+    let size = ui.window().size();
+    let pos = ui.window().position();
+    // 4 Des 2026 — AKAR keluhan "ukuran window selalu reset":
+    // window yang di-MINIMIZE (atau disembunyikan) dilaporkan Windows
+    // sebagai 160x28 di (-32000,-32000). Kode lama hanya menahan
+    // POSISI sentinel itu, tapi ukuran 160x28 tetap ditulis →
+    // `parse_saved_window_size` menolaknya (min 520x500) → relaunch
+    // jatuh ke default 960x640 sementara posisi lama tetap dipakai.
+    // Persis gejala yang dilaporkan ("posisi aman, ukuran reset").
+    // Sekarang: geometri tidak masuk akal (minimize/transisi) →
+    // jangan tulis apa pun, termasuk State — state terakhir yang
+    // benar tetap utuh.
+    if !plausible_window_geometry(size.width, size.height, pos.x, pos.y) {
+        return;
+    }
     if maximized {
         let _ = guard.set("Configs.Window.State", "Maximized", "String");
         return;
     }
-    let size = ui.window().size();
-    let pos = ui.window().position();
     let _ = guard.set("Configs.Window.Width", &size.width.to_string(), "String");
     let _ = guard.set(
         "Configs.Window.Height",
@@ -1624,6 +1650,14 @@ fn save_window_state_to_db(
         let _ = guard.set("Configs.Window.X", &pos.x.to_string(), "String");
         let _ = guard.set("Configs.Window.Y", &pos.y.to_string(), "String");
     }
+}
+
+/// Geometri window yang layak disimpan sebagai ukuran/posisi restore.
+/// Menolak sentinel minimize Windows (`-32000`) dan ukuran di bawah
+/// batas minimum port (520x500 — sama dengan `parse_saved_window_size`).
+/// Fungsi murni supaya bisa di-unit-test.
+fn plausible_window_geometry(w: u32, h: u32, x: i32, y: i32) -> bool {
+    x > -10000 && y > -10000 && w >= 520 && h >= 500
 }
 
 /// Simpan posisi Dynamic Bar (logis) ke DB. Hanya X/Y — lebar dan
@@ -2475,10 +2509,11 @@ fn apply_live_to_state(
         .map(|(i, c)| widths.get(&i).copied().unwrap_or(c.width_px))
         .collect();
     let cols = sheets_api::to_dyn_columns(&fetch.live, Some(&widths_vec));
-    // Acuan lebar = heuristik sheet SEBELUM override DB (C#
-    // OriginalWidthPixels dari metadata) — supaya lebar dari DB
-    // yang berbeda ikut tersinkron ke sheet saat Simpan.
-    st.set_loaded_widths(fetch.live.columns.iter().map(|c| c.width_px).collect());
+    // Acuan lebar = lebar yang BENAR-BENAR dipakai grid (DB bila ada,
+    // kalau tidak heuristik) — supaya changed_widths tidak melaporkan
+    // selisih palsu dan Simpan pertama tidak menulis ulang lebar kolom
+    // ke sheet tanpa resize dari pengguna.
+    st.set_loaded_widths(widths_vec.clone());
     st.set_live_columns(
         cols,
         fetch.live.key_col,
@@ -4930,6 +4965,36 @@ mod radial_settings_tests {
         assert_eq!(parse_saved_window_size("960", ""), None);
         assert_eq!(parse_saved_window_size("", ""), None);
     }
+
+    #[test]
+    fn geometry_covers_screen_is_strict() {
+        // 1280x800 (layar VM): 80px-toleransi LAMA akan menganggap
+        // 1280x720 "maximised" → geometri tidak tersimpan (keluhan
+        // 4 Des 2026). Sekarang harus ketat.
+        assert!(!geometry_covers_screen(1280, 720, 1280, 800));
+        assert!(!geometry_covers_screen(1200, 800, 1280, 800));
+        assert!(!geometry_covers_screen(1271, 791, 1280, 800));
+        // cukup dekat (<=8px) baru dianggap menutupi layar
+        assert!(geometry_covers_screen(1272, 792, 1280, 800));
+        assert!(geometry_covers_screen(1280, 800, 1280, 800));
+        assert!(geometry_covers_screen(1920, 1080, 1920, 1080));
+            }
+
+            #[test]
+            fn plausible_geometry_rejects_minimize_sentinel() {
+                // Windows melaporkan window minimize = 160x28 @ (-32000,-32000).
+                // Dulu ukuran itu ikut tersimpan → restore menolaknya → window
+                // kembali ke default 960x640 ("ukuran selalu reset", 4 Des 2026).
+                assert!(!plausible_window_geometry(160, 28, -32000, -32000));
+                assert!(!plausible_window_geometry(160, 28, 560, -32000));
+                // ukuran di bawah minimum port juga ditolak
+                assert!(!plausible_window_geometry(519, 720, 10, 10));
+                assert!(!plausible_window_geometry(1000, 499, 10, 10));
+                // geometri normal diterima
+                assert!(plausible_window_geometry(520, 500, 0, 0));
+                assert!(plausible_window_geometry(1000, 720, 10, 10));
+                assert!(plausible_window_geometry(1259, 760, 0, 0));
+            }
 
     #[test]
     fn saved_window_pos_skips_zero() {
@@ -7965,6 +8030,40 @@ fn spawn_trello_checklist_duplicate(
     });
 }
 
+/// Tambah item checklist (`POST /checklists/{id}/checkItems`) dari panel
+/// detail AppWindow — permintaan abeng 4 Des 2026 (user bisa menambah
+/// item sendiri, bukan hanya menduplikat checklist). Sukses -> toast +
+/// muat ulang checklist kartu.
+fn spawn_trello_check_item_add(
+    ui_weak: slint::Weak<AppWindow>,
+    base_url: String,
+    api_key: String,
+    token: String,
+    card_id: String,
+    checklist_id: String,
+    name: String,
+) {
+    std::thread::spawn(move || {
+        let res = trello_api::TrelloApiService::add_check_item(
+            &base_url,
+            &api_key,
+            &token,
+            &checklist_id,
+            &name,
+        );
+        let _ = ui_weak.upgrade_in_event_loop(move |u| match res {
+            Ok(()) => {
+                u.set_toast(slint::SharedString::from("Item checklist ditambahkan"));
+                load_checklists_into_app(u.as_weak(), card_id);
+            }
+            Err(e) => {
+                eprintln!("[trello] add_check_item gagal: {}", e);
+                u.set_toast(slint::SharedString::from("Gagal menambah item checklist"));
+            }
+        });
+    });
+}
+
 /// Hapus checklist (DELETE /checklists/{id} — C#
 /// `DeleteChecklist`): sukses -> toast + muat ulang (hapus
 /// "#EDITING <owner>" mengembalikan badge jadi TODO); gagal ->
@@ -8094,14 +8193,18 @@ fn spawn_card_window_checklist_write(
                 extra == "complete",
             ),
             "duplicate" => trello_api::TrelloApiService::duplicate_checklist(
-                &base_url,
-                &api_key,
-                &token,
-                &card_id,
-                if arg.trim().is_empty() { None } else { Some(arg.as_str()) },
-                &extra,
-            )
-            .map(|_| ()),
+                            &base_url,
+                            &api_key,
+                            &token,
+                            &card_id,
+                            if arg.trim().is_empty() { None } else { Some(arg.as_str()) },
+                            &extra,
+                        )
+                        .map(|_| ()),
+                        // Tambah item (4 Des 2026): arg = checklist-id, extra = nama item.
+                        "additem" => trello_api::TrelloApiService::add_check_item(
+                            &base_url, &api_key, &token, &arg, &extra,
+                        ),
             _ => trello_api::TrelloApiService::delete_checklist(
                 &base_url, &api_key, &token, &arg,
             ),
@@ -8114,6 +8217,10 @@ fn spawn_card_window_checklist_write(
             "duplicate" => (
                 "Checklist diduplikasi — kartu jadi DONE",
                 "Gagal menduplikat checklist",
+            ),
+            "additem" => (
+                "Item checklist ditambahkan",
+                "Gagal menambah item checklist",
             ),
             _ => ("Checklist dihapus", "Gagal menghapus checklist"),
         };
@@ -10556,6 +10663,7 @@ mod radial_window_tests {
     }
 
     #[test]
+    #[cfg(not(windows))]
     fn radial_to_front_is_noop_off_windows() {
         // Di luar Windows tidak ada roda C# yang menyaingi — helper
         // harus no-op (false) dan tidak panic.
@@ -10563,6 +10671,7 @@ mod radial_window_tests {
     }
 
     #[test]
+    #[cfg(not(windows))]
     fn hide_from_taskbar_is_noop_off_windows() {
         // Di luar Windows tidak ada taskbar Windows — helper harus
         // no-op (false) dan tidak panic, untuk semua judul window
@@ -14682,7 +14791,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let sidebar_width = ex_db_get(&db, "Configs.Explorer.SidebarWidth")
             .parse::<f32>()
             .unwrap_or(120.0)
-            .clamp(80.0, 240.0);
+            .clamp(80.0, 400.0);
         ui.set_ex_set_sidebar_visible(sidebar_visible);
         ui.set_ex_set_sidebar_width(sidebar_width);
         ui.set_ex_sidebar_visible(sidebar_visible);
@@ -14909,6 +15018,17 @@ fn main() -> Result<(), slint::PlatformError> {
             // default lebar penuh (false) bila belum pernah disimpan.
             if let Some(v) = db_guard.get("Dashboard.LogPanelCollapsed") {
                 ui.set_log_panel_collapsed(v.eq_ignore_ascii_case("true") || v == "1");
+            }
+            // Lebar panel detail Trello tersimpan (4 Des 2026, paritas
+            // C# UnifiedTrelloViewModel → `UnifiedTrello.DetailPanelWidth`,
+            // clamp 320–650). Tanpa kunci/rusak → biarkan 0 (default
+            // 400/320 di .slint).
+            if let Some(v) = db_guard.get("UnifiedTrello.DetailPanelWidth") {
+                if let Ok(dw) = v.trim_matches('"').parse::<f32>() {
+                    if dw >= 320.0 {
+                        ui.set_trello_detail_w_user(dw.clamp(320.0, 650.0));
+                    }
+                }
             }
             // Tab FILES Panel Samping (1 Des 2026):
             // Settings.Dash.Explorer — default tampil (true).
@@ -15906,6 +16026,10 @@ fn main() -> Result<(), slint::PlatformError> {
                     }
                 }
             }
+            // Acuan lebar = lebar yang tampil sekarang (cegah
+            // changed_widths melaporkan semua kolom "berubah" saat
+            // Simpan pertama sesudah restart offline).
+            st.set_loaded_widths(st.columns.iter().map(|c| c.width_px).collect());
         }
         st.drafts = load_sheet_drafts(&db);
         // Pulihkan draft ke grid (hanya yang nilai aslinya masih cocok —
@@ -17767,7 +17891,9 @@ fn main() -> Result<(), slint::PlatformError> {
         let db_c = db.clone();
         ui.on_ex_save_sidebar(move |visible, width| {
             let Some(ui) = ui_weak.upgrade() else { return; };
-            let width = width.clamp(80.0, 240.0);
+            // 80–400 (4 Des 2026): drag handle sidebar bisa sampai 400px;
+            // dulu 240 membatasi nilai yang tersimpan.
+            let width = width.clamp(80.0, 400.0);
             ex_db_set(
                 &db_c,
                 "Configs.Explorer.SidebarVisible",
@@ -19679,6 +19805,30 @@ fn main() -> Result<(), slint::PlatformError> {
             );
         });
     }
+    // ---- Tambah item checklist (4 Des 2026) — panel detail -> Rust ----
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_add_check_item(move |checklist_id, name| {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            let Some(card_id) = trello_active_card_id(&ui) else {
+                return;
+            };
+            if name.trim().is_empty() || checklist_id.trim().is_empty() {
+                return;
+            }
+            spawn_trello_check_item_add(
+                ui_weak.clone(),
+                ui.get_trello_base_url().to_string(),
+                ui.get_trello_api_key().to_string(),
+                ui.get_trello_token().to_string(),
+                card_id,
+                checklist_id.to_string(),
+                name.to_string(),
+            );
+        });
+    }
     // ---- Lampiran Trello nyata (4 Des 2026) — panel detail -> Rust.
     {
         let ui_weak = ui.as_weak();
@@ -20016,6 +20166,22 @@ fn main() -> Result<(), slint::PlatformError> {
             if let Some(ref db_mutex) = db_clone {
                 if let Ok(mut db_guard) = db_mutex.lock() {
                     let _ = db_guard.set("Dashboard.LogPanelWidth", &w.to_string(), "Float");
+                }
+            }
+        });
+    }
+    // ---- Panel detail Trello: simpan lebar ke DB (paritas C#
+    // UnifiedTrelloViewModel → `UnifiedTrello.DetailPanelWidth`,
+    // clamp 320–650; 4 Des 2026 — dulu hanya sesi sehingga ukuran
+    // pilihan user hilang tiap buka ulang). Dipanggil saat drag
+    // handle dilepas (callback `save-trello-detail-w`). ----
+    {
+        let db_clone = db.clone();
+        ui.on_save_trello_detail_w(move |w| {
+            let w = w.clamp(320.0, 650.0);
+            if let Some(ref db_mutex) = db_clone {
+                if let Ok(mut db_guard) = db_mutex.lock() {
+                    let _ = db_guard.set("UnifiedTrello.DetailPanelWidth", &w.to_string(), "Float");
                 }
             }
         });
@@ -21508,6 +21674,35 @@ fn main() -> Result<(), slint::PlatformError> {
                     // memegang min-width/min-height supaya window bisa
                     // di-resize — pola AppWindow.
                     w.window().set_size(slint::PhysicalSize::new(450, 600));
+                    // Lebar panel detail tersimpan (4 Des 2026, paritas
+                    // C# UnifiedTrelloViewModel): `UnifiedTrello.DetailPanelWidth`
+                    // — 0/kosong = default 400px di .slint.
+                    if let Some(ref db_mutex) = db_cw {
+                        if let Ok(g) = db_mutex.lock() {
+                            if let Some(v) = g.get("UnifiedTrello.DetailPanelWidth") {
+                                if let Ok(dw) = v.trim_matches('"').parse::<f32>() {
+                                    if dw >= 320.0 {
+                                        w.set_detail_w_user(dw.clamp(320.0, 650.0));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    {
+                        let db_save = db_cw.clone();
+                        w.on_save_detail_w(move |dw| {
+                            let dw = dw.clamp(320.0, 650.0);
+                            if let Some(ref db_mutex) = db_save {
+                                if let Ok(mut g) = db_mutex.lock() {
+                                    let _ = g.set(
+                                        "UnifiedTrello.DetailPanelWidth",
+                                        &dw.to_string(),
+                                        "Float",
+                                    );
+                                }
+                            }
+                        });
+                    }
                     // Drag window kini WindowMoveArea di .slint
                     // (3 Des 2026) — wiring drag-start / move-window
                     // dicabut (klik mati sesudah pindah window).
@@ -22085,6 +22280,37 @@ fn main() -> Result<(), slint::PlatformError> {
                                 "duplicate",
                                 card_id,
                                 source_id.to_string(),
+                                name.to_string(),
+                            );
+                        });
+                    }
+                    {
+                        // Tambah item checklist (4 Des 2026): arg =
+                        // checklist-id, extra = nama item.
+                        let ui_weak_a = ui_weak.clone();
+                        let w_weak_a = w.as_weak();
+                        w.on_add_check_item(move |checklist_id, name| {
+                            let Some(card) = w_weak_a.upgrade() else {
+                                return;
+                            };
+                            let idx = card.get_selected_idx() as usize;
+                            let ids = card.get_card_api_ids();
+                            if idx >= ids.row_count() {
+                                return;
+                            }
+                            let Some(card_id) = ids
+                                .row_data(idx)
+                                .map(|s| s.to_string())
+                                .filter(|s| !s.is_empty())
+                            else {
+                                return;
+                            };
+                            spawn_card_window_checklist_write(
+                                w_weak_a.clone(),
+                                ui_weak_a.clone(),
+                                "additem",
+                                card_id,
+                                checklist_id.to_string(),
                                 name.to_string(),
                             );
                         });
@@ -27615,6 +27841,43 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         });
     }
+    {
+        // Hapus/nonaktifkan shortcut radial (permintaan abeng 4 Des 2026):
+        // set config ke state yang sudah ditolak `radial_trigger_rejected`
+        // (Mouse kiri tanpa modifier) → radial tidak pernah terbuka dari
+        // hotkey, dan label jadi "Tidak ada (nonaktif)". Disimpan ke DB
+        // yang sama seperti hasil rekam (`ShortcutConfig`).
+        let shortcut_c = Arc::clone(&shortcut);
+                // `db_for_hook` baru dibuat beberapa blok di bawah — pakai `db`
+                // (sumber yang sama) agar handler ini tetap di tempatnya.
+                let db_c = db.clone();
+        let ui_weak = ui.as_weak();
+        ui.on_clear_shortcut(move || {
+            let cfg = RadialShortcutConfig {
+                Type: 0,
+                MouseButton: 0,
+                Key: 0,
+                Modifiers: 0,
+            };
+            if let Ok(mut current) = shortcut_c.lock() {
+                *current = cfg.clone();
+            }
+            if let Some(ref db_mutex) = db_c {
+                if let Ok(mut db_guard) = db_mutex.lock() {
+                    if let Ok(json) = serde_json::to_string(&cfg) {
+                        let _ = db_guard.set("ShortcutConfig", &json, "String");
+                    }
+                }
+            }
+            if let Some(ui) = ui_weak.upgrade() {
+                ui.set_recording_shortcut(false);
+                ui.set_current_shortcut_label(slint::SharedString::from(shortcut_label(&cfg)));
+                ui.set_toast(slint::SharedString::from(
+                    "Shortcut radial dihapus (nonaktif).",
+                ));
+            }
+        });
+    }
 
     let hook_shortcut = Arc::clone(&shortcut);
     let hook_recording = Arc::clone(&recording);
@@ -29379,8 +29642,11 @@ mod tests {
         // Tanpa root Forja -> nama kosong, tidak siap (dot abu-abu).
         assert_eq!(master_target_display(None), (String::new(), false));
         // Absolut -> nama folder terakhir, siap (dot hijau).
+        // Path absolut harus benar-benar absolut di platform ini
+        // ("/tmp/..." BUKAN absolut di Windows -> siap=false).
+        let abs = std::env::temp_dir().join("out").join("sekolah-src");
         assert_eq!(
-            master_target_display(Some(std::path::Path::new("/tmp/out/sekolah-src"))),
+            master_target_display(Some(abs.as_path())),
             ("sekolah-src".to_string(), true)
         );
         // Relatif (LocalOutput belum diatur) -> nama tetap tampil,
@@ -29423,7 +29689,10 @@ mod tests {
         let scan = RegulerScanState {
             dir: String::new(),
             all: vec![],
-            filter: String::new(),
+            // Filter wajib terisi: tanpa kata kunci Daftar memang
+            // kosong (aturan 2 Des 2026), jadi fallback hanya aktif
+            // saat ada pencarian yang tidak cocok dengan scan.
+            filter: "a".to_string(),
             month: String::new(),
             scanning: false,
         };

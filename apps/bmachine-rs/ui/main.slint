@@ -1329,6 +1329,8 @@ export component AppWindow inherits Window {
     // TODO→DONE) + hapus checklist (DELETE — DONE→TODO).
     callback load-checklists(string);
     callback toggle-check-item(string, bool);
+    // Tambah item checklist sendiri (4 Des 2026) → diteruskan ke Rust.
+    callback add-check-item(string, string);
     callback duplicate-checklist(string, string);
     callback delete-checklist(string);
     // Lampiran Trello nyata (4 Des 2026): muat daftar lampiran
@@ -1720,6 +1722,9 @@ export component AppWindow inherits Window {
     in-out property <bool> recording-shortcut: false;
     in-out property <string> current-shortcut-label: "Shift + Mouse Middle"; // default C# TriggerConfig (Mouse/Middle/Shift) — di-overwrite Rust saat startup
     callback start-recording-shortcut();
+    // Hapus/nonaktifkan shortcut (permintaan abeng 4 Des 2026): user harus
+    // bisa mengosongkan shortcut, bukan hanya menggantinya.
+    callback clear-shortcut();
     callback cancel-recording-shortcut();
     // Radial / Toolbox / Laporkan Bug kini window OS (C#) — callback
     // Rust: buka/tutup window di cursor / tengah window utama.
@@ -2201,9 +2206,14 @@ export component AppWindow inherits Window {
     // Bisa di-resize lewat handle di tepi kiri panel (item 1c,
     // Des 2026): 0 = otomatis (400/320), > 0 = lebar pilihan user
     // (clamp 320–650 ala C# + sisa minimal 330px untuk daftar).
-    // Tidak disimpan ke DB (sesi saja).
-    property <length> trello-detail-w-user: 0px;
+    // 4 Des 2026: DISIMPAN ke DB `UnifiedTrello.DetailPanelWidth`
+    // (kunci yang sama dengan C#) — dulu sesi saja, jadi tiap buka
+    // kembali ke 400/320 dan user merasa "ukuran tidak diingat".
+    in-out property <length> trello-detail-w-user: 0px;
     property <length> trello-detail-w: root.trello-detail-w-user > 0px ? min(root.trello-detail-w-user, max(320px, root.content-width - 336px)) : (root.content-width >= 726px ? 400px : 320px);
+    // Simpan lebar panel detail ke DB (dipanggil saat drag dilepas,
+    // pola sama dengan Dashboard.LogPanelWidth).
+    callback save-trello-detail-w(length);
     // Kolom detail/add-manual sedang terbuka (daftar menyusut).
     property <bool> trello-panel-open: root.selected-card != "" || root.add-manual-open;
     // Single view Trello: saat RUANG TERSEDIA sempit, daftar dan
@@ -3545,6 +3555,7 @@ export component AppWindow inherits Window {
                     comment-posted(t) => { root.comment-posted(t); }
                     load-checklists(id) => { root.load-checklists(id); }
                     toggle-check-item(id, done) => { root.toggle-check-item(id, done); }
+                    add-check-item(id, t) => { root.add-check-item(id, t); }
                     duplicate-checklist(src, name) => { root.duplicate-checklist(src, name); }
                     delete-checklist(id) => { root.delete-checklist(id); }
                     load-attachments(id) => { root.load-attachments(id); }
@@ -3588,17 +3599,29 @@ export component AppWindow inherits Window {
                     property <length> press-x: 0px;
                     property <length> start-w: 0px;
                     property <bool> dragging: false;
+                    // Delta dihitung dari posisi KURSOR ABSOLUT, bukan dari
+                    // `mouse-x` relatif handle: handle ikut BERGESER saat
+                    // lebar berubah (x = width − lebar − 8), jadi delta
+                    // relatif ikut menghitung pergeseran panel sendiri →
+                    // umpan balik → drag tersendat/glitch (keluhan 4 Des
+                    // 2026). `handle-abs` = x handle + mouse-x = posisi
+                    // kursor di koordinat induk, tidak terpengaruh.
+                    property <length> press-abs: 0px;
                     pointer-event(ev) => {
                         if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
                             self.press-x = self.mouse-x;
+                            self.press-abs = trello-detail-resize.x + self.mouse-x;
                             self.start-w = root.trello-detail-w;
                             self.dragging = true;
                         } else if (ev.kind == PointerEventKind.up) {
-                            self.dragging = false;
+                            if (self.dragging) {
+                                self.dragging = false;
+                                root.save-trello-detail-w(root.trello-detail-w-user);
+                            }
                         } else if (ev.kind == PointerEventKind.move && self.dragging) {
                             // Handle di tepi kiri panel: geser kiri =
-                            // panel melebar (mouse-x − press-x negatif).
-                            root.trello-detail-w-user = clamp(self.start-w - (self.mouse-x - self.press-x), 320px, 650px);
+                            // panel melebar (abs − press-abs negatif).
+                            root.trello-detail-w-user = clamp(self.start-w - ((trello-detail-resize.x + self.mouse-x) - self.press-abs), 320px, 650px);
                         }
                     }
                 }
@@ -3611,10 +3634,14 @@ export component AppWindow inherits Window {
             // Klik kanan / × = tutup panel (tanpa menyimpan).
             // Ukuran C# tetap (tanpa ui-scale): header 16px,
             // input 200px, tombol Import 38px.
-            Rectangle {
+            // Pakai `if`, bukan `visible`: panel dengan `visible:false` tetap
+            // hidup sehingga binding satu arah `text: root.manual-input` di
+            // TextInput-nya PUTUS setelah user mengetik — buka panel lagi
+            // menampilkan teks lama. Dengan `if`, TextInput dibuat ulang tiap
+            // panel dibuka (dan nilai root.manual-input memang di-clear).
+            if root.current-tab == "HOME" && root.add-manual-open : Rectangle {
                 x: root.trello-single-view ? 0px : parent.width - root.trello-detail-w; y: 0;
                 width: root.trello-single-view ? parent.width : root.trello-detail-w; height: 100%;
-                visible: root.current-tab == "HOME" && root.add-manual-open;
                 background: Design.card-bg;
                 border-color: Design.separator;
                 border-width: 1px;
@@ -3856,17 +3883,32 @@ export component AppWindow inherits Window {
             // − 200px; kursor ew-resize saat hover. Sembunyi saat
             // panel diciutkan — strip 44px tidak bisa di-resize.)
             log-resize-handle := Rectangle {
-                width: root.show-logpanel && !root.log-panel-collapsed ? 8px : 0px;
+                // Celah 8px SELALU ada saat panel terbuka — termasuk saat
+                // diciutkan (4 Des 2026, keluhan abeng: "expand ada jarak,
+                // collapse jadi tidak ada jarak"). `content-width` di atas
+                // memang sudah mengurangi 8px di kedua keadaan, jadi dulu
+                // ada 8px yang hilang saat collapsed.
+                width: root.show-logpanel ? 8px : 0px;
                 height: 100%;
-                visible: root.show-logpanel && !root.log-panel-collapsed;
+                visible: root.show-logpanel;
                 background: transparent;
-                handle-touch := TouchArea {
+                // Drag hanya saat panel terbuka penuh (strip 44px tidak
+                // bisa di-resize); saat collapsed zona ini tidak menangkap
+                // klik apa pun (tanpa TouchArea).
+                if !root.log-panel-collapsed : handle-touch := TouchArea {
                     mouse-cursor: ew-resize;
                     property <length> press-x: 0px;
                     property <bool> dragging: false;
+                    // Delta dari kursor ABSOLUT (x handle + mouse-x) —
+                    // handle bergeser saat lebar panel berubah, jadi
+                    // `mouse-x` relatif menghasilkan umpan balik →
+                    // drag tersendat (perbaikan 4 Des 2026, pola sama
+                    // dengan handle panel detail Trello).
+                    property <length> press-abs: 0px;
                     pointer-event(ev) => {
                         if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
                             self.press-x = self.mouse-x;
+                            self.press-abs = log-resize-handle.x + self.mouse-x;
                             self.dragging = true;
                         } else if (ev.kind == PointerEventKind.up) {
                             if (self.dragging) {
@@ -3875,8 +3917,8 @@ export component AppWindow inherits Window {
                             }
                         } else if (ev.kind == PointerEventKind.move && self.dragging) {
                             // Handle di tepi kiri panel: geser kiri =
-                            // panel melebar (mouse-x − press-x negatif).
-                            root.log-panel-width = max(180px, min(root.width - 200px, root.log-panel-width - (self.mouse-x - self.press-x)));
+                            // panel melebar (delta negatif).
+                            root.log-panel-width = max(180px, min(root.width - 200px, root.log-panel-width - ((log-resize-handle.x + self.mouse-x) - self.press-abs)));
                         }
                     }
                 }
@@ -3891,7 +3933,7 @@ export component AppWindow inherits Window {
                 height: 100%;
                 visible: root.show-logpanel;
                 flat: root.chrome-wrapped;
-                collapsed: root.log-panel-collapsed;
+                collapsed <=> root.log-panel-collapsed;
                 toggle-collapsed() => { root.log-panel-collapsed = !root.log-panel-collapsed; }
                 show-explorer-tab: root.app-dash-explorer-visible;
                 show-doc-tab: !root.doc-detached;
@@ -4221,6 +4263,7 @@ export component AppWindow inherits Window {
         recording-shortcut <=> root.recording-shortcut;
         current-shortcut-label <=> root.current-shortcut-label;
         start-recording-shortcut() => { root.start-recording-shortcut(); }
+        clear-shortcut() => { root.clear-shortcut(); }
         cancel-recording-shortcut() => { root.cancel-recording-shortcut(); }
         save-account-settings() => { root.save-account-settings(); }
         appearance-changed() => { root.apply-appearance(); }
@@ -4264,13 +4307,37 @@ export component AppWindow inherits Window {
         toast(text) => { root.toast = text; }
         check-update() => { root.check-update(); }
     }
-    // ===== Explorer Settings (tampilan tersendiri, C#
-    // ExplorerSettingsView — BUKAN grup Settings). Dibuka dari tombol
-    // "⚙ Explorer" di sidebar Explorer. Klik kanan = kembali. =====
-    ExplorerSettingsView {
-        x: root.chrome-wrapped ? 8px : 0px; y: root.chrome-overlay-y;
-        width: root.width - (root.chrome-wrapped ? 16px : 0px); height: root.height - root.chrome-overlay-y - root.chrome-content-bottom;
-        visible: root.overlay-view == "EXPLORER-SETTINGS";
+    // ===== Explorer Settings (POPUP, item 4 — 4 Des 2026) =====
+    // Dulu tampilan PENUH di dalam window (menggantikan seluruh isi,
+    // termasuk di window Explorer mandiri). Kini popup mengambang:
+    // scrim gelap + kartu terpusat berisi ExplorerSettingsView.
+    // Binding properti TIDAK berubah (view tetap di pohon AppWindow),
+    // jadi jalur simpan/browse/ComboBox tetap jalan seperti semula.
+    // Tutup: klik scrim, klik kanan, tombol back (klik kanan di view
+    // sudah memanggil back()), atau Esc (jalur Esc yang ada).
+    if root.overlay-view == "EXPLORER-SETTINGS" : Rectangle {
+        x: 0; y: 0; width: 100%; height: 100%;
+        background: #00000080;
+        ex-set-scrim := TouchArea {
+            clicked => { root.overlay-view = ""; }
+            pointer-event(e) => {
+                if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) { root.overlay-view = ""; }
+            }
+        }
+        Rectangle {
+            width: min(680px, root.width - 40px);
+            height: min(640px, root.height - 40px);
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
+            background: Design.card-bg;
+            border-color: Design.separator;
+            border-width: 1px;
+            border-radius: Design.radius-lg;
+            clip: true;
+            // Penahan klik: klik di dalam kartu tidak menutup popup.
+            ex-set-card-touch := TouchArea { }
+            ExplorerSettingsView {
+                x: 0; y: 0; width: 100%; height: 100%;
         exp-path <=> root.ex-set-path;
         exp-view <=> root.ex-set-view;
         exp-sort <=> root.ex-set-sort;
@@ -4308,6 +4375,8 @@ export component AppWindow inherits Window {
         popup-result-seq <=> root.popup-result-seq;
         combo-popup-model <=> root.combo-popup-model;
         open-combo-popup(ax, ay, aw, ah, id, idx) => { root.open-combo-popup(ax, ay, aw, ah, id, idx); }
+            }
+        }
     }
     // (Toolbox kini window OS — lihat ToolboxWindow di ui/windows.slint.)
     SheetsView {
@@ -4674,6 +4743,7 @@ export component AppWindow inherits Window {
                             comment-posted(t) => { root.comment-posted(t); }
                             load-checklists(id) => { root.load-checklists(id); }
                             toggle-check-item(id, done) => { root.toggle-check-item(id, done); }
+                    add-check-item(id, t) => { root.add-check-item(id, t); }
                             duplicate-checklist(src, name) => { root.duplicate-checklist(src, name); }
                             delete-checklist(id) => { root.delete-checklist(id); }
                             load-attachments(id) => { root.load-attachments(id); }

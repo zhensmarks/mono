@@ -657,8 +657,14 @@ pub struct SpreadsheetState {
     /// Cache indeks jendela terakhir (posisi jendela -> indeks
     /// absolut) — dipakai view_row_absolute supaya edit/fill/clear
     /// saat filter aktif TIDAK memakai posisi jendela. Diisi tiap
-    /// view_window; valid bila panjangnya == loaded.len().
+    /// view_window. `view_source_len` menyimpan panjang `display`
+    /// saat cache diisi: cache dianggap valid bila sumbernya masih
+    /// sama (BUKAN dengan membandingkan panjang cache — saat filter
+    /// aktif cache berisi indeks terfilter, jadi panjangnya lebih
+    /// kecil dari jumlah baris dan dulu selalu dianggap tidak valid
+    /// sehingga edit mendarat di baris yang salah).
     view_cache: std::cell::RefCell<Vec<usize>>,
+    view_source_len: std::cell::Cell<usize>,
 }
 
 /// Jumlah baris per halaman jendela grid.
@@ -684,6 +690,23 @@ impl SpreadsheetState {
         key_column: Option<usize>,
     ) -> Self {
         let anchors = build_anchors(&loaded, first_sheet_row, column_count, key_column);
+        // Kolom model awal harus sepanjang `column_count` — dulu selalu
+        // 7 kolom lokal, sehingga sheet 3 kolom (atau 20 kolom live
+        // sebelum set_live_columns) menampilkan jumlah/lebar kolom yang
+        // salah: toggle sembunyi, changed_widths, dan grid ikut meleset.
+        let mut columns = crate::sheet_model::local_columns();
+        columns.truncate(column_count);
+        while columns.len() < column_count {
+            let i = columns.len();
+            columns.push(crate::sheet_model::DynColumn {
+                letter: String::new(),
+                header: format!("KOLOM {}", i + 1),
+                kind: crate::sheet_model::SheetColKind::Text,
+                locked: false,
+                items: Vec::new(),
+                width_px: 110.0,
+            });
+        }
         Self {
             sheet_id,
             sheet_name,
@@ -691,7 +714,7 @@ impl SpreadsheetState {
             column_count,
             key_column,
             headers: Vec::new(),
-            columns: crate::sheet_model::local_columns(),
+            columns,
             live: false,
             page_start: 0,
             page_size: SHEET_PAGE_SIZE,
@@ -706,6 +729,7 @@ impl SpreadsheetState {
             zoom_level: 1.0,
             loaded_widths: Vec::new(),
             view_cache: std::cell::RefCell::new(Vec::new()),
+            view_source_len: std::cell::Cell::new(0),
         }
     }
 
@@ -740,6 +764,7 @@ impl SpreadsheetState {
         h.resize(self.column_count, false);
         self.hidden = h;
         self.view_cache.borrow_mut().clear();
+        self.view_source_len.set(0);
     }
 
     /// Kembali ke model lokal 7 kolom (offline / tanpa kredensial).
@@ -761,6 +786,7 @@ impl SpreadsheetState {
         h.resize(self.column_count, false);
         self.hidden = h;
         self.view_cache.borrow_mut().clear();
+        self.view_source_len.set(0);
     }
 
     // ===== Filter tampil + sembunyikan kolom + lebar (4 Des 2026) =====
@@ -772,6 +798,7 @@ impl SpreadsheetState {
         self.date_filter = date;
         self.page_start = 0;
         self.view_cache.borrow_mut().clear();
+        self.view_source_len.set(0);
     }
 
     /// True bila ada filter aktif (teks tak-kosong / tanggal).
@@ -822,6 +849,7 @@ impl SpreadsheetState {
             .map(|&i| self.first_sheet_row + i as i32)
             .collect();
         *self.view_cache.borrow_mut() = idx;
+        self.view_source_len.set(display.len());
         SheetView {
             win_display,
             win_loaded,
@@ -838,9 +866,11 @@ impl SpreadsheetState {
     /// setiap perubahan filter langsung push).
     pub fn view_row_absolute(&self, window_row: usize) -> usize {
         let cache = self.view_cache.borrow();
-        // Cache jendela tanpa filter panjangnya = seluruh baris tampil
-        // (loaded + pending); bila sama, pemetaan cache valid.
-        if cache.len() == self.loaded.len() + self.pending_rows.len() {
+        // Cache valid bila sumber `display` saat view_window terakhir
+        // masih sama panjangnya dengan tampilan sekarang. Saat filter
+        // aktif cache berisi INDEKS TERFILTER (lebih pendek), jadi
+        // jangan membandingkan panjang cache dengan jumlah baris.
+        if self.view_source_len.get() == self.loaded.len() + self.pending_rows.len() {
             if let Some(&abs) = cache.get(self.page_start + window_row) {
                 return abs;
             }
@@ -921,9 +951,19 @@ impl SpreadsheetState {
             .collect()
     }
 
-    /// Simpan lebar saat dimuat (acuan changed_widths — diisi main.rs
-    /// dari lebar heuristik SEBELUM override DB).
+    /// Simpan lebar saat dimuat: jadikan acuan changed_widths DAN
+    /// terapkan ke kolom sekarang. Kalau hanya acuan yang disimpan,
+    /// selisih lebar default vs acuan (mis. 110 vs 100) langsung
+    /// dilaporkan sebagai "berubah" dan tiap Simpan pertama menulis
+    /// ulang lebar kolom ke sheet tanpa ada resize dari pengguna.
     pub fn set_loaded_widths(&mut self, widths: Vec<f32>) {
+        for (i, w) in widths.iter().enumerate() {
+            if *w > 0.0 {
+                if let Some(c) = self.columns.get_mut(i) {
+                    c.width_px = *w;
+                }
+            }
+        }
         self.loaded_widths = widths;
     }
 

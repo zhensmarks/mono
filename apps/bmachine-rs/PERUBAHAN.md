@@ -1,3 +1,99 @@
+## 2026-12-04 (malam, batch 4) - item 10 & 12 dari `DAFTAR_KERJA.md`
+
+- **Item 10 - dynamic bar/island** (`ui/notch.slint`)
+  - Teks tidak lagi lewat tombol: judul halaman `width: 115px; overflow: elide`; klaster tengah (baterai/timer/jam) lebar `max(root.body-w - 176.5px, 60px)` (dulu konstan 238px, di halaman notice 320px menabrak tombol kanan); teks jam `overflow: elide`.
+  - Navigasi: tombol panah tetap (anchor tepi panel), dot 6 halaman tetap klik-loncat, BARU: roda mouse di area island = halaman sebelumnya/berikutnya (wrap), hanya saat panel terbuka. Dipasang sebagai `scroll-event` di `island-touch` - tombol halaman menolak scroll sehingga event turun ke latar; tidak ada elemen/z-order baru.
+- **Item 12 - lebar kontrol rata** (`ui/settings.slint`)
+  - Kolom kontrol `SettingRow` kini `min-width: 200px`: semua tombol/textbox/dropdown baris Settings mulai dari lebar sama (dulu campur 104/120/140/148/176px). Kontrol yang memang lebih lebar tidak dipotong (`min-width`, bukan `width`).
+  - Sisa: kontrol di luar Settings.
+- Build final batch 4: `build-b16.log` = EXIT=0, `cargo test --offline` (`test-b16.log`) = **492 lulus / 0 gagal / 1 diabaikan / EXIT=0**. Exe disalin ke `D:\VMs\_share\bmachine-rs\bmachine.exe` (18:13).
+
+## 2026-12-04 (malam, batch 3) — item 6/7/8 + 9/11/13 dari `DAFTAR_KERJA.md`
+
+- **Item 6 — teks card detail bisa diblok + copy** (`ui/trello-detail.slint`)
+  - Deskripsi & isi komentar tidak lagi dirender `MarkdownView` (Slint `Text` tidak bisa di-select); sekarang `TextInput` **read-only** (`read-only: true`, `single-line: false`, `wrap: word-wrap`) → teks bisa diblok, copy, dan Ctrl+A. Toolbar format tetap hanya di editor (perilaku Trello).
+  - Konsekuensi yang disadari: markdown tampil apa adanya (tanpa bold/italic ter-render) karena keterbatasan Slint — kalau abeng lebih mau ter-render tapi tidak bisa diblok, tinggal dibalik.
+- **Item 7a — tambah item checklist sendiri** (`ui/trello-detail.slint`, `src/main.rs`, `src/trello_api.rs`)
+  - Di tiap header checklist ada baris input "+ item" (Enter atau tombol +) → callback `add-check-item(checklist-id, nama)`.
+  - Rust: `TrelloApiService::add_check_item` (POST `/checklists/{id}/checkItems?name=…&pos=bottom`), `spawn_trello_check_item_add` (AppWindow) dan `spawn_card_window_checklist_write(..., "additem", ...)` (window Trello), sukses = toast + reload checklist.
+- **Item 7b — klik kartu lain menutup sub-panel lama** (`ui/windows.slint`)
+  - Window Trello (`CardListWindow`) dulu tidak mengikat `sub-panel` ke window → pindah kartu membiarkan sub-panel (comment/checklist/move/attachment) menempel. Sekarang ada `detail-sub-panel` + `changed selected-idx => { sub-panel=""; comment-draft=""; added-count=0 }` dan `sub-panel <=> root.detail-sub-panel`.
+  - AppWindow (panel embedded) sudah benar (reset `detail-panel` di klik kartu).
+- **Item 8 — Move jadi autocomplete** (`ui/trello-detail.slint`)
+  - Panel MOVE dapat dua kotak pencarian (board & list) di atas daftarnya; daftar tersaring live dengan `starts-with` (Slint 1.19 tidak punya `contains`), case-insensitive, + tombol CONFIRM MOVE tetap. Query direset tiap panel dibuka.
+- **Item 9 — window Comment bisa dipindah & di-resize** (`ui/windows.slint`)
+  - Penyebab tidak bisa di-resize: `comment-back-touch` (TouchArea penuh window, penangkap klik-kanan) menutupi zona resize 8px → kini di-inset 8px (`root.width - 16px`). Sama untuk `cardlist-back-touch`.
+  - Penyebab tidak bisa dipindah: drag manual `drag-start()/move-window()` (kurang andal) → diganti `WindowMoveArea` bawaan Slint di titlebar dan strip headless (pola CardListWindow). Catatan: double-click titlebar untuk maximize hilang (WindowMoveArea tak punya callback itu); maximize lewat tombol titlebar / Win+Up.
+- **Item 11 — shortcut bisa dihapus** (`ui/settings.slint`, `ui/main.slint`, `src/main.rs`)
+  - Tombol **Hapus** di samping "Rekam Shortcut" (dua varian layout) → callback `clear-shortcut()` → Rust menulis `ShortcutConfig` = state yang sudah ditolak `radial_trigger_rejected` (Mouse kiri tanpa modifier) sehingga radial tidak pernah membuka dari hotkey; label jadi "Tidak ada (nonaktif)" dan tetap begitu sesudah restart (`shortcut_label` mengembalikan teks itu untuk config kosong).
+- **Item 13 (baru, permintaan abeng) — sidebar Explorer bisa di-resize** (`ui/explorer.slint`, `explorer-settings.slint`, `src/main.rs`)
+  - Handle 8px di tepi kanan sidebar Quick Access (muncul saat sidebar tampil & window ≥700px), delta drag dari kursor absolut, clamp 80–400px, disimpan saat drag dilepas lewat `save-sidebar-req` (kunci `Configs.Explorer.SidebarWidth` + sinkron nilai Settings). Batas Settings dinaikkan 240 → 400 di load, simpan, dan tombol +.
+- Belum dikerjakan dari daftar: **item 10** (dynamic bar/island: teks jangan lewat tombol + cara pindah kiri-kanan) dan **item 12** (rapikan lebar tombol/textbox/dropdown). Keduanya perlu keputusan desain dari abeng (opsi navigasi mana; lingkup perbaikan lebar).
+- Build: `build-b10.log`/`build-b11.log`/`build-b12.log`/`build-b13.log` gagal semuanya karena bentuk Slint (background di TextInput tidak ada; `y` di dalam layout; `100% - 16px`; `number` bukan tipe; handler scroll-event wajib `accept`), `build-b14.log` = build final yang dipakai.
+
+## 2026-12-04 (malam) — Batch 2 item 3/4 dari `DAFTAR_KERJA.md` (Explorer)
+
+- **Item 3c — tombol "KIRIM KE FORJA" dihapus** (`ui/explorer.slint`)
+  - Dihapus dari command bar Explorer (permintaan abeng). Jalur kirim tetap ada lewat menu konteks (`send-selected-to-batch` masih dipakai di sana).
+  - Bukti: screenshot VM sebelum (build lama) toolbar memuat "KIRIM KE FORJA"; sesudah build baru toolbar hanya `New · Sort · View · Group` (tanpa tombol kirim).
+- **Item 3b — roda mouse di mode List menggeser KIRI/KANAN** (`ui/explorer.slint`)
+  - Slint 1.19 `Flickable` TIDAK punya callback `scroll-event` (compiler: "'scroll-event' is not a callback in Flickable"), jadi roda dipasang di `TouchArea`: callback baru `ExpCard.wheel(length)` + `scroll-event` di `card-touch` (kartu) dan `bg-touch-list` (ruang kosong), aksi di binding `wheel(d)` milik instans List (`list-flick` ada di scope situ).
+  - Penting: `Flickable.content-x` bernilai NEGATIF saat konten digeser ke kanan (dokumentasi Flickable: `scroll-to 100px` → `content-x = -100px`). Versi pertama clamp `0..(content-width-width)` membuat `content-x` selalu dikembalikan ke 0 → tidak ada geseran; sekarang `clamp(content-x - d, min(0px, width - content-width), 0px)`.
+  - Handler wajib `return accept` (EventResult) — bentuk `{ ...; accept }`.
+  - Status: kode + build hijau; verifikasi GUI BELUM (harness klik/roda VM sedang tidak konsisten — lihat catatan bawah).
+- **Item 4 — Explorer Settings jadi POPUP, bukan tampilan penuh** (`ui/main.slint`)
+  - Dulu `ExplorerSettingsView` mengisi seluruh window (`visible: overlay-view == "EXPLORER-SETTINGS"`), termasuk di window Explorer mandiri.
+  - Kini popup mengambang: scrim gelap (`#00000080`) + kartu terpusat `min(680px, width-40) × min(640px, height-40)`, radius + border; klik scrim / klik kanan / Esc = tutup; klik di dalam kartu tidak menutup (TouchArea penahan).
+  - Binding properti TIDAK diubah (view tetap di pohon AppWindow) — jadi simpan/browse/ComboBox View Mode tetap jalan; ini alasan dipilih popup in-window, bukan Window OS terpisah (ExplorerSettingsView punya ~25 properti dua-arah + kanal popup ComboBox yang terikat ke AppWindow; memindah ke Window OS = plumbing besar dan risiko regresi).
+  - Status: build hijau; verifikasi trigger klik BELUM (klik Settings di VM tidak sampai ke app pada run terakhir — lihat catatan).
+- **Item 3a — window Explorer "membesar" saat masuk folder**: BELUM direproduksi. Uji pasif di VM (folder 200 file, layout List, window 1000x720) → rect tetap `10,10,1000x720` sebelum/sesudah Esc dan setelah roda; tidak ada perubahan ukuran window. Perlu skenario persis dari abeng (window sedang kecil, folder mana, layout apa) untuk mengejar penyebabnya.
+- **Catatan alat uji VM (penting untuk sesi berikutnya)**: pada dua run terakhir, klik/roda yang dikirim (`SetCursorPos` + `mouse_event`) TIDAK menghasilkan perubahan apa pun walau `GetForegroundWindow()` = "BMachine" dan rect app benar; diff screenshot hanya berubah di area pill titlebar (x 565–714, y 15–41) yang berdenyut sendiri. Run yang BERHASIL (verifikasi item 2 panel samping, chevron `(980,66)`) memakai pola klik-tunggal setelah `SetForegroundWindow` + screenshot; jadi kegagalan bukan pada koordinat semata. Sebelum menyimpulkan bug, uji dulu dengan target yang efeknya jelas (mis. tombol New yang membuka dropdown) dan bandingkan diff bbox dengan area yang diharapkan.
+- Bukti build: `build-b5/b6/b7.log` gagal (semua soal bentuk `scroll-event`/tipe `length` + `EventResult` di Slint 1.19 — bukan regresi), `build-b8.log` EXIT=0, `build-b9.log` EXIT=0 (fix arah `content-x`). Exe: `D:\VMs\_share\bmachine-rs\bmachine.exe` (1.149.714.829 byte, 16:13).
+
+## 2026-12-04 (sore) — Batch 1 item 1/2/5 dari `DAFTAR_KERJA.md` (perintah abeng: "mulai kerjakan dan test sendiri apakah sudah bekerja dengan aman")
+
+- **Item 1 — ukuran window dashboard selalu reset** (`src/main.rs`)
+  - AKAR (terbukti di VM, bukan dugaan): window yang di-MINIMIZE dilaporkan Windows sebagai `160x28` di `(-32000,-32000)`. `save_window_state_to_db` hanya menahan POSISI sentinel itu, tetapi ukuran `160x28` tetap ditulis ke `Configs.Window.Width/Height`. Di runtime berikutnya `parse_saved_window_size` menolak nilai itu (min 520x500) → window jatuh ke default `960x640`, sementara posisi lama tetap dipakai → persis keluhan "ukuran reset, posisi aman".
+  - Bukti sebelum: exe build sebelumnya, VM 1280x800 — start `1000x720@10,10`, lalu minimize → DB `Configs.Window.Width=160 Height=28 X=10 Y=10 State=Normal` (posisi utuh, ukuran rusak).
+  - Perbaikan: fungsi murni `plausible_window_geometry(w,h,x,y)` (tolak sentinel minimize + ukuran < 520x500); `save_window_state_to_db` keluar lebih awal bila geometri tidak layak — tidak menulis ukuran, posisi, maupun State, sehingga state terakhir yang benar tetap utuh.
+  - Perbaikan kedua (jalur lain): `window_looks_maximized` dulu memakai `fullscreen::classify_coverage` bertoleransi 80px, jadi window besar yang BUKAN maximise (mis. selebar layar + tinggi ≥ work area−80) dianggap maximise → hanya `State` ditulis dan geometri tidak pernah tersimpan. Kini `geometry_covers_screen` (toleransi 8px).
+  - Unit test baru: `plausible_geometry_rejects_minimize_sentinel`, `geometry_covers_screen_is_strict`.
+  - Bukti sesudah: exe build baru, skenario sama → DB tetap `1000x720@10,10` setelah minimize (ukuran tidak lagi rusak).
+- **Item 2 — celah panel samping + expand tidak melebar** (`ui/main.slint`, `ui/logpanel.slint`)
+  - Celah: `log-resize-handle` hanya 8px saat panel terbuka penuh, padahal `content-width` sudah mengurangi 8px di kedua keadaan → saat diciutkan celahnya hilang. Kini celah 8px selalu ada saat panel terbuka; area drag hanya ada saat panel terbuka penuh.
+  - Binding `collapsed` diubah `in property` → `in-out property` + `<=>` dari AppWindow supaya state tidak bisa desync (kelas bug yang sama dengan panel sebelumnya).
+  - Drag tersendat (kelas bug yang sama di item 5): delta memakai `mouse-x` relatif handle sementara handle bergeser saat lebar berubah → umpan balik. Kini delta dari kursor absolut (`handle.x + mouse-x`).
+  - Bukti: VM, DB `Dashboard.IsLogPanelOpen=True + LogPanelCollapsed=True` → launch → strip ikon 44px tampil; SATU klik chevron `(980,66)` → DB `LogPanelCollapsed=False` DAN panel melebar ±310px (tab FILES/MASTER/DOC + breadcrumb) dengan celah ±9px dari kartu dashboard (screenshot `D0_collapsed.png`/`D1_expand.png`). Catatan: klik ganda cepat di titik sama TIDAK dipakai — klik kedua setelah panel melebar mendarat di tombol × (menutup panel), itu perilaku normal, bukan bug.
+- **Item 5 — panel detail Trello: kecil, tidak diingat, drag glitch** (`ui/main.slint`, `ui/windows.slint`, `src/main.rs`)
+  - Tidak diingat: lebar panel detail dulu hanya "sesi saja"; C# menyimpannya di `UnifiedTrello.DetailPanelWidth` (clamp 320–650). Kini AppWindow dan CardListWindow membaca kunci itu saat start dan menulisnya saat drag dilepas (handler `save-trello-detail-w` / `save-detail-w`).
+  - Kecil: `CardListWindow.detail-w-eff` dulu 0 = stretch 50/50; kini default 400px (default C#) bila tidak ada simpanan.
+  - Glitch: delta drag diganti ke kursor absolut (handle `tw-resize-handle` diberi id).
+  - Status: kode + build + tes hijau; verifikasi GUI (klik kartu → lebar panel = 520 dari DB) BELUM tuntas di VM — klik yang dipakai mendarat di tombol minimize window sehingga app ter-minimize sebelum screenshot. Perlu satu putaran lagi.
+- Hasil tes: `cargo test --offline` **491 lulus, 0 gagal, 1 diabaikan, EXIT=0** (`test-b1.log` = build sebelum dua unit test baru; `test-b4.log` = setelahnya).
+- Build: `build-b3.log` EXIT=0 (item 1 versi toleransi + item 2 + item 5), `build-b4.log` EXIT=0 (tambahan `plausible_window_geometry`). Exe di salin ke `D:\VMs\_share\bmachine-rs\bmachine.exe` (1.149.853.774 byte, 14:56) dan dijalankan di VM lewat `C:\bm-live\bmachine.exe`.
+- Alat verifikasi baru (di `D:\VMs\_share\`): `bm_min.ps1` (minimize → cek DB), `bm_near.ps1` (drag ke hampir penuh → cek DB), `bm_lpA/B/C/D.ps1` (panel samping: state collapsed → klik chevron), `bm_state.ps1` (dump semua window + rect), semuanya menulis log ke `Z:\bm_geom_out.txt`. Pelajaran: salin exe ke `C:\bm-live\` (disk lokal) sebelum jalan — menjalankan exe 1,1 GB langsung dari shared folder membuat startup >40 detik; dan `Sqlite` WAL: saat menyalin DB, salin juga `-wal`/`-shm` (kalau tidak, pembacaan jadi basi).
+
+## 2026-12-04 — Bmachine (perintah abeng: "perbaiki yang glitch/error, yang harusnya interaktif malah jadi ganggu") — perbaikan state spreadsheet + sinkronisasi editor + preview gambar + suite tes hijau di Windows
+
+- Diubah:
+  - `src/spreadsheet_guard.rs` — (1) field baru `view_source_len: Cell<usize>` pada `SpreadsheetState`: cache jendela (`view_cache`) dulu dianggap valid hanya bila `cache.len() == loaded.len() + pending_rows.len()`; saat FILTER aktif cache berisi indeks baris TERFILTER sehingga validasi itu selalu gagal → `view_row_absolute` menghitung ulang indeks dengan cara lain dan edit/fill/clear mendarat di baris yang salah (gejala "harusnya responsif malah jadi ganggu"). Kini validitas = `view_source_len == loaded.len() + pending_rows.len()` (sumber `display` sama), dan `view_cache.clear()` di `set_live_columns` / `set_local_columns` / `set_filter` ikut mereset `view_source_len = 0`. (2) `SpreadsheetState::new` tidak lagi memaksa `columns` = `local_columns()` (7 kolom): daftar dipotong/dipanjangkan (`DynColumn` "KOLOM n", width 110) sesuai `column_count`, supaya toggle sembunyi kolom + `changed_widths` + grid tidak meleset di sheet 3 atau 20 kolom. (3) `set_loaded_widths` kini menerapkan lebar acuan ke `columns[i].width_px` (hanya nilai > 0) — dulu hanya menyimpan acuan, jadi lebar "default vs acuan" terhitung sebagai perubahan dan Simpan pertama menulis ulang lebar kolom ke Google Sheets tanpa resize pengguna.
+  - `src/main.rs` — `apply_live_to_state` memakai `widths_vec.clone()` (lebar yang benar-benar dipakai grid, DB diutamakan) sebagai acuan lebar, bukan heuristik `fetch.live.columns`; jalur restore offline menyetel acuan lebar setelah `read_column_widths(&db)` diterapkan (`st.set_loaded_widths(...)`).
+  - `src/explorer.rs` — `load_preview_image` HANYA memperkecil bila gambar lebih besar dari `PREVIEW_IMAGE_MAX_SIDE`; `DynamicImage::thumbnail` juga MEMPERBESAR gambar kecil (preview 8×8 jadi 1024×1024, buram + boros memori).
+  - `ui/spreadsheet.slint` — `changed text` (komponen sel) diperluas: `if (!root.editing || editor.text != root.text) { editor.text = root.text; }`. Editor hidup terus (`visible`, bukan `if`) dan binding satu arah `text:` PUTUS setelah user mengetik; sinyal `root.text` saat masih mengedit (Muat Ulang / Simpan / Fill Down) dulu tidak sampai ke editor.
+  - `ui/main.slint` — panel "Add Manual Cards" kini `if root.current-tab == "HOME" && root.add-manual-open : Rectangle` (dulu `visible:`) supaya TextInput-nya dibuat ulang tiap panel dibuka; clear programatik lama (`root.manual-input = ""` di tombol +, klik kanan, dan ×) tidak lagi tampil karena binding `text:` sudah putus → input mempertahankan teks lama dan placeholder ikut salah.
+- Perbaikan suite tes (semua akibat tes "mengasumsikan POSIX", bukan regresi kode Windows):
+  - `src/photoshop.rs`: helper `expect_lines()` (gabung baris dengan `LINE_SEP` = CRLF di Windows, cermin `File.WriteAllLines`); 8 assert literal `"...\n"` diganti.
+  - `src/batch.rs`: vektor hash `manifest_path_for` Windows (`normcase`: huruf kecil + `\`) dipisah `#[cfg(windows)]` dari vektor POSIX.
+  - `src/master_tree.rs`: nama hasil `resolve_pair_jpg` dibandingkan case-insensitive (fs Windows case-insensitive bisa mengembalikan ejaan dari path kueri).
+  - `src/explorer.rs`: `link.txt` (symlink) hanya dibuat/diasersi di unix; `orders_match_generator_rules` tidak lagi mengunci jumlah `.txt` (Windows tanpa symlink → grup terbesar bisa "Folder") dan menguji aturan sebenarnya: grup terbesar di kiri, sisanya di kanan.
+  - `src/executor.rs`: `run_jsx_in_photoshop_spawns_with_minus_r` `#[cfg(unix)]` (fake photoshop adalah skrip `#!/bin/sh`).
+  - `src/main.rs`: `master_target_display_name_and_readiness` memakai path absolut platform (`std::env::temp_dir()`, "/tmp/..." bukan absolut di Windows); `reguler_display_rows_fallback_dedups_same_school` mengisi filter (aturan 2 Des: tanpa kata kunci Daftar memang kosong); `radial_to_front_is_noop_off_windows` + `hide_from_taskbar_is_noop_off_windows` diberi `#[cfg(not(windows))]` (namanya sudah bilang "off windows").
+- Hasil tes: `spreadsheet_guard` 17/17 lulus; `cargo test --offline` penuh **490 lulus, 0 gagal, 1 diabaikan, EXIT=0** (`test-all6.log`). Riwayat log: `test-all2.log` 479/14 gagal (baseline, sebelum perbaikan tes), `test-all3.log` gagal kompilasi Slint (eksperimen `changed` di dalam TextInput — bentuk yang ditolak compiler), `test-all4.log` gagal compile tes (`ExplorerItem` salah nama — tipenya `FsItem`), `test-all5.log` 489/1 gagal (sisa satu assert literal `\n` di `silence_nested_layout_like_real_pc`).
+- Build: `cargo build --offline` EXIT=0 → `target/debug/bmachine.exe` (1.148.965.028 byte) disalin ke `D:\VMs\_share\bmachine-rs\bmachine.exe` (md5 cocok `0e0ff0bb0b6112c50f14d600df968ff5`).
+- Verifikasi GUI di VM Windows (`Win10LTSC-Dev`, headless): app baru JALAN dan terhubung Google Sheets asli — grid spreadsheet tampil dengan data nyata `Terhubung ke Google Sheets — 17417 baris · 20 kolom (ALL DATA REGULER)`, footer paging "Hal 1 dari 175", zoom 110%, baris 4 tersorot; klik mouse di jendela app sampai (pindah nav HOME ↔ FORJA terbukti dari screenshot). Catatan: VM ditemukan BEKU lebih dulu (framebuffer identik >1 jam, semua port NAT menerima TCP tapi tidak pernah membalas) → `controlvm reset` memulihkannya; sesudah itu input keyboard (`keyboardputscancode`, `keyboardputstring`) dan klik in-guest (`Z:\clk.bat` → `click.ps1`) jalan.
+- Belum terverifikasi GUI: klik presisi di dalam grid (KOLOM panel / zoom / sel) belum konsisten sampai di VM ini; verifikasi `driver` yang dipakai: `--view=SHEETS` (state spreadsheet langsung, tanpa klik) + screenshot `VBoxManage controlvm ... screenshotpng`.
+- Aturan baru yang dipakai: jangan kirim `Esc` "bersih-bersih" sebelum `Win+R` (Esc menutup overlay/jendela app), dan `changed <properti>` hanya sah di dalam komponen yang MEMILIKI properti itu (`changed root.x` = parse error; id elemen juga tidak boleh dipakai sebelum deklarasinya).
+
 ## 2026-12-04 — Dex — SPREADSHEET: samakan header + footer dengan C# (perintah abeng 06:41)
 
 - Perbedaan yang ditemukan (C# `SpreadsheetView.axaml` vs Rust `ui/spreadsheet.slint`):

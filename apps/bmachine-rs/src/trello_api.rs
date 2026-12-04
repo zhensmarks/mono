@@ -779,6 +779,41 @@ impl TrelloApiService {
         Ok(())
     }
 
+    /// Tambah item ke checklist (`POST /checklists/{id}/checkItems?name=...`
+    /// — API Trello asli). Permintaan abeng 4 Des 2026: user harus bisa
+    /// menambah item sendiri di panel detail, bukan hanya menduplikat
+    /// checklist. Sukses → pemanggil memuat ulang daftar checklist.
+    pub fn add_check_item(
+        base_url: &str,
+        api_key: &str,
+        token: &str,
+        checklist_id: &str,
+        name: &str,
+    ) -> Result<(), String> {
+        let client = reqwest::blocking::Client::builder()
+            .timeout(std::time::Duration::from_secs(10))
+            .build()
+            .map_err(|e| e.to_string())?;
+        let url = format!(
+            "{}?key={}&token={}",
+            endpoint(
+                base_url,
+                &format!("/checklists/{}/checkItems", checklist_id.trim())
+            ),
+            api_key.trim(),
+            token.trim()
+        );
+        let res = client
+            .post(&url)
+            .query(&[("name", name.trim()), ("pos", "bottom")])
+            .send()
+            .map_err(|e| format!("HTTP request gagal: {}", e))?;
+        if !res.status().is_success() {
+            return Err(format!("Gagal tambah item checklist: {}", res.status()));
+        }
+        Ok(())
+    }
+
     /// Muat lampiran kartu (`GET /cards/{id}/attachments`, C#
     /// `LoadAttachments` — `id`/`name`/`url`/`mimeType`/`bytes`/
     /// `previews`). Server kantor mungkin 404 (di luar 5 endpoint

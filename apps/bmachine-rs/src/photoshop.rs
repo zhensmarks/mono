@@ -210,12 +210,23 @@ mod tests {
         let _ = fs::remove_dir_all(dir);
     }
 
+    /// Isi file yang diharapkan: baris digabung dengan `LINE_SEP`
+    /// (CRLF di Windows, LF di POSIX — cermin `File.WriteAllLines`).
+    fn expect_lines(lines: &[&str]) -> String {
+        let mut s = lines.join(LINE_SEP);
+        s.push_str(LINE_SEP);
+        s
+    }
+
     #[test]
     fn write_creates_new_file_with_entry() {
         let dir = fresh_dir("new");
         let file = dir.join("PSUserConfig.txt");
         write_warn_running_scripts(&file).unwrap();
-        assert_eq!(fs::read_to_string(&file).unwrap(), "WarnRunningScripts 0\n");
+        assert_eq!(
+            fs::read_to_string(&file).unwrap(),
+            expect_lines(&["WarnRunningScripts 0"])
+        );
         cleanup(&dir);
     }
 
@@ -231,7 +242,11 @@ mod tests {
         write_warn_running_scripts(&file).unwrap();
         assert_eq!(
             fs::read_to_string(&file).unwrap(),
-            "SomeOtherSetting 1\nWarnRunningScripts 0\nAnotherLine x\n"
+            expect_lines(&[
+                "SomeOtherSetting 1",
+                "WarnRunningScripts 0",
+                "AnotherLine x"
+            ])
         );
         cleanup(&dir);
     }
@@ -244,7 +259,7 @@ mod tests {
         write_warn_running_scripts(&file).unwrap();
         assert_eq!(
             fs::read_to_string(&file).unwrap(),
-            "SomeOtherSetting 1\nWarnRunningScripts 0\n"
+            expect_lines(&["SomeOtherSetting 1", "WarnRunningScripts 0"])
         );
         cleanup(&dir);
     }
@@ -255,7 +270,10 @@ mod tests {
         let file = dir.join("PSUserConfig.txt");
         fs::write(&file, "  warnrunningscripts 1\n").unwrap();
         write_warn_running_scripts(&file).unwrap();
-        assert_eq!(fs::read_to_string(&file).unwrap(), "WarnRunningScripts 0\n");
+        assert_eq!(
+            fs::read_to_string(&file).unwrap(),
+            expect_lines(&["WarnRunningScripts 0"])
+        );
         cleanup(&dir);
     }
 
@@ -301,11 +319,11 @@ mod tests {
         );
         assert_eq!(
             fs::read_to_string(ps2024.join("PSUserConfig.txt")).unwrap(),
-            "WarnRunningScripts 0\n"
+            expect_lines(&["WarnRunningScripts 0"])
         );
         assert_eq!(
             fs::read_to_string(ps2025.join("PSUserConfig.txt")).unwrap(),
-            "WarnRunningScripts 0\n"
+            expect_lines(&["WarnRunningScripts 0"])
         );
         assert!(!no_year.join("PSUserConfig.txt").exists());
         assert!(!bridge.join("PSUserConfig.txt").exists());
@@ -355,12 +373,12 @@ mod tests {
         // Baris lama diganti, baris lain utuh.
         assert_eq!(
             fs::read_to_string(ps2020.join("PSUserConfig.txt")).unwrap(),
-            "WarnRunningScripts 0\nSomeOtherSetting 5\n"
+            expect_lines(&["WarnRunningScripts 0", "SomeOtherSetting 5"])
         );
         // Folder kosong tetap dihitung + file dibuat.
         assert_eq!(
             fs::read_to_string(ps2021.join("PSUserConfig.txt")).unwrap(),
-            "WarnRunningScripts 0\n"
+            expect_lines(&["WarnRunningScripts 0"])
         );
         cleanup(&dir);
     }

@@ -1901,7 +1901,16 @@ pub fn load_preview_image(path: &Path) -> Option<slint::Image> {
     let ext = ext_of(&path.to_string_lossy());
     if IMAGE_PREVIEW_EXTS.contains(&ext.as_str()) {
         let img = image::open(path).ok()?;
-        let thumb = img.thumbnail(PREVIEW_IMAGE_MAX_SIDE, PREVIEW_IMAGE_MAX_SIDE);
+        // Perkecil HANYA bila lebih besar dari batas — `thumbnail`
+        // juga memperbesar gambar kecil ke 1024px (preview 8×8 jadi
+        // 1024×1024, buram + boros memori). Gambar yang sudah muat
+        // dipakai apa adanya.
+        let thumb = if img.width() > PREVIEW_IMAGE_MAX_SIDE || img.height() > PREVIEW_IMAGE_MAX_SIDE
+        {
+            img.thumbnail(PREVIEW_IMAGE_MAX_SIDE, PREVIEW_IMAGE_MAX_SIDE)
+        } else {
+            img
+        };
         let rgb = thumb.to_rgb8();
         let (w, h) = rgb.dimensions();
         let mut buf =
@@ -1971,7 +1980,10 @@ mod tests {
         assert_eq!(names[0], "sekolah 1");
         assert_eq!(names[1], "Sekolah 2");
         assert_eq!(names[2], "Sekolah 10");
+        #[cfg(unix)]
         assert!(names.contains(&"link.txt"));
+        #[cfg(not(unix))]
+        assert!(!names.contains(&"link.txt"));
         assert_eq!(*names.last().unwrap(), "b.jpg");
         // A2 sebelum A10 (natural).
         let pos2 = names.iter().position(|n| *n == "A2.txt").unwrap();
@@ -2007,9 +2019,33 @@ mod tests {
         assert!(o.grp_type_hdr.contains(&"TXT Files".to_string()));
         // Group Date: semua file baru -> bucket "Today" di depan.
         assert_eq!(o.grp_date_hdr[0], "Today");
-        // Split: grup terbanyak (.txt = 4) di kiri.
-        assert_eq!(o.split_l.len(), 4);
-        assert!(o.split_r.iter().all(|&i| items[i as usize].ext != ".txt"));
+        // Split 2 kolom: grup TERBESAR di kiri, sisanya di kanan.
+        // Grup terkunci = Folder / ekstensi (bukan per item). Di
+        // Windows jumlah .txt lebih sedikit (tanpa "link.txt"), jadi
+        // pemenangnya bisa "Folder" — jangan kunci ke satu ekstensi.
+        let key = |i: &FsItem| {
+            if i.kind == "folder" {
+                "Folder".to_string()
+            } else {
+                i.ext.to_lowercase()
+            }
+        };
+        let mut grp: HashMap<String, usize> = HashMap::new();
+        for i in &items {
+            *grp.entry(key(i)).or_default() += 1;
+        }
+        let max_group = grp.values().copied().max().unwrap();
+        assert_eq!(o.split_l.len(), max_group);
+        assert_eq!(o.split_l.len() + o.split_r.len(), items.len());
+        let lkey = key(&items[o.split_l[0] as usize]);
+        assert!(o
+            .split_l
+            .iter()
+            .all(|&i| key(&items[i as usize]) == lkey));
+        assert!(o
+            .split_r
+            .iter()
+            .all(|&i| key(&items[i as usize]) != lkey));
     }
 
     #[test]

@@ -1,0 +1,103 @@
+# DAFTAR KERJA — laporan pengguna (perlu dikerjakan)
+
+- Status umum: **BELUM SESEHINGGI DIKERJAKAN**. Semua item = pemantauan bug / permintaan baru.
+- Hanya dijalankan saat pengguna berkata "mulai kerjakan" (atau menyebut ID item). Diskusi boleh dulu, tidak ada edit.
+- Target aplikasi per item masih perlu dikonfirmasi: ada di `apps/bmachine/` (Avalonia/.NET BMachine.v2) dan/atau `apps/bmachine-rs/` (port Rust/Slint). Banyak item terasa dua-duanya; tanda **[RS]** = utamanya port Rust, **[CS]** = utamanya BMachine v2, **[?]** = belum jelas.
+- Konvensi: verifikasi di VM (bukan host), screenshot terlampir di laporan; UI Bahasa Indonesia; tanpa ikon/emoji Unicode di UI; tidak ada tombol "← Kembali" (tutup = klik kanan / Esc, kecuali yang sudah disengaja).
+
+---
+
+## 1. Ukuran dashboard di-reset saat restart **[RS]** — DIKERJAKAN 4 Des 2026
+- Akar (terbukti): `window_looks_maximized` memakai `fullscreen::classify_coverage` yang bertoleransi 80px, jadi window besar yang BUKAN maximise (mis. selebar layar + tinggi ≥ work area−80) dianggap maximise → `save_window_state_to_db` hanya menulis `State` dan **geometri tidak pernah tersimpan** → relaunch kembali ke ukuran lama. Bukti VM: autosave & restore sendiri terbukti benar (drag 1000x720 → 850x720 tersimpan <3 detik dan dipulihkan setelah restart).
+- Perbaikan: `geometry_covers_screen` (toleransi 8px) + unit test `geometry_covers_screen_is_strict`.
+- Status: kode selesai; verifikasi VM (drag ke ukuran hampir penuh → cek DB) dikerjakan di batch ini.
+- Masalah (asli): ukuran window dashboard (mungkin juga posisi) selalu reset ke ukuran awal setelah restart.
+- Keterangan pengguna: posisi dianggap sudah aman, prioritas ukuran.
+- Perlu diputuskan: ukuran vs posisi mana yang disimpan (file settings, SQLite, atau `Configs` seperti yang dipakai kolom/sheet), dan apakah per-app (dashboard) saja.
+- Klarifikasi: ukuran berapa yang "benar" (ukuran terakhir? ukuran default lama?), apakah perlu untuk window dashboard embedded, Trello window, dan/atau hanya window utama.
+- Kemungkinan akar yang perlu dicek: tidak ada write path menyimpan size/posisi ke store yang dibaca saat startup (bandingkan dengan logika setelan lain yang sudah tersimpan).
+
+## 2. Jarak panel samping terminal + expand tidak jalan **[RS]** — DIKERJAKAN 4 Des 2026
+- Akar (celah): `log-resize-handle` hanya 8px saat panel TERBUKA penuh (`show-logpanel && !collapsed`) padahal `content-width` sudah mengurangi 8px di kedua keadaan → saat diciutkan celahnya hilang. Diperbaiki: celah 8px selalu ada saat panel terbuka; area drag hanya aktif saat panel terbuka penuh.
+- Akar (drag tersendat): delta drag memakai `mouse-x` RELATIF handle, sementara handle bergeser mengikuti lebar panel → umpan balik. Diperbaiki: delta dari kursor absolut (`handle.x + mouse-x`).
+- Kemungkinan expand tidak jalan: binding `collapsed` satu arah + callback toggle; sekarang `collapsed` dibuat `in-out` + `<=>` supaya tidak bisa desync. Perlu verifikasi klik di VM.
+- Status: kode selesai; verifikasi klik (collapse → klik chevron → harus melebar) dikerjakan di batch ini.
+- Gejala: panel samping dari terminal — saat expand, ada jarak antara dashboard dan panel; saat collapse, jaraknya hilang; saat klik expand lagi, klik terasa berfungsi tapi panel **tidak** mengembang.
+- Kemungkinan akar (hypotesis, belum diverifikasi): kondisi layout setelah `visible`/lebar berubah tidak direflow (elemen tetap dihitung di posisi lama), atau handler klik men-set state tapi tidak memicu ulang layout/measure; cek juga apakah panel itu sebenarnya overlay (floating) dan di mana gap-nya dihitung.
+- Klarifikasi: panel terminal itu embedded atau window; di halaman apa (HOME/TOOLBOX); apakah "expand" memindahkan panel ke sisi kanan/kiri atau mengubah ukuran.
+
+## 3. New window Explorer — ukuran berubah saat menggulir/masuk folder **[RS]** — SEBAGIAN DIKERJAKAN 4 Des 2026
+- (a) **window membesar**: BELUM direproduksi. Uji pasif VM: folder 200 file + layout List, window tetap `10,10,1000x720` (tidak ada perubahan ukuran). Butuh skenario persis (ukuran window saat itu, folder mana, layout apa) untuk lanjut.
+- (b) **roda List → kiri/kanan**: DIKERJAKAN. `Flickable` Slint 1.19 tak punya `scroll-event`, jadi roda dipasang di `TouchArea` kartu + latar (`ExpCard.wheel(length)`), lalu `list-flick.content-x` digeser (`content-x` negatif saat konten ke kanan). Build hijau; verifikasi GUI belum (harness input VM bermasalah, lihat catatan di PERUBAHAN.md).
+- (c) **tombol "KIRIM KE FORJA"**: DIHAPUS — terverifikasi lewat screenshot toolbar sesudah build baru.
+- Gejala asli: window berubah ukuran saat masuk folder (seperti membesar dulu); List harusnya scroll kiri/kanan tanpa Shift; tombol kirim ke Forja tidak perlu.
+- Klarifikasi: klik folder yang membesar itu berubah **ukuran window** (bukan isi), ya? Apakah karena `Flickable`/Resize mengikuti preferred width konten? Apakah delay nyata (milidetik terukur) atau justru besar karena beban?
+
+## 4. Setting Explorer di new window / popup **[RS]** — DIKERJAKAN 4 Des 2026 (popup in-window)
+- Perubahan: `ExplorerSettingsView` tidak lagi mengisi seluruh window; sekarang POPUP mengambang (scrim `#00000080` + kartu terpusat maks 680x640, klik scrim/klik kanan/Esc = tutup). Binding properti utuh → simpan/browse/ComboBox tetap jalan.
+- Keputusan: dipilih popup in-window, BUKAN Window OS terpisah — `ExplorerSettingsView` punya ~25 properti dua-arah + kanal popup ComboBox yang terikat ke AppWindow; Window OS terpisah = plumbing besar + risiko regresi. Kalau abeng tetap mau Window OS sendiri, bilang (bisa dikerjakan terpisah).
+- Status: build hijau; verifikasi trigger klik belum (klik Settings di VM tidak sampai ke app pada run terakhir).
+- Gejala asli: settings Explorer tampil sebagai tampilan penuh di dalam window Explorer, padahal harusnya popup/new window.
+- Klarifikasi: setting apa (folder root, paths, tampilan?), dan bentuk harapannya (panel di samping, popover, atau window kecil terpisah)? Bandingkan dengan C# `ExplorerSettingsWindow` kalau ada.
+
+## 5. Panel samping Trello (new window / card detail) — ukuran kecil & tidak diingat, drag glitch **[RS]** — DIKERJAKAN 4 Des 2026
+- Akar (tidak diingat): lebar panel detail hanya "sesi saja" (doc-nya sendiri menyebut begitu), padahal C# menyimpannya di `UnifiedTrello.DetailPanelWidth` (clamp 320–650). Diperbaiki: AppWindow + CardListWindow sekarang membaca kunci itu saat start dan menulisnya saat drag dilepas (paritas C#).
+- Akar (kecil): CardListWindow default `detail-w-eff = 0` (stretch 50/50) → sekarang default 400px (default C#) bila belum ada simpanan.
+- Akar (glitch): sama dengan item 2 — delta drag relatif handle yang bergerak → umpan balik. Diperbaiki: delta dari kursor absolut (dua window: dashboard + Trello).
+- Status: kode selesai; verifikasi (klik kartu → lebar panel = nilai DB; drag → DB ter-update) dikerjakan di batch ini.
+- Gejala: panel samping tampil kecil, tidak menyesuaikan ukuran terakhir yang dipakai user; saat drag untuk melebar/mengecil, gerakannya tidak mulus (glitch).
+- Klarifikasi: ukuran terakhir diingat per window (per session), per user, atau per card? Apakah pengukuran pixel, persen, atau Jangan-Ubah-Bisa-Terjadi? Drag mana yang glitch (handle di bawah panel, atau seluruh panel)?
+
+## 6. Card details: teks (deskripsi/comment) bisa blok-kopi & mengikuti format Trello **[?]**
+- STATUS 4 Des 2026: DIKERJAKAN — deskripsi & komentar kini `TextInput` read-only (bisa diblok/copy); toolbar format hanya di editor. Catatan: markdown tampil apa adanya (Slint `Text` tidak selectable).
+- Gejala: teks di card details (deskripsi, comment) tidak bisa di-block/select untuk copy-paste; tampilan sekarang ada markup tambahan (bold/italic/tabel) yang bukan hasil Trello → mengganggu.
+- Kebutuhan: teks harus bisa dipilih/kopi, dan tampil seperti Trello (format asli), tanpa tombol/butiran formatting tambahan di tampilan Trello.
+- Klarifikasi: apakah format perlu di-*render* (bold/italic asli) atau hanya raw text + copy bersih? Untuk comment yang berisi Markdown/HTML dari API, cara render mana yang dianggap "seperti Trello"?
+
+## 7. Checklist: tambah item sendiri + card lain tidak menutup/membuka card details **[?]**
+- STATUS 4 Des 2026: DIKERJAKAN — (a) tiap header checklist punya baris input "+ item" (POST /checklists/{id}/checkItems) di AppWindow & window Trello; (b) window Trello kini mereset sub-panel + draft saat kartu lain diklik (`detail-sub-panel` + `changed selected-idx`).
+- Gejala: (a) di tampilan checklist belum ada cara user menambah item sendiri (hanya duplikat yang ada). (b) Saat klik card lain, panel detail tidak otomatis menutup lalu membuka card baru (sesuai list yang diklik).
+- Klarifikasi: (a) tambah item dengan nama apa — apa saja kolomnya (teks saja, tanggal, keterangan)? (b) Perilaku yang diinginkan: klik baris card → detail card itu (bukan menggantung card lama); klik di luar/tutup lewat klik kanan/Esc saja? Apakah multi-select harus tetap?
+
+## 8. Tampilan Move: autocomplete saja + tombol confirm **[?]**
+- STATUS 4 Des 2026: DIKERJAKAN — panel MOVE punya kotak cari board & list (filter live `starts-with`, case-insensitive) + CONFIRM MOVE.
+- Permintaan: di tampilan move, isi hanya autocomplete box (klik untuk melihat dropdown, bisa juga mengetik untuk cepat cari), plus tombol confirm move (tidak ada panel/tombol lain).
+- Klarifikasi: move apa (kartu ke list/board)? tombol confirm harus "Move" atau "Pindahkan"; apakah ada tombol cancel; apakah data list/board dari API (bukan mockup).
+
+## 9. Comment new window: tidak bisa resize/pindah posisi; semua new window harus bisa; headless harus kaya chrome **[?]**
+- STATUS 4 Des 2026: DIKERJAKAN (window Comment) — resize: back-touch di-inset 8px supaya zona resize 8px terjangkau; pindah: `WindowMoveArea` bawaan menggantikan drag manual. Window lain (Batch/Doc/Spreadsheet) masih memakai drag manual `drag-start()` — belum diubah (perlu sesi terpisah + verifikasi).
+- Gejala: window comment baru tidak bisa resize dan tidak bisa dipindah posisi.
+- Permintaan: semua new window harus bisa resize + pindah. Untuk mode headless (user lebih suka), window harus tetap terasa sama seperti yang punya chrome OS (titlebar/tombol/resize handle), bukan tampilan "tanpa frame".
+- Klarifikasi: headless di sini maksudnya mode tanpa chrome OS (custom titlebar) atau mode tanpa jendela? Kalau headless, akurasi klik mouse vs keyboard penting — sebutkan interaksi yang wajib jalan.
+
+## 10. Dynamic bar / dynamic island: teks menabrak tombol + navigasi kiri-kanan **[?]**
+ - STATUS 4 Des 2026: DIKERJAKAN SEBAGIAN - (a) teks header island tidak lagi menabrak tombol: judul halaman `width: 115px` + `overflow: elide`, klaster tengah (baterai/timer/jam) lebar `max(body-w - 176.5px, 60px)` berhenti 38px sebelum tepi kanan (dulu konstan 238px, menabrak di halaman 320px), teks jam elide; (b) navigasi kiri-kanan: tombol panah tetap di tepi panel, dot 6 halaman tetap klik-loncat, DAN ditambah scroll roda di island: roda atas = halaman sebelumnya, roda bawah = berikutnya (wrap), hanya saat panel terbuka. Handler `scroll-event` dipasang di `island-touch` - tanpa elemen baru, tanpa ubah z-order. Ctrl+scroll belum dipisah (roda biasa sudah cukup; Ctrl bebas untuk zoom).
+- Gejala: teks bisa melewati/menutupi tombol.
+- Bukan bug tunggal tapi rancangan ulang: cara pindah kiri-kanan agar user punya fitur yang diinginkan. Opsi yang dibicarakan: tombol "stay" (seperti sekarang tapi posisinya tidak bergeser saat ukuran island berubah), scrollbar/scroll untuk tab, `Ctrl+scroll`, atau tab-native (loncat tab 1 → tab 5).
+- Klarifikasi: berapa tab dan nama tabnya; "stay" artinya tombol tetap di posisi tetap atau tab aktif yang menempel? Apakah permukaan harus mendukung all 4 sekaligus (rekomendasi: tab + scroll, Ctrl+scroll opsional)?
+
+## 11. Settings: pintasan keyboard — bisa dikosongkan/diganti, kombinasi bebas **[?]**
+- STATUS 4 Des 2026: DIKERJAKAN (hapus) — tombol "Hapus" di baris recorder menulis `ShortcutConfig` ke state nonaktif (label "Tidak ada (nonaktif)", bertahan sesudah restart). Kombinasi bebas sudah didukung perekam rdev. Belum: validasi konflik antar-hotkey.
+- Permintaan: user bisa mengubah, mengganti, atau menghapus (clear) hotkey settings, termasuk kombinasi kunci bebas.
+- Klarifikasi: konflik kunci dengan global hotkey (radial, middle+shift) harus dicek; "clear" = nonaktifkan trigger atau hapus? Ada yang harus tetap (mis. Esc/tutup window)?
+
+## 12. Konsistensi ukuran kontrol (tombol/textbox/dropdown) **[?]**
+ - STATUS 4 Des 2026: DIKERJAKAN (awal) - kolom kontrol di `SettingRow` diberi `min-width: 200px` supaya tombol/textbox/dropdown semua baris Settings mulai dari lebar sama (dulu campur 104/120/140/148/176px). Sisa: kontrol di luar Settings (panel Trello, Explorer Settings, dialog Batch) belum diseragamkan.
+- Permintaan: semua kontrol (tombol, textbox, dropdown, dan sejenisnya) dibuat rata tinggi/lebar; tidak ada yang "menclok" beda-beda → dinilai tidak estetik.
+- Klarifikasi: lingkup = satu jendela (dashboard?), seluruh app, atau antar-jendela (harus sama persis dengan C#)? Apakah ada toleransi px yang boleh, atau harus identik?
+
+---
+
+## Catatan untuk sesi kerja
+- Sebutkan ID (1–12) saat mulai; boleh beberapa sekaligus.
+- Untuk tiap item: (a) cek kode read-only dan sebutkan akarnya, (b) saran perbaikan + risiko, (c) baru mengerjakan setelah disetujui, (d) verifikasi di VM + laporan di `PERUBAHAN.md`.
+- Butuh keputusan pengguna di muka bila: menaruh data baru, mengubah paritas dengan C#, atau menghapus/pindahkan sesuatu.
+
+## 13. Sidebar Explorer (Quick Access) bisa di-resize **[RS]** — DIKERJAKAN 4 Des 2026
+- Handle 8px di tepi kanan sidebar (`ex-sb-resize`), drag kanan = melebar; delta dari kursor absolut (pola sama dengan handle lain); clamp 80–400px; disimpan saat drag dilepas (`save-sidebar-req` → `Configs.Explorer.SidebarWidth`, sinkron dengan nilai di Settings). Batas 240 → 400 di load/simpan/Settings.
+- Status: kode selesai; verifikasi GUI (drag di VM) belum.
+
+## Sisa yang belum dikerjakan
+- **Item 10 (sisa)** - kalau abeng mau tombol panah tidak bergerak sama sekali antar halaman, body island perlu lebar tetap per grup; Ctrl+scroll belum dipisah dari roda biasa.
+- **Item 12 (sisa)** - seragamkan lebar kontrol di luar Settings (panel Trello, Explorer Settings, dialog Batch) dan angkat nilai kolom (200px) jadi konstanta design system.
+- Verifikasi GUI yang masih menggantung: roda List (item 3b), popup Settings Explorer (item 4), drag sidebar (item 13), window Comment resize/move (item 9), roda navigasi island (item 10).

@@ -731,11 +731,16 @@ mod tests {
             resolve_pair_jpg(&dir.join("contoh.PSB")),
             Some(dir.join("contoh.jpeg"))
         );
-        // Case-insensitive: file "LAIN.PSD" + "lain.JPG".
+        // Case-insensitive: file "LAIN.PSD" + "lain.JPG" (Windows
+        // case-insensitive bisa mengembalikan ejaan dari path kueri).
         fs::write(dir.join("lain.JPG"), b"jpg").unwrap();
+        let got = resolve_pair_jpg(&dir.join("LAIN.PSD")).unwrap();
         assert_eq!(
-            resolve_pair_jpg(&dir.join("LAIN.PSD")),
-            Some(dir.join("lain.JPG"))
+            got.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .to_lowercase(),
+            "lain.jpg"
         );
         // Direktori → None.
         assert_eq!(resolve_pair_jpg(&dir.join("Paket 1")), None);

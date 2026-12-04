@@ -1177,13 +1177,30 @@ export component CardListWindow inherits Window {
     // Lebar panel detail pilihan user (item 1c, Des 2026): 0 =
     // otomatis (50/50 stretch), > 0 = lebar drag (clamp 320–650
     // ala C# + sisa minimal 300px untuk daftar). Efektif dipakai
-    // min/max-width kolom detail. Tidak disimpan (sesi saja).
-    property <length> detail-w-user: 0px;
-    property <length> detail-w-eff: root.detail-w-user > 0px ? min(root.detail-w-user, max(320px, root.width - 300px)) : 0px;
+    // min/max-width kolom detail.
+    // 4 Des 2026: DISIMPAN ke DB `UnifiedTrello.DetailPanelWidth`
+    // (kunci yang sama dengan C# UnifiedTrelloViewModel) — dulu sesi
+    // saja sehingga tiap buka kembali ke stretch/kecil.
+    in-out property <length> detail-w-user: 0px;
+    // Tanpa pilihan tersimpan: 400px (default C#), bukan 0 (stretch
+    // 50/50 yang terlihat "kecil" di window lebar).
+    property <length> detail-w-eff: min(root.detail-w-user > 0px ? root.detail-w-user : 400px, max(320px, root.width - 300px));
+    callback save-detail-w(length);
     // Komentar detail (in-out supaya Rust bisa membaca/menulis draft
     // saat CommentWindow dibuka/ditutup — sinkronisasi bolak-balik,
     // sama seperti AppWindow.detail-draft-*).
     in-out property <int> detail-added-count: 0;
+    // Sub-panel detail aktif ("" | comments | checklist | move | attachments).
+    // Keluhan abeng 4 Des 2026: klik kartu lain saat sub-panel terbuka
+    // membiarkan sub-panel lama menempel di kartu baru. Sekarang sub-panel
+    // diikat ke window + direset tiap kali pilihan kartu berubah, sehingga
+    // detail kartu yang diklik selalu tampil bersih.
+    in-out property <string> detail-sub-panel: "";
+    changed selected-idx => {
+        root.detail-sub-panel = "";
+        root.detail-comment-draft = "";
+        root.detail-added-count = 0;
+    }
     in-out property <string> detail-draft-1: "";
     in-out property <string> detail-draft-2: "";
     in-out property <string> detail-draft-3: "";
@@ -1335,6 +1352,8 @@ export component CardListWindow inherits Window {
     // TODO→DONE) + hapus checklist (DELETE — DONE→TODO).
     callback load-checklists(string);
     callback toggle-check-item(string, bool);
+    // Tambah item checklist sendiri (4 Des 2026) → diteruskan ke Rust.
+    callback add-check-item(string, string);
     callback duplicate-checklist(string, string);
     callback delete-checklist(string);
     // Lampiran Trello nyata (4 Des 2026) — sama seperti AppWindow
@@ -1491,7 +1510,10 @@ export component CardListWindow inherits Window {
                 // i-slint-core TouchArea::input_event), klik kanan di
                 // area kosong sampai ke sini.
                 cardlist-back-touch := TouchArea {
-                    x: 0; y: 0; width: 100%; height: 100%;
+                                    // Inset 8px (4 Des 2026): zona resize tepi
+                                    // (`resize-border-width: 8px`) harus bisa dijangkau —
+                                    // TouchArea penuh membuat window tidak bisa di-resize.
+                                    x: 8px; y: 8px; width: root.width - 16px; height: root.height - 16px;
                     pointer-event(ev) => {
                         if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
                             if (root.selected-idx >= 0) {
@@ -1940,7 +1962,7 @@ export component CardListWindow inherits Window {
             // (clamp 320–650 ala C#). Hanya saat split (detail
             // terbuka + bukan single-view). Anak HorizontalLayout —
             // layout menggeser daftar/detail saat lebar berubah.
-            if root.selected-idx >= 0 && !root.single-view : Rectangle {
+            if root.selected-idx >= 0 && !root.single-view : tw-resize-handle := Rectangle {
                 width: 8px;
                 height: 100%;
                 background: transparent;
@@ -1949,20 +1971,25 @@ export component CardListWindow inherits Window {
                     property <length> press-x: 0px;
                     property <length> start-w: 0px;
                     property <bool> dragging: false;
+                    // Delta dari kursor ABSOLUT: handle ikut bergeser saat
+                    // lebar panel berubah → delta relatif menghasilkan
+                    // umpan balik (drag tersendat). Perbaikan 4 Des 2026.
+                    property <length> press-abs: 0px;
                     pointer-event(ev) => {
                         if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
                             self.press-x = self.mouse-x;
-                            // Lebar detail saat ini: efektif, atau
-                            // 50/50 bawaan (layout − padding 2×16 −
-                            // spacing 2×16 − handle 8, bagi dua).
-                            self.start-w = root.detail-w-eff > 0px ? root.detail-w-eff : (parent.width - 72px) / 2;
+                            self.press-abs = tw-resize-handle.x + self.mouse-x;
+                            self.start-w = root.detail-w-eff;
                             self.dragging = true;
                         } else if (ev.kind == PointerEventKind.up) {
-                            self.dragging = false;
+                            if (self.dragging) {
+                                self.dragging = false;
+                                root.save-detail-w(root.detail-w-user);
+                            }
                         } else if (ev.kind == PointerEventKind.move && self.dragging) {
                             // Handle di tepi kiri panel: geser kiri =
-                            // panel melebar (mouse-x − press-x negatif).
-                            root.detail-w-user = clamp(self.start-w - (self.mouse-x - self.press-x), 320px, 650px);
+                            // panel melebar (delta negatif).
+                            root.detail-w-user = clamp(self.start-w - ((tw-resize-handle.x + self.mouse-x) - self.press-abs), 320px, 650px);
                         }
                     }
                 }
@@ -2014,11 +2041,13 @@ export component CardListWindow inherits Window {
                     move-note <=> root.detail-move-note;
                     move-board-id <=> root.detail-move-board-id;
                     comment-draft <=> root.detail-comment-draft;
+                    sub-panel <=> root.detail-sub-panel;
                     duplicate-name: "#EDITING " + root.user-name;
                     load-comments(id) => { root.load-comments(id); }
                     comment-posted(t) => { root.comment-posted(t); }
                     load-checklists(id) => { root.load-checklists(id); }
                     toggle-check-item(id, done) => { root.toggle-check-item(id, done); }
+                    add-check-item(id, t) => { root.add-check-item(id, t); }
                     duplicate-checklist(src, name) => { root.duplicate-checklist(src, name); }
                     delete-checklist(id) => { root.delete-checklist(id); }
                     load-attachments(id) => { root.load-attachments(id); }
@@ -2233,29 +2262,13 @@ export component CommentWindow inherits Window {
     }
 
     // Drag strip mode headless (tanpa titlebar): seret 28px teratas
-    // konten (di bawah elemen interaktif — header tetap menerima
-    // kliknya sendiri).
-    if root.chrome-style == "headless" : TouchArea {
+    // konten. 4 Des 2026: memakai WindowMoveArea bawaan Slint (pola
+    // CardListWindow) — drag manual `drag-start()/move-window()` dulu
+    // tidak andal (window tidak ikut bergerak walau tombol ditahan).
+    if root.chrome-style == "headless" : WindowMoveArea {
         x: 0; y: 0;
         width: 100%;
         height: 28px;
-        property <length> press-x: 0px;
-        property <length> press-y: 0px;
-        property <bool> dragging: false;
-        pointer-event(ev) => {
-            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
-                self.press-x = self.mouse-x;
-                self.press-y = self.mouse-y;
-                self.dragging = true;
-                root.drag-start();
-            } else if (ev.kind == PointerEventKind.up) {
-                self.dragging = false;
-            } else if (ev.kind == PointerEventKind.cancel) {
-                self.dragging = false;
-            } else if (ev.kind == PointerEventKind.move && self.dragging) {
-                root.move-window(self.mouse-x - self.press-x, self.mouse-y - self.press-y);
-            }
-        }
     }
 
     // Latar window membulat (§23, 28 Nov 2026): Window transparan +
@@ -2272,8 +2285,13 @@ export component CommentWindow inherits Window {
     // cermin panel komentar inline yang menutup saat klik kanan).
     // TouchArea latar di belakang isi; klik kanan di tombol/input
     // ditangani elemen itu sendiri (TouchArea men-grab Pressed).
+    // 4 Des 2026: diberi inset 8px supaya zona resize tepi
+    // (`resize-border-width: 8px`) tetap bisa dijangkau — dulu TouchArea
+    // ini menutupi seluruh window termasuk tepi, jadi drag resize tidak
+    // pernah terpicu (keluhan "window komentar tidak bisa di-resize").
     comment-back-touch := TouchArea {
-        x: 0; y: 0; width: 100%; height: 100%;
+        x: 8px; y: 8px;
+        width: root.width - 16px; height: root.height - 16px;
         pointer-event(ev) => {
             if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
                 root.close-window();
@@ -2296,30 +2314,16 @@ export component CommentWindow inherits Window {
             border-color: Design.separator;
             border-width: 0.5px;
 
-            comment-drag := TouchArea {
-                x: root.chrome-button-position == "left" ? 130px : 0px;
-                y: 0;
-                width: parent.width - (root.chrome-button-position == "left" ? 130px : 108px);
-                height: 100%;
-                property <length> press-x: 0px;
-                property <length> press-y: 0px;
-                property <bool> dragging: false;
-                pointer-event(ev) => {
-                    if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
-                        self.press-x = self.mouse-x;
-                        self.press-y = self.mouse-y;
-                        self.dragging = true;
-                        root.drag-start();
-                    } else if (ev.kind == PointerEventKind.up) {
-                        self.dragging = false;
-                    } else if (ev.kind == PointerEventKind.cancel) {
-                        self.dragging = false;
-                    } else if (ev.kind == PointerEventKind.move && self.dragging) {
-                        root.move-window(self.mouse-x - self.press-x, self.mouse-y - self.press-y);
-                    }
-                }
-                double-clicked => { root.maximize-window(); }
-            }
+            // Drag titlebar: WindowMoveArea bawaan Slint (4 Des 2026 —
+                        // ganti drag manual yang tidak andal). Double-click maximize
+                        // dihilangkan di sini (WindowMoveArea tidak punya callback
+                        // itu); maximize tetap lewat tombol titlebar / Win+Up.
+                        comment-drag := WindowMoveArea {
+                            x: root.chrome-button-position == "left" ? 130px : 0px;
+                            y: 0;
+                            width: parent.width - (root.chrome-button-position == "left" ? 130px : 108px);
+                            height: 100%;
+                        }
 
             HorizontalLayout {
                 padding-left: 14px;

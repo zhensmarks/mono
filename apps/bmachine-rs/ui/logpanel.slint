@@ -454,7 +454,7 @@ export component LogPanelView inherits Rectangle {
     // hanya ikon tab yang tampil; lebar strip 44px diatur AppWindow
     // (bukan log-panel-width 288px). State tersimpan di DB
     // Dashboard.LogPanelCollapsed, persisten sesudah restart.
-    in property <bool> collapsed: false;
+    in-out property <bool> collapsed: false;
     callback toggle-collapsed();
     // Visibilitas tab mengikuti driver C# (PanelNavigationLayout —
     // slot tab yang disembunyikan jadi lebar 0, bukan ruang kosong):

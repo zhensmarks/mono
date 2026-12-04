@@ -2729,12 +2729,19 @@ mod tests {
 
     #[test]
     fn manifest_path_for_matches_python() {
-        // Hash dihitung Python hashlib untuk path persis ini.
+        // Hash dihitung Python hashlib untuk path persis ini (POSIX)
+        // dan normcase Windows (huruf kecil + '\') untuk jalur Windows.
         let p = manifest_path_for(
             Path::new("/tmp/bmachine-batch-test-manifest/SDN-A/PILIHAN"),
             "/tmp/bmachine-batch-test-manifest/oke",
         )
         .unwrap();
+        #[cfg(windows)]
+        assert_eq!(
+            p,
+            PathBuf::from("/tmp/bmachine-batch-test-manifest/oke/_bm_copy_edit/manifest_447f656a9fea.json")
+        );
+        #[cfg(not(windows))]
         assert_eq!(
             p,
             PathBuf::from("/tmp/bmachine-batch-test-manifest/oke/_bm_copy_edit/manifest_e93cd222a464.json")

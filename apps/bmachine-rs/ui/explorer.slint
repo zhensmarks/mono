@@ -253,10 +253,13 @@ component ExpCard inherits Rectangle {
     callback open();
     callback menu(length, length);
     callback back();
-    callback forward();
-    callback modifiers(bool);
+        callback forward();
+        callback modifiers(bool);
+        // Roda mouse (item 3, 4 Des 2026): delta-y (roda) / delta-x
+        // (trackpad) diteruskan ke host — dipakai List untuk geser kiri/kanan.
+        callback wheel(length);
 
-    property <color> thumb-color: kind == "folder" ? Design.accent : ext == ".jpg" || ext == ".jpeg" || ext == ".png" ? Design.cat-points : ext == ".psd" ? Design.cat-revision : Design.text-muted;
+        property <color> thumb-color: kind == "folder" ? Design.accent : ext == ".jpg" || ext == ".jpeg" || ext == ".png" ? Design.cat-points : ext == ".psd" ? Design.cat-revision : Design.text-muted;
 
     width: mode == "tiles" ? 240px : mode == "thumbnail" ? root.thumb-w : mode == "list" ? 200px : 150px;
     height: mode == "tiles" ? 56px : mode == "thumbnail" ? root.thumb-h : mode == "list" ? 28px : 64px;
@@ -272,6 +275,14 @@ component ExpCard inherits Rectangle {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
         double-clicked => { root.open(); }
+        // Roda mouse di atas kartu (item 3, 4 Des 2026): diteruskan ke
+        // host — di mode List host memakainya untuk geser KIRI/KANAN
+        // (Flickable tidak punya scroll-event di Slint 1.19, jadi
+        // handler roda dipasang di TouchArea kartu + latar).
+        scroll-event(ev) => {
+            root.wheel(ev.delta-y != 0px ? ev.delta-y : ev.delta-x);
+            accept
+        }
         pointer-event(e) => {
             root.modifiers(e.modifiers.control);
             if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
@@ -2673,16 +2684,10 @@ export component ExplorerView inherits Rectangle {
                     }
                 }
                 }
-                // KIRIM (dipin di tepi kanan, di luar Flickable).
-                VerticalLayout {
-                    alignment: center;
-                    Btn {
-                        label: "KIRIM KE " + Design.forja-name-upper;
-                        small: true; variant: "primary";
-                        enabled: root.sel-count > 0;
-                        clicked => { root.send-selected-to-batch(); }
-                    }
-                }
+                // 4 Des 2026 (item 3): tombol "KIRIM KE FORJA" DIHAPUS
+                // dari command bar (permintaan abeng — panel Explorer
+                // tidak perlu tombol kirim; jalur kirim tetap ada lewat
+                // menu konteks `send-selected-to-batch`).
                 Rectangle { width: 8px; }
                 }
             }
@@ -2911,6 +2916,40 @@ export component ExplorerView inherits Rectangle {
                         width: 1px;
                         height: 100%;
                         background: Design.separator;
+                    }
+                }
+
+                // Handle resize sidebar Quick Access (permintaan abeng
+                // 4 Des 2026): 8px di tepi kanan sidebar; drag kanan =
+                // melebar. Delta dari kursor ABSOLUT (handle ikut bergeser
+                // saat lebar berubah → delta relatif = umpan balik, pola
+                // yang sama dengan panel log/detail Trello). Clamp 80–400
+                // (dulu 80–240 dari Settings; drag kini bisa lebih lebar).
+                // Disimpan saat drag dilepas lewat callback yang sudah ada
+                // (`save-sidebar-req` → Configs.Explorer.SidebarWidth +
+                // sinkron nilai Settings).
+                if root.ex-sidebar-visible && root.width >= 700px : ex-sb-resize := Rectangle {
+                    width: 8px; height: 100%;
+                    background: transparent;
+                    ex-sb-touch := TouchArea {
+                        mouse-cursor: ew-resize;
+                        property <length> press-abs: 0px;
+                        property <length> start-w: 0px;
+                        property <bool> dragging: false;
+                        pointer-event(ev) => {
+                            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                                self.press-abs = ex-sb-resize.x + self.mouse-x;
+                                self.start-w = root.ex-sidebar-width;
+                                self.dragging = true;
+                            } else if (ev.kind == PointerEventKind.up) {
+                                if (self.dragging) {
+                                    self.dragging = false;
+                                    root.save-sidebar-req(true, root.ex-sidebar-width);
+                                }
+                            } else if (ev.kind == PointerEventKind.move && self.dragging) {
+                                root.ex-sidebar-width = clamp(self.start-w + ((ex-sb-resize.x + self.mouse-x) - self.press-abs), 80px, 400px);
+                            }
+                        }
                     }
                 }
 
@@ -3186,6 +3225,15 @@ export component ExplorerView inherits Rectangle {
                                     bg-touch-list := TouchArea {
                                         mouse-cursor: pointer;
                                         clicked => { root.clear-selection(); }
+                                        // Item 3 (4 Des 2026): roda di ruang kosong
+                                        // List juga menggeser kiri/kanan.
+                                        scroll-event(ev) => {
+                                                                                    list-flick.content-x = clamp(
+                                                                                        list-flick.content-x - (ev.delta-y != 0px ? ev.delta-y : ev.delta-x),
+                                                                                        min(0px, list-flick.width - list-flick.content-width),
+                                                                                        0px);
+                                                                                    accept
+                                                                                }
                                         pointer-event(e) => {
                                             if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
                                                 root.open-bg-ctx(file-area.x + list-flick.content-x + bg-touch-list.mouse-x, ex-body.y + file-area.y + ex-scroll.y + list-flick.content-y + bg-touch-list.mouse-y);
@@ -3223,6 +3271,21 @@ export component ExplorerView inherits Rectangle {
                                     mode: "list";
                                     row: pos < root.view-order.length ? mod(pos, root.list-rows) : 0;
                                     col: pos < root.view-order.length ? floor(pos / root.list-rows) : 0;
+                                    // Item 3 (4 Des 2026): roda di atas kartu List =
+                                    // geser konten KIRI/KANAN (Flickable Slint 1.19
+                                    // tidak punya scroll-event; handler dipasang di
+                                    // TouchArea kartu + latar, aksi di sini supaya
+                                    // `list-flick` ada di scope).
+                                    wheel(d) => {
+                                        // content-x = posisi konten relatif Flickable dan
+                                        // NEGATIF saat konten digeser ke kanan (lihat
+                                        // dokumentasi Flickable: scroll-to 100px → content-x
+                                        // = -100px). Roda ke bawah (d>0) = geser kanan.
+                                        list-flick.content-x = clamp(
+                                            list-flick.content-x - d,
+                                            min(0px, list-flick.width - list-flick.content-width),
+                                            0px);
+                                    }
                                     width: pos < root.view-order.length && root.view-names[root.view-order[pos]] != "" ? 200px : 0px;
                                     height: pos < root.view-order.length && root.view-names[root.view-order[pos]] != "" ? 28px : 0px;
                                     visible: pos < root.view-order.length && root.view-names[root.view-order[pos]] != "";
