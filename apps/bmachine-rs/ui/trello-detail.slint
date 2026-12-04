@@ -81,13 +81,23 @@ export component MdSeg inherits Rectangle {
         border-color: Design.separator;
         border-radius: 4px;
     }
-    seg-text := Text {
+    // Segmen pakai TextInput READ-ONLY, bukan Text: Slint `Text`
+    // tidak bisa diblok — hasil render Markdown harus SELECTABLE +
+    // Ctrl+C (keluhan abeng 4 Des 2026). Gaya identik dengan Text
+    // lama (bold/italic/mono/heading); seleksi memakai warna aksen.
+    // Segmen link/mention tetap ber-TouchArea di atasnya (klik URL /
+    // toast) sehingga dua segmen itu memang tidak bisa diseleksi.
+    seg-text := TextInput {
         text: root.text;
+        read-only: true;
+        single-line: true;
         font-size: root.font-size;
         font-weight: root.kind == "bold" || root.kind == "bold-italic" || root.kind == "mention" || root.heading ? 700 : 400;
         font-italic: root.kind == "italic" || root.kind == "bold-italic";
         font-family: root.kind == "code" ? "JetBrains Mono" : Design.font-family;
         color: root.kind == "link" ? Design.accent : root.kind == "mention" ? Design.accent : root.kind == "code" ? Design.text-primary : root.text-color;
+        selection-background-color: Design.accent;
+        selection-foreground-color: white;
         width: 100%;
         height: 100%;
         horizontal-alignment: root.kind == "code" || root.kind == "mention" ? center : left;
@@ -132,8 +142,9 @@ export component MarkdownView inherits VerticalLayout {
     for line in root.lines : Rectangle {
         width: 100%;
         // Tinggi: blank = spasi kecil; code = isi + padding;
+        // blok polos (para + text) = tinggi isi blok + gap;
         // lain = tinggi baris + gap.
-        height: line.kind == "blank" ? 6px : line.kind == "code" ? code-text.preferred-height + 16px : line-lh + line.gap;
+        height: line.kind == "blank" ? 6px : line.kind == "code" ? code-text.preferred-height + 16px : line.kind == "para" && line.text != "" ? block-input.preferred-height + line.gap : line-lh + line.gap;
         property <length> line-lh: line.kind == "h1" ? root.font-size * 2.0 : line.kind == "h2" ? root.font-size * 1.75 : line.kind == "h3" ? root.font-size * 1.6 : root.font-size * 1.5;
         property <length> seg-font-size: line.kind == "h1" ? root.font-size * 1.33 : line.kind == "h2" ? root.font-size * 1.17 : line.kind == "h3" ? root.font-size * 1.08 : root.font-size;
         property <bool> is-heading: line.kind == "h1" || line.kind == "h2" || line.kind == "h3";
@@ -172,8 +183,33 @@ export component MarkdownView inherits VerticalLayout {
             background: Design.accent;
             border-radius: 2px;
         }
-        // Baris isi: marker list + segmen-segmen.
-        if line.kind != "code" && line.kind != "blank" : HorizontalLayout {
+        // Blok teks polos (paragraf tanpa markup — src/markdown.rs
+        // menggabungkan baris-barisnya jadi SATU `text`): SATU
+        // TextInput multi-baris read-only — seleksi LINTAS baris +
+        // Ctrl+C bersih tanpa sintaks Markdown (keluhan abeng 4 Des
+        // 2026: render + selectable; Slint Text tidak selectable).
+        // Selalu dideklarasi (pola `code-text`) supaya preferred-
+        // height selalu terhitung untuk binding tinggi baris di
+        // atas; `visible` yang mematikannya. line-height-factor 1.24
+        // ≈ line-lh (font-size × 1.5) supaya spasi baris dalam blok
+        // sama dengan baris bergaya di sekitarnya.
+        block-input := TextInput {
+            x: 0; y: 0;
+            width: 100%;
+            height: self.preferred-height;
+            text: line.text;
+            read-only: true;
+            single-line: false;
+            wrap: word-wrap;
+            font-size: root.font-size;
+            line-height-factor: 1.24;
+            color: Design.text-secondary;
+            selection-foreground-color: white;
+            selection-background-color: Design.accent;
+            visible: line.kind == "para" && line.text != "";
+        }
+        // Baris isi: marker list + segmen-segmen (bukan blok polos).
+        if line.kind != "code" && line.kind != "blank" && (line.kind != "para" || line.text == "") : HorizontalLayout {
             // Quote: menjorok 11px (3px bar + 8px celah). List
             // lanjutan: +20px supaya teks rata di bawah teks
             // baris pertama (bukan di bawah marker).
@@ -209,15 +245,18 @@ export component MarkdownView inherits VerticalLayout {
 export component MdToolbar inherits HorizontalLayout {
     callback insert(string);
     spacing: 4px;
-    height: 24px;
-    Btn { label: "B"; variant: "ghost"; small: true; height-override: 24px; clicked => { root.insert("bold"); } }
-    Btn { label: "I"; variant: "ghost"; small: true; height-override: 24px; clicked => { root.insert("italic"); } }
-    Btn { label: "S"; variant: "ghost"; small: true; height-override: 24px; clicked => { root.insert("strike"); } }
-    Btn { label: "•"; variant: "ghost"; small: true; height-override: 24px; clicked => { root.insert("bullet"); } }
-    Btn { label: "1."; variant: "ghost"; small: true; height-override: 24px; clicked => { root.insert("numbered"); } }
-    Btn { label: "LINK"; variant: "ghost"; small: true; height-override: 24px; clicked => { root.insert("link"); } }
-    Btn { label: "</>"; variant: "ghost"; small: true; height-override: 24px; clicked => { root.insert("code"); } }
-    Btn { label: "@"; variant: "ghost"; small: true; height-override: 24px; clicked => { root.insert("mention"); } }
+    // Tinggi 40px = tinggi textbox komentar (paritas C# TextBox
+    // MinHeight 40) — keluhan abeng 4 Des 2026: "tinggi textbox
+    // komentar tidak sejajar dengan tombol format".
+    height: 40px;
+    Btn { label: "B"; variant: "ghost"; small: true; height-override: 40px; clicked => { root.insert("bold"); } }
+    Btn { label: "I"; variant: "ghost"; small: true; height-override: 40px; clicked => { root.insert("italic"); } }
+    Btn { label: "S"; variant: "ghost"; small: true; height-override: 40px; clicked => { root.insert("strike"); } }
+    Btn { label: "•"; variant: "ghost"; small: true; height-override: 40px; clicked => { root.insert("bullet"); } }
+    Btn { label: "1."; variant: "ghost"; small: true; height-override: 40px; clicked => { root.insert("numbered"); } }
+    Btn { label: "LINK"; variant: "ghost"; small: true; height-override: 40px; clicked => { root.insert("link"); } }
+    Btn { label: "</>"; variant: "ghost"; small: true; height-override: 40px; clicked => { root.insert("code"); } }
+    Btn { label: "@"; variant: "ghost"; small: true; height-override: 40px; clicked => { root.insert("mention"); } }
 }
 
 // Satu baris komentar: avatar bulat + nama + waktu + isi.
@@ -300,22 +339,19 @@ export component CommentRow inherits HorizontalLayout {
                 clicked => { root.delete-comment(root.comment-id); }
             }
         }
-        // Isi komentar: TextInput READ-ONLY supaya bisa diblok + copy
-        // (keluhan abeng 4 Des 2026: teks komentar tidak bisa di-select).
-        // Slint `Text` tidak selectable; TextInput read-only tetap
-        // mengizinkan seleksi. Markdown tampil apa adanya (tanpa
-        // tombol format — sama seperti Trello, formatting hanya di editor).
-        TextInput {
+        // Isi komentar: RENDER Markdown ala Trello (heading, bold,
+        // italic, coret, list bernomor/bullet, quote — src/markdown.rs)
+        // DAN tetap selectable: blok polos = TextInput multi-baris,
+        // segmen bergaya = TextInput read-only di MdSeg (keluhan
+        // abeng 4 Des 2026 — pilihan 4 Des yang menampilkan teks
+        // mentah dibuang; render-md + blok-kopi dua-duanya dipertahankan).
+        MarkdownView {
             width: 100%;
-            height: self.preferred-height;
-            text: root.body;
-            read-only: true;
-            single-line: false;
-            wrap: word-wrap;
+            source: root.body;
             font-size: 12px;
-            color: Design.text-primary;
-            selection-foreground-color: white;
-            selection-background-color: Design.accent;
+            parse-md(s, w) => { root.parse-md(s, w); }
+            open-url(u) => { root.open-url(u); }
+            show-toast(t) => { root.show-toast(t); }
         }
     }
 }
@@ -529,6 +565,12 @@ export component TrelloDetailPanel inherits Rectangle {
     in-out property <string> draft-2: "";
     in-out property <string> draft-3: "";
     property <bool> show-activity: true;
+    // Balasan cepat — EXPAND/COLLAPSE ala C# (keluhan abeng 4 Des
+    // 2026): panel tertutup default, ditoggle tombol chevron di baris
+    // input. C# = IsPresetPanelOpen + TogglePresetPanelCommand
+    // (CardDetailPanelHost.axaml:336-342; panel Quick Replies
+    // :252-290; UsePreset = isi + kirim + tutup panel :313-319).
+    property <bool> presets-open: false;
     property <string> move-board: "";
     property <string> move-list: "";
     // ID board/list tujuan yang dipilih di panel Move (dipakai
@@ -607,6 +649,30 @@ export component TrelloDetailPanel inherits Rectangle {
             root.move-list-query = "";
             root.move-list-id = "";
             root.load-move-targets();
+        }
+    }
+
+    // Autocomplete Move (paritas C# AutoCompleteBox — keluhan abeng
+    // 4 Des 2026 "logika ngaco"): teks field = nama item terpilih
+    // (C# ValueMemberBinding), dan BEGITU teks diedit sehingga tidak
+    // sama lagi dengan nama terpilih, seleksi dibuang (C#
+    // SelectedItem → null) — jangan sampai CONFIRM MOVE memakai
+    // id yang sudah tidak terlihat di daftar. Urutan di klik baris:
+    // nama ditulis DULU, baru query = nama, jadi guard `!=` tidak
+    // pernah menghapus hasil klik sendiri.
+    changed move-board-query => {
+        if (root.move-board-query != root.move-board) {
+            root.move-board-id = "";
+            root.move-board = "";
+            root.move-list-id = "";
+            root.move-list = "";
+            root.move-list-query = "";
+        }
+    }
+    changed move-list-query => {
+        if (root.move-list-query != root.move-list) {
+            root.move-list-id = "";
+            root.move-list = "";
         }
     }
 
@@ -965,22 +1031,20 @@ export component TrelloDetailPanel inherits Rectangle {
                 mouse-drag-pan-enabled: false;
                 x: 0; y: 0; width: 100%; height: 100%;
                 viewport-height: desc-md.preferred-height;
-                // Deskripsi read-only: bisa diblok + copy (keluhan abeng
-                // 4 Des 2026). Slint `Text` tidak selectable; TextInput
-                // read-only mengizinkan seleksi. Toolbar format tetap
-                // hanya muncul saat EDIT (perilaku Trello).
-                desc-md := TextInput {
+                // Deskripsi di-RENDER Markdown ala Trello (heading,
+                // bold, list, quote — src/markdown.rs) DAN selectable:
+                // MarkdownView berisi blok polos TextInput multi-baris
+                // + segmen bergaya TextInput read-only (keluhan abeng
+                // 4 Des 2026). Toolbar format tetap hanya muncul saat
+                // EDIT (perilaku Trello).
+                desc-md := MarkdownView {
                     x: 0; y: 0;
                     width: 100%;
-                    height: self.preferred-height;
-                    text: root.description;
-                    read-only: true;
-                    single-line: false;
-                    wrap: word-wrap;
+                    source: root.description;
                     font-size: 12px;
-                    color: Design.text-primary;
-                    selection-foreground-color: white;
-                    selection-background-color: Design.accent;
+                    parse-md(s, w) => { root.parse-md(s, w); }
+                    open-url(u) => { root.open-url(u); }
+                    show-toast(t) => { root.show-toast(t); }
                 }
             }
         }
@@ -1248,30 +1312,17 @@ export component TrelloDetailPanel inherits Rectangle {
                     }
                 }
             }
-            // Balasan cepat (C#: Quick Replies).
-            HorizontalLayout {
-                height: 28px;
-                spacing: 8px;
-                Btn {
-                    label: "Siap, diperbaiki.";
-                    variant: "ghost";
-                    small: true;
-                    clicked => { root.comment-draft = "Siap, diperbaiki."; }
-                }
-                Btn {
-                    label: "Sudah dicek.";
-                    variant: "ghost";
-                    small: true;
-                    clicked => { root.comment-draft = "Sudah dicek."; }
-                }
-            }
+            // Balasan cepat DIHAPUS dari baris permanen (keluhan
+            // abeng 4 Des 2026) — panelnya muncul/ditutup lewat
+            // tombol chevron di baris input (lihat bawah), tertutup
+            // default seperti C# IsPresetPanelOpen.
             // Editor komentar (Markdown): toolbar + input multi-baris
             // + pratinjau live. Enter menyisipkan baris baru (bukan
             // kirim); kirim hanya via tombol →.
             // Mode edit komentar sendiri: banner + tombol batal
             // (kirim → di atas memakai save-comment-edit).
             if root.editing-comment-id != "" : HorizontalLayout {
-                height: 24px;
+                height: 40px;
                 spacing: 8px;
                 Text {
                     text: "Mengedit komentar — kirim (→) untuk menyimpan perubahan.";
@@ -1284,7 +1335,7 @@ export component TrelloDetailPanel inherits Rectangle {
                     label: "BATAL";
                     variant: "ghost";
                     small: true;
-                    height-override: 24px;
+                    height-override: 40px;
                     clicked => {
                         root.editing-comment-id = "";
                         root.comment-draft = "";
@@ -1296,6 +1347,37 @@ export component TrelloDetailPanel inherits Rectangle {
                     root.comment-draft = root.md-insert(kind, root.comment-draft, comment-input.cursor-position-byte-offset, comment-input.anchor-position-byte-offset);
                 }
             }
+            // Panel Balasan cepat (C# "Quick Replies (Max 5)" —
+            // tertutup default; tombol chevron di baris input).
+            // Klik preset = isi draft + kirim + tutup panel, persis
+            // C# UsePresetCommand (BaseTrelloListViewModel:313-319).
+            if root.presets-open : VerticalLayout {
+                spacing: 4px;
+                Btn {
+                    label: "Siap, diperbaiki.";
+                    variant: "ghost";
+                    small: true;
+                    height-override: 40px;
+                    horizontal-stretch: 1;
+                    clicked => {
+                        root.comment-draft = "Siap, diperbaiki.";
+                        root.send-comment();
+                        root.presets-open = false;
+                    }
+                }
+                Btn {
+                    label: "Sudah dicek.";
+                    variant: "ghost";
+                    small: true;
+                    height-override: 40px;
+                    horizontal-stretch: 1;
+                    clicked => {
+                        root.comment-draft = "Sudah dicek.";
+                        root.send-comment();
+                        root.presets-open = false;
+                    }
+                }
+            }
             HorizontalLayout {
                 spacing: 8px;
                 // TextField bawaan single-line 36px — editor komentar
@@ -1303,7 +1385,12 @@ export component TrelloDetailPanel inherits Rectangle {
                 // Rectangle ala TextField (latar + border + radius).
                 Rectangle {
                     horizontal-stretch: 1;
-                    height: 56px;
+                    // Tinggi SERAGAM 40px — sama dengan tombol format
+                    // (MdToolbar) dan tombol di sebelah kanannya
+                    // (keluhan abeng 4 Des 2026: "tinggi textbox tidak
+                    // sejajar dengan tombol format"). 40 = MinHeight
+                    // TextBox C# (CardDetailPanelHost.axaml:322).
+                    height: 40px;
                     background: Design.bg-input;
                     border-color: comment-input.has-focus ? Design.border-focus : Design.border-default;
                     border-width: 1px;
@@ -1329,13 +1416,27 @@ export component TrelloDetailPanel inherits Rectangle {
                         visible: root.comment-draft == "" && !comment-input.has-focus;
                     }
                 }
-                // Tombol rata bawah (input multi-baris).
+                // Tombol toggle Balasan cepat — paritas C# tombol
+                // chevron di InnerRightContent TextBox
+                // (CardDetailPanelHost.axaml:336-342), rata bawah
+                // sejajar tombol lain (tinggi 40 = tinggi textbox).
+                VerticalLayout {
+                    alignment: end;
+                    IconBtn {
+                        icon: root.presets-open ? "chevron-up" : "chevron-down";
+                        variant: "ghost";
+                        size: 40px;
+                        clicked => { root.presets-open = !root.presets-open; }
+                    }
+                }
+                // Tombol rata bawah (input multi-baris) — tinggi 40px
+                // = tinggi textbox, sejajar atas-bawah (keluhan 4 Des).
                 VerticalLayout {
                     alignment: end;
                     IconBtn {
                         glyph: "+";
                         variant: "ghost";
-                        size: 36px;
+                        size: 40px;
                         clicked => { root.attach-to-comment(); }
                     }
                 }
@@ -1344,7 +1445,7 @@ export component TrelloDetailPanel inherits Rectangle {
                     IconBtn {
                         glyph: "→";
                         variant: "accent";
-                        size: 36px;
+                        size: 40px;
                         clicked => { root.send-comment(); }
                     }
                 }
@@ -1697,9 +1798,19 @@ export component TrelloDetailPanel inherits Rectangle {
                             wrap: word-wrap;
                         }
                         for b in root.move-boards : Rectangle {
-                            // Filter autocomplete (prefix, case-insensitive).
-                            height: root.move-board-query == "" || b.name.to-lowercase().starts-with(root.move-board-query.to-lowercase()) ? 32px : 0px;
-                            visible: root.move-board-query == "" || b.name.to-lowercase().starts-with(root.move-board-query.to-lowercase());
+                            // Filter autocomplete: CONTAINS tak peka
+                            // huruf (paritas C# FilterMode="Contains" +
+                            // MinimumPrefixLength="0"; dulu starts-with
+                            // → mengetik tengah nama = daftar kosong,
+                            // keluhan "logika ngaco"). Slint 1.19 tidak
+                            // punya `contains` — disimulasi: bila
+                            // replace-all(query, "") mengubah nama,
+                            // berarti query ada di dalam nama. Query
+                            // kosong = semua cocok.
+                            property <bool> q-match: root.move-board-query == ""
+                                || b.name.to-lowercase().replace-all(root.move-board-query.to-lowercase(), "") != b.name.to-lowercase();
+                            height: q-match ? 32px : 0px;
+                            visible: q-match;
                             background: b.id == root.move-board-id ? Design.accent.transparentize(0.85) : transparent;
                             border-radius: 6px;
                             HorizontalLayout {
@@ -1731,8 +1842,17 @@ export component TrelloDetailPanel inherits Rectangle {
                                         root.move-board = b.name;
                                         root.move-list-id = "";
                                         root.move-list = "";
+                                        // Query list lama jangan ikut
+                                        // menyaring list board baru.
+                                        root.move-list-query = "";
                                         root.select-move-board(b.id);
                                     }
+                                    // Paritas C# ValueMemberBinding:
+                                    // teks field = nama item terpilih
+                                    // (bukan query ketikan user) —
+                                    // ditulis sesudah nama, jadi guard
+                                    // di `changed` tidak menghapusnya.
+                                    root.move-board-query = b.name;
                                 }
                             }
                         }
@@ -1762,6 +1882,9 @@ export component TrelloDetailPanel inherits Rectangle {
                     font-size: 12px;
                     color: Design.text-primary;
                     single-line: true;
+                    // Paritas C#: AutoCompleteBox list IsEnabled saat
+                    // board terpilih (CardDetailPanelHost.axaml:531).
+                    enabled: root.move-board-id != "";
                 }
                 Text {
                     text: "Cari list…";
@@ -1795,9 +1918,15 @@ export component TrelloDetailPanel inherits Rectangle {
                             wrap: word-wrap;
                         }
                         for l in root.move-lists : Rectangle {
-                                                    // Filter autocomplete (prefix, case-insensitive).
-                                                    height: root.move-list-query == "" || l.name.to-lowercase().starts-with(root.move-list-query.to-lowercase()) ? 32px : 0px;
-                                                    visible: root.move-list-query == "" || l.name.to-lowercase().starts-with(root.move-list-query.to-lowercase());
+                            // Filter CONTAINS tak peka huruf (paritas
+                            // C# FilterMode="Contains") + disembunyikan
+                            // selama belum ada board terpilih (daftar
+                            // basi board lama jangan ikut tampil).
+                            property <bool> q-match: root.move-board-id != ""
+                                && (root.move-list-query == ""
+                                    || l.name.to-lowercase().replace-all(root.move-list-query.to-lowercase(), "") != l.name.to-lowercase());
+                            height: q-match ? 32px : 0px;
+                            visible: q-match;
                             background: l.id == root.move-list-id ? Design.accent.transparentize(0.85) : transparent;
                             border-radius: 6px;
                             HorizontalLayout {
@@ -1826,6 +1955,11 @@ export component TrelloDetailPanel inherits Rectangle {
                                 clicked => {
                                     root.move-list-id = l.id;
                                     root.move-list = l.name;
+                                    // Paritas C# ValueMemberBinding:
+                                    // teks field = nama list terpilih
+                                    // (nama dulu, baru query — guard di
+                                    // `changed` tidak menghapusnya).
+                                    root.move-list-query = l.name;
                                 }
                             }
                         }

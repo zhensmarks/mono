@@ -1682,9 +1682,23 @@ export component CardListWindow inherits Window {
                     border-radius: Design.radius-md;
                     clip: true;
 
-                    VerticalLayout {
-                        padding: 6px;
-                        spacing: 6px;
+                    // Daftar kartu HARUS bisa di-scroll (keluhan abeng
+                    // 5 Des 2026: "window trello baru gabisa scroll"): window
+                    // CardListWindow tidak punya satu pun Flickable — baris
+                    // 64px terpotong di tepi `clip: true` dan roda mouse tidak
+                    // menggulir apa pun. Pola sama dengan versi dashboard
+                    // (main.slint:3094, komentar: "di-scroll via Flickable").
+                    card-flick := Flickable {
+                        // Desktop: jangan geser konten dengan drag mouse
+                        mouse-drag-pan-enabled: false;
+                        x: 0; y: 0; width: 100%; height: 100%;
+                        // Slint 1.19: `viewport-height` deprecated -> pakai
+                        // `content-height` (lih. warning build).
+                        content-height: card-list.preferred-height;
+                        card-list := VerticalLayout {
+                            x: 0; y: 0; width: 100%;
+                            padding: 6px;
+                            spacing: 6px;
 
                         for title[idx] in root.card-titles : Rectangle {
                             height: 64px;
@@ -1913,7 +1927,8 @@ export component CardListWindow inherits Window {
                         }
 
                         Rectangle { vertical-stretch: 1; }
-                    }
+                        }   // tutup card-list (VerticalLayout)
+                    }   // tutup card-flick (Flickable)
 
                     // Ghost kartu yang di-drag (ala Trello web: miring,
                     // semi-transparan, mengikuti kursor; C# Part_DragGhost
@@ -2529,38 +2544,13 @@ export component CommentWindow inherits Window {
                     }
                 }
             }
-            // Balasan cepat (C#: Quick Replies, maks 5 — klik =
-            // pakai + kirim langsung, ala C# UsePreset; "Kelola"
-            // membuka panel tambah/hapus di atas input).
-            HorizontalLayout {
-                height: 28px;
-                spacing: 8px;
-                qr-flick := Flickable {
-                    // Desktop: jangan geser konten dengan drag mouse
-                    mouse-drag-pan-enabled: false;
-                    horizontal-stretch: 1;
-                    height: 100%;
-                    content-width: qr-row.preferred-width;
-                    qr-row := HorizontalLayout {
-                        spacing: 8px;
-                        for p in root.quick-replies : Btn {
-                            label: p;
-                            variant: "ghost";
-                            small: true;
-                            clicked => {
-                                root.comment-draft = p;
-                                root.send-comment();
-                            }
-                        }
-                    }
-                }
-                Btn {
-                    label: "Kelola";
-                    variant: "ghost";
-                    small: true;
-                    clicked => { root.presets-open = !root.presets-open; }
-                }
-            }
+            // Baris quick-reply permanen + tombol "Kelola" DIHAPUS
+            // (keluhan abeng 4 Des 2026: minta dihapus / jadi
+            // expand-collapse). Sekarang panel Quick Replies dibuka
+            // lewat tombol chevron di baris input (paritas C#:
+            // IsPresetPanelOpen default tertutup, toggle di
+            // InnerRightContent TextBox — CardDetailPanelHost
+            // .axaml:336-342); panel + kelola preset tetap di bawah.
             // Editor komentar (Markdown): toolbar + input multi-baris
             // + pratinjau live. Enter menyisipkan baris baru (bukan
             // kirim); kirim hanya via tombol →.
@@ -2796,7 +2786,11 @@ export component CommentWindow inherits Window {
                 // Rectangle ala TextField (latar + border + radius).
                 Rectangle {
                     horizontal-stretch: 1;
-                    height: 56px;
+                    // Tinggi SERAGAM 40px = tinggi tombol format
+                    // (MdToolbar) + tombol di sebelah kanannya —
+                    // keluhan abeng 4 Des 2026 (40 = MinHeight
+                    // TextBox C#).
+                    height: 40px;
                     background: Design.bg-input;
                     border-color: comment-input.has-focus ? Design.border-focus : Design.border-default;
                     border-width: 1px;
@@ -2822,13 +2816,25 @@ export component CommentWindow inherits Window {
                         visible: root.comment-draft == "" && !comment-input.has-focus;
                     }
                 }
-                // Tombol rata bawah (input multi-baris).
+                // Tombol toggle Balasan cepat (paritas C# chevron di
+                // InnerRightContent TextBox — CardDetailPanelHost
+                // .axaml:336-342), sejajar tinggi dengan textbox 40px.
+                VerticalLayout {
+                    alignment: end;
+                    IconBtn {
+                        icon: root.presets-open ? "chevron-up" : "chevron-down";
+                        variant: "ghost";
+                        size: 40px;
+                        clicked => { root.presets-open = !root.presets-open; }
+                    }
+                }
+                // Tombol rata bawah (input multi-baris) — 40px sejajar.
                 VerticalLayout {
                     alignment: end;
                     IconBtn {
                         glyph: "+";
                         variant: "ghost";
-                        size: 36px;
+                        size: 40px;
                         clicked => { root.pick-attachments(); }
                     }
                 }
@@ -2837,7 +2843,7 @@ export component CommentWindow inherits Window {
                     IconBtn {
                         glyph: "→";
                         variant: "accent";
-                        size: 36px;
+                        size: 40px;
                         clicked => { root.send-comment(); }
                     }
                 }

@@ -1,8 +1,8 @@
 use crate::db::DatabaseService;
 use crate::{
     AppWindow, BatchWindow, CardListWindow, CommentWindow, Design, DocWindow,
-    DynamicBarWindow, FlyoutWindow, PopupListWindow, RadialMenuWindow, SpreadsheetWindow,
-    TaskManagerWindow, ThemePopupWindow, ToolboxWindow,
+    DynamicBarWindow, ExplorerSettingsWindow, FlyoutWindow, PopupListWindow,
+    RadialMenuWindow, SpreadsheetWindow, TaskManagerWindow, ThemePopupWindow, ToolboxWindow,
 };
 use serde::{Deserialize, Serialize};
 use slint::{Color, ComponentHandle, Global, SharedString, VecModel};
@@ -1161,6 +1161,15 @@ pub fn sync_design_to_theme_popup(ui: &AppWindow, w: &ThemePopupWindow) {
 
 /// Sama seperti `sync_design_to_sheet`, untuk DocWindow (tear-off).
 pub fn sync_design_to_doc(ui: &AppWindow, w: &DocWindow) {
+    sync_design_tokens(&Design::get(ui), &Design::get(w));
+}
+
+/// Salin seluruh token tema ke ExplorerSettingsWindow (OS popup
+/// Pengaturan Explorer). Tanpa sync ini window itu selalu tampil pakai
+/// preset DEFAULT — keluhan abeng 4 Des 2026: "tampilan tema dari new
+/// window setting explorer masih sama saja, kan pakai tema yang
+/// menyeluruh ke semua tampilan". Pola sama seperti `sync_design_to_doc`.
+pub fn sync_design_to_explorer_settings(ui: &AppWindow, w: &ExplorerSettingsWindow) {
     sync_design_tokens(&Design::get(ui), &Design::get(w));
 }
 

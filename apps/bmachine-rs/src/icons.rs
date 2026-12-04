@@ -61,7 +61,7 @@ pub fn path_for(pack: &str, name: &str) -> &'static str {
 /// All icon names the app uses (SvgIcon `name:` values across ui/*.slint,
 // incl. the radial-menu icon arrays). Used by tests to prove every
 /// pack renders every icon.
-pub const ALL_ICON_NAMES: [&str; 75] = [
+pub const ALL_ICON_NAMES: [&str; 76] = [
     "arrow-left", "arrow-right", "bell", "book-open", "calendar", "check",
     "chevron-down", "copy", "crop", "download", "droplet", "edit-3",
     "external-link", "file-text", "folder", "folder-open", "grid",
@@ -93,7 +93,8 @@ pub const ALL_ICON_NAMES: [&str; 75] = [
     // (chevron-left/up ikut dimasukkan ke mapping di ronde yang
     // sama — sebelumnya hanya ada di icons_data.rs, regenerasi
     // akan menghapusnya).
-    "scissors", "folder-plus", "file-plus", "clipboard-paste",
+    // DITAMBAH DI AKHIR (aturan komentar di atas): indeks 0-74 tidak bergeser.
+    "scissors", "folder-plus", "file-plus", "clipboard-paste", "keyboard",
 ];
 
 #[cfg(test)]

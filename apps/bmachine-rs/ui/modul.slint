@@ -613,6 +613,9 @@ export component ToolboxView inherits Rectangle {
                                     vertical-alignment: center;
                                 }
                                 Toggle {
+                                    // Di HorizontalLayout sumbu-silang = vertikal: tanpa override ini
+                                    // `end` (dari definisi Toggle) akan menarik toggle ke BAWAH baris.
+                                    cross-axis-self-alignment: center;
                                     toggle-style: root.toggle-style;
                                     checked: root.nama-advanced;
                                     toggled(on) => { root.nama-advanced = on; }
@@ -762,6 +765,9 @@ export component ToolboxView inherits Rectangle {
                                             HorizontalLayout {
                                                 spacing: 6px;
                                                 Toggle {
+                                                    // Di HorizontalLayout sumbu-silang = vertikal: tanpa override ini
+                                                    // `end` (dari definisi Toggle) akan menarik toggle ke BAWAH baris.
+                                                    cross-axis-self-alignment: center;
                                                     toggle-style: root.toggle-style;
                                                     checked: root.nama-use-regex;
                                                     toggled(on) => {
@@ -774,6 +780,9 @@ export component ToolboxView inherits Rectangle {
                                             HorizontalLayout {
                                                 spacing: 6px;
                                                 Toggle {
+                                                    // Di HorizontalLayout sumbu-silang = vertikal: tanpa override ini
+                                                    // `end` (dari definisi Toggle) akan menarik toggle ke BAWAH baris.
+                                                    cross-axis-self-alignment: center;
                                                     toggle-style: root.toggle-style;
                                                     checked: root.nama-case-sensitive;
                                                     toggled(on) => {
@@ -786,6 +795,9 @@ export component ToolboxView inherits Rectangle {
                                             HorizontalLayout {
                                                 spacing: 6px;
                                                 Toggle {
+                                                    // Di HorizontalLayout sumbu-silang = vertikal: tanpa override ini
+                                                    // `end` (dari definisi Toggle) akan menarik toggle ke BAWAH baris.
+                                                    cross-axis-self-alignment: center;
                                                     toggle-style: root.toggle-style;
                                                     checked: root.nama-match-all;
                                                     toggled(on) => {
@@ -798,6 +810,9 @@ export component ToolboxView inherits Rectangle {
                                             HorizontalLayout {
                                                 spacing: 6px;
                                                 Toggle {
+                                                    // Di HorizontalLayout sumbu-silang = vertikal: tanpa override ini
+                                                    // `end` (dari definisi Toggle) akan menarik toggle ke BAWAH baris.
+                                                    cross-axis-self-alignment: center;
                                                     toggle-style: root.toggle-style;
                                                     checked: root.nama-exclude-ext;
                                                     toggled(on) => {
@@ -905,6 +920,9 @@ export component ToolboxView inherits Rectangle {
                                             HorizontalLayout {
                                                 spacing: 6px;
                                                 Toggle {
+                                                    // Di HorizontalLayout sumbu-silang = vertikal: tanpa override ini
+                                                    // `end` (dari definisi Toggle) akan menarik toggle ke BAWAH baris.
+                                                    cross-axis-self-alignment: center;
                                                     toggle-style: root.toggle-style;
                                                     checked: root.adv-include-sub;
                                                     toggled(on) => { root.adv-include-sub = on; root.adv-refresh(root.adv-filter-index, on, root.adv-group-folder, root.adv-sort-index); }
@@ -914,6 +932,9 @@ export component ToolboxView inherits Rectangle {
                                             HorizontalLayout {
                                                 spacing: 6px;
                                                 Toggle {
+                                                    // Di HorizontalLayout sumbu-silang = vertikal: tanpa override ini
+                                                    // `end` (dari definisi Toggle) akan menarik toggle ke BAWAH baris.
+                                                    cross-axis-self-alignment: center;
                                                     toggle-style: root.toggle-style;
                                                     checked: root.adv-group-folder;
                                                     toggled(on) => { root.adv-group-folder = on; root.adv-refresh(root.adv-filter-index, root.adv-include-sub, on, root.adv-sort-index); }
@@ -1060,7 +1081,12 @@ export component ToolboxView inherits Rectangle {
                                                                 }
                                                             }
                                                             Toggle {
-                                                                y: 14px;
+                                                                // Dulu `y: 14px` — di HorizontalLayout tinggi 52px itu
+                                                                // PERSIS posisi center (52-24)/2 = 14. `y` eksplisit kini
+                                                                // bentrok dengan `cross-axis-self-alignment` dari komponen
+                                                                // Toggle (layout ikut mengatur sumbu silang), jadi pakai
+                                                                // alignment center — hasilnya sama, tanpa error kompilasi.
+                                                                cross-axis-self-alignment: center;
                                                                 toggle-style: root.toggle-style;
                                                                 checked: root.adv-pair-reviewed[idx];
                                                                 toggled(on) => { root.adv-pair-review-changed(idx, on); }

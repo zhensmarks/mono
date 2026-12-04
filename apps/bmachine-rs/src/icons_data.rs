@@ -147,6 +147,9 @@ pub(crate) fn lookup(pack: &str, name: &str) -> Option<&'static str> {
             "wrench" => Some("M 14.7 6.3 A 1 1 0 0 0 14.7 7.7 L 16.3 9.3 A 1 1 0 0 0 17.7 9.3 L 20.81 6.19 C 21.13 5.87 21.67 5.97 21.79 6.41 A 6 6 0 0 1 13.53 13.47 L 5.62 21.38 A 1 1 0 0 1 2.62 18.38 L 10.53 10.47 A 6 6 0 0 1 17.59 2.21 C 18.03 2.33 18.13 2.87 17.81 3.19 Z"),
             "x" => Some("M18 6L6 18 M6 6l12 12"),
             "zap" => Some("M13 2L3 14h9l-1 8 10-12h-9l1-8z"),
+            // keyboard (Lucide 1.82, dinormalisasi ke absolute 24x24): kotak + 9 titik.
+            // Pack lain kosong -> fallback Lucide otomatis (icons.rs), jadi cukup entri ini.
+            "keyboard" => Some("M 4 4 L 20 4 A 2 2 0 0 1 22 6 L 22 18 A 2 2 0 0 1 20 20 L 4 20 A 2 2 0 0 1 2 18 L 2 6 A 2 2 0 0 1 4 4 Z M 6 8 L 6.01 8 M 10 8 L 10.01 8 M 14 8 L 14.01 8 M 18 8 L 18.01 8 M 8 12 L 8.01 12 M 12 12 L 12.01 12 M 16 12 L 16.01 12 M 7 16 L 17 16 M 18 16 L 18.01 16"),
             _ => None,
         },
         "tabler" => match name {

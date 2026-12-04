@@ -127,6 +127,15 @@
    "phosphor": "radio-button",
    "tabler": "circle-dot"
   },
+  "keyboard": {
+   "feather": null,
+   "hairline": "keyboard",
+   "heroicons": null,
+   "lucide": "keyboard",
+   "material": "keyboard",
+   "phosphor": "keyboard",
+   "tabler": "keyboard"
+  },
   "clipboard-paste": {
    "feather": null,
    "hairline": "clipboard-paste",

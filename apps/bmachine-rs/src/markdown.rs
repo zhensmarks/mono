@@ -625,6 +625,36 @@ pub fn parse_markdown(src: &str, width_px: f32, base_font_px: f32) -> Vec<MdLine
             return;
         }
         let rows = std::mem::take(para);
+        // Paragraf POLOS (semua baris = tepat satu segmen Plain,
+        // tanpa markup apa pun) → SATU MdLine ber-"text". MarkdownView
+        // (ui/trello-detail.slint) merendernya sebagai SATU TextInput
+        // multi-baris read-only: seleksi bisa LINTAS baris + Ctrl+C
+        // bersih tanpa sintaks Markdown, dan Slint yang m-wrap teks
+        // (metrik font asli, bukan estimasi di sini). Baris yang
+        // mengandung markup tetap lewat jalur wrap per baris.
+        // Segmen tetap diisi untuk paragraf satu-baris supaya bentuk
+        // lama (kind Para + 1 segmen) dipertahankan.
+        let all_plain = rows.iter().all(|l| {
+            let s = parse_inline(l);
+            s.len() == 1 && s[0].kind == MdSegKind::Plain
+        });
+        if all_plain {
+            let text = rows.join("\n");
+            let segments = if rows.len() == 1 {
+                parse_inline(&rows[0])
+            } else {
+                vec![]
+            };
+            out.push(MdLine {
+                kind: MdLineKind::Para,
+                indent: 0,
+                marker: String::new(),
+                text,
+                segments,
+                gap: 8.0,
+            });
+            return;
+        }
         let n = rows.len();
         for (idx, line) in rows.into_iter().enumerate() {
             let segs = parse_inline(&line);
@@ -1171,6 +1201,27 @@ mod tests {
         assert_eq!(plain_first_line("Kode warna `accent` dipakai"), "Kode warna accent dipakai");
         assert_eq!(plain_first_line(""), "");
         assert_eq!(plain_first_line("\n\nisi"), "");
+    }
+
+    #[test]
+    fn plain_paragraph_merges_into_one_selectable_block() {
+        // Paragraf polos = SATU MdLine `text` multi-baris — MarkdownView
+        // merendernya jadi satu TextInput (seleksi lintas baris).
+        let lines = parse_markdown("baris satu\nbaris dua", 360.0, 12.0);
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].kind, MdLineKind::Para);
+        assert_eq!(lines[0].text, "baris satu\nbaris dua");
+        // Satu baris polos: bentuk lama dipertahankan (Para + 1 segmen).
+        let one = parse_markdown("Edit pas foto sekolah.", 360.0, 12.0);
+        assert_eq!(one.len(), 1);
+        assert_eq!(one[0].segments.len(), 1);
+        assert!(!one[0].text.is_empty());
+        // Baris mengandung markup BUKAN blok polos (tetap per segmen).
+        let mixed = parse_markdown("polos\n**tebal**", 360.0, 12.0);
+        assert!(mixed.iter().all(|l| l.text.is_empty()));
+        assert!(mixed
+            .iter()
+            .any(|l| l.segments.iter().any(|s| s.kind == MdSegKind::Bold)));
     }
 
     #[test]

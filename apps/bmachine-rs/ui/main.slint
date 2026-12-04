@@ -1730,6 +1730,9 @@ export component AppWindow inherits Window {
     // Hapus/nonaktifkan shortcut (permintaan abeng 4 Des 2026): user harus
     // bisa mengosongkan shortcut, bukan hanya menggantinya.
     callback clear-shortcut();
+    // Kembalikan trigger radial ke default C# (Shift + Mouse Middle) —
+    // paritas tombol "Reset" di SettingsView C# (permintaan abeng 5 Des 2026).
+    callback reset-shortcut();
     callback cancel-recording-shortcut();
     // Radial / Toolbox / Laporkan Bug kini window OS (C#) — callback
     // Rust: buka/tutup window di cursor / tengah window utama.
@@ -4275,6 +4278,7 @@ export component AppWindow inherits Window {
         current-shortcut-label <=> root.current-shortcut-label;
         start-recording-shortcut() => { root.start-recording-shortcut(); }
         clear-shortcut() => { root.clear-shortcut(); }
+        reset-shortcut() => { root.reset-shortcut(); }
         cancel-recording-shortcut() => { root.cancel-recording-shortcut(); }
         save-account-settings() => { root.save-account-settings(); }
         appearance-changed() => { root.apply-appearance(); }

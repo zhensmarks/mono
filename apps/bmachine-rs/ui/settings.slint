@@ -207,10 +207,12 @@ component SettingRow inherits VerticalLayout {
         spacing: 16px;
         if !stacked : FieldLabel { title: title; desc: desc; horizontal-stretch: 1; }
         VerticalLayout {
-            // Rata KANAN di kolomnya (keluhan abeng 4 Des 2026: "toggle
-            // menyisakan space, kanannya kosong") — kontrol tidak lagi
-            // melayang di tengah kolom 200px.
-            alignment: end;
+            // `alignment` Slint = sumbu UTAMA (vertikal — CSS
+            // `justify-content`), BUKAN horizontal. `center` = isi kolom
+            // dikelompokkan di tengah tinggi baris (perilaku asli).
+            // Untuk rata KANAN (horizontal) pakai `cross-axis-alignment`
+            // di elemennya — lih. `cross-axis-self-alignment` di Toggle.
+            alignment: center;
             // Jarak antar anak bila kontrol terdiri dari beberapa
             // baris (mis. chip + pratinjau di "Gaya toggle").
             spacing: 8px;
@@ -411,7 +413,11 @@ component RadialWheelPreview inherits Rectangle {
     width: 200px;
     height: 200px;
     border-radius: 100px;
-    background: root.radial-style == "sakuga" ? Design.sk-ink : root.radial-style == "hud" ? transparent : (root.radial-style == "flat" ? Design.card-bg : Design.surface-elevated);
+    // Samakan dengan pelat roda ASLI (radial.slint:562-564) — keluhan
+    // abeng 5 Des 2026: "live view radial di Settings tidak mengikuti
+    // tampilan tema yang aslinya". Dulu preview pakai `sk-ink` /
+    // pelat opaque, roda asli `app-bg` / transparan 0.88.
+    background: root.radial-style == "sakuga" ? Design.app-bg : root.radial-style == "hud" ? transparent : (root.radial-style == "flat" ? Design.card-bg : Design.surface-elevated.with-alpha(0.88));
     border-color: root.radial-style == "sakuga" ? Design.accent : (root.radial-style == "hud" ? Design.accent.with-alpha(0.45) : Design.separator);
     border-width: root.radial-style == "sakuga" ? 2px : 1px;
     clip: true;
@@ -421,9 +427,9 @@ component RadialWheelPreview inherits Rectangle {
         width: 100%; height: 100%;
         viewbox-x: 0; viewbox-y: 0; viewbox-width: 200; viewbox-height: 200;
         fill: transparent;
-        stroke: root.radial-style == "sakuga" ? Design.cat-revision : (root.radial-style == "hud" ? Design.accent : Design.text-primary);
-        stroke-width: root.radial-style == "sakuga" ? 1.5px : 1px;
-        opacity: root.radial-style == "sakuga" ? 0.75 : (root.radial-style == "hud" ? 0.35 : 0.15);
+        stroke: root.radial-style == "sakuga" ? Design.accent : (root.radial-style == "hud" ? Design.accent : Design.text-primary);
+        stroke-width: 1px;
+        opacity: root.radial-style == "sakuga" ? 0.5 : (root.radial-style == "hud" ? 0.3 : 0.18);
         commands: "M 116.84 59.35 L 138.27 7.61 M 140.65 83.16 L 192.39 61.73 M 140.65 116.84 L 192.39 138.27 M 116.84 140.65 L 138.27 192.39 M 83.16 140.65 L 61.73 192.39 M 59.35 116.84 L 7.61 138.27 M 59.35 83.16 L 7.61 61.73 M 83.16 59.35 L 61.73 7.61";
     }
 
@@ -432,13 +438,13 @@ component RadialWheelPreview inherits Rectangle {
         x: 56px; y: 56px; width: 88px; height: 88px;
         border-radius: 44px;
         background: root.radial-style == "sakuga" ? Design.accent : (root.radial-style == "flat" ? Design.card-bg : Design.card-bg);
-        border-color: root.radial-style == "sakuga" ? Design.cat-revision : Design.separator;
-        border-width: root.radial-style == "sakuga" ? 2px : 1px;
+        border-color: root.radial-style == "sakuga" ? Design.cat-revision : (root.radial-style == "hud" ? Design.accent : Design.separator);
+        border-width: root.radial-style == "sakuga" ? 2px : 1.5px;
         VerticalLayout {
             alignment: center;
             spacing: 2px;
-            Text { text: "RADIAL"; font-size: 10px; font-weight: 800; letter-spacing: 1px; color: root.radial-style == "sakuga" ? Design.sk-ink : Design.text-primary; horizontal-alignment: center; }
-            Text { text: root.page == 0 ? "HAL. 1" : "HAL. 2"; font-size: 8px; font-weight: 600; color: root.radial-style == "sakuga" ? Design.sk-ink : Design.accent; horizontal-alignment: center; }
+            Text { text: "RADIAL"; font-size: 10px; font-weight: 800; letter-spacing: 1px; color: root.radial-style == "sakuga" ? Design.app-bg : Design.text-primary; horizontal-alignment: center; }
+            Text { text: root.page == 0 ? "HAL. 1" : "HAL. 2"; font-size: 8px; font-weight: 600; color: root.radial-style == "sakuga" ? Design.app-bg : Design.accent; horizontal-alignment: center; }
         }
     }
 
@@ -446,8 +452,8 @@ component RadialWheelPreview inherits Rectangle {
         x: root.px[pos];
         y: root.py[pos];
         width: 32px; height: 32px; border-radius: 16px;
-        background: root.radial-style == "sakuga" ? Design.sk-ink : (root.kinds[root.page * 8 + pos] == "nav" ? Design.accent-subtle : Design.card-bg);
-        border-color: root.radial-style == "sakuga" ? (root.kinds[root.page * 8 + pos] == "nav" ? Design.cat-revision : Design.accent) : root.icons[root.page * 8 + pos] == "" ? Design.separator : (root.kinds[root.page * 8 + pos] == "submenu" || root.kinds[root.page * 8 + pos] == "grup" ? Design.accent : Design.separator);
+        background: Design.card-bg;
+        border-color: root.icons[root.page * 8 + pos] == "" ? Design.separator : (root.kinds[root.page * 8 + pos] == "submenu" || root.kinds[root.page * 8 + pos] == "grup" || root.kinds[root.page * 8 + pos] == "nav" ? Design.accent : Design.separator);
         border-width: root.kinds[root.page * 8 + pos] == "submenu" || root.kinds[root.page * 8 + pos] == "grup" ? 1.5px : 1px;
         opacity: (root.drag-active && pos == root.drag-source) ? 0.35 : (root.icons[root.page * 8 + pos] == "" ? 0.45 : (root.slot-visible[root.page * 8 + pos] ? 1.0 : 0.35));
         if root.icons[root.page * 8 + pos] != "" : SvgIcon {
@@ -1082,6 +1088,9 @@ export component SettingsView inherits Rectangle {
     callback start-recording-shortcut();
     // Kosongkan/nonaktifkan shortcut (4 Des 2026).
     callback clear-shortcut();
+    // Kembalikan trigger radial ke default C# (Type=0/MouseButton=2/
+    // Key=0/Modifiers=4) — paritas tombol "Reset" di SettingsView C#.
+    callback reset-shortcut();
     callback cancel-recording-shortcut();
     in-out property <bool> recording-shortcut: false;
     in-out property <string> current-shortcut-label: "Shift + Mouse Middle"; // default C# TriggerConfig (Mouse/Middle/Shift) — di-overwrite Rust saat startup
@@ -2003,11 +2012,16 @@ export component SettingsView inherits Rectangle {
 
                 // ===== APPEARANCE =====
                 sv-appearance := Flickable {
+                // Slint 1.19: viewport default = max(tinggi panel, MIN-height anak),
+                // jadi konten kepotong walau tingginya jelas lebih besar -> ikat ke
+                // preferred-height supaya selalu bisa di-scroll (keluhan abeng 5 Des 2026:
+                // "terpotong tanpa scrollbar view masih bisa di scroll").
+                content-height: max(sv-appearance-layout.preferred-height, self.height);
                     // Desktop: jangan geser konten dengan drag mouse
                     mouse-drag-pan-enabled: false;
                     x: 0; y: 0; width: 100%; height: 100%;
                     visible: root.group == "Appearance";
-                    VerticalLayout {
+                    sv-appearance-layout := VerticalLayout {
                         x: 0; width: content-rect.width;
                         // Isi rapat di atas (alignment start): tanpa ini,
                         // konten yang lebih pendek dari viewport
@@ -2749,6 +2763,9 @@ export component SettingsView inherits Rectangle {
                                     vertical-alignment: center;
                                 }
                                 Toggle {
+                                    // Di HorizontalLayout sumbu-silang = vertikal: tanpa override ini
+                                    // `end` (dari definisi Toggle) akan menarik toggle ke BAWAH baris.
+                                    cross-axis-self-alignment: center;
                                     toggle-style: root.toggle-style-effective;
                                     checked: true;
                                 }
@@ -2759,6 +2776,9 @@ export component SettingsView inherits Rectangle {
                                     vertical-alignment: center;
                                 }
                                 Toggle {
+                                    // Di HorizontalLayout sumbu-silang = vertikal: tanpa override ini
+                                    // `end` (dari definisi Toggle) akan menarik toggle ke BAWAH baris.
+                                    cross-axis-self-alignment: center;
                                     toggle-style: root.toggle-style-effective;
                                     checked: false;
                                 }
@@ -3182,11 +3202,16 @@ export component SettingsView inherits Rectangle {
 
                 // ===== ACCOUNT (Trello & Google Spreadsheet — persis C#) =====
                 sv-account := Flickable {
+                // Slint 1.19: viewport default = max(tinggi panel, MIN-height anak),
+                // jadi konten kepotong walau tingginya jelas lebih besar -> ikat ke
+                // preferred-height supaya selalu bisa di-scroll (keluhan abeng 5 Des 2026:
+                // "terpotong tanpa scrollbar view masih bisa di scroll").
+                content-height: max(sv-account-layout.preferred-height, self.height);
                     // Desktop: jangan geser konten dengan drag mouse
                     mouse-drag-pan-enabled: false;
                     x: 0; y: 0; width: 100%; height: 100%;
                     visible: root.group == "Account";
-                    VerticalLayout {
+                    sv-account-layout := VerticalLayout {
                         x: 0; width: content-rect.width;
                         // Isi rapat di atas (alignment start): tanpa ini,
                         // konten yang lebih pendek dari viewport
@@ -3329,36 +3354,86 @@ export component SettingsView inherits Rectangle {
 
                                 // Menumpuk saat sempit: 3 kolom butuh
                                 // ~300px, konten kartu 520px cuma 224px.
-                                if !root.stacked : HorizontalLayout {
+                                if !root.stacked : GridLayout {
                                     spacing: 12px;
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        spacing: 4px;
-                                        FieldLabel { title: "Worksheet Poin"; desc: "Tab poin harian"; }
-                                        TextField {
-                                            text: root.google-sheet-name;
-                                            placeholder: "misal Sheet1";
-                                            edited(text) => { root.google-sheet-name = text; }
+                                    // GRID RAPI (keluhan abeng 5 Des 2026: "lebar textbox
+                                    // belum membentuk grid yang rapi atas-bawahnya"):
+                                    // SATU GridLayout untuk tiga baris -> lebar kolom dihitung
+                                    // sekali untuk semua baris, jadi tepi kiri/kanan textbox
+                                    // selalu berbaris lurus atas-bawah. Dulu tiap baris pakai
+                                    // HorizontalLayout sendiri (3 kolom vs 2 kolom) dan sel
+                                    // ke-3 cuma 80px -> lebar acak. `col-span: 2` membuat sel
+                                    // baris bawah melebar 2 kolom: kolom tetap sejajar dan
+                                    // barisnya penuh (tidak ada sisa kosong di kanan).
+                                    Row {
+                                        VerticalLayout {
+                                            spacing: 4px;
+                                            FieldLabel { title: "Worksheet Poin"; desc: "Tab poin harian"; }
+                                            TextField {
+                                                text: root.google-sheet-name;
+                                                placeholder: "misal Sheet1";
+                                                edited(text) => { root.google-sheet-name = text; }
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            spacing: 4px;
+                                            FieldLabel { title: "Kolom"; desc: "Kolom sel"; }
+                                            TextField {
+                                                text: root.google-sheet-col;
+                                                placeholder: "B";
+                                                edited(text) => { root.google-sheet-col = text; }
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            spacing: 4px;
+                                            FieldLabel { title: "Baris"; desc: "Baris sel"; }
+                                            TextField {
+                                                text: root.google-sheet-row;
+                                                placeholder: "12";
+                                                edited(text) => { root.google-sheet-row = text; }
+                                            }
                                         }
                                     }
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        spacing: 4px;
-                                        FieldLabel { title: "Kolom"; desc: "Kolom sel"; }
-                                        TextField {
-                                            text: root.google-sheet-col;
-                                            placeholder: "B";
-                                            edited(text) => { root.google-sheet-col = text; }
+                                    Row {
+                                        VerticalLayout {
+                                            colspan: 2;
+                                            spacing: 4px;
+                                            FieldLabel { title: "Tab Tabel Utama"; desc: "Nama sheet reguler"; }
+                                            TextField {
+                                                text: root.spreadsheet-sheet-name;
+                                                placeholder: "ALL DATA REGULER";
+                                                edited(text) => { root.spreadsheet-sheet-name = text; }
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            spacing: 4px;
+                                            FieldLabel { title: "Rentang Range"; desc: "Range tabel"; }
+                                            TextField {
+                                                text: root.spreadsheet-range;
+                                                placeholder: "A1:Z";
+                                                edited(text) => { root.spreadsheet-range = text; }
+                                            }
                                         }
                                     }
-                                    VerticalLayout {
-                                        width: 80px;
-                                        spacing: 4px;
-                                        FieldLabel { title: "Baris"; desc: "Baris sel"; }
-                                        TextField {
-                                            text: root.google-sheet-row;
-                                            placeholder: "12";
-                                            edited(text) => { root.google-sheet-row = text; }
+                                    Row {
+                                        VerticalLayout {
+                                            colspan: 2;
+                                            spacing: 4px;
+                                            FieldLabel { title: "Leaderboard Harian Range"; desc: "Rentang data"; }
+                                            TextField {
+                                                text: root.lb-harian-range;
+                                                placeholder: "A2:C10";
+                                                edited(text) => { root.lb-harian-range = text; }
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            spacing: 4px;
+                                            FieldLabel { title: "Leaderboard Bulanan Range"; desc: "Rentang data"; }
+                                            TextField {
+                                                text: root.lb-bulanan-range;
+                                                placeholder: "A2:C10";
+                                                edited(text) => { root.lb-bulanan-range = text; }
+                                            }
                                         }
                                     }
                                 }
@@ -3398,53 +3473,6 @@ export component SettingsView inherits Rectangle {
                                     }
                                 }
 
-                                HorizontalLayout {
-                                    spacing: 12px;
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        spacing: 4px;
-                                        FieldLabel { title: "Tab Tabel Utama"; desc: "Nama sheet reguler"; }
-                                        TextField {
-                                            text: root.spreadsheet-sheet-name;
-                                            placeholder: "ALL DATA REGULER";
-                                            edited(text) => { root.spreadsheet-sheet-name = text; }
-                                        }
-                                    }
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        spacing: 4px;
-                                        FieldLabel { title: "Rentang Range"; desc: "Range tabel"; }
-                                        TextField {
-                                            text: root.spreadsheet-range;
-                                            placeholder: "A1:Z";
-                                            edited(text) => { root.spreadsheet-range = text; }
-                                        }
-                                    }
-                                }
-
-                                HorizontalLayout {
-                                    spacing: 12px;
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        spacing: 4px;
-                                        FieldLabel { title: "Leaderboard Harian Range"; desc: "Rentang data"; }
-                                        TextField {
-                                            text: root.lb-harian-range;
-                                            placeholder: "A2:C10";
-                                            edited(text) => { root.lb-harian-range = text; }
-                                        }
-                                    }
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        spacing: 4px;
-                                        FieldLabel { title: "Leaderboard Bulanan Range"; desc: "Rentang data"; }
-                                        TextField {
-                                            text: root.lb-bulanan-range;
-                                            placeholder: "A2:C10";
-                                            edited(text) => { root.lb-bulanan-range = text; }
-                                        }
-                                    }
-                                }
                             }
                         }
 
@@ -3662,11 +3690,16 @@ export component SettingsView inherits Rectangle {
 
                 // ===== EXTENSIONS (Plugins DLL) =====
                 sv-extensions := Flickable {
+                // Slint 1.19: viewport default = max(tinggi panel, MIN-height anak),
+                // jadi konten kepotong walau tingginya jelas lebih besar -> ikat ke
+                // preferred-height supaya selalu bisa di-scroll (keluhan abeng 5 Des 2026:
+                // "terpotong tanpa scrollbar view masih bisa di scroll").
+                content-height: max(sv-extensions-layout.preferred-height, self.height);
                     // Desktop: jangan geser konten dengan drag mouse
                     mouse-drag-pan-enabled: false;
                     x: 0; y: 0; width: 100%; height: 100%;
                     visible: root.group == "Extensions";
-                    VerticalLayout {
+                    sv-extensions-layout := VerticalLayout {
                         x: 0; width: content-rect.width;
                         // Isi rapat di atas (alignment start): tanpa ini,
                         // konten yang lebih pendek dari viewport
@@ -3826,11 +3859,16 @@ export component SettingsView inherits Rectangle {
 
                 // ===== SCRIPT MANAGER (Master Scripts & Radial Actions) =====
                 sv-scripts := Flickable {
+                // Slint 1.19: viewport default = max(tinggi panel, MIN-height anak),
+                // jadi konten kepotong walau tingginya jelas lebih besar -> ikat ke
+                // preferred-height supaya selalu bisa di-scroll (keluhan abeng 5 Des 2026:
+                // "terpotong tanpa scrollbar view masih bisa di scroll").
+                content-height: max(sv-scripts-layout.preferred-height, self.height);
                     // Desktop: jangan geser konten dengan drag mouse
                     mouse-drag-pan-enabled: false;
                     x: 0; y: 0; width: 100%; height: 100%;
                     visible: root.group == "Script Manager";
-                    VerticalLayout {
+                    sv-scripts-layout := VerticalLayout {
                         x: 0; width: content-rect.width;
                         // Isi rapat di atas (alignment start): tanpa ini,
                         // konten yang lebih pendek dari viewport
@@ -3910,11 +3948,16 @@ export component SettingsView inherits Rectangle {
 
                 // ===== GENERAL =====
                 sv-general := Flickable {
+                // Slint 1.19: viewport default = max(tinggi panel, MIN-height anak),
+                // jadi konten kepotong walau tingginya jelas lebih besar -> ikat ke
+                // preferred-height supaya selalu bisa di-scroll (keluhan abeng 5 Des 2026:
+                // "terpotong tanpa scrollbar view masih bisa di scroll").
+                content-height: max(sv-general-layout.preferred-height, self.height);
                     // Desktop: jangan geser konten dengan drag mouse
                     mouse-drag-pan-enabled: false;
                     x: 0; y: 0; width: 100%; height: 100%;
                     visible: root.group == "General";
-                    VerticalLayout {
+                    sv-general-layout := VerticalLayout {
                         x: 0; width: content-rect.width;
                         // Isi rapat di atas (alignment start): tanpa ini,
                         // konten yang lebih pendek dari viewport
@@ -3997,6 +4040,9 @@ export component SettingsView inherits Rectangle {
                                 HorizontalLayout {
                                     spacing: 6px;
                                     Toggle {
+                                        // Di HorizontalLayout sumbu-silang = vertikal: tanpa override ini
+                                        // `end` (dari definisi Toggle) akan menarik toggle ke BAWAH baris.
+                                        cross-axis-self-alignment: center;
                                         toggle-style: root.toggle-style-effective;
                                         checked <=> root.batch-count-jpg;
                                         toggled(checked) => { root.batch-count-jpg = checked; root.batch-count-exts-changed(); }
@@ -4012,6 +4058,9 @@ export component SettingsView inherits Rectangle {
                                 HorizontalLayout {
                                     spacing: 6px;
                                     Toggle {
+                                        // Di HorizontalLayout sumbu-silang = vertikal: tanpa override ini
+                                        // `end` (dari definisi Toggle) akan menarik toggle ke BAWAH baris.
+                                        cross-axis-self-alignment: center;
                                         toggle-style: root.toggle-style-effective;
                                         checked <=> root.batch-count-png;
                                         toggled(checked) => { root.batch-count-png = checked; root.batch-count-exts-changed(); }
@@ -4027,6 +4076,9 @@ export component SettingsView inherits Rectangle {
                                 HorizontalLayout {
                                     spacing: 6px;
                                     Toggle {
+                                        // Di HorizontalLayout sumbu-silang = vertikal: tanpa override ini
+                                        // `end` (dari definisi Toggle) akan menarik toggle ke BAWAH baris.
+                                        cross-axis-self-alignment: center;
                                         toggle-style: root.toggle-style-effective;
                                         checked <=> root.batch-count-psd;
                                         toggled(checked) => { root.batch-count-psd = checked; root.batch-count-exts-changed(); }
@@ -4202,7 +4254,10 @@ export component SettingsView inherits Rectangle {
                     mouse-drag-pan-enabled: false;
                     x: 0; y: 0; width: 100%; height: 100%;
                     visible: root.group == "Shortcuts";
-                    viewport-height: shortcuts-layout.preferred-height;
+                    // Slint 1.19: viewport default = max(tinggi panel, MIN-height anak)
+                    // -> konten kepotong walau tinggi jelas lebih besar. Ikat ke
+                    // preferred-height supaya selalu bisa di-scroll (keluhan 5 Des 2026).
+                    content-height: max(shortcuts-layout.preferred-height, self.height);
                     shortcuts-layout := VerticalLayout {
                         x: 0; width: content-rect.width;
                         alignment: start;
@@ -4216,14 +4271,32 @@ export component SettingsView inherits Rectangle {
                             stacked: root.stacked;
                             HorizontalLayout {
                                 spacing: 8px;
-                                Text {
-                                    text: root.recording-shortcut ? "MENUNGGU INPUT…" : root.current-shortcut-label;
-                                    horizontal-stretch: 1; height: 36px;
-                                    vertical-alignment: center;
-                                    color: root.recording-shortcut ? Design.accent : Design.text-primary;
+                                // Nilai + status = paritas C#
+                                // SettingsView.axaml:644-651 (keluhan abeng
+                                // 5 Des 2026: "cara record radial menu +
+                                // tombolnya perbaiki lagi seperti C#").
+                                VerticalLayout {
+                                    spacing: 2px;
+                                    horizontal-stretch: 1;
+                                    Text {
+                                        text: root.current-shortcut-label;
+                                        font-weight: 700;
+                                        color: Design.accent;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: root.recording-shortcut
+                                            ? "LISTENING... tekan kombinasi keyboard / tombol mouse!"
+                                            : "Tekan REKAM BARU lalu kombinasi baru. Esc = batal.";
+                                        font-size: Design.font-caption;
+                                        color: root.recording-shortcut ? Design.accent : Design.text-muted;
+                                        wrap: word-wrap;
+                                    }
                                 }
                                 Btn {
-                                    label: root.recording-shortcut ? "BATAL" : "REKAM";
+                                    // Label = paritas tombol C# "Record New" /
+                                    // "Cancel (Esc)".
+                                    label: root.recording-shortcut ? "BATAL (Esc)" : "REKAM BARU";
                                     variant: root.recording-shortcut ? "secondary" : "primary";
                                     clicked => { if (root.recording-shortcut) { root.cancel-recording-shortcut(); } else { root.start-recording-shortcut(); } }
                                 }
@@ -4232,6 +4305,14 @@ export component SettingsView inherits Rectangle {
                                     variant: "ghost";
                                     enabled: !root.recording-shortcut;
                                     clicked => { root.clear-shortcut(); }
+                                }
+                                Btn {
+                                    label: "RESET";
+                                    variant: "ghost";
+                                    enabled: !root.recording-shortcut;
+                                    // Default C#: Type=0, MouseButton=2, Key=0,
+                                    // Modifiers=4 (Shift + Mouse Middle).
+                                    clicked => { root.reset-shortcut(); }
                                 }
                             }
                         }
@@ -4275,7 +4356,11 @@ export component SettingsView inherits Rectangle {
                     // am-press-idx). Scroll halaman tetap bisa dari area
                     // lain (sela seksi, field lain).
                     interactive: root.am-press-idx < 0;
-                    VerticalLayout {
+                    // Slint 1.19: viewport default = max(tinggi panel, MIN-height anak)
+                    // -> konten kepotong walau tinggi jelas lebih besar. Ikat ke
+                    // preferred-height supaya selalu bisa di-scroll (keluhan 5 Des 2026).
+                    content-height: max(paths-layout.preferred-height, self.height);
+                    paths-layout := VerticalLayout {
                         x: 0; width: content-rect.width;
                         // Isi rapat di atas (alignment start): tanpa ini,
                         // konten yang lebih pendek dari viewport
@@ -4757,11 +4842,16 @@ export component SettingsView inherits Rectangle {
 
                 // ===== DYNAMIC ISLAND =====
                 sv-dynamic-island := Flickable {
+                // Slint 1.19: viewport default = max(tinggi panel, MIN-height anak),
+                // jadi konten kepotong walau tingginya jelas lebih besar -> ikat ke
+                // preferred-height supaya selalu bisa di-scroll (keluhan abeng 5 Des 2026:
+                // "terpotong tanpa scrollbar view masih bisa di scroll").
+                content-height: max(sv-dynamic-island-layout.preferred-height, self.height);
                     // Desktop: jangan geser konten dengan drag mouse
                     mouse-drag-pan-enabled: false;
                     x: 0; y: 0; width: 100%; height: 100%;
                     visible: root.group == "Dynamic Island";
-                    VerticalLayout {
+                    sv-dynamic-island-layout := VerticalLayout {
                         x: 0; width: content-rect.width;
                         // Isi rapat di atas (alignment start): tanpa ini,
                         // konten yang lebih pendek dari viewport
@@ -6090,11 +6180,16 @@ export component SettingsView inherits Rectangle {
 
                 // ===== PROFILE =====
                 sv-profile := Flickable {
+                // Slint 1.19: viewport default = max(tinggi panel, MIN-height anak),
+                // jadi konten kepotong walau tingginya jelas lebih besar -> ikat ke
+                // preferred-height supaya selalu bisa di-scroll (keluhan abeng 5 Des 2026:
+                // "terpotong tanpa scrollbar view masih bisa di scroll").
+                content-height: max(sv-profile-layout.preferred-height, self.height);
                     // Desktop: jangan geser konten dengan drag mouse
                     mouse-drag-pan-enabled: false;
                     x: 0; y: 0; width: 100%; height: 100%;
                     visible: root.group == "Profile";
-                    VerticalLayout {
+                    sv-profile-layout := VerticalLayout {
                         x: 0; width: content-rect.width;
                         // Isi rapat di atas (alignment start): tanpa ini,
                         // konten yang lebih pendek dari viewport
@@ -6240,11 +6335,16 @@ export component SettingsView inherits Rectangle {
 
                 // ===== ABOUT =====
                 sv-about := Flickable {
+                // Slint 1.19: viewport default = max(tinggi panel, MIN-height anak),
+                // jadi konten kepotong walau tingginya jelas lebih besar -> ikat ke
+                // preferred-height supaya selalu bisa di-scroll (keluhan abeng 5 Des 2026:
+                // "terpotong tanpa scrollbar view masih bisa di scroll").
+                content-height: max(sv-about-layout.preferred-height, self.height);
                     // Desktop: jangan geser konten dengan drag mouse
                     mouse-drag-pan-enabled: false;
                     x: 0; y: 0; width: 100%; height: 100%;
                     visible: root.group == "About";
-                    VerticalLayout {
+                    sv-about-layout := VerticalLayout {
                         x: 0; width: content-rect.width;
                         // Isi rapat di atas (alignment start): tanpa ini,
                         // konten yang lebih pendek dari viewport
@@ -6337,6 +6437,9 @@ export component SettingsView inherits Rectangle {
                                     HorizontalLayout {
                                         spacing: 6px;
                                         Toggle {
+                                            // Di HorizontalLayout sumbu-silang = vertikal: tanpa override ini
+                                            // `end` (dari definisi Toggle) akan menarik toggle ke BAWAH baris.
+                                            cross-axis-self-alignment: center;
                                             toggle-style: root.toggle-style-effective;
                                             checked <=> root.update-auto-check;
                                             toggled(checked) => { root.update-auto-check = checked; root.save-update-settings(); }

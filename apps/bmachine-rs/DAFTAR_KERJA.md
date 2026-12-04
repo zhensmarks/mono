@@ -128,21 +128,38 @@ Tes yang **tidak ada perubahan sama sekali** menurut user: nomor **3** (klik fol
 **8** (preview radial). Artinya kode 0.2.3 untuk lima item itu belum menghasilkan perubahan yang
 terlihat di mesin user — perlu dibuktikan ulang di VM sebelum diklaim.
 
-| # | Keluhan user | Status di 0.2.4 |
+| # | Keluhan user (tes 0.2.3) | Status 0.2.5 |
 |---|---|---|
-| A | Klik-kiri lalu geser = gesture ala touchscreen (di beberapa tampilan) | **DIPERBAIKI**: `mouse-drag-pan-enabled: false` di 55 Flickable |
-| B | Window muncul di belakang / menabrak taskbar | **DIPERBAIKI**: `place_window()` menglem ke area kerja monitor (30 situs) + island/popup/flyout dipaksa topmost |
-| C | Update LAN: "Format json salah di \\delapanmataair\..." | **DIPERBAIKI**: manifest ditulis tanpa BOM + pembaca toleran BOM |
-| D | Teksbox masih beda-beda ukurannya | **DIPERBAIKI (Settings)**: token `Design.control-width` 200px, 30 field diseragamkan; audit panel lain belum |
-| E | Pill toggle terlalu lebar | **DIPERBAIKI**: pill 64→52px, gaya lain 44px |
-| F | Toggle menyisakan ruang kosong di kanan (menempel tidak rata) | **DIPERBAIKI**: kolom kontrol SettingRow rata KANAN |
-| G | Shortcut radial tidak membaca Win+Shift+' dari tombol mouse | **DIPERBAIKI (kode)**: `rdev_key_to_vk(Key::Unknown(vk))` + pencocokan dua arah `key_matches_vk`; **uji di mesin user belum** |
-| H | Icon menu untuk shortcut belum ada | **BELUM** — menu shortcut dedicated + ikon |
-| I | Semua action harus bisa di-custom shortcut, dihapus, di-reset | **BELUM** |
-| J | Forja Reguler di window kecil: prioritaskan tabel, tombol tetap bisa dipakai, dropdown bulan boleh lebih kecil | **BELUM** |
-| K | Forja Kelola: harus bisa hapus sekolah yang sudah didaftarkan | **BELUM** |
-| L | Forja Kelola: hapus tombol KIRIM & REPLACE (REPLACE pindah ke menu konteks, KIRIM sejajar DAFTAR/TUGAS/LEPAS) | **BELUM** |
-| M | Di semua tampilan: kalau konten terpotong tanpa scrollbar, harus tetap bisa di-scroll | **BELUM** — audit: 81 `clip: true`, kebanyakan kosmetik; perlu screenshot VM untuk tahu mana yang benar-benar memotong konten |
+| A | Klik-kiri + geser = gesture ala touchscreen | **FIX 0.2.4** — `mouse-drag-pan-enabled: false` di 55 Flickable |
+| B | Window di belakang / menabrak taskbar | **FIX 0.2.4** — `place_window()` + topmost island/popup/flyout |
+| C | Update LAN "Format json salah" | **FIX 0.2.4** — manifest tanpa BOM + pembaca toleran BOM |
+| D | Teksbox beda-beda ukuran | **FIX 0.2.4** token `Design.control-width`; **0.2.5** grid Worksheet jadi SATU GridLayout (kolom sejajar) |
+| E | Pill toggle terlalu lebar | **FIX 0.2.4** pill 52px / lain 44px |
+| F | Toggle menyisakan ruang kosong di kanan | **FIX 0.2.5** — `cross-axis-self-alignment: end` di Toggle (akar: `alignment` Slint = sumbu VERTIKAL, jadi perbaikan 0.2.4 salah arah dan sudah dibatalkan) |
+| G | Shortcut radial tak baca Win+Shift+' dari tombol mouse | **FIX 0.2.4** (VK dua arah); **0.2.5** rekam/trigger tombol samping X1/X2 + feedback tombol tanpa VK |
+| H | Icon menu shortcut kosong | **FIX 0.2.5** — ikon `keyboard` terdaftar (icons.rs 76 entri + path + mapping) |
+| H2 | Record radial + tombol UI seperti C# | **FIX 0.2.5** — "REKAM BARU"/"BATAL (Esc)"/HAPUS/**RESET** + status LISTENING (paritas SettingsView.axaml) |
+| I | Semua action bisa custom/hapus/reset | **BELUM** — engine per-action (record + dispatch) jadi tugas berikutnya |
+| J | Forja Reguler window kecil | **BELUM** |
+| K | Forja Kelola hapus sekolah | **BELUM** |
+| L | Forja Kelola buang KIRIM/REPLACE | **BELUM** |
+| M | Konten terpotong harus bisa di-scroll | **FIX 0.2.5 sebagian** — 10 halaman Settings (`content-height`), window Trello baru (Flickable), viewport-height deprecated dibersihkan; audit view lain masih BELUM |
+
+## Batch 5 Des 2026 (rilis 0.2.5) — keluhan gambar 1-7
+
+| Keluhan | Status |
+|---|---|
+| Gambar 1: grid Worksheet tidak rapi atas-bawah | **FIX** — 3 baris digabung jadi SATU `GridLayout` (kolom dihitung sekali, `colspan: 2`) |
+| Gambar 2 & 4: konten terpotong + ruang kosong kanan (APPEARANCE / DYNAMIC ISLAND) | **FIX** — `content-height: max(preferred, self.height)` di 10 halaman; toggle rata kanan |
+| Gambar 3: shortcut tak bisa custom, record radial tak seperti C#, ikon SHORTCUTS kosong | **PARSIAL** — record radial + tombol ala C# + ikon keyboard FIX; custom/hapus/reset per action = BELUM |
+| Gambar 4: comment toolbar + tinggi textbox | **FIX** — quick-reply jadi expand/collapse (chevron, paritas C# `IsPresetPanelOpen`), semua tinggi diseragamkan 40px (= MinHeight TextBox C#) |
+| Gambar 6/7: markdown tampil literal (#, *) | **FIX** — komentar + deskripsi card pakai `MarkdownView` (heading/bold/list/quote) DAN selectable (blok polos = TextInput multi-baris, segmen bergaya = TextInput read-only) |
+| Trello: autocomplete di move ngaco | **FIX** — filter `contains` (bukan prefix), klik baris menulis nama ke field, seleksi dibuang saat teks diedit (paritas C# `AutoCompleteBox`) |
+| Trello window baru tidak bisa scroll | **FIX** — `CardListWindow` kini punya Flickable (dulu nol) |
+| Status bar Explorer tetap hilang | **FIX** — `save-explorer-settings` kini mendorong `set_ex_show_status`; chrome dibaca ulang tiap panel dibuka |
+| Tema Explorer Settings tidak ikut | **FIX** — `theme::sync_design_to_explorer_settings` dipanggil saat window dibuka |
+| Live view radial beda dengan roda asli | **FIX** — konstanta preview disamakan dengan `radial.slint` (pelat, pembatas, hub, slot) |
+
 
 Catatan teknis item G: trigger dari mouse yang dipetakan driver ke kombinasi keyboard bisa tiba
 sebagai `Key::Unknown(222)`; sekarang VK-nya diteruskan dan tombol dicocokkan dua arah. Modifier

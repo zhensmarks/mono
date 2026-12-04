@@ -298,6 +298,12 @@ fn mouse_button_index_to_rdev(index: u8) -> Option<Button> {
         0 => Some(Button::Left),
         1 => Some(Button::Right),
         2 => Some(Button::Middle),
+        // C# MouseButton 3/4 = tombol samping X1/X2. rdev mengantarkannya
+        // sebagai Unknown(1)/Unknown(2) (WM_XBUTTON1/2, windows/common.rs);
+        // kode 1/2 TIDAK PERNAH muncul sebagai Unknown untuk tombol lain
+        // (Left/Right/Middle sudah punya varian sendiri) — jadi aman.
+        3 => Some(Button::Unknown(1)),
+        4 => Some(Button::Unknown(2)),
         _ => None,
     }
 }
@@ -10406,6 +10412,11 @@ enum RadialHookEvent {
     /// Item 12 (3 Des 2026): Esc ditekan saat merekam shortcut radial
     /// = batal merekam (bukan trigger baru).
     RecordingCancelled,
+    /// Tombol yang ditekan saat merekam tidak punya padanan VK di rdev
+    /// (F13+, Numpad Enter, media key). Mode rekam TETAP nyala — beri
+    /// tahu user supaya bisa coba kombinasi lain (paritas C#: selalu
+    /// merekam KeyCode apa pun; port tidak bisa merekam yang tanpa VK).
+    RecordUnsupported,
     /// Klik mouse global (kiri/kanan) + posisi cursor saat itu
     /// (physical px, dari LAST_MOUSE_POS) — dipakai popup window
     /// PR #2: klik-di-luar menutup popup. Dikirim untuk SEMUA klik;
@@ -13171,6 +13182,8 @@ fn open_explorer_settings_window(
     if let Some(w) = cell.borrow().as_ref() {
         if let Some(ui) = ui_weak.upgrade() {
             sync_from_ui(w, &ui);
+            // Tema ikut saat window dibuka ulang (keluhan abeng 4 Des 2026).
+            theme::sync_design_to_explorer_settings(&ui, w);
         }
         let _ = w.hide();
         let _ = w.show();
@@ -13186,6 +13199,11 @@ fn open_explorer_settings_window(
     w.window().set_size(slint::PhysicalSize::new(680, 640));
     if let Some(ui) = ui_weak.upgrade() {
         sync_from_ui(&w, &ui);
+        // Tiap window Slint punya instance `Design` sendiri — tanpa sync
+        // ini ExplorerSettingsWindow selalu pakai preset default
+        // (keluhan abeng 4 Des 2026: "tema window setting explorer masih
+        // sama saja, kan pakai tema yang menyeluruh").
+        theme::sync_design_to_explorer_settings(&ui, &w);
         let (cx, cy) = center_over_main(&ui, 680, 640);
         place_window(&w.window(), cx, cy);
     }
@@ -18251,6 +18269,13 @@ fn main() -> Result<(), slint::PlatformError> {
             // jadi sort/group/layout baru tidak terlihat saat kembali).
             ui.set_ex_show_pathbar(showbar);
             ui.set_ex_show_toolbar(showtoolbar);
+            // Status bar ikut didorong seperti pathbar/toolbar. Tanpa baris
+            // ini perubahan toggle hanya hidup lewat closure
+            // ExplorerSettingsWindow (main.rs:13226) atau binding popup
+            // (main.slint:4364); jalur simpan lain menulis DB tapi tampilan
+            // tidak pernah disentuh — keluhan abeng 4 Des 2026: "statusbar
+            // masih menghilang, tidak ada yang berubah".
+            ui.set_ex_show_status(showstatus);
             ui.set_ex_font(slint::SharedString::from(font.as_str()));
             // Sidebar berlaku langsung: dorong nilai Settings ke cermin
             // efektif (ExplorerView terikat dua arah ke cermin, S2c).
@@ -27843,6 +27868,17 @@ fn main() -> Result<(), slint::PlatformError> {
             let mut st = ex_state.lock().unwrap();
             st.root_path = explorer::resolve_root(|k| ex_db_get(&db_c, k));
             st.show_hidden = ex_db_get(&db_c, "Configs.Explorer.ShowHiddenFiles") == "true";
+            // Visibilitas chrome Explorer dibaca ULANG tiap panel dibuka.
+            // Sebelumnya hanya dibaca sekali saat startup (main.rs:14987),
+            // sehingga proses/window lain (--view=EXPLORER, Ctrl+N) yang sudah
+            // berjalan tidak pernah melihat perubahan toggle di window lain —
+            // keluhan abeng 4 Des 2026: "masih menghilang, tidak ada yang
+            // berubah". Path bar + toolbar ikut (satu paket chrome).
+            ui.set_ex_show_status(
+                ex_db_get(&db_c, "Configs.Explorer.ShowStatusBar") != "false",
+            );
+            ui.set_ex_show_pathbar(ex_db_get(&db_c, "Configs.Explorer.ShowPathBar") != "false");
+            ui.set_ex_show_toolbar(ex_db_get(&db_c, "Configs.Explorer.ShowToolbar") != "false");
             // Optimasi performa (1 Des 2026): QA + pinned tabs dimuat
             // sekali per sesi (flag `qa_loaded` di ExplorerState) —
             // muat ulang tiap buka panel hanya membangun ulang `for`
@@ -28134,6 +28170,40 @@ fn main() -> Result<(), slint::PlatformError> {
                 ));
             }
         });
+
+        // RESET ke default C# (Type=0 Mouse, MouseButton=2 Middle, Key=0,
+        // Modifiers=4 Shift) — paritas tombol "Reset" di SettingsView C#.
+        // Berbeda dengan HAPUS (yang menonaktifkan), RESET mengembalikan
+        // trigger bawaan "Shift + Mouse Middle". Clone sendiri: variabel
+        // di blok HAPUS sudah `move` ke closure sebelumnya.
+        let shortcut_c = Arc::clone(&shortcut);
+        let db_c = db.clone();
+        let ui_weak = ui.as_weak();
+        ui.on_reset_shortcut(move || {
+            let cfg = RadialShortcutConfig {
+                Type: 0,
+                MouseButton: 2,
+                Key: 0,
+                Modifiers: 4,
+            };
+            if let Ok(mut current) = shortcut_c.lock() {
+                *current = cfg.clone();
+            }
+            if let Some(ref db_mutex) = db_c {
+                if let Ok(mut db_guard) = db_mutex.lock() {
+                    if let Ok(json) = serde_json::to_string(&cfg) {
+                        let _ = db_guard.set("ShortcutConfig", &json, "String");
+                    }
+                }
+            }
+            if let Some(ui) = ui_weak.upgrade() {
+                ui.set_recording_shortcut(false);
+                ui.set_current_shortcut_label(slint::SharedString::from(shortcut_label(&cfg)));
+                ui.set_toast(slint::SharedString::from(
+                    "Shortcut radial dikembalikan ke bawaan: Shift + Mouse Middle.",
+                ));
+            }
+        });
     }
 
     let hook_shortcut = Arc::clone(&shortcut);
@@ -28197,15 +28267,25 @@ fn main() -> Result<(), slint::PlatformError> {
                             hook_recording.store(false, Ordering::SeqCst);
                             return;
                         }
-                        if let Some(vk) = rdev_key_to_vk(key) {
-                            let cfg = RadialShortcutConfig {
-                                Type: 1,
-                                MouseButton: 2,
-                                Key: vk,
-                                Modifiers: mods,
-                            };
-                            let _ = hook_tx.send(RadialHookEvent::Recorded(cfg));
-                            hook_recording.store(false, Ordering::SeqCst);
+                        match rdev_key_to_vk(key) {
+                            Some(vk) => {
+                                let cfg = RadialShortcutConfig {
+                                    Type: 1,
+                                    MouseButton: 2,
+                                    Key: vk,
+                                    Modifiers: mods,
+                                };
+                                let _ = hook_tx.send(RadialHookEvent::Recorded(cfg));
+                                hook_recording.store(false, Ordering::SeqCst);
+                            }
+                            None => {
+                                // Paritas C# (selalu merekam KeyCode apa pun);
+                                // port tidak punya VK untuk tombol ini (F13+,
+                                // Numpad Enter, media key) → beri tahu user.
+                                // Mode rekam TETAP nyala supaya bisa coba lagi
+                                // (dulu: diam total, rekam nyangkut tanpa feedback).
+                                let _ = hook_tx.send(RadialHookEvent::RecordUnsupported);
+                            }
                         }
                         return;
                     }
@@ -28261,6 +28341,11 @@ fn main() -> Result<(), slint::PlatformError> {
                             Button::Left => 0,
                             Button::Right => 1,
                             Button::Middle => 2,
+                            // Paritas C# MapSharpHookButton (3=X1, 4=X2 — tombol
+                            // samping mouse). rdev mengirim WM_XBUTTON1/2 sebagai
+                            // Button::Unknown(1)/Unknown(2) (rdev-0.5.3 windows).
+                            Button::Unknown(1) => 3,
+                            Button::Unknown(2) => 4,
                             _ => return,
                         };
                         let _ = hook_tx.send(RadialHookEvent::Recorded(RadialShortcutConfig {
@@ -28389,6 +28474,13 @@ fn main() -> Result<(), slint::PlatformError> {
                             ui.set_recording_shortcut(false);
                             ui.set_toast(slint::SharedString::from(
                                 "Perekaman shortcut dibatalkan.",
+                            ));
+                        }
+                        RadialHookEvent::RecordUnsupported => {
+                            // Rekam TETAP aktif (tidak menyentuh flag) — hanya
+                            // beri tahu bahwa tombol itu tidak punya VK.
+                            ui.set_toast(slint::SharedString::from(
+                                "Tombol itu tidak punya padanan VK — coba kombinasi lain.",
                             ));
                         }
                         RadialHookEvent::Recorded(cfg) => {
