@@ -9,6 +9,7 @@ import { RadialMenuView } from "radial.slint";
 import { ToolboxView } from "modul.slint";
 import { BatchView, BatchRow, RegulerSchoolRow } from "batch.slint";
 import { DocView } from "doc.slint";
+import { ExplorerSettingsView } from "explorer-settings.slint";
 import { ExitConfirmCard } from "dialog.slint";
 import { NotchIsland } from "notch.slint";
 
@@ -4157,6 +4158,124 @@ export component ExitConfirmWindow inherits Window {
             confirmed => { root.confirmed(); }
             cancelled => { root.cancelled(); }
             restarted => { root.restarted(); }
+        }
+    }
+}
+
+// ============================================================
+// EXPLORER SETTINGS WINDOW — OS popup window terpisah (Item 4)
+// ============================================================
+export component ExplorerSettingsWindow inherits Window {
+    title: "Pengaturan Explorer";
+    icon: @image-url("../assets/icon/chameleon_128.png");
+    min-width: 520px;
+    min-height: 440px;
+    resize-border-width: 8px;
+    background: transparent;
+    no-frame: true;
+    default-font-family: Design.font-family;
+
+    callback close-window();
+    callback save-explorer-settings();
+    callback browse-path(string);
+    callback toast(string);
+
+    in-out property <string> exp-path: "";
+    in-out property <string> exp-view: "Details";
+    in-out property <string> exp-sort: "Name";
+    in-out property <string> exp-group: "None";
+    in-out property <bool> exp-hidden: false;
+    in-out property <bool> exp-ext: true;
+    in-out property <int> exp-zoom: 100;
+    in-out property <bool> exp-showbar: true;
+    in-out property <bool> exp-showtoolbar: true;
+    in-out property <string> exp-font: "Inter";
+    in-out property <string> exp-thumbsize: "medium";
+    in-out property <bool> exp-sidebar-visible: true;
+    in-out property <length> exp-sidebar-width: 120px;
+    in-out property <string> sc-newfolder: "ctrl+shift+N";
+    in-out property <string> sc-newfile: "ctrl+shift+T";
+    in-out property <string> sc-delete: "ctrl+d";
+    in-out property <string> sc-newtab: "ctrl+t";
+    in-out property <string> sc-closetab: "ctrl+w";
+    in-out property <string> sc-copy: "ctrl+c";
+    in-out property <string> sc-cut: "ctrl+x";
+    in-out property <string> sc-paste: "ctrl+v";
+    in-out property <string> sc-copypath: "ctrl+shift+C";
+    in-out property <string> sc-pastepath: "ctrl+shift+V";
+    in-out property <string> sc-searchbox: "ctrl+f";
+    in-out property <string> sc-addr: "alt+d";
+    in-out property <string> toggle-style: "default";
+
+    win-bg := Rectangle {
+        x: 0; y: 0; width: 100%; height: 100%;
+        background: Design.app-bg;
+        border-radius: Design.radius-xl;
+        border-width: 1px;
+        border-color: Design.separator;
+    }
+
+    forward-focus: ex-set-keys;
+    ex-set-keys := FocusScope {
+        width: 100%; height: 100%;
+        focus-on-click: false;
+        KeyBinding {
+            keys: @keys(Escape);
+            activated => { root.close-window(); }
+        }
+
+        // Inset 8px agar resize-border-width tetap bisa dijangkau.
+        TouchArea {
+            x: 8px; y: 8px; width: root.width - 16px; height: root.height - 16px;
+            pointer-event(e) => {
+                if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
+                    root.close-window();
+                }
+            }
+        }
+
+        ExplorerSettingsView {
+            x: 8px; y: 8px;
+            width: root.width - 16px;
+            height: root.height - 16px;
+            use-popup-combo: false;
+            exp-path <=> root.exp-path;
+            exp-view <=> root.exp-view;
+            exp-sort <=> root.exp-sort;
+            exp-group <=> root.exp-group;
+            exp-hidden <=> root.exp-hidden;
+            exp-ext <=> root.exp-ext;
+            exp-zoom <=> root.exp-zoom;
+            exp-showbar <=> root.exp-showbar;
+            exp-showtoolbar <=> root.exp-showtoolbar;
+            exp-font <=> root.exp-font;
+            exp-thumbsize <=> root.exp-thumbsize;
+            exp-sidebar-visible <=> root.exp-sidebar-visible;
+            exp-sidebar-width <=> root.exp-sidebar-width;
+            sc-newfolder <=> root.sc-newfolder;
+            sc-newfile <=> root.sc-newfile;
+            sc-delete <=> root.sc-delete;
+            sc-newtab <=> root.sc-newtab;
+            sc-closetab <=> root.sc-closetab;
+            sc-copy <=> root.sc-copy;
+            sc-cut <=> root.sc-cut;
+            sc-paste <=> root.sc-paste;
+            sc-copypath <=> root.sc-copypath;
+            sc-pastepath <=> root.sc-pastepath;
+            sc-searchbox <=> root.sc-searchbox;
+            sc-addr <=> root.sc-addr;
+            toggle-style <=> root.toggle-style;
+            save-explorer-settings() => { root.save-explorer-settings(); }
+            browse-path(k) => { root.browse-path(k); }
+            back() => { root.close-window(); }
+            toast(t) => { root.toast(t); }
+        }
+
+        // Area seret di bagian atas header (tidak menutupi tombol).
+        WindowMoveArea {
+            x: 110px; y: 8px;
+            width: max(0px, root.width - 220px);
+            height: 40px;
         }
     }
 }

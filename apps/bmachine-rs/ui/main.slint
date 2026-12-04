@@ -17,7 +17,7 @@ import { BatchView, BatchRow, RegulerSchoolRow } from "batch.slint";
 import { SplashView } from "splash.slint";
 import { TrelloTab } from "windows.slint";
 import { ExitConfirmDialog, UpdateDialog } from "dialog.slint";
-export { SpreadsheetWindow, CardListWindow, CommentWindow, RadialMenuWindow, ToolboxWindow, ReportBugDialog, DynamicBarWindow, BatchWindow, DocWindow, DocSettingsWindow, ExitConfirmWindow, TrelloTab } from "windows.slint";
+export { SpreadsheetWindow, CardListWindow, CommentWindow, RadialMenuWindow, ToolboxWindow, ReportBugDialog, DynamicBarWindow, BatchWindow, DocWindow, DocSettingsWindow, ExitConfirmWindow, ExplorerSettingsWindow, TrelloTab } from "windows.slint";
 
 
 // Satu tugas Task Manager (tahap 5). state: "queued" | "running" |
@@ -2098,6 +2098,7 @@ export component AppWindow inherits Window {
     // bernama sama di satu komponen).
     callback ex-preview-image-req(string);
     callback ex-save-sidebar(bool, length);
+    callback open-explorer-settings-window();
     callback ex-create-folder(string, string) -> bool;
     callback ex-create-file(string, string) -> bool;
     callback ex-rename(string, string) -> bool;
@@ -4011,7 +4012,7 @@ export component AppWindow inherits Window {
                 ex-nav(path) => { root.ex-load-folder(path); }
                 ex-nav-up() => { root.ex-nav-up(); }
                 ex-qa-remove(i) => { root.ex-qa-remove(i) }
-                ex-open-settings() => { root.overlay-view = "EXPLORER-SETTINGS"; }
+                ex-open-settings() => { root.open-explorer-settings-window(); }
                 ex-open-file(path) => { root.ex-open-file(path, ""); }
                 toast(text) => { root.toast = text; }
                 close() => { root.show-logpanel = false; }
@@ -4925,9 +4926,8 @@ export component AppWindow inherits Window {
             root.batch-run-script("buat_master");
         }
         open-settings-explorer() => {
-            // Pengaturan Explorer kini tampilan tersendiri (C#
-            // ExplorerSettingsView), bukan lagi grup Settings.
-            root.overlay-view = "EXPLORER-SETTINGS";
+            // Pengaturan Explorer: buka OS popup window terpisah (Item 4).
+            root.open-explorer-settings-window();
         }
         search-request(query, key) => { root.ex-search(query, key); }
         typeahead-request(key, buffer) => { root.ex-typeahead(key, buffer); }

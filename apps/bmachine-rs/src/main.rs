@@ -1440,7 +1440,7 @@ fn parse_saved_window_size(w: &str, h: &str) -> Option<(u32, u32)> {
     }
     Some((
         wf.clamp(520.0, 3840.0) as u32,
-        hf.clamp(500.0, 2160.0) as u32,
+        hf.clamp(260.0, 2160.0) as u32,
     ))
 }
 
@@ -1600,7 +1600,17 @@ fn save_window_state_to_db(
     db: &Option<Arc<Mutex<DatabaseService>>>,
     ui: &AppWindow,
     maximized: bool,
+    prefix: &str,
 ) {
+    // 4 Des 2026 (keluhan abeng: "posisi + ukuran window tidak diingat"):
+    // window Explorer adalah PROSES KEDUA dari biner yang sama, dan dulu
+    // ikut menulis `Configs.Window.*` - kunci milik dashboard. Akibatnya
+    // ukuran/posisi window Explorer saling menimpa dengan dashboard:
+    // buka window Explorer, ukuran dashboard di DB langsung tertimpa
+    // 1000x700, lalu dashboard berikutnya dipulihkan sebagai 1000x700.
+    // Sekarang tiap window punya prefixnya sendiri (dashboard
+    // `Configs.Window`, window Explorer `Configs.ExplorerWindow`).
+    let key = |suffix: &str| format!("{}.{}", prefix, suffix);
     let Some(db_mutex) = db.as_ref() else {
         return;
     };
@@ -1632,23 +1642,19 @@ fn save_window_state_to_db(
         return;
     }
     if maximized {
-        let _ = guard.set("Configs.Window.State", "Maximized", "String");
+        let _ = guard.set(&key("State"), "Maximized", "String");
         return;
     }
-    let _ = guard.set("Configs.Window.Width", &size.width.to_string(), "String");
-    let _ = guard.set(
-        "Configs.Window.Height",
-        &size.height.to_string(),
-        "String",
-    );
-    let _ = guard.set("Configs.Window.State", "Normal", "String");
+    let _ = guard.set(&key("Width"), &size.width.to_string(), "String");
+    let _ = guard.set(&key("Height"), &size.height.to_string(), "String");
+    let _ = guard.set(&key("State"), "Normal", "String");
     // T-14: jangan simpan posisi "minimized" Windows (-32000) —
     // posisi itu didapat bila window ditutup saat minimize; bila
     // tersimpan, relaunch menaruh window di luar layar. Posisi lama
     // yang baik dipertahankan (tidak ditimpa sentinel).
     if pos.x > -10000 && pos.y > -10000 {
-        let _ = guard.set("Configs.Window.X", &pos.x.to_string(), "String");
-        let _ = guard.set("Configs.Window.Y", &pos.y.to_string(), "String");
+        let _ = guard.set(&key("X"), &pos.x.to_string(), "String");
+        let _ = guard.set(&key("Y"), &pos.y.to_string(), "String");
     }
 }
 
@@ -1657,7 +1663,7 @@ fn save_window_state_to_db(
 /// batas minimum port (520x500 — sama dengan `parse_saved_window_size`).
 /// Fungsi murni supaya bisa di-unit-test.
 fn plausible_window_geometry(w: u32, h: u32, x: i32, y: i32) -> bool {
-    x > -10000 && y > -10000 && w >= 520 && h >= 500
+    x > -10000 && y > -10000 && w >= 520 && h >= 260
 }
 
 /// Simpan posisi Dynamic Bar (logis) ke DB. Hanya X/Y — lebar dan
@@ -4958,7 +4964,7 @@ mod radial_settings_tests {
         assert_eq!(parse_saved_window_size("960", "640"), Some((960, 640)));
         assert_eq!(parse_saved_window_size("800.0", "600.0"), Some((800, 600)));
         assert_eq!(parse_saved_window_size("5000", "3000"), Some((3840, 2160)));
-        assert_eq!(parse_saved_window_size("600", "100"), Some((600, 500)));
+        assert_eq!(parse_saved_window_size("600", "100"), Some((600, 260)));
         assert_eq!(parse_saved_window_size("520", "640"), Some((520, 640))); // W == MinWidth 520 diterima (>=, 1 Des 2026)
         assert_eq!(parse_saved_window_size("960", "0"), None);
         assert_eq!(parse_saved_window_size("abc", "640"), None);
@@ -4989,11 +4995,9 @@ mod radial_settings_tests {
                 assert!(!plausible_window_geometry(160, 28, 560, -32000));
                 // ukuran di bawah minimum port juga ditolak
                 assert!(!plausible_window_geometry(519, 720, 10, 10));
-                assert!(!plausible_window_geometry(1000, 499, 10, 10));
-                // geometri normal diterima
-                assert!(plausible_window_geometry(520, 500, 0, 0));
-                assert!(plausible_window_geometry(1000, 720, 10, 10));
-                assert!(plausible_window_geometry(1259, 760, 0, 0));
+                assert!(!plausible_window_geometry(1000, 259, 10, 10));
+                assert!(plausible_window_geometry(520, 260, 0, 0));
+                assert!(plausible_window_geometry(818, 419, 10, 10));
             }
 
     #[test]
@@ -13067,6 +13071,138 @@ fn open_doc_settings_window(
     let _ = w.show();
 }
 
+/// Item 4: Pengaturan Explorer sebagai OS popup window terpisah (`ExplorerSettingsWindow`),
+/// bukan overlay di dalam window Explorer.
+fn open_explorer_settings_window(
+    cell: &std::rc::Rc<std::cell::RefCell<Option<ExplorerSettingsWindow>>>,
+    ui_weak: &slint::Weak<AppWindow>,
+) {
+    let sync_from_ui = |w: &ExplorerSettingsWindow, ui: &AppWindow| {
+        w.set_exp_path(ui.get_ex_set_path());
+        w.set_exp_view(ui.get_ex_set_view());
+        w.set_exp_sort(ui.get_ex_set_sort());
+        w.set_exp_group(ui.get_ex_set_group());
+        w.set_exp_hidden(ui.get_ex_set_hidden());
+        w.set_exp_ext(ui.get_ex_set_ext());
+        w.set_exp_zoom(ui.get_ex_set_zoom());
+        w.set_exp_showbar(ui.get_ex_set_showbar());
+        w.set_exp_showtoolbar(ui.get_ex_set_showtoolbar());
+        w.set_exp_font(ui.get_ex_set_font());
+        w.set_exp_thumbsize(ui.get_ex_set_thumbsize());
+        w.set_exp_sidebar_visible(ui.get_ex_set_sidebar_visible());
+        w.set_exp_sidebar_width(ui.get_ex_set_sidebar_width());
+        w.set_sc_newfolder(ui.get_ex_set_sc_newfolder());
+        w.set_sc_newfile(ui.get_ex_set_sc_newfile());
+        w.set_sc_delete(ui.get_ex_set_sc_delete());
+        w.set_sc_newtab(ui.get_ex_set_sc_newtab());
+        w.set_sc_closetab(ui.get_ex_set_sc_closetab());
+        w.set_sc_copy(ui.get_ex_set_sc_copy());
+        w.set_sc_cut(ui.get_ex_set_sc_cut());
+        w.set_sc_paste(ui.get_ex_set_sc_paste());
+        w.set_sc_copypath(ui.get_ex_set_sc_copypath());
+        w.set_sc_pastepath(ui.get_ex_set_sc_pastepath());
+        w.set_sc_searchbox(ui.get_ex_set_sc_searchbox());
+        w.set_sc_addr(ui.get_ex_set_sc_addr());
+        w.set_toggle_style(ui.get_app_toggle_style());
+    };
+
+    if let Some(w) = cell.borrow().as_ref() {
+        if let Some(ui) = ui_weak.upgrade() {
+            sync_from_ui(w, &ui);
+        }
+        let _ = w.hide();
+        let _ = w.show();
+        return;
+    }
+
+    let Ok(w) = ExplorerSettingsWindow::new() else {
+        if let Some(ui) = ui_weak.upgrade() {
+            ui.set_overlay_view(slint::SharedString::from("EXPLORER-SETTINGS"));
+        }
+        return;
+    };
+    w.window().set_size(slint::PhysicalSize::new(680, 640));
+    if let Some(ui) = ui_weak.upgrade() {
+        sync_from_ui(&w, &ui);
+        let (cx, cy) = center_over_main(&ui, 680, 640);
+        w.window()
+            .set_position(slint::PhysicalPosition::new(cx, cy));
+    }
+
+    let w_weak_close = w.as_weak();
+    let cell_close = cell.clone();
+    w.on_close_window(move || {
+        if let Some(w) = w_weak_close.upgrade() {
+            let _ = w.hide();
+        }
+        let cell_c = cell_close.clone();
+        slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+            *cell_c.borrow_mut() = None;
+        });
+    });
+
+    let cell_req = cell.clone();
+    w.window().on_close_requested(move || {
+        let cell_c = cell_req.clone();
+        slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+            *cell_c.borrow_mut() = None;
+        });
+        slint::CloseRequestResponse::HideWindow
+    });
+
+    let ui_weak_save = ui_weak.clone();
+    let w_weak_save = w.as_weak();
+    w.on_save_explorer_settings(move || {
+        if let (Some(ui), Some(w)) = (ui_weak_save.upgrade(), w_weak_save.upgrade()) {
+            ui.set_ex_set_path(w.get_exp_path());
+            ui.set_ex_set_view(w.get_exp_view());
+            ui.set_ex_set_sort(w.get_exp_sort());
+            ui.set_ex_set_group(w.get_exp_group());
+            ui.set_ex_set_hidden(w.get_exp_hidden());
+            ui.set_ex_set_ext(w.get_exp_ext());
+            ui.set_ex_set_zoom(w.get_exp_zoom());
+            ui.set_ex_set_showbar(w.get_exp_showbar());
+            ui.set_ex_set_showtoolbar(w.get_exp_showtoolbar());
+            ui.set_ex_set_font(w.get_exp_font());
+            ui.set_ex_set_thumbsize(w.get_exp_thumbsize());
+            ui.set_ex_set_sidebar_visible(w.get_exp_sidebar_visible());
+            ui.set_ex_set_sidebar_width(w.get_exp_sidebar_width());
+            ui.set_ex_set_sc_newfolder(w.get_sc_newfolder());
+            ui.set_ex_set_sc_newfile(w.get_sc_newfile());
+            ui.set_ex_set_sc_delete(w.get_sc_delete());
+            ui.set_ex_set_sc_newtab(w.get_sc_newtab());
+            ui.set_ex_set_sc_closetab(w.get_sc_closetab());
+            ui.set_ex_set_sc_copy(w.get_sc_copy());
+            ui.set_ex_set_sc_cut(w.get_sc_cut());
+            ui.set_ex_set_sc_paste(w.get_sc_paste());
+            ui.set_ex_set_sc_copypath(w.get_sc_copypath());
+            ui.set_ex_set_sc_pastepath(w.get_sc_pastepath());
+            ui.set_ex_set_sc_searchbox(w.get_sc_searchbox());
+            ui.set_ex_set_sc_addr(w.get_sc_addr());
+            ui.invoke_save_explorer_settings();
+        }
+    });
+
+    let ui_weak_browse = ui_weak.clone();
+    let w_weak_browse = w.as_weak();
+    w.on_browse_path(move |k| {
+        if let (Some(ui), Some(w)) = (ui_weak_browse.upgrade(), w_weak_browse.upgrade()) {
+            ui.invoke_browse_path(k);
+            w.set_exp_path(ui.get_ex_set_path());
+        }
+    });
+
+    let ui_weak_toast = ui_weak.clone();
+    w.on_toast(move |msg| {
+        if let Some(ui) = ui_weak_toast.upgrade() {
+            ui.set_toast(msg);
+        }
+    });
+
+    let _ = w.show();
+    *cell.borrow_mut() = Some(w);
+}
+
 
 /// Batalkan tugas Task Manager — dipakai tombol Batalkan di kartu tugas
 /// (window utama + panel terpisah). Tugas yang sedang berjalan = bunuh
@@ -14449,6 +14585,15 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     }
 
+    // Prefix kunci DB geometri: window Explorer (proses kedua) TIDAK
+    // boleh memakai kunci dashboard - lihat catatan di
+    // `save_window_state_to_db`.
+    let win_prefix: &str = if explorer_view_arg {
+        "Configs.ExplorerWindow"
+    } else {
+        "Configs.Window"
+    };
+
     // Window Explorer baru (Ctrl+N, item 3a): ukuran awal 1000x700
     // (default ExplorerWindow C#), bukan 960x640 dashboard.
     // Window Explorer mandiri (feedback abeng 3 Des 14:11): PURE
@@ -14518,16 +14663,20 @@ fn main() -> Result<(), slint::PlatformError> {
     let mut saved_win_pos: Option<(i32, i32)> = None;
     let restore_maximized = if let Some(db_arc) = &db {
         if let Ok(g) = db_arc.lock() {
-            let w = g.get("Configs.Window.Width").unwrap_or_default();
-            let h = g.get("Configs.Window.Height").unwrap_or_default();
+            let w = g
+                .get(&format!("{}.Width", win_prefix))
+                .unwrap_or_default();
+            let h = g
+                .get(&format!("{}.Height", win_prefix))
+                .unwrap_or_default();
             // C#: bila W/H tidak parse, SELURUH state diabaikan
             // (GetSavedWindowState mengembalikan null) — posisi pun
             // tidak diterapkan.
             if let Some((cw, ch)) = parse_saved_window_size(&w, &h) {
                 ui.window().set_size(slint::PhysicalSize::new(cw, ch));
                 saved_win_size = Some((cw, ch));
-                let x = g.get("Configs.Window.X").unwrap_or_default();
-                let y = g.get("Configs.Window.Y").unwrap_or_default();
+                let x = g.get(&format!("{}.X", win_prefix)).unwrap_or_default();
+                let y = g.get(&format!("{}.Y", win_prefix)).unwrap_or_default();
                 if let Some((px, py)) = parse_saved_window_pos(&x, &y) {
                     // Item 15 (3 Des 2026): posisi di monitor yang
                     // sudah tidak ada (rect tidak menyinggung layar
@@ -14550,7 +14699,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     }
                 }
             }
-            g.get("Configs.Window.State").as_deref() == Some("Maximized")
+            g.get(&format!("{}.State", win_prefix)).as_deref() == Some("Maximized")
         } else {
             false
         }
@@ -14625,10 +14774,11 @@ fn main() -> Result<(), slint::PlatformError> {
         let db_c = db.clone();
         let ui_weak = ui.as_weak();
         let max_c = main_maximized.clone();
+        let prefix_c = win_prefix.to_string();
         ui.window().on_close_requested(move || {
             if let Some(ui) = ui_weak.upgrade() {
                 let maximized = main_window_effective_maximized(&ui, &max_c);
-                save_window_state_to_db(&db_c, &ui, maximized);
+                save_window_state_to_db(&db_c, &ui, maximized, &prefix_c);
             }
             std::process::exit(0);
         });
@@ -14665,6 +14815,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let ui_weak = ui.as_weak();
         let db_c = db.clone();
         let max_c = main_maximized.clone();
+        let prefix_c = win_prefix.to_string();
         let mut last_saved: Option<(u32, u32, i32, i32, bool)> = None;
         _win_autosave_timer.start(
             slint::TimerMode::Repeated,
@@ -14696,7 +14847,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     return;
                 }
                 last_saved = Some(cur);
-                save_window_state_to_db(&db_c, &ui, maximized);
+                save_window_state_to_db(&db_c, &ui, maximized, &prefix_c);
             },
         );
     }
@@ -24928,6 +25079,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let db_c = db.clone();
         let last_update = std::sync::Arc::clone(&last_update);
         let max_c = main_maximized.clone();
+        let prefix_c = win_prefix.to_string();
         ui.on_apply_update(move || {
             let info = last_update.lock().unwrap().clone();
             let Some(info) = info else {
@@ -24943,6 +25095,7 @@ fn main() -> Result<(), slint::PlatformError> {
             // sekali akan hilang untuk klik berikutnya.
             let db_c = db_c.clone();
             let max_c = max_c.clone();
+            let prefix_c = prefix_c.clone();
             std::thread::spawn(move || {
                 // Unduhan installer bisa besar — jangan blokir UI.
                 let result = LocalUpdateService::apply(&info, &install_dir());
@@ -24955,7 +25108,7 @@ fn main() -> Result<(), slint::PlatformError> {
                             // supaya installer/helper bisa memasang update.
                             let maximized =
                                 main_window_effective_maximized(&ui, &max_c);
-                            save_window_state_to_db(&db_c, &ui, maximized);
+                            save_window_state_to_db(&db_c, &ui, maximized, &prefix_c);
                             std::process::exit(0);
                         }
                     }
@@ -24978,7 +25131,8 @@ fn main() -> Result<(), slint::PlatformError> {
     // ---- Auto-check update saat startup (bila aktif di Settings) ----
     // Sekali saat aplikasi dibuka (+8 detik, di thread latar): hanya
     // membuka dialog bila memang ada versi baru; gagal jaringan = diam.
-    {
+    // Hanya untuk window utama (bukan proses kedua --view=EXPLORER).
+    if !explorer_view_arg {
         let ui_weak = ui.as_weak();
         let folder = ui.get_app_update_folder().to_string();
         let auto = ui.get_app_update_auto_check();
@@ -25012,10 +25166,11 @@ fn main() -> Result<(), slint::PlatformError> {
         let ui_weak = ui.as_weak();
         let db_c = db.clone();
         let max_c = main_maximized.clone();
+        let prefix_c = win_prefix.to_string();
         ui.on_confirm_exit(move || {
             if let Some(ui) = ui_weak.upgrade() {
                 let maximized = main_window_effective_maximized(&ui, &max_c);
-                save_window_state_to_db(&db_c, &ui, maximized);
+                save_window_state_to_db(&db_c, &ui, maximized, &prefix_c);
             }
             std::process::exit(0);
         });
@@ -25030,10 +25185,11 @@ fn main() -> Result<(), slint::PlatformError> {
         let ui_weak = ui.as_weak();
         let db_c = db.clone();
         let max_c = main_maximized.clone();
+        let prefix_c = win_prefix.to_string();
         ui.on_restart_app(move || {
             if let Some(ui) = ui_weak.upgrade() {
                 let maximized = main_window_effective_maximized(&ui, &max_c);
-                save_window_state_to_db(&db_c, &ui, maximized);
+                save_window_state_to_db(&db_c, &ui, maximized, &prefix_c);
             }
             if let Ok(exe) = std::env::current_exe() {
                 // Item 14 (3 Des 2026): exe sendiri GUI-subsystem —
@@ -27646,6 +27802,16 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
+    // ---- Pengaturan Explorer (OS popup window terpisah, Item 4) ----
+    {
+        let ex_set_cell: std::rc::Rc<std::cell::RefCell<Option<ExplorerSettingsWindow>>> =
+            std::rc::Rc::new(std::cell::RefCell::new(None));
+        let ui_weak = ui.as_weak();
+        ui.on_open_explorer_settings_window(move || {
+            open_explorer_settings_window(&ex_set_cell, &ui_weak);
+        });
+    }
+
     // ---- Resolve root Explorer (dipakai open-explorer + tab baru) ----
     {
         let db_c = db.clone();
@@ -27895,6 +28061,12 @@ fn main() -> Result<(), slint::PlatformError> {
     // Dipakai memverifikasi hook global di Linux/Xvfb.
     let hook_debug = std::env::var("BMACHINE_DEBUG_HOOK").is_ok();
     std::thread::spawn(move || {
+        // Proses kedua (--view=EXPLORER): JANGAN pasang hook global rdev
+        // kedua — window utama sudah memegang hook radial menu; dua hook
+        // bersaing memicu radial ganda & memperlambat input OS.
+        if explorer_view_arg {
+            return;
+        }
         let modifiers = Cell::new(0u8);
         let active = Arc::clone(&hook_active);
         let _ = rdev::listen(move |event: Event| {
@@ -29204,8 +29376,11 @@ fn main() -> Result<(), slint::PlatformError> {
     // Buka Dynamic Bar ~2,5 detik setelah start (setelah splash
     // selesai — bootstrapper ~2 detik) bila visibilitas tersimpan
     // mengizinkan (default tampil).
+    // Hanya di window utama — proses kedua (--view=EXPLORER) TIDAK
+    // boleh ikut membuka Dynamic Island kedua!
     let _bar_open_timer = slint::Timer::default();
-    _bar_open_timer.start(
+    if !explorer_view_arg {
+        _bar_open_timer.start(
         slint::TimerMode::SingleShot,
         std::time::Duration::from_millis(2500),
         {
@@ -29232,7 +29407,8 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
             }
         },
-    );
+        );
+    }
 
     // QA helpers (SETELAH semua callback Rust terdaftar — watcher
     // radial memanggil callback Rust; dibuka sebelum registrasi =
