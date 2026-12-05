@@ -139,10 +139,10 @@ terlihat di mesin user — perlu dibuktikan ulang di VM sebelum diklaim.
 | G | Shortcut radial tak baca Win+Shift+' dari tombol mouse | **FIX 0.2.4** (VK dua arah); **0.2.5** rekam/trigger tombol samping X1/X2 + feedback tombol tanpa VK |
 | H | Icon menu shortcut kosong | **FIX 0.2.5** — ikon `keyboard` terdaftar (icons.rs 76 entri + path + mapping) |
 | H2 | Record radial + tombol UI seperti C# | **FIX 0.2.5** — "REKAM BARU"/"BATAL (Esc)"/HAPUS/**RESET** + status LISTENING (paritas SettingsView.axaml) |
-| I | Semua action bisa custom/hapus/reset | **BELUM** — engine per-action (record + dispatch) jadi tugas berikutnya |
-| J | Forja Reguler window kecil | **BELUM** |
-| K | Forja Kelola hapus sekolah | **BELUM** |
-| L | Forja Kelola buang KIRIM/REPLACE | **BELUM** |
+| I | Semua action bisa custom/hapus/reset | **DIPERBAIKI (0.2.6)** — 34 aksi: keycap bisa diklik, tombol REKAM/HAPUS/RESET per baris, override di DB `Shortcuts.Custom`, dispatch lewat `key-pressed` (keyboard) + hook (mouse, hanya dalam window app); KeyBinding bawaan dimatikan saat di-override. Rekam mouse X1/X2 + tombol tanpa VK sudah ada dari 0.2.5 |
+| J | Forja Reguler window kecil | **BELUM** — butuh screenshot target (jangan ditebak) |
+| K | Forja Kelola hapus sekolah | **DIPERBAIKI (0.2.6)** — tombol × di sebelah dropdown Sekolah, callback `batch-working-set-remove`, handler Rust menghapus entri working set + push ulang (folder di disk tidak disentuh) |
+| L | Forja Kelola buang KIRIM/REPLACE | **DIPERBAIKI (0.2.6)** — KIRIM pindah ke header sejajar ‹ DAFTAR/TUGAS/LEPAS (2 varian: lebar & sempit), REPLACE dihapus dari footer (sudah ada di menu klik kanan tree: "Replace (Auto)") |
 | M | Konten terpotong harus bisa di-scroll | **FIX 0.2.5 sebagian** — 10 halaman Settings (`content-height`), window Trello baru (Flickable), viewport-height deprecated dibersihkan; audit view lain masih BELUM |
 
 ## Batch 5 Des 2026 (rilis 0.2.5) — keluhan gambar 1-7

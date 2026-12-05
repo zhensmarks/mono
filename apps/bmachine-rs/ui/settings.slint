@@ -228,33 +228,46 @@ component SettingRow inherits VerticalLayout {
     }
 }
 
-// Satu baris daftar pintasan (1 Des 2026): keycap mono + aksi.
-// Keycap: lebar TETAP 140px supaya semua aksi mulai di satu garis
-// (kolom yang sama); teks keycap di tengah. Bukan tombol —
-// tidak bisa diklik, hanya referensi.
+// Satu baris daftar pintasan — REWORK 5 Des 2026 (keluhan abeng:
+// "referensi pintasan tuh bisa di custom... bisa dihapus, bisa di-reset").
+// Keycap bisa diklik = mulai rekam kombinasi baris ini; tombol REKAM /
+// HAPUS / RESET per aksi. `custom` = ada override tersimpan di DB
+// (Shortcuts.Custom) — tombol RESET hanya hidup bila custom.
 component ShortcutRow inherits Rectangle {
+    in property <int> idx: -1;
     in property <string> keys;
     in property <string> action;
-    height: 24px;
+    in property <bool> custom: false;
+    in property <bool> recording: false;
+    callback record(int);
+    callback clear(int);
+    callback reset(int);
+    height: 34px;
     HorizontalLayout {
         spacing: 8px;
-        Rectangle {
+        // Kotak keycap — klik = rekam kombinasi baris ini.
+        keycap := Rectangle {
             width: 148px;
-            height: 20px;
-            background: Design.bg-input;
-            border-color: Design.border-default;
+            height: 24px;
+            horizontal-stretch: 0;
+            background: root.recording ? Design.accent-subtle : Design.bg-input;
+            border-color: root.recording ? Design.accent : (root.custom ? Design.accent : Design.border-default);
             border-width: 1px;
             border-radius: 4px;
-            key-text := Text {
-                text: root.keys;
+            Text {
+                text: root.recording ? "MENUNGGU…" : (root.keys == "" ? "—" : root.keys);
                 font-family: "JetBrains Mono";
                 font-size: 11px;
                 font-weight: 700;
-                color: Design.text-primary;
+                color: root.recording ? Design.accent : Design.text-primary;
                 horizontal-alignment: center;
                 vertical-alignment: center;
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.record(root.idx); }
             }
         }
         Text {
@@ -264,6 +277,32 @@ component ShortcutRow inherits Rectangle {
             vertical-alignment: center;
             horizontal-stretch: 1;
             overflow: elide;
+        }
+        // horizontal-stretch: 0 — tombol ikut lebar preferred saja;
+        // tanpa ini kelebihan ruang baris dibagi rata ke semua anak
+        // (Rectangle default stretch 1) dan tombol melebar.
+        Btn {
+            label: root.recording ? "BATAL" : "REKAM";
+            variant: root.recording ? "secondary" : "primary";
+            small: true;
+            horizontal-stretch: 0;
+            clicked => { root.record(root.idx); }
+        }
+        Btn {
+            label: "HAPUS";
+            variant: "ghost";
+            small: true;
+            horizontal-stretch: 0;
+            enabled: !root.recording && root.keys != "";
+            clicked => { root.clear(root.idx); }
+        }
+        Btn {
+            label: "RESET";
+            variant: "ghost";
+            small: true;
+            horizontal-stretch: 0;
+            enabled: !root.recording && root.custom;
+            clicked => { root.reset(root.idx); }
         }
     }
 }
@@ -1092,6 +1131,29 @@ export component SettingsView inherits Rectangle {
     // Key=0/Modifiers=4) — paritas tombol "Reset" di SettingsView C#.
     callback reset-shortcut();
     callback cancel-recording-shortcut();
+    // --- Pintasan PER AKSI (keluhan abeng 5 Des 2026) — diisi Rust ---
+    // 5 array paralel (panjang sama = jumlah entri SHORTCUTS di Rust).
+    // `shortcut-keys` = nilai EFEKTIF (override atau bawaan).
+    in-out property <[string]> shortcut-ids: [];
+    in-out property <[string]> shortcut-actions: [];
+    in-out property <[string]> shortcut-keys: [];
+    in-out property <[string]> shortcut-defaults: [];
+    in-out property <[bool]> shortcut-custom: [];
+    // -1 = tidak sedang merekam; >=0 = baris yang sedang direkam.
+    in-out property <int> shortcut-recording-idx: -1;
+    // Rekam kombinasi untuk aksi ke-i (keycap atau tombol REKAM).
+    callback record-shortcut(int);
+    // Nonaktifkan aksi (keys jadi kosong / "—").
+    callback clear-shortcut-action(int);
+    // Kembalikan aksi ke kombinasi bawaan. Nama BUKAN `reset-shortcut`
+    // (itu sudah dipakai untuk trigger radial tanpa argumen).
+    callback reset-shortcut-action(int);
+    // Resolver key event -> indeks aksi custom (Rust; -1 = tidak cocok).
+    // Dipakai keys-scope di main.slint untuk mengeksekusi kombinasi
+    // hasil rekam (tanpa ini rekamannya tidak pernah mengeksekusi apa pun).
+    // (mods bitmask, teks key event) -> indeks aksi custom, -1 = tidak cocok.
+    // Pemormalan teks (huruf kecil, F2/panah/Esc -> token) ada di Rust.
+    callback resolve-custom-key(int, string) -> int;
     in-out property <bool> recording-shortcut: false;
     in-out property <string> current-shortcut-label: "Shift + Mouse Middle"; // default C# TriggerConfig (Mouse/Middle/Shift) — di-overwrite Rust saat startup
     // Widget background — terikat dua arah ke AppWindow (kartu dashboard ikut berubah).
@@ -4317,26 +4379,16 @@ export component SettingsView inherits Rectangle {
                             }
                         }
                         Text { text: "REFERENSI PINTASAN"; font-size: Design.font-caption; font-weight: 800; color: Design.text-muted; }
-                        ShortcutRow { keys: "Ctrl+L"; action: "Buka Panel Samping tab FILES"; }
-                        ShortcutRow { keys: "Ctrl+,"; action: "Buka Settings"; }
-                        ShortcutRow { keys: "Esc"; action: "Tutup popup / overlay / dialog"; }
-                        ShortcutRow { keys: "Klik kanan"; action: "Kembali / tutup"; }
-                        ShortcutRow { keys: "Alt+D"; action: "Explorer: address bar"; }
-                        ShortcutRow { keys: "Ctrl+F"; action: "Explorer: cari file"; }
-                        ShortcutRow { keys: "F2"; action: "Explorer: ganti nama"; }
-                        ShortcutRow { keys: "Return"; action: "Explorer: buka item"; }
-                        ShortcutRow { keys: "Ctrl+C/X/V"; action: "Explorer: salin / potong / tempel"; }
-                        ShortcutRow { keys: "Ctrl+Z / Ctrl+A"; action: "Explorer: urungkan / pilih semua"; }
-                        ShortcutRow { keys: "Delete / Ctrl+D"; action: "Explorer: hapus ke Recycle Bin"; }
-                        ShortcutRow { keys: "Shift+Delete"; action: "Explorer: hapus permanen"; }
-                        ShortcutRow { keys: "Ctrl+N"; action: "Explorer: window baru"; }
-                        ShortcutRow { keys: "Ctrl+T / Ctrl+W"; action: "Explorer: tab baru / tutup tab"; }
-                        ShortcutRow { keys: "Ctrl+Tab"; action: "Explorer: tab berikut"; }
-                        ShortcutRow { keys: "Alt+Kiri/Kanan/Atas"; action: "Explorer: mundur / maju / naik"; }
-                        ShortcutRow { keys: "Ctrl+Shift+1–6"; action: "Explorer: ganti layout"; }
-                        ShortcutRow { keys: "Ctrl+Shift+N/T"; action: "Explorer: folder baru / file baru"; }
-                        ShortcutRow { keys: "Ctrl+Shift+C/V"; action: "Explorer: salin / tempel path"; }
-                        ShortcutRow { keys: "F5"; action: "Explorer: muat ulang"; }
+for i in root.shortcut-ids.length : ShortcutRow {
+                            idx: i;
+                            keys: root.shortcut-keys[i];
+                            action: root.shortcut-actions[i];
+                            custom: root.shortcut-custom[i];
+                            recording: root.shortcut-recording-idx == i;
+                            record(i) => { root.record-shortcut(i); }
+                            clear(i) => { root.clear-shortcut-action(i); }
+                            reset(i) => { root.reset-shortcut-action(i); }
+                        }
                     }
                 }
 

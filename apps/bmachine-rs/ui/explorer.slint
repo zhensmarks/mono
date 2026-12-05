@@ -1124,6 +1124,11 @@ export component ExplorerView inherits Rectangle {
     in-out property <string> sc-pastepath: "ctrl+shift+V";
     in-out property <string> sc-searchbox: "ctrl+f";
     in-out property <string> sc-addr: "alt+d";
+    // Pintasan per aksi dari halaman Settings → SHORTCUTS (diisi Rust,
+    // urutan = SHORTCUTS di main.rs). Saat entri i di-override, KeyBinding
+    // statis untuk aksi itu dimatikan supaya tidak dobel dengan kombinasi
+    // hasil rekam user (keluhan abeng 5 Des 2026).
+    in property <[bool]> shortcut-custom: [];
     in-out property <bool> local-only: false;
 
     // ----- search / address bar / rename / dialog / ctx -----
@@ -3669,15 +3674,17 @@ export component ExplorerView inherits Rectangle {
         }
         KeyBinding {
             keys: @keys(Control + F);
+            enabled: !root.shortcut-custom[6];
             activated => { root.open-search(); }
         }
         KeyBinding {
             keys: @keys(Alt + D);
+            enabled: !root.shortcut-custom[5];
             activated => { root.start-addr-edit(); }
         }
         KeyBinding {
             keys: @keys(F2);
-            enabled: !root.text-editing;
+            enabled: !root.text-editing && !root.shortcut-custom[7];
             activated => {
                 // Drive (This PC) tidak bisa di-rename (1 Des 2026).
                 if (root.sel-count == 1 && root.cur-path != "This PC") {
@@ -3687,32 +3694,32 @@ export component ExplorerView inherits Rectangle {
         }
         KeyBinding {
             keys: @keys(Control + A);
-            enabled: !root.text-editing;
+            enabled: !root.text-editing && !root.shortcut-custom[13];
             activated => { root.select-all(); }
         }
         KeyBinding {
             keys: @keys(Control + C);
-            enabled: !root.text-editing;
+            enabled: !root.text-editing && !root.shortcut-custom[9];
             activated => { root.do-copy(); }
         }
         KeyBinding {
             keys: @keys(Control + X);
-            enabled: !root.text-editing;
+            enabled: !root.text-editing && !root.shortcut-custom[10];
             activated => { root.do-cut(); }
         }
         KeyBinding {
             keys: @keys(Control + V);
-            enabled: !root.text-editing;
+            enabled: !root.text-editing && !root.shortcut-custom[11];
             activated => { root.do-paste(); }
         }
         KeyBinding {
             keys: @keys(Control + Z);
-            enabled: !root.text-editing;
+            enabled: !root.text-editing && !root.shortcut-custom[12];
             activated => { root.do-undo(); }
         }
         KeyBinding {
             keys: @keys(Delete);
-            enabled: !root.text-editing;
+            enabled: !root.text-editing && !root.shortcut-custom[14];
             activated => { root.do-delete(); }
         }
         // Item 11 (3 Des 2026): C# mengikat DUA gesture ke
@@ -3722,12 +3729,12 @@ export component ExplorerView inherits Rectangle {
         // punya Delete; Ctrl+D di Explorer tidak berbuat apa-apa.
         KeyBinding {
             keys: @keys(Control + D);
-            enabled: !root.text-editing;
+            enabled: !root.text-editing && !root.shortcut-custom[15];
             activated => { root.do-delete(); }
         }
         KeyBinding {
             keys: @keys(Shift + Delete);
-            enabled: !root.text-editing;
+            enabled: !root.text-editing && !root.shortcut-custom[16];
             activated => {
                 if (root.sel-count > 0) {
                     root.dialog-open = true;
@@ -3738,7 +3745,7 @@ export component ExplorerView inherits Rectangle {
         }
         KeyBinding {
             keys: @keys(Return);
-            enabled: !root.text-editing;
+            enabled: !root.text-editing && !root.shortcut-custom[8];
             activated => {
                 if (root.renaming != "") {
                     root.commit-rename();
@@ -3751,42 +3758,42 @@ export component ExplorerView inherits Rectangle {
         }
         KeyBinding {
             keys: @keys(Control + Shift + "1");
-            enabled: !root.text-editing;
+            enabled: !root.text-editing && !root.shortcut-custom[23];
             activated => { root.set-layout("Vertical"); }
         }
         KeyBinding {
             keys: @keys(Control + Shift + "2");
-            enabled: !root.text-editing;
+            enabled: !root.text-editing && !root.shortcut-custom[24];
             activated => { root.set-layout("Horizontal"); }
         }
         KeyBinding {
             keys: @keys(Control + Shift + "3");
-            enabled: !root.text-editing;
+            enabled: !root.text-editing && !root.shortcut-custom[25];
             activated => { root.set-layout("Thumbnail"); }
         }
         KeyBinding {
             keys: @keys(Control + Shift + "4");
-            enabled: !root.text-editing;
+            enabled: !root.text-editing && !root.shortcut-custom[26];
             activated => { root.set-layout("Tiles"); }
         }
         KeyBinding {
             keys: @keys(Control + Shift + "5");
-            enabled: !root.text-editing;
+            enabled: !root.text-editing && !root.shortcut-custom[27];
             activated => { root.set-layout("Split"); }
         }
         KeyBinding {
             keys: @keys(Control + Shift + "6");
-            enabled: !root.text-editing;
+            enabled: !root.text-editing && !root.shortcut-custom[28];
             activated => { root.set-layout("List"); }
         }
         KeyBinding {
             keys: @keys(Control + T);
-            enabled: !root.text-editing;
+            enabled: !root.text-editing && !root.shortcut-custom[17];
             activated => { root.add-tab(root.resolve-root-req()); }
         }
         KeyBinding {
             keys: @keys(Control + W);
-            enabled: !root.text-editing;
+            enabled: !root.text-editing && !root.shortcut-custom[18];
             activated => { root.close-tab(root.active-tab); }
         }
         // Shortcut C# §4.4 (28 Nov 2026). Ctrl+L TIDAK ditambahkan:
@@ -3798,37 +3805,37 @@ export component ExplorerView inherits Rectangle {
         // — bukan tab baru lagi (itu Ctrl+T).
         KeyBinding {
             keys: @keys(Control + Shift + N);
-            enabled: !root.text-editing;
+            enabled: !root.text-editing && !root.shortcut-custom[29];
             activated => { root.do-new-folder(); }
         }
         KeyBinding {
             keys: @keys(Control + Shift + T);
-            enabled: !root.text-editing;
+            enabled: !root.text-editing && !root.shortcut-custom[30];
             activated => { root.do-new-file(); }
         }
         KeyBinding {
             keys: @keys(F5);
-            enabled: !root.text-editing;
+            enabled: !root.text-editing && !root.shortcut-custom[33];
             activated => { root.refresh(); }
         }
         KeyBinding {
             keys: @keys(Control + Shift + C);
-            enabled: !root.text-editing;
+            enabled: !root.text-editing && !root.shortcut-custom[31];
             activated => { root.do-copy-path(); }
         }
         KeyBinding {
             keys: @keys(Control + Shift + V);
-            enabled: !root.text-editing;
+            enabled: !root.text-editing && !root.shortcut-custom[32];
             activated => { root.do-paste-path(); }
         }
         KeyBinding {
             keys: @keys(Control + Tab);
-            enabled: !root.text-editing;
+            enabled: !root.text-editing && !root.shortcut-custom[19];
             activated => { root.next-tab(); }
         }
         KeyBinding {
             keys: @keys(Alt + LeftArrow);
-            enabled: !root.text-editing;
+            enabled: !root.text-editing && !root.shortcut-custom[20];
             activated => { root.go-back(); }
         }
         // Backspace = Back (Windows Explorer, 2 Des 2026): abeng
@@ -3847,12 +3854,12 @@ export component ExplorerView inherits Rectangle {
         }
         KeyBinding {
             keys: @keys(Alt + RightArrow);
-            enabled: !root.text-editing;
+            enabled: !root.text-editing && !root.shortcut-custom[21];
             activated => { root.go-forward(); }
         }
         KeyBinding {
             keys: @keys(Alt + UpArrow);
-            enabled: !root.text-editing;
+            enabled: !root.text-editing && !root.shortcut-custom[22];
             activated => { root.go-up(); }
         }
 
@@ -3882,6 +3889,57 @@ export component ExplorerView inherits Rectangle {
     // sama dengan binding statis mana pun. Saat mengetik, hanya
     // sc-searchbox/sc-addr yang boleh jalan (jalan keluar mode edit,
     // sama seperti statis Ctrl+F / Alt+D).
+    // ==== Eksekusi pintasan per aksi (dipanggil AppWindow) ==============
+    // Indeks = urutan SHORTCUTS di src/main.rs. Guard `!text-editing`
+    // meniru `enabled: !root.text-editing` pada KeyBinding statisnya.
+    public function run-action(idx: int) {
+        if (idx == 5) { root.start-addr-edit(); }
+        else if (idx == 6) { root.open-search(); }
+        else if (idx == 7) {
+            if (!root.text-editing && root.sel-count == 1 && root.cur-path != "This PC") {
+                root.start-rename(root.single-name, root.single-ext, root.single-base);
+            }
+        }
+        else if (idx == 8) {
+            if (!root.text-editing) {
+                if (root.renaming != "") { root.commit-rename(); }
+                else if (root.search-open) { root.search-accepted(); }
+                else if (root.sel-count == 1) { root.open-item(root.single-name, root.single-kind, root.single-ext, root.single-path); }
+            }
+        }
+        else if (idx == 9) { if (!root.text-editing) { root.do-copy(); } }
+        else if (idx == 10) { if (!root.text-editing) { root.do-cut(); } }
+        else if (idx == 11) { if (!root.text-editing) { root.do-paste(); } }
+        else if (idx == 12) { if (!root.text-editing) { root.do-undo(); } }
+        else if (idx == 13) { if (!root.text-editing) { root.select-all(); } }
+        else if (idx == 14) { if (!root.text-editing) { root.do-delete(); } }
+        else if (idx == 15) { if (!root.text-editing) { root.do-delete(); } }
+        else if (idx == 16) {
+            if (!root.text-editing && root.sel-count > 0) {
+                root.dialog-open = true;
+                root.dialog-kind = "perm-delete";
+                root.dialog-target = root.single-name;
+            }
+        }
+        else if (idx == 17) { if (!root.text-editing) { root.add-tab(root.resolve-root-req()); } }
+        else if (idx == 18) { if (!root.text-editing) { root.close-tab(root.active-tab); } }
+        else if (idx == 19) { if (!root.text-editing) { root.next-tab(); } }
+        else if (idx == 20) { if (!root.text-editing) { root.go-back(); } }
+        else if (idx == 21) { if (!root.text-editing) { root.go-forward(); } }
+        else if (idx == 22) { if (!root.text-editing) { root.go-up(); } }
+        else if (idx == 23) { if (!root.text-editing) { root.set-layout("Vertical"); } }
+        else if (idx == 24) { if (!root.text-editing) { root.set-layout("Horizontal"); } }
+        else if (idx == 25) { if (!root.text-editing) { root.set-layout("Thumbnail"); } }
+        else if (idx == 26) { if (!root.text-editing) { root.set-layout("Tiles"); } }
+        else if (idx == 27) { if (!root.text-editing) { root.set-layout("Split"); } }
+        else if (idx == 28) { if (!root.text-editing) { root.set-layout("List"); } }
+        else if (idx == 29) { if (!root.text-editing) { root.do-new-folder(); } }
+        else if (idx == 30) { if (!root.text-editing) { root.do-new-file(); } }
+        else if (idx == 31) { if (!root.text-editing) { root.do-copy-path(); } }
+        else if (idx == 32) { if (!root.text-editing) { root.do-paste-path(); } }
+        else if (idx == 33) { if (!root.text-editing) { root.refresh(); } }
+    }
+
     callback dispatch-shortcut(string) -> bool;
     dispatch-shortcut(combo) => {
         if (root.text-editing && combo != root.sc-searchbox && combo != root.sc-addr) {

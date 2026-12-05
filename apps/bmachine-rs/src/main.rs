@@ -57,7 +57,7 @@ use process_log::ProcessLogService;
 use rdev::{Button, Event, EventType, Key};
 use std::cell::Cell;
 use std::time::Instant;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::path::{Path, PathBuf};
@@ -124,6 +124,187 @@ fn default_trigger_modifiers() -> u8 {
     // C# TriggerConfig.Modifiers default = 4 (Shift).
     // Bitmask: 1=Alt, 2=Ctrl, 4=Shift, 8=Win.
     4
+}
+
+// ==== Pintasan PER AKSI — halaman Settings → SHORTCUTS ====================
+// Keluhan abeng 5 Des 2026: "referensi pintasan tuh bisa di custom... bisa
+// dihapus, bisa di-reset". `default` = kombinasi yang kini di-hardcode di
+// Slint (KeyBinding); override user disimpan di DB `Shortcuts.Custom`
+// (JSON {"<id>": "<label>"}) — hanya berisi entri yang diubah/dihapus,
+// sehingga aplikasi C# (yang hanya mengenal `ShortcutConfig`) mengabaikannya.
+struct ShortcutEntry {
+    id: &'static str,
+    label: &'static str,
+    default: &'static str,
+}
+
+const SHORTCUTS: [ShortcutEntry; 34] = [
+    ShortcutEntry { id: "panel-files", label: "Buka Panel Samping tab FILES", default: "Ctrl+L" },
+    ShortcutEntry { id: "open-settings", label: "Buka Settings", default: "Ctrl+," },
+    ShortcutEntry { id: "close-overlay", label: "Tutup popup / overlay / dialog", default: "Esc" },
+    ShortcutEntry { id: "back", label: "Kembali / tutup (klik kanan)", default: "Klik kanan" },
+    ShortcutEntry { id: "ex-new-window", label: "Explorer: window baru", default: "Ctrl+N" },
+    ShortcutEntry { id: "ex-address", label: "Explorer: address bar", default: "Alt+D" },
+    ShortcutEntry { id: "ex-find", label: "Explorer: cari file", default: "Ctrl+F" },
+    ShortcutEntry { id: "ex-rename", label: "Explorer: ganti nama", default: "F2" },
+    ShortcutEntry { id: "ex-open", label: "Explorer: buka item", default: "Return" },
+    ShortcutEntry { id: "ex-copy", label: "Explorer: salin", default: "Ctrl+C" },
+    ShortcutEntry { id: "ex-cut", label: "Explorer: potong", default: "Ctrl+X" },
+    ShortcutEntry { id: "ex-paste", label: "Explorer: tempel", default: "Ctrl+V" },
+    ShortcutEntry { id: "ex-undo", label: "Explorer: urungkan", default: "Ctrl+Z" },
+    ShortcutEntry { id: "ex-select-all", label: "Explorer: pilih semua", default: "Ctrl+A" },
+    ShortcutEntry { id: "ex-delete", label: "Explorer: hapus (Delete)", default: "Delete" },
+    ShortcutEntry { id: "ex-delete-ctrl", label: "Explorer: hapus (Ctrl+D)", default: "Ctrl+D" },
+    ShortcutEntry { id: "ex-del-perm", label: "Explorer: hapus permanen", default: "Shift+Delete" },
+    ShortcutEntry { id: "ex-new-tab", label: "Explorer: tab baru", default: "Ctrl+T" },
+    ShortcutEntry { id: "ex-close-tab", label: "Explorer: tutup tab", default: "Ctrl+W" },
+    ShortcutEntry { id: "ex-next-tab", label: "Explorer: tab berikut", default: "Ctrl+Tab" },
+    ShortcutEntry { id: "ex-back", label: "Explorer: mundur", default: "Alt+Kiri" },
+    ShortcutEntry { id: "ex-forward", label: "Explorer: maju", default: "Alt+Kanan" },
+    ShortcutEntry { id: "ex-up", label: "Explorer: naik folder", default: "Alt+Atas" },
+    ShortcutEntry { id: "ex-layout-vertical", label: "Explorer: layout Vertical", default: "Ctrl+Shift+1" },
+    ShortcutEntry { id: "ex-layout-horizontal", label: "Explorer: layout Horizontal", default: "Ctrl+Shift+2" },
+    ShortcutEntry { id: "ex-layout-thumbnail", label: "Explorer: layout Thumbnail", default: "Ctrl+Shift+3" },
+    ShortcutEntry { id: "ex-layout-tiles", label: "Explorer: layout Tiles", default: "Ctrl+Shift+4" },
+    ShortcutEntry { id: "ex-layout-split", label: "Explorer: layout Split", default: "Ctrl+Shift+5" },
+    ShortcutEntry { id: "ex-layout-list", label: "Explorer: layout List", default: "Ctrl+Shift+6" },
+    ShortcutEntry { id: "ex-new-folder", label: "Explorer: folder baru", default: "Ctrl+Shift+N" },
+    ShortcutEntry { id: "ex-new-file", label: "Explorer: file baru", default: "Ctrl+Shift+T" },
+    ShortcutEntry { id: "ex-copy-path", label: "Explorer: salin path", default: "Ctrl+Shift+C" },
+    ShortcutEntry { id: "ex-paste-path", label: "Explorer: tempel path", default: "Ctrl+Shift+V" },
+    ShortcutEntry { id: "ex-reload", label: "Explorer: muat ulang", default: "F5" },
+];
+
+/// Model string dari iterator &str (pola `ModelRc::new(VecModel::from(..))`
+/// yang dipakai di seluruh codebase — `Vec<T>` tidak punya `Into<ModelRc>`).
+fn model_strings<I, S>(it: I) -> slint::ModelRc<slint::SharedString>
+where
+    I: Iterator<Item = S>,
+    S: Into<slint::SharedString>,
+{
+    let v: Vec<slint::SharedString> = it.map(Into::into).collect();
+    slint::ModelRc::new(slint::VecModel::from(v))
+}
+
+fn model_bools<I: Iterator<Item = bool>>(it: I) -> slint::ModelRc<bool> {
+    slint::ModelRc::new(slint::VecModel::from(it.collect::<Vec<bool>>()))
+}
+
+/// Label combo dari modifier + trigger. Urutan modifier = paritas C#
+/// `TriggerConfig.ToString()`: Ctrl, Shift, Alt, Win.
+fn combo_label(mods: u8, trigger: &str) -> String {
+    let mut parts = Vec::new();
+    if mods & 2 != 0 { parts.push("Ctrl"); }
+    if mods & 4 != 0 { parts.push("Shift"); }
+    if mods & 1 != 0 { parts.push("Alt"); }
+    if mods & 8 != 0 { parts.push("Win"); }
+    parts.push(trigger);
+    parts.join(" + ")
+}
+
+/// Token kode dari label trigger: "P" -> "p", "F2" -> "f2", "Esc" -> "esc",
+/// "Mouse Middle" -> "mouse-middle". Satu tempat normalisasi supaya label
+/// yang disimpan selalu bisa dicocokkan dengan key event.
+fn trigger_to_code(trigger: &str) -> String {
+    match trigger {
+        "Esc" => "esc".to_string(),
+        "Enter" | "Return" => "return".to_string(),
+        "Backspace" => "backspace".to_string(),
+        "Tab" => "tab".to_string(),
+        "Delete" => "delete".to_string(),
+        "Insert" => "insert".to_string(),
+        "Space" => "space".to_string(),
+        "PgUp" => "pgup".to_string(),
+        "PgDn" => "pgdn".to_string(),
+        "Home" => "home".to_string(),
+        "End" => "end".to_string(),
+        "Left" => "left".to_string(),
+        "Right" => "right".to_string(),
+        "Up" => "up".to_string(),
+        "Down" => "down".to_string(),
+        "Mouse Left" => "mouse-left".to_string(),
+        "Mouse Right" => "mouse-right".to_string(),
+        "Mouse Middle" => "mouse-middle".to_string(),
+        "Mouse 3" | "Mouse X1" => "mouse-x1".to_string(),
+        "Mouse 4" | "Mouse X2" => "mouse-x2".to_string(),
+        other => other.to_lowercase(),
+    }
+}
+
+/// Cari pintasan aksi berbasis MOUSE yang cocok dengan tombol + modifier
+/// saat ini. Mengembalikan indeks SHORTCUTS bila ada override user yang
+/// cocok (entri default tidak pernah dispatch lewat sini — KeyBinding
+/// statis sudah menanganinya).
+fn mouse_custom_action(
+    button: Button,
+    mods: u8,
+    map: &Arc<Mutex<std::collections::HashMap<String, String>>>,
+) -> Option<usize> {
+    let code = match button {
+        Button::Left => "mouse-left",
+        Button::Right => "mouse-right",
+        Button::Middle => "mouse-middle",
+        Button::Unknown(1) => "mouse-x1",
+        Button::Unknown(2) => "mouse-x2",
+        _ => return None,
+    };
+    let map = map.lock().ok()?;
+    for (i, s) in SHORTCUTS.iter().enumerate() {
+        let Some(label) = map.get(s.id) else { continue };
+        if label.is_empty() { continue; }
+        let (m, c) = parse_combo(label);
+        if m == mods && c == code {
+            return Some(i);
+        }
+    }
+    None
+}
+
+/// Label combo tersimpan -> (mask modifier, token kode).
+fn parse_combo(label: &str) -> (u8, String) {
+    let mut mods = 0u8;
+    let mut trigger = String::new();
+    for part in label.split(" + ") {
+        match part {
+            "Ctrl" => mods |= 2,
+            "Shift" => mods |= 4,
+            "Alt" => mods |= 1,
+            "Win" => mods |= 8,
+            other => trigger = other.to_string(),
+        }
+    }
+    (mods, trigger_to_code(&trigger))
+}
+
+/// Teks key event Slint -> token kode (sama seperti `trigger_to_code`).
+/// Slint mengirim karakter biasa untuk huruf/angka/tanda, dan karakter
+/// PUA untuk tombol khusus (F2 = U+F705, panah = U+F700..F703, dst —
+/// lih. i-slint-common/key_codes.rs).
+fn event_text_to_code(text: &str) -> String {
+    let mut it = text.chars();
+    let Some(c) = it.next() else { return String::new(); };
+    if it.next().is_some() {
+        return text.to_lowercase();
+    }
+    match c {
+        '\u{1b}' => "esc".to_string(),
+        '\u{08}' => "backspace".to_string(),
+        '\u{09}' => "tab".to_string(),
+        '\u{0a}' | '\u{0d}' => "return".to_string(),
+        '\u{7f}' => "delete".to_string(),
+        '\u{20}' => "space".to_string(),
+        '\u{f700}' => "up".to_string(),
+        '\u{f701}' => "down".to_string(),
+        '\u{f702}' => "left".to_string(),
+        '\u{f703}' => "right".to_string(),
+        '\u{f704}'..='\u{f70f}' => format!("f{}", (c as u32) - 0xf704 + 1),
+        '\u{f727}' => "insert".to_string(),
+        '\u{f729}' => "home".to_string(),
+        '\u{f72b}' => "end".to_string(),
+        '\u{f72c}' => "pgup".to_string(),
+        '\u{f72d}' => "pgdn".to_string(),
+        _ => c.to_lowercase().to_string(),
+    }
 }
 
 fn vk_to_rdev_key(vk: u32) -> Option<Key> {
@@ -374,7 +555,14 @@ fn vk_to_display(vk: u32) -> String {
         35 => "End".to_string(),
         36 => "Home".to_string(),
         44 => "PrintScreen".to_string(),
-        45 => "Insert".to_string(),
+        45 => "Insert".to_string(),        // Panah + tombol navigasi: tampilkan NAMA, bukan "Tombol 37"
+        // (label ini ikut disimpan sebagai override pintasan, jadi harus
+        // bisa diparse balik oleh `trigger_to_code`).
+        37 => "Left".to_string(),
+        38 => "Up".to_string(),
+        39 => "Right".to_string(),
+        40 => "Down".to_string(),
+
         46 => "Delete".to_string(),
         48..=57 => ((vk as u8) as char).to_string(),
         65..=90 => ((vk as u8) as char).to_string(),
@@ -10404,7 +10592,7 @@ fn open_exit_confirm_window(
     true
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum RadialHookEvent {
     TriggerDown,
     TriggerUp,
@@ -10412,6 +10600,12 @@ enum RadialHookEvent {
     /// Item 12 (3 Des 2026): Esc ditekan saat merekam shortcut radial
     /// = batal merekam (bukan trigger baru).
     RecordingCancelled,
+    /// Rekam pintasan PER AKSI selesai: (indeks aksi, label kombinasi).
+    /// Diproses drain yang sama seperti `Recorded` tapi menulis ke
+    /// `Shortcuts.Custom`, bukan `ShortcutConfig`.
+    ActionRecorded(usize, String),
+    /// Klik mouse global cocok dengan pintasan aksi berbasis mouse.
+    CustomAction(usize),
     /// Tombol yang ditekan saat merekam tidak punya padanan VK di rdev
     /// (F13+, Numpad Enter, media key). Mode rekam TETAP nyala — beri
     /// tahu user supaya bisa coba kombinasi lain (paritas C#: selalu
@@ -10468,6 +10662,47 @@ mod radial_shortcut_tests {
         assert!(!shortcut_matches(&cfg, Some(Key::Quote), None, 13));
         assert!(!shortcut_matches(&cfg, Some(Key::F1), None, 12));
         assert!(!shortcut_matches(&cfg, None, Some(Button::Middle), 12));
+    }
+
+    #[test]
+    fn shortcut_table_ids_unique_and_labels_present() {
+        // Keluhan abeng 5 Des 2026: daftar pintasan harus bisa dicustom
+        // per aksi — tabel jadi sumber kebenarannya.
+        let mut ids = std::collections::HashSet::new();
+        for s in SHORTCUTS {
+            assert!(ids.insert(s.id), "id duplikat: {}", s.id);
+            assert!(!s.label.is_empty(), "label kosong: {}", s.id);
+            assert!(!s.default.is_empty(), "default kosong: {}", s.id);
+        }
+        assert_eq!(SHORTCUTS.len(), 34);
+    }
+
+    #[test]
+    fn combo_display_parses_back_to_mods_and_code() {
+        // Label hasil rekam harus selalu bisa diparse balik oleh resolver.
+        assert_eq!(parse_combo("Ctrl + Shift + P"), (6, "p".to_string())); // Ctrl=2 | Shift=4
+        assert_eq!(parse_combo("Esc"), (0, "esc".to_string()));
+        assert_eq!(parse_combo("F5"), (0, "f5".to_string()));
+        assert_eq!(parse_combo("Alt + Left"), (1, "left".to_string()));
+        assert_eq!(parse_combo("Mouse Middle"), (0, "mouse-middle".to_string()));
+        assert_eq!(parse_combo("Shift + Mouse X1"), (4, "mouse-x1".to_string()));
+        assert_eq!(parse_combo("Win + '"), (8, "'".to_string()));
+    }
+
+    #[test]
+    fn event_text_normalizes_to_the_same_codes() {
+        // Teks key event Slint: karakter biasa + PUA untuk tombol khusus
+        // (lih. i-slint-common/key_codes.rs) harus menghasilkan token yang
+        // sama seperti `trigger_to_code`.
+        assert_eq!(event_text_to_code("P"), "p");
+        assert_eq!(event_text_to_code(","), ",");
+        assert_eq!(event_text_to_code("\u{1b}"), "esc");
+        assert_eq!(event_text_to_code("\u{f705}"), "f2");
+        assert_eq!(event_text_to_code("\u{f708}"), "f5");
+        assert_eq!(event_text_to_code("\u{f702}"), "left");
+        assert_eq!(event_text_to_code("\u{f700}"), "up");
+        assert_eq!(event_text_to_code("\u{7f}"), "delete");
+        assert_eq!(event_text_to_code(""), "");
     }
 
     #[test]
@@ -12411,6 +12646,16 @@ fn ensure_batch_window(
                 ui.invoke_batch_reguler_manage();
             }
         });
+
+    {
+        // Pass-through tombol HAPUS Kelola dari window Batch terlepas.
+        let ui_weak_rm = ui.as_weak();
+        w.on_batch_working_set_remove(move || {
+            if let Some(ui) = ui_weak_rm.upgrade() {
+                ui.invoke_batch_working_set_remove();
+            }
+        });
+    }
         let ui_weak = ui.as_weak();
         w.on_batch_list_open_school(move |a| {
             if let Some(ui) = ui_weak.upgrade() {
@@ -19344,6 +19589,47 @@ fn main() -> Result<(), slint::PlatformError> {
                 return;
             };
             load_school_as_source(&ui, &st, &db_c, &batch_c, &entry.path, &entry.name, None);
+        });
+    }
+    {
+        // -- Treeview: HAPUS sekolah dari daftar Kelola (working set).
+        // Permintaan abeng 5 Des 2026. Hanya menghapus entri daftar —
+        // folder sekolah di disk tidak disentuh. Bila entri yang dihapus
+        // adalah SOURCE aktif, push menghitung ulang indeks dropdown
+        // (ws_idx) jadi -1 secara otomatis.
+        let ui_weak = ui.as_weak();
+        let batch_c = batch_win_cell.clone();
+        let st = batch_state.clone();
+        ui.on_batch_working_set_remove(move || {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            let idx = ui.get_batch_working_set_idx();
+            let removed = {
+                let mut s = st.lock().unwrap();
+                if idx < 0 || idx as usize >= s.working_set.len() {
+                    None
+                } else {
+                    Some(s.working_set.remove(idx as usize))
+                }
+            };
+            let Some(entry) = removed else {
+                ui.set_toast(slint::SharedString::from(
+                    "Pilih dulu sekolah yang akan dihapus dari Kelola.",
+                ));
+                return;
+            };
+            {
+                let s = st.lock().unwrap();
+                push_batch_to_ui_inner(&ui, &s);
+            }
+            if let Some(w) = batch_c.borrow().as_ref() {
+                sync_batch_window(w, &ui);
+            }
+            ui.set_toast(slint::SharedString::from(format!(
+                "{} dihapus dari daftar Kelola.",
+                entry.name
+            )));
         });
     }
     {
@@ -28206,9 +28492,153 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
+    // ==== Pintasan per aksi: muat override, dorong ke UI, pasang callback ===
+    let shortcut_map: Arc<Mutex<std::collections::HashMap<String, String>>> = {
+        let mut m = std::collections::HashMap::new();
+        if let Some(ref db_mutex) = db {
+            if let Ok(g) = db_mutex.lock() {
+                if let Some(json) = g.get("Shortcuts.Custom") {
+                    if let Ok(p) = serde_json::from_str::<std::collections::HashMap<String, String>>(&json) {
+                        m = p;
+                    }
+                }
+            }
+        }
+        Arc::new(Mutex::new(m))
+    };
+    {
+        let map = shortcut_map.lock().unwrap();
+        let eff = |s: &ShortcutEntry| {
+            map.get(s.id)
+                .cloned()
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| s.default.to_string())
+        };
+        let is_custom = |s: &ShortcutEntry| map.contains_key(s.id);
+        ui.set_shortcut_ids(model_strings(SHORTCUTS.iter().map(|s| s.id)));
+        ui.set_shortcut_actions(model_strings(SHORTCUTS.iter().map(|s| s.label)));
+        ui.set_shortcut_defaults(model_strings(SHORTCUTS.iter().map(|s| s.default)));
+        ui.set_shortcut_keys(model_strings(SHORTCUTS.iter().map(|s| eff(s))));
+        ui.set_shortcut_custom(model_bools(SHORTCUTS.iter().map(|s| is_custom(s))));
+    }
+    let persist_shortcuts = {
+        let map = Arc::clone(&shortcut_map);
+        let db = db.clone();
+        move || {
+            if let Ok(g) = map.lock() {
+                if let Some(ref db_mutex) = db {
+                    if let Ok(mut dg) = db_mutex.lock() {
+                        if let Ok(json) = serde_json::to_string(&*g) {
+                            let _ = dg.set("Shortcuts.Custom", &json, "String");
+                        }
+                    }
+                }
+            }
+        }
+    };
+    // -1 = tidak merekam; >=0 = indeks aksi yang sedang direkam.
+    let action_idx = Arc::new(AtomicI32::new(-1));
+
+    { // REKAM kombinasi untuk aksi ke-i (keycap / tombol REKAM).
+        let ai = Arc::clone(&action_idx);
+        let rec = Arc::clone(&recording);
+        let ui_weak = ui.as_weak();
+        ui.on_record_shortcut(move |i| {
+            ai.store(i as i32, Ordering::SeqCst);
+            rec.store(true, Ordering::SeqCst);
+            if let Some(ui) = ui_weak.upgrade() {
+                ui.set_shortcut_recording_idx(i);
+                ui.set_recording_shortcut(true);
+            }
+        });
+    }
+    { // HAPUS — aksi dinonaktifkan (keys kosong, tampil "—").
+        let map = Arc::clone(&shortcut_map);
+        let persist = persist_shortcuts.clone();
+        let ai = Arc::clone(&action_idx);
+        let rec = Arc::clone(&recording);
+        let ui_weak = ui.as_weak();
+        ui.on_clear_shortcut_action(move |i| {
+            let idx = i as usize;
+            if idx >= SHORTCUTS.len() { return; }
+            if let Ok(mut m) = map.lock() { m.insert(SHORTCUTS[idx].id.to_string(), String::new()); }
+            persist();
+            ai.store(-1, Ordering::SeqCst);
+            rec.store(false, Ordering::SeqCst);
+            if let Some(ui) = ui_weak.upgrade() {
+                let mut keys = ui.get_shortcut_keys();
+                keys.set_row_data(idx, slint::SharedString::from(""));
+                ui.set_shortcut_keys(keys);
+                let mut cust = ui.get_shortcut_custom();
+                cust.set_row_data(idx, true);
+                ui.set_shortcut_custom(cust);
+                ui.set_shortcut_recording_idx(-1);
+                ui.set_recording_shortcut(false);
+                ui.set_toast(slint::SharedString::from("Aksi dinonaktifkan (tanpa pintasan)."));
+            }
+        });
+    }
+    { // RESET — buang override -> kembali kombinasi bawaan.
+        let map = Arc::clone(&shortcut_map);
+        let persist = persist_shortcuts.clone();
+        let ai = Arc::clone(&action_idx);
+        let rec = Arc::clone(&recording);
+        let ui_weak = ui.as_weak();
+        ui.on_reset_shortcut_action(move |i| {
+            let idx = i as usize;
+            if idx >= SHORTCUTS.len() { return; }
+            let s = &SHORTCUTS[idx];
+            if let Ok(mut m) = map.lock() { m.remove(s.id); }
+            persist();
+            ai.store(-1, Ordering::SeqCst);
+            rec.store(false, Ordering::SeqCst);
+            if let Some(ui) = ui_weak.upgrade() {
+                let mut keys = ui.get_shortcut_keys();
+                keys.set_row_data(idx, slint::SharedString::from(s.default));
+                ui.set_shortcut_keys(keys);
+                let mut cust = ui.get_shortcut_custom();
+                cust.set_row_data(idx, false);
+                ui.set_shortcut_custom(cust);
+                ui.set_shortcut_recording_idx(-1);
+                ui.set_recording_shortcut(false);
+                ui.set_toast(slint::SharedString::from(format!(
+                    "Pintasan {} dikembalikan ke bawaan ({}).", s.label, s.default
+                )));
+            }
+        });
+    }
+    { // Resolver key event -> indeks aksi custom (-1 = tidak cocok).
+        // Dipanggil keys-scope (main.slint) untuk SEMUA key event; hanya
+        // entri yang benar-benar di-override yang bisa cocok, jadi aksi
+        // bawaan tetap ditangani KeyBinding statisnya.
+        let map = Arc::clone(&shortcut_map);
+        ui.on_resolve_custom_key(move |mods, text| {
+            let text = text.to_string();
+            if text.is_empty() { return -1; }
+            let code = event_text_to_code(&text);
+            if code.is_empty() { return -1; }
+            let map = match map.lock() { Ok(g) => g, Err(_) => return -1 };
+            for (i, s) in SHORTCUTS.iter().enumerate() {
+                let Some(label) = map.get(s.id) else { continue };
+                if label.is_empty() { continue; } // dihapus = nonaktif
+                let (m, c) = parse_combo(label);
+                if m as i32 == mods && c == code {
+                    return i as i32;
+                }
+            }
+            -1
+        });
+    }
+
     let hook_shortcut = Arc::clone(&shortcut);
     let hook_recording = Arc::clone(&recording);
     let hook_window_rect = Arc::clone(&window_rect);
+    // Pintasan per aksi: thread hook ikut memegang indeks rekam + map
+    // override supaya bisa (a) merekam kombinasi aksi dan (b) mengeksekusi
+    // override kombinasi MOUSE (key event ditangani Slint, klik global
+    // hanya bisa ditangani hook).
+    let hook_action_idx = Arc::clone(&action_idx);
+    let hook_shortcut_map = Arc::clone(&shortcut_map);
     // Latch trigger (28 Nov 2026, ronde perbaikan Windows): `active`
     // DULU `Cell<bool>` lokal thread hook — hanya di-reset oleh
     // Key/ButtonRelease yang cocok. Bila release terlewat, semua
@@ -28256,6 +28686,28 @@ fn main() -> Result<(), slint::PlatformError> {
                     BATCH_SHIFT_HELD.store(mods & 4 != 0, Ordering::SeqCst);
                     BATCH_CTRL_HELD.store(mods & 2 != 0, Ordering::SeqCst);
                     if hook_recording.load(Ordering::SeqCst) && !is_modifier_key(key) {
+                        // Rekam PINTASAN PER AKSI (bukan radial): indeks >= 0.
+                        let act = hook_action_idx.load(Ordering::SeqCst);
+                        if act >= 0 {
+                            if key == Key::Escape {
+                                hook_action_idx.store(-1, Ordering::SeqCst);
+                                hook_recording.store(false, Ordering::SeqCst);
+                                let _ = hook_tx.send(RadialHookEvent::RecordingCancelled);
+                                return;
+                            }
+                            match rdev_key_to_vk(key) {
+                                Some(vk) => {
+                                    let label = combo_label(mods, &vk_to_display(vk));
+                                    hook_action_idx.store(-1, Ordering::SeqCst);
+                                    hook_recording.store(false, Ordering::SeqCst);
+                                    let _ = hook_tx.send(RadialHookEvent::ActionRecorded(act as usize, label));
+                                }
+                                None => {
+                                    let _ = hook_tx.send(RadialHookEvent::RecordUnsupported);
+                                }
+                            }
+                            return;
+                        }
                         // Item 12: Esc saat merekam = BATAL, bukan
                         // trigger baru (dulu Esc terekam jadi trigger
                         // keyboard 27 — tombol "Esc" sebagai shortcut
@@ -28348,6 +28800,24 @@ fn main() -> Result<(), slint::PlatformError> {
                             Button::Unknown(2) => 4,
                             _ => return,
                         };
+                        // Rekam PINTASAN PER AKSI dengan tombol mouse (guard
+                        // klik-di-atas sudah di atas: kiri/kanan di dalam
+                        // window tetap dianggap klik UI, bukan rekaman).
+                        let act = hook_action_idx.load(Ordering::SeqCst);
+                        if act >= 0 {
+                            let trigger = match mouse_button {
+                                0 => "Mouse Left",
+                                1 => "Mouse Right",
+                                2 => "Mouse Middle",
+                                3 => "Mouse X1",
+                                _ => "Mouse X2",
+                            };
+                            let label = combo_label(mods, trigger);
+                            hook_action_idx.store(-1, Ordering::SeqCst);
+                            hook_recording.store(false, Ordering::SeqCst);
+                            let _ = hook_tx.send(RadialHookEvent::ActionRecorded(act as usize, label));
+                            return;
+                        }
                         let _ = hook_tx.send(RadialHookEvent::Recorded(RadialShortcutConfig {
                             Type: 0,
                             MouseButton: mouse_button,
@@ -28361,6 +28831,20 @@ fn main() -> Result<(), slint::PlatformError> {
                     if !active.load(Ordering::SeqCst) && shortcut_matches(&cfg, None, Some(button), mods) {
                         active.store(true, Ordering::SeqCst);
                         let _ = hook_tx.send(RadialHookEvent::TriggerDown);
+                    }
+                    // Pintasan aksi berbasis MOUSE (key event ditangani Slint;
+                    // klik global hanya bisa ditangani di sini). Hanya bila
+                    // kursor masih di dalam window app — supaya klik di aplikasi
+                    // lain tidak ikut mengeksekusi aksi BMachine.
+                    if let Some(idx) = mouse_custom_action(button, mods, &hook_shortcut_map) {
+                        let (mx, my) = LAST_MOUSE_POS.lock().map(|p| *p).unwrap_or((0, 0));
+                        let inside = hook_window_rect
+                            .lock()
+                            .map(|r| point_in_window_rect(mx, my, *r))
+                            .unwrap_or(false);
+                        if inside {
+                            let _ = hook_tx.send(RadialHookEvent::CustomAction(idx));
+                        }
                     }
                 }
                 EventType::ButtonRelease(button) => {
@@ -28472,9 +28956,34 @@ fn main() -> Result<(), slint::PlatformError> {
                         RadialHookEvent::RecordingCancelled => {
                             recording_for_ui.store(false, Ordering::SeqCst);
                             ui.set_recording_shortcut(false);
+                            ui.set_shortcut_recording_idx(-1);
                             ui.set_toast(slint::SharedString::from(
                                 "Perekaman shortcut dibatalkan.",
                             ));
+                        }
+                        RadialHookEvent::ActionRecorded(idx, label) => {
+                            // Simpan override aksi ke DB + perbarui baris UI.
+                            let id = SHORTCUTS.get(idx).map(|s| s.id).unwrap_or("").to_string();
+                            if !id.is_empty() {
+                                if let Ok(mut m) = shortcut_map.lock() {
+                                    m.insert(id, label.clone());
+                                }
+                                persist_shortcuts();
+                            }
+                            let mut keys = ui.get_shortcut_keys();
+                            keys.set_row_data(idx, slint::SharedString::from(label.as_str()));
+                            ui.set_shortcut_keys(keys);
+                            let mut cust = ui.get_shortcut_custom();
+                            cust.set_row_data(idx, true);
+                            ui.set_shortcut_custom(cust);
+                            ui.set_shortcut_recording_idx(-1);
+                            ui.set_recording_shortcut(false);
+                            ui.set_toast(slint::SharedString::from(format!(
+                                "Pintasan disimpan: {}", label
+                            )));
+                        }
+                        RadialHookEvent::CustomAction(idx) => {
+                            ui.invoke_run_shortcut_action(idx as i32);
                         }
                         RadialHookEvent::RecordUnsupported => {
                             // Rekam TETAP aktif (tidak menyentuh flag) — hanya

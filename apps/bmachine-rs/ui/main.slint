@@ -1734,6 +1734,19 @@ export component AppWindow inherits Window {
     // paritas tombol "Reset" di SettingsView C# (permintaan abeng 5 Des 2026).
     callback reset-shortcut();
     callback cancel-recording-shortcut();
+    // --- Pintasan PER AKSI (keluhan abeng 5 Des 2026) — diisi Rust ---
+    // 5 array paralel; panjang = jumlah entri SHORTCUTS di Rust (34).
+    in-out property <[string]> shortcut-ids: [];
+    in-out property <[string]> shortcut-actions: [];
+    in-out property <[string]> shortcut-keys: [];
+    in-out property <[string]> shortcut-defaults: [];
+    in-out property <[bool]> shortcut-custom: [];
+    in-out property <int> shortcut-recording-idx: -1;
+    callback record-shortcut(int);
+    callback clear-shortcut-action(int);
+    callback reset-shortcut-action(int);
+    // (mods bitmask, teks key event) -> indeks aksi custom, -1 = tidak cocok.
+    callback resolve-custom-key(int, string) -> int;
     // Radial / Toolbox / Laporkan Bug kini window OS (C#) — callback
     // Rust: buka/tutup window di cursor / tengah window utama.
     callback open-radial-at-cursor();
@@ -2476,6 +2489,8 @@ export component AppWindow inherits Window {
     callback batch-back-to-list();
     callback batch-reguler-refresh();
     callback batch-reguler-manage();
+    // Hapus sekolah dari daftar Kelola (working set) — 5 Des 2026.
+    callback batch-working-set-remove();
     callback batch-reguler-filter-changed(string);
     callback batch-reguler-month-picked(int);
     callback batch-open-task-manager();
@@ -2519,14 +2534,11 @@ export component AppWindow inherits Window {
     // selisih ini dicatat di DESIGN_SYSTEM.md §10.7).
     // Ctrl+, = Settings. Esc = tutup overlay / flyout.
     forward-focus: keys-scope;
-    keys-scope := FocusScope {
-        width: 100%;
-        height: 100%;
-        focus-on-click: false;
-        KeyBinding {
-            keys: @keys(Control + L);
-            enabled: !root.recording-shortcut;
-            activated => {
+    // ==== Pintasan per aksi (keluhan abeng 5 Des 2026) ===================
+    // Body tiap shortcut dipindah ke fungsi publik supaya bisa dijalankan
+    // DUA JALUR: KeyBinding bawaan (bila aksi belum di-custom) dan
+    // `run-shortcut-action` (kombinasi hasil rekam user).
+    public function act-panel-files() {
                 root.overlay-view = "";
                 root.show-logpanel = true;
                 // Item 11 (3 Des 2026): panel yang sedang CIUT (strip
@@ -2537,20 +2549,12 @@ export component AppWindow inherits Window {
                 root.log-panel-collapsed = false;
                 root.logpanel-tab = "EXPLORER";
                 root.show-flyout = false;
-            }
-        }
-        KeyBinding {
-            keys: @keys(Control + Comma);
-            enabled: !root.recording-shortcut;
-            activated => {
+    }
+    public function act-open-settings() {
                 root.overlay-view = "SETTINGS";
                 root.show-flyout = false;
-            }
-        }
-        KeyBinding {
-            keys: @keys(Control + N);
-            enabled: !root.recording-shortcut;
-            activated => {
+    }
+    public function act-new-explorer-window() {
                 // Ctrl+N = window Explorer BARU (item 3a, 3 Des 2026 —
                 // parity C# OutputExplorerViewModel.NewExplorerWindow:
                 // ViewModel baru + ExplorerWindow baru + Show()).
@@ -2566,11 +2570,8 @@ export component AppWindow inherits Window {
                 // satu proses — Esc di window baru menutup overlay ke
                 // dashboard-nya sendiri, bukan menutup window.
                 root.open-new-explorer-window();
-            }
-        }
-        KeyBinding {
-            keys: @keys(Escape);
-            activated => {
+    }
+    public function act-close-overlay() {
                 // Item 12 (3 Des 2026): Esc saat MEREKAM shortcut radial
                 // = BATAL merekam (bukan menutup Settings / merekam Esc
                 // sebagai trigger). Janji teks UI "Esc untuk batal" +
@@ -2627,6 +2628,65 @@ export component AppWindow inherits Window {
                 } else if (root.show-flyout) {
                     root.show-flyout = false;
                 }
+    }
+
+    // Eksekusi aksi ke-i (indeks = urutan SHORTCUTS di Rust). Dipanggil
+    // keys-scope saat key event cocok dengan kombinasi custom user.
+    public function run-shortcut-action(idx: int) {
+        if (idx == 0) { root.act-panel-files(); }
+        else if (idx == 1) { root.act-open-settings(); }
+        else if (idx == 2) { root.act-close-overlay(); }
+        else if (idx == 4) { root.act-new-explorer-window(); }
+        else if (idx >= 5) { explorer-view.run-action(idx); }
+    }
+
+    keys-scope := FocusScope {
+        width: 100%;
+        height: 100%;
+        focus-on-click: false;
+        // Dispatch pintasan CUSTOM (keluhan abeng 5 Des 2026: "referensi
+        // pintasan tuh bisa di custom"). KeyBinding bawaan dimatikan bila
+        // aksi di-override (lihat `enabled` di tiap KeyBinding); event yang
+        // tidak ditangani mana pun membubur ke scope ini, dicocokkan ke
+        // kombinasi hasil rekam lewat resolver Rust, lalu aksinya dijalankan.
+        // Key event yang tidak cocok harus `reject` supaya tetap diproses
+        // kontrol lain (mengetik di TextBox, dll).
+        key-pressed(event) => {
+            if (root.recording-shortcut) { return accept; }
+            let m = (event.modifiers.alt ? 1 : 0) + (event.modifiers.control ? 2 : 0)
+                  + (event.modifiers.shift ? 4 : 0) + (event.modifiers.meta ? 8 : 0);
+            let idx = root.resolve-custom-key(m, event.text);
+            if (idx >= 0) {
+                root.run-shortcut-action(idx);
+                return accept;
+            }
+            return reject;
+        }
+        KeyBinding {
+            keys: @keys(Control + L);
+            enabled: !root.recording-shortcut && !root.shortcut-custom[0];
+            activated => {
+                root.act-panel-files();
+            }
+        }
+        KeyBinding {
+            keys: @keys(Control + Comma);
+            enabled: !root.recording-shortcut && !root.shortcut-custom[1];
+            activated => {
+                root.act-open-settings();
+            }
+        }
+        KeyBinding {
+            keys: @keys(Control + N);
+            enabled: !root.recording-shortcut && !root.shortcut-custom[4];
+            activated => {
+                root.act-new-explorer-window();
+            }
+        }
+        KeyBinding {
+            keys: @keys(Escape);
+            activated => {
+                root.act-close-overlay();
             }
         }
 
@@ -3840,6 +3900,7 @@ export component AppWindow inherits Window {
                 batch-back-to-list() => { root.batch-back-to-list(); }
                 batch-reguler-refresh() => { root.batch-reguler-refresh(); }
                 batch-reguler-manage() => { root.batch-reguler-manage(); }
+        batch-working-set-remove() => { root.batch-working-set-remove(); }
                 batch-reguler-filter-changed(text) => { root.batch-reguler-filter-changed(text); }
                 batch-reguler-month-picked(idx) => { root.batch-reguler-month-picked(idx); }
                 batch-open-task-manager() => { root.batch-open-task-manager(); }
@@ -4280,6 +4341,15 @@ export component AppWindow inherits Window {
         clear-shortcut() => { root.clear-shortcut(); }
         reset-shortcut() => { root.reset-shortcut(); }
         cancel-recording-shortcut() => { root.cancel-recording-shortcut(); }
+        shortcut-ids <=> root.shortcut-ids;
+        shortcut-actions <=> root.shortcut-actions;
+        shortcut-keys <=> root.shortcut-keys;
+        shortcut-defaults <=> root.shortcut-defaults;
+        shortcut-custom <=> root.shortcut-custom;
+        shortcut-recording-idx <=> root.shortcut-recording-idx;
+        record-shortcut(i) => { root.record-shortcut(i); }
+        clear-shortcut-action(i) => { root.clear-shortcut-action(i); }
+        reset-shortcut-action(i) => { root.reset-shortcut-action(i); }
         save-account-settings() => { root.save-account-settings(); }
         appearance-changed() => { root.apply-appearance(); }
         reset-appearance() => { root.reset-appearance(); }
@@ -4800,6 +4870,10 @@ export component AppWindow inherits Window {
         width: root.width - (root.chrome-wrapped ? 16px : 0px); height: root.height - root.chrome-overlay-y - root.chrome-content-bottom;
         visible: root.overlay-view == "EXPLORER" || root.is-explorer-window;
         standalone: root.is-explorer-window;
+        // Pintasan per aksi (Settings → SHORTCUTS): Explorer menonaktifkan
+        // KeyBinding statis yang di-override dan mengeksekusi kombinasi baru
+        // lewat `run-action`.
+        shortcut-custom: root.shortcut-custom;
         start-path: root.ex-start-path;
         resolved-path: root.ex-cur-path;
         sr-names: root.ex-sr-names;

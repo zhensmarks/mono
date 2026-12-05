@@ -525,6 +525,10 @@ export component BatchView inherits Rectangle {
     callback batch-clear();
     callback batch-list-open-school(int);
     callback batch-working-set-picked(int);
+    // Hapus sekolah dari daftar Kelola (working set) — permintaan abeng
+    // 5 Des 2026: "bisa hapus daftar sekolah yang sudah dimasukkan ke
+    // kelola". Tidak menghapus folder di disk, hanya entri daftar.
+    callback batch-working-set-remove();
     callback batch-file-count-ext-src-picked(int);
     callback batch-file-count-ext-out-picked(int);
     // Popup window (PR #3): kanal hasil PopupListWindow (diteruskan
@@ -646,6 +650,16 @@ export component BatchView inherits Rectangle {
                             // sendiri dan bisa meleset).
                             height: 36px;
                         }
+                        // Hapus entri Kelola (working set) — sejajar
+                        // dropdown, tinggi sama 36px.
+                        IconBtn {
+                            glyph: "×";
+                            variant: "danger";
+                            scale: 1;
+                            size: 36px;
+                            enabled: root.batch-working-set-idx >= 0;
+                            clicked => { root.batch-working-set-remove(); }
+                        }
                         // Tombol aksi di-inline dengan lebar eksplisit
                         // (lihat catatan di atas BatchView): di dalam
                         // komponen layout Btn ikut melebar + menyebar
@@ -664,7 +678,15 @@ export component BatchView inherits Rectangle {
                             scale: 1;
                             width: 110px;
                             clicked => { root.batch-open-task-manager(); }
+                        }                        if !root.tree-narrow : Btn {
+                            label: "→ KIRIM";
+                            variant: "secondary";
+                            scale: 1;
+                            width: 110px;
+                            enabled: root.batch-has-snap && !root.batch-running;
+                            clicked => { root.batch-run-snap(); }
                         }
+
                         // "⧉ Lepas" = tear-off via tombol (29 Nov
                         // 13:06 — grip ⋮⋮ header tree dihapus;
                         // tear-off tetap ada lewat tombol ini).
@@ -695,6 +717,14 @@ export component BatchView inherits Rectangle {
                             scale: 1;
                             width: 110px;
                             clicked => { root.batch-open-task-manager(); }
+                        }
+                        Btn {
+                            label: "→ KIRIM";
+                            variant: "secondary";
+                            scale: 1;
+                            width: 110px;
+                            enabled: root.batch-has-snap && !root.batch-running;
+                            clicked => { root.batch-run-snap(); }
                         }
                         if root.show-tear-off : Btn {
                             label: "LEPAS";
@@ -1097,7 +1127,9 @@ export component BatchView inherits Rectangle {
                 }
 
                 // Footer (dokumen §3.5 + §16.6): DUA BARIS (1 Des 2026
-                // — dulu SATU baris: tombol BUAT MASTER/KIRIM/REPLACE
+                // — dulu SATU baris: tombol BUAT MASTER/KIRIM/REPLACE;
+                // 5 Des 2026: KIRIM naik ke header, REPLACE ke menu
+                // konteks, jadi baris 1 lebih lega untuk tabel)
                 // melebar (Btn tanpa lebar preferred, lihat catatan di
                 // atas) sampai ~240px tiap tombol dan mendesak strip
                 // chip script sampai hanya "AP" yang mengintip; header
@@ -1153,35 +1185,11 @@ export component BatchView inherits Rectangle {
                                 enabled: !root.batch-running;
                                 clicked => { root.batch-copy-master(); }
                             }
-                            // KIRIM = jalankan snap.bat sekolah aktif
-                            // (SNAP PORTAL — kirim folder output ke OKE
-                            // BASE; abeng 29 Nov 2026, 13:52). Hanya aktif
-                            // bila snap.bat ada di folder output (tombol
-                            // nonaktif + toast bila diklik tanpa file —
-                            // handler Rust memverifikasi ulang). Label CAPS
-                            // mengikuti aturan teks app 29 Nov 13:54
-                            // (semua tombol capslock).
-                            Btn {
-                                label: "→ KIRIM";
-                                variant: "secondary";
-                                scale: root.ui-scale;
-                                width: 110px * root.ui-scale;
-                                enabled: root.batch-has-snap && !root.batch-running;
-                                clicked => { root.batch-run-snap(); }
-                            }
-                            Btn {
-                                label: "REPLACE";
-                                variant: "secondary";
-                                scale: root.ui-scale;
-                                width: 110px * root.ui-scale;
-                                // Nonaktif bila tidak ada yang dipilih —
-                                // Replace (Auto) butuh seleksi folder
-                                // (28 Nov 2026: klik tanpa seleksi hanya
-                                // toast "Pilih folder dulu" yang mudah
-                                // terlewat, dikira tombol mati).
-                                enabled: root.batch-sel-count > 0;
-                                clicked => { root.batch-replace-auto(); }
-                            }
+                            // KIRIM pindah ke header (sejajar ‹ DAFTAR /
+                            // TUGAS / LEPAS) dan REPLACE pindah ke MENU
+                            // KONTEKS (permintaan abeng 5 Des 2026) —
+                            // "Replace (Auto)" sudah ada di menu klik kanan
+                            // tree, jadi tombolnya di footer tidak perlu.
                             if root.batch-running : Btn {
                                 label: "■ STOP";
                                 variant: "danger";
