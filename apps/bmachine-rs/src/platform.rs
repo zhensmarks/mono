@@ -23,6 +23,135 @@ pub fn no_console_window(cmd: &mut Command) {
     }
 }
 
+// ==== Pantau proses induk (--parent-pid) ==============================
+// Dipakai proses anak hasil Ctrl+N (--view=EXPLORER, main.rs) supaya
+// ikut mati saat aplikasi utama ditutup/logout — keluhan abeng 5 Des
+// 2026: "ketika new window terbuka lalu aplikasi utama di-close, new
+// window seperti Explorer masih stay". FFI mentah tanpa crate baru
+// (pola fullscreen.rs / credman.rs; windows-sys tidak ada di cache
+// offline).
+
+/// Hasil buka penanda induk.
+#[allow(dead_code)] // varian tidak terpakai di OS tanpa dukungan
+pub enum ParentWatchResult {
+    /// Penanda siap — pasang timer cek berkala (lihat main.rs).
+    Watch(ParentWatch),
+    /// PID tidak ada (induk sudah mati sejak awal) → anak keluar sekarang.
+    Gone,
+    /// Tidak bisa dibuka (izin ditolak / OS tanpa dukungan) → jangan
+    /// pasang apa-apa: lebih baik satu window yatim daripada anak
+    /// dibunuh karena kegagalan baca.
+    Unknown,
+}
+
+/// Penanda hidup-mati proses induk.
+#[allow(dead_code)] // tidak pernah dibangun di OS tanpa dukungan
+pub struct ParentWatch {
+    // Windows: HANDLE OpenProcess dipegang seumur hidup penanda —
+    // selama handle terbuka, PID tidak bisa dipakai ulang untuk objek
+    // proses lain, jadi GetExitCodeProcess tidak pernah salah mengira
+    // proses BARU sebagai induk.
+    #[cfg(target_os = "windows")]
+    handle: *mut std::ffi::c_void,
+    #[cfg(target_os = "linux")]
+    pid: u32,
+}
+
+#[cfg(target_os = "windows")]
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut std::ffi::c_void;
+    fn GetExitCodeProcess(process: *mut std::ffi::c_void, code: *mut u32) -> i32;
+    fn CloseHandle(object: *mut std::ffi::c_void) -> i32;
+}
+
+#[cfg(target_os = "windows")]
+impl ParentWatch {
+    /// true = induk masih hidup (atau tidak bisa dipastikan);
+    /// false = induk SUDAH keluar.
+    pub fn parent_alive(&self) -> bool {
+        // 259 (0x103) = STILL_ACTIVE, konstanta Win32 resmi — BUKAN 256.
+        const STILL_ACTIVE: u32 = 259;
+        let mut code: u32 = 0;
+        unsafe {
+            // Gagal baca pada handle valid hampir mustahil; kalau terjadi,
+            // anggap HIDUP (jangan membunuh anak karena API gagal).
+            if GetExitCodeProcess(self.handle, &mut code) == 0 {
+                return true;
+            }
+            code == STILL_ACTIVE
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+impl Drop for ParentWatch {
+    fn drop(&mut self) {
+        unsafe {
+            CloseHandle(self.handle);
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl ParentWatch {
+    pub fn parent_alive(&self) -> bool {
+        unsafe {
+            if libc::kill(self.pid as i32, 0) == 0 {
+                return true; // hidup
+            }
+            // EPERM = hidup tapi tanpa izin; selain itu ESRCH = mati.
+            std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
+impl ParentWatch {
+    pub fn parent_alive(&self) -> bool {
+        true
+    }
+}
+
+/// Buka penanda proses induk untuk dipantau berkala.
+pub fn watch_parent(pid: u32) -> ParentWatchResult {
+    // PID 0 / diri sendiri tidak valid untuk dipantau.
+    if pid == 0 || pid == std::process::id() {
+        return ParentWatchResult::Unknown;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        // 0x1000 = PROCESS_QUERY_LIMITED_INFORMATION — cukup untuk
+        // GetExitCodeProcess dan tidak menolak proses sesi sama.
+        const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+        let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+        if handle.is_null() {
+            // 87 = ERROR_INVALID_PARAMETER: PID tidak ada (induk sudah
+            // mati); error lain (mis. akses ditolak) → Unknown.
+            return if std::io::Error::last_os_error().raw_os_error() == Some(87) {
+                ParentWatchResult::Gone
+            } else {
+                ParentWatchResult::Unknown
+            };
+        }
+        ParentWatchResult::Watch(ParentWatch { handle })
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let watch = ParentWatch { pid };
+        if watch.parent_alive() {
+            ParentWatchResult::Watch(watch)
+        } else {
+            ParentWatchResult::Gone
+        }
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    {
+        let _ = pid;
+        ParentWatchResult::Unknown
+    }
+}
+
 /// Hasil dialog pilih file/folder — dibedakan karena penanganannya
 /// beda (27 Nov 2026, perbaikan export/import database):
 /// - Picked: user memilih sesuatu → lanjut.

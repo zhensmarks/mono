@@ -42,6 +42,19 @@ export global Design {
     // (keluhan abeng 4 Des 2026: "textbox masih beda-beda ukurannya").
     // Satu token = satu tempat mengubah kalau perlu lebih lebar.
     out property <length> control-width: 200px;
+    // ATURAN LEBAR TOMBOL (keluhan abeng 5 Des 2026: "tombol masih tidak
+    // punya aturan lebar persis, tidak boleh menclok-menclok beda ukuran").
+    // SEMUA Btn teks wajib memakai salah satu token ini — jangan angka acak
+    // per pemakaian. Baris yang tombolnya sejajar harus memakai token yang
+    // sama supaya tepi kanannya lurus.
+    //   sm = aksi sekunder pendek (HAPUS / RESET / BATAL / STOP)
+    //   md = aksi standar sebaris (DAFTAR / TUGAS / KIRIM / LEPAS / KELOLA /
+    //        REKAM) — semua tombol satu baris = satu ukuran
+    //   lg = aksi utama lebar (BUAT MASTER / SIMPAN)
+    // Ikon tunggal selalu 36px (IconBtn).
+    out property <length> btn-w-sm: 76px;
+    out property <length> btn-w-md: 110px;
+    out property <length> btn-w-lg: 160px;
     in-out property <string> forja-name: "Forja";
     // Versi CAPSLOCK nama yang sama ("FORJA" / "KAZE") — dipakai
     // label tombol/nav saja (aturan capslock 29 Nov 2026: nav +

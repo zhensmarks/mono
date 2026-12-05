@@ -149,7 +149,7 @@ pub(crate) fn lookup(pack: &str, name: &str) -> Option<&'static str> {
             "zap" => Some("M13 2L3 14h9l-1 8 10-12h-9l1-8z"),
             // keyboard (Lucide 1.82, dinormalisasi ke absolute 24x24): kotak + 9 titik.
             // Pack lain kosong -> fallback Lucide otomatis (icons.rs), jadi cukup entri ini.
-            "keyboard" => Some("M 4 4 L 20 4 A 2 2 0 0 1 22 6 L 22 18 A 2 2 0 0 1 20 20 L 4 20 A 2 2 0 0 1 2 18 L 2 6 A 2 2 0 0 1 4 4 Z M 6 8 L 6.01 8 M 10 8 L 10.01 8 M 14 8 L 14.01 8 M 18 8 L 18.01 8 M 8 12 L 8.01 12 M 12 12 L 12.01 12 M 16 12 L 16.01 12 M 7 16 L 17 16 M 18 16 L 18.01 16"),
+            "keyboard" => Some("M 4 5 L 20 5 A 2 2 0 0 1 22 7 L 22 17 A 2 2 0 0 1 20 19 L 4 19 A 2 2 0 0 1 2 17 L 2 7 A 2 2 0 0 1 4 5 Z M 6 9 L 8 9 M 10 9 L 12 9 M 14 9 L 16 9 M 17.5 9 L 18.5 9 M 6 12 L 8 12 M 10 12 L 12 12 M 14 12 L 16 12 M 17.5 12 L 18.5 12 M 7 15.5 L 17 15.5"),
             _ => None,
         },
         "tabler" => match name {

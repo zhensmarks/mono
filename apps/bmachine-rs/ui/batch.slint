@@ -616,6 +616,10 @@ export component BatchView inherits Rectangle {
                 // baris 2 rata kanan (pola header Daftar) supaya
                 // tidak ada kontrol yang hilang.
                 VerticalLayout {
+                    // Header = CHROME, bukan penerima ruang (5 Des 2026):
+                    // vertical-stretch 0 eksplisit -> sisa ruang window
+                    // seluruhnya jatuh ke panel tree di bawahnya.
+                    vertical-stretch: 0;
                     spacing: 8px * root.ui-scale;
                     HorizontalLayout {
                         spacing: 8px;
@@ -668,7 +672,7 @@ export component BatchView inherits Rectangle {
                             label: "‹ DAFTAR";
                             variant: "ghost";
                             scale: 1;
-                            width: 105px;
+                            width: Design.btn-w-md;
                             clicked => { root.batch-back-to-list(); }
                         }
                         if !root.tree-narrow : Btn {
@@ -676,15 +680,28 @@ export component BatchView inherits Rectangle {
                             icon: "menu";
                             variant: "ghost";
                             scale: 1;
-                            width: 110px;
+                            width: Design.btn-w-md;
                             clicked => { root.batch-open-task-manager(); }
                         }                        if !root.tree-narrow : Btn {
                             label: "→ KIRIM";
                             variant: "secondary";
                             scale: 1;
-                            width: 110px;
+                            width: Design.btn-w-md;
                             enabled: root.batch-has-snap && !root.batch-running;
                             clicked => { root.batch-run-snap(); }
+                        }
+
+                        // DUPLIKAT PSD = Fase 2 (buat_master_duplikat.py)
+                        // -- sebaris & sejajar KIRIM (permintaan abeng
+                        // 5 Des 2026). BUTUH manifest, jadi enabled =
+                        // has-manifest (guard Rust juga memeriksa).
+                        if root.has-manifest : Btn {
+                            label: "DUPLIKAT PSD";
+                            variant: "ghost";
+                            scale: 1;
+                            width: Design.btn-w-md;
+                            enabled: !root.batch-running;
+                            clicked => { root.batch-run-script("buat_master_duplikat"); }
                         }
 
                         // "⧉ Lepas" = tear-off via tombol (29 Nov
@@ -696,7 +713,7 @@ export component BatchView inherits Rectangle {
                             icon: "copy";
                             variant: "ghost";
                             scale: 1;
-                            width: 110px;
+                            width: Design.btn-w-md;
                             clicked => { root.batch-tear-off-center(); }
                         }
                     }
@@ -707,7 +724,7 @@ export component BatchView inherits Rectangle {
                             label: "‹ DAFTAR";
                             variant: "ghost";
                             scale: 1;
-                            width: 105px;
+                            width: Design.btn-w-md;
                             clicked => { root.batch-back-to-list(); }
                         }
                         Btn {
@@ -715,23 +732,33 @@ export component BatchView inherits Rectangle {
                             icon: "menu";
                             variant: "ghost";
                             scale: 1;
-                            width: 110px;
+                            width: Design.btn-w-md;
                             clicked => { root.batch-open-task-manager(); }
                         }
                         Btn {
                             label: "→ KIRIM";
                             variant: "secondary";
                             scale: 1;
-                            width: 110px;
+                            width: Design.btn-w-md;
                             enabled: root.batch-has-snap && !root.batch-running;
                             clicked => { root.batch-run-snap(); }
+                        }
+
+                        // Varian sempit -- sejajar KIRIM juga.
+                        if root.has-manifest : Btn {
+                            label: "DUPLIKAT PSD";
+                            variant: "ghost";
+                            scale: 1;
+                            width: Design.btn-w-md;
+                            enabled: !root.batch-running;
+                            clicked => { root.batch-run-script("buat_master_duplikat"); }
                         }
                         if root.show-tear-off : Btn {
                             label: "LEPAS";
                             icon: "copy";
                             variant: "ghost";
                             scale: 1;
-                            width: 110px;
+                            width: Design.btn-w-md;
                             clicked => { root.batch-tear-off-center(); }
                         }
                     }
@@ -1145,8 +1172,14 @@ export component BatchView inherits Rectangle {
                 // tombol yang melebar mendorongnya keluar; terverifikasi
                 // ulang di screenshot sesudah perubahan ini).
                 Card {
-                    height: 100px * root.ui-scale;
+                    // Window kecil (5 Des 2026): footer SATU baris --
+                    // tombol + strip chip script sebaris (chip scroll
+                    // horizontal), tinggi 56px. Lebar normal TETAP 100px
+                    // dua baris seperti semula (tidak ada perubahan).
+                    height: root.narrow ? 56px * root.ui-scale : 100px * root.ui-scale;
                     VerticalLayout {
+                        // Varian dua baris = lebar normal saja.
+                        visible: !root.narrow;
                         x: 0;
                         y: 0;
                         width: 100%;
@@ -1181,7 +1214,7 @@ export component BatchView inherits Rectangle {
                                 icon: "copy";
                                 variant: "secondary";
                                 scale: root.ui-scale;
-                                width: 160px * root.ui-scale;
+                                width: Design.btn-w-lg * root.ui-scale;
                                 enabled: !root.batch-running;
                                 clicked => { root.batch-copy-master(); }
                             }
@@ -1195,7 +1228,7 @@ export component BatchView inherits Rectangle {
                                 variant: "danger";
                                 scale: root.ui-scale;
                                 small: true;
-                                width: 80px * root.ui-scale;
+                                width: Design.btn-w-sm * root.ui-scale;
                                 clicked => { root.batch-stop(); }
                             }
                             // Spacer: dorong ↻ + × ke ujung kanan.
@@ -1245,6 +1278,74 @@ export component BatchView inherits Rectangle {
                                         run-script(name) => { root.batch-selected-script = name; root.batch-run-script(name); }
                                     }
                             }
+                        }
+                    }
+
+                    // ===== Varian SATU BARIS (root.narrow) =====
+                    // Tombol + chip script sebaris; chip memakai Flickable
+                    // horizontal (content-width dari preferred-width row)
+                    // supaya chip di luar lebar jadi SCROLL, bukan
+                    // terpotong. Lebar tombol dipatok (btn-w tokens).
+                    if root.narrow : HorizontalLayout {
+                        x: 0; y: 0; width: 100%; height: 100%;
+                        alignment: center;
+                        padding-left: Design.space-sm * root.ui-scale;
+                        padding-right: Design.space-sm * root.ui-scale;
+                        spacing: 6px * root.ui-scale;
+                        Text {
+                            text: root.has-manifest ? "✓ Master" : "✗ Master";
+                            font-size: 12px * root.ui-scale;
+                            color: Design.text-secondary;
+                            vertical-alignment: center;
+                        }
+                        Btn {
+                            label: "BUAT MASTER";
+                            icon: "copy";
+                            variant: "secondary";
+                            scale: root.ui-scale;
+                            width: Design.btn-w-md * root.ui-scale;
+                            enabled: !root.batch-running;
+                            clicked => { root.batch-copy-master(); }
+                        }
+                        if root.batch-running : Btn {
+                            label: "■ STOP";
+                            variant: "danger";
+                            scale: root.ui-scale;
+                            small: true;
+                            width: Design.btn-w-sm * root.ui-scale;
+                            clicked => { root.batch-stop(); }
+                        }
+                        chips-flick-narrow := Flickable {
+                            mouse-drag-pan-enabled: false;
+                            horizontal-stretch: 1;
+                            height: 36px * root.ui-scale;
+                            content-width: chips-row-narrow.preferred-width;
+                            chips-row-narrow := HorizontalLayout {
+                                width: self.preferred-width;
+                                spacing: 6px * root.ui-scale;
+                                for s in root.batch-scripts:
+                                    BatchScriptChip {
+                                        script-name: s;
+                                        scale: root.ui-scale;
+                                        enabled: !root.batch-running;
+                                        selected: root.batch-selected-script == s;
+                                        run-script(name) => { root.batch-selected-script = name; root.batch-run-script(name); }
+                                    }
+                            }
+                        }
+                        IconBtn {
+                            icon: "refresh";
+                            variant: "ghost";
+                            scale: root.ui-scale;
+                            size: 36px;
+                            clicked => { root.batch-refresh(); }
+                        }
+                        IconBtn {
+                            glyph: "×";
+                            variant: "danger";
+                            scale: root.ui-scale;
+                            size: 36px;
+                            clicked => { root.batch-clear(); }
                         }
                     }
                 }
@@ -1344,7 +1445,7 @@ export component BatchView inherits Rectangle {
                                 label: "KELOLA";
                                 variant: "ghost";
                                 scale: 1;
-                                width: 95px;
+                                width: Design.btn-w-md;
                                 clicked => { root.batch-reguler-manage(); }
                             }
                             if !root.list-narrow : Btn {
@@ -1352,7 +1453,7 @@ export component BatchView inherits Rectangle {
                                 icon: "menu";
                                 variant: "ghost";
                                 scale: 1;
-                                width: 110px;
+                                width: Design.btn-w-md;
                                 clicked => { root.batch-open-task-manager(); }
                             }
                             if !root.list-narrow && root.show-tear-off : Btn {
@@ -1360,7 +1461,7 @@ export component BatchView inherits Rectangle {
                                 icon: "copy";
                                 variant: "ghost";
                                 scale: 1;
-                                width: 110px;
+                                width: Design.btn-w-md;
                                 clicked => { root.batch-tear-off-center(); }
                             }
                         }
@@ -1371,7 +1472,7 @@ export component BatchView inherits Rectangle {
                                 label: "KELOLA";
                                 variant: "ghost";
                                 scale: 1;
-                                width: 95px;
+                                width: Design.btn-w-md;
                                 clicked => { root.batch-reguler-manage(); }
                             }
                             Btn {
@@ -1379,7 +1480,7 @@ export component BatchView inherits Rectangle {
                                 icon: "menu";
                                 variant: "ghost";
                                 scale: 1;
-                                width: 110px;
+                                width: Design.btn-w-md;
                                 clicked => { root.batch-open-task-manager(); }
                             }
                             if root.show-tear-off : Btn {
@@ -1387,7 +1488,7 @@ export component BatchView inherits Rectangle {
                                 icon: "copy";
                                 variant: "ghost";
                                 scale: 1;
-                                width: 110px;
+                                width: Design.btn-w-md;
                                 clicked => { root.batch-tear-off-center(); }
                             }
                         }

@@ -7760,9 +7760,10 @@ fn push_chrome_to_comment(w: &CommentWindow, ui: &AppWindow) {
     ));
 }
 
-/// Sinkronkan gaya chrome ke window sekunder yang sedang tampil
-/// (dipakai handler appearance — tanpa ini window yang sudah
-/// terbuka ketinggalan gaya chrome baru; berlaku live tanpa restart).
+/// Sinkronkan gaya chrome + token tema ke SEMUA window sekunder yang
+/// sedang tampil (dipakai semua handler tema/preset/tema-user/paket
+/// ikon — tanpa ini window yang sudah terbuka ketinggalan; berlaku
+/// live tanpa restart).
 fn sync_chrome_to_windows(
     ui: &AppWindow,
     sheet_cell: &std::rc::Rc<std::cell::RefCell<Option<SpreadsheetWindow>>>,
@@ -7771,6 +7772,8 @@ fn sync_chrome_to_windows(
     comment_cell: &std::rc::Rc<std::cell::RefCell<Option<CommentWindow>>>,
     batch_cell: &BatchWinCell,
     doc_cell: &DocWinCell,
+    ex_set_cell: &std::rc::Rc<std::cell::RefCell<Option<ExplorerSettingsWindow>>>,
+    theme_cell: &ThemeWinCell,
 ) {
     if let Some(w) = sheet_cell.borrow().as_ref() {
         push_chrome_to_sheet(w, ui);
@@ -7789,6 +7792,14 @@ fn sync_chrome_to_windows(
     }
     if let Some(w) = doc_cell.borrow().as_ref() {
         push_chrome_to_doc(w, ui);
+    }
+    // ExplorerSettingsWindow + ThemePopupWindow: token tema saja
+    // (keduanya tanpa chrome titlebar).
+    if let Some(w) = ex_set_cell.borrow().as_ref() {
+        theme::sync_design_to_explorer_settings(ui, w);
+    }
+    if let Some(w) = theme_cell.borrow().as_ref() {
+        theme::sync_design_to_theme_popup(ui, w);
     }
 }
 
@@ -14882,7 +14893,20 @@ fn main() -> Result<(), slint::PlatformError> {
     // window baru ini dibuka sebagai window Explorer (1000x700 =
     // default ExplorerWindow C#), bukan dashboard 960x640.
     let mut explorer_view_arg = false;
-    for arg in std::env::args().skip(1) {
+    let argv: Vec<String> = std::env::args().skip(1).collect();
+    // --parent-pid <pid> / --parent-pid=<pid>: proses anak hasil Ctrl+N
+    // memantau PID induk supaya ikut mati saat aplikasi utama ditutup
+    // (keluhan abeng 5 Des 2026). Diparse terpisah karena bentuknya dua
+    // token; loop di bawah hanya memakai bentuk prefix=.
+    let mut parent_pid: Option<u32> = None;
+    for (i, a) in argv.iter().enumerate() {
+        if let Some(v) = a.strip_prefix("--parent-pid=") {
+            parent_pid = v.parse::<u32>().ok();
+        } else if a.as_str() == "--parent-pid" {
+            parent_pid = argv.get(i + 1).and_then(|v| v.parse::<u32>().ok());
+        }
+    }
+    for arg in argv.iter().map(String::as_str) {
         if let Some(v) = arg.strip_prefix("--view=") {
             if v == "EXPLORER" {
                 explorer_view_arg = true;
@@ -14907,6 +14931,41 @@ fn main() -> Result<(), slint::PlatformError> {
             simulate_hotkey = true;
         } else if let Some(v) = arg.strip_prefix("--dialog=") {
             ui.set_dialog_open(v.into());
+        }
+    }
+
+    // ---- Proses anak memantau induk (--parent-pid) ----
+    // Keluhan abeng 5 Des 2026: window Explorer hasil Ctrl+N tetap
+    // hidup setelah aplikasi utama ditutup / logout. Anak mengecek
+    // induk tiap 1 detik; induk mati → tutup lewat on_confirm_exit
+    // (sama seperti tombol ×: simpan geometri window ke DB dulu, lalu
+    // process::exit(0)). Timer diikat ke variabel supaya hidup sampai
+    // ui.run() selesai (Drop membatalkan timer — pola _win_autosave_timer).
+    let _parent_watch_timer = slint::Timer::default();
+    if let Some(pid) = parent_pid {
+        match platform::watch_parent(pid) {
+            platform::ParentWatchResult::Watch(watch) => {
+                let ui_weak = ui.as_weak();
+                _parent_watch_timer.start(
+                    slint::TimerMode::Repeated,
+                    std::time::Duration::from_secs(1),
+                    move || {
+                        if watch.parent_alive() {
+                            return;
+                        }
+                        match ui_weak.upgrade() {
+                            Some(ui) => ui.invoke_confirm_exit(),
+                            None => std::process::exit(0),
+                        }
+                    },
+                );
+            }
+            // Induk sudah mati sejak awal → keluar sekarang, jangan jadi
+            // window yatim.
+            platform::ParentWatchResult::Gone => std::process::exit(0),
+            // Tidak bisa dibuka (izin/OS lain) → biarkan jalan; lebih
+            // baik satu window yatim daripada anak dibunuh salah baca.
+            platform::ParentWatchResult::Unknown => {}
         }
     }
 
@@ -15324,6 +15383,13 @@ fn main() -> Result<(), slint::PlatformError> {
     let card_win_cell: std::rc::Rc<std::cell::RefCell<Option<CardListWindow>>> =
         std::rc::Rc::new(std::cell::RefCell::new(None));
     let toolbox_win_cell: std::rc::Rc<std::cell::RefCell<Option<ToolboxWindow>>> =
+        std::rc::Rc::new(std::cell::RefCell::new(None));
+    // ExplorerSettingsWindow (Item 4) — deklarasi DIPINDAH ke sini dari
+    // blok `on_open_explorer_settings_window` (dulu main.rs:28220):
+    // cell harus hidup SEBELUM handler tema (main.rs:17584) supaya
+    // sync_chrome_to_windows bisa menjangkaunya — keluhan abeng 5 Des
+    // 2026 "window yang sudah terbuka tidak ikut ganti tema".
+    let ex_set_cell: std::rc::Rc<std::cell::RefCell<Option<ExplorerSettingsWindow>>> =
         std::rc::Rc::new(std::cell::RefCell::new(None));
     // State Toolbox (launcher + 3 modul) — hidup sepanjang sesi main,
     // dibagikan ke callback ToolboxWindow (proses background tetap
@@ -17581,6 +17647,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let doc_cell_sync = doc_win_cell.clone();
         let popup_list_sync = popup_list_cell.clone();
         let flyout_sync = flyout_win_cell.clone();
+        let ex_set_sync = ex_set_cell.clone();
+        let theme_win_sync = theme_win_cell.clone();
         ui.on_apply_appearance(move || {
             if let Some(ui) = ui_weak.upgrade() {
                 match theme::apply_appearance(&ui) {
@@ -17602,6 +17670,8 @@ fn main() -> Result<(), slint::PlatformError> {
                             &comment_cell_sync,
                             &batch_cell_sync,
                             &doc_cell_sync,
+                            &ex_set_sync,
+                            &theme_win_sync,
                         );
                     }
                     Err(msg) => {
@@ -17625,6 +17695,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let doc_cell_sync = doc_win_cell.clone();
         let popup_list_sync = popup_list_cell.clone();
         let flyout_sync = flyout_win_cell.clone();
+        let ex_set_sync = ex_set_cell.clone();
+        let theme_win_sync = theme_win_cell.clone();
         ui.on_reset_appearance(move || {
             if let Some(ui) = ui_weak.upgrade() {
                 ui.set_app_color_mode(slint::SharedString::from("dark"));
@@ -17685,6 +17757,8 @@ fn main() -> Result<(), slint::PlatformError> {
                     &comment_cell_sync,
                     &batch_cell_sync,
                     &doc_cell_sync,
+                    &ex_set_sync,
+                    &theme_win_sync,
                 );
                 if let Some(ref db_mutex) = db_clone {
                     if let Ok(mut db_guard) = db_mutex.lock() {
@@ -17712,6 +17786,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let doc_cell_sync = doc_win_cell.clone();
         let popup_list_sync = popup_list_cell.clone();
         let flyout_sync = flyout_win_cell.clone();
+        let ex_set_sync = ex_set_cell.clone();
+        let theme_win_sync = theme_win_cell.clone();
         ui.on_apply_theme_preset(move |id| {
             if let Some(ui) = ui_weak.upgrade() {
                 // Sakuga terkunci (29 Nov 2026): tanpa lisensi,
@@ -17746,6 +17822,8 @@ fn main() -> Result<(), slint::PlatformError> {
                             &comment_cell_sync,
                             &batch_cell_sync,
                             &doc_cell_sync,
+                            &ex_set_sync,
+                            &theme_win_sync,
                         );
                         // Sakuga (§22.1): ganti ke preset Sakuga =
                         // burst "SAKUGA!" di tengah window.
@@ -17881,6 +17959,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let doc_cell_sync = doc_win_cell.clone();
         let popup_list_sync = popup_list_cell.clone();
         let flyout_sync = flyout_win_cell.clone();
+        let ex_set_sync = ex_set_cell.clone();
+        let theme_win_sync = theme_win_cell.clone();
         ui.on_apply_user_theme(move |id| {
             if let Some(ui) = ui_weak.upgrade() {
                 let found: Option<theme::ThemePalette> = (|| {
@@ -17914,6 +17994,8 @@ fn main() -> Result<(), slint::PlatformError> {
                                     &comment_cell_sync,
                                     &batch_cell_sync,
                                     &doc_cell_sync,
+                                    &ex_set_sync,
+                                    &theme_win_sync,
                                 );
                                 ui.set_toast(slint::SharedString::from(format!(
                                     "Tema {} diterapkan",
@@ -24981,6 +25063,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let comment_cell = comment_win_cell.clone();
         let batch_cell = batch_win_cell.clone();
         let doc_cell = doc_win_cell.clone();
+        let ex_set_c = ex_set_cell.clone();
+        let theme_c = theme_win_cell.clone();
         let ui_weak = ui.as_weak();
         let db_clone = db.clone();
         ui.on_icon_pack_settings_changed(move || {
@@ -24998,7 +25082,7 @@ fn main() -> Result<(), slint::PlatformError> {
             sync_bar_theme(&ui, &bar_cell);
             sync_radial_theme(&ui, &radial_cell);
             sync_task_theme(&ui, &task_cell);
-            sync_chrome_to_windows(&ui, &sheet_cell, &toolbox_cell, &card_cell, &comment_cell, &batch_cell, &doc_cell);
+            sync_chrome_to_windows(&ui, &sheet_cell, &toolbox_cell, &card_cell, &comment_cell, &batch_cell, &doc_cell, &ex_set_c, &theme_c);
         });
     }
 
@@ -28201,7 +28285,16 @@ fn main() -> Result<(), slint::PlatformError> {
                 // Item 14 (3 Des 2026): exe sendiri GUI-subsystem —
                 // flag tidak ada efek, konsistensi semua spawn.
                 let mut cmd = std::process::Command::new(exe);
-                cmd.args(["--view=EXPLORER", "--no-splash"]);
+                // Anak memantau induk (--parent-pid): window Explorer
+                // ikut mati saat aplikasi utama ditutup/logout (keluhan
+                // abeng 5 Des 2026). Bentuk dua token, seperti --view.
+                let parent_pid_arg = std::process::id().to_string();
+                cmd.args([
+                    "--view=EXPLORER",
+                    "--no-splash",
+                    "--parent-pid",
+                    parent_pid_arg.as_str(),
+                ]);
                 platform::no_console_window(&mut cmd);
                 cmd.spawn().ok()
             });
@@ -28216,12 +28309,14 @@ fn main() -> Result<(), slint::PlatformError> {
     }
 
     // ---- Pengaturan Explorer (OS popup window terpisah, Item 4) ----
+    // `ex_set_cell` dideklarasikan di atas (dekat bar_win_cell) supaya
+    // semua handler tema bisa menjangkaunya — JANGAN dideklarasikan
+    // ulang di sini (deklarasi duplikat = cell terpisah, sync gagal).
     {
-        let ex_set_cell: std::rc::Rc<std::cell::RefCell<Option<ExplorerSettingsWindow>>> =
-            std::rc::Rc::new(std::cell::RefCell::new(None));
+        let ex_set_cell_c = ex_set_cell.clone();
         let ui_weak = ui.as_weak();
         ui.on_open_explorer_settings_window(move || {
-            open_explorer_settings_window(&ex_set_cell, &ui_weak);
+            open_explorer_settings_window(&ex_set_cell_c, &ui_weak);
         });
     }
 

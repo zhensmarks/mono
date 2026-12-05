@@ -165,3 +165,17 @@ Catatan teknis item G: trigger dari mouse yang dipetakan driver ke kombinasi key
 sebagai `Key::Unknown(222)`; sekarang VK-nya diteruskan dan tombol dicocokkan dua arah. Modifier
 tetap dibandingkan PERSIS (bitmask) seperti C#. Unit test regresi: `keyboard_trigger_matches_unknown_vk_variant`.
 
+
+
+## Rilis 0.2.7 (5 Des 2026 — batch kedua)
+
+| # | Keluhan | Status |
+|---|---|---|
+| N | Terpotong ke KANAN di Settings (toggle, accent, chip) | **DIPERBAIKI + VERIFIKASI VM** — akar: kolom kontrol SettingRow `min=max=200px` memaksa baris multi-kontrol masuk 200px. Kini MIN=lantai (200 / `control-preferred`), MAKS=75% baris → tumbuh sesuai isi. Terukur di VM (960x760): Kepadatan `COMPACT/NORMAL/COMFORTABLE` lengkap, Accent swatch+hex+5 dot utuh, 0 piksel menyentuh tepi jendela.23 baris multi (input+tombol, chip, dsb.) dilepas dari kunci 200px. |
+| O | Status bar Explorer hilang saat klik folder | **DIPERBAIKI** — bar status dipindah KE LUAR VerticalLayout jadi footer absolut (y = tepi bawah −28px); tinggi layout dikurangi 29px. Tidak lagi tergantung akumulasi posisi anak (akar terdorong keluar saat konten membesar). Terverifikasi render "60 items" di VM. Klik-folder perlu tes user. |
+| P | Forja window kecil: prioritas tree, footer 1 baris, chip scroll | **DIPERBAIKI** — header `vertical-stretch:0` (sisa ruang → tree); footer `root.narrow` = SATU baris (56px): status ✓/✗ Master + BUAT MASTER + STOP + chip script dalam Flickable scroll horizontal; lebar normal tetap 100px dua baris. |
+| Q | Tombol buat_master_duplikat sejajar KIRIM | **DIPERBAIKI** — tombol "DUPLIKAT PSD" (Fase 2, `buat_master_duplikat.py`) ditambahkan di header tree, sebaris & sejajar → KIRIM, dua varian (lebar & sempit), `enabled = has-manifest`. |
+| R | Live ganti tema harus menjangkau window yang sudah terbuka | **DIPERBAIKI** — akar: Slint memberi tiap window OS instance `Design` sendiri; `ex_set_cell` dideklarasikan terlambat (tak terjangkau handler) & `theme_win_cell` tak di-clone. Kini `sync_chrome_to_windows` membawa ExplorerSettingsWindow + ThemePopupWindow, deklarasi cell di-hoist, semua handler tema (apply/reset/preset/user/icon-pack) di-isi. |
+| S | Window anak (Explorer Ctrl+N) tetap hidup saat app utama ditutup/logout | **DIPERBAIKI** — spawn anak kini bawa `--parent-pid`; `platform::watch_parent` (OpenProcess handle dipegang, cek `GetExitCodeProcess==259` tiap 1 dtk via `slint::Timer`) → induk mati → `invoke_confirm_exit()` (simpan geometri lalu exit). Induk sudah mati saat start → exit langsung. `on_restart_app` sengaja TANPA `--parent-pid`. |
+| J | Forja Reguler window kecil (prioritas tabel) | **BELUM** — butuh screenshot target |
+| M | Sisa view terpotong | **SEBAGIAN** — Settings (semua halaman: content-height + content-width + kolom kontrol) beres & terverifikasi; view lain menyusul kalau ada laporan |
