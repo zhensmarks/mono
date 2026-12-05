@@ -575,11 +575,11 @@ export component BatchView inherits Rectangle {
                 VerticalLayout {
                     horizontal-stretch: 1;
                     height: 100%;
-                    padding-left: Design.space-xl;
-                    padding-right: Design.space-xl;
-                padding-top: Design.space-md;
-                padding-bottom: Design.space-xl;
-                spacing: Design.space-md;
+                    padding-left: root.narrow ? Design.space-sm : Design.space-md;
+                    padding-right: root.narrow ? Design.space-sm : Design.space-md;
+                    padding-top: root.narrow ? Design.space-sm : Design.space-md;
+                    padding-bottom: root.narrow ? Design.space-sm : Design.space-md;
+                    spacing: root.narrow ? 4px * root.ui-scale : Design.space-sm;
 
                 // Header treeview — DUA BARIS (rombak 29 Nov 2026,
                 // abeng: tata ulang supaya rapi; SOURCE + OUTPUT tetap
@@ -695,12 +695,12 @@ export component BatchView inherits Rectangle {
                         // -- sebaris & sejajar KIRIM (permintaan abeng
                         // 5 Des 2026). BUTUH manifest, jadi enabled =
                         // has-manifest (guard Rust juga memeriksa).
-                        if root.has-manifest : Btn {
+                        if !root.tree-narrow : Btn {
                             label: "DUPLIKAT PSD";
-                            variant: "ghost";
+                            variant: "secondary";
                             scale: 1;
                             width: Design.btn-w-md;
-                            enabled: !root.batch-running;
+                            enabled: root.has-manifest && !root.batch-running;
                             clicked => { root.batch-run-script("buat_master_duplikat"); }
                         }
 
@@ -719,46 +719,47 @@ export component BatchView inherits Rectangle {
                     }
                     if root.tree-narrow : HorizontalLayout {
                         alignment: end;
-                        spacing: 8px;
+                        spacing: 4px;
                         Btn {
                             label: "‹ DAFTAR";
                             variant: "ghost";
                             scale: 1;
-                            width: Design.btn-w-md;
+                            small: true;
+                            width: Design.btn-w-sm;
                             clicked => { root.batch-back-to-list(); }
                         }
                         Btn {
                             label: "TUGAS";
-                            icon: "menu";
                             variant: "ghost";
                             scale: 1;
-                            width: Design.btn-w-md;
+                            small: true;
+                            width: Design.btn-w-sm;
                             clicked => { root.batch-open-task-manager(); }
                         }
                         Btn {
                             label: "→ KIRIM";
                             variant: "secondary";
                             scale: 1;
-                            width: Design.btn-w-md;
+                            small: true;
+                            width: Design.btn-w-sm;
                             enabled: root.batch-has-snap && !root.batch-running;
                             clicked => { root.batch-run-snap(); }
                         }
-
-                        // Varian sempit -- sejajar KIRIM juga.
-                        if root.has-manifest : Btn {
-                            label: "DUPLIKAT PSD";
-                            variant: "ghost";
+                        Btn {
+                            label: "DUPLIKAT";
+                            variant: "secondary";
                             scale: 1;
-                            width: Design.btn-w-md;
-                            enabled: !root.batch-running;
+                            small: true;
+                            width: Design.btn-w-sm;
+                            enabled: root.has-manifest && !root.batch-running;
                             clicked => { root.batch-run-script("buat_master_duplikat"); }
                         }
                         if root.show-tear-off : Btn {
                             label: "LEPAS";
-                            icon: "copy";
                             variant: "ghost";
                             scale: 1;
-                            width: Design.btn-w-md;
+                            small: true;
+                            width: Design.btn-w-sm;
                             clicked => { root.batch-tear-off-center(); }
                         }
                     }
@@ -777,10 +778,11 @@ export component BatchView inherits Rectangle {
                     // Panel SOURCE — TREE isi folder sekolah (flat rows
                     // dari Rust; klik nama = pilih + salin path).
                     src-card := Card {
-                        width: (root.content-width - 52px) / 2;
+                        horizontal-stretch: 1;
+                        min-width: 0px;
                         VerticalLayout {
-                            padding: Design.space-md;
-                            spacing: Design.space-sm;
+                            padding: root.narrow ? Design.space-sm : Design.space-md;
+                            spacing: root.narrow ? Design.space-xs : Design.space-sm;
 
                             // Header SOURCE — 2 BARIS (abeng 30 Nov
                             // 04:05): baris 1 = "SOURCE" + "Hitung"
@@ -832,7 +834,7 @@ export component BatchView inherits Rectangle {
                                         vertical-alignment: center;
                                     }
                                     Rectangle { horizontal-stretch: 1; }
-                                    Text {
+                                    if !root.narrow : Text {
                                         text: "Hitung:";
                                         font-size: 11px * root.ui-scale;
                                         color: Design.text-muted;
@@ -840,7 +842,7 @@ export component BatchView inherits Rectangle {
                                         vertical-alignment: center;
                                     }
                                     ComboBox {
-                                        width: 110px;
+                                        width: root.narrow ? 72px : 110px;
                                         model: root.file-count-exts;
                                         current-index <=> root.batch-file-count-ext-src-idx;
                                         selected(index) => { root.batch-file-count-ext-src-picked(index); }
@@ -968,10 +970,11 @@ export component BatchView inherits Rectangle {
                     // kosong (abeng 29 Nov 13:21), bukan dari header;
                     // terisi setelah script jalan.
                     out-card := Card {
-                        width: (root.content-width - 52px) / 2;
+                        horizontal-stretch: 1;
+                        min-width: 0px;
                         VerticalLayout {
-                            padding: Design.space-md;
-                            spacing: Design.space-sm;
+                            padding: root.narrow ? Design.space-sm : Design.space-md;
+                            spacing: root.narrow ? Design.space-xs : Design.space-sm;
 
                             // Header OUTPUT — 2 BARIS (abeng 30 Nov
                             // 04:05, sama seperti SOURCE): baris 1 =
@@ -998,7 +1001,7 @@ export component BatchView inherits Rectangle {
                                         vertical-alignment: center;
                                     }
                                     Rectangle { horizontal-stretch: 1; }
-                                    Text {
+                                    if !root.narrow : Text {
                                         text: "Hitung:";
                                         font-size: 11px * root.ui-scale;
                                         color: Design.text-muted;
@@ -1006,7 +1009,7 @@ export component BatchView inherits Rectangle {
                                         vertical-alignment: center;
                                     }
                                     ComboBox {
-                                        width: 110px;
+                                        width: root.narrow ? 72px : 110px;
                                         model: root.file-count-exts;
                                         current-index <=> root.batch-file-count-ext-out-idx;
                                         selected(index) => { root.batch-file-count-ext-out-picked(index); }
@@ -1293,17 +1296,18 @@ export component BatchView inherits Rectangle {
                         padding-right: Design.space-sm * root.ui-scale;
                         spacing: 6px * root.ui-scale;
                         Text {
-                            text: root.has-manifest ? "✓ Master" : "✗ Master";
+                            text: root.has-manifest ? "✓" : "✗";
                             font-size: 12px * root.ui-scale;
-                            color: Design.text-secondary;
+                            font-weight: 700;
+                            color: root.has-manifest ? Design.accent : Design.text-muted;
                             vertical-alignment: center;
                         }
                         Btn {
-                            label: "BUAT MASTER";
-                            icon: "copy";
+                            label: "MASTER";
                             variant: "secondary";
                             scale: root.ui-scale;
-                            width: Design.btn-w-md * root.ui-scale;
+                            small: true;
+                            width: Design.btn-w-sm * root.ui-scale;
                             enabled: !root.batch-running;
                             clicked => { root.batch-copy-master(); }
                         }
@@ -1315,22 +1319,28 @@ export component BatchView inherits Rectangle {
                             width: Design.btn-w-sm * root.ui-scale;
                             clicked => { root.batch-stop(); }
                         }
-                        chips-flick-narrow := Flickable {
-                            mouse-drag-pan-enabled: false;
+                        Rectangle {
                             horizontal-stretch: 1;
+                            min-width: 0px;
+                            clip: true;
                             height: 36px * root.ui-scale;
-                            content-width: chips-row-narrow.preferred-width;
-                            chips-row-narrow := HorizontalLayout {
-                                width: self.preferred-width;
-                                spacing: 6px * root.ui-scale;
-                                for s in root.batch-scripts:
-                                    BatchScriptChip {
-                                        script-name: s;
-                                        scale: root.ui-scale;
-                                        enabled: !root.batch-running;
-                                        selected: root.batch-selected-script == s;
-                                        run-script(name) => { root.batch-selected-script = name; root.batch-run-script(name); }
-                                    }
+                            chips-flick-narrow := Flickable {
+                                mouse-drag-pan-enabled: false;
+                                width: 100%;
+                                height: 100%;
+                                content-width: chips-row-narrow.preferred-width;
+                                chips-row-narrow := HorizontalLayout {
+                                    width: self.preferred-width;
+                                    spacing: 6px * root.ui-scale;
+                                    for s in root.batch-scripts:
+                                        BatchScriptChip {
+                                            script-name: s;
+                                            scale: root.ui-scale;
+                                            enabled: !root.batch-running;
+                                            selected: root.batch-selected-script == s;
+                                            run-script(name) => { root.batch-selected-script = name; root.batch-run-script(name); }
+                                        }
+                                }
                             }
                         }
                         IconBtn {
@@ -1368,11 +1378,11 @@ export component BatchView inherits Rectangle {
                 visible: root.src-empty;
                 VerticalLayout {
                     x: 0; y: 0; width: 100%; height: 100%;
-                    padding-left: Design.space-xl;
-                    padding-right: Design.space-xl;
-                    padding-top: Design.space-md;
-                    padding-bottom: Design.space-xl;
-                    spacing: 8px * root.ui-scale;
+                    padding-left: root.list-narrow ? Design.space-sm : Design.space-md;
+                    padding-right: root.list-narrow ? Design.space-sm : Design.space-md;
+                    padding-top: Design.space-sm;
+                    padding-bottom: Design.space-sm;
+                    spacing: root.list-narrow ? 4px * root.ui-scale : 6px * root.ui-scale;
 
                     // Header daftar — SATU BARIS, TABEL YANG
                     // MENDOMINASI (1 Des 2026, abeng: tabel Daftar =

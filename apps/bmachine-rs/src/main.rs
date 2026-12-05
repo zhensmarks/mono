@@ -7764,6 +7764,20 @@ fn push_chrome_to_comment(w: &CommentWindow, ui: &AppWindow) {
 /// sedang tampil (dipakai semua handler tema/preset/tema-user/paket
 /// ikon — tanpa ini window yang sudah terbuka ketinggalan; berlaku
 /// live tanpa restart).
+/// Naikkan revisi tema di SQLite supaya proses anak (`--view=EXPLORER`,
+/// Ctrl+N) tahu tema berubah dan langsung reload secara live (5 Des 2026).
+fn bump_appearance_revision(db: &Option<Arc<Mutex<DatabaseService>>>) {
+    if let Some(db_mutex) = db {
+        if let Ok(mut guard) = db_mutex.lock() {
+            let ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis())
+                .unwrap_or(0);
+            let _ = guard.set("Appearance.Revision", &ms.to_string(), "String");
+        }
+    }
+}
+
 fn sync_chrome_to_windows(
     ui: &AppWindow,
     sheet_cell: &std::rc::Rc<std::cell::RefCell<Option<SpreadsheetWindow>>>,
@@ -10622,6 +10636,11 @@ enum RadialHookEvent {
     /// tahu user supaya bisa coba kombinasi lain (paritas C#: selalu
     /// merekam KeyCode apa pun; port tidak bisa merekam yang tanpa VK).
     RecordUnsupported,
+    // Klik polos (tanpa modifier) di DALAM window saat rekam diabaikan
+    // sebagai interaksi UI. Abeng 5 Des 2026: "shortcut yang saya pasang
+    // di mouse tidak mau dibaca" — dulu diam total tanpa feedback, jadi
+    // dikira perekamnya rusak. Kini UI diberi tahu.
+    RecordIgnored,
     /// Klik mouse global (kiri/kanan) + posisi cursor saat itu
     /// (physical px, dari LAST_MOUSE_POS) — dipakai popup window
     /// PR #2: klik-di-luar menutup popup. Dikirim untuk SEMUA klik;
@@ -17673,6 +17692,7 @@ fn main() -> Result<(), slint::PlatformError> {
                             &ex_set_sync,
                             &theme_win_sync,
                         );
+                        bump_appearance_revision(&db_clone);
                     }
                     Err(msg) => {
                         ui.set_toast(slint::SharedString::from(msg));
@@ -17760,6 +17780,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     &ex_set_sync,
                     &theme_win_sync,
                 );
+                bump_appearance_revision(&db_clone);
                 if let Some(ref db_mutex) = db_clone {
                     if let Ok(mut db_guard) = db_mutex.lock() {
                         theme::save_theme_to_db(&ui, &mut db_guard);
@@ -17825,6 +17846,7 @@ fn main() -> Result<(), slint::PlatformError> {
                             &ex_set_sync,
                             &theme_win_sync,
                         );
+                        bump_appearance_revision(&db_clone);
                         // Sakuga (§22.1): ganti ke preset Sakuga =
                         // burst "SAKUGA!" di tengah window.
                         if theme::is_sakuga_preset(id.as_str()) {
@@ -17997,6 +18019,7 @@ fn main() -> Result<(), slint::PlatformError> {
                                     &ex_set_sync,
                                     &theme_win_sync,
                                 );
+                                bump_appearance_revision(&db_clone);
                                 ui.set_toast(slint::SharedString::from(format!(
                                     "Tema {} diterapkan",
                                     name
@@ -23761,6 +23784,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     );
                 }
             }
+            bump_appearance_revision(&db_clone);
         });
     }
 
@@ -25047,6 +25071,7 @@ fn main() -> Result<(), slint::PlatformError> {
             if let Some(w) = toolbox_cell.borrow().as_ref() {
                 push_toggle_style_to_toolbox(w, &ui);
             }
+            bump_appearance_revision(&db_clone);
         });
     }
 
@@ -25083,6 +25108,7 @@ fn main() -> Result<(), slint::PlatformError> {
             sync_radial_theme(&ui, &radial_cell);
             sync_task_theme(&ui, &task_cell);
             sync_chrome_to_windows(&ui, &sheet_cell, &toolbox_cell, &card_cell, &comment_cell, &batch_cell, &doc_cell, &ex_set_c, &theme_c);
+            bump_appearance_revision(&db_clone);
         });
     }
 
@@ -25107,6 +25133,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
             }
             let _ = theme::apply_appearance(&ui);
+            bump_appearance_revision(&db_clone);
         });
     }
 
@@ -28487,6 +28514,7 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.set_current_shortcut_label(slint::SharedString::from(shortcut_label(&initial_shortcut)));
     let shortcut = Arc::new(Mutex::new(initial_shortcut));
     let recording = Arc::new(AtomicBool::new(false));
+    let action_idx = Arc::new(AtomicI32::new(-1));
     // Item 12 (3 Des 2026): rect window utama (x, y, w, h — physical
     // px) untuk thread hook: klik kiri/kanan DI DALAM window saat
     // merekam adalah interaksi UI (tombol Batal / kotak tampilan),
@@ -28497,8 +28525,10 @@ fn main() -> Result<(), slint::PlatformError> {
 
     {
         let recording = Arc::clone(&recording);
+        let ai = Arc::clone(&action_idx);
         let ui_weak = ui.as_weak();
         ui.on_start_recording_shortcut(move || {
+            ai.store(-1, Ordering::SeqCst);
             recording.store(true, Ordering::SeqCst);
             if let Some(ui) = ui_weak.upgrade() {
                 ui.set_recording_shortcut(true);
@@ -28632,7 +28662,6 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     };
     // -1 = tidak merekam; >=0 = indeks aksi yang sedang direkam.
-    let action_idx = Arc::new(AtomicI32::new(-1));
 
     { // REKAM kombinasi untuk aksi ke-i (keycap / tombol REKAM).
         let ai = Arc::clone(&action_idx);
@@ -28768,7 +28797,16 @@ fn main() -> Result<(), slint::PlatformError> {
                 event.event_type,
                 EventType::MouseMove { .. } | EventType::Wheel { .. }
             ) {
-                mods = effective_modifier_mask(mods, live_modifier_mask_opt());
+                // Saat merekam shortcut (termasuk macro mouse Win+Shift+'),
+                // driver SendInput bisa mengirim batch sangat cepat sebelum
+                // GetAsyncKeyState ter-update, sehingga `live` = 0 padahal
+                // `mods` terlacak sudah punya Win|Shift. Gabungkan keduanya
+                // saat merekam agar modifier dari macro tidak hilang.
+                mods = if hook_recording.load(Ordering::SeqCst) {
+                    mods | live_modifier_mask_opt().unwrap_or(0)
+                } else {
+                    effective_modifier_mask(mods, live_modifier_mask_opt())
+                };
                 modifiers.set(mods);
             }
             if hook_debug {
@@ -28880,9 +28918,22 @@ fn main() -> Result<(), slint::PlatformError> {
                                 .lock()
                                 .map(|r| point_in_window_rect(mx, my, *r))
                                 .unwrap_or(false);
-                            if inside {
+                            if inside && mods == 0 {
+                                // Klik polos di dalam window = interaksi UI
+                                // (tombol Batal, kotak tampilan) -> abaikan
+                                // TAPI beri tahu user (5 Des 2026): dulu
+                                // `return` diam total sehingga perekam
+                                // shortcut yang dipetakan driver mouse
+                                // (Ctrl+Klik, Shift+Klik) terlihat "tidak
+                                // mau membaca".
+                                let _ = hook_tx.send(RadialHookEvent::RecordIgnored);
                                 return;
                             }
+                            // Klik bermodifikasi di dalam window TETAP
+                            // terekam: itulah shortcut yang dipetakan di
+                            // mouse (mis. Ctrl+Klik / Shift+Klik) — abeng
+                            // 5 Des 2026 "shortcut yang saya pasang di
+                            // mouse tidak mau dibaca".
                         }
                         let mouse_button = match button {
                             Button::Left => 0,
@@ -29079,6 +29130,11 @@ fn main() -> Result<(), slint::PlatformError> {
                         }
                         RadialHookEvent::CustomAction(idx) => {
                             ui.invoke_run_shortcut_action(idx as i32);
+                        }
+                        RadialHookEvent::RecordIgnored => {
+                            ui.set_toast(slint::SharedString::from(
+                                "Klik polos di dalam window diabaikan saat rekam. Pakai tombol samping mouse (X1/X2), klik di luar window, atau kombinasi bermodifier (mis. Ctrl+Klik).",
+                            ));
                         }
                         RadialHookEvent::RecordUnsupported => {
                             // Rekam TETAP aktif (tidak menyentuh flag) — hanya
@@ -30587,6 +30643,59 @@ fn main() -> Result<(), slint::PlatformError> {
     // baru tampil kosong (overlay diset sebelum callback terdaftar).
     if ui.get_show_logpanel() || ui.get_overlay_view() == "EXPLORER" {
         ui.invoke_ex_open();
+    }
+
+    // Live ganti tema untuk proses anak (--view=EXPLORER, keluhan abeng
+    // 5 Des 2026): proses utama menulis Appearance.Revision ke SQLite
+    // saat tema diubah; anak membaca key ini tiap 1 dtk dan langsung
+    // menerapkan + menyinkronkan tema ke semua window di proses ini.
+    let _appearance_watch_timer = slint::Timer::default();
+    if explorer_view_arg {
+        let last_rev = std::rc::Rc::new(std::cell::RefCell::new(
+            db.as_ref()
+                .and_then(|d| d.lock().ok())
+                .and_then(|g| g.get("Appearance.Revision"))
+                .unwrap_or_default(),
+        ));
+        let db_watch = db.clone();
+        let ui_weak = ui.as_weak();
+        let bar_c = bar_win_cell.clone();
+        let rad_c = radial_win_cell.clone();
+        let tsk_c = task_win.clone();
+        let sht_c = sheet_win_cell.clone();
+        let tbx_c = toolbox_win_cell.clone();
+        let crd_c = card_win_cell.clone();
+        let cmt_c = comment_win_cell.clone();
+        let btc_c = batch_win_cell.clone();
+        let doc_c = doc_win_cell.clone();
+        let exs_c = ex_set_cell.clone();
+        let thm_c = theme_win_cell.clone();
+        let pop_c = popup_list_cell.clone();
+        let fly_c = flyout_win_cell.clone();
+        _appearance_watch_timer.start(
+            slint::TimerMode::Repeated,
+            std::time::Duration::from_secs(1),
+            move || {
+                let Some(ref db_mutex) = db_watch else { return };
+                let Ok(guard) = db_mutex.lock() else { return };
+                let cur_rev = guard.get("Appearance.Revision").unwrap_or_default();
+                if cur_rev.is_empty() || cur_rev == *last_rev.borrow() {
+                    return;
+                }
+                *last_rev.borrow_mut() = cur_rev;
+                if let Some(ui) = ui_weak.upgrade() {
+                    theme::load_theme_from_db(&ui, &guard);
+                    let _ = theme::apply_appearance(&ui);
+                    sync_bar_theme(&ui, &bar_c);
+                    sync_radial_theme(&ui, &rad_c);
+                    sync_task_theme(&ui, &tsk_c);
+                    sync_popup_theme(&ui, &pop_c, &fly_c);
+                    sync_chrome_to_windows(
+                        &ui, &sht_c, &tbx_c, &crd_c, &cmt_c, &btc_c, &doc_c, &exs_c, &thm_c,
+                    );
+                }
+            },
+        );
     }
 
     // ui.run() mengambil alih event loop; show() sudah dipanggil di atas.

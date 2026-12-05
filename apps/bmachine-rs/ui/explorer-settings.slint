@@ -282,6 +282,8 @@ export component ExplorerSettingsView inherits Rectangle {
                         Btn {
                             label: "BROWSE";
                             variant: "secondary";
+                            width: Design.btn-w-sm;
+                            horizontal-stretch: 0;
                             clicked => { root.browse-path("explorer"); }
                         }
                     }
@@ -449,6 +451,8 @@ export component ExplorerSettingsView inherits Rectangle {
                         Btn {
                             label: "−";
                             variant: "secondary";
+                            width: 36px;
+                            horizontal-stretch: 0;
                             clicked => { root.exp-zoom = max(75, root.exp-zoom - 25); root.save-explorer-settings(); }
                         }
                         Text {
@@ -463,6 +467,8 @@ export component ExplorerSettingsView inherits Rectangle {
                         Btn {
                             label: "+";
                             variant: "secondary";
+                            width: 36px;
+                            horizontal-stretch: 0;
                             clicked => { root.exp-zoom = min(200, root.exp-zoom + 25); root.save-explorer-settings(); }
                         }
                     }
@@ -502,6 +508,8 @@ export component ExplorerSettingsView inherits Rectangle {
                         Btn {
                             label: "−";
                             variant: "secondary";
+                            width: 36px;
+                            horizontal-stretch: 0;
                             clicked => { root.exp-sidebar-width = max(48px, root.exp-sidebar-width - 20px); root.save-explorer-settings(); }
                         }
                         Text {
@@ -516,6 +524,8 @@ export component ExplorerSettingsView inherits Rectangle {
                         Btn {
                             label: "+";
                             variant: "secondary";
+                            width: 36px;
+                            horizontal-stretch: 0;
                             clicked => { root.exp-sidebar-width = min(400px, root.exp-sidebar-width + 20px); root.save-explorer-settings(); }
                         }
                     }
@@ -587,6 +597,8 @@ export component ExplorerSettingsView inherits Rectangle {
                                 Btn {
                                     label: rec ? "BATAL" : "REKAM";
                                     variant: "secondary";
+                                    width: Design.btn-w-sm;
+                                    horizontal-stretch: 0;
                                     clicked => {
                                         if (rec) {
                                             root.recording = false;

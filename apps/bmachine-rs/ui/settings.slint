@@ -205,11 +205,25 @@ component SettingRow inherits VerticalLayout {
     // control-width 200px seragam). Baris multi-kontrol (input+tombol,
     // 3 chip, dsb.) memberi nilai lebih besar supaya tidak sesak/elipsis.
     in property <length> control-preferred: Design.control-width;
+    // SATU aturan lebar kontrol untuk SEMUA baris (abeng 5 Des 2026:
+    // "tombol masih tidak punya aturan lebar persis, tidak boleh
+    // menclok-menclok beda ukuran"). Dulu tiap baris memakai
+    // `control-preferred` sendiri (200/260/460px) sehingga tepi kiri
+    // kontrol melompat-lompat antar baris. Sekarang lebar kolom
+    // kontrol dihitung dari lebar baris saja: 50% baris, dikunci
+    // 280-520px. Semua baris dalam satu halaman punya lebar baris
+    // sama -> kolom kontrol SERAGAM, tepi lurus atas-bawah.
+    // `control-preferred` dipertahankan hanya sebagai lantai minimum
+    // bila suatu baris benar-benar butuh lebih (mis. 3 chip Kepadatan).
+    property <length> control-w: Math.min(Math.max(Math.max(root.width * 0.5, root.control-preferred), 280px), 520px);
+    // Baris menumpuk bila barisnya sendiri sempit (bukan hanya halaman):
+    // label butuh >=120px + jarak 16px + kolom kontrol >=200px.
+    property <bool> wrap: stacked || root.width < 480px;
     spacing: 6px;
-    if stacked : FieldLabel { title: title; desc: desc; }
+    if root.wrap : FieldLabel { title: title; desc: desc; }
     HorizontalLayout {
         spacing: 16px;
-        if !stacked : FieldLabel { title: title; desc: desc; horizontal-stretch: 1; }
+        if !root.wrap : FieldLabel { title: title; desc: desc; horizontal-stretch: 1; min-width: 120px; }
         VerticalLayout {
             // `alignment` Slint = sumbu UTAMA (vertikal — CSS
             // `justify-content`), BUKAN horizontal. `center` = isi kolom
@@ -235,9 +249,10 @@ component SettingRow inherits VerticalLayout {
             // dipaksa masuk lantai itu -> kepotong/elipsis (abeng 5 Des
             // "terpotong ke kanan"). Kini kolom tumbuh sampai preferred
             // anak (batas 75% supaya label kiri tidak pernah hilang).
-            max-width: stacked ? parent.width : parent.width * 0.75;
-            min-width: stacked ? 0px : min(max(root.control-preferred, Design.control-width), parent.width * 0.75);
-            horizontal-stretch: stacked ? 1 : 0;
+            // Non-stacked: maks 55% lebar baris (selalu menyisakan >=45% untuk label + gap)
+            // sehingga kontrol/tombol tidak pernah terdorong keluar batas kanan.
+            width: root.wrap ? parent.width : root.control-w;
+            horizontal-stretch: 0;
             @children
         }
     }
@@ -1566,7 +1581,7 @@ export component SettingsView inherits Rectangle {
     // lebar; di bawah 560px (window compact 520 — konten 288px
     // sidebar terbuka / 412px sidebar ciut) label di atas + kontrol
     // di bawah. Prinsip umum: semua view matang dari 520 ke besar.
-    property <bool> stacked: content-rect.width < 560px;
+    property <bool> stacked: content-rect.width < 680px;
 
     // Dropdown preset tema (abeng, 28 Nov 09:57): daftar 6+ baris
     // boros tempat → satu field dropdown; keadaan tertutup
@@ -6532,6 +6547,7 @@ for i in root.shortcut-ids.length : ShortcutRow {
                                     title: "Folder update (LAN)";
                                     desc: "Folder LAN terisi otomatis ke NAS BMachine-Rust; ubah hanya jika server berbeda.";
                                     stacked: root.stacked;
+                                    control-preferred: 260px;
                                     TextField {
                                         // Lebar eksplisit WAJIB (pola baris lain):
                                         // tanpa ini field menciut 0px saat

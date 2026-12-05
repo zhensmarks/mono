@@ -1230,6 +1230,15 @@ export component ExplorerView inherits Rectangle {
     // Bila item melebihi tinggi window, lanjut ke kolom KANAN;
     // kolom bertambah ke kanan + scroll horizontal.
     property <int> list-rows: max(1, floor((list-flick.height - 14px) / 30px));
+    // Jumlah pin Quick Access yang benar-benar terisi (abeng 5 Des 2026:
+    // "side bar tombol setting dan yang di bawahnya hilang saat diklik").
+    // Dipakai content-height Flickable daftar QA supaya baris Settings /
+    // « selalu menempel bawah dan tidak terdorong keluar saat pin
+    // bertambah (layout Slint mengakumulasi y anak, bukan clamp).
+    property <int> qa-n: (root.qa-paths[0] != "" ? 1 : 0) + (root.qa-paths[1] != "" ? 1 : 0)
+        + (root.qa-paths[2] != "" ? 1 : 0) + (root.qa-paths[3] != "" ? 1 : 0)
+        + (root.qa-paths[4] != "" ? 1 : 0) + (root.qa-paths[5] != "" ? 1 : 0)
+        + (root.qa-paths[6] != "" ? 1 : 0) + (root.qa-paths[7] != "" ? 1 : 0);
     // Kolom List = ceil(jumlah item / baris); lebar isi = kolom ×
     // 200px + spacing + padding (untuk scroll horizontal).
     property <int> list-cols: max(1, ceil(root.view-order.length / root.list-rows));
@@ -2713,16 +2722,38 @@ export component ExplorerView inherits Rectangle {
             ex-body := HorizontalLayout {
                 width: 100%;
                 vertical-stretch: 1;
+                min-height: 0px;
                 spacing: 0;
 
                 // Sidebar Quick Access selalu ada: pada lebar kecil ia
                 // tetap terlihat sebagai rail ikon, tidak di-collapse otomatis.
                 ex-sidebar := Rectangle {
                     width: root.ex-sidebar-width;
+                    min-height: 0px;
+                    clip: true;
                     visible: true;
                     background: Design.card-bg;
                     VerticalLayout {
-                        width: 100%; height: 100%;
+                        width: 100%;
+                        // y/x 0 EKSPLESIT — TANPA ini Slint menempatkan
+                        // anak layout ~42px ke bawah dari top parent
+                        // (terukur: bg sidebar y=181, anak pertama y=223
+                        // meski padding-top 0 + alignment start). y:0
+                        // menghapus gap itu (ikon QA: 258 → 216).
+                        y: 0px;
+                        x: 0px;
+                        // alignment START eksplisit (abeng 5 Des 2026:
+                        // "untuk bagian atas kenapa kosong?"). Default
+                        // VerticalLayout di sini ternyata center — daftar
+                        // terdorong ke tengah tinggi layout, menyisakan
+                        // ~42px kosong di atas (terukur: bg sidebar y=181,
+                        // anak pertama y=223). Dengan start, isi menempel
+                        // padding-top (46/28px) sebagaimana disengaja.
+                        alignment: start;
+                        // Tinggi dikurangi 57px = 1px separator + baris
+                        // Settings 28px + baris « 28px yang kini absolut
+                        // di tepi bawah sidebar (lihat FOOTER SIDEBAR).
+                        height: parent.height - 57px - (root.ex-show-status ? 28px : 0px);
                         spacing: 0;
                         // Header "QUICK ACCESS" DIHAPUS (1 Des 2026,
                         // abeng): path bar Explorer SUDAH full-width di
@@ -2744,13 +2775,44 @@ export component ExplorerView inherits Rectangle {
                         // Vertical/DETAIL — layout lain tidak punya
                         // header kolom 24px, jadi offsetnya beda;
                         // lihat PERUBAHAN.md.)
-                        padding-top: root.view-headers[0] != "" ? 46px : 28px;
+                        // 6px (tanpa grup): QA1 center = 6 + 15 = 21px dari
+                        // atas body — = baris file 1 center (21px, terukur
+                        // y=202) → sejajar sempurna.
+                        // 24px (grup aktif): +18px tinggi header grup.
+                        padding-top: root.view-headers[0] != "" ? 24px : 6px;
                         padding-bottom: 8px;
                         padding-left: 8px;
                         padding-right: 8px;
+                        // Pin QA pakai VerticalLayout, BUKAN Flickable +
+                        // y: i*28px (abeng 5 Des 2026: "bagian atas kenapa
+                        // kosong?"). Dulu tiap baris diberi y = i*28px
+                        // tetap, sehingga baris yang KOSONG (paths[i] == "")
+                        // tetap menyisakan lubang 28px — kalau pin pertama
+                        // kosong, ada jeda besar di atas daftar. Vertical
+                        // layout menumpuk natural: baris height 0 benar-
+                        // benar collapse, tidak ada lubang. Tinggi sidebar
+                        // sudah dipotong 57px + footer Settings/« absolut,
+                        // jadi overflow hanya ke-clip oleh Rectangle ini.
+                        Rectangle {
+                            width: 100%;
+                            vertical-stretch: 1;
+                            min-height: 0px;
+                            clip: true;
+                            VerticalLayout {
+                                width: 100%; height: 100%;
+                                spacing: 0;
                         for i in 8 : ex-qa-row := Rectangle {
-                            height: root.qa-paths[i] != "" ? 28px : 0px;
-                            visible: root.qa-paths[i] != "";
+                            // TANPA `visible:` — Slint kadang mengabaikan
+                            // height:0px pada elemen visible:false (memakai
+                            // preferred height 28px), sehingga baris kosong
+                            // tetap makan ruang & daftar terdorong ke bawah
+                            // (terukur: ikon QA di y=258 vs baris file di
+                            // y=196). Height 0 saja sudah membuat baris
+                            // kosong tak terlihat dan tak menempati ruang.
+                            // 30px (bukan 28) = pitch daftar file (terukur
+                            // 196/226/256 → 30px); dengan 28, baris ke-8
+                            // menyimpang 14px dari baris file-nya.
+                            height: root.qa-paths[i] != "" ? 30px : 0px;
                             // Hover = baris ATAU tombol ×-nya (1 Des
                             // 2026): × menutupi qa-touch, jadi saat
                             // kursor di atas ×, qa-touch.has-hover
@@ -2765,7 +2827,16 @@ export component ExplorerView inherits Rectangle {
                             HorizontalLayout {
                                 width: 100%; height: 100%;
                                 spacing: 4px;
-                                padding-left: 6px; padding-right: 4px;
+                                // RAIL MODE (abeng 5 Des 2026: "harusnya rata
+                                // tengah secara horizontal iconnya"): saat
+                                // sidebar < 80px label + spacer disembunyikan
+                                // DAN lebarnya dipaksa 0 (visible:false saja
+                                // tidak cukup — teks tetap makan ruang layout,
+                                // lih. catatan "Mencari…" di bawah), lalu anak
+                                // ditengahkan dengan alignment center.
+                                alignment: root.ex-sidebar-width >= 80px ? start : center;
+                                padding-left: root.ex-sidebar-width >= 80px ? 6px : 0px;
+                                padding-right: root.ex-sidebar-width >= 80px ? 4px : 0px;
                                 // Ikon per tipe (1 Des 2026): folder /
                                 // drive root (hard-drive) dari Rust.
                                 VerticalLayout {
@@ -2778,11 +2849,12 @@ export component ExplorerView inherits Rectangle {
                                 }
                                 Text {
                                     visible: root.ex-sidebar-width >= 80px;
+                                    width: root.ex-sidebar-width >= 80px ? self.preferred-width : 0px;
+                                    horizontal-stretch: root.ex-sidebar-width >= 80px ? 1 : 0;
                                     text: root.qa-labels[i];
                                     font-size: 12px;
                                     color: root.cur-path == root.qa-paths[i] ? Design.accent : Design.text-primary;
                                     vertical-alignment: center;
-                                    horizontal-stretch: 1;
                                     overflow: elide;
                                 }
                                 Rectangle { width: root.ex-sidebar-width < 80px ? 0px : 18px; }
@@ -2833,6 +2905,8 @@ export component ExplorerView inherits Rectangle {
                                 }
                             }
                         }
+                        }
+                        }
                         // Roda gigi ikon-saja di bawah sidebar (1 Des
                         // 2026, abeng): tanpa label "EXPLORER" + selalu
                         // menempel bawah (stretch DI ATAS tombol, bukan
@@ -2841,20 +2915,43 @@ export component ExplorerView inherits Rectangle {
                         // labelnya sempat dikira item QA ("⊙ Explorer",
                         // 28 Nov 2026).
                         Rectangle { vertical-stretch: 1; }
-                        HSeparator { }
-                        // Baris berlabel "Settings" (1 Des 2026,
+                    }
+                    // ===== FOOTER SIDEBAR (absolut, 5 Des 2026) =====
+                    // HSeparator + baris Settings + baris « dikeluarkan
+                    // dari VerticalLayout sidebar. Pola sama seperti status
+                    // bar Explorer: layout_items i-slint-core mengakumulasi
+                    // posisi anak kumulatif, jadi saat total anak melebihi
+                    // tinggi (setelah klik folder isi bertambah / padding
+                    // berubah), anak TERAKHIR terdorong keluar tepi bawah
+                    // dan clip memotongnya — "tombol setting dan yang di
+                    // bawahnya hilang saat diklik" (abeng 5 Des 2026).
+                    // Kini ketiganya dihitung dari tepi bawah sidebar:
+                    // selalu tampil, tidak peduli berapa pun isi di atas.
+                    Rectangle {
+                        x: 0;
+                        y: parent.height - 57px - (root.ex-show-status ? 28px : 0px);
+                        width: parent.width;
+                        height: 1px;
+                        background: Design.separator;
+                    }
+                    // Baris berlabel "Settings" (1 Des 2026,
                         // abeng): gear saja tidak cukup jelas —
                         // gaya baris QA (ikon 16px + label 12px),
                         // tetap menempel bawah + buka overlay
                         // EXPLORER-SETTINGS. Tooltip tetap ada.
                         ex-gear-row := Rectangle {
+                            x: 0;
+                            y: parent.height - 56px - (root.ex-show-status ? 28px : 0px);
+                            width: parent.width;
                             height: 28px;
                             background: gear-touch.has-hover ? Design.bg-hover : transparent;
                             border-radius: Design.radius-sm;
                             HorizontalLayout {
                                 width: 100%; height: 100%;
                                 spacing: 4px;
-                                padding-left: 6px; padding-right: 4px;
+                                alignment: root.ex-sidebar-width >= 80px ? start : center;
+                                padding-left: root.ex-sidebar-width >= 80px ? 6px : 0px;
+                                padding-right: root.ex-sidebar-width >= 80px ? 4px : 0px;
                                 VerticalLayout {
                                     alignment: center;
                                     SvgIcon {
@@ -2865,11 +2962,12 @@ export component ExplorerView inherits Rectangle {
                                 }
                                 Text {
                                     visible: root.ex-sidebar-width >= 80px;
+                                    width: root.ex-sidebar-width >= 80px ? self.preferred-width : 0px;
+                                    horizontal-stretch: root.ex-sidebar-width >= 80px ? 1 : 0;
                                     text: "Settings";
                                     font-size: 12px;
                                     color: Design.text-primary;
                                     vertical-alignment: center;
-                                    horizontal-stretch: 1;
                                 }
                             }
                             gear-touch := TouchArea {
@@ -2890,13 +2988,18 @@ export component ExplorerView inherits Rectangle {
                         // Sembunyikan sidebar (G4, 4 Des 2026): strip
                         // "›" di tepi kiri file area membukanya lagi.
                         Rectangle {
+                            x: 0;
+                            y: parent.height - 28px - (root.ex-show-status ? 28px : 0px);
+                            width: parent.width;
                             height: 28px;
                             background: hide-sb-touch.has-hover ? Design.bg-hover : transparent;
                             border-radius: Design.radius-sm;
                             HorizontalLayout {
                                 width: 100%; height: 100%;
                                 spacing: 4px;
-                                padding-left: 6px; padding-right: 4px;
+                                alignment: root.ex-sidebar-width >= 80px ? start : center;
+                                padding-left: root.ex-sidebar-width >= 80px ? 6px : 0px;
+                                padding-right: root.ex-sidebar-width >= 80px ? 4px : 0px;
                                 Text {
                                     text: "«";
                                     font-size: 12px;
@@ -2905,11 +3008,12 @@ export component ExplorerView inherits Rectangle {
                                 }
                                 Text {
                                     visible: root.ex-sidebar-width >= 80px;
+                                    width: root.ex-sidebar-width >= 80px ? self.preferred-width : 0px;
+                                    horizontal-stretch: root.ex-sidebar-width >= 80px ? 1 : 0;
                                     text: "Quick Access tetap";
                                     font-size: 12px;
                                     color: Design.text-primary;
                                     vertical-alignment: center;
-                                    horizontal-stretch: 1;
                                 }
                             }
                             hide-sb-touch := TouchArea {
@@ -2918,7 +3022,6 @@ export component ExplorerView inherits Rectangle {
                                 clicked => { root.toast("Quick Access selalu ditampilkan."); }
                             }
                         }
-                    }
                     // Garis pemisah kanan sidebar (2 Des 2026, abeng):
                     // "tidak ada garis pemisah antara sidebar quick
                     // access dan isi" — sidebar card-bg vs isi app-bg
@@ -2984,6 +3087,8 @@ export component ExplorerView inherits Rectangle {
                 // ----- File area -----
                 file-area := Rectangle {
                     horizontal-stretch: 1;
+                    min-height: 0px;
+                    clip: true;
                     background: Design.app-bg;
                     ex-file-col := VerticalLayout {
                         width: 100%; height: 100%;
@@ -3059,6 +3164,8 @@ export component ExplorerView inherits Rectangle {
                         ex-scroll := Rectangle {
                             width: 100%;
                             vertical-stretch: 1;
+                            min-height: 0px;
+                            clip: true;
                             // Empty state (di belakang Flickable).
                             Text {
                                 text: root.searching-results ? "Tidak ada hasil untuk '" + root.search-text + "'" : root.ex-root-error != "" ? root.ex-root-error : "Folder ini kosong";

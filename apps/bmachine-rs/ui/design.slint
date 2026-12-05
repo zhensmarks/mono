@@ -1401,6 +1401,12 @@ export component TextField inherits Rectangle {
         color: Design.text-muted;
         vertical-alignment: center;
         x: 10px;
+        // Placeholder WAJIB punya lebar + elide (abeng 5 Des 2026:
+        // "teksbox malah terpotong di tampilan kecil"). Dulu tanpa
+        // `width` ia memakai lebar alami teks lalu dipotong `clip:
+        // true` milik TextField di tengah kata.
+        width: parent.width - 20px;
+        overflow: elide;
         visible: root.text == "" && !input.has-focus;
     }
 }

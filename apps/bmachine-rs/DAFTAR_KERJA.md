@@ -5,6 +5,15 @@
 - Target aplikasi per item masih perlu dikonfirmasi: ada di `apps/bmachine/` (Avalonia/.NET BMachine.v2) dan/atau `apps/bmachine-rs/` (port Rust/Slint). Banyak item terasa dua-duanya; tanda **[RS]** = utamanya port Rust, **[CS]** = utamanya BMachine v2, **[?]** = belum jelas.
 - Konvensi: verifikasi di VM (bukan host), screenshot terlampir di laporan; UI Bahasa Indonesia; tanpa ikon/emoji Unicode di UI; tidak ada tombol "← Kembali" (tutup = klik kanan / Esc, kecuali yang sudah disengaja).
 
+### Perbaikan sidebar Explorer (5 Des 2026) — SELESAI, test 498/498
+- **"Bagian atas kenapa kosong?"**: akar = Slint menempatkan anak layout tanpa `y` eksplisit ~42px ke bawah dari top parent. Terbukti pakai marker: bg sidebar y=181, anak pertama y=223 meski `padding-top:0` + `alignment:start`. Fix: `y:0px; x:0px` eksplisit pada VerticalLayout sidebar → ikon QA naik 258→216.
+- **Sejajar baris file**: `padding-top` 6px (tanpa grup) / 24px (grup +18px header) → QA1 center 201 vs baris file 1 center 202.5 (Δ1.5px).
+- **Pitch sama**: baris QA 28→30px = pitch daftar file (terukur 196/226/256 = 30px); sebelumnya pitch 28 menyimpang 14px di baris ke-8.
+- **Rata tengah ikon rail**: `alignment: center` HorizontalLayout baris QA saat `ex-sidebar-width < 80px` (label/spacer dipaksa 0px — `visible:false` saja tidak cukup, teks tetap makan ruang).
+- **Baris QA tanpa `visible:`** — Slint kadang mengabaikan `height:0px` pada elemen `visible:false` (memakai preferred height), baris kosong tetap makan ruang.
+- Verifikasi VM (`s_expP.png`): ikon rata tengah, tak ada ruang kosong di atas ikon pertama, gear + « utuh, bar status "60 items" tak terpotong.
+- Test: **498 passed / 0 failed / 1 ignored + installer 3 passed** (`test-b90.log`).
+
 ---
 
 ## 1. Ukuran dashboard di-reset saat restart **[RS]** — DIKERJAKAN 4 Des 2026
