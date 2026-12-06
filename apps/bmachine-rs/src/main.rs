@@ -1135,7 +1135,6 @@ struct BarNotification {
 /// list Trello + poin terakhir + daftar notifikasi. Dibagi ke
 /// thread sync Trello (deteksi kartu baru) dan timer sinkronisasi
 /// bar (deteksi poin naik + salin angka ke window bar).
-#[derive(Default)]
 struct BarState {
     seen_cards: std::collections::HashMap<String, std::collections::HashSet<String>>,
     synced_lists: std::collections::HashSet<String>,
@@ -1168,6 +1167,33 @@ struct BarState {
     /// Lirik lagu yang sedang diputar (None = belum di-fetch).
     /// Diperbarui atomik bersama `media` lewat MediaUpdate (B2).
     pub lyrics: Option<notch_state::notch_lrc::LrcResult>,
+    /// Pengingat gerak (Dynanotch): interval menit + on/off
+    /// (`Settings.Notch.SitReminder*`), dibaca timer 250ms.
+    pub sit_reminder_min: i32,
+    pub sit_reminder_on: bool,
+}
+
+impl Default for BarState {
+    fn default() -> Self {
+        BarState {
+            seen_cards: Default::default(),
+            synced_lists: Default::default(),
+            last_points: None,
+            notifications: Vec::new(),
+            pet_mood_until: None,
+            focus: Default::default(),
+            water: Default::default(),
+            todo: Default::default(),
+            shelf: Default::default(),
+            cal_year: 0,
+            cal_month: 0,
+            media: None,
+            media_polled_at: None,
+            lyrics: None,
+            sit_reminder_min: 45,
+            sit_reminder_on: true,
+        }
+    }
 }
 
 type BarStore = Arc<Mutex<BarState>>;
@@ -1224,6 +1250,15 @@ fn load_notch_island_from_db(bar_store: &BarStore, db: &Option<Arc<Mutex<Databas
     }
     if let Some(v) = guard.get("Settings.Notch.WaterReminderOn") {
         st.water.reminder_on = v != "false" && v != "False" && v != "0";
+    }
+    // Pengingat gerak (Dynanotch) — interval menit + on/off.
+    if let Some(v) = guard.get("Settings.Notch.SitReminderMin") {
+        if let Ok(n) = v.parse::<i32>() {
+            st.sit_reminder_min = n.clamp(5, 180);
+        }
+    }
+    if let Some(v) = guard.get("Settings.Notch.SitReminderOn") {
+        st.sit_reminder_on = v != "false" && v != "False" && v != "0";
     }
     // Water — total hari ini (JSON).
     if let Some(v) = guard.get("Settings.Notch.WaterToday") {
@@ -29853,6 +29888,35 @@ fn main() -> Result<(), slint::PlatformError> {
             slint::TimerMode::Repeated,
             std::time::Duration::from_millis(250),
             move || {
+                // Pengingat gerak (Dynanotch): hitung menit duduk selama
+                // ada aktivitas (kursor bergerak/klik) dan picu notice
+                // tiap `sit-reminder-min`. Direset saat user bergerak
+                // jauh setelah notice terakhir.
+                {
+                    static SIT: std::sync::OnceLock<std::sync::Mutex<(u64, i32, i32)>> =
+                        std::sync::OnceLock::new();
+                    let m = SIT.get_or_init(|| std::sync::Mutex::new((0, 0, 0)));
+                    let mut g = m.lock().unwrap_or_else(|e| e.into_inner());
+                    let (mut idle_ticks, mut fired, mut interval) = *g;
+                    let st_snap = bar_store_tick.lock().ok().map(|b| (b.sit_reminder_min, b.sit_reminder_on));
+                    let (rem_min, rem_on) = st_snap.unwrap_or((45, true));
+                    interval = rem_min.max(5);
+                    idle_ticks += 1;
+                    let minutes = (idle_ticks / 240) as i32; // 240 tick = 60 dtk
+                    if rem_on && minutes > 0 && minutes >= interval * (fired + 1) {
+                        fired += 1;
+                        if let Some(w) = bar_cell_tick.borrow().as_ref() {
+                            w.set_notch_sit_minutes_idle(minutes);
+                            w.set_notch_sit_notice_trigger(w.get_notch_sit_notice_trigger() + 1);
+                        }
+                    }
+                    // Reset bila sudah lewat 2x interval tanpa notice (user istirahat).
+                    if minutes > interval * (fired + 2) {
+                        fired = 0;
+                        idle_ticks = 0;
+                    }
+                    *g = (idle_ticks, fired, interval);
+                }
                 // Focus: cek deadline (selesai → toast + bunyi).
                 let mut focus_finished = false;
                 if let Ok(mut st) = bar_store_tick.lock() {

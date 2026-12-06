@@ -268,6 +268,12 @@ export component NotchIsland inherits Rectangle {
     in property <[int]> water-hours: [];       // 24 jam (ml per jam)
     in property <[int]> water-chart: [];        // 10 jam terakhir (ml), diisi Rust
     in property <int> water-reminder-min: 60;   // interval pengingat (menit)
+    // Pengingat gerak (fitur Dynanotch): tiap `sit-reminder-min` menit duduk,
+    // Rust menaikkan `sit-notice-trigger` -> notice 4 dtk muncul.
+    in property <int> sit-reminder-min: 45;
+    in property <bool> sit-reminder-on: true;
+    in property <int> sit-notice-trigger: 0;
+    in property <int> sit-minutes-idle: 0;
     in property <bool> water-reminder-on: true; // pengingat aktif
     // --- Todo (§9.6) — diisi Rust ---
     in property <[string]> todo-texts: [];
@@ -808,6 +814,25 @@ export component NotchIsland inherits Rectangle {
         root.island-mode = kind;
         device-notice-timer.running = true;
         device-notice-timer.restart();
+    }
+    // Pengingat gerak: notice singkat "sudah N menit duduk".
+    function show-sit-notice() {
+        root.mode-before-notice = root.island-mode;
+        root.expanded-before-notice = !root.is-compact;
+        root.compact-content = root.island-mode;
+        root.panel-content = root.island-mode;
+        root.compact-opacity = 0;
+        compact-hide-timer.running = true;
+        compact-hide-timer.restart();
+        root.panel-opacity = 0.65;
+        panel-hide-timer.running = true;
+        panel-hide-timer.restart();
+        root.island-mode = "sit";
+        device-notice-timer.running = true;
+        device-notice-timer.restart();
+    }
+    changed sit-notice-trigger => {
+        if (root.active && root.sit-reminder-on) { root.show-sit-notice(); }
     }
     // Trigger dari Rust (naikkan counter).
     changed playback-notice-trigger => {
@@ -1899,6 +1924,30 @@ export component NotchIsland inherits Rectangle {
                 x: 52px; y: 30px; width: 250px;
                 text: root.playback-notice-player;
                 font-size: 11px; color: #949bae;
+            }
+        }
+        // Pengingat gerak (310×60): badge 30×30 + judul + sub.
+        if root.island-mode == "sit" : Rectangle {
+            width: 100%; height: 100%;
+            Rectangle {
+                x: 20px; y: 15px; width: 30px; height: 30px;
+                background: #241a10; border-radius: 15px;
+                border-color: #9a6b25; border-width: 3px;
+                SvgIcon {
+                    name: "clock"; size: 14px;
+                    x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                }
+            }
+            Text {
+                x: 64px; y: 11px; width: 220px;
+                text: "Waktunya bergerak";
+                font-size: 15px; font-weight: 600; color: root.ink;
+            }
+            Text {
+                x: 64px; y: 33px; width: 220px;
+                text: "Sudah " + root.sit-minutes-idle + " menit duduk — berdiri & regangkan badan";
+                font-size: 11.5px; color: #808080;
+                overflow: elide;
             }
         }
         // Device notice (310×60): badge 30×30 + judul + sub + nilai.

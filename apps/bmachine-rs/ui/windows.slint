@@ -2994,6 +2994,10 @@ export component DynamicBarWindow inherits Window {
     in-out property <[int]> notch-water-chart: [];
     in-out property <int> notch-water-reminder-min: 60;
     in-out property <bool> notch-water-reminder-on: true;
+    in-out property <int> notch-sit-reminder-min: 45;
+    in-out property <bool> notch-sit-reminder-on: true;
+    in-out property <int> notch-sit-minutes-idle: 0;
+    in-out property <int> notch-sit-notice-trigger: 0;
     in-out property <[string]> notch-todo-texts: [];
     in-out property <[bool]> notch-todo-dones: [];
     in-out property <int> notch-todo-done-count: 0;
@@ -3183,6 +3187,10 @@ export component DynamicBarWindow inherits Window {
         water-chart: root.notch-water-chart;
         water-reminder-min: root.notch-water-reminder-min;
         water-reminder-on: root.notch-water-reminder-on;
+        sit-reminder-min: root.notch-sit-reminder-min;
+        sit-reminder-on: root.notch-sit-reminder-on;
+        sit-minutes-idle: root.notch-sit-minutes-idle;
+        sit-notice-trigger: root.notch-sit-notice-trigger;
         todo-texts: root.notch-todo-texts;
         todo-dones: root.notch-todo-dones;
         todo-done-count: root.notch-todo-done-count;
