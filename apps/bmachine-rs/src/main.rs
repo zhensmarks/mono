@@ -17801,7 +17801,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     }
                 }
                 ui.set_toast(slint::SharedString::from(
-                    "Tema dikembalikan ke BMachine Dark default",
+                    "Tema dikembalikan ke BmaSlint Dark default",
                 ));
             }
         });
@@ -23769,7 +23769,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 // Preview sengaja mengabaikan toggle aktif (lihat
                 // voice::speak_test) tapi memakai suara + volume
                 // yang dipilih di Settings.
-                voice::speak_test("Halo, saya maskot BMachine. Notch hidup siap membantu.");
+                voice::speak_test("Halo, saya maskot BmaSlint. Notch hidup siap membantu.");
                 if let Some(ui) = ui_weak.upgrade() {
                     ui.set_toast(slint::SharedString::from("Mengucapkan tes suara…"));
                 }
@@ -25502,8 +25502,8 @@ fn main() -> Result<(), slint::PlatformError> {
                 ),
                 (
                     100,
-                    "BMachine Siap Beroperasi.",
-                    "> BMachine Siap Beroperasi",
+                    "BmaSlint Siap Beroperasi.",
+                    "> BmaSlint Siap Beroperasi",
                 ),
             ];
 

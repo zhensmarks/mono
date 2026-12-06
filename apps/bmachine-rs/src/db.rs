@@ -302,22 +302,22 @@ impl DatabaseService {
     /// Indonesia yang jelas — bukan pesan mentah rusqlite.
     pub fn validate_bmachine_db(path: &Path) -> std::result::Result<(), String> {
         let mut f = fs::File::open(path)
-            .map_err(|e| format!("File bukan database BMachine yang valid (tidak bisa dibuka: {})", e))?;
+            .map_err(|e| format!("File bukan database BMachine/BmaSlint yang valid (tidak bisa dibuka: {})", e))?;
         use std::io::Read;
         let mut header = [0u8; 16];
         f.read_exact(&mut header).map_err(|_| {
-            "File bukan database BMachine yang valid (bukan file SQLite)".to_string()
+            "File bukan database BMachine/BmaSlint yang valid (bukan file SQLite)".to_string()
         })?;
         if &header != b"SQLite format 3\0" {
             return Err(
-                "File bukan database BMachine yang valid (bukan file SQLite)".to_string(),
+                "File bukan database BMachine/BmaSlint yang valid (bukan file SQLite)".to_string(),
             );
         }
         let src = Connection::open_with_flags(
             path,
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
         )
-        .map_err(|e| format!("File bukan database BMachine yang valid (tidak bisa dibuka: {})", e))?;
+        .map_err(|e| format!("File bukan database BMachine/BmaSlint yang valid (tidak bisa dibuka: {})", e))?;
         let has_table: bool = src
             .query_row(
                 "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='KeyValueStore'",
@@ -328,7 +328,7 @@ impl DatabaseService {
             .unwrap_or(false);
         if !has_table {
             return Err(
-                "File bukan database BMachine yang valid (tabel KeyValueStore tidak ditemukan)"
+                "File bukan database BMachine/BmaSlint yang valid (tabel KeyValueStore tidak ditemukan)"
                     .to_string(),
             );
         }

@@ -32,7 +32,7 @@ pub fn effective_token(raw: Option<&str>) -> Option<&str> {
 /// Isi issue: detail dari user + footer info app (versi + OS).
 pub fn build_issue_body(detail: &str, app_version: &str) -> String {
     format!(
-        "{}\n\n---\nBMachine {} ({})",
+        "{}\n\n---\nBmaSlint {} ({})",
         detail.trim(),
         app_version,
         std::env::consts::OS
@@ -90,7 +90,7 @@ mod tests {
     fn issue_body_contains_detail_version_os() {
         let body = build_issue_body("  Tombol X tidak jalan  ", "15.15.3");
         assert!(body.starts_with("Tombol X tidak jalan"));
-        assert!(body.contains("BMachine 15.15.3"));
+        assert!(body.contains("BmaSlint 15.15.3"));
         assert!(body.contains(std::env::consts::OS));
     }
 
@@ -100,6 +100,6 @@ mod tests {
         assert_eq!(payload["title"], "Judul bug");
         let body = payload["body"].as_str().expect("body string");
         assert!(body.contains("Detailnya"));
-        assert!(body.contains("BMachine 15.15.3"));
+        assert!(body.contains("BmaSlint 15.15.3"));
     }
 }

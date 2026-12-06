@@ -73,7 +73,7 @@ impl ProcessLogService {
     // Benih log startup nyata (mencerminkan langkah bootstrapper C#).
     pub fn seed_boot(&mut self) {
         for line in [
-            "[SYSTEM] BMachine Core Initialized",
+            "[SYSTEM] BmaSlint Core Initialized",
             "> Membuka SQLite BMachine.db",
             "> Tema Dark diterapkan",
             "> Pengaturan dimuat dari database",

@@ -278,7 +278,7 @@ pub fn builtin_presets() -> Vec<ThemePalette> {
     vec![
         ThemePalette::new(
             "bmachine-dark",
-            "BMachine Dark",
+            "BmaSlint Dark",
             "dark",
             "#3B82F6",
             "#121212",
@@ -290,7 +290,7 @@ pub fn builtin_presets() -> Vec<ThemePalette> {
         ),
         ThemePalette::new(
             "bmachine-light",
-            "BMachine Light",
+            "BmaSlint Light",
             "light",
             "#3B82F6",
             "#F5F5F5",

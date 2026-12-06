@@ -426,7 +426,7 @@ fn check_github() -> Result<(UpdateInfo, String), String> {
         info.is_github_source = true;
         return Ok((
             info,
-            "Belum ada rilis BMachine di GitHub.".to_string(),
+            "Belum ada rilis BmaSlint di GitHub.".to_string(),
         ));
     };
     let mut info = UpdateInfo::default();
@@ -1346,7 +1346,7 @@ fn apply_github(info: &UpdateInfo) -> ApplyResult {
     crate::platform::no_console_window(&mut cmd);
     match cmd.spawn() {
         Ok(_) => ApplyResult::ok(
-            "Installer BMachine akan berjalan setelah aplikasi menutup.",
+            "Installer BmaSlint akan berjalan setelah aplikasi menutup.",
             true,
         ),
         Err(e) => ApplyResult::err(format!("Gagal menjalankan installer: {}", e)),
