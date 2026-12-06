@@ -653,6 +653,9 @@ export component BatchView inherits Rectangle {
                             // ini ComboBox pakai tinggi preferred-nya
                             // sendiri dan bisa meleset).
                             height: 36px;
+                            // Boleh menyusut supaya tombol aksi tetap
+                            // selebar token (btn-w-md) saat window sempit.
+                            min-width: 120px;
                         }
                         // Hapus entri Kelola (working set) — sejajar
                         // dropdown, tinggi sama 36px.
@@ -672,7 +675,8 @@ export component BatchView inherits Rectangle {
                             label: "‹ DAFTAR";
                             variant: "ghost";
                             scale: 1;
-                            width: Design.btn-w-md;
+                            min-width: Design.btn-w-md;
+                            horizontal-stretch: 0;
                             clicked => { root.batch-back-to-list(); }
                         }
                         if !root.tree-narrow : Btn {
@@ -680,13 +684,15 @@ export component BatchView inherits Rectangle {
                             icon: "menu";
                             variant: "ghost";
                             scale: 1;
-                            width: Design.btn-w-md;
+                            min-width: Design.btn-w-md;
+                            horizontal-stretch: 0;
                             clicked => { root.batch-open-task-manager(); }
                         }                        if !root.tree-narrow : Btn {
                             label: "→ KIRIM";
                             variant: "secondary";
                             scale: 1;
-                            width: Design.btn-w-md;
+                            min-width: Design.btn-w-md;
+                            horizontal-stretch: 0;
                             enabled: root.batch-has-snap && !root.batch-running;
                             clicked => { root.batch-run-snap(); }
                         }
@@ -699,7 +705,8 @@ export component BatchView inherits Rectangle {
                             label: "DUPLIKAT PSD";
                             variant: "secondary";
                             scale: 1;
-                            width: Design.btn-w-md;
+                            min-width: Design.btn-w-md;
+                            horizontal-stretch: 0;
                             enabled: root.has-manifest && !root.batch-running;
                             clicked => { root.batch-run-script("buat_master_duplikat"); }
                         }
@@ -713,7 +720,8 @@ export component BatchView inherits Rectangle {
                             icon: "copy";
                             variant: "ghost";
                             scale: 1;
-                            width: Design.btn-w-md;
+                            min-width: Design.btn-w-md;
+                            horizontal-stretch: 0;
                             clicked => { root.batch-tear-off-center(); }
                         }
                     }
@@ -725,7 +733,8 @@ export component BatchView inherits Rectangle {
                             variant: "ghost";
                             scale: 1;
                             small: true;
-                            width: Design.btn-w-sm;
+                            min-width: Design.btn-w-sm;
+                            horizontal-stretch: 0;
                             clicked => { root.batch-back-to-list(); }
                         }
                         Btn {
@@ -733,7 +742,8 @@ export component BatchView inherits Rectangle {
                             variant: "ghost";
                             scale: 1;
                             small: true;
-                            width: Design.btn-w-sm;
+                            min-width: Design.btn-w-sm;
+                            horizontal-stretch: 0;
                             clicked => { root.batch-open-task-manager(); }
                         }
                         Btn {
@@ -741,7 +751,8 @@ export component BatchView inherits Rectangle {
                             variant: "secondary";
                             scale: 1;
                             small: true;
-                            width: Design.btn-w-sm;
+                            min-width: Design.btn-w-sm;
+                            horizontal-stretch: 0;
                             enabled: root.batch-has-snap && !root.batch-running;
                             clicked => { root.batch-run-snap(); }
                         }
@@ -750,7 +761,8 @@ export component BatchView inherits Rectangle {
                             variant: "secondary";
                             scale: 1;
                             small: true;
-                            width: Design.btn-w-sm;
+                            min-width: Design.btn-w-sm;
+                            horizontal-stretch: 0;
                             enabled: root.has-manifest && !root.batch-running;
                             clicked => { root.batch-run-script("buat_master_duplikat"); }
                         }
@@ -759,7 +771,8 @@ export component BatchView inherits Rectangle {
                             variant: "ghost";
                             scale: 1;
                             small: true;
-                            width: Design.btn-w-sm;
+                            min-width: Design.btn-w-sm;
+                            horizontal-stretch: 0;
                             clicked => { root.batch-tear-off-center(); }
                         }
                     }

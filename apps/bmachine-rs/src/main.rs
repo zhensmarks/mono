@@ -14912,12 +14912,18 @@ fn main() -> Result<(), slint::PlatformError> {
     // window baru ini dibuka sebagai window Explorer (1000x700 =
     // default ExplorerWindow C#), bukan dashboard 960x640.
     let mut explorer_view_arg = false;
+    // --batch-school=<teks>: QA/report — buka tab BATCH dan tampilkan tree
+    // sekolah pertama yang namanya mengandung <teks>, tanpa klik mouse.
+    let mut batch_school_arg: Option<String> = None;
     let argv: Vec<String> = std::env::args().skip(1).collect();
     // --parent-pid <pid> / --parent-pid=<pid>: proses anak hasil Ctrl+N
     // memantau PID induk supaya ikut mati saat aplikasi utama ditutup
     // (keluhan abeng 5 Des 2026). Diparse terpisah karena bentuknya dua
     // token; loop di bawah hanya memakai bentuk prefix=.
     let mut parent_pid: Option<u32> = None;
+    // --size=1400x900: QA/report — ukuran window eksplisit (geometri
+    // tersimpan bisa membuat window sempit sehingga layout narrow).
+    let mut size_arg: Option<(u32, u32)> = None;
     for (i, a) in argv.iter().enumerate() {
         if let Some(v) = a.strip_prefix("--parent-pid=") {
             parent_pid = v.parse::<u32>().ok();
@@ -14950,6 +14956,14 @@ fn main() -> Result<(), slint::PlatformError> {
             simulate_hotkey = true;
         } else if let Some(v) = arg.strip_prefix("--dialog=") {
             ui.set_dialog_open(v.into());
+        } else if let Some(v) = arg.strip_prefix("--batch-school=") {
+            batch_school_arg = Some(v.to_string());
+        } else if let Some(v) = arg.strip_prefix("--size=") {
+            if let Some((w, h)) = v.split_once('x') {
+                if let (Ok(w), Ok(h)) = (w.trim().parse::<u32>(), h.trim().parse::<u32>()) {
+                    size_arg = Some((w, h));
+                }
+            }
         }
     }
 
@@ -30696,6 +30710,70 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
             },
         );
+    }
+
+    // QA/report: --size=WxH menimpa geometri tersimpan (window sempit
+    // memicu layout narrow; screenshot QA butuh ukuran penuh).
+    if let Some((w, h)) = size_arg {
+        ui.window().set_size(slint::PhysicalSize::new(w, h));
+    }
+
+    // QA/report: --batch-school=<teks> — isi filter Daftar seperti user
+    // mengetik, lalu buka tree sekolah pertama yang cocok. Semua lewat API
+    // internal (tanpa klik mouse/keyboard).
+    if let Some(q) = batch_school_arg.clone() {
+        let ui_weak = ui.as_weak();
+        let st = batch_state.clone();
+        let scan_state = reguler_scan_state.clone();
+        let db_c = db.clone();
+        let batch_c = batch_win_cell.clone();
+        let handle = batch_run_handle.clone();
+        let timer = std::rc::Rc::new(slint::Timer::default());
+        let t_stop = timer.clone();
+        let mut attempt = 0u32;
+        timer.start(
+            slint::TimerMode::Repeated,
+            std::time::Duration::from_millis(700),
+            move || {
+                attempt += 1;
+                let Some(ui) = ui_weak.upgrade() else {
+                    t_stop.stop();
+                    return;
+                };
+                // Isi filter + render Daftar persis seperti user mengetik.
+                {
+                    let mut sc = scan_state.lock().unwrap();
+                    sc.filter = q.clone();
+                }
+                ui.set_reguler_filter(q.clone().into());
+                let hit = {
+                    let s = st.lock().unwrap();
+                    let sc = scan_state.lock().unwrap();
+                    let run_active = handle.is_running();
+                    push_reguler_to_ui(&ui, &s, &sc, run_active, &batch_c);
+                    let ql = q.to_lowercase();
+                    let (rows, _) = reguler_display_rows(&s, &sc);
+                    rows.iter()
+                        .find(|r| r.sekolah.to_lowercase().contains(&ql))
+                        .map(|r| (r.path.clone(), r.sekolah.clone(), sc.dir.clone()))
+                };
+                match hit {
+                    Some((path, school, dir)) => {
+                        load_school_as_source(
+                            &ui, &st, &db_c, &batch_c, &path, &school, Some(&dir),
+                        );
+                        t_stop.stop();
+                    }
+                    None => {
+                        if attempt > 30 {
+                            eprintln!("[batch-school] '{}' tidak ditemukan", q);
+                            t_stop.stop();
+                        }
+                    }
+                }
+            },
+        );
+        std::mem::forget(timer);
     }
 
     // ui.run() mengambil alih event loop; show() sudah dipanggil di atas.
