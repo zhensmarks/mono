@@ -354,7 +354,7 @@ component FlyoutMenu inherits Rectangle {
         HorizontalLayout {
             height: 24px;
             Text {
-                text: "BMACHINE · " + root.app-version;
+                text: "BmaSlint · " + root.app-version;
                 font-size: 9px;
                 color: Design.text-muted;
                 vertical-alignment: center;
@@ -389,7 +389,7 @@ export component PopupListWindow inherits Window {
     // 2026, PR #1): dipakai `hide_window_from_taskbar` di Rust untuk
     // mencari HWND window ini. Window no-frame: judul tidak terlihat
     // user di mana pun.
-    title: "BMachine — Popup";
+    title: "BmaSlint — Popup";
     no-frame: true;
     always-on-top: true;
     background: transparent;
@@ -524,7 +524,7 @@ struct ThemePopupItem {
 // ============================================================
 export component ThemePopupWindow inherits Window {
     // Judul UNIK — lihat komentar PopupListWindow (PR #1, 30 Nov 2026).
-    title: "BMachine — Theme";
+    title: "BmaSlint — Theme";
     no-frame: true;
     always-on-top: true;
     background: transparent;
@@ -616,7 +616,7 @@ export component ThemePopupWindow inherits Window {
 // ============================================================
 export component FlyoutWindow inherits Window {
     // Judul UNIK — lihat komentar PopupListWindow (PR #1, 30 Nov 2026).
-    title: "BMachine — Flyout";
+    title: "BmaSlint — Flyout";
     no-frame: true;
     always-on-top: true;
     background: transparent;
@@ -1083,7 +1083,7 @@ export component AppWindow inherits Window {
     // dibaca dari properti ini yang default-nya 0 — tanpa ini resize
     // dari tepi/sudut tidak pernah terpicu walau window resizable.
     resize-border-width: 8px;
-    title: "BMachine";
+    title: "BmaSlint";
     // Icon aplikasi (bunglon, abeng 29 Nov 2026): tampil di titlebar
     // + taskbar. Path relatif terhadap file .slint ini.
     icon: @image-url("../assets/icon/chameleon_128.png");
@@ -1712,7 +1712,7 @@ export component AppWindow inherits Window {
     in-out property <string> greeting-text: "Selamat datang kembali";
     // Versi aplikasi untuk footer flyout (C# AppVersion =
     // assembly ToString(2) = "15.15").
-    in-out property <string> app-version: "15.15";
+    in-out property <string> app-version: "";
     // Ada pembaruan tersedia (diisi Rust saat check-update) — item
     // "Ada pembaruan vX" muncul di flyout bila true.
     in-out property <bool> has-pending-update: false;
@@ -5180,7 +5180,7 @@ export component AppWindow inherits Window {
                 vertical-alignment: center;
             }
             Text {
-                text: "BMACHINE";
+                text: "BMASLINT";
                 font-size: 10px;
                 font-weight: 800;
                 letter-spacing: 1.4px;

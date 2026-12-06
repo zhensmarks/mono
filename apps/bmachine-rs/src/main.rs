@@ -62,12 +62,12 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::path::{Path, PathBuf};
 
-// Versi aplikasi untuk footer flyout profil (C# AppVersion =
-// assembly ToString(2) — v15.15.3 -> "15.15"). BUKAN versi Cargo.
-const APP_VERSION: &str = "15.15";
-// Versi lengkap untuk splash (C# SplashViewModel.VersionText =
-// "VERSION " + Assembly Version ToString(3) -> "VERSION 15.15.3").
-const APP_VERSION_FULL: &str = "15.15.3";
+// Versi aplikasi untuk footer flyout profil. Sejak rename BmaSlint
+// (6 Des 2026) memakai versi port Rust (Cargo.toml) — bukan lagi
+// nomor assembly C# 15.15 yang dulu membingungkan di flyout.
+const APP_VERSION: &str = local_update::CURRENT_VERSION;
+// Versi lengkap untuk splash — versi port Rust, format "VERSION x.y.z".
+const APP_VERSION_FULL: &str = local_update::CURRENT_VERSION;
 
 // Posisi cursor terakhir (physical px) — dilacak hook rdev (MouseMove).
 // Dipakai cursor_screen_position() di Linux (GetCursorPos hanya Windows).
@@ -812,7 +812,7 @@ fn radial_debug_log(msg: &str) {
 /// Mengembalikan true bila SetWindowPos berhasil.
 #[cfg(target_os = "windows")]
 fn force_radial_to_front() -> bool {
-    force_window_to_front("BMachine Radial Menu")
+    force_window_to_front("BmaSlint Radial Menu")
 }
 
 /// Windows saja: paksa window berjudul `title` ke PALING ATAS tanpa
@@ -5953,13 +5953,13 @@ fn open_dynamic_bar_window(
         let _ = w.hide();
         let _ = w.show();
         // Windows: sembunyikan dari taskbar (PR #1 abeng 30 Nov —
-        // taskbar menampilkan "BMachine — Dynamic Bar" terpisah).
+        // taskbar menampilkan "BmaSlint — Dynamic Bar" terpisah).
         // Judul harus sama dengan `title` DynamicBarWindow di
         // ui/windows.slint. Bar dibuat baru tiap buka, jadi gaya
         // diterapkan tiap buka (bukan sekali saat startup).
-        let _ = hide_window_from_taskbar("BMachine — Dynamic Bar");
+        let _ = hide_window_from_taskbar("BmaSlint — Dynamic Bar");
         // island/Dynamic Bar: pastikan di ATAS taskbar/window lain (topmost).
-        let _ = force_window_to_front("BMachine — Dynamic Bar");
+        let _ = force_window_to_front("BmaSlint — Dynamic Bar");
         visible.set(true);
         if let Some(db_mutex) = db {
             if let Ok(mut guard) = db_mutex.lock() {
@@ -6721,9 +6721,9 @@ fn show_popup_list(
     // Windows: sembunyikan dari taskbar (PR #1 abeng 30 Nov — popup
     // PR #2 sempat muncul sebentar di taskbar). Judul harus sama
     // dengan `title` PopupListWindow di ui/main.slint.
-    let _ = hide_window_from_taskbar("BMachine — Popup");
+    let _ = hide_window_from_taskbar("BmaSlint — Popup");
         // popup list: pastikan di ATAS taskbar/window lain (topmost).
-        let _ = force_window_to_front("BMachine — Popup");
+        let _ = force_window_to_front("BmaSlint — Popup");
     // Paksa repaint penuh sesudah show + posisi: window dipakai ulang
     // antar buka (dan antar ukuran) — tanpa ini piksel dari isi lama
     // bisa tertinggal di area yang tidak dianggap rusak oleh
@@ -7454,9 +7454,9 @@ fn open_theme_popup(
     }
     // Windows: sembunyikan dari taskbar (PR #1). Judul harus sama
     // dengan `title` ThemePopupWindow di ui/main.slint.
-    let _ = hide_window_from_taskbar("BMachine — Theme");
+    let _ = hide_window_from_taskbar("BmaSlint — Theme");
         // popup tema: pastikan di ATAS taskbar/window lain (topmost).
-        let _ = force_window_to_front("BMachine — Theme");
+        let _ = force_window_to_front("BmaSlint — Theme");
     w.window().request_redraw();
     *state_cell.borrow_mut() = Some(popup::PopupState::new(
         popup::PopupKind::Theme,
@@ -7585,9 +7585,9 @@ fn open_flyout(
     }
     // Windows: sembunyikan dari taskbar (PR #1). Judul harus sama
     // dengan `title` FlyoutWindow di ui/main.slint.
-    let _ = hide_window_from_taskbar("BMachine — Flyout");
+    let _ = hide_window_from_taskbar("BmaSlint — Flyout");
         // flyout: pastikan di ATAS taskbar/window lain (topmost).
-        let _ = force_window_to_front("BMachine — Flyout");
+        let _ = force_window_to_front("BmaSlint — Flyout");
     // Paksa repaint penuh sesudah show (lihat open_popup_list:
     // window dipakai ulang antar ukuran — piksel isi lama bisa
     // tertinggal tanpa ini).
@@ -10605,9 +10605,9 @@ fn open_exit_confirm_window(
     }
     visible.set(true);
     // Sembunyikan dari taskbar (pola PopupListWindow / Dynamic Bar).
-    let _ = hide_window_from_taskbar("BMachine — Sign Out");
+    let _ = hide_window_from_taskbar("BmaSlint — Sign Out");
         // overlay sign out: pastikan di ATAS taskbar/window lain (topmost).
-        let _ = force_window_to_front("BMachine — Sign Out");
+        let _ = force_window_to_front("BmaSlint — Sign Out");
     // Blur Windows (DWM) — gagal = fallback ke overlay lama.
     if !win_blur::apply_blur_behind_window(w.window()) {
         visible.set(false);
@@ -11024,11 +11024,11 @@ mod radial_window_tests {
         // Di luar Windows tidak ada taskbar Windows — helper harus
         // no-op (false) dan tidak panic, untuk semua judul window
         // yang disembunyikan (PR #1, 30 Nov 2026).
-        assert!(!hide_window_from_taskbar("BMachine — Dynamic Bar"));
-        assert!(!hide_window_from_taskbar("BMachine Radial Menu"));
-        assert!(!hide_window_from_taskbar("BMachine — Popup"));
-        assert!(!hide_window_from_taskbar("BMachine — Theme"));
-        assert!(!hide_window_from_taskbar("BMachine — Flyout"));
+        assert!(!hide_window_from_taskbar("BmaSlint — Dynamic Bar"));
+        assert!(!hide_window_from_taskbar("BmaSlint Radial Menu"));
+        assert!(!hide_window_from_taskbar("BmaSlint — Popup"));
+        assert!(!hide_window_from_taskbar("BmaSlint — Theme"));
+        assert!(!hide_window_from_taskbar("BmaSlint — Flyout"));
     }
 }
 
@@ -24112,7 +24112,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     // RadialMenuWindow.axaml ShowInTaskbar="False").
                     // Judul harus sama dengan `title` RadialMenuWindow
                     // di ui/windows.slint.
-                    let _ = hide_window_from_taskbar("BMachine Radial Menu");
+                    let _ = hide_window_from_taskbar("BmaSlint Radial Menu");
                     // Baca-balik keadaan window (bukti untuk log PC:
                     // visible + ukuran + posisi nyata sesudah show).
                     let win = w.window();

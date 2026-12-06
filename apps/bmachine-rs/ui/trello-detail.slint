@@ -144,7 +144,7 @@ export component MarkdownView inherits VerticalLayout {
         // Tinggi: blank = spasi kecil; code = isi + padding;
         // blok polos (para + text) = tinggi isi blok + gap;
         // lain = tinggi baris + gap.
-        height: line.kind == "blank" ? 6px : line.kind == "code" ? code-text.preferred-height + 16px : line.kind == "para" && line.text != "" ? block-input.preferred-height + line.gap : line-lh + line.gap;
+        height: line.kind == "blank" ? 6px : line.kind == "code" ? code-text.preferred-height + 16px : line.text != "" ? block-input.preferred-height + line.gap : line-lh + line.gap;
         property <length> line-lh: line.kind == "h1" ? root.font-size * 2.0 : line.kind == "h2" ? root.font-size * 1.75 : line.kind == "h3" ? root.font-size * 1.6 : root.font-size * 1.5;
         property <length> seg-font-size: line.kind == "h1" ? root.font-size * 1.33 : line.kind == "h2" ? root.font-size * 1.17 : line.kind == "h3" ? root.font-size * 1.08 : root.font-size;
         property <bool> is-heading: line.kind == "h1" || line.kind == "h2" || line.kind == "h3";
@@ -206,7 +206,10 @@ export component MarkdownView inherits VerticalLayout {
             color: Design.text-secondary;
             selection-foreground-color: white;
             selection-background-color: Design.accent;
-            visible: line.kind == "para" && line.text != "";
+            // (6 Des 2026) Tidak lagi dibatasi `para`: item list /
+            // quote multi-baris juga memakai blok polos ini supaya
+            // seleksi drag lintas baris seperti Trello.
+            visible: line.text != "";
         }
         // Baris isi: marker list + segmen-segmen (bukan blok polos).
         if line.kind != "code" && line.kind != "blank" && (line.kind != "para" || line.text == "") : HorizontalLayout {
@@ -218,14 +221,27 @@ export component MarkdownView inherits VerticalLayout {
             width: parent.width - self.x;
             height: line-lh;
             spacing: 0;
+            // Marker list ("1.", "•") sengaja Text, BUKAN TextInput:
+            // perilaku Trello (6 Des 2026) = angka penomoran tidak
+            // ikut terblok saat user drag memilih isi; isi baris
+            // tetap selectable lewat MdSeg. width eksplisit WAJIB
+            // karena Text tidak punya preferred-width mandiri di
+            // dalam layout (sebelumnya self.preferred-width = 0
+            // sehingga marker "1." terpotong).
             if line.marker != "" : Text {
                 text: line.marker;
                 font-size: seg-font-size;
                 font-weight: 700;
                 color: Design.text-muted;
-                width: 20px;
+                width: max(20px, marker-text.preferred-width + 4px);
                 height: 100%;
                 vertical-alignment: center;
+                marker-text := Text {
+                    text: line.marker;
+                    font-size: seg-font-size;
+                    font-weight: 700;
+                    visible: false;
+                }
             }
             if line.seg1-text != "" : MdSeg { text: line.seg1-text; kind: line.seg1-kind; url: line.seg1-url; font-size: seg-font-size; lh: line-lh; heading: is-heading; text-color: seg-color; open-url(u) => { root.open-url(u); } show-toast(t) => { root.show-toast(t); } }
             if line.seg2-text != "" : MdSeg { text: line.seg2-text; kind: line.seg2-kind; url: line.seg2-url; font-size: seg-font-size; lh: line-lh; heading: is-heading; text-color: seg-color; open-url(u) => { root.open-url(u); } show-toast(t) => { root.show-toast(t); } }
@@ -585,6 +601,21 @@ export component TrelloDetailPanel inherits Rectangle {
     in-out property <string> move-board-query: "";
     in-out property <string> move-list-query: "";
     property <string> move-list-id: "";
+    // Perilaku DROPDOWN autocomplete (paritas Avalonia AutoCompleteBox,
+    // keluhan abeng 6 Des 2026 "bukan seperti autocompletebox biasa"):
+    // daftar hanya terbuka saat field difokus / teks beda dari pilihan.
+    // Setelah item dipilih, teks == nama pilihan -> daftar menutup.
+    property <bool> mb-drop: root.move-board-query != root.move-board
+        || (mb-input.has-focus && root.move-board == "");
+    property <bool> ml-drop: root.move-board-id != "" && (root.move-list-query != root.move-list
+        || (ml-input.has-focus && root.move-list == ""));
+    // Enter di field: baris yang namanya sama persis (case-insensitive)
+    // memilih dirinya sendiri (pola `changed` per baris — hanya satu
+    // baris yang exact sehingga tidak ada balapan assignment).
+    // Enter = pilih baris cocok pertama (daftar sudah tersaring ketikan,
+    // jadi baris teratas = hasil terbaik; paritas tekan-Enter Avalonia).
+    in-out property <int> mb-enter-seq: 0;
+    in-out property <int> ml-enter-seq: 0;
     // ID action komentar yang sedang diedit ("": tidak mengedit —
     // kirim = komentar baru). Diisi tombol EDIT baris komentar.
     property <string> editing-comment-id: "";
@@ -1024,7 +1055,10 @@ export component TrelloDetailPanel inherits Rectangle {
         // setinggi isi, maks 240px — deskripsi pendek tidak menyisakan
         // ruang kosong. Isi dirender sebagai Markdown.
         if !root.desc-editing : Rectangle {
-            height: min(240px, desc-md.preferred-height);
+            // Trello menampilkan deskripsi PENUH (bukan 240px) — panel
+            // sendiri sudah scrollable. Pola cap 240 lama menyembunyikan
+            // sisa deskripsi.
+            height: desc-md.preferred-height;
             clip: true;
             desc-flick := Flickable {
                 // Desktop: jangan geser konten dengan drag mouse
@@ -1058,7 +1092,8 @@ export component TrelloDetailPanel inherits Rectangle {
                 }
             }
             Rectangle {
-                height: 120px;
+                // Auto-grow ala Trello: min 120px, tumbuh dengan isi.
+                height: max(120px, desc-edit.preferred-height + 12px);
                 background: Design.bg-input;
                 border-color: desc-edit.has-focus ? Design.border-focus : Design.border-default;
                 border-width: 1px;
@@ -1067,7 +1102,7 @@ export component TrelloDetailPanel inherits Rectangle {
                 desc-edit := TextInput {
                     x: 10px; y: 6px;
                     width: parent.width - 20px;
-                    height: parent.height - 12px;
+                    height: self.preferred-height;
                     text <=> root.desc-draft;
                     font-size: 12px;
                     color: Design.text-primary;
@@ -1390,7 +1425,7 @@ export component TrelloDetailPanel inherits Rectangle {
                     // (keluhan abeng 4 Des 2026: "tinggi textbox tidak
                     // sejajar dengan tombol format"). 40 = MinHeight
                     // TextBox C# (CardDetailPanelHost.axaml:322).
-                    height: 40px;
+                    height: max(40px, comment-input.preferred-height + 12px);
                     background: Design.bg-input;
                     border-color: comment-input.has-focus ? Design.border-focus : Design.border-default;
                     border-width: 1px;
@@ -1399,7 +1434,7 @@ export component TrelloDetailPanel inherits Rectangle {
                     comment-input := TextInput {
                         x: 10px; y: 6px;
                         width: parent.width - 20px;
-                        height: parent.height - 12px;
+                        height: self.preferred-height;
                         text <=> root.comment-draft;
                         font-size: 12px;
                         color: Design.text-primary;
@@ -1771,6 +1806,7 @@ export component TrelloDetailPanel inherits Rectangle {
                                 font-size: 12px;
                                 color: Design.text-primary;
                                 single-line: true;
+                                accepted => { root.mb-enter-seq += 1; }
                             }
                             Text {
                                 text: "Cari board…";
@@ -1807,8 +1843,22 @@ export component TrelloDetailPanel inherits Rectangle {
                             // replace-all(query, "") mengubah nama,
                             // berarti query ada di dalam nama. Query
                             // kosong = semua cocok.
-                            property <bool> q-match: root.move-board-query == ""
-                                || b.name.to-lowercase().replace-all(root.move-board-query.to-lowercase(), "") != b.name.to-lowercase();
+                            property <bool> q-match: root.mb-drop && (root.move-board-query == ""
+                                || b.name.to-lowercase().replace-all(root.move-board-query.to-lowercase(), "") != b.name.to-lowercase());
+                            property <bool> enter-target: self.q-match && root.mb-enter-seq != 0;
+                            // Properti milik baris ini (bukan root) supaya
+                            // handler `changed` sah di elemen ini.
+                            property <int> enter-seq: root.mb-enter-seq;
+                            changed enter-seq => {
+                                if (self.enter-target && root.move-board-id != b.id) {
+                                    root.move-board-id = b.id;
+                                    root.move-board = b.name;
+                                    root.move-list-id = "";
+                                    root.move-list = "";
+                                    root.move-list-query = "";
+                                    root.select-move-board(b.id);
+                                }
+                            }
                             height: q-match ? 32px : 0px;
                             visible: q-match;
                             background: b.id == root.move-board-id ? Design.accent.transparentize(0.85) : transparent;
@@ -1882,6 +1932,7 @@ export component TrelloDetailPanel inherits Rectangle {
                     font-size: 12px;
                     color: Design.text-primary;
                     single-line: true;
+                    accepted => { root.ml-enter-seq += 1; }
                     // Paritas C#: AutoCompleteBox list IsEnabled saat
                     // board terpilih (CardDetailPanelHost.axaml:531).
                     enabled: root.move-board-id != "";
@@ -1922,9 +1973,17 @@ export component TrelloDetailPanel inherits Rectangle {
                             // C# FilterMode="Contains") + disembunyikan
                             // selama belum ada board terpilih (daftar
                             // basi board lama jangan ikut tampil).
-                            property <bool> q-match: root.move-board-id != ""
+                            property <bool> q-match: root.ml-drop
                                 && (root.move-list-query == ""
                                     || l.name.to-lowercase().replace-all(root.move-list-query.to-lowercase(), "") != l.name.to-lowercase());
+                            property <bool> enter-target: self.q-match && root.ml-enter-seq != 0;
+                            property <int> enter-seq: root.ml-enter-seq;
+                            changed enter-seq => {
+                                if (self.enter-target && root.move-list-id != l.id) {
+                                    root.move-list-id = l.id;
+                                    root.move-list = l.name;
+                                }
+                            }
                             height: q-match ? 32px : 0px;
                             visible: q-match;
                             background: l.id == root.move-list-id ? Design.accent.transparentize(0.85) : transparent;
@@ -1971,6 +2030,10 @@ export component TrelloDetailPanel inherits Rectangle {
                 variant: "primary";
                 scale: 1.06;
                 width: 100%;
+                // Paritas C# `IsEnabled="{Binding SelectedMoveList,
+                // Converter=IsNotNull}"`: tombol redup sampai board &
+                // list terpilih (sebelumnya selalu penuh lalu toast).
+                enabled: root.move-board-id != "" && root.move-list-id != "";
                 clicked => {
                     if (root.move-board-id == "" || root.move-list-id == "") {
                         root.show-toast("Pilih board & list tujuan dulu");

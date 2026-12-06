@@ -20,7 +20,7 @@
 ; di dalam app harus bisa menimpa exe tanpa prompt UAC. Data user tetap di
 ; %APPDATA%\BMachine dan TIDAK dihapus uninstaller.
 
-!define PRODUCT_NAME "BMachine"
+!define PRODUCT_NAME "BmaSlint"
 !ifndef VERSION
   !define VERSION "0.2.0"
 !endif
@@ -36,7 +36,7 @@ InstallDir "${INSTALL_DIR}"
 InstallDirRegKey HKCU "Software\BMachine" "InstallDir"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
-BrandingText "BMachine v${PRODUCT_VERSION}"
+BrandingText "BmaSlint v${PRODUCT_VERSION}"
 Icon "..\assets\icon\chameleon.ico"
 UninstallIcon "..\assets\icon\chameleon.ico"
 
@@ -72,9 +72,9 @@ Section "BMachine" SecMain
 
   ; Shortcut Desktop + Start Menu.
   CreateDirectory "$SMPROGRAMS\BMachine"
-  CreateShortcut "$SMPROGRAMS\BMachine\BMachine.lnk" "$INSTDIR\BMachine.exe" "" "$INSTDIR\BMachine.exe" 0
+  CreateShortcut "$SMPROGRAMS\BmaSlint\BmaSlint.lnk" "$INSTDIR\BMachine.exe" "" "$INSTDIR\BMachine.exe" 0
   CreateShortcut "$SMPROGRAMS\BMachine\Uninstall BMachine.lnk" "$INSTDIR\uninstall.exe"
-  CreateShortcut "$DESKTOP\BMachine.lnk" "$INSTDIR\BMachine.exe" "" "$INSTDIR\BMachine.exe" 0
+  CreateShortcut "$DESKTOP\BmaSlint.lnk" "$INSTDIR\BMachine.exe" "" "$INSTDIR\BMachine.exe" 0
 
   ; Uninstaller + registry (HKCU — tanpa admin).
   WriteUninstaller "$INSTDIR\uninstall.exe"

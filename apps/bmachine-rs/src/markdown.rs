@@ -634,6 +634,26 @@ pub fn parse_markdown(src: &str, width_px: f32, base_font_px: f32) -> Vec<MdLine
         // mengandung markup tetap lewat jalur wrap per baris.
         // Segmen tetap diisi untuk paragraf satu-baris supaya bentuk
         // lama (kind Para + 1 segmen) dipertahankan.
+        // Paragraf multi-baris SELALU digabung jadi satu blok polos
+        // (markup di-strip lewat teks segmen) supaya seleksi lintas
+        // baris sama seperti Trello. Baris tunggal ber-markup tetap
+        // lewat jalur segmen bergaya di bawah.
+        if rows.len() > 1 {
+            let text = rows
+                .iter()
+                .map(|l| parse_inline(l).iter().map(|s| s.text.clone()).collect::<String>())
+                .collect::<Vec<_>>()
+                .join("\n");
+            out.push(MdLine {
+                kind: MdLineKind::Para,
+                indent: 0,
+                marker: String::new(),
+                text,
+                segments: vec![],
+                gap: 8.0,
+            });
+            return;
+        }
         let all_plain = rows.iter().all(|l| {
             let s = parse_inline(l);
             s.len() == 1 && s[0].kind == MdSegKind::Plain
@@ -707,7 +727,10 @@ pub fn parse_markdown(src: &str, width_px: f32, base_font_px: f32) -> Vec<MdLine
         // Baris kosong = pemisah blok.
         if stripped.is_empty() {
             flush_para(&mut out, &mut para);
-            out.push(MdLine::blank());
+            // Trello merapatkan baris kosong beruntun jadi satu jarak.
+            if out.last().map(|l| l.kind) != Some(MdLineKind::Blank) {
+                out.push(MdLine::blank());
+            }
             i += 1;
             continue;
         }
@@ -809,25 +832,39 @@ pub fn parse_markdown(src: &str, width_px: f32, base_font_px: f32) -> Vec<MdLine
             if let Some((num, rest)) = parse_numbered(stripped) {
                 flush_para(&mut out, &mut para);
                 let indent = (lead / 2) as i32;
-                let segs = parse_inline(rest);
-                let font_px = font_px_for(MdLineKind::Numbered, base_font_px);
-                let avail = (width_px - LIST_MARKER_W - LIST_INDENT_W * indent as f32).max(24.0);
-                let mut wrapped = wrap_segments(
-                    &segs,
-                    avail,
-                    font_px,
-                    MdLineKind::Numbered,
-                    indent,
-                    &format!("{num}."),
-                );
-                let last = wrapped.len().saturating_sub(1);
-                for (wi, w) in wrapped.iter_mut().enumerate() {
-                    if wi == last {
-                        w.gap = 8.0;
+                // (6 Des 2026) Item bernomor = SATU blok polos
+                // multi-baris (text) supaya seleksi drag bisa lintas
+                // baris seperti Trello; marker "1." tetap di luar
+                // area seleksi (dirender Text terpisah di Slint).
+                // Gaya inline di dalam item di-strip, sama seperti
+                // paragraf multi-baris.
+                let mut parts: Vec<String> = vec![rest.to_string()];
+                let mut j = i + 1;
+                while j < lines.len() {
+                    let l2 = lines[j].trim_end();
+                    let s2 = l2.trim_start();
+                    let lead2 = l2.len() - s2.len();
+                    if lead2 >= 2 && !s2.is_empty() && !s2.starts_with("```") {
+                        parts.push(s2.to_string());
+                        j += 1;
+                    } else {
+                        break;
                     }
                 }
-                out.append(&mut wrapped);
-                i += 1;
+                let text = parts
+                    .iter()
+                    .map(|l| parse_inline(l).iter().map(|s| s.text.clone()).collect::<String>())
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                out.push(MdLine {
+                    kind: MdLineKind::Numbered,
+                    indent,
+                    marker: format!("{num}."),
+                    text,
+                    segments: vec![],
+                    gap: 8.0,
+                });
+                i = j;
                 continue;
             }
         }

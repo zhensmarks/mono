@@ -398,6 +398,11 @@ export component BatchView inherits Rectangle {
     // `narrow` (1000px) TIDAK diubah: Daftar + footer tetap pakai
     // ambang lama.
     property <bool> tree-narrow: root.content-width < 650px;
+    // (6 Des 2026) Tier MENENGAH treeview: 5 tombol fixed 110px
+    // (DUPLIKAT PSD ditambah 5 Des) membuat satu baris butuh ~820px,
+    // padahal tree-narrow baru aktif di 650px -> 650-820px overflow.
+    // Di tier ini aksi sekunder (DUPLIKAT PSD, LEPAS) pindah dulu.
+    property <bool> tree-compact: root.content-width < 860px;
     // Sempit KHUSUS header DAFTAR (1 Des 2026): dengan tombol PILIH
     // FOLDER dihapus, satu baris cukup untuk cari + bulan + ↻ +
     // KELOLA/TUGAS/LEPAS sampai 650px; di bawah itu aksi turun ke
@@ -406,7 +411,7 @@ export component BatchView inherits Rectangle {
     // sebaris masih muat — dan baris 2 itu yang menelan ruang tabel.
     // Tabel Daftar = fokus utama tampilan ini, jadi header dibuat
     // setipis mungkin: satu baris 36px + satu baris status.
-    property <bool> list-narrow: root.content-width < 650px;
+    property <bool> list-narrow: root.content-width < 770px;
 
     // Data BATCH beneran (Rust, src/batch.rs) — model flat rows.
     // SOURCE/OUTPUT dirender sebagai DAFTAR DATAR (parallel arrays):
@@ -701,7 +706,7 @@ export component BatchView inherits Rectangle {
                         // -- sebaris & sejajar KIRIM (permintaan abeng
                         // 5 Des 2026). BUTUH manifest, jadi enabled =
                         // has-manifest (guard Rust juga memeriksa).
-                        if !root.tree-narrow : Btn {
+                        if !root.tree-narrow && !root.tree-compact : Btn {
                             label: "DUPLIKAT PSD";
                             variant: "secondary";
                             scale: 1;
@@ -715,7 +720,7 @@ export component BatchView inherits Rectangle {
                         // 13:06 — grip ⋮⋮ header tree dihapus;
                         // tear-off tetap ada lewat tombol ini).
                         // Sembunyi bila sudah terlepas.
-                        if !root.tree-narrow && root.show-tear-off : Btn {
+                        if !root.tree-narrow && !root.tree-compact && root.show-tear-off : Btn {
                             label: "LEPAS";
                             icon: "copy";
                             variant: "ghost";
@@ -1320,7 +1325,7 @@ export component BatchView inherits Rectangle {
                             variant: "secondary";
                             scale: root.ui-scale;
                             small: true;
-                            width: Design.btn-w-sm * root.ui-scale;
+                            width: Design.btn-w-sm;
                             enabled: !root.batch-running;
                             clicked => { root.batch-copy-master(); }
                         }
@@ -1329,7 +1334,7 @@ export component BatchView inherits Rectangle {
                             variant: "danger";
                             scale: root.ui-scale;
                             small: true;
-                            width: Design.btn-w-sm * root.ui-scale;
+                            width: Design.btn-w-sm;
                             clicked => { root.batch-stop(); }
                         }
                         Rectangle {
@@ -1430,13 +1435,16 @@ export component BatchView inherits Rectangle {
                                 text: root.reguler-filter;
                                 edited(text) => { root.reguler-filter = text; root.reguler-selected-idx = -1; root.batch-reguler-filter-changed(text); }
                                 horizontal-stretch: 1;
+                                // (6 Des 2026) tanpa min-width, textbox
+                                // dikalahkan tombol fixed -> menyusut ~44px.
+                                min-width: 160px;
                             }
                             ComboBox {
                                 // Lebar 180/200px (1 Des 2026): "03
                                 // SEPTEMBER 2026" (16 karakter) meng-elide
                                 // di 140/160px — popup ikut melebar
                                 // (lebar popup = lebar ComboBox, min 120).
-                                width: root.narrow ? 180px : 200px;
+                                width: root.list-narrow ? 150px : (root.narrow ? 180px : 200px);
                                 model: root.reguler-months;
                                 current-index <=> root.reguler-month-idx;
                                 // Mode popup (PR #3): daftar bulan overlay
@@ -1561,7 +1569,7 @@ export component BatchView inherits Rectangle {
                                     spacing: 8px;
                                     Text {
                                         text: "BULAN";
-                                        width: 130px * root.ui-scale;
+                                        width: root.list-narrow ? 90px : 130px * root.ui-scale;
                                         height: 100%;
                                         font-size: 11px * root.ui-scale;
                                         font-weight: 700;
@@ -1571,7 +1579,7 @@ export component BatchView inherits Rectangle {
                                     }
                                     Text {
                                         text: "MARKETING";
-                                        width: 110px * root.ui-scale;
+                                        width: root.list-narrow ? 70px : 110px * root.ui-scale;
                                         height: 100%;
                                         font-size: 11px * root.ui-scale;
                                         font-weight: 700;
@@ -1644,7 +1652,7 @@ export component BatchView inherits Rectangle {
                                                 spacing: 8px;
                                                 Text {
                                                     text: r.bulan;
-                                                    width: 130px * root.ui-scale;
+                                                    width: root.list-narrow ? 90px : 130px * root.ui-scale;
                                                     height: 100%;
                                                     font-size: 12px * root.ui-scale;
                                                     color: Design.text-secondary;
@@ -1653,7 +1661,7 @@ export component BatchView inherits Rectangle {
                                                 }
                                                 Text {
                                                     text: r.marketing != "" ? r.marketing : "–";
-                                                    width: 110px * root.ui-scale;
+                                                    width: root.list-narrow ? 70px : 110px * root.ui-scale;
                                                     height: 100%;
                                                     font-size: 12px * root.ui-scale;
                                                     color: Design.text-secondary;

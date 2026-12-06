@@ -18,7 +18,7 @@ import { NotchIsland } from "notch.slint";
 // Mirrors C# RadialMenuWindow; screen positioning comes from Rust hook code.
 // ============================================================
 export component RadialMenuWindow inherits Window {
-    title: "BMachine Radial Menu";
+    title: "BmaSlint Radial Menu";
     width: 320px;
     height: 320px;
     background: transparent;
@@ -128,7 +128,7 @@ export component RadialMenuWindow inherits Window {
 //    sama dengan overlay lama, hanya wadahnya window OS.
 // ============================================================
 export component ToolboxWindow inherits Window {
-    title: "BMachine Toolbox";
+    title: "BmaSlint Toolbox";
     icon: @image-url("../assets/icon/chameleon_128.png");
     // Ukuran window BISA di-resize (1 Des 2026, keluhan window
     // baru ke-stuck): width/height tetap di Slint = min==max
@@ -374,7 +374,7 @@ export component ToolboxWindow inherits Window {
                 }
 
                 Text {
-                    text: "BMACHINE TOOLBOX";
+                    text: "BMASLINT TOOLBOX";
                     font-size: Design.font-body;
                     font-weight: 800;
                     color: Design.text-primary;
@@ -755,7 +755,7 @@ export component ReportBugDialog inherits Window {
 // 3. SPREADSHEET WINDOW — Window Mandiri Editor Spreadsheet
 // ============================================================
 export component SpreadsheetWindow inherits Window {
-    title: "BMachine — Spreadsheet Editor";
+    title: "BmaSlint — Spreadsheet Editor";
     icon: @image-url("../assets/icon/chameleon_128.png");
     // Ukuran window BISA di-resize (1 Des 2026, keluhan window
     // baru ke-stuck): width/height tetap di Slint = min==max
@@ -956,7 +956,7 @@ export component SpreadsheetWindow inherits Window {
                 }
 
                 Text {
-                    text: "BMACHINE — SPREADSHEET EDITOR";
+                    text: "BMASLINT — SPREADSHEET EDITOR";
                     font-size: Design.font-body;
                     font-weight: 800;
                     color: Design.text-primary;
@@ -1130,7 +1130,7 @@ export component TrelloTab inherits Rectangle {
 // 2. CARD LIST WINDOW — Window Mandiri Daftar Kartu Trello
 // ============================================================
 export component CardListWindow inherits Window {
-    title: "BMachine — Trello Cards";
+    title: "BmaSlint — Trello Cards";
     icon: @image-url("../assets/icon/chameleon_128.png");
     // C# CardListWindow.axaml: 450x600, CenterScreen (posisi dihitung
     // Rust via center_over_main). Isi tetap list + splitter 6px +
@@ -2912,7 +2912,7 @@ export component CommentWindow inherits Window {
 // lama; kini island yang sama.
 
 export component DynamicBarWindow inherits Window {
-    title: "BMachine — Dynamic Bar";
+    title: "BmaSlint — Dynamic Bar";
     icon: @image-url("../assets/icon/chameleon_128.png");
     // SATU island untuk semua mode (abeng 29 Nov 08:04 — fitur
     // sama, hanya bentuk beda): ukuran window mengikuti island
@@ -3276,7 +3276,7 @@ export component DynamicBarWindow inherits Window {
 // (push_chrome_to_batch) seperti window sekunder lain.
 // ============================================================
 export component BatchWindow inherits Window {
-    title: "BMachine — " + Design.forja-name;
+    title: "BmaSlint — " + Design.forja-name;
     icon: @image-url("../assets/icon/chameleon_128.png");
     // Ukuran window BISA di-resize (1 Des 2026, keluhan window
     // baru ke-stuck): width/height tetap di Slint = min==max
@@ -3627,7 +3627,7 @@ export component BatchWindow inherits Window {
 // Tutup (× titlebar / Esc / OS ×) -> dock kembali ke tab panel.
 // ============================================================
 export component DocWindow inherits Window {
-    title: "BMachine — DOC";
+    title: "BmaSlint — DOC";
     icon: @image-url("../assets/icon/chameleon_128.png");
     // Ukuran window BISA di-resize (1 Des 2026, keluhan window
     // baru ke-stuck): width/height tetap di Slint = min==max
@@ -4132,7 +4132,7 @@ export component DocSettingsWindow inherits Window {
 // "EXIT") — jangan crash, jangan tampil tanpa blur.
 // Esc menutup (batal); klik dimmer TIDAK menutup (paritas C#).
 export component ExitConfirmWindow inherits Window {
-    title: "BMachine — Sign Out";
+    title: "BmaSlint — Sign Out";
     // Ukuran di-set Rust = ukuran window utama (set_size) — pola
     // AppWindow; min di sini hanya pengaman supaya kartu 360x312
     // tidak terpotong bila window utama lebih kecil dari itu.

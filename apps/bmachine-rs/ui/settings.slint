@@ -210,12 +210,17 @@ component SettingRow inherits VerticalLayout {
     // menclok-menclok beda ukuran"). Dulu tiap baris memakai
     // `control-preferred` sendiri (200/260/460px) sehingga tepi kiri
     // kontrol melompat-lompat antar baris. Sekarang lebar kolom
-    // kontrol dihitung dari lebar baris saja: 50% baris, dikunci
-    // 280-520px. Semua baris dalam satu halaman punya lebar baris
+    // kontrol dihitung dari lebar baris saja: 50% baris, maks 55%
+    // (tanpa lantai tetap). Semua baris dalam satu halaman punya lebar baris
     // sama -> kolom kontrol SERAGAM, tepi lurus atas-bawah.
     // `control-preferred` dipertahankan hanya sebagai lantai minimum
     // bila suatu baris benar-benar butuh lebih (mis. 3 chip Kepadatan).
-    property <length> control-w: Math.min(Math.max(Math.max(root.width * 0.5, root.control-preferred), 280px), 520px);
+    // (6 Des 2026) Lantai tetap 280px dibuang: saat panel sempit
+    // lantai itu lebih besar dari ruang yang ada -> kontrol melewati
+    // border panel (keluhan "textbox terpotong"). Sekarang FRAKSI ruang
+    // dengan batas atas saja; preferred hanya dipakai bila muat.
+    property <length> control-max: Math.max(root.width * 0.55, 160px);
+    property <length> control-w: Math.min(Math.max(root.width * 0.5, Math.min(root.control-preferred, root.control-max)), root.control-max);
     // Baris menumpuk bila barisnya sendiri sempit (bukan hanya halaman):
     // label butuh >=120px + jarak 16px + kolom kontrol >=200px.
     property <bool> wrap: stacked || root.width < 480px;
@@ -1593,8 +1598,8 @@ export component SettingsView inherits Rectangle {
     in-out property <bool> theme-dropdown-open: false;
     // Nama preset aktif (bawaan + Custom); tema user ("") ditampilkan
     // lewat `for` di field dropdown (nama diambil dari array).
-    property <string> theme-cur-name: root.theme-preset == "bmachine-dark" ? "BMachine Dark"
-        : root.theme-preset == "bmachine-light" ? "BMachine Light"
+    property <string> theme-cur-name: root.theme-preset == "bmachine-dark" ? "BmaSlint Dark"
+        : root.theme-preset == "bmachine-light" ? "BmaSlint Light"
         : root.theme-preset == "catppuccin-mocha" ? "Catppuccin Mocha"
         : root.theme-preset == "emerald-studio" ? "Emerald Studio"
         : root.theme-preset == "sakuga" ? "Sakuga"
@@ -2404,7 +2409,6 @@ export component SettingsView inherits Rectangle {
                             control-preferred: 460px;
                             HorizontalLayout {
                                 spacing: Design.space-sm;
-                                width: parent.width; // = kolom kontrol (control-preferred), bukan kunci 200px
                                 height: 36px;
                                 TextField {
                                     horizontal-stretch: 1;
@@ -3027,7 +3031,7 @@ export component SettingsView inherits Rectangle {
                                     label: "CUSTOM";
                                     horizontal-stretch: 1;
                                     selected: root.chrome == "custom";
-                                    clicked => { root.chrome = "custom"; root.appearance-changed(); root.toast("Window chrome: Custom BMachine"); }
+                                    clicked => { root.chrome = "custom"; root.appearance-changed(); root.toast("Window chrome: Custom BmaSlint"); }
                                 }
                                 OptionChip {
                                     label: "HEADLESS";
@@ -3354,7 +3358,6 @@ export component SettingsView inherits Rectangle {
                                     control-preferred: 460px;
                                     HorizontalLayout {
                                         spacing: 8px;
-                                        width: parent.width; // = kolom kontrol (control-preferred), bukan kunci 200px
                                         TextField {
                                             horizontal-stretch: 1;
                                             text: root.trello-api-key;
@@ -3379,7 +3382,6 @@ export component SettingsView inherits Rectangle {
                                     control-preferred: 460px;
                                     HorizontalLayout {
                                         spacing: 8px;
-                                        width: parent.width; // = kolom kontrol (control-preferred), bukan kunci 200px
                                         TextField {
                                             horizontal-stretch: 1;
                                             text: root.trello-token;
@@ -3431,7 +3433,6 @@ export component SettingsView inherits Rectangle {
                                     control-preferred: 460px;
                                     HorizontalLayout {
                                         spacing: 8px;
-                                        width: parent.width; // = kolom kontrol (control-preferred), bukan kunci 200px
                                         TextField {
                                             horizontal-stretch: 1;
                                             text: root.google-creds-path;
@@ -3452,7 +3453,6 @@ export component SettingsView inherits Rectangle {
                                     stacked: root.stacked;
                                     control-preferred: 460px;
                                     TextField {
-                                        width: parent.width; // = kolom kontrol (control-preferred), bukan kunci 200px
                                         text: root.google-sheet-id;
                                         placeholder: "Google Sheet ID";
                                         edited(text) => { root.google-sheet-id = text; }
@@ -4096,7 +4096,6 @@ export component SettingsView inherits Rectangle {
                             desc: "Bahasa antarmuka aplikasi";
                             stacked: root.stacked;
                             ComboBox {
-                                width: parent.width; // = kolom kontrol (control-preferred), bukan kunci 200px
                                 model: ["English", "Indonesia"];
                                 current-index: root.lang == "Indonesia" ? 1 : 0;
                                 // Mode popup (PR #3): daftar overlay di
@@ -4123,7 +4122,6 @@ export component SettingsView inherits Rectangle {
                             desc: "Filter file saat " + Design.forja-name + " (kosong = semua)";
                             stacked: root.stacked;
                             TextField {
-                                width: parent.width; // = kolom kontrol (control-preferred), bukan kunci 200px
                                 text: root.batch-file-filter;
                                 placeholder: "All (*)";
                                 edited(text) => { root.batch-file-filter = text; }
@@ -4494,7 +4492,6 @@ for i in root.shortcut-ids.length : ShortcutRow {
                             control-preferred: 460px;
                             HorizontalLayout {
                                 spacing: 8px;
-                                width: parent.width; // = kolom kontrol (control-preferred), bukan kunci 200px
                                 TextField {
                                     horizontal-stretch: 1;
                                     text: root.path-local;
@@ -4515,7 +4512,6 @@ for i in root.shortcut-ids.length : ShortcutRow {
                             control-preferred: 460px;
                             HorizontalLayout {
                                 spacing: 8px;
-                                width: parent.width; // = kolom kontrol (control-preferred), bukan kunci 200px
                                 TextField {
                                     horizontal-stretch: 1;
                                     text: root.path-okebase;
@@ -4537,7 +4533,6 @@ for i in root.shortcut-ids.length : ShortcutRow {
                             control-preferred: 460px;
                             HorizontalLayout {
                                 spacing: 8px;
-                                width: parent.width; // = kolom kontrol (control-preferred), bukan kunci 200px
                                 TextField {
                                     horizontal-stretch: 1;
                                     text: root.path-photoshop;
@@ -4622,7 +4617,6 @@ for i in root.shortcut-ids.length : ShortcutRow {
                             control-preferred: 460px;
                             HorizontalLayout {
                                 spacing: 8px;
-                                width: parent.width; // = kolom kontrol (control-preferred), bukan kunci 200px
                                 TextField {
                                     horizontal-stretch: 1;
                                     // Two-way (bukan one-way + edited):
@@ -4662,7 +4656,6 @@ for i in root.shortcut-ids.length : ShortcutRow {
                             control-preferred: 460px;
                             HorizontalLayout {
                                 spacing: 8px;
-                                width: parent.width; // = kolom kontrol (control-preferred), bukan kunci 200px
                                 TextField {
                                     horizontal-stretch: 1;
                                     text: root.path-profesi;
@@ -4683,7 +4676,6 @@ for i in root.shortcut-ids.length : ShortcutRow {
                             control-preferred: 460px;
                             HorizontalLayout {
                                 spacing: 8px;
-                                width: parent.width; // = kolom kontrol (control-preferred), bukan kunci 200px
                                 TextField {
                                     horizontal-stretch: 1;
                                     text: root.path-profesi-8r;
@@ -4704,7 +4696,6 @@ for i in root.shortcut-ids.length : ShortcutRow {
                             control-preferred: 460px;
                             HorizontalLayout {
                                 spacing: 8px;
-                                width: parent.width; // = kolom kontrol (control-preferred), bukan kunci 200px
                                 TextField {
                                     horizontal-stretch: 1;
                                     text: root.path-sporty;
@@ -4731,7 +4722,6 @@ for i in root.shortcut-ids.length : ShortcutRow {
                             control-preferred: 460px;
                             HorizontalLayout {
                                 spacing: 8px;
-                                width: parent.width; // = kolom kontrol (control-preferred), bukan kunci 200px
                                 TextField {
                                     horizontal-stretch: 1;
                                     text: root.path-manasik;
@@ -4752,7 +4742,6 @@ for i in root.shortcut-ids.length : ShortcutRow {
                             control-preferred: 460px;
                             HorizontalLayout {
                                 spacing: 8px;
-                                width: parent.width; // = kolom kontrol (control-preferred), bukan kunci 200px
                                 TextField {
                                     horizontal-stretch: 1;
                                     text: root.path-manasik-8r;
@@ -4779,7 +4768,6 @@ for i in root.shortcut-ids.length : ShortcutRow {
                             control-preferred: 460px;
                             HorizontalLayout {
                                 spacing: 8px;
-                                width: parent.width; // = kolom kontrol (control-preferred), bukan kunci 200px
                                 TextField {
                                     horizontal-stretch: 1;
                                     text: root.path-wisuda;
@@ -4800,7 +4788,6 @@ for i in root.shortcut-ids.length : ShortcutRow {
                             control-preferred: 460px;
                             HorizontalLayout {
                                 spacing: 8px;
-                                width: parent.width; // = kolom kontrol (control-preferred), bukan kunci 200px
                                 TextField {
                                     horizontal-stretch: 1;
                                     text: root.path-wisuda-8r;
@@ -4827,7 +4814,6 @@ for i in root.shortcut-ids.length : ShortcutRow {
                             control-preferred: 460px;
                             HorizontalLayout {
                                 spacing: 8px;
-                                width: parent.width; // = kolom kontrol (control-preferred), bukan kunci 200px
                                 TextField {
                                     horizontal-stretch: 1;
                                     text: root.path-pasfoto;
@@ -5373,7 +5359,6 @@ for i in root.shortcut-ids.length : ShortcutRow {
                                 desc: "Maskot mode Avatar Pet — blob bawaan, atau pet animasi dari galeri PetDex (gratis, 5340+ pet). Ketik slug atau nama pet, lalu Install. Kredit pembuat tampil di bawah nama.";
                                 stacked: root.stacked;
                                 ComboBox {
-                                    width: parent.width; // = kolom kontrol (control-preferred), bukan kunci 200px
                                     model: root.pet-names;
                                     current-index: root.pet-active-index;
                                     // Mode popup (PR #3): overlay, tidak
@@ -5803,7 +5788,7 @@ for i in root.shortcut-ids.length : ShortcutRow {
                                             VerticalLayout {
                                                 spacing: 6px;
                                                 TextField {
-                                                    width: Design.control-width;
+                                                    width: root.stacked ? parent.width : Math.min(Design.control-width, root.width * 0.55);
                                                     text <=> root.radial-edit-jsx;
                                                     placeholder: "Action/NAMA.jsx";
                                                 }
@@ -6407,7 +6392,6 @@ for i in root.shortcut-ids.length : ShortcutRow {
                             stacked: root.stacked;
                             TextField {
                                 // Secukupnya (260px) saat lebar, penuh saat menumpuk.
-                                width: parent.width; // = kolom kontrol (control-preferred), bukan kunci 200px
                                 text: root.user-name;
                                 placeholder: "Nama user";
                                 edited(text) => { root.user-name = text; }
@@ -6419,7 +6403,6 @@ for i in root.shortcut-ids.length : ShortcutRow {
                             desc: "Tampilan menu profil saat klik avatar — Standar (kartu biasa), Blob (gumpalan + avatar besar), Nav melebar (pill nav memanjang ke bawah), atau Isi profil (header warna aksen). Berlaku langsung.";
                             stacked: root.stacked;
                             ComboBox {
-                                width: parent.width; // = kolom kontrol (control-preferred), bukan kunci 200px
                                 model: ["Standar", "Blob", "Nav melebar", "Isi profil"];
                                 current-index: root.flyout-style == "blob" ? 1 : root.flyout-style == "nav-expand" ? 2 : root.flyout-style == "profile-fill" ? 3 : 0;
                                 // Mode popup (PR #2): daftar dibuka di
@@ -6488,7 +6471,7 @@ for i in root.shortcut-ids.length : ShortcutRow {
                                 padding: Design.space-xl;
                                 spacing: Design.space-sm;
                                 Text {
-                                    text: "BMachine";
+                                    text: "BmaSlint";
                                     font-size: Design.font-h2;
                                     font-weight: 800;
                                     color: Design.text-primary;
@@ -6552,7 +6535,6 @@ for i in root.shortcut-ids.length : ShortcutRow {
                                         // Lebar eksplisit WAJIB (pola baris lain):
                                         // tanpa ini field menciut 0px saat
                                         // tidak menumpuk dan jadi tak terlihat.
-                                        width: parent.width; // = kolom kontrol (control-preferred), bukan kunci 200px
                                         text: root.update-folder;
                                         placeholder: "\\\\server\\folder-update (opsional)";
                                         edited(text) => { root.update-folder = text; }
