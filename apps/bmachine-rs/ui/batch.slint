@@ -1437,7 +1437,10 @@ export component BatchView inherits Rectangle {
                                 horizontal-stretch: 1;
                                 // (6 Des 2026) tanpa min-width, textbox
                                 // dikalahkan tombol fixed -> menyusut ~44px.
-                                min-width: 160px;
+                                // Tier sempit (<770px) turun ke 120px:
+                                // kotak cari tetap bisa diketik saat
+                                // dropdown bulan 150px + aksi ikut.
+                                min-width: root.list-narrow ? 120px : 160px;
                             }
                             ComboBox {
                                 // Lebar 180/200px (1 Des 2026): "03
