@@ -1218,7 +1218,9 @@ export component NotchIsland inherits Rectangle {
         // Dots halaman (bawah, 6 dot; aktif 15 lebar putih).
         // Disembunyikan di Lyrics.
         if root.panel-content != "lyrics" : HorizontalLayout {
-            y: root.body-h - 11px; width: 100%; height: 8px;
+            // Polish: sedikit lebih lega dari tepi bawah (dulu -11px,
+            // dots nyaris menempel sudut bawah panel).
+            y: root.body-h - 14px; width: 100%; height: 8px;
             spacing: 4.5px; alignment: center;
             for i in 6 : Rectangle {
                 width: root.page-index(root.last-page) == i ? 15px : 3.6px;
