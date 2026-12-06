@@ -6077,7 +6077,19 @@ fn recenter_notch_live(w: &DynamicBarWindow) {
         None => w.window().position().x,
     };
     let cur = w.window().position();
-    place_window(&w.window(), cx, cur.y);
+    // Polish (6 Des 2026): `place_window` meng-clamp ke WORK AREA
+    // (layar minus taskbar) dengan posisi pakai ukuran LAMA saat
+    // morph -> panel bisa tergeser turun/tertahan tepat saat
+    // mengembang. Notch memang y=0 di tepi atas layar, jadi pakai
+    // clamp terhadap ukuran LAYAR penuh, bukan work area.
+    let (x, y) = match screen_size() {
+        Some((sw, sh)) => (
+            cx.clamp(0, (sw - size.width as i32).max(0)),
+            cur.y.clamp(0, (sh - size.height as i32).max(0)),
+        ),
+        None => (cx, cur.y),
+    };
+    w.window().set_position(slint::PhysicalPosition::new(x, y));
 }
 
 /// Buka path Shelf dengan aplikasi OS (shell execute): file dibuka
