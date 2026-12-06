@@ -1222,6 +1222,9 @@ export component CardListWindow inherits Window {
     in-out property <[MoveTarget]> detail-move-lists: [];
     in-out property <string> detail-move-note: "";
     in-out property <string> detail-move-board-id: "";
+    in-out property <string> detail-move-board-name: "";
+    in-out property <string> detail-move-list-id: "";
+    in-out property <string> detail-move-list-name: "";
     // Draft komentar (4 Des 2026) — in-out, ditulis Rust saat
     // attach-to-comment; kredensial + id member dibaca dari
     // AppWindow (window ini tidak punya properti Trello sendiri).
@@ -1368,6 +1371,8 @@ export component CardListWindow inherits Window {
     // Pindah kartu (4 Des 2026) — sama seperti AppWindow (M-3).
     callback load-move-targets();
     callback select-move-board(string);
+    callback open-move-picker(length, length, length, length, string);
+    callback move-picker-picked(int);
     callback move-card(string, string, string);
     // Edit / hapus komentar sendiri (4 Des 2026).
     callback save-comment-edit(string, string);
@@ -2056,6 +2061,9 @@ export component CardListWindow inherits Window {
                     move-lists <=> root.detail-move-lists;
                     move-note <=> root.detail-move-note;
                     move-board-id <=> root.detail-move-board-id;
+                    move-board <=> root.detail-move-board-name;
+                    move-list-id <=> root.detail-move-list-id;
+                    move-list <=> root.detail-move-list-name;
                     comment-draft <=> root.detail-comment-draft;
                     sub-panel <=> root.detail-sub-panel;
                     duplicate-name: "#EDITING " + root.user-name;
@@ -2074,6 +2082,8 @@ export component CardListWindow inherits Window {
                     attach-to-comment => { root.attach-to-comment(); }
                     load-move-targets => { root.load-move-targets(); }
                     select-move-board(id) => { root.select-move-board(id); }
+                    open-move-picker(ax, ay, aw, ah, id) => { root.open-move-picker(ax, ay, aw, ah, id); }
+                    move-picker-picked(idx) => { root.move-picker-picked(idx); }
                     move-card(b, l, n) => { root.move-card(b, l, n); }
                     save-comment-edit(id, t) => { root.save-comment-edit(id, t); }
                     delete-comment(id) => { root.delete-comment(id); }

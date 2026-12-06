@@ -30,7 +30,7 @@
 //   badge bila 0 — Fase 6: sembunyikan bila API mengembalikan 0).
 // ============================================================
 
-import { Design, Btn, IconBtn, HSeparator, SvgIcon } from "design.slint";
+import { Design, Btn, IconBtn, HSeparator, SvgIcon, AutoCompleteBox } from "design.slint";
 
 // ============================================================
 // Markdown — deskripsi & komentar ala Trello
@@ -553,6 +553,18 @@ export component TrelloDetailPanel inherits Rectangle {
     // update_card_pos).
     callback load-move-targets();
     callback select-move-board(string);
+    // Pemilih Move: field board/list = AutoCompleteBox -> Rust membuka
+    // PopupListWindow berisi daftar TERSARING (satu jalur dengan
+    // Settings). `move-picker-kind` = "board" | "list"; Rust memilih
+    // item lalu mengisi move-board / move-list (+ id) dan memuat ulang
+    // list saat board berganti.
+    in-out property <string> popup-result-id: "";
+    in-out property <int> popup-result-index: 0;
+    in-out property <int> popup-result-seq: 0;
+    callback open-move-picker(length, length, length, length, string);
+    // Item popup dipilih (index pada daftar TERSARING) — Rust yang
+    // mengisi move-board / move-list beserta ID-nya.
+    callback move-picker-picked(int);
     callback move-card(string, string, string);
     // Edit / hapus komentar sendiri (4 Des 2026, PUT / DELETE
     // /cards/{id}/actions/{actionId}/comments): simpan hasil
@@ -587,8 +599,10 @@ export component TrelloDetailPanel inherits Rectangle {
     // (CardDetailPanelHost.axaml:336-342; panel Quick Replies
     // :252-290; UsePreset = isi + kirim + tutup panel :313-319).
     property <bool> presets-open: false;
-    property <string> move-board: "";
-    property <string> move-list: "";
+    // in-out: Rust (pemilih popup) mengisi nama terpilih balik ke field.
+    in-out property <string> move-board: "";
+    in-out property <string> move-list: "";
+    in-out property <string> move-list-id: "";
     // ID board/list tujuan yang dipilih di panel Move (dipakai
     // PUT move-card; nama di atas hanya untuk tampilan).
     // `move-board-id` in-out (4 Des 2026): diikat dua arah ke
@@ -596,33 +610,6 @@ export component TrelloDetailPanel inherits Rectangle {
     // Rust saat list board dimuat); panel menulisnya saat board
     // diketuk / direset.
     in-out property <string> move-board-id: "";
-    // Query autocomplete panel Move (item 8, 4 Des 2026) — hanya state
-    // tampilan; daftar board/list disaring dengan starts-with.
-    in-out property <string> move-board-query: "";
-    in-out property <string> move-list-query: "";
-    property <string> move-list-id: "";
-    // Perilaku DROPDOWN autocomplete (paritas Avalonia AutoCompleteBox,
-    // keluhan abeng 6 Des 2026 "bukan seperti autocompletebox biasa"):
-    // daftar hanya terbuka saat field difokus / teks beda dari pilihan.
-    // Setelah item dipilih, teks == nama pilihan -> daftar menutup.
-    // Fokus juga membuka daftar walau sudah ada pilihan (Avalonia:
-    // dropdown terbuka saat fokus + MinimumPrefixLength 0).
-    property <bool> mb-drop: root.move-board-query != root.move-board
-        || mb-input.has-focus;
-    property <bool> ml-drop: root.move-board-id != "" && (root.move-list-query != root.move-list
-        || ml-input.has-focus);
-    // Enter di field: baris yang namanya sama persis (case-insensitive)
-    // memilih dirinya sendiri (pola `changed` per baris — hanya satu
-    // baris yang exact sehingga tidak ada balapan assignment).
-    // Enter = pilih baris cocok pertama (daftar sudah tersaring ketikan,
-    // jadi baris teratas = hasil terbaik; paritas tekan-Enter Avalonia).
-    in-out property <int> mb-enter-seq: 0;
-    in-out property <int> ml-enter-seq: 0;
-    // Slot baris cocok PERTAMA saat Enter: setiap baris q-match
-    // mengisi kalau masih kosong (urutan model = urutan tampil), jadi
-    // hanya baris teratas yang mengomit. Direset saat seq berubah.
-    property <string> mb-first-slot: "";
-    property <string> ml-first-slot: "";
     // ID action komentar yang sedang diedit ("": tidak mengedit —
     // kirim = komentar baru). Diisi tombol EDIT baris komentar.
     property <string> editing-comment-id: "";
@@ -682,37 +669,11 @@ export component TrelloDetailPanel inherits Rectangle {
             root.move-board = "";
             root.move-list = "";
             root.move-board-id = "";
-            // Autocomplete Move: mulai dari kosong tiap panel dibuka.
-            root.move-board-query = "";
-            root.move-list-query = "";
             root.move-list-id = "";
             root.load-move-targets();
         }
     }
 
-    // Autocomplete Move (paritas C# AutoCompleteBox — keluhan abeng
-    // 4 Des 2026 "logika ngaco"): teks field = nama item terpilih
-    // (C# ValueMemberBinding), dan BEGITU teks diedit sehingga tidak
-    // sama lagi dengan nama terpilih, seleksi dibuang (C#
-    // SelectedItem → null) — jangan sampai CONFIRM MOVE memakai
-    // id yang sudah tidak terlihat di daftar. Urutan di klik baris:
-    // nama ditulis DULU, baru query = nama, jadi guard `!=` tidak
-    // pernah menghapus hasil klik sendiri.
-    changed move-board-query => {
-        if (root.move-board-query != root.move-board) {
-            root.move-board-id = "";
-            root.move-board = "";
-            root.move-list-id = "";
-            root.move-list = "";
-            root.move-list-query = "";
-        }
-    }
-    changed move-list-query => {
-        if (root.move-list-query != root.move-list) {
-            root.move-list-id = "";
-            root.move-list = "";
-        }
-    }
 
     background: root.panel-bg;
     clip: true;
@@ -1794,33 +1755,25 @@ export component TrelloDetailPanel inherits Rectangle {
                             color: Design.text-primary;
                             height: 16px;
                         }
-                        // Autocomplete board (item 8, 4 Des 2026): kotak ketik untuk
-                        // mencari cepat — daftar di bawahnya tersaring CONTAINS
-                        // tak peka huruf (lihat komentar di baris for b).
-                        Rectangle {
-                            height: 30px;
-                            background: Design.bg-input;
-                            border-color: Design.border-default;
-                            border-width: 1px;
-                            border-radius: Design.radius-sm;
-                            clip: true;
-                            mb-input := TextInput {
-                                x: 8px; y: 3px;
-                                width: parent.width - 16px;
-                                height: 24px;
-                                text <=> root.move-board-query;
-                                font-size: 12px;
-                                color: Design.text-primary;
-                                single-line: true;
-                                accepted => { root.mb-first-slot = ""; root.mb-enter-seq += 1; }
+                        // Pemilih board = AutoCompleteBox yang SAMA dengan
+                        // Settings (satu implementasi di design.slint):
+                        // field bisa diketik + daftar opsi muncul sebagai
+                        // PopupListWindow yang TERSARING saat mengetik.
+                        // Dulu Move punya autocomplete manual sendiri
+                        // (TextInput + daftar in-panel) yang logikanya
+                        // ngaco (Enter memilih baris terakhir, dsb).
+                        AutoCompleteBox {
+                            width: 100%;
+                            text: root.move-board;
+                            placeholder: "Cari board…";
+                            popup-id: "move-board";
+                            popup-result-id: root.popup-result-id;
+                            popup-result-index: root.popup-result-index;
+                            popup-result-seq: root.popup-result-seq;
+                            request-popup(ax, ay, aw, ah, id) => {
+                                root.open-move-picker(ax, ay, aw, ah, id);
                             }
-                            Text {
-                                text: "Cari board…";
-                                x: 8px; y: 3px;
-                                font-size: 12px;
-                                color: Design.text-muted;
-                                visible: root.move-board-query == "" && !mb-input.has-focus;
-                            }
+                            selected(idx) => { root.move-picker-picked(idx); }
                         }
             Rectangle {
                 vertical-stretch: 1;
@@ -1840,40 +1793,7 @@ export component TrelloDetailPanel inherits Rectangle {
                             wrap: word-wrap;
                         }
                         for b in root.move-boards : Rectangle {
-                            // Filter autocomplete: CONTAINS tak peka
-                            // huruf (paritas C# FilterMode="Contains" +
-                            // MinimumPrefixLength="0"; dulu starts-with
-                            // → mengetik tengah nama = daftar kosong,
-                            // keluhan "logika ngaco"). Slint 1.19 tidak
-                            // punya `contains` — disimulasi: bila
-                            // replace-all(query, "") mengubah nama,
-                            // berarti query ada di dalam nama. Query
-                            // kosong = semua cocok.
-                            property <bool> q-match: root.mb-drop && (root.move-board-query == ""
-                                || b.name.to-lowercase().replace-all(root.move-board-query.to-lowercase(), "") != b.name.to-lowercase());
-                            // Properti milik baris ini (bukan root) supaya
-                            // handler `changed` sah di elemen ini.
-                            property <int> enter-seq: root.mb-enter-seq;
-                            changed enter-seq => {
-                                // Isi slot kalau kosong -> hanya baris cocok
-                                // PERTAMA (urutan model) yang mengomit.
-                                if (root.mb-first-slot == "" && self.q-match) {
-                                    root.mb-first-slot = b.id;
-                                }
-                                if (root.mb-first-slot == b.id && root.move-board-id != b.id) {
-                                    root.move-board-id = b.id;
-                                    root.move-board = b.name;
-                                    root.move-list-id = "";
-                                    root.move-list = "";
-                                    root.move-list-query = "";
-                                    root.select-move-board(b.id);
-                                    // Query = nama -> mb-drop false -> daftar
-                                    // menutup (paritas AutoCompleteBox).
-                                    root.move-board-query = b.name;
-                                }
-                            }
-                            height: q-match ? 32px : 0px;
-                            visible: q-match;
+                            height: 32px;
                             background: b.id == root.move-board-id ? Design.accent.transparentize(0.85) : transparent;
                             border-radius: 6px;
                             HorizontalLayout {
@@ -1905,17 +1825,8 @@ export component TrelloDetailPanel inherits Rectangle {
                                         root.move-board = b.name;
                                         root.move-list-id = "";
                                         root.move-list = "";
-                                        // Query list lama jangan ikut
-                                        // menyaring list board baru.
-                                        root.move-list-query = "";
                                         root.select-move-board(b.id);
                                     }
-                                    // Paritas C# ValueMemberBinding:
-                                    // teks field = nama item terpilih
-                                    // (bukan query ketikan user) —
-                                    // ditulis sesudah nama, jadi guard
-                                    // di `changed` tidak menghapusnya.
-                                    root.move-board-query = b.name;
                                 }
                             }
                         }
@@ -1929,34 +1840,21 @@ export component TrelloDetailPanel inherits Rectangle {
                 color: Design.text-primary;
                 height: 16px;
             }
-            // Autocomplete list (item 8, 4 Des 2026) — sama seperti board.
-            Rectangle {
-                height: 30px;
-                background: Design.bg-input;
-                border-color: Design.border-default;
-                border-width: 1px;
-                border-radius: Design.radius-sm;
-                clip: true;
-                ml-input := TextInput {
-                    x: 8px; y: 3px;
-                    width: parent.width - 16px;
-                    height: 24px;
-                    text <=> root.move-list-query;
-                    font-size: 12px;
-                    color: Design.text-primary;
-                    single-line: true;
-                    accepted => { root.ml-first-slot = ""; root.ml-enter-seq += 1; }
-                    // Paritas C#: AutoCompleteBox list IsEnabled saat
-                    // board terpilih (CardDetailPanelHost.axaml:531).
-                    enabled: root.move-board-id != "";
+            // Pemilih list = AutoCompleteBox yang sama; baru aktif
+            // setelah board dipilih (paritas C# IsEnabled).
+            AutoCompleteBox {
+                width: 100%;
+                text: root.move-list;
+                placeholder: "Cari list…";
+                enabled: root.move-board-id != "";
+                popup-id: "move-list";
+                popup-result-id: root.popup-result-id;
+                popup-result-index: root.popup-result-index;
+                popup-result-seq: root.popup-result-seq;
+                request-popup(ax, ay, aw, ah, id) => {
+                    root.open-move-picker(ax, ay, aw, ah, id);
                 }
-                Text {
-                    text: "Cari list…";
-                    x: 8px; y: 3px;
-                    font-size: 12px;
-                    color: Design.text-muted;
-                    visible: root.move-list-query == "" && !ml-input.has-focus;
-                }
+                selected(idx) => { root.move-picker-picked(idx); }
             }
             Rectangle {
                 vertical-stretch: 1;
@@ -1982,26 +1880,7 @@ export component TrelloDetailPanel inherits Rectangle {
                             wrap: word-wrap;
                         }
                         for l in root.move-lists : Rectangle {
-                            // Filter CONTAINS tak peka huruf (paritas
-                            // C# FilterMode="Contains") + disembunyikan
-                            // selama belum ada board terpilih (daftar
-                            // basi board lama jangan ikut tampil).
-                            property <bool> q-match: root.ml-drop
-                                && (root.move-list-query == ""
-                                    || l.name.to-lowercase().replace-all(root.move-list-query.to-lowercase(), "") != l.name.to-lowercase());
-                            property <int> enter-seq: root.ml-enter-seq;
-                            changed enter-seq => {
-                                if (root.ml-first-slot == "" && self.q-match) {
-                                    root.ml-first-slot = l.id;
-                                }
-                                if (root.ml-first-slot == l.id && root.move-list-id != l.id) {
-                                    root.move-list-id = l.id;
-                                    root.move-list = l.name;
-                                    root.move-list-query = l.name;
-                                }
-                            }
-                            height: q-match ? 32px : 0px;
-                            visible: q-match;
+                            height: 32px;
                             background: l.id == root.move-list-id ? Design.accent.transparentize(0.85) : transparent;
                             border-radius: 6px;
                             HorizontalLayout {
@@ -2030,11 +1909,6 @@ export component TrelloDetailPanel inherits Rectangle {
                                 clicked => {
                                     root.move-list-id = l.id;
                                     root.move-list = l.name;
-                                    // Paritas C# ValueMemberBinding:
-                                    // teks field = nama list terpilih
-                                    // (nama dulu, baru query — guard di
-                                    // `changed` tidak menghapusnya).
-                                    root.move-list-query = l.name;
                                 }
                             }
                         }

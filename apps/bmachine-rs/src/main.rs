@@ -6362,6 +6362,51 @@ fn create_popup_list_window(
             let Some(ui) = ui_weak.upgrade() else {
                 return;
             };
+            // Pemilih Move (panel Move): filter daftar MovePickerState.
+            let move_kind = state_cell.borrow().as_ref().and_then(|s| {
+                if s.kind == popup::PopupKind::List && s.host == popup::PopupHost::App
+                    && (s.id == "move-board" || s.id == "move-list")
+                {
+                    Some(s.id == "move-board")
+                } else {
+                    None
+                }
+            });
+            if let Some(is_board) = move_kind {
+                let filtered: Vec<(String, String)> = {
+                    let mut st = move_picker_state().lock().unwrap_or_else(|e| e.into_inner());
+                    let full: Vec<(String, String)> = st.items.clone();
+                    let f: Vec<(String, String)> = full
+                        .into_iter()
+                        .filter(|(_, name)| {
+                            trello_api::matches_autocomplete_filter(name, text.as_str())
+                        })
+                        .collect();
+                    st.items = f.clone();
+                    f
+                };
+                let list_borrow = list_cell.borrow();
+                let Some(w) = list_borrow.as_ref() else {
+                    return;
+                };
+                let names: Vec<slint::SharedString> =
+                    filtered.iter().map(|(_, n)| slint::SharedString::from(n)).collect();
+                let count = names.len().max(1) as f32;
+                let scale = ui.window().scale_factor();
+                let width = state_cell
+                    .borrow()
+                    .as_ref()
+                    .map(|s| s.rect.2)
+                    .unwrap_or(200);
+                w.set_model(slint::ModelRc::new(slint::VecModel::from(names)));
+                w.window().set_size(slint::PhysicalSize::new(
+                    width.max(0) as u32,
+                    ((count * 36.0 + 36.0) * scale) as u32,
+                ));
+                w.window().request_redraw();
+                let _ = is_board;
+                return;
+            }
             let target = state_cell.borrow().as_ref().and_then(|s| {
                 if s.kind == popup::PopupKind::List && s.host == popup::PopupHost::App {
                     parse_trello_picker_id(&s.id)
@@ -8800,6 +8845,206 @@ fn load_attachments_into_card_window(
             }
         });
     });
+}
+
+/// State pemilih Move (field board/list panel Move): daftar yang
+/// sedang tampil di PopupListWindow (sudah tersaring) + jenisnya.
+/// Satu jalur dengan pemilih Settings (AutoCompleteBox -> popup),
+/// bukan autocomplete manual di Slint lagi.
+#[derive(Default)]
+struct MovePickerState {
+    items: Vec<(String, String)>,
+    is_board: bool,
+}
+
+fn move_picker_state() -> &'static Arc<Mutex<MovePickerState>> {
+    static ST: std::sync::OnceLock<Arc<Mutex<MovePickerState>>> = std::sync::OnceLock::new();
+    ST.get_or_init(|| Arc::new(Mutex::new(MovePickerState::default())))
+}
+
+/// Buka PopupListWindow untuk field board/list panel Move (lebar
+/// field, isi = daftar board/list yang sudah dimuat ke panel; filter
+/// ketik aktif seperti pemilih Settings).
+#[allow(clippy::too_many_arguments)]
+fn open_move_picker_popup(
+    ui: &AppWindow,
+    list_cell: &PopupListCell,
+    flyout_cell: &FlyoutWinCell,
+    theme_cell: &ThemeWinCell,
+    state_cell: &PopupStateCell,
+    batch_cell: &BatchWinCell,
+    anchor_x: f32,
+    anchor_y: f32,
+    anchor_w: f32,
+    anchor_h: f32,
+    kind: &str,
+) {
+    let is_board = kind == "board";
+    let items: Vec<(String, String)> = {
+        let model = if is_board { ui.get_detail_move_boards() } else { ui.get_detail_move_lists() };
+        (0..model.row_count())
+            .filter_map(|i| model.row_data(i))
+            .map(|r| (r.id.to_string(), r.name.to_string()))
+            .collect()
+    };
+    if items.is_empty() {
+        let msg = if is_board { "Board belum termuat" } else { "Pilih board dulu" };
+        ui.set_toast(slint::SharedString::from(msg));
+        return;
+    }
+    let popup_id = if is_board { "move-board" } else { "move-list" };
+    let selected = if is_board { ui.get_detail_move_board_id().to_string() } else { ui.get_detail_move_list_id().to_string() };
+    let current_index = items.iter().position(|(id, _)| *id == selected).map(|i| i as i32).unwrap_or(-1);
+    // Toggle: klik ulang field yang sama menutup popup.
+    if let Some(st) = state_cell.borrow().as_ref() {
+        if st.kind == popup::PopupKind::List && st.host == popup::PopupHost::App && st.id == popup_id {
+            close_popup_windows(ui, list_cell, flyout_cell, theme_cell, state_cell, batch_cell);
+            return;
+        }
+    }
+    close_popup_windows(ui, list_cell, flyout_cell, theme_cell, state_cell, batch_cell);
+    if let Some(w) = create_popup_list_window(
+        &ui.as_weak(),
+        list_cell,
+        flyout_cell,
+        theme_cell,
+        state_cell,
+        batch_cell,
+    ) {
+        *list_cell.borrow_mut() = Some(w);
+    }
+    {
+        let mut st = move_picker_state().lock().unwrap_or_else(|e| e.into_inner());
+        st.items = items.clone();
+        st.is_board = is_board;
+    }
+    let names: Vec<slint::SharedString> = items.iter().map(|(_, n)| slint::SharedString::from(n)).collect();
+    let scale = ui.window().scale_factor();
+    let main_pos = ui.window().position();
+    if !show_popup_list(
+        ui,
+        list_cell,
+        state_cell,
+        popup::PopupHost::App,
+        popup_id,
+        names,
+        current_index,
+        true,
+        (anchor_x, anchor_y, anchor_w, anchor_h),
+        (main_pos.x, main_pos.y),
+        scale,
+    ) {
+        deliver_popup_result(ui, popup_id, -1);
+    }
+}
+
+/// Terapkan pilihan popup Move di panel AppWindow: board -> set board
+/// + muat list board itu; list -> set list. Nama + ID langsung ke
+/// properti panel (field AutoCompleteBox menampilkan nama).
+fn apply_move_picker_choice(ui: &AppWindow, index: i32) {
+    if index < 0 {
+        return;
+    }
+    let picked = {
+        let st = move_picker_state().lock().unwrap_or_else(|e| e.into_inner());
+        (st.is_board, st.items.get(index as usize).cloned())
+    };
+    let (is_board, Some((id, name))) = picked else { return };
+    if is_board {
+        if ui.get_detail_move_board_id().to_string() != id {
+            ui.set_detail_move_board_id(slint::SharedString::from(id.clone()));
+            ui.set_detail_move_list_id(slint::SharedString::from(""));
+            load_move_lists_into_app(ui.as_weak(), id);
+        }
+        ui.set_detail_move_board_name(slint::SharedString::from(name));
+    } else {
+        ui.set_detail_move_list_id(slint::SharedString::from(id));
+        ui.set_detail_move_list_name(slint::SharedString::from(name));
+    }
+}
+
+/// Kembaran `apply_move_picker_choice` untuk CardListWindow.
+fn apply_move_picker_choice_card(card: &CardListWindow, ui: &AppWindow, index: i32) {
+    if index < 0 {
+        return;
+    }
+    let picked = {
+        let st = move_picker_state().lock().unwrap_or_else(|e| e.into_inner());
+        (st.is_board, st.items.get(index as usize).cloned())
+    };
+    let (is_board, Some((id, name))) = picked else { return };
+    if is_board {
+        if card.get_detail_move_board_id().to_string() != id {
+            card.set_detail_move_board_id(slint::SharedString::from(id.clone()));
+            card.set_detail_move_list_id(slint::SharedString::from(""));
+            load_move_lists_into_card_window(card.as_weak(), ui.as_weak(), id);
+        }
+        card.set_detail_move_board_name(slint::SharedString::from(name));
+    } else {
+        card.set_detail_move_list_id(slint::SharedString::from(id));
+        card.set_detail_move_list_name(slint::SharedString::from(name));
+    }
+}
+
+/// Kembaran `open_move_picker_popup` untuk CardListWindow (daftar
+/// board/list dibaca dari properti window kartu; popup milik AppWindow).
+#[allow(clippy::too_many_arguments)]
+fn open_move_picker_popup_card(
+    card: &CardListWindow,
+    ui: &AppWindow,
+    list_cell: &PopupListCell,
+    flyout_cell: &FlyoutWinCell,
+    theme_cell: &ThemeWinCell,
+    state_cell: &PopupStateCell,
+    batch_cell: &BatchWinCell,
+    anchor_x: f32,
+    anchor_y: f32,
+    anchor_w: f32,
+    anchor_h: f32,
+    kind: &str,
+) {
+    let is_board = kind == "board";
+    let items: Vec<(String, String)> = {
+        let model = if is_board { card.get_detail_move_boards() } else { card.get_detail_move_lists() };
+        (0..model.row_count())
+            .filter_map(|i| model.row_data(i))
+            .map(|r| (r.id.to_string(), r.name.to_string()))
+            .collect()
+    };
+    if items.is_empty() {
+        let msg = if is_board { "Board belum termuat" } else { "Pilih board dulu" };
+        ui.set_toast(slint::SharedString::from(msg));
+        return;
+    }
+    let popup_id = if is_board { "move-board" } else { "move-list" };
+    let selected = if is_board { card.get_detail_move_board_id().to_string() } else { card.get_detail_move_list_id().to_string() };
+    let current_index = items.iter().position(|(id, _)| *id == selected).map(|i| i as i32).unwrap_or(-1);
+    if let Some(st) = state_cell.borrow().as_ref() {
+        if st.kind == popup::PopupKind::List && st.host == popup::PopupHost::App && st.id == popup_id {
+            close_popup_windows(ui, list_cell, flyout_cell, theme_cell, state_cell, batch_cell);
+            return;
+        }
+    }
+    close_popup_windows(ui, list_cell, flyout_cell, theme_cell, state_cell, batch_cell);
+    if let Some(w) = create_popup_list_window(
+        &ui.as_weak(), list_cell, flyout_cell, theme_cell, state_cell, batch_cell,
+    ) {
+        *list_cell.borrow_mut() = Some(w);
+    }
+    {
+        let mut st = move_picker_state().lock().unwrap_or_else(|e| e.into_inner());
+        st.items = items.clone();
+        st.is_board = is_board;
+    }
+    let names: Vec<slint::SharedString> = items.iter().map(|(_, n)| slint::SharedString::from(n)).collect();
+    let scale = ui.window().scale_factor();
+    let main_pos = ui.window().position();
+    if !show_popup_list(
+        ui, list_cell, state_cell, popup::PopupHost::App, popup_id, names, current_index, true,
+        (anchor_x, anchor_y, anchor_w, anchor_h), (main_pos.x, main_pos.y), scale,
+    ) {
+        deliver_popup_result(ui, popup_id, -1);
+    }
 }
 
 /// Muat board tujuan pindah kartu ke panel AppWindow (GET
@@ -20648,6 +20893,32 @@ fn main() -> Result<(), slint::PlatformError> {
             load_move_lists_into_app(ui_weak.clone(), board_id.to_string());
         });
     }
+    // Pemilih Move = PopupListWindow (sama seperti Settings).
+    {
+        let list_cell = popup_list_cell.clone();
+        let flyout_cell = flyout_win_cell.clone();
+        let theme_cell = theme_win_cell.clone();
+        let state_cell = popup_state_cell.clone();
+        let batch_cell = batch_win_cell.clone();
+        let ui_weak = ui.as_weak();
+        ui.on_open_move_picker(move |ax, ay, aw, ah, id| {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            open_move_picker_popup(
+                &ui, &list_cell, &flyout_cell, &theme_cell, &state_cell, &batch_cell,
+                ax, ay, aw, ah, id.as_str(),
+            );
+        });
+    }
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_move_picker_picked(move |idx| {
+            if let Some(ui) = ui_weak.upgrade() {
+                apply_move_picker_choice(&ui, idx);
+            }
+        });
+    }
     {
         // PUT pindah kartu + refresh penuh (kartu hilang dari list
         // lama). `spawn_trello_sync` adalah fn lokal `main()`,
@@ -22336,6 +22607,11 @@ fn main() -> Result<(), slint::PlatformError> {
         let comment_src = comment_source.clone();
         let edited_descs_cw = edited_descs.clone();
         let db_cw = db.clone();
+        let popup_list_cw = popup_list_cell.clone();
+        let popup_state_cw = popup_state_cell.clone();
+        let flyout_win_cw = flyout_win_cell.clone();
+        let theme_win_cw = theme_win_cell.clone();
+        let batch_win_cw = batch_win_cell.clone();
         let card_store_cw = trello_card_store.clone();
         let drag_state_cw = trello_drag_state.clone();
         let bar_store_cw = bar_store.clone();
@@ -23197,6 +23473,35 @@ fn main() -> Result<(), slint::PlatformError> {
                                 ui_weak_m.clone(),
                                 board_id.to_string(),
                             );
+                        });
+                    }
+                    // Pemilih Move (popup) untuk CardListWindow.
+                    {
+                        let ui_weak_m = ui_weak.clone();
+                        let w_weak_m = w.as_weak();
+                        let list_c = popup_list_cw.clone();
+                        let flyout_c = flyout_win_cw.clone();
+                        let theme_c = theme_win_cw.clone();
+                        let state_c = popup_state_cw.clone();
+                        let batch_c = batch_win_cw.clone();
+                        w.on_open_move_picker(move |ax, ay, aw, ah, id| {
+                            let (Some(card), Some(ui)) = (w_weak_m.upgrade(), ui_weak_m.upgrade()) else {
+                                return;
+                            };
+                            open_move_picker_popup_card(
+                                &card, &ui, &list_c, &flyout_c, &theme_c, &state_c, &batch_c,
+                                ax, ay, aw, ah, id.as_str(),
+                            );
+                        });
+                    }
+                    {
+                        let ui_weak_m = ui_weak.clone();
+                        let w_weak_m = w.as_weak();
+                        w.on_move_picker_picked(move |idx| {
+                            let (Some(card), Some(ui)) = (w_weak_m.upgrade(), ui_weak_m.upgrade()) else {
+                                return;
+                            };
+                            apply_move_picker_choice_card(&card, &ui, idx);
                         });
                     }
                     {

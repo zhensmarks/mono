@@ -1355,6 +1355,9 @@ export component AppWindow inherits Window {
     // idList=…&idBoard=… (TIDAK menyentuh pos).
     callback load-move-targets();
     callback select-move-board(string);
+    // Pemilih Move via PopupListWindow (satu jalur dengan Settings).
+    callback open-move-picker(length, length, length, length, string);
+    callback move-picker-picked(int);
     callback move-card(string, string, string);
     // Edit / hapus komentar sendiri (4 Des 2026): PUT / DELETE
     // /cards/{id}/actions/{actionId}/comments. Hanya komentar
@@ -2220,6 +2223,11 @@ export component AppWindow inherits Window {
     in-out property <[MoveTarget]> detail-move-lists: [];
     in-out property <string> detail-move-note: "";
     in-out property <string> detail-move-board-id: "";
+    // Nama board/list terpilih untuk field AutoCompleteBox panel Move
+    // (diisi Rust dari popup; ID di atas dipakai PUT + stale-check).
+    in-out property <string> detail-move-board-name: "";
+    in-out property <string> detail-move-list-id: "";
+    in-out property <string> detail-move-list-name: "";
     // Draft komentar (4 Des 2026) — in-out supaya Rust bisa
     // menulis hasil attach-to-comment (`![nama](url)` /
     // `[nama](url)`) ke editor komentar panel.
@@ -3621,6 +3629,9 @@ export component AppWindow inherits Window {
                     move-lists <=> root.detail-move-lists;
                     move-note <=> root.detail-move-note;
                     move-board-id <=> root.detail-move-board-id;
+                    move-board <=> root.detail-move-board-name;
+                    move-list-id <=> root.detail-move-list-id;
+                    move-list <=> root.detail-move-list-name;
                     comment-draft <=> root.detail-comment-draft;
                     duplicate-name: "#EDITING " + root.app-user-name;
                     load-comments(id) => { root.load-comments(id); }
@@ -3638,6 +3649,8 @@ export component AppWindow inherits Window {
                     attach-to-comment => { root.attach-to-comment(); }
                     load-move-targets => { root.load-move-targets(); }
                     select-move-board(id) => { root.select-move-board(id); }
+                    open-move-picker(ax, ay, aw, ah, id) => { root.open-move-picker(ax, ay, aw, ah, id); }
+                    move-picker-picked(idx) => { root.move-picker-picked(idx); }
                     move-card(b, l, n) => { root.move-card(b, l, n); }
                     save-comment-edit(id, t) => { root.save-comment-edit(id, t); }
                     delete-comment(id) => { root.delete-comment(id); }
@@ -4823,6 +4836,9 @@ export component AppWindow inherits Window {
                             move-lists <=> root.detail-move-lists;
                             move-note <=> root.detail-move-note;
                             move-board-id <=> root.detail-move-board-id;
+                    move-board <=> root.detail-move-board-name;
+                    move-list-id <=> root.detail-move-list-id;
+                    move-list <=> root.detail-move-list-name;
                             comment-draft <=> root.detail-comment-draft;
                             duplicate-name: "#EDITING " + root.app-user-name;
                             load-comments(id) => { root.load-comments(id); }
@@ -4840,6 +4856,8 @@ export component AppWindow inherits Window {
                             attach-to-comment => { root.attach-to-comment(); }
                             load-move-targets => { root.load-move-targets(); }
                             select-move-board(id) => { root.select-move-board(id); }
+                    open-move-picker(ax, ay, aw, ah, id) => { root.open-move-picker(ax, ay, aw, ah, id); }
+                    move-picker-picked(idx) => { root.move-picker-picked(idx); }
                             move-card(b, l, n) => { root.move-card(b, l, n); }
                             save-comment-edit(id, t) => { root.save-comment-edit(id, t); }
                             delete-comment(id) => { root.delete-comment(id); }
