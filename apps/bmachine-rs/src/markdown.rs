@@ -624,7 +624,20 @@ pub fn parse_markdown(src: &str, width_px: f32, base_font_px: f32) -> Vec<MdLine
         if para.is_empty() {
             return;
         }
-        let rows = std::mem::take(para);
+        let mut rows = std::mem::take(para);
+        // Baris kosong di ekor = pemisah ke blok berikutnya: buang dari
+        // teks selectable (jaraknya dari gap blok).
+        let mut trail_blanks = 0usize;
+        while rows.last().map(|l| l.trim().is_empty()).unwrap_or(false) {
+            rows.pop();
+            trail_blanks += 1;
+        }
+        if rows.is_empty() {
+            return;
+        }
+        // Trail blank TIDAK jadi MdLine sendiri: jarak antar blok sudah
+        // datang dari gap 8px blok (Blank terpisah malah memutus seleksi).
+        let push_trail = |_out: &mut Vec<MdLine>, _n: usize| {};
         // Paragraf POLOS (semua baris = tepat satu segmen Plain,
         // tanpa markup apa pun) → SATU MdLine ber-"text". MarkdownView
         // (ui/trello-detail.slint) merendernya sebagai SATU TextInput
@@ -652,9 +665,16 @@ pub fn parse_markdown(src: &str, width_px: f32, base_font_px: f32) -> Vec<MdLine
                 segments: vec![],
                 gap: 8.0,
             });
+            push_trail(out, trail_blanks);
             return;
         }
+        // Baris kosong di tengah paragraf bukan pemutus seleksi: paragraf
+        // polos yang dipisah baris kosong tetap SATU blok multi-baris
+        // (drag bisa turun melewatinya, seperti Trello).
         let all_plain = rows.iter().all(|l| {
+            if l.trim().is_empty() {
+                return true;
+            }
             let s = parse_inline(l);
             s.len() == 1 && s[0].kind == MdSegKind::Plain
         });
@@ -673,6 +693,7 @@ pub fn parse_markdown(src: &str, width_px: f32, base_font_px: f32) -> Vec<MdLine
                 segments,
                 gap: 8.0,
             });
+            push_trail(out, trail_blanks);
             return;
         }
         let n = rows.len();
@@ -724,11 +745,16 @@ pub fn parse_markdown(src: &str, width_px: f32, base_font_px: f32) -> Vec<MdLine
             continue;
         }
 
-        // Baris kosong = pemisah blok.
+        // Baris kosong = pemisah blok, TAPI tetap dicatat di paragraf
+        // berjalan supaya blok polos berikutnya menyambung (selectable
+        // ala Trello). flush_para memisahkan blank di ekor.
         if stripped.is_empty() {
-            flush_para(&mut out, &mut para);
-            // Trello merapatkan baris kosong beruntun jadi satu jarak.
-            if out.last().map(|l| l.kind) != Some(MdLineKind::Blank) {
+            if !para.is_empty() {
+                // Masih di tengah paragraf: blank ikut ke blok selectable
+                // (drag bisa turun melewatinya, ala Trello).
+                para.push(String::new());
+            } else if out.last().map(|l| l.kind) != Some(MdLineKind::Blank) {
+                // Di antara blok bergaya: tetap satu Blank (jarak).
                 out.push(MdLine::blank());
             }
             i += 1;
@@ -870,6 +896,19 @@ pub fn parse_markdown(src: &str, width_px: f32, base_font_px: f32) -> Vec<MdLine
         }
 
         // Baris biasa = paragraf (satu baris = satu baris render).
+        // Blok bersintaks (list/heading/quote/kode) mengakhiri paragraf;
+        // sesudah blank hanya teks polos yang boleh menyambung.
+        if !para.is_empty() && para.iter().any(|l| l.trim().is_empty()) {
+            let is_plain = {
+                let segs = parse_inline(line);
+                !line.trim().is_empty()
+                    && segs.len() == 1
+                    && segs[0].kind == MdSegKind::Plain
+            };
+            if !is_plain {
+                flush_para(&mut out, &mut para);
+            }
+        }
         para.push(line.to_string());
         i += 1;
     }
@@ -1254,19 +1293,46 @@ mod tests {
         assert_eq!(one[0].segments.len(), 1);
         assert!(!one[0].text.is_empty());
         // Baris mengandung markup BUKAN blok polos (tetap per segmen).
-        let mixed = parse_markdown("polos\n**tebal**", 360.0, 12.0);
-        assert!(mixed.iter().all(|l| l.text.is_empty()));
-        assert!(mixed
-            .iter()
-            .any(|l| l.segments.iter().any(|s| s.kind == MdSegKind::Bold)));
+        // Paragraf multi-baris digabung jadi SATU blok polos (markup
+        // di-strip) supaya seleksi lintas baris seperti Trello.
+        let mixed = parse_markdown("polos
+**tebal**", 360.0, 12.0);
+        assert_eq!(mixed.len(), 1);
+        assert_eq!(mixed[0].text, "polos
+tebal");
+    }
+
+    #[test]
+    fn blank_line_between_plain_paragraphs_stays_selectable() {
+        // Baris kosong di antara dua paragraf polos tidak boleh memutus
+        // blok seleksi: dulu tiap paragraf jadi TextInput sendiri dan
+        // baris kosong = MdLine Blank 6px -> drag berhenti di situ.
+        // Sekarang paragraf yang hanya dipisah baris kosong digabung
+        // jadi SATU blok multi-baris (baris kosong ikut di dalam teks).
+        let md = "NAMA SISWA DAN GURU KEBESARAN TOLONG DIPERKECIL
+
+GELAR GURU S.Pd BUKAN S.PD
+
+Gina Alusihana, S.Pd";
+        let lines = parse_markdown(md, 360.0, 12.0);
+        let blocks: Vec<&MdLine> = lines.iter().filter(|l| !l.text.is_empty()).collect();
+        assert_eq!(blocks.len(), 1, "harus satu blok seleksi, dapat {blocks:?}");
+        assert_eq!(blocks[0].text, md);
+        // Baris kosong beruntun dirapatkan, tidak ada Blank tersisa.
+        assert!(lines.iter().all(|l| l.kind != MdLineKind::Blank));
     }
 
     #[test]
     fn empty_and_plain_text() {
         assert!(parse_markdown("", 360.0, 12.0).is_empty());
         let lines = parse_markdown("NAMA SEKOLAH : MI MANARATUL ISLAM\n\nALAMAT : Jl. Madrasah No.12", 360.0, 12.0);
+        // Dua paragraf yang hanya dipisah baris kosong = SATU blok
+        // selectable (drag bisa turun melewati baris kosong ala Trello).
         let paras: Vec<&MdLine> = lines.iter().filter(|l| l.kind == MdLineKind::Para).collect();
-        assert_eq!(paras.len(), 2);
+        assert_eq!(paras.len(), 1);
+        assert_eq!(paras[0].text, "NAMA SEKOLAH : MI MANARATUL ISLAM
+
+ALAMAT : Jl. Madrasah No.12");
     }
 
     #[test]
@@ -1290,4 +1356,5 @@ mod tests {
         // Offset byte di tengah karakter multi-byte dijepit ke boundary.
         assert_eq!(md_insert("bold", "aé b", 2, 2), "aé**teks tebal** b");
     }
+
 }

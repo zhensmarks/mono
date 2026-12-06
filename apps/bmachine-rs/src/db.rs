@@ -592,7 +592,7 @@ mod tests {
         fs::write(&txt, "ini bukan database, hanya teks biasa").unwrap();
         let err = DatabaseService::validate_bmachine_db(&txt).unwrap_err();
         assert!(
-            err.contains("bukan database BMachine yang valid"),
+            err.contains("bukan database BMachine/BmaSlint yang valid"),
             "pesan tak jelas: {}",
             err
         );
@@ -690,7 +690,7 @@ mod tests {
         fs::write(&txt, "bukan sqlite sama sekali").unwrap();
         let err = live.import_database(&txt).unwrap_err();
         assert!(
-            err.contains("bukan database BMachine yang valid"),
+            err.contains("bukan database BMachine/BmaSlint yang valid"),
             "pesan tak jelas: {}",
             err
         );
