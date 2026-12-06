@@ -639,7 +639,7 @@ export component FlyoutWindow inherits Window {
     in property <image> avatar-image;
     in property <bool> avatar-set;
     in property <string> user-initial;
-    callback close();
+    callback close-requested();
     callback open-settings();
     callback open-report-bug();
     callback open-update();
@@ -660,7 +660,7 @@ export component FlyoutWindow inherits Window {
         focus-on-click: false;
         KeyBinding {
             keys: @keys(Escape);
-            activated => { root.close(); }
+            activated => { root.close-requested(); }
         }
 
         flyout-content := VerticalLayout {
@@ -684,7 +684,7 @@ export component FlyoutWindow inherits Window {
                     logpanel-visible <=> root.logpanel-visible;
                     dynamic-bar-visible <=> root.dynamic-bar-visible;
                     toggle-style: root.toggle-style;
-                    close() => { root.close(); }
+                    close() => { root.close-requested(); }
                     open-settings() => { root.open-settings(); }
                     open-report-bug() => { root.open-report-bug(); }
                     open-update() => { root.open-update(); }
@@ -805,7 +805,7 @@ export component FlyoutWindow inherits Window {
                             logpanel-visible <=> root.logpanel-visible;
                             dynamic-bar-visible <=> root.dynamic-bar-visible;
                             toggle-style: root.toggle-style;
-                            close() => { root.close(); }
+                            close() => { root.close-requested(); }
                             open-settings() => { root.open-settings(); }
                             open-report-bug() => { root.open-report-bug(); }
                             open-update() => { root.open-update(); }
@@ -841,7 +841,7 @@ export component FlyoutWindow inherits Window {
                     height: 100%;
                     pointer-event(ev) => {
                         if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
-                            root.close();
+                            root.close-requested();
                         }
                     }
                 }
@@ -858,7 +858,7 @@ export component FlyoutWindow inherits Window {
                     logpanel-visible <=> root.logpanel-visible;
                     dynamic-bar-visible <=> root.dynamic-bar-visible;
                     toggle-style: root.toggle-style;
-                    close() => { root.close(); }
+                    close() => { root.close-requested(); }
                     open-settings() => { root.open-settings(); }
                     open-report-bug() => { root.open-report-bug(); }
                     open-update() => { root.open-update(); }
@@ -939,7 +939,7 @@ export component FlyoutWindow inherits Window {
                         logpanel-visible <=> root.logpanel-visible;
                         dynamic-bar-visible <=> root.dynamic-bar-visible;
                         toggle-style: root.toggle-style;
-                        close() => { root.close(); }
+                        close() => { root.close-requested(); }
                         open-settings() => { root.open-settings(); }
                         open-report-bug() => { root.open-report-bug(); }
                         open-update() => { root.open-update(); }
@@ -1112,13 +1112,13 @@ export component AppWindow inherits Window {
     in-out property <string> app-stage: "splash";
     in-out property <int> splash-progress: 0;
     in-out property <string> splash-status: "Memuat...";
-    in-out property <string> splash-version: "VERSION 15.15.3";
+    in-out property <string> splash-version: "";
     in-out property <string> splash-log1: "";
     in-out property <string> splash-log2: "";
     in-out property <string> splash-log3: "";
 
     in-out property <string> dialog-open: ""; // "" | "EXIT" | "UPDATE"
-    in-out property <string> update-latest-version: "v8.4.0";
+    in-out property <string> update-latest-version: "";
     in-out property <string> update-size-text: "147 MB";
     in-out property <string> update-notes: "• Checklist Trello auto-refresh\n• Pembaruan skrip master & action";
 

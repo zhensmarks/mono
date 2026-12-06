@@ -605,10 +605,12 @@ export component TrelloDetailPanel inherits Rectangle {
     // keluhan abeng 6 Des 2026 "bukan seperti autocompletebox biasa"):
     // daftar hanya terbuka saat field difokus / teks beda dari pilihan.
     // Setelah item dipilih, teks == nama pilihan -> daftar menutup.
+    // Fokus juga membuka daftar walau sudah ada pilihan (Avalonia:
+    // dropdown terbuka saat fokus + MinimumPrefixLength 0).
     property <bool> mb-drop: root.move-board-query != root.move-board
-        || (mb-input.has-focus && root.move-board == "");
+        || mb-input.has-focus;
     property <bool> ml-drop: root.move-board-id != "" && (root.move-list-query != root.move-list
-        || (ml-input.has-focus && root.move-list == ""));
+        || ml-input.has-focus);
     // Enter di field: baris yang namanya sama persis (case-insensitive)
     // memilih dirinya sendiri (pola `changed` per baris — hanya satu
     // baris yang exact sehingga tidak ada balapan assignment).
@@ -616,6 +618,11 @@ export component TrelloDetailPanel inherits Rectangle {
     // jadi baris teratas = hasil terbaik; paritas tekan-Enter Avalonia).
     in-out property <int> mb-enter-seq: 0;
     in-out property <int> ml-enter-seq: 0;
+    // Slot baris cocok PERTAMA saat Enter: setiap baris q-match
+    // mengisi kalau masih kosong (urutan model = urutan tampil), jadi
+    // hanya baris teratas yang mengomit. Direset saat seq berubah.
+    property <string> mb-first-slot: "";
+    property <string> ml-first-slot: "";
     // ID action komentar yang sedang diedit ("": tidak mengedit —
     // kirim = komentar baru). Diisi tombol EDIT baris komentar.
     property <string> editing-comment-id: "";
@@ -1788,9 +1795,8 @@ export component TrelloDetailPanel inherits Rectangle {
                             height: 16px;
                         }
                         // Autocomplete board (item 8, 4 Des 2026): kotak ketik untuk
-                        // mencari cepat — daftar di bawahnya tersaring mengikuti teks
-                        // (prefix, case-insensitive). Slint tak punya `contains`, jadi
-                        // dipakai `starts-with` (perilaku autocomplete yang lazim).
+                        // mencari cepat — daftar di bawahnya tersaring CONTAINS
+                        // tak peka huruf (lihat komentar di baris for b).
                         Rectangle {
                             height: 30px;
                             background: Design.bg-input;
@@ -1806,7 +1812,7 @@ export component TrelloDetailPanel inherits Rectangle {
                                 font-size: 12px;
                                 color: Design.text-primary;
                                 single-line: true;
-                                accepted => { root.mb-enter-seq += 1; }
+                                accepted => { root.mb-first-slot = ""; root.mb-enter-seq += 1; }
                             }
                             Text {
                                 text: "Cari board…";
@@ -1845,18 +1851,25 @@ export component TrelloDetailPanel inherits Rectangle {
                             // kosong = semua cocok.
                             property <bool> q-match: root.mb-drop && (root.move-board-query == ""
                                 || b.name.to-lowercase().replace-all(root.move-board-query.to-lowercase(), "") != b.name.to-lowercase());
-                            property <bool> enter-target: self.q-match && root.mb-enter-seq != 0;
                             // Properti milik baris ini (bukan root) supaya
                             // handler `changed` sah di elemen ini.
                             property <int> enter-seq: root.mb-enter-seq;
                             changed enter-seq => {
-                                if (self.enter-target && root.move-board-id != b.id) {
+                                // Isi slot kalau kosong -> hanya baris cocok
+                                // PERTAMA (urutan model) yang mengomit.
+                                if (root.mb-first-slot == "" && self.q-match) {
+                                    root.mb-first-slot = b.id;
+                                }
+                                if (root.mb-first-slot == b.id && root.move-board-id != b.id) {
                                     root.move-board-id = b.id;
                                     root.move-board = b.name;
                                     root.move-list-id = "";
                                     root.move-list = "";
                                     root.move-list-query = "";
                                     root.select-move-board(b.id);
+                                    // Query = nama -> mb-drop false -> daftar
+                                    // menutup (paritas AutoCompleteBox).
+                                    root.move-board-query = b.name;
                                 }
                             }
                             height: q-match ? 32px : 0px;
@@ -1932,7 +1945,7 @@ export component TrelloDetailPanel inherits Rectangle {
                     font-size: 12px;
                     color: Design.text-primary;
                     single-line: true;
-                    accepted => { root.ml-enter-seq += 1; }
+                    accepted => { root.ml-first-slot = ""; root.ml-enter-seq += 1; }
                     // Paritas C#: AutoCompleteBox list IsEnabled saat
                     // board terpilih (CardDetailPanelHost.axaml:531).
                     enabled: root.move-board-id != "";
@@ -1976,12 +1989,15 @@ export component TrelloDetailPanel inherits Rectangle {
                             property <bool> q-match: root.ml-drop
                                 && (root.move-list-query == ""
                                     || l.name.to-lowercase().replace-all(root.move-list-query.to-lowercase(), "") != l.name.to-lowercase());
-                            property <bool> enter-target: self.q-match && root.ml-enter-seq != 0;
                             property <int> enter-seq: root.ml-enter-seq;
                             changed enter-seq => {
-                                if (self.enter-target && root.move-list-id != l.id) {
+                                if (root.ml-first-slot == "" && self.q-match) {
+                                    root.ml-first-slot = l.id;
+                                }
+                                if (root.ml-first-slot == l.id && root.move-list-id != l.id) {
                                     root.move-list-id = l.id;
                                     root.move-list = l.name;
+                                    root.move-list-query = l.name;
                                 }
                             }
                             height: q-match ? 32px : 0px;

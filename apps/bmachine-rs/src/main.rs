@@ -6431,7 +6431,7 @@ fn create_flyout_window(
         let theme_cell = theme_cell.clone();
         let state_cell = state_cell.clone();
         let batch_cell = batch_cell.clone();
-        w.on_close(move || {
+        w.on_close_requested(move || {
             let Some(ui) = ui_weak.upgrade() else {
                 return;
             };

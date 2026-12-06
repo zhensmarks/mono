@@ -240,8 +240,8 @@ export component ExitConfirmDialog inherits Rectangle {
 }
 
 export component UpdateDialog inherits Rectangle {
-    in property <string> latest-version: "v8.4.0";
-    in property <string> current-version: "v8.3.0";
+    in property <string> latest-version: "";
+    in property <string> current-version: "";
     in property <string> size-text: "147 MB";
     in property <string> notes: "• Checklist Trello auto-refresh\n• Pembaruan skrip master & action";
     callback applied();
