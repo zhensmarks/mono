@@ -778,6 +778,28 @@ fn which_exists(prog: &str) -> bool {
 /// - Linux: `xclip` → `xsel` → `wl-copy` (yang pertama ada).
 /// Teks dikirim lewat stdin supaya karakter aneh (spasi, `&`, dll)
 /// tidak pecah di shell.
+/// Riwayat clipboard "Board" (Dynanotch): nomor urut clipboard OS.
+/// Berubah tiap ada yang meng-copy, jadi dipakai untuk mendeteksi isi
+/// baru tanpa hook global. 0 = tidak tersedia.
+#[cfg(target_os = "windows")]
+pub fn clipboard_sequence() -> u32 {
+    use std::ffi::c_void;
+    unsafe extern "system" {
+        fn GetClipboardSequenceNumber() -> u32;
+    }
+    unsafe { GetClipboardSequenceNumber() }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn clipboard_sequence() -> u32 {
+    0
+}
+
+/// Isi clipboard sebagai teks ("" bila bukan teks / kosong).
+pub fn clipboard_text() -> String {
+    paste_from_clipboard().unwrap_or_default()
+}
+
 pub fn copy_to_clipboard(text: &str) -> Result<(), String> {
     use std::io::Write;
     #[cfg(target_os = "windows")]

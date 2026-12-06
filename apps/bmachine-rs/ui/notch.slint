@@ -281,6 +281,8 @@ export component NotchIsland inherits Rectangle {
     in property <int> todo-done-count: 0;       // jumlah selesai (diisi Rust)
     // --- Shelf (§9.5) — diisi Rust ---
     in property <[string]> shelf-paths: [];
+    // Board (Dynanotch): riwayat clipboard terakhir, teks pendek.
+    in property <[string]> board-items: [];
     in property <[string]> shelf-names: [];
     in property <[string]> shelf-details: [];
     in property <[bool]> shelf-is-image: [];
@@ -369,6 +371,8 @@ export component NotchIsland inherits Rectangle {
     callback todo-edit(int, string);
     callback todo-delete(int);
     callback shelf-add();
+    callback board-copy(int);
+    callback board-clear();
     callback shelf-open(int);
     callback shelf-unpin(int);
     callback shelf-clear();
@@ -399,7 +403,7 @@ export component NotchIsland inherits Rectangle {
     // timer sendiri 2,2/4 dtk); kalau tidak, notice runtuh
     // ~650ms setelah muncul saat kursor di luar island.
     property <bool> is-notice-mode: root.island-mode == "notice" || root.island-mode == "headphones" || root.island-mode == "charging";
-    property <bool> is-panel: root.island-mode == "music" || root.island-mode == "focus" || root.island-mode == "water" || root.island-mode == "shelf" || root.island-mode == "todo" || root.island-mode == "calendar";
+    property <bool> is-panel: root.island-mode == "music" || root.island-mode == "focus" || root.island-mode == "water" || root.island-mode == "shelf" || root.island-mode == "board" || root.island-mode == "todo" || root.island-mode == "calendar";
     property <bool> is-lyrics: root.island-mode == "lyrics";
     property <bool> is-notice: root.island-mode == "headphones" || root.island-mode == "charging" || root.island-mode == "notice";
     // Compact: pet selalu 84×84 (blob); pill 150×32 (atau 225
@@ -854,14 +858,15 @@ export component NotchIsland inherits Rectangle {
         if (root.last-page == "music") { root.open-page("focus"); }
         else if (root.last-page == "focus") { root.open-page("water"); }
         else if (root.last-page == "water") { root.open-page("shelf"); }
-        else if (root.last-page == "shelf") { root.open-page("todo"); }
+        else if (root.last-page == "shelf") { root.open-page("board"); }
         else if (root.last-page == "todo") { root.open-page("calendar"); }
         else { root.open-page("music"); }
     }
     function nav-prev() {
         if (root.last-page == "music") { root.open-page("calendar"); }
         else if (root.last-page == "calendar") { root.open-page("todo"); }
-        else if (root.last-page == "todo") { root.open-page("shelf"); }
+        else if (root.last-page == "todo") { root.open-page("board"); }
+        else if (root.last-page == "board") { root.open-page("shelf"); }
         else if (root.last-page == "shelf") { root.open-page("water"); }
         else if (root.last-page == "water") { root.open-page("focus"); }
         else { root.open-page("music"); }
@@ -871,8 +876,9 @@ export component NotchIsland inherits Rectangle {
         if (page == "focus") { return 1; }
         if (page == "water") { return 2; }
         if (page == "shelf") { return 3; }
-        if (page == "todo") { return 4; }
-        if (page == "calendar") { return 5; }
+        if (page == "board") { return 4; }
+        if (page == "todo") { return 5; }
+        if (page == "calendar") { return 6; }
         return 0;
     }
     function page-at(index: int) -> string {
@@ -880,8 +886,9 @@ export component NotchIsland inherits Rectangle {
         if (index == 1) { return "focus"; }
         if (index == 2) { return "water"; }
         if (index == 3) { return "shelf"; }
-        if (index == 4) { return "todo"; }
-        if (index == 5) { return "calendar"; }
+        if (index == 4) { return "board"; }
+        if (index == 5) { return "todo"; }
+        if (index == 6) { return "calendar"; }
         return "music";
     }
     function fmt-time(total-secs: int) -> string {
@@ -1186,7 +1193,7 @@ export component NotchIsland inherits Rectangle {
                 // judul tidak boleh menabrak klaster tengah / tombol.
                 width: 115px;
                 overflow: elide;
-                text: root.panel-content == "music" ? "Music" : (root.panel-content == "focus" ? "Focus" : (root.panel-content == "water" ? "Water" : (root.panel-content == "shelf" ? "Shelf" : (root.panel-content == "todo" ? "Todo" : "Kalender"))));
+                text: root.panel-content == "music" ? "Music" : (root.panel-content == "focus" ? "Focus" : (root.panel-content == "water" ? "Water" : (root.panel-content == "shelf" ? "Shelf" : (root.panel-content == "board" ? "Board" : (root.panel-content == "todo" ? "Todo" : "Kalender")))));
                 font-size: 15px; font-weight: 600; color: root.ink;
             }
             HorizontalLayout {
@@ -1247,7 +1254,7 @@ export component NotchIsland inherits Rectangle {
             // dots nyaris menempel sudut bawah panel).
             y: root.body-h - 14px; width: 100%; height: 8px;
             spacing: 4.5px; alignment: center;
-            for i in 6 : Rectangle {
+            for i in 7 : Rectangle {
                 width: root.page-index(root.last-page) == i ? 15px : 3.6px;
                 height: 3.6px;
                 background: root.page-index(root.last-page) == i ? root.ink : root.ink.transparentize(0.6);
@@ -1687,6 +1694,42 @@ export component NotchIsland inherits Rectangle {
                     background: transparent;
                     Text { text: "CLEAR"; font-size: 9.5px; color: #808080; horizontal-alignment: center; vertical-alignment: center; }
                     TouchArea { width: 100%; height: 100%; clicked => { root.shelf-clear(); } }
+                }
+            }
+        }
+        // ===== Halaman Board (Dynanotch): riwayat clipboard =====
+        if root.panel-content == "board" : Rectangle {
+            width: 100%; height: 100%;
+            if root.board-items.length == 0 : Rectangle {
+                x: 44px; y: 33px; width: 336px; height: 90px;
+                background: #080808; border-radius: 9px;
+                VerticalLayout {
+                    alignment: center; spacing: 4px;
+                    Text { text: "Belum ada riwayat salin"; font-size: 13px; color: root.ink; horizontal-alignment: center; }
+                    Text { text: "Copy teks apa pun · klik item untuk salin ulang"; font-size: 9.5px; color: #808080; horizontal-alignment: center; }
+                }
+            }
+            if root.board-items.length > 0 : VerticalLayout {
+                x: 44px; y: 33px; width: 336px; spacing: 3px;
+                for i in min(root.board-items.length, 3) : Rectangle {
+                    height: 26px;
+                    background: #0d0d0d; border-radius: 7px;
+                    Text {
+                        x: 8px; width: parent.width - 16px; height: 100%;
+                        text: root.board-items[i];
+                        font-size: 10.5px; color: root.ink;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    TouchArea { width: 100%; height: 100%; clicked => { root.board-copy(i); } }
+                }
+            }
+            HorizontalLayout {
+                x: 56px; y: 11px; spacing: 6px;
+                if root.board-items.length > 0 : Rectangle {
+                    width: 44px; height: 16px;
+                    Text { text: "CLEAR"; font-size: 9.5px; color: #808080; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { width: 100%; height: 100%; clicked => { root.board-clear(); } }
                 }
             }
         }

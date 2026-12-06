@@ -1171,6 +1171,10 @@ struct BarState {
     /// (`Settings.Notch.SitReminder*`), dibaca timer 250ms.
     pub sit_reminder_min: i32,
     pub sit_reminder_on: bool,
+    /// Board (Dynanotch): riwayat clipboard terbaru (maks 20, teks
+    /// pendek) + nomor urut clipboard terakhir yang sudah dibaca.
+    pub board_items: Vec<String>,
+    pub board_last_seq: u32,
 }
 
 impl Default for BarState {
@@ -1192,6 +1196,8 @@ impl Default for BarState {
             lyrics: None,
             sit_reminder_min: 45,
             sit_reminder_on: true,
+            board_items: Vec::new(),
+            board_last_seq: 0,
         }
     }
 }
@@ -1250,6 +1256,12 @@ fn load_notch_island_from_db(bar_store: &BarStore, db: &Option<Arc<Mutex<Databas
     }
     if let Some(v) = guard.get("Settings.Notch.WaterReminderOn") {
         st.water.reminder_on = v != "false" && v != "False" && v != "0";
+    }
+    // Board (Dynanotch) — riwayat clipboard terakhir.
+    if let Some(v) = guard.get("Settings.Notch.BoardItems") {
+        if let Ok(items) = serde_json::from_str::<Vec<String>>(&v) {
+            st.board_items = items;
+        }
     }
     // Pengingat gerak (Dynanotch) — interval menit + on/off.
     if let Some(v) = guard.get("Settings.Notch.SitReminderMin") {
@@ -1335,6 +1347,18 @@ fn save_notch_todo(db: &Option<Arc<Mutex<DatabaseService>>>, t: &notch_state::To
 }
 
 /// Simpan Shelf ke DB.
+/// Simpan Board (riwayat clipboard) ke DB.
+fn save_notch_board(db: &Option<Arc<Mutex<DatabaseService>>>, items: &[String]) {
+    let Some(db_mutex) = db else {
+        return;
+    };
+    if let Ok(mut guard) = db_mutex.lock() {
+        if let Ok(json) = serde_json::to_string(items) {
+            let _ = guard.set("Settings.Notch.BoardItems", &json, "String");
+        }
+    }
+}
+
 fn save_notch_shelf(db: &Option<Arc<Mutex<DatabaseService>>>, s: &notch_state::ShelfState) {
     let Some(db_mutex) = db else {
         return;
@@ -1370,6 +1394,12 @@ fn push_notch_to_bar(
     w.set_notch_water_chart(slint::ModelRc::new(slint::VecModel::from(
         st.water.chart_last10(),
     )));
+    let board: Vec<slint::SharedString> = st
+        .board_items
+        .iter()
+        .map(|t| slint::SharedString::from(t.as_str()))
+        .collect();
+    w.set_notch_board_items(slint::ModelRc::new(slint::VecModel::from(board)));
     w.set_notch_water_reminder_min(st.water.reminder_min);
     w.set_notch_water_reminder_on(st.water.reminder_on);
     let texts: Vec<slint::SharedString> = st
@@ -5813,6 +5843,28 @@ fn open_dynamic_bar_window(
                         save_notch_shelf(&db_su, &st.shelf);
                     }
                     refresh_su();
+                });
+                let store_bc = bar_store.clone();
+                w.on_notch_board_copy(move |idx| {
+                    let idx = idx as usize;
+                    let text = if let Ok(st) = store_bc.lock() {
+                        st.board_items.get(idx).cloned()
+                    } else {
+                        None
+                    };
+                    if let Some(text) = text {
+                        let _ = platform::copy_to_clipboard(&text);
+                    }
+                });
+                let store_bcl = bar_store.clone();
+                let db_bcl = db.clone();
+                let refresh_bcl = refresh_s.clone();
+                w.on_notch_board_clear(move || {
+                    if let Ok(mut st) = store_bcl.lock() {
+                        st.board_items.clear();
+                        save_notch_board(&db_bcl, &st.board_items);
+                    }
+                    refresh_bcl();
                 });
                 let store_sc = bar_store.clone();
                 let db_sc = db.clone();
@@ -29882,6 +29934,7 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         let bar_cell_tick = bar_win_cell.clone();
         let bar_store_tick = bar_store.clone();
+        let db_tick = db.clone();
         let ui_weak_tick = ui.as_weak();
         let media_rx_tick = media_rx.clone();
         _notch_tick_timer.start(
@@ -29916,6 +29969,41 @@ fn main() -> Result<(), slint::PlatformError> {
                         idle_ticks = 0;
                     }
                     *g = (idle_ticks, fired, interval);
+                }
+                // Board (Dynanotch): nomor urut clipboard berubah =
+                // ada salinan baru. Baca teksnya, simpan ke depan
+                // riwayat (maks 20, dedupe), persist ke DB.
+                {
+                    let seq = platform::clipboard_sequence();
+                    if seq != 0 {
+                        let mut need_persist = false;
+                        if let Ok(mut st) = bar_store_tick.lock() {
+                            if seq != st.board_last_seq {
+                                st.board_last_seq = seq;
+                                let text = platform::clipboard_text();
+                                let t: String = text.chars().take(160).collect();
+                                if !t.trim().is_empty() {
+                                    st.board_items.retain(|x| x != &t);
+                                    st.board_items.insert(0, t);
+                                    st.board_items.truncate(20);
+                                    need_persist = true;
+                                }
+                            }
+                        }
+                        if need_persist {
+                            if let Some(db_mutex) = db_tick.as_ref() {
+                                let items = bar_store_tick
+                                    .lock()
+                                    .map(|st| st.board_items.clone())
+                                    .unwrap_or_default();
+                                if let Ok(mut guard) = db_mutex.lock() {
+                                    if let Ok(json) = serde_json::to_string(&items) {
+                                        let _ = guard.set("Settings.Notch.BoardItems", &json, "String");
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 // Focus: cek deadline (selesai → toast + bunyi).
                 let mut focus_finished = false;
