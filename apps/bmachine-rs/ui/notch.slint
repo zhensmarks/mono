@@ -1191,8 +1191,11 @@ export component NotchIsland inherits Rectangle {
                 }
                 Text { text: root.clock-text; font-size: 13px; font-weight: 700; color: root.ink; overflow: elide; }
             }
+            // Polish (6 Des 2026): dulu x tetap 386px (asumsi body 420)
+            // -> di notice 310/320px meluber keluar panel. Kini menempel
+            // ke tepi kanan body (22px margin, sama dengan tombol ›).
             NotchWaveBars {
-                x: 386px; y: 11px;
+                x: root.body-w - 34px; y: 11px;
                 playing: root.playing;
                 reduce-motion: root.reduce-motion;
                 ink: root.ink;
@@ -1202,14 +1205,14 @@ export component NotchIsland inherits Rectangle {
         // disembunyikan di Music/Lyrics; Next disembunyikan di Lyrics.
         if root.panel-content != "music" && root.panel-content != "lyrics" : Rectangle {
             x: 11px; y: (root.body-h - 22px) / 2; width: 22px; height: 22px;
-            background: #474747; border-radius: 11px;
-            Text { text: "‹"; font-size: 14px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+            background: root.ink.transparentize(0.72); border-radius: 11px;
+            Text { text: "‹"; font-size: 14px; color: root.ink; horizontal-alignment: center; vertical-alignment: center; }
             TouchArea { width: 100%; height: 100%; clicked => { root.nav-prev(); } }
         }
         if root.panel-content != "lyrics" : Rectangle {
             x: root.body-w - 36px; y: (root.body-h - 22px) / 2; width: 22px; height: 22px;
-            background: #474747; border-radius: 11px;
-            Text { text: "›"; font-size: 14px; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+            background: root.ink.transparentize(0.72); border-radius: 11px;
+            Text { text: "›"; font-size: 14px; color: root.ink; horizontal-alignment: center; vertical-alignment: center; }
             TouchArea { width: 100%; height: 100%; clicked => { root.nav-next(); } }
         }
         // Dots halaman (bawah, 6 dot; aktif 15 lebar putih).
@@ -1220,7 +1223,7 @@ export component NotchIsland inherits Rectangle {
             for i in 6 : Rectangle {
                 width: root.page-index(root.last-page) == i ? 15px : 3.6px;
                 height: 3.6px;
-                background: root.page-index(root.last-page) == i ? #ffffff : #737373;
+                background: root.page-index(root.last-page) == i ? root.ink : root.ink.transparentize(0.6);
                 border-radius: 1.8px;
                 animate width { duration: root.d-dots; easing: cubic-bezier(0.34, 1.32, 0.5, 1.0); }
                 TouchArea { width: 100%; height: 100%; clicked => { root.open-page(root.page-at(i)); } }
@@ -1252,16 +1255,17 @@ export component NotchIsland inherits Rectangle {
                 overflow: elide;
             }
             Text { x: 25px; y: 81px; width: 45px; text: root.media-position-text; font-size: 13px; color: root.ink; }
+            // Polish: bar mengikuti lebar panel (dulu 260px tetap).
             Rectangle {
-                x: 77px; y: 88px; width: 260px; height: 4px;
-                background: #3d3d3d; border-radius: 2px;
+                x: 77px; y: 88px; width: root.body-w - 160px; height: 4px;
+                background: root.ink.transparentize(0.76); border-radius: 2px;
                 Rectangle {
-                    width: root.media-duration-ms > 0 ? clamp(root.media-position-ms * 260 / root.media-duration-ms, 0, 260) * 1px : 0px;
+                    width: root.media-duration-ms > 0 ? clamp(root.media-position-ms / root.media-duration-ms, 0, 1) * (root.body-w - 160px) : 0px;
                     height: 4px;
                     background: root.ink; border-radius: 2px;
                 }
             }
-            Text { x: 345px; y: 81px; width: 50px; text: root.media-duration-text; font-size: 13px; color: root.ink; horizontal-alignment: right; }
+            Text { x: root.body-w - 75px; y: 81px; width: 50px; text: root.media-duration-text; font-size: 13px; color: root.ink; horizontal-alignment: right; }
             Rectangle {
                 x: 42px; y: 106px; width: 22px; height: 24px;
                 SvgIcon { name: "message-circle"; size: 16px; icon-color: #808080; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
@@ -1304,7 +1308,7 @@ export component NotchIsland inherits Rectangle {
             Text { x: 100px; y: 36px; width: 140px; text: root.media-has-media ? root.media-title : "Tidak ada media"; font-size: 15px; font-weight: 600; color: root.ink; overflow: elide; }
             Text { x: 100px; y: 58px; width: 140px; text: root.media-has-media ? root.media-artist : "Putar musik dulu"; font-size: 11.5px; color: #808080; overflow: elide; }
             Rectangle {
-                x: 77px; y: 88px; width: 108px; height: 4px; background: #3d3d3d; border-radius: 2px;
+                x: 77px; y: 88px; width: 108px; height: 4px; background: root.ink.transparentize(0.76); border-radius: 2px;
                 Rectangle {
                     width: root.media-duration-ms > 0 ? clamp(root.media-position-ms * 108 / root.media-duration-ms, 0, 108) * 1px : 0px;
                     height: 4px;
