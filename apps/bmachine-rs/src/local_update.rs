@@ -1126,6 +1126,14 @@ pub fn build_apply_script(
     if has_file_maps && selected.is_empty() {
         selected = comps.iter().map(|c| c.name.clone()).collect();
     }
+    // Satu klik = semua file yang dibutuhkan versi baru: komponen Aplikasi
+    // (exe utama) SELALU ikut, apa pun pilihan dialog. Dulu exe bisa
+    // tertinggal -> app jalan versi lama -> update ditawari lagi (rantai).
+    for c in comps.iter() {
+        if is_app_component(&c.name) && !selected.iter().any(|s| s.eq_ignore_ascii_case(&c.name)) {
+            selected.push(c.name.clone());
+        }
+    }
 
     let mut sb = String::new();
     sb.push_str("$ErrorActionPreference = 'Continue'\n");
@@ -1164,7 +1172,14 @@ pub fn build_apply_script(
         sb.push_str("    $dst = [IO.Path]::Combine($install, ($rel -replace '/', [IO.Path]::DirectorySeparatorChar))\n");
         sb.push_str("    $dir = [IO.Path]::GetDirectoryName($dst)\n");
         sb.push_str("    if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }\n");
-        sb.push_str("    Copy-Item -LiteralPath (Join-Path $payload ($rel -replace '/', [IO.Path]::DirectorySeparatorChar)) -Destination $dst -Force\n");
+        sb.push_str("    $src = Join-Path $payload ($rel -replace '/', [IO.Path]::DirectorySeparatorChar)\n");
+        sb.push_str("    # Exe bisa masih terkunci sesaat setelah proses lama mati: coba 10x1s.\n");
+        sb.push_str("    for ($i = 0; $i -lt 10; $i++) {\n");
+        sb.push_str("        try { Copy-Item -LiteralPath $src -Destination $dst -Force -ErrorAction Stop; return $true }\n");
+        sb.push_str("        catch { Start-Sleep -Seconds 1 }\n");
+        sb.push_str("    }\n");
+        sb.push_str("    Write-Log ('GAGAL salin: ' + $rel)\n");
+        sb.push_str("    return $false\n");
         sb.push_str("}\n");
         sb.push_str("function Get-InstalledHash([string]$rel) {\n");
         sb.push_str("    $dst = [IO.Path]::Combine($install, ($rel -replace '/', [IO.Path]::DirectorySeparatorChar))\n");
@@ -1199,10 +1214,13 @@ pub fn build_apply_script(
         sb.push_str("            if (-not $copyAll) { Write-Log ('komponen ' + $comp.name + ' sudah sama, dilewati'); continue }\n");
         sb.push_str("        }\n");
         sb.push_str("        $n = 0\n");
+        sb.push_str("        $copied = 0; $bad = 0\n");
         sb.push_str("        foreach ($p in $props) {\n");
         sb.push_str("            if (-not $copyAll -and (Get-InstalledHash $p.Name) -eq $p.Value) { continue }\n");
-        sb.push_str("            Copy-One $p.Name; $n++\n");
+        sb.push_str("            if (Copy-One $p.Name) { $copied++ } else { $bad++ }\n");
         sb.push_str("        }\n");
+        sb.push_str("        $n = $copied\n");
+        sb.push_str("        if ($bad -gt 0) { Write-Log ('komponen ' + $comp.name + ': ' + $bad + ' file GAGAL') }\n");
         sb.push_str("        Write-Log ('komponen ' + $comp.name + ': ' + $n + ' dari ' + $props.Count + ' file disalin')\n");
         sb.push_str("    }\n");
         sb.push_str("    if (Test-Path -LiteralPath ($exe + '.bak')) { try { Remove-Item -LiteralPath ($exe + '.bak') -Force } catch { } }\n");
@@ -1221,6 +1239,23 @@ pub fn build_apply_script(
     }
 
     if restart_app {
+        // Verifikasi dulu: exe di disk harus sama dengan manifest.
+        // Gagal = JANGAN buka aplikasi lama (dulu Start-Process selalu
+        // membuka exe LAMA bila copy gagal karena terkunci).
+        sb.push_str("$failed = $false\n");
+        sb.push_str("if ($selectedSet -contains 'Aplikasi') {\n");
+        sb.push_str("    foreach ($comp in $components) {\n");
+        sb.push_str("        if (-not $comp.files -or -not ($selectedSet -contains $comp.name)) { continue }\n");
+        sb.push_str("        if ($comp.name -ne 'Aplikasi') { continue }\n");
+        sb.push_str("        foreach ($p in @($comp.files.PSObject.Properties)) {\n");
+        sb.push_str("            if ((Get-InstalledHash $p.Name) -ne $p.Value) { $failed = $true; Write-Log ('BEDA: ' + $p.Name) }\n");
+        sb.push_str("        }\n");
+        sb.push_str("    }\n");
+        sb.push_str("}\n");
+        sb.push_str("if ($failed) {\n");
+        sb.push_str("    Write-Log 'VERIFIKASI GAGAL - aplikasi tidak dibuka otomatis'\n");
+        sb.push_str("    exit 1\n");
+        sb.push_str("}\n");
         sb.push_str("Write-Log 'membuka aplikasi'\n");
         sb.push_str("Start-Process -FilePath $exe\n");
     } else {
@@ -1270,12 +1305,12 @@ pub fn apply_update(info: &UpdateInfo, install_dir: &Path) -> ApplyResult {
         );
     }
     if info.is_github_source {
-        return apply_github(info);
+        return apply_github(info, install_dir);
     }
     apply_lan(info, install_dir)
 }
 
-fn apply_github(info: &UpdateInfo) -> ApplyResult {
+fn apply_github(info: &UpdateInfo, install_dir_for_github: &Path) -> ApplyResult {
     if info.download_url.is_empty() {
         return ApplyResult::err("Tidak ada URL unduhan installer di info update.");
     }
@@ -1327,9 +1362,16 @@ fn apply_github(info: &UpdateInfo) -> ApplyResult {
     }
     // Jalankan installer 2 detik lagi (aplikasi menutup dulu supaya exe
     // lama tidak terkunci), lalu pemanggil menutup aplikasi.
+    // `/S /D=<folder app yang sedang jalan>`: installer NSIS default
+    // memasang ke $LOCALAPPDATA\BMachine (atau dir registry lama) — bila
+    // user menjalankan BmaSlint dari folder lain (mis. salinan harian),
+    // exe yang dijalankan TIDAK pernah berubah dan update ditawari lagi
+    // (rantai). `/D=` harus argumen TERAKHIR dan tanpa tanda kutip.
+    let target_dir = install_dir_for_github.to_string_lossy().to_string();
     let ps = format!(
-        "Start-Sleep -Seconds 2; Start-Process -FilePath '{}'",
-        setup_path.to_string_lossy().replace('\'', "''")
+        "Start-Sleep -Seconds 2; Start-Process -FilePath '{}' -ArgumentList '/S', '/D={}'",
+        setup_path.to_string_lossy().replace('\'', "''"),
+        target_dir.replace('\'', "''")
     );
     // Item 14 (3 Des 2026): powershell.exe tanpa CREATE_NO_WINDOW
     // bikin console kedip (walau sudah -WindowStyle Hidden).
@@ -1385,6 +1427,9 @@ fn apply_lan(info: &UpdateInfo, install_dir: &Path) -> ApplyResult {
         }
     }
     let (need_restart, reason) = evaluate_restart(info, install_dir);
+    // Marker hanya untuk update skrip murni: kalau exe/Assets ikut berubah,
+    // marker bisa menelan update exe (cek berikutnya "sudah diterapkan
+    // tanpa restart" padahal app masih versi lama) -> selalu restart.
     if !need_restart {
         // Hanya isi skrip berubah: salin langsung saat aplikasi jalan.
         match apply_payload_files(install_dir, payload, &info.components, &[]) {
