@@ -32,6 +32,18 @@ component ExpRow inherits Rectangle {
     in property <string> header; // "" = tanpa header grup
     in property <bool> renaming;
     in property <int> ext-len;
+    // Adaptif (7 Des 2026, keluhan abeng "nama file ter-elide jadi
+    // sama semua"): baris sempit menyembunyikan kolom Tanggal lalu
+    // memendekkan Ukuran, sehingga bagian pembeda nama tetap terbaca.
+    // Diisi host (bukan dihitung dari root.width — itu memicu
+    // binding loop layout).
+    in property <bool> narrow-row: false;   // < 430px: sembunyikan Tanggal
+    in property <bool> tight-row: false;    // < 380px: sembunyikan Ukuran juga
+    // < 300px: sembunyikan tombol ⋯ (menu tetap dari klik kanan) supaya
+    // nama file dapat ruang ekstra di panel sempit.
+    in property <bool> micro-row: false;
+    property <bool> hide-date: root.narrow-row;
+    property <bool> hide-size: root.tight-row;
     in-out property <string> rename-draft;
     callback clicked();
     callback open();
@@ -170,7 +182,8 @@ component ExpRow inherits Rectangle {
                 font-size: 12px;
                 color: Design.text-secondary;
                 vertical-alignment: center;
-                width: 70px;
+                visible: !root.hide-size;
+                width: root.hide-size ? 0px : 70px;
                 horizontal-alignment: right;
             }
             Text {
@@ -178,18 +191,19 @@ component ExpRow inherits Rectangle {
                 font-size: 12px;
                 color: Design.text-secondary;
                 vertical-alignment: center;
-                width: 90px;
+                visible: !root.hide-date;
+                width: root.hide-date ? 0px : 90px;
             }
             Text {
                 text: show-loc ? loc : "";
                 font-size: 12px;
                 color: Design.text-muted;
                 vertical-alignment: center;
-                width: show-loc ? 140px : 0px;
+                width: show-loc ? (root.hide-date ? 90px : 140px) : 0px;
                 visible: show-loc;
                 overflow: elide;
             }
-            IconBtn {
+            if !root.micro-row : IconBtn {
                 // PR #12: "⋯" tidak ada di Inter → tofu; vektor.
                 icon: "more-horizontal";
                 variant: "ghost";
@@ -3203,8 +3217,17 @@ export component ExplorerView inherits Rectangle {
                                     width: file-area.width;
                                     x: 0;
                                     spacing: 2px;
-                                    padding: 4px;
+                                    // Padding bawah 12px: baris terakhir bisa
+                                    // di-scroll penuh, tidak tersisa terpotong
+                                    // setengah di tepi (keluhan 7 Des 2026).
+                                    padding-left: 4px;
+                                    padding-right: 4px;
+                                    padding-top: 4px;
+                                    padding-bottom: 12px;
                                     for pos in 200 : ExpRow {
+                                    narrow-row: file-area.width < 520px;
+                                    tight-row: file-area.width < 470px;
+                                    micro-row: file-area.width < 300px;
                                     height: pos < root.view-order.length && root.view-names[root.view-order[pos]] != "" ? (root.view-headers[pos] != "" ? 44px : 26px) : 0px;
                                     visible: pos < root.view-order.length && root.view-names[root.view-order[pos]] != "";
                                     name: root.view-names[root.view-order[pos]];
@@ -3610,7 +3633,13 @@ export component ExplorerView inherits Rectangle {
                                         VerticalLayout {
                                             horizontal-stretch: 1;
                                             spacing: 2px;
+                                            // Baris terakhir tidak terpotong separuh
+                                            // di tepi bawah panel split.
+                                            padding-bottom: 12px;
                                             for pos in 200 : ExpRow {
+                                            narrow-row: (file-area.width - 8px) / 2 < 520px;
+                                            tight-row: (file-area.width - 8px) / 2 < 470px;
+                                            micro-row: (file-area.width - 8px) / 2 < 300px;
                                             height: (root.searching-results ? pos < root.split-mid : pos < root.ord-split-l.length) && root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] != "" ? 26px : 0px;
                                             visible: (root.searching-results ? pos < root.split-mid : pos < root.ord-split-l.length) && root.view-names[root.searching-results ? pos : root.ord-split-l[pos]] != "";
                                             name: root.view-names[root.searching-results ? pos : root.ord-split-l[pos]];
@@ -3654,7 +3683,13 @@ export component ExplorerView inherits Rectangle {
                                         VerticalLayout {
                                             horizontal-stretch: 1;
                                             spacing: 2px;
+                                            // Baris terakhir tidak terpotong separuh
+                                            // di tepi bawah panel split.
+                                            padding-bottom: 12px;
                                             for pos in 200 : ExpRow {
+                                            narrow-row: (file-area.width - 8px) / 2 < 520px;
+                                            tight-row: (file-area.width - 8px) / 2 < 470px;
+                                            micro-row: (file-area.width - 8px) / 2 < 300px;
                                             height: (root.searching-results ? pos + root.split-mid < root.view-count : pos < root.ord-split-r.length) && root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] != "" ? 26px : 0px;
                                             visible: (root.searching-results ? pos + root.split-mid < root.view-count : pos < root.ord-split-r.length) && root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]] != "";
                                             name: root.view-names[root.searching-results ? pos + root.split-mid : root.ord-split-r[pos]];

@@ -1501,12 +1501,18 @@ export component BatchView inherits Rectangle {
                         }
                         if root.list-narrow : HorizontalLayout {
                             alignment: end;
-                            spacing: 8px;
+                            // Tier sempit: tombol memakai lebar "sm" (76px)
+                            // — dulu btn-w-md (110px) sehingga KELOLA +
+                            // TUGAS + LEPAS = 346px meluber dan label
+                            // ketiga terpotong jadi "LE..." di panel
+                            // sempit (keluhan 7 Des 2026).
+                            spacing: 6px;
                             Btn {
                                 label: "KELOLA";
                                 variant: "ghost";
                                 scale: 1;
-                                width: Design.btn-w-md;
+                                small: true;
+                                width: Design.btn-w-sm;
                                 clicked => { root.batch-reguler-manage(); }
                             }
                             Btn {
@@ -1514,7 +1520,8 @@ export component BatchView inherits Rectangle {
                                 icon: "menu";
                                 variant: "ghost";
                                 scale: 1;
-                                width: Design.btn-w-md;
+                                small: true;
+                                width: Design.btn-w-sm;
                                 clicked => { root.batch-open-task-manager(); }
                             }
                             if root.show-tear-off : Btn {
@@ -1522,7 +1529,8 @@ export component BatchView inherits Rectangle {
                                 icon: "copy";
                                 variant: "ghost";
                                 scale: 1;
-                                width: Design.btn-w-md;
+                                small: true;
+                                width: Design.btn-w-sm;
                                 clicked => { root.batch-tear-off-center(); }
                             }
                         }
