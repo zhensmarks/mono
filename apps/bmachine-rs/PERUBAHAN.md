@@ -1,3 +1,29 @@
+## 2026-12-07 — Hermes (abeng: "gas") — Primitif UI: fokus keyboard, ring fokus, disabled seragam (0.3.16)
+
+- Diubah: `ui/design.slint` — `Btn`, `IconBtn`, `Toggle`, `NavTab` dapat
+  `FocusScope` (Tab berpindah antar kontrol, Enter/Space mengaktifkan) + ring
+  fokus 2px `Design.accent` yang HANYA muncul saat fokus dari keyboard
+  (`focus-on-click: false`, jadi klik mouse tidak memberi fokus dan `TouchArea`
+  di bawahnya tetap menerima klik — sama seperti pola `keys-scope` di
+  `ui/main.slint:2652`). Properti `enabled` baru: `TextField` (redup 0.45 +
+  `read-only`), `ComboBox` (redup + field terkunci), `Toggle` (redup + klik
+  ditolak), `Chip`, `NavTab`. Baru: `COMPONENTS.md` — anatomi → state → kontrak
+  → celah untuk 19 komponen bersama + peta komponen per halaman.
+- Alasan: inventaris menunjukkan **tidak ada satu pun** kontrol yang bisa
+  difokus keyboard (semua interaksi lewat `TouchArea`; satu-satunya titik fokus
+  adalah `TextInput` di dalam `TextField`), dan `disabled` tidak seragam —
+  `TextField`/`Toggle`/`ComboBox`/`Chip`/`NavTab` tidak punya properti itu sama
+  sekali sehingga kontrol yang tidak tersedia tetap bisa dipakai.
+- Terverifikasi: `cargo build` (debug) EXIT=0 setelah `focusable:` diganti
+  `enabled:` (Slint 1.19 tidak mengenal `focusable` di `FocusScope` — error
+  kompilasi pertama). Uji GUI di VM **BELUM**: `Win10LTSC-Dev` macet di
+  `PXE-E06` (disk snapshot tidak bisa boot) dan `Win10LTSC-SplashQA` sedang
+  dipakai agen splash, jadi Tab/ring belum disaksikan di layar.
+- Masih terbuka: verifikasi visual (Tab + ring + Space pada tombol) di VM,
+  lalu rilis ke NAS. Rilis dibangun dari worktree bersih `D:/bm-focus` (HEAD
+  `b673a54` + patch ini) supaya exe 0.3.16 tidak mencampur pekerjaan splash
+  yang belum di-commit di worktree utama.
+
 ## 2026-12-07 - tier panel Forja sempit (0.3.14) + rekam shortcut mouse murni (0.3.15)
 
 - **0.3.14 - tier `tree-tight` (`ui/batch.slint`)**

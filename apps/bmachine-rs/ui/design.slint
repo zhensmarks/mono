@@ -297,6 +297,32 @@ export component Btn inherits Rectangle {
     height: root.height-override > 0px ? root.height-override : 36px * scale;
     opacity: enabled ? 1 : 0.4;
 
+    // ---------- Fokus keyboard (7 Des 2026) ----------
+    // Tab berpindah antar tombol, Enter/Space mengaktifkan — sama seperti
+    // tombol native. focus-on-click: false SENGAJA: klik mouse tidak
+    // memberi fokus, jadi ring fokus hanya muncul untuk pengguna keyboard
+    // dan TouchArea di bawah tetap menerima klik persis seperti dulu
+    // (jebakan "Rectangle seukuran penuh menelan press" — lihat catatan
+    // TouchArea di akhir komponen).
+    fs := FocusScope {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        focus-on-click: false;
+        enabled: root.enabled;
+        key-pressed(ev) => {
+            if (ev.text == " " || ev.text == "\n") {
+                if (root.is-primary || root.is-accent) {
+                    Design.request-sakuga-burst("ドン!");
+                }
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
     // Shadow offset (Sakuga saja, bukan ghost): mengintip 3px
     // kanan + 4px bawah; saat ditekan menyusut (1px/2px) seiring
     // face turun 2px — tombol "menekan ke halaman". Posisi shadow
@@ -380,6 +406,20 @@ export component Btn inherits Rectangle {
         }
     }
 
+    // Ring fokus keyboard (7 Des 2026): hanya tampil saat fokus dari Tab,
+    // digambar di atas face tapi di bawah TouchArea supaya klik tetap
+    // sampai ke tombol.
+    if fs.has-focus && root.enabled : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        background: transparent;
+        border-color: Design.accent;
+        border-width: 2px;
+        border-radius: Design.radius-sm * scale;
+    }
+
     // TouchArea PALING AKHIR (di atas face + shadow): Slint 1.19
     // — face/shadow (Rectangle seukuran tombol, dideklarasi
     // sesudah TouchArea) menelan press/hover sehingga klik tidak
@@ -444,6 +484,24 @@ export component IconBtn inherits Rectangle {
     height: size * scale;
     opacity: root.enabled ? 1 : 0.4;
 
+    // Fokus keyboard (7 Des 2026) — lihat catatan di Btn.
+    fs := FocusScope {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        focus-on-click: false;
+        enabled: root.enabled;
+        key-pressed(ev) => {
+            if (ev.text == " " || ev.text == "\n") {
+                root.hide-tip();
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
     // Sakuga (PR #13): sama seperti Btn — outline tebal + shadow
     // offset + squash saat ditekan. Root jadi wadah transparan
     // (lihat Btn); tanpa efek burst — tombol ikon kecil, biar
@@ -495,6 +553,18 @@ export component IconBtn inherits Rectangle {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
         }
+    }
+
+    // Ring fokus keyboard (di atas face, di bawah TouchArea).
+    if fs.has-focus && root.enabled : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        background: transparent;
+        border-color: Design.accent;
+        border-width: 2px;
+        border-radius: Design.radius-sm * scale;
     }
 
     // TouchArea PALING AKHIR (lihat Btn): Rectangle seukuran penuh
@@ -1325,8 +1395,11 @@ export component CtxItem inherits Rectangle {
 export component Chip inherits Rectangle {
     in property <string> label;
     in property <color> accent;
+    // Nonaktif (7 Des 2026) — chip status yang tidak berlaku diredupkan.
+    in property <bool> enabled: true;
 
     height: 18px;
+    opacity: root.enabled ? 1 : 0.45;
     background: Design.bg-hover;
     border-color: accent;
     border-width: 1px;
@@ -1355,6 +1428,9 @@ export component TextField inherits Rectangle {
     // untuk dialog password (karakter disamarkan). Diteruskan ke
     // TextInput di dalam.
     in property <InputType> input-type: InputType.text;
+    // Nonaktif (7 Des 2026): redup + tidak bisa diketik. Sebelumnya
+    // TextField tidak punya state disabled sama sekali.
+    in property <bool> enabled: true;
     callback accepted(string);
     callback edited(string);
     // Fokuskan field (mis. saat dialog password dibuka).
@@ -1362,6 +1438,7 @@ export component TextField inherits Rectangle {
     public function focus-field() { input.focus(); }
 
     height: 36px;
+    opacity: root.enabled ? 1 : 0.45;
     background: Design.bg-input;
     // Sakuga (PR #13, galeri): outline navy tebal + ring pink saat
     // fokus. Puff ungu kecil di pojok DIHAPUS (revisi hemat memori:
@@ -1379,6 +1456,7 @@ export component TextField inherits Rectangle {
         width: parent.width - 20px;
         height: 100%;
         input-type: root.input-type;
+        read-only: !root.enabled;
         // Dua arah (<=>), BUKAN satu arah: binding satu arah
         // `text: root.text` PUTUS saat user mengetik (assignment ke
         // properti yang ter-binding memutuskan binding-nya), sehingga
@@ -1436,6 +1514,9 @@ export component ComboBox inherits Rectangle {
     in-out property <[string]> model: [];
     in-out property <int> current-index: 0;
     in-out property <bool> open: false;
+    // Nonaktif (7 Des 2026) — dropdown terkunci (mis. list belum dipilih
+    // board-nya). Sebelumnya ComboBox bisa dibuka walau kontrolnya mati.
+    in property <bool> enabled: true;
     // Mode popup (OS window) — opt-in per pemakaian.
     in property <bool> popup: false;
     // Id unik popup ini (dipakai Rust mencocokkan hasil seleksi).
@@ -1478,6 +1559,7 @@ export component ComboBox inherits Rectangle {
     // mendorong konten ke bawah (bukan menumpuknya).
     height: root.open && !root.popup ? 36px + 4px + root.model.length * 36px : 36px;
     preferred-height: root.open && !root.popup ? 36px + 4px + root.model.length * 36px : 36px;
+    opacity: root.enabled ? 1 : 0.45;
 
     VerticalLayout {
         spacing: 4px;
@@ -1495,6 +1577,7 @@ export component ComboBox inherits Rectangle {
             border-radius: Design.radius-sm;
 
             field-touch := TouchArea {
+                enabled: root.enabled;
                 mouse-cursor: pointer;
                 clicked => {
                     if (root.popup) {
@@ -1672,6 +1755,10 @@ export component AutoCompleteBox inherits Rectangle {
 // ============================================================
 export component Toggle inherits Rectangle {
     in-out property <bool> checked;
+    // Nonaktif (7 Des 2026): redup + klik ditolak. Sebelumnya Toggle tidak
+    // punya state disabled sama sekali, jadi setting yang tidak tersedia
+    // tetap bisa di-flip.
+    in property <bool> enabled: true;
     // Gaya toggle ("classic" | "pill" | "outline" | "sakuga") —
     // diikat dari AppWindow (app-toggle-style); nilai tak dikenal
     // → "classic".
@@ -1686,6 +1773,7 @@ export component Toggle inherits Rectangle {
     // "pill toggle terlalu lebar"), gaya lain 44px. Tinggi tetap 24px.
     width: root.toggle-style == "pill" ? 52px : 44px;
     height: 24px;
+    opacity: root.enabled ? 1 : 0.45;
     // Rata KANAN di kolom kontrol SettingRow (keluhan abeng 5 Des 2026:
     // "ruang kosong besar di kanan", halaman DYNAMIC ISLAND). Toggle
     // ber-lebar-eksplisit tidak pernah distretch layout, jadi tanpa ini
@@ -1708,6 +1796,36 @@ export component Toggle inherits Rectangle {
 
     animate background { duration: Design.anim-slow; easing: ease-in-out; }
     animate border-color { duration: Design.anim-slow; easing: ease-in-out; }
+
+    // Fokus keyboard (7 Des 2026): Space/Enter membalik toggle.
+    fs := FocusScope {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        focus-on-click: false;
+        enabled: root.enabled;
+        key-pressed(ev) => {
+            if (ev.text == " " || ev.text == "\n") {
+                root.checked = !root.checked;
+                root.toggled(root.checked);
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    // Ring fokus keyboard.
+    if fs.has-focus && root.enabled : Rectangle {
+        x: -2px;
+        y: -2px;
+        width: parent.width + 4px;
+        height: parent.height + 4px;
+        background: transparent;
+        border-color: Design.accent;
+        border-width: 2px;
+        border-radius: 14px;
+    }
 
     // Klasik: thumb putih 18px geser kiri-kanan.
     if root.toggle-style == "classic" : Rectangle {
@@ -1810,6 +1928,7 @@ export component Toggle inherits Rectangle {
     // Geometri eksplisit (pola Btn) — zona mati klik 1 Des 2026.
     touch := TouchArea {
         width: 100%; height: 100%;
+        enabled: root.enabled;
         mouse-cursor: pointer;
         clicked => {
             root.checked = !root.checked;
@@ -1913,6 +2032,8 @@ export component NavTab inherits Rectangle {
     in property <string> label;
     in property <bool> selected;
     in property <string> icon: "";
+    // Nonaktif (7 Des 2026) — tab yang belum tersedia diredupkan & tak bisa diklik.
+    in property <bool> enabled: true;
     // Skala fluid: mengikuti ukuran window (1 = ukuran desain).
     in property <float> scale: 1;
     callback clicked();
@@ -1951,6 +2072,7 @@ export component NavTab inherits Rectangle {
     }
 
     height: 40px * scale;
+    opacity: root.enabled ? 1 : 0.45;
     // Terangkat saat terpilih (Sakuga saja) — galeri sakuga-tabs:
     // tab aktif adalah pelat terangkat yang menonjol ke atas strip
     // (naik ~5px). Dulu hanya 1px (terlalu halus, abeng 19:23:
@@ -1972,6 +2094,23 @@ export component NavTab inherits Rectangle {
     border-color: Design.sk-ink;
 
     animate background { duration: Design.anim-normal; easing: ease-out; }
+
+    // Fokus keyboard (7 Des 2026): Tab + Enter/Space memilih tab.
+    fs := FocusScope {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        focus-on-click: false;
+        enabled: root.enabled;
+        key-pressed(ev) => {
+            if (ev.text == " " || ev.text == "\n") {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
 
     // Gugus puff kecil di tepi atas saat tab terpilih (Sakuga).
     if root.select-fx-active : Rectangle {
@@ -2042,7 +2181,20 @@ export component NavTab inherits Rectangle {
     // TouchArea PALING AKHIR (lihat Btn): HorizontalLayout di
     // atasnya menelan press/hover bila TouchArea dideklarasi
     // lebih dulu (terbukti verifikasi GUI 30 Nov 2026).
+    if fs.has-focus && root.enabled : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        background: transparent;
+        border-color: Design.accent;
+        border-width: 2px;
+        border-radius: min(Design.nav-pill-radius, Design.radius-pill);
+    }
     touch := TouchArea {
+        width: 100%;
+        height: 100%;
+        enabled: root.enabled;
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
