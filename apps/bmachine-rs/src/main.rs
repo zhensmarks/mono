@@ -1767,6 +1767,27 @@ fn clamp_window_pos(pos: (i32, i32), size: (u32, u32)) -> (i32, i32) {
     (pos.0.clamp(wx, max_x), pos.1.clamp(wy, max_y))
 }
 
+#[test]
+fn notch_preset_positions_cover_eight_points() {
+    let screen = (1920, 1080);
+    let bar = (150, 40);
+    let corners = [
+        ("top-left", (8, 0)),
+        ("top-center", ((1920 - 150) / 2, 0)),
+        ("top-right", (1920 - 150 - 8, 0)),
+        ("left", (8, (1080 - 40) / 2)),
+        ("right", (1920 - 150 - 8, (1080 - 40) / 2)),
+        ("bottom-left", (8, 1080 - 40 - 8)),
+        ("bottom-center", ((1920 - 150) / 2, 1080 - 40 - 8)),
+        ("bottom-right", (1920 - 150 - 8, 1080 - 40 - 8)),
+    ];
+    for (preset, want) in corners {
+        assert_eq!(notch_preset_pos_in(preset, screen, bar), want, "preset {preset}");
+    }
+    // Preset tak dikenal = tengah atas (perilaku lama).
+    assert_eq!(notch_preset_pos_in("ngawur", screen, bar), ((1920 - 150) / 2, 0));
+}
+
 fn parse_saved_window_size(w: &str, h: &str) -> Option<(u32, u32)> {
     let wf: f64 = w.trim().parse().ok()?;
     let hf: f64 = h.trim().parse().ok()?;
@@ -6214,7 +6235,22 @@ mod screen_center_tests {
 /// Hasil physical px, sudah di-clamp ke layar.
 fn notch_preset_pos(preset: &str, bar_w: i32, bar_h: i32) -> Option<(i32, i32)> {
     let (sw, sh) = screen_size()?;
+    Some(notch_preset_pos_in(preset, (sw, sh), (bar_w, bar_h)))
+}
+
+/// Bagian murni `notch_preset_pos` (di-unit-test): posisi 8 titik untuk
+/// island pada layar `screen` (px fisik).
+fn notch_preset_pos_in(preset: &str, screen: (i32, i32), bar: (i32, i32)) -> (i32, i32) {
+    let (sw, sh) = screen;
+    let (bar_w, bar_h) = bar;
     let margin = 8;
+    // Preset tak dikenal = perilaku lama (tengah atas).
+    let known = matches!(
+        preset,
+        "top-left" | "top-center" | "top-right" | "left" | "right"
+            | "bottom-left" | "bottom-center" | "bottom-right"
+    );
+    let preset = if known { preset } else { "top-center" };
     let x = match preset {
         "top-left" | "left" | "bottom-left" => margin,
         "top-right" | "right" | "bottom-right" => (sw - bar_w - margin).max(0),
@@ -6225,7 +6261,7 @@ fn notch_preset_pos(preset: &str, bar_w: i32, bar_h: i32) -> Option<(i32, i32)> 
         "bottom-left" | "bottom-center" | "bottom-right" => (sh - bar_h - margin).max(0),
         _ => ((sh - bar_h) / 2).max(0),
     };
-    Some((x, y))
+    (x, y)
 }
 
 /// Preset posisi island yang aktif (dibaca saat morph recenter).
