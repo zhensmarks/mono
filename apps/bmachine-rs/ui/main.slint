@@ -1748,6 +1748,8 @@ export component AppWindow inherits Window {
     in-out property <[bool]> shortcut-custom: [];
     in-out property <int> shortcut-recording-idx: -1;
     callback record-shortcut(int);
+    // Rekam tombol mouse murni (0=kiri,1=kanan,2=tengah) dari kotak capture.
+    callback record-mouse(int);
     callback clear-shortcut-action(int);
     callback reset-shortcut-action(int);
     // (mods bitmask, teks key event) -> indeks aksi custom, -1 = tidak cocok.
@@ -4364,6 +4366,7 @@ export component AppWindow inherits Window {
         shortcut-custom <=> root.shortcut-custom;
         shortcut-recording-idx <=> root.shortcut-recording-idx;
         record-shortcut(i) => { root.record-shortcut(i); }
+        record-mouse(b) => { root.record-mouse(b); }
         clear-shortcut-action(i) => { root.clear-shortcut-action(i); }
         reset-shortcut-action(i) => { root.reset-shortcut-action(i); }
         save-account-settings() => { root.save-account-settings(); }

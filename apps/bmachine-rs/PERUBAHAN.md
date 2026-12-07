@@ -1,3 +1,19 @@
+## 2026-12-07 - tier panel Forja sempit (0.3.14) + rekam shortcut mouse murni (0.3.15)
+
+- **0.3.14 - tier `tree-tight` (`ui/batch.slint`)**
+  - Panel Forja di window minimum hanya ~218px (terukur: bg 9-213, divider 215-222 pada tangkapan 520x400). Lima aksi `btn-w-sm` 76px = 396px -> `KIRIM` terpotong jadi "KI", `DUPLIKAT`/`LEPAS` di luar layar.
+  - Ambang lama memakai `content-width` = lebar WINDOW (512 di 520px), jadi tier sempit tak pernah aktif. Tier baru `tree-tight: root.width < 340px` (lebar PANEL).
+  - Di tier itu: label "Sekolah:" dilepas, dropdown sekolah `min-width: 80px`, kotak cari Daftar `min-width: 50px`, dropdown bulan `width: 88px`, dan kelima aksi jadi `IconBtn` 36px (196px, muat).
+  - Hint OUTPUT `Text` diberi `wrap: word-wrap; width: 100%` (dulu terpotong "Output akan r").
+- **0.3.15 - rekam shortcut tanpa wajib keyboard+mouse**
+  - Keluhan: mereka tombol mouse saja tidak bisa - klik polos di dalam window diabaikan hook (`RecordIgnored`), jadi user terpaksa menambah Ctrl/Shift.
+  - `ui/settings.slint`: kotak capture (label + hint) kini `Rectangle` ber-border saat merekam, dengan `TouchArea` yang mengirim `record-mouse(0|1|2)` untuk tombol kiri/kanan/tengah; `ShortcutRow` keycap melakukan hal sama per baris. Header radial jadi DUA baris (kotak capture penuh + baris tombol) karena panel Settings ~300px tidak pernah memuat kotak+3 tombol sebaris.
+  - `ui/main.slint`: callback `record-mouse(int)` diteruskan ke AppWindow.
+  - `src/main.rs`: `HOOK_MODS` (AtomicU8, disinkronkan thread hook) + `on_record_mouse` yang menyusun label (`combo_label`) dan mengirim `RadialHookEvent::Recorded`/`ActionRecorded` yang sudah ada -> validasi radial + persist DB ikut gratis.
+  - Guard: pintasan AKSI menolak klik kiri tanpa modifier (tanpa guard, tiap klik kiri di app menjalankan aksi itu); radial sudah menolak lewat `radial_trigger_rejected`. Klik kanan/tengah/X1/X2 tanpa keyboard = sah.
+- **Verifikasi**: `cargo check` EXIT=0, `cargo build --release` EXIT=0 (105 warning lama). VM `Win10LTSC-Dev` exe 0.3.15: halaman Settings > Shortcuts render (hint baru "…ATAU klik kotak ini dengan tombol mouse"), ROOT uji `C:m-root` (2 bulan x 4 sekolah) dipakai untuk verifikasi tabel Forja 800/640/520.
+- **Belum terbukti di VM**: klik tombol mouse via injeksi tamu mati total pada sesi ini (klik Start pun tidak membuka menu), jadi jalur klik-untuk-rekam perlu tes user dengan mouse asli.
+
 ## 2026-12-04 (malam, batch 4) - item 10 & 12 dari `DAFTAR_KERJA.md`
 
 - **Item 10 - dynamic bar/island** (`ui/notch.slint`)

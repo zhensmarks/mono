@@ -275,6 +275,7 @@ component ShortcutRow inherits Rectangle {
     in property <bool> custom: false;
     in property <bool> recording: false;
     callback record(int);
+    callback record-mouse(int);
     callback clear(int);
     callback reset(int);
     height: 34px;
@@ -302,7 +303,17 @@ component ShortcutRow inherits Rectangle {
             }
             TouchArea {
                 mouse-cursor: pointer;
-                clicked => { root.record(root.idx); }
+                // Saat baris ini menunggu: klik tombol mouse APA PUN di
+                // kotak ini = tombol yang direkam (kiri/kanan/tengah),
+                // tanpa wajib menahan modifikasi keyboard.
+                clicked => { if (!root.recording) { root.record(root.idx); } }
+                pointer-event(ev) => {
+                    if (root.recording && ev.kind == PointerEventKind.down) {
+                        root.record-mouse(
+                            ev.button == PointerEventButton.right ? 1
+                            : ev.button == PointerEventButton.middle ? 2 : 0);
+                    }
+                }
             }
         }
         Text {
@@ -1185,6 +1196,10 @@ export component SettingsView inherits Rectangle {
     in-out property <int> shortcut-recording-idx: -1;
     // Rekam kombinasi untuk aksi ke-i (keycap atau tombol REKAM).
     callback record-shortcut(int);
+    // (7 Des 2026) Rekam tombol mouse MURNI: 0=kiri, 1=kanan, 2=tengah.
+    // Dipanggil dari kotak capture saat mode rekam — supaya user tak
+    // dipaksa memakai kombinasi keyboard+mouse (keluhan abeng).
+    callback record-mouse(int);
     // Nonaktifkan aksi (keys jadi kosong / "—").
     callback clear-shortcut-action(int);
     // Kembalikan aksi ke kombinasi bawaan. Nama BUKAN `reset-shortcut`
@@ -4382,30 +4397,67 @@ export component SettingsView inherits Rectangle {
                             title: "Shortcut Radial Menu";
                             desc: "Rekam kombinasi keyboard/tombol mouse, atau hapus untuk menonaktifkan.";
                             stacked: root.stacked;
-                            HorizontalLayout {
+                            // Panel Settings bisa sempit (~300px): kotak
+                            // capture + 3 tombol dalam satu baris tidak
+                            // pernah muat (kotak capture kolaps sampai tak
+                            // terlihat, 7 Des 2026). Dua baris: kotak
+                            // capture penuh, tombol di bawahnya.
+                            VerticalLayout {
                                 spacing: 8px;
                                 // Nilai + status = paritas C#
                                 // SettingsView.axaml:644-651 (keluhan abeng
                                 // 5 Des 2026: "cara record radial menu +
                                 // tombolnya perbaiki lagi seperti C#").
-                                VerticalLayout {
-                                    spacing: 2px;
+                                // Kotak capture (7 Des 2026): saat merekam,
+                                // klik tombol mouse APA PUN di kotak ini =
+                                // tombol yang direkam. Sebelumnya klik polos
+                                // di dalam window diabaikan hook, jadi user
+                                // terpaksa menambah tombol keyboard.
+                                Rectangle {
                                     horizontal-stretch: 1;
-                                    Text {
-                                        text: root.current-shortcut-label;
-                                        font-weight: 700;
-                                        color: Design.accent;
-                                        overflow: elide;
+                                    height: 46px;
+                                    border-radius: 6px;
+                                    background: root.recording-shortcut ? Design.accent-subtle : transparent;
+                                    border-width: root.recording-shortcut ? 1px : 0px;
+                                    border-color: Design.accent;
+                                    VerticalLayout {
+                                        x: 8px; y: 2px;
+                                        width: parent.width - 16px;
+                                        height: parent.height - 4px;
+                                        spacing: 2px;
+                                        alignment: center;
+                                        Text {
+                                            text: root.current-shortcut-label;
+                                            font-weight: 700;
+                                            color: Design.accent;
+                                            overflow: elide;
+                                            width: 100%;
+                                        }
+                                        Text {
+                                            text: root.recording-shortcut
+                                                ? "LISTENING... tekan kombinasi keyboard, ATAU klik kotak ini dengan tombol mouse!"
+                                                : "Tekan REKAM BARU lalu kombinasi keyboard ATAU klik kotak ini dengan tombol mouse. Esc = batal.";
+                                            font-size: Design.font-caption;
+                                            color: root.recording-shortcut ? Design.accent : Design.text-muted;
+                                            wrap: word-wrap;
+                                            width: 100%;
+                                        }
                                     }
-                                    Text {
-                                        text: root.recording-shortcut
-                                            ? "LISTENING... tekan kombinasi keyboard / tombol mouse!"
-                                            : "Tekan REKAM BARU lalu kombinasi baru. Esc = batal.";
-                                        font-size: Design.font-caption;
-                                        color: root.recording-shortcut ? Design.accent : Design.text-muted;
-                                        wrap: word-wrap;
+                                    if (root.recording-shortcut) : TouchArea {
+                                        width: 100%; height: 100%;
+                                        mouse-cursor: pointer;
+                                        pointer-event(ev) => {
+                                            if (ev.kind == PointerEventKind.down) {
+                                                root.record-mouse(
+                                                    ev.button == PointerEventButton.right ? 1
+                                                    : ev.button == PointerEventButton.middle ? 2 : 0);
+                                            }
+                                        }
                                     }
                                 }
+                                HorizontalLayout {
+                                spacing: 8px;
+                                alignment: start;
                                 Btn {
                                     // Label = paritas tombol C# "Record New" /
                                     // "Cancel (Esc)".
@@ -4430,6 +4482,7 @@ export component SettingsView inherits Rectangle {
                                     // Modifiers=4 (Shift + Mouse Middle).
                                     clicked => { root.reset-shortcut(); }
                                 }
+                                }
                             }
                         }
                         Text { text: "REFERENSI PINTASAN"; font-size: Design.font-caption; font-weight: 800; color: Design.text-muted; }
@@ -4440,6 +4493,7 @@ for i in root.shortcut-ids.length : ShortcutRow {
                             custom: root.shortcut-custom[i];
                             recording: root.shortcut-recording-idx == i;
                             record(i) => { root.record-shortcut(i); }
+                            record-mouse(b) => { root.record-mouse(b); }
                             clear(i) => { root.clear-shortcut-action(i); }
                             reset(i) => { root.reset-shortcut-action(i); }
                         }

@@ -57,7 +57,7 @@ use process_log::ProcessLogService;
 use rdev::{Button, Event, EventType, Key};
 use std::cell::Cell;
 use std::time::Instant;
-use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU8, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::path::{Path, PathBuf};
@@ -79,6 +79,11 @@ static LAST_MOUSE_POS: Mutex<(i32, i32)> = Mutex::new((640, 400));
 // dari Rust (LANJUTKAN §10: Shift range + Ctrl toggle).
 static BATCH_SHIFT_HELD: AtomicBool = AtomicBool::new(false);
 static BATCH_CTRL_HELD: AtomicBool = AtomicBool::new(false);
+/// Mask modifier TERAKHIR yang dilihat thread hook (Alt=1, Ctrl=2, Shift=4,
+/// Win=8). Perekam tombol mouse di UI thread memakainya supaya
+/// `Ctrl + klik` di kotak capture tetap terekam sebagai kombinasi
+/// (7 Des 2026).
+static HOOK_MODS: AtomicU8 = AtomicU8::new(0);
 /// Klik terakhir BATCH untuk deteksi klik ganda (panel, id, waktu) —
 /// Slint `TouchArea.double-clicked` tidak bisa diandalkan di sini (lihat
 /// `batch_handle_double_click`).
@@ -29227,6 +29232,56 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         });
     }
+
+    // REKAM tombol MOUSE SAJA (7 Des 2026, keluhan abeng: "rekam shortcut
+    // tidak harus kombinasi keyboard dengan mouse"). Klik tombol mouse apa
+    // pun di kotak capture = tombol itu yang direkam, tanpa wajib menahan
+    // tombol keyboard. Modifier yang sedang ditahan ikut (Ctrl+klik kanan).
+    // Guard klik-kiri-polos ADA untuk pintasan AKSI (tanpa guard, tiap klik
+    // kiri di dalam app menjalankan aksi itu); radial sudah punya guard
+    // sendiri di handler `Recorded`.
+    {
+        let rec = Arc::clone(&recording);
+        let ai = Arc::clone(&action_idx);
+        let tx = hook_tx.clone();
+        let ui_weak = ui.as_weak();
+        ui.on_record_mouse(move |b| {
+            if !rec.load(Ordering::SeqCst) {
+                return;
+            }
+            let mods = HOOK_MODS.load(Ordering::SeqCst) | live_modifier_mask_opt().unwrap_or(0);
+            let mb: u8 = match b {
+                1 => 1,
+                2 => 2,
+                _ => 0,
+            };
+            let act = ai.load(Ordering::SeqCst);
+            if act >= 0 && mb == 0 && mods == 0 {
+                if let Some(ui) = ui_weak.upgrade() {
+                    ui.set_toast(slint::SharedString::from(
+                        "Klik kiri tanpa modifier tidak bisa dipakai untuk pintasan aksi — pakai klik kanan/tengah, atau tambah Ctrl/Shift/Alt.",
+                    ));
+                }
+                return;
+            }
+            let trigger = match mb {
+                0 => "Mouse Left",
+                1 => "Mouse Right",
+                _ => "Mouse Middle",
+            };
+            let label = combo_label(mods, trigger);
+            if act >= 0 {
+                let _ = tx.send(RadialHookEvent::ActionRecorded(act as usize, label));
+            } else {
+                let _ = tx.send(RadialHookEvent::Recorded(RadialShortcutConfig {
+                    Type: 0,
+                    MouseButton: mb,
+                    Key: 0,
+                    Modifiers: mods,
+                }));
+            }
+        });
+    }
     { // HAPUS — aksi dinonaktifkan (keys kosong, tampil "—").
         let map = Arc::clone(&shortcut_map);
         let persist = persist_shortcuts.clone();
@@ -29359,6 +29414,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     effective_modifier_mask(mods, live_modifier_mask_opt())
                 };
                 modifiers.set(mods);
+                HOOK_MODS.store(mods, Ordering::SeqCst);
             }
             if hook_debug {
                 eprintln!("[hook] {:?} mods={}", event.event_type, mods);
@@ -29367,6 +29423,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 EventType::KeyPress(key) => {
                     mods |= modifier_mask_for_key(key);
                     modifiers.set(mods);
+                    HOOK_MODS.store(mods, Ordering::SeqCst);
                     BATCH_SHIFT_HELD.store(mods & 4 != 0, Ordering::SeqCst);
                     BATCH_CTRL_HELD.store(mods & 2 != 0, Ordering::SeqCst);
                     if hook_recording.load(Ordering::SeqCst) && !is_modifier_key(key) {
@@ -29439,6 +29496,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     }
                     mods &= !modifier_mask_for_key(key);
                     modifiers.set(mods);
+                    HOOK_MODS.store(mods, Ordering::SeqCst);
                     BATCH_SHIFT_HELD.store(mods & 4 != 0, Ordering::SeqCst);
                     BATCH_CTRL_HELD.store(mods & 2 != 0, Ordering::SeqCst);
                 }
