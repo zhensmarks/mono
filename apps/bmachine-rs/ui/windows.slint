@@ -2999,6 +2999,7 @@ export component DynamicBarWindow inherits Window {
     in-out property <int> notch-sit-minutes-idle: 0;
     in-out property <int> notch-sit-notice-trigger: 0;
     in-out property <[string]> notch-board-items: [];
+    in-out property <int> notch-focus-minutes: 25;
     in-out property <[string]> notch-todo-texts: [];
     in-out property <[bool]> notch-todo-dones: [];
     in-out property <int> notch-todo-done-count: 0;
@@ -3063,6 +3064,7 @@ export component DynamicBarWindow inherits Window {
     callback notch-shelf-clear();
     callback notch-board-copy(int);
     callback notch-board-clear();
+    callback notch-focus-set-minutes(int);
     callback notch-media-play-pause();
     callback notch-media-next();
     callback notch-media-prev();
@@ -3195,6 +3197,8 @@ export component DynamicBarWindow inherits Window {
         sit-minutes-idle: root.notch-sit-minutes-idle;
         sit-notice-trigger: root.notch-sit-notice-trigger;
         board-items: root.notch-board-items;
+        focus-minutes: root.notch-focus-minutes;
+        focus-set-minutes(m) => { root.notch-focus-set-minutes(m); }
         board-copy(i) => { root.notch-board-copy(i); }
         board-clear() => { root.notch-board-clear(); }
         todo-texts: root.notch-todo-texts;

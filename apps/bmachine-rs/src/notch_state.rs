@@ -35,6 +35,10 @@ pub struct FocusState {
     pub deadline: Option<Instant>,
     /// Label sudah selesai ("Session complete").
     pub finished: bool,
+    /// Durasi sesi (detik) — bisa diubah lewat preset cepat
+    /// (15/25/45/60 mnt fokus, 5/10 mnt jeda), disimpan di DB.
+    pub focus_secs: i32,
+    pub break_secs: i32,
 }
 
 impl Default for FocusState {
@@ -51,16 +55,39 @@ impl FocusState {
             is_break: false,
             deadline: None,
             finished: false,
+            focus_secs: FOCUS_SECS,
+            break_secs: BREAK_SECS,
         }
     }
 
     /// Panjang penuh mode saat ini.
     pub fn total(&self) -> i32 {
         if self.is_break {
-            BREAK_SECS
+            self.break_secs
         } else {
-            FOCUS_SECS
+            self.focus_secs
         }
+    }
+
+    /// Preset cepat: ubah durasi sesi mode aktif (menit) lalu reset
+    /// timer ke panjang baru (pola Dynanotch: pilih 15/25/45 lalu
+    /// langsung siap jalan).
+    pub fn set_minutes(&mut self, minutes: i32) {
+        let secs = (minutes.clamp(1, 180)) * 60;
+        if self.is_break {
+            self.break_secs = secs;
+        } else {
+            self.focus_secs = secs;
+        }
+        self.reset();
+    }
+
+    pub fn focus_minutes(&self) -> i32 {
+        self.focus_secs / 60
+    }
+
+    pub fn break_minutes(&self) -> i32 {
+        self.break_secs / 60
     }
 
     /// Detik tersisa saat ini (dari deadline bila jalan).

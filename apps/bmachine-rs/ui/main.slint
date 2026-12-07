@@ -1514,6 +1514,8 @@ export component AppWindow inherits Window {
     // Settings.Notch.AutoHide, default true) — berlaku live
     // tanpa restart (timer Rust 500ms).
     in-out property <bool> app-notch-auto-hide: true;
+    // 8 posisi island (Dynanotch) — disimpan DB `Settings.Notch.Position`.
+    in-out property <string> app-notch-position: "top-center";
     // Gaya mata maskot ("nusa" | "baymax" | "bulat") — DB
     // Settings.Notch.EyeStyle, berlaku live tanpa restart.
     in-out property <string> app-notch-eye-style: "nusa";
@@ -4193,6 +4195,7 @@ export component AppWindow inherits Window {
         sakuga-reduce-motion <=> root.app-sakuga-reduce-motion;
         sakuga-reduce-motion-changed(v) => { root.sakuga-reduce-motion-changed(v); }
         notch-auto-hide <=> root.app-notch-auto-hide;
+        notch-position <=> root.app-notch-position;
         notch-eye-style <=> root.app-notch-eye-style;
         notch-pill-color <=> root.app-notch-pill-color-user;
         notch-pill-hex <=> root.app-notch-pill-hex;

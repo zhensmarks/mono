@@ -1257,6 +1257,23 @@ fn load_notch_island_from_db(bar_store: &BarStore, db: &Option<Arc<Mutex<Databas
     if let Some(v) = guard.get("Settings.Notch.WaterReminderOn") {
         st.water.reminder_on = v != "false" && v != "False" && v != "0";
     }
+    // Durasi Fokus/Jeda (preset cepat) tersimpan di DB.
+    if let Some(v) = guard.get("Settings.Notch.FocusMinutes") {
+        if let Ok(n) = v.parse::<i32>() {
+            st.focus.focus_secs = n.clamp(1, 180) * 60;
+            if !st.focus.is_break {
+                st.focus.reset();
+            }
+        }
+    }
+    if let Some(v) = guard.get("Settings.Notch.BreakMinutes") {
+        if let Ok(n) = v.parse::<i32>() {
+            st.focus.break_secs = n.clamp(1, 60) * 60;
+            if st.focus.is_break {
+                st.focus.reset();
+            }
+        }
+    }
     // Board (Dynanotch) — riwayat clipboard terakhir.
     if let Some(v) = guard.get("Settings.Notch.BoardItems") {
         if let Ok(items) = serde_json::from_str::<Vec<String>>(&v) {
@@ -1388,6 +1405,8 @@ fn push_notch_to_bar(
     w.set_notch_focus_running(st.focus.running);
     w.set_notch_focus_is_break(st.focus.is_break);
     w.set_notch_focus_label(slint::SharedString::from(st.focus.label()));
+    let fm = if st.focus.is_break { st.focus.break_minutes() } else { st.focus.focus_minutes() };
+    w.set_notch_focus_minutes(fm);
     w.set_notch_water_today(st.water.today_ml);
     w.set_notch_water_goal(st.water.goal_ml);
     w.set_notch_water_serving(st.water.serving_ml);
@@ -5844,6 +5863,27 @@ fn open_dynamic_bar_window(
                     }
                     refresh_su();
                 });
+                // Preset cepat Fokus (Dynanotch): 15/25/45/60 mnt.
+                let store_fm = bar_store.clone();
+                let db_fm = db.clone();
+                let w_weak_fm = w.as_weak();
+                w.on_notch_focus_set_minutes(move |m| {
+                    if let Ok(mut st) = store_fm.lock() {
+                        st.focus.set_minutes(m);
+                        let (f, b) = (st.focus.focus_minutes(), st.focus.break_minutes());
+                        if let Some(db_mutex) = db_fm.as_ref() {
+                            if let Ok(mut guard) = db_mutex.lock() {
+                                let _ = guard.set("Settings.Notch.FocusMinutes", &f.to_string(), "Int");
+                                let _ = guard.set("Settings.Notch.BreakMinutes", &b.to_string(), "Int");
+                            }
+                        }
+                        if let Some(w) = w_weak_fm.upgrade() {
+                            let (clock, date) = notch_state::clock_and_date();
+                            let battery = notch_state::battery_pct().unwrap_or(-1);
+                            push_notch_to_bar(&w, &st, &clock, &date, battery);
+                        }
+                    }
+                });
                 let store_bc = bar_store.clone();
                 w.on_notch_board_copy(move |idx| {
                     let idx = idx as usize;
@@ -5994,22 +6034,34 @@ fn open_dynamic_bar_window(
             }
         } else if let Some(ui) = ui_weak.upgrade() {
             let bw = (150f32 * scale) as i32;
-            let cx = match screen_size() {
-                Some((sw, _)) => centered_x(sw, bw),
-                None => {
+            // 8 posisi (Dynanotch): preset dari Settings.Notch.Position
+            // ("top-center" bawaan = perilaku lama). Bila layar tak
+            // terbaca, fallback ke tengah window utama seperti dulu.
+            let preset = ui.get_app_notch_position().to_string();
+            if let Ok(mut g) = notch_pos_preset_cell().lock() {
+                *g = preset.clone();
+            }
+            if let Some((px, py)) = notch_preset_pos(&preset, bw, 40) {
+                let cy = if preset.starts_with("top") && mode == "pill" {
+                    (PILL_TOP_MARGIN_LOGICAL * scale) as i32
+                } else {
+                    py
+                };
+                place_window(&w.window(), px, cy);
+            } else {
+                let cx = {
                     let win = ui.window();
                     let pos = win.position();
                     let size = win.size();
                     (pos.x + (size.width as i32 - bw) / 2).max(0)
-                }
-            };
-            // Pill mengambang (margin atas), Notch menempel (y=0).
-            let cy = if mode == "pill" {
-                (PILL_TOP_MARGIN_LOGICAL * scale) as i32
-            } else {
-                0
-            };
-            place_window(&w.window(), cx, cy);
+                };
+                let cy = if mode == "pill" {
+                    (PILL_TOP_MARGIN_LOGICAL * scale) as i32
+                } else {
+                    0
+                };
+                place_window(&w.window(), cx, cy);
+            }
         }
         // Tema disalin eksplisit (tiap window OS punya instance
         // Design sendiri).
@@ -6156,12 +6208,45 @@ mod screen_center_tests {
 /// dihapus 29 Nov 2026 saat island disatukan: lebar island kini
 /// 84–564px tergantung mode + halaman, jadi hanya lebar saat ini
 /// yang benar.)
+/// Posisi 8 titik untuk island (paritas Dynanotch "8 posisi"):
+/// "top-left" | "top-center" | "top-right" | "left" | "right" |
+/// "bottom-left" | "bottom-center" | "bottom-right".
+/// Hasil physical px, sudah di-clamp ke layar.
+fn notch_preset_pos(preset: &str, bar_w: i32, bar_h: i32) -> Option<(i32, i32)> {
+    let (sw, sh) = screen_size()?;
+    let margin = 8;
+    let x = match preset {
+        "top-left" | "left" | "bottom-left" => margin,
+        "top-right" | "right" | "bottom-right" => (sw - bar_w - margin).max(0),
+        _ => centered_x(sw, bar_w),
+    };
+    let y = match preset {
+        "top-left" | "top-center" | "top-right" => 0,
+        "bottom-left" | "bottom-center" | "bottom-right" => (sh - bar_h - margin).max(0),
+        _ => ((sh - bar_h) / 2).max(0),
+    };
+    Some((x, y))
+}
+
+/// Preset posisi island yang aktif (dibaca saat morph recenter).
+fn notch_pos_preset_cell() -> &'static std::sync::Mutex<String> {
+    static P: std::sync::OnceLock<std::sync::Mutex<String>> = std::sync::OnceLock::new();
+    P.get_or_init(|| std::sync::Mutex::new("top-center".to_string()))
+}
+
 fn recenter_notch_live(w: &DynamicBarWindow) {
     let size = w.window().size();
     let bw = size.width as i32;
-    let cx = match screen_size() {
-        Some((sw, _)) => centered_x(sw, bw),
-        None => w.window().position().x,
+    let preset = notch_pos_preset_cell()
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_else(|_| "top-center".to_string());
+    let cx = match notch_preset_pos(&preset, bw, size.height as i32) {
+        Some((px, _)) => px,
+        None => match screen_size() {
+            Some((sw, _)) => centered_x(sw, bw),
+            None => w.window().position().x,
+        },
     };
     let cur = w.window().position();
     // Polish (6 Des 2026): `place_window` meng-clamp ke WORK AREA
@@ -16600,6 +16685,12 @@ fn main() -> Result<(), slint::PlatformError> {
             ui.set_app_notch_voice_volume(slint::SharedString::from(vcfg.volume.to_string()));
             // Auto-hide Dynamic Island ala layzee (default ON;
             // nilai tak dikenal → ON).
+            // 8 posisi island (Dynanotch) — disimpan di DB.
+            if let Some(v) = db_guard.get("Settings.Notch.Position") {
+                if !v.trim().is_empty() {
+                    ui.set_app_notch_position(slint::SharedString::from(v.clone()));
+                }
+            }
             let mut notch_auto_hide = true;
             if let Some(v) = db_guard.get("Settings.Notch.AutoHide") {
                 notch_auto_hide = !(v == "false" || v == "0");
@@ -24136,6 +24227,12 @@ fn main() -> Result<(), slint::PlatformError> {
                         "Settings.Notch.AutoHide",
                         if auto_hide { "true" } else { "false" },
                         "Bool",
+                    );
+                    // 8 posisi island (Dynanotch).
+                    let _ = guard.set(
+                        "Settings.Notch.Position",
+                        ui.get_app_notch_position().as_str(),
+                        "String",
                     );
                 }
             }

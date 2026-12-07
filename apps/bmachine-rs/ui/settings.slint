@@ -1149,6 +1149,10 @@ export component SettingsView inherits Rectangle {
     // Terikat dua arah ke AppWindow, tersimpan di DB
     // `Settings.Notch.AutoHide` (Bool, default true).
     in-out property <bool> notch-auto-hide: true;
+    // 8 posisi island (Dynanotch): "top-left" | "top-center" |
+    // "top-right" | "left" | "right" | "bottom-left" |
+    // "bottom-center" | "bottom-right".
+    in-out property <string> notch-position: "top-center";
     callback open-dynamic-bar();
     callback hide-dynamic-bar();
     callback radial-settings-changed();
@@ -5041,6 +5045,76 @@ for i in root.shortcut-ids.length : ShortcutRow {
                                     horizontal-stretch: 1;
                                     selected: root.notch-mode == "pet";
                                     clicked => { root.notch-mode = "pet"; root.notch-settings-changed(); root.toast("Mode notch: Avatar Pet"); }
+                                }
+                            }
+                        }
+
+                        // 8 posisi island (paritas Dynanotch "8 posisi"):
+                        // notch/pill menempel ke salah satu delapan titik
+                        // layar. Disimpan di DB `Settings.Notch.Position`
+                        // dan diterapkan Rust tanpa restart.
+                        SettingRow {
+                            title: "Posisi di layar";
+                            desc: "Tempat island menempel — pilih salah satu dari 8 titik; bisa juga digeser langsung dengan drag (mode Pill/Pet)";
+                            stacked: root.stacked;
+                            VerticalLayout {
+                                spacing: 6px;
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    OptionChip {
+                                        label: "KIRI ATAS";
+                                        horizontal-stretch: 1;
+                                        selected: root.notch-position == "top-left";
+                                        clicked => { root.notch-position = "top-left"; root.notch-settings-changed(); }
+                                    }
+                                    OptionChip {
+                                        label: "TENGAH ATAS";
+                                        horizontal-stretch: 1;
+                                        selected: root.notch-position == "top-center";
+                                        clicked => { root.notch-position = "top-center"; root.notch-settings-changed(); }
+                                    }
+                                    OptionChip {
+                                        label: "KANAN ATAS";
+                                        horizontal-stretch: 1;
+                                        selected: root.notch-position == "top-right";
+                                        clicked => { root.notch-position = "top-right"; root.notch-settings-changed(); }
+                                    }
+                                }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    OptionChip {
+                                        label: "KIRI";
+                                        horizontal-stretch: 1;
+                                        selected: root.notch-position == "left";
+                                        clicked => { root.notch-position = "left"; root.notch-settings-changed(); }
+                                    }
+                                    OptionChip {
+                                        label: "KANAN";
+                                        horizontal-stretch: 1;
+                                        selected: root.notch-position == "right";
+                                        clicked => { root.notch-position = "right"; root.notch-settings-changed(); }
+                                    }
+                                }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    OptionChip {
+                                        label: "KIRI BAWAH";
+                                        horizontal-stretch: 1;
+                                        selected: root.notch-position == "bottom-left";
+                                        clicked => { root.notch-position = "bottom-left"; root.notch-settings-changed(); }
+                                    }
+                                    OptionChip {
+                                        label: "TENGAH BAWAH";
+                                        horizontal-stretch: 1;
+                                        selected: root.notch-position == "bottom-center";
+                                        clicked => { root.notch-position = "bottom-center"; root.notch-settings-changed(); }
+                                    }
+                                    OptionChip {
+                                        label: "KANAN BAWAH";
+                                        horizontal-stretch: 1;
+                                        selected: root.notch-position == "bottom-right";
+                                        clicked => { root.notch-position = "bottom-right"; root.notch-settings-changed(); }
+                                    }
                                 }
                             }
                         }
