@@ -227,15 +227,16 @@ terpisah — kandidat konsolidasi ke `design.slint`.
 
 ## 5. Celah lintas komponen (prioritas)
 
-| # | Celah | Dampak | Rencana |
+| # | Celah | Dampak | Status (7 Des 2026) |
 |---|---|---|---|
-| 1 | **`disabled` tidak seragam** — `TextField`, `Toggle`, `Chip`, `ComboBox`, `NavTab` tidak punya properti; `Btn`/`IconBtn` hanya opacity | Aksi tidak tersedia tetap bisa diklik / tampak aktif | properti `enabled` + opacity + blokir TouchArea di semua primitif |
-| 2 | **Navigasi keyboard hampir nol** di primitif (hanya hover/pressed) | pengguna keyboard tidak bisa memakai app | `FocusScope` + `key-pressed` (Tab/Shift-Tab, Enter/Space, ↑↓, Esc) |
-| 3 | **Tidak ada ring fokus** | tidak terlihat kontrol mana yang aktif | border/outline `border-focus` saat `has-focus` |
-| 4 | Tidak ada keluarga umpan balik: `Skeleton`, `EmptyState`, `Alert`, `ToastStack`, `Badge`/status dot | layar kosong/loading tampak rusak | komponen baru di `design.slint` |
-| 5 | `NavTab` hanya merender 2 nama ikon | ikon nav lain kosong | ganti ke `SvgIcon` berbasis nama |
-| 6 | `ComboBox`/`AutoCompleteBox` tanpa keyboard & empty state | dropdown besar tidak bisa dipakai tanpa mouse | filter + ↑↓/Enter/Esc |
-| 7 | `SvgIcon` tanpa fallback untuk nama tak dikenal | ikon hilang tanpa gejala | fallback ke `circle` + log debug |
+| 1 | **`disabled` tidak seragam** | Aksi tidak tersedia tetap bisa diklik / tampak aktif | **Sebagian beres (0.3.16):** `TextField`, `ComboBox`, `Toggle`, `Chip`, `NavTab` kini punya `enabled` (opacity 0.45 + interaksi diblokir). Sisa: `CtxItem` sudah punya `disabled`, `AutoCompleteBox` sudah; yang belum: `Card`, item menu lokal |
+| 2 | **Navigasi keyboard hampir nol** | pengguna keyboard tidak bisa memakai app | **Sebagian beres (0.3.16):** `Btn`, `IconBtn`, `Toggle`, `NavTab` fokusable + Enter/Space. Belum: `CtxItem`, `ComboBox`, `AutoCompleteBox`, nav item Explorer, flyout |
+| 3 | **Tidak ada ring fokus** | tidak terlihat kontrol mana yang aktif | **Beres (0.3.16)** di 4 primitif itu: ring 2px `Design.accent`, hanya untuk fokus keyboard (`focus-on-click: false`) |
+| 4 | Tidak ada keluarga umpan balik: `Skeleton`, `EmptyState`, `Alert`, `ToastStack`, `Badge`/status dot | layar kosong/loading tampak rusak | belum |
+| 5 | `NavTab` hanya merender 2 nama ikon | ikon nav lain kosong | belum |
+| 6 | `ComboBox`/`AutoCompleteBox` tanpa keyboard & empty state | dropdown besar tidak bisa dipakai tanpa mouse | belum |
+| 7 | `SvgIcon` tanpa fallback untuk nama tak dikenal | ikon hilang tanpa gejala | belum |
+
 
 ---
 
