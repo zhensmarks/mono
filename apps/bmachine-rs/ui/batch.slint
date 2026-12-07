@@ -412,6 +412,14 @@ export component BatchView inherits Rectangle {
     // Tabel Daftar = fokus utama tampilan ini, jadi header dibuat
     // setipis mungkin: satu baris 36px + satu baris status.
     property <bool> list-narrow: root.content-width < 770px;
+    // Tier SUPER sempit (7 Des 2026, terukur di VM 520x400):
+    // panel Forja cuma ~218px saat window minimum — 5 tombol
+    // btn-w-sm (76px) = 396px meluber, KIRIM terpotong dan
+    // DUPLIKAT/LEPAS tak terjangkau sama sekali. Di bawah 340px
+    // PANEL (root.width, bukan content-width window): label
+    // "Sekolah:" dilepas, dropdown menyusut, dan aksi jadi ikon
+    // 36px yang masih bisa diklik.
+    property <bool> tree-tight: root.width < 340px;
 
     // Data BATCH beneran (Rust, src/batch.rs) — model flat rows.
     // SOURCE/OUTPUT dirender sebagai DAFTAR DATAR (parallel arrays):
@@ -630,6 +638,7 @@ export component BatchView inherits Rectangle {
                         spacing: 8px;
                         Text {
                             text: "Sekolah:";
+                            visible: !root.tree-tight;
                             font-size: 12px;
                             color: Design.text-muted;
                             height: 36px;
@@ -660,7 +669,7 @@ export component BatchView inherits Rectangle {
                             height: 36px;
                             // Boleh menyusut supaya tombol aksi tetap
                             // selebar token (btn-w-md) saat window sempit.
-                            min-width: 120px;
+                            min-width: root.tree-tight ? 80px : 120px;
                         }
                         // Hapus entri Kelola (working set) — sejajar
                         // dropdown, tinggi sama 36px.
@@ -730,7 +739,57 @@ export component BatchView inherits Rectangle {
                             clicked => { root.batch-tear-off-center(); }
                         }
                     }
-                    if root.tree-narrow : HorizontalLayout {
+                    // Tier SUPER sempit: 5 aksi jadi ikon 36px
+                    // (196px) — label teks tak mungkin muat di
+                    // panel 218px tanpa memotong KIRIM/DUPLIKAT/
+                    // LEPAS seperti pada screenshot 7 Des 2026.
+                    if root.tree-tight : HorizontalLayout {
+                        alignment: end;
+                        spacing: 4px;
+                        IconBtn {
+                            icon: "chevron-left";
+                            tip: "Kembali ke Daftar";
+                            variant: "ghost";
+                            scale: 1;
+                            size: 36px;
+                            clicked => { root.batch-back-to-list(); }
+                        }
+                        IconBtn {
+                            icon: "menu";
+                            tip: "Tugas";
+                            variant: "ghost";
+                            scale: 1;
+                            size: 36px;
+                            clicked => { root.batch-open-task-manager(); }
+                        }
+                        IconBtn {
+                            icon: "zap";
+                            tip: "Kirim";
+                            variant: "secondary";
+                            scale: 1;
+                            size: 36px;
+                            enabled: root.batch-has-snap && !root.batch-running;
+                            clicked => { root.batch-run-snap(); }
+                        }
+                        IconBtn {
+                            icon: "file-plus";
+                            tip: "Duplikat PSD";
+                            variant: "secondary";
+                            scale: 1;
+                            size: 36px;
+                            enabled: root.has-manifest && !root.batch-running;
+                            clicked => { root.batch-run-script("buat_master_duplikat"); }
+                        }
+                        if root.show-tear-off : IconBtn {
+                            icon: "copy";
+                            tip: "Lepas";
+                            variant: "ghost";
+                            scale: 1;
+                            size: 36px;
+                            clicked => { root.batch-tear-off-center(); }
+                        }
+                    }
+                    if root.tree-narrow && !root.tree-tight : HorizontalLayout {
                         alignment: end;
                         spacing: 4px;
                         Btn {
@@ -1110,6 +1169,12 @@ export component BatchView inherits Rectangle {
                                         font-size: 12px * root.ui-scale;
                                         color: Design.text-muted;
                                         horizontal-alignment: center;
+                                        // (7 Des 2026) Panel Forja sempit
+                                        // (~215px di window 520-640) memotong
+                                        // kalimat ini di tengah kata karena
+                                        // Text default no-wrap. Bungkus.
+                                        wrap: word-wrap;
+                                        width: 100%;
                                     }
                                 }
                                 Flickable {
@@ -1440,14 +1505,14 @@ export component BatchView inherits Rectangle {
                                 // Tier sempit (<770px) turun ke 120px:
                                 // kotak cari tetap bisa diketik saat
                                 // dropdown bulan 150px + aksi ikut.
-                                min-width: root.list-narrow ? 120px : 160px;
+                                min-width: root.tree-tight ? 50px : (root.list-narrow ? 120px : 160px);
                             }
                             ComboBox {
                                 // Lebar 180/200px (1 Des 2026): "03
                                 // SEPTEMBER 2026" (16 karakter) meng-elide
                                 // di 140/160px — popup ikut melebar
                                 // (lebar popup = lebar ComboBox, min 120).
-                                width: root.list-narrow ? 150px : (root.narrow ? 180px : 200px);
+                                width: root.tree-tight ? 88px : (root.list-narrow ? 150px : (root.narrow ? 180px : 200px));
                                 model: root.reguler-months;
                                 current-index <=> root.reguler-month-idx;
                                 // Mode popup (PR #3): daftar bulan overlay
@@ -1499,7 +1564,35 @@ export component BatchView inherits Rectangle {
                                 clicked => { root.batch-tear-off-center(); }
                             }
                         }
-                        if root.list-narrow : HorizontalLayout {
+                        if root.tree-tight : HorizontalLayout {
+                            alignment: end;
+                            spacing: 4px;
+                            IconBtn {
+                                icon: "settings";
+                                tip: "Kelola";
+                                variant: "ghost";
+                                scale: 1;
+                                size: 36px;
+                                clicked => { root.batch-reguler-manage(); }
+                            }
+                            IconBtn {
+                                icon: "menu";
+                                tip: "Tugas";
+                                variant: "ghost";
+                                scale: 1;
+                                size: 36px;
+                                clicked => { root.batch-open-task-manager(); }
+                            }
+                            if root.show-tear-off : IconBtn {
+                                icon: "copy";
+                                tip: "Lepas";
+                                variant: "ghost";
+                                scale: 1;
+                                size: 36px;
+                                clicked => { root.batch-tear-off-center(); }
+                            }
+                        }
+                        if root.list-narrow && !root.tree-tight : HorizontalLayout {
                             alignment: end;
                             // Tier sempit: tombol memakai lebar "sm" (76px)
                             // — dulu btn-w-md (110px) sehingga KELOLA +
