@@ -417,6 +417,10 @@ export component BatchView inherits Rectangle {
     // dianggap sempit padahal 6 chip script muat — akibatnya chip
     // hilang jadi dropdown (7 Des 2026). Chip butuh ~560px.
     property <bool> footer-tight: root.width < 560px;
+    // Offset geser kiri/kanan baris chip script footer (7 Des 2026):
+    // chip selalu satu baris tombol; bila melebihi lebar panel, roda
+    // mouse menggeser baris ini (0 = paling kiri, max = paling kanan).
+    property <length> chips-scroll-x: 0px;
     // Tier SUPER sempit (7 Des 2026, terukur di VM 520x400):
     // panel Forja cuma ~218px saat window minimum — 5 tombol
     // btn-w-sm (76px) = 396px meluber, KIRIM terpotong dan
@@ -1261,50 +1265,56 @@ export component BatchView inherits Rectangle {
                         spacing: 8px * root.ui-scale;
 
                         // ---- Baris 1: tombol script master ----
-                        // Flickable: di panel sempit (window 520) chip
-                        // melebihi lebar -> bisa DIGESER, bukan hilang
-                        // (versi lama: strip kosong total karena baris
-                        // chip diberi `width: self.preferred-width`
-                        // sehingga preferred-width-nya jadi 0).
-                        if !root.footer-tight : chips-flick := Flickable {
-                            mouse-drag-pan-enabled: false;
+                        // SELALU chip dalam satu baris (7 Des 2026, permintaan
+                        // abeng: jangan diganti dropdown/ComboBox saat panel
+                        // sempit). Saat chip melebihi lebar panel, baris bisa
+                        // DIGESER dengan roda mouse ke kiri dan kanan.
+                        chips-wrap := Rectangle {
                             height: 36px * root.ui-scale;
                             width: 100%;
-                            content-width: chips-row.preferred-width;
-                            chips-row := HorizontalLayout {
-                                spacing: 6px * root.ui-scale;
-                                alignment: start;
-                                for i in root.batch-scripts.length : BatchScriptChip {
-                                    script-name: root.batch-scripts[i];
-                                    scale: root.ui-scale;
-                                    enabled: !root.batch-running;
-                                    selected: root.batch-selected-script == root.batch-scripts[i];
-                                    run-script(name) => {
-                                        root.batch-script-idx = i;
-                                        root.batch-selected-script = name;
-                                        root.batch-run-script(name);
+                            background: transparent;
+                            clip: true;
+                            // Slint 1.19: Flickable tidak punya scroll-event, dan
+                            // Flickable horizontal mengabaikan roda VERTIKAL
+                            // (is_allowed_scroll_direction butuh delta.x).
+                            // Jadi roda ditangkap TouchArea induk (chip yang
+                            // mengabaikan roda meneruskannya ke parent), offset
+                            // di root.chips-scroll-x, baris digeser lewat x
+                            // negatif di dalam Rectangle ber-clip.
+                            chips-touch := TouchArea {
+                                x: 0;
+                                y: 0;
+                                width: 100%;
+                                height: 100%;
+                                scroll-event(ev) => {
+                                    // Roda ke bawah (delta-y > 0) = geser kanan.
+                                    root.chips-scroll-x = clamp(
+                                        root.chips-scroll-x + (ev.delta-y != 0px ? ev.delta-y : ev.delta-x),
+                                        0px,
+                                        max(0px, chips-row.preferred-width - self.width));
+                                    accept
+                                }
+                                chips-row := HorizontalLayout {
+                                    x: -root.chips-scroll-x;
+                                    y: 0;
+                                    height: 100%;
+                                    width: self.preferred-width;
+                                    spacing: 6px * root.ui-scale;
+                                    alignment: start;
+                                    for i in root.batch-scripts.length : BatchScriptChip {
+                                        script-name: root.batch-scripts[i];
+                                        scale: root.ui-scale;
+                                        enabled: !root.batch-running;
+                                        selected: root.batch-selected-script == root.batch-scripts[i];
+                                        run-script(name) => {
+                                            root.batch-script-idx = i;
+                                            root.batch-selected-script = name;
+                                            root.batch-run-script(name);
+                                        }
                                     }
                                 }
-                                Rectangle { horizontal-stretch: 1; }
                             }
                         }
-                        // Panel sempit (Forja ~218px di window 520): chip
-                        // pasti terpotong -> daftar script jadi dropdown
-                        // selebar baris.
-                        if root.footer-tight : ComboBox {
-                            width: 100%;
-                            height: 36px * root.ui-scale;
-                            model: root.batch-scripts;
-                            current-index <=> root.batch-script-idx;
-                            selected(index) => {
-                                if (index >= 0 && index < root.batch-scripts.length) {
-                                    root.batch-selected-script = root.batch-scripts[index];
-                                    root.batch-run-script(root.batch-scripts[index]);
-                                }
-                            }
-                        }
-
-                        // ---- Baris 2: status + aksi ----
                         HorizontalLayout {
                             height: 36px * root.ui-scale;
                             spacing: 6px * root.ui-scale;
