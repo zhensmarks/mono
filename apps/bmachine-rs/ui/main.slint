@@ -1110,12 +1110,9 @@ export component AppWindow inherits Window {
 
     // State Fase 5: Splash & Dialog Modal
     in-out property <string> app-stage: "splash";
-    in-out property <int> splash-progress: 0;
-    in-out property <string> splash-status: "Memuat...";
+    in-out property <bool> splash-ready: false;
+    in-out property <string> splash-status: "Menyiapkan ruang kerja...";
     in-out property <string> splash-version: "";
-    in-out property <string> splash-log1: "";
-    in-out property <string> splash-log2: "";
-    in-out property <string> splash-log3: "";
 
     in-out property <string> dialog-open: ""; // "" | "EXIT" | "UPDATE"
     in-out property <string> update-latest-version: "";
@@ -5282,12 +5279,9 @@ export component AppWindow inherits Window {
 
     if root.app-stage == "splash" : SplashView {
         x: 0; y: 0; width: 100%; height: 100%;
-        progress: root.splash-progress;
+        ready: root.splash-ready;
         status: root.splash-status;
         version-text: root.splash-version;
-        log1: root.splash-log1;
-        log2: root.splash-log2;
-        log3: root.splash-log3;
     }
     // ----- Popup Kelola Folder Reguler (tahap 4, ala
     // master_creator open_folder_reguler_popup): overlay di

@@ -34,6 +34,7 @@ mod photoshop;
 mod platform;
 mod popup;
 mod process_log;
+mod startup_splash;
 mod radial_geom;
 mod radial_slots;
 mod sheets_api;
@@ -26007,95 +26008,84 @@ fn main() -> Result<(), slint::PlatformError> {
 
     // Startup: no blocking dummy HTTP calls!
 
-    // ---- FASE 5: BOOTSTRAPPER & SPLASH SCREEN ----
-    // Sesuai siklus C# (Bootstrapper.cs): SQLite -> Theme & UI -> Preload Settings -> Python & Scripts -> Done
-    // QA: --no-splash skip siklus animasi, langsung ke main (log tetap terisi).
+    // ---- FASE 5: SPLASH BERDASARKAN STARTUP NYATA ----
+    // Bootstrap sinkron selesai sebelum event loop. Handoff dipicu oleh frame
+    // nyata yang selesai dirender, bukan timer, sleep, atau progres simulasi.
     if no_splash {
         ui.set_app_stage(slint::SharedString::from("main"));
     } else {
-        let ui_handle = ui.as_weak();
-        let proc_log_clone = Arc::clone(&proc_log);
-        std::thread::spawn(move || {
-            let steps = [
-                (
-                    10,
-                    "Menghubungkan Database SQLite...",
-                    "> Membuka SQLite BMachine.db",
-                ),
-                (
-                    25,
-                    "Memuat Pengaturan Tema & UI...",
-                    "> Tema Dark diterapkan",
-                ),
-                (
-                    50,
-                    "Memuat Konfigurasi Aplikasi (Preload)...",
-                    "> 82 keys tersimpan ke memori",
-                ),
-                (
-                    75,
-                    "Memeriksa dependensi Engine & Script Python...",
-                    "> Engine Python OK (Scripts/Master)",
-                ),
-                (
-                    90,
-                    "Menyiapkan Layanan Eksternal & Dashboard...",
-                    "> Menyiapkan dashboard",
-                ),
-                (
-                    100,
-                    "BmaSlint Siap Beroperasi.",
-                    "> BmaSlint Siap Beroperasi",
-                ),
-            ];
-
-            for (prog, status, log_entry) in steps {
-                std::thread::sleep(std::time::Duration::from_millis(320));
-                let s_status = slint::SharedString::from(status);
-                let s_log = slint::SharedString::from(log_entry);
-                let proc_log_step = Arc::clone(&proc_log_clone);
-
-                let _ = slint::invoke_from_event_loop({
-                    let ui_weak = ui_handle.clone();
-                    move || {
-                        if let Some(ui) = ui_weak.upgrade() {
-                            ui.set_splash_progress(prog);
-                            ui.set_splash_status(s_status);
-
-                            let l2 = ui.get_splash_log2();
-                            let l3 = ui.get_splash_log3();
-                            ui.set_splash_log1(l2);
-                            ui.set_splash_log2(l3);
-                            ui.set_splash_log3(s_log.clone());
-
-                            proc_log_step.lock().unwrap().add_log(log_entry.to_string());
-                        }
-                    }
-                });
+        let status = if db.is_some() {
+            "Ruang kerja berhasil disiapkan."
+        } else {
+            "Database lokal gagal dibuka; aplikasi lanjut dengan pengaturan default."
+        };
+        let splash_phase = Arc::new(std::sync::atomic::AtomicU8::new(0));
+        let phase_for_render = Arc::clone(&splash_phase);
+        let splash_started = std::time::Instant::now();
+        let ui_weak = ui.as_weak();
+        let saved_size_for_render = saved_win_size;
+        let saved_pos_for_render = saved_win_pos;
+        let status_for_render = status;
+        let started_for_render = splash_started;
+        let notifier_result = ui.window().set_rendering_notifier(move |state, _graphics_api| {
+            if !matches!(state, slint::RenderingState::AfterRendering) {
+                return;
             }
-
-            // Animasi selesai (350ms seperti C# Task.Delay(350)), lalu tutup splash
-            std::thread::sleep(std::time::Duration::from_millis(350));
-            let _ = slint::invoke_from_event_loop({
-                let ui_weak = ui_handle.clone();
-                move || {
-                    if let Some(ui) = ui_weak.upgrade() {
-                        // Splash selesai: window kembali ke posisi +
-                        // ukuran terakhir tersimpan (keputusan abeng
-                        // 29 Nov 17:38). Tanpa kunci tersimpan, window
-                        // tetap di tengah (fallback yang wajar — tidak
-                        // ada posisi lama untuk dikembalikan).
-                        if let Some((w, h)) = saved_win_size {
-                            ui.window().set_size(slint::PhysicalSize::new(w, h));
+            let phase = phase_for_render.load(Ordering::SeqCst);
+            let minimum_elapsed = started_for_render.elapsed() >= startup_splash::MIN_SPLASH_VISIBLE;
+            let next = startup_splash::next_rendered_frame_phase(phase, true, minimum_elapsed);
+            if next == phase || phase_for_render.compare_exchange(phase, next, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+                return;
+            }
+            let weak = ui_weak.clone();
+            let min_visible = startup_splash::MIN_SPLASH_VISIBLE;
+            let started_at = started_for_render;
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(ui) = weak.upgrade() else { return };
+                if next == 1 {
+                    ui.set_splash_status(slint::SharedString::from(status_for_render));
+                    ui.set_splash_ready(true);
+                    // Timer ini hanya meminta frame ulang setelah durasi minimum;
+                    // status kesiapan tetap berasal dari bootstrap nyata, dan handoff
+                    // tetap menunggu notifier AfterRendering pada frame ready.
+                    let weak = ui.as_weak();
+                    let redraw_after = min_visible.saturating_sub(started_at.elapsed());
+                    slint::Timer::single_shot(redraw_after, move || {
+                        if let Some(ui) = weak.upgrade() {
+                            ui.window().request_redraw();
                         }
-                        if let Some((x, y)) = saved_win_pos {
-                            place_window(&ui.window(), x, y);
-                        }
-                        ui.set_app_stage(slint::SharedString::from("main"));
-                    }
+                    });
+                    return;
                 }
+                if let Some((w, h)) = saved_size_for_render {
+                    ui.window().set_size(slint::PhysicalSize::new(w, h));
+                }
+                if let Some((x, y)) = saved_pos_for_render {
+                    place_window(&ui.window(), x, y);
+                }
+                ui.set_app_stage(slint::SharedString::from("main"));
             });
         });
+        if notifier_result.is_err() {
+            let weak = ui.as_weak();
+            slint::Timer::single_shot(std::time::Duration::from_millis(800), move || {
+                let Some(ui) = weak.upgrade() else { return };
+                ui.set_splash_status(slint::SharedString::from(status_for_render));
+                ui.set_splash_ready(true);
+                ui.window().request_redraw();
+                let weak = ui.as_weak();
+                slint::Timer::single_shot(std::time::Duration::from_millis(50), move || {
+                    let Some(ui) = weak.upgrade() else { return };
+                    if let Some((w, h)) = saved_size_for_render {
+                        ui.window().set_size(slint::PhysicalSize::new(w, h));
+                    }
+                    if let Some((x, y)) = saved_pos_for_render {
+                        place_window(&ui.window(), x, y);
+                    }
+                    ui.set_app_stage(slint::SharedString::from("main"));
+                });
+            });
+        }
     }
 
     // ---- UPDATE SYSTEM (GitHub `bmachine-v*` utama, folder LAN cadangan) ----
