@@ -1233,15 +1233,20 @@ export component BatchView inherits Rectangle {
                 // tombol script manasik/pasfoto/wisuda/profesi kembali
                 // seperti C#). Baris 1 = chip script master (Flickable,
                 // bisa digeser di panel sempit); baris 2 = status master
-                // + BUAT MASTER + ■ STOP + ↻ + × di ujung kanan.
+                // + ■ STOP + ↻ + × di ujung kanan (duplikat fase 2
+                // ada di header tree, dekat KIRIM).
                 Card {
                     // Footer DUA BARIS tetap, TANPA varian satu-baris
                     // (7 Des 2026, permintaan abeng: tombol script
                     // manasik/pasfoto/wisuda/profesi hilang di layout
                     // sempit). Baris 1 = tombol script master
                     // (AUTO/manasik/wisuda/pasfoto/profesi dari
-                    // Scripts/Master/*.py); baris 2 = status master +
-                    // BUAT MASTER + STOP + ↻ + ×. Tinggi dipatok supaya
+                    // Scripts/Master/*.py) — klik chip = LANGSUNG
+                    // jalan script itu (AUTO = buat_master.py
+                    // dispatcher; persis C#, 7 Des 2026); baris 2 =
+                    // status master + STOP + ↻ + ×. Tombol duplikat
+                    // (fase 2) tinggal di header tree dekat KIRIM.
+                    // Tinggi dipatok supaya
                     // tree di atasnya tidak melompat saat batch jalan.
                     height: 96px * root.ui-scale;
                     VerticalLayout {
@@ -1320,15 +1325,6 @@ export component BatchView inherits Rectangle {
                                 color: Design.text-secondary;
                                 vertical-alignment: center;
                                 overflow: elide;
-                            }
-                            Btn {
-                                label: root.footer-tight ? "MASTER" : "BUAT MASTER";
-                                icon: "copy";
-                                variant: "secondary";
-                                scale: root.ui-scale;
-                                width: (root.footer-tight ? Design.btn-w-md : Design.btn-w-lg) * root.ui-scale;
-                                enabled: !root.batch-running;
-                                clicked => { root.batch-copy-master(); }
                             }
                             if root.batch-running : Btn {
                                 label: "■ STOP";
