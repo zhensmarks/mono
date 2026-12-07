@@ -1,3 +1,5 @@
+## 0.3.18 (7 Des 2026)
+- Footer Forja: tombol BUAT MASTER dihapus — klik chip script (AUTO/MANASIK/PAS FOTO/WISUDA/PROFESI) langsung menjalankan script itu, persis C#. Fase 2 (duplikat master) tetap di header tree dekat KIRIM.
 ## 2026-12-07 — Hermes (abeng: "gas") — Primitif UI: fokus keyboard, ring fokus, disabled seragam (0.3.16)
 
 - Diubah: `ui/design.slint` — `Btn`, `IconBtn`, `Toggle`, `NavTab` dapat
