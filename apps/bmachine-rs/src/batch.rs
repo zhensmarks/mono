@@ -1825,6 +1825,10 @@ pub struct BatchState {
     /// (HANYA SESI sejak 2 Des 2026 — tidak disimpan ke DB).
     /// Dropdown di atas treeview.
     pub working_set: Vec<WorkingSetEntry>,
+    /// Pasangan (path .lnk, path target) shortcut yang terakhir dibaca dari
+    /// folder output untuk dropdown Kelola (8 Des 2026). Dipakai untuk
+    /// membuang entri lama saat shortcut-nya dihapus.
+    pub shortcut_links: Vec<(String, String)>,
     /// Tugas Task Manager (terbaru dulu, maks 8 — lihat `push_task`).
     pub tasks: Vec<BatchTask>,
     /// ID tugas run yang sedang aktif ("" = tidak ada).
@@ -1899,6 +1903,80 @@ impl BatchState {
         } else {
             false
         }
+    }
+
+    /// Sinkronkan dropdown Kelola dengan shortcut `.lnk` di folder output
+    /// (permintaan abeng 8 Des 2026): tiap `.lnk` valid yang menunjuk folder
+    /// menjadi satu entri dropdown, sehingga user pindah sekolah tanpa
+    /// membuka folder manual. Shortcut yang dihapus otomatis hilang dari
+    /// dropdown. Mengembalikan true bila daftar berubah (UI perlu push ulang).
+    pub fn sync_shortcut_links(&mut self) -> bool {
+        let dir = std::path::PathBuf::from(self.local_output.trim());
+        let mut found: Vec<(String, String, String)> = Vec::new(); // (lnk, nama, target)
+        if !self.local_output.trim().is_empty() {
+            if let Ok(rd) = std::fs::read_dir(&dir) {
+                for e in rd.flatten() {
+                    let p = e.path();
+                    let is_lnk = p
+                        .extension()
+                        .map(|x| x.eq_ignore_ascii_case("lnk"))
+                        .unwrap_or(false);
+                    if !is_lnk {
+                        continue;
+                    }
+                    let name = p
+                        .file_stem()
+                        .map(|s| s.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    let Some(target) = crate::platform::resolve_shortcut(&p.to_string_lossy())
+                    else {
+                        continue;
+                    };
+                    if !std::path::Path::new(&target).is_dir() {
+                        continue;
+                    }
+                    found.push((p.to_string_lossy().into_owned(), name, target));
+                }
+            }
+        }
+        found.sort_by(|a, b| natural_cmp(&a.1, &b.1));
+
+        let new_targets: Vec<String> = found.iter().map(|f| f.2.to_ascii_lowercase()).collect();
+        let mut changed = false;
+
+        // Buang entri bekerja yang berasal dari shortcut yang sudah tidak ada.
+        for (_lnk, target) in self.shortcut_links.clone() {
+            if !new_targets.contains(&target.to_ascii_lowercase()) {
+                let before = self.working_set.len();
+                self.working_set
+                    .retain(|e| e.path.to_ascii_lowercase() != target.to_ascii_lowercase());
+                if self.working_set.len() != before {
+                    changed = true;
+                }
+            }
+        }
+
+        // Tambah / perbarui entri dari shortcut yang ada sekarang.
+        for (_lnk, name, target) in &found {
+            let had = self
+                .working_set
+                .iter()
+                .any(|e| e.path.eq_ignore_ascii_case(target));
+            working_set_add(&mut self.working_set, name, target);
+            if !had {
+                changed = true;
+            }
+        }
+        // Urutkan ulang nama (working_set_add menaruh di depan).
+        self.working_set.sort_by(|a, b| natural_cmp(&a.name, &b.name));
+
+        let new_links: Vec<(String, String)> =
+            found.into_iter().map(|(lnk, _n, target)| (lnk, target)).collect();
+        if new_links != self.shortcut_links {
+            self.shortcut_links = new_links;
+            changed = true;
+        }
+        changed
     }
 
     /// Kosongkan cache + pending hitungan (PR #9): dipanggil saat

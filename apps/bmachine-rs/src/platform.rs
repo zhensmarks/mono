@@ -1016,6 +1016,53 @@ pub fn paste_from_clipboard() -> Result<String, String> {
     }
 }
 
+/// Resolusi target sebuah shortcut Windows (`.lnk`) — C#
+/// `ResolveShortcutTarget` (BatchViewModel) memakai `WScript.Shell`; di
+/// port ini COM `IShellLinkW` + `IPersistFile` langsung (crate `windows`,
+/// tanpa PowerShell). Mengembalikan path target bila link valid, `None`
+/// bila gagal / target bukan direktori tidak diperiksa di sini.
+#[cfg(target_os = "windows")]
+pub fn resolve_shortcut(lnk: &str) -> Option<String> {
+    use windows::core::{Interface, HSTRING};
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CoUninitialize, IPersistFile, CLSCTX_INPROC_SERVER,
+        COINIT_APARTMENTTHREADED, STGM_READ,
+    };
+    use windows::Win32::UI::Shell::{IShellLinkW, ShellLink, SLGP_RAWPATH};
+
+    struct ComSta(bool);
+    impl Drop for ComSta {
+        fn drop(&mut self) {
+            if self.0 {
+                unsafe { CoUninitialize() }
+            }
+        }
+    }
+
+    unsafe {
+        let hr = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        // RPC_E_CHANGED_MODE = thread sudah MTA; COM tetap bisa dipakai,
+        // jadi jangan gagal hanya karena mode berbeda.
+        let _com = ComSta(hr.is_ok());
+        let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
+        let persist: IPersistFile = link.cast().ok()?;
+        persist.Load(&HSTRING::from(lnk), STGM_READ).ok()?;
+        let mut buf = [0u16; 1024];
+        link.GetPath(&mut buf, std::ptr::null_mut(), SLGP_RAWPATH.0 as u32)
+            .ok()?;
+        let len = buf.iter().position(|c| *c == 0).unwrap_or(0);
+        if len == 0 {
+            return None;
+        }
+        Some(String::from_utf16_lossy(&buf[..len]))
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn resolve_shortcut(_lnk: &str) -> Option<String> {
+    None
+}
+
 /// Buka path dengan aplikasi default OS (C# `Process.Start(path)`):
 /// folder -> Explorer, file -> aplikasi default.
 /// - Windows: `cmd /c start`.

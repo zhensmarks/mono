@@ -412,7 +412,12 @@ export component PopupListWindow inherits Window {
     callback filter-changed(string);
 
     width: root.popup-width;
-    height: list-layout.preferred-height;
+    // Tinggi EKSPLISIT dari Rust (jumlah baris * 36px + padding). Window
+    // popup terpisah tidak selalu ikut membesar saat model bertambah,
+    // sehingga baris terakhir terpotong (8 Des 2026). 0px = pakai
+    // preferred-height layout.
+    in-out property <length> popup-height: 0px;
+    height: root.popup-height > 0px ? root.popup-height : list-layout.preferred-height;
 
     // Esc = tutup (pola KeyBinding keys-scope AppWindow).
     forward-focus: list-scope;

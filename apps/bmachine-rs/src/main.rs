@@ -6980,7 +6980,9 @@ fn show_popup_list(
     // lebar = lebar anchor (min 120px). Pemilih API (PR #4) punya
     // baris filter ketik 36px di atas daftar.
     let popup_w = anchor_w.max(120.0);
-    let popup_h = count * 36.0 + if filter_enabled { 36.0 } else { 0.0 };
+    // +4px = padding atas+bawah list-layout di PopupListWindow. Tanpa ini
+    // tinggi window kurang 4px sehingga baris terakhir terpotong (8 Des 2026).
+    let popup_h = count * 36.0 + 4.0 + if filter_enabled { 40.0 } else { 0.0 };
     let screen = rdev::display_size()
         .map(|(w, h)| (w as u32, h as u32))
         .unwrap_or((1920, 1080));
@@ -6995,12 +6997,25 @@ fn show_popup_list(
     w.set_filter_enabled(filter_enabled);
     w.set_filter_text(slint::SharedString::from(""));
     w.set_popup_width(popup_w);
+    w.set_popup_height(popup_h);
     w.set_current_index(current_index);
     w.set_model(slint::ModelRc::new(slint::VecModel::from(items)));
     theme::sync_design_to_popup_list(ui, w);
     place_window(&w.window(), px, py);
     if w.show().is_err() {
         return false;
+    }
+    // Tinggi eksplisit SESUDAH show: saat show, Slint memakai tinggi
+    // preferred dari model yang baru dipasang, tapi window OS tidak selalu
+    // ikut membesar sesudahnya — akibatnya baris terakhir terpotong
+    // (dropdown Kelola 3 entri, 8 Des 2026). Skala diambil dari window
+    // popup sendiri, bukan window utama.
+    {
+        let popup_scale = w.window().scale_factor();
+        w.window().set_size(slint::PhysicalSize::new(
+            (popup_w * popup_scale) as u32,
+            (popup_h * popup_scale) as u32,
+        ));
     }
     // Windows: sembunyikan dari taskbar (PR #1 abeng 30 Nov — popup
     // PR #2 sempat muncul sebentar di taskbar). Judul harus sama
@@ -16528,6 +16543,10 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         let mut st = batch_state.lock().unwrap();
         st.local_output = batch_db_get(&db, "Paths.LocalOutput", "Configs.Master.LocalOutput");
+        // Dropdown Kelola: entri dari shortcut `.lnk` di folder output
+        // (permintaan abeng 8 Des 2026 — pindah sekolah tanpa buka folder
+        // manual). Shortcut yang sudah dihapus otomatis tidak ikut.
+        st.sync_shortcut_links();
         st.oke_base = batch_db_get(&db, "Paths.OkeBase", "Configs.Master.OkeBase");
         // Hitungan file (28 Nov 2026; 29 Nov 2026: tiap panel punya
         // Hitung sendiri — SOURCE dan OUTPUT bisa beda jenis;
@@ -25237,10 +25256,42 @@ fn main() -> Result<(), slint::PlatformError> {
         let batch_cell = batch_win_cell.clone();
         let guard = dismiss_guard_cell.clone();
         let ui_weak = ui.as_weak();
+        let batch_sync = batch_state.clone();
         ui.on_open_combo_popup(move |ax, ay, aw, ah, id, idx| {
             let Some(ui) = ui_weak.upgrade() else {
                 return;
             };
+            let mut idx = idx;
+            // Dropdown SEKOLAH/Kelola: baca ulang shortcut `.lnk` di folder
+            // output tiap kali dibuka. Entri baru masuk, entri yang .lnk-nya
+            // dihapus hilang; pilihan aktif dipertahankan lewat NAMA.
+            if id.as_str() == "batch-school" {
+                let changed = batch_sync
+                    .lock()
+                    .map(|mut s| s.sync_shortcut_links())
+                    .unwrap_or(false);
+                if changed {
+                    let names: Vec<String> = {
+                        let s = batch_sync.lock().unwrap();
+                        s.working_set.iter().map(|e| e.name.clone()).collect()
+                    };
+                    let old_model = ui.get_combo_popup_model();
+                    let cur = if idx >= 0 && (idx as usize) < old_model.row_count() {
+                        old_model.row_data(idx as usize)
+                    } else {
+                        None
+                    };
+                    ui.set_batch_working_set_names(sheet_model(names.clone()));
+                    ui.set_combo_popup_model(sheet_model(names.clone()));
+                    let cur_s = cur.map(|c| c.to_string()).unwrap_or_default();
+                    idx = names
+                        .iter()
+                        .position(|n| *n == cur_s)
+                        .map(|i| i as i32)
+                        .unwrap_or(idx);
+                    ui.set_batch_working_set_idx(idx);
+                }
+            }
             open_popup_list(
                 &ui,
                 &list_cell,

@@ -1,6 +1,6 @@
 [package]
 name = "bmachine"
-version = "0.3.35"
+version = "0.3.37"
 edition = "2024"
 
 [dependencies]
@@ -43,7 +43,7 @@ x11rb = "0.13"
 # blur DWM dialog logout (DwmEnableBlurBehindWindow + struct
 # DWM_BLURBEHIND/HRGN — lihat `src/win_blur.rs`).
 [target.'cfg(target_os = "windows")'.dependencies]
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Media_Control"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_Storage_FileSystem", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Media_Control"] }
 # HWND window Slint untuk drag OS (src/os_drag.rs): trait
 # HasWindowHandle dari raw-window-handle 0.6 — versi ini SUDAH
 # transitif di Cargo.lock (via winit) jadi build offline tetap jalan.

@@ -1,3 +1,45 @@
+## 0.3.37 — 8 Des 2026: dropdown Kelola membaca shortcut .lnk folder output
+
+Permintaan abeng: daripada buka folder manual, folder output berisi shortcut
+(`D:\#GAWENA\27_TK PGRI.lnk`, dst.) sebaiknya langsung jadi isi dropdown
+Kelola; shortcut dihapus -> hilang dari dropdown.
+
+- `src/platform.rs`: `resolve_shortcut` — COM `IShellLinkW` + `IPersistFile`
+  (crate `windows`, fitur `Win32_UI_Shell` sudah ada) menggantikan
+  `WScript.Shell` C#; tanpa PowerShell, tanpa parsing biner .lnk.
+- `src/batch.rs`: `BatchState::sync_shortcut_links()` — memindai
+  `<LocalOutput>\*.lnk` (non-rekursif, urut natural), resolusi target, hanya
+  target yang direktori. Entri ditambahkan/diperbarui di `working_set`
+  (dedup path, tidak peka huruf); entri lama yang .lnk-nya sudah tidak ada
+  DIBUANG (dicatat di `shortcut_links`).
+- `src/main.rs`: dipanggil saat startup (setelah `LocalOutput` dibaca) dan
+  setiap dropdown sekolah (popup id `batch-school`) dibuka — pilihan aktif
+  dipertahankan lewat NAMA, jadi daftar bisa berubah tanpa salah pilih.
+- Batas `WORKING_SET_MAX` tetap 20 entri; entri dengan TARGET sama
+  digabung (dedup path) — mis. shortcut `23_RA ...` yang menunjuk folder
+  yang sedang dibuka tidak menambah baris ganda.
+- `PopupListWindow` dapat properti `popup-height` (0px = pakai
+  preferred-height); `show_popup_list` mengisi tinggi eksplisit
+  `jumlah item * 36px + 4px padding` supaya window OS tidak kependekan.
+- Bukti VM (0.3.37): folder output berisi 2 shortcut -> dropdown Kelola
+  berisi `manual-many` + `27_TK PGRI`; setelah `27_TK PGRI.lnk` dihapus dan
+  dropdown dibuka lagi, entri itu hilang (sisa 1 item, tercatat di
+  diagnostik `items=1`).
+- Belum: drag & drop folder/.lnk dari Explorer ke Forja (C# `OnBatchDrop`);
+  Slint `DropArea` + DataTransfer perlu jalur baca file host — pekerjaan
+  berikutnya.
+
+## 0.3.36 — 8 Des 2026: item "Tutup" dihapus dari menu konteks
+
+Abeng: "di konteks menu kenapa ada tutup buat ya?"
+
+- `ui/batch.slint`: `CtxItem "Tutup"` + separator di atasnya dihapus dari
+  `BatchCtxMenu`; callback `close-menu` dan pemakaiannya di overlay ikut
+  dilepas. Menu standar Windows/C# tidak punya item Close — menutup lewat
+  klik di luar menu atau Esc (keduanya sudah jalan sejak 0.3.32/0.3.33).
+- Isi menu sekarang: New Subfolder… / Replace (Auto) / Replace (Manual) /
+  Copy Path (+ Copy Output Path di OUTPUT) / Kunci / Buka Kunci / Delete.
+
 ## 0.3.35 — 8 Des 2026: menu konteks tanpa judul nama sekolah
 
 Abeng: "harusnya di context menu ga ada nama sekolah sih".
