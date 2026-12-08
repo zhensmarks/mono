@@ -112,10 +112,9 @@ component BatchScriptChip inherits Rectangle {
         scale: root.scale;
         size: 36px;
         visible: root.glyph != "";
-        // IconBtn tidak punya `enabled` — jaga klik + redup manual
-        // (cabang ini dorman sampai `glyph` diisi nanti).
-        opacity: root.enabled ? 1 : 0.4;
-        clicked => { if (root.enabled) { root.run-script(root.script-name); } }
+        // Use the shared disabled state, including keyboard focus and hover.
+        enabled: root.enabled;
+        clicked => { root.run-script(root.script-name); }
     }
 }
 

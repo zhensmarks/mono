@@ -1,3 +1,12 @@
+## 0.3.25 — perbaikan dasar komponen UI
+- TextField: disabled mematikan input; placeholder tetap terlihat saat kosong/fokus; accessible-label memakai placeholder.
+- Btn/IconBtn: role dan nama aksesibilitas; IconBtn menerima varian accent. BatchScriptChip memakai enabled asli, bukan opacity/guard manual.
+- ComboBox/AutoCompleteBox: fokus keyboard, Enter, guard hasil popup ketika disabled; ComboBox inline menerima panah atas/bawah dan Escape. Area klik field/item di atas teks; hover/focus memakai token tema.
+- PopupListWindow: panah atas/bawah, Enter/Escape, highlight dan label item; hit target menutup seluruh baris.
+- Chrome: Toolbox, Spreadsheet, ReportBug, Forja, DOC memakai WindowMoveArea; judul panjang Forja di-elide. Tinggi titlebar utama dipertahankan untuk menjaga ruang tabel.
+- QA opt-in --components-test, --components-focus=text|combo|autocomplete memakai kontrol produksi tanpa akun/DB. Build release lulus; 502 tes aplikasi dan 3 installer lulus (1 ignored). VM: galeri 520x400 utuh, placeholder terlihat, klik field membuka dropdown, Down mengubah Opsi pertama menjadi Opsi kedua dengan Pilihan: 1.
+- Belum terverifikasi: drag/Snap semua window, autocomplete API end-to-end, pembaca layar, seluruh tema dan semua layout aplikasi. Ini batch fondasi, bukan klaim seluruh aplikasi sudah sempurna.
+
 ## 0.3.24 (8 Des 2026) — pulihkan SATU slot radial dari template
 - Dulu setelah "HAPUS SEMUA TEMPLATE" satu-satunya jalan kembali adalah "PULIHKAN TEMPLATE DEFAULT" (16 slot sekaligus). Sekarang ada **"PULIHKAN SLOT TEMPLATE DI SINI"** di panel posisi kosong editor: slot default dicari berdasarkan (halaman, sudut) yang sama dan hanya slot itu yang dikembalikan — termasuk anggotanya (mis. Toolbox + 5 skrip `_tb_*.jsx`). Callback: `radial-slot-restore-default(idx)` → `on_radial_slot_restore_default`.
 

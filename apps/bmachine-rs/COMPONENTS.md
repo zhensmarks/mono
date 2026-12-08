@@ -12,6 +12,16 @@
 
 ---
 
+## Status koreksi fondasi 0.3.25
+
+Bagian inventaris di bawah masih memuat celah historis; status implementasi terkini:
+- Btn/IconBtn mempunyai fokus keyboard dan nama aksesibilitas; IconBtn mendukung accent.
+- TextField disabled mematikan TextInput dan tetap menampilkan placeholder ketika kosong/fokus.
+- ComboBox/AutoCompleteBox mempunyai FocusScope; Enter membuka pilihan. ComboBox inline menerima panah atas/bawah dan Escape. Hasil popup ditolak jika kontrol disabled.
+- PopupListWindow mempunyai navigasi panah atas/bawah, Enter, Escape dan hit target di atas label.
+- QA --components-test memakai komponen produksi tanpa akun/DB. Galeri 520x400, klik dropdown dan perubahan Opsi kedua/Pilihan: 1 sudah diamati di VM.
+- Drag window, pembaca layar dan autocomplete API tetap perlu uji end-to-end; deklarasi role/fokus tidak menggantikan pengujian tersebut.
+
 ## 0. Aturan main komponen (WAJIB, sudah terbukti di lapangan)
 
 Aturan ini bukan selera — semuanya berasal dari bug yang pernah terjadi dan

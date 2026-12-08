@@ -1,0 +1,54 @@
+// QA-only gallery using the production shared controls. No data writes.
+import { Design, Btn, IconBtn, TextField, ComboBox, AutoCompleteBox, Toggle } from "design.slint";
+export component ComponentsTestWindow inherits Window {
+    title: "BmaSlint — Components QA";
+    default-font-family: Design.font-family;
+    background: Design.app-bg;
+    min-width: 520px;
+    min-height: 400px;
+    in-out property <int> clicks: 0;
+    in-out property <int> picks: 0;
+    in-out property <int> popup-requests: 0;
+    in-out property <string> value: "";
+    in-out property <bool> checked: false;
+    in-out property <bool> controls-enabled: true;
+    public function focus-combo() { combo.focus-control(); }
+    public function focus-text() { field.focus-field(); }
+    public function focus-autocomplete() { autocomplete.focus-control(); }
+    VerticalLayout {
+        padding: 16px;
+        spacing: 8px;
+        Text { text: "Komponen dasar — QA"; font-size: 18px; font-weight: 700; color: Design.text-primary; }
+        HorizontalLayout {
+            spacing: 8px;
+            Btn { label: "Utama"; variant: "primary"; clicked => { root.clicks += 1; } }
+            Btn { label: "Sekunder"; clicked => { root.clicks += 1; } }
+            Btn { label: "Nonaktif"; enabled: false; clicked => { root.clicks += 100; } }
+            IconBtn { icon: "refresh"; tip: "Refresh"; variant: "accent"; clicked => { root.clicks += 1; } }
+        }
+        field := TextField { placeholder: "Tetap terlihat saat kosong dan fokus"; text <=> root.value; enabled: root.controls-enabled; }
+        TextField { placeholder: "Textbox nonaktif"; enabled: false; }
+        combo := ComboBox {
+            model: ["Opsi pertama", "Opsi kedua", "Opsi ketiga"];
+            enabled: root.controls-enabled;
+            selected(index) => { root.picks += 1; }
+        }
+        autocomplete := AutoCompleteBox {
+            placeholder: "Cari board atau list";
+            popup-id: "qa-autocomplete";
+            enabled: root.controls-enabled;
+            request-popup(x, y, w, h, id) => { root.popup-requests += 1; }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            Toggle { checked <=> root.checked; toggled(value) => { root.checked = value; } }
+            Btn { label: "Aktif/nonaktif kontrol"; clicked => { root.controls-enabled = !root.controls-enabled; } }
+        }
+        Text {
+            text: "Klik: " + root.clicks + " | Pilihan: " + root.picks + " | Popup: " + root.popup-requests + " | Teks: " + root.value;
+            color: Design.text-primary;
+            wrap: word-wrap;
+        }
+        Rectangle { vertical-stretch: 1; }
+    }
+}

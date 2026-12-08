@@ -272,6 +272,8 @@ export component Btn inherits Rectangle {
     // 0px = pakai tinggi standar 36px * scale.
     in property <length> height-override: 0px;
     callback clicked();
+    accessible-role: button;
+    accessible-label: root.label;
 
     property <bool> is-primary: variant == "primary";
     property <bool> is-ghost: variant == "ghost";
@@ -476,9 +478,12 @@ export component IconBtn inherits Rectangle {
     in property <string> tip: "";
     callback show-tip(string);
     callback hide-tip();
+    accessible-role: button;
+    accessible-label: root.tip != "" ? root.tip : (root.icon != "" ? root.icon : root.glyph);
 
     property <bool> is-ghost: variant == "ghost";
     property <bool> is-danger: variant == "danger";
+    property <bool> is-accent: variant == "accent";
 
     width: size * scale;
     height: size * scale;
@@ -528,10 +533,11 @@ export component IconBtn inherits Rectangle {
         border-radius: Design.radius-sm * scale;
         background: is-danger ? (touch.has-hover ? Design.btn-danger-bg-hover : Design.btn-danger-bg)
             : is-ghost ? (touch.pressed ? Design.ghost-pressed : touch.has-hover ? Design.ghost-hover : transparent)
+            : is-accent ? Design.accent-subtle
             : (touch.pressed ? Design.btn-secondary-bg-pressed : touch.has-hover ? Design.btn-secondary-bg-hover : Design.btn-secondary-bg);
         border-width: root.sk ? 2px : (is-ghost ? 0px : 1px);
         border-color: root.sk ? (is-danger ? Design.btn-danger-border : is-ghost ? transparent : Design.sk-ink)
-            : is-danger ? Design.btn-danger-border : Design.btn-secondary-border;
+            : is-danger ? Design.btn-danger-border : is-accent ? Design.accent : Design.btn-secondary-border;
 
         animate background { duration: Design.anim-normal; easing: ease-out; }
         animate border-color { duration: Design.anim-normal; easing: ease-out; }
@@ -1457,6 +1463,8 @@ export component TextField inherits Rectangle {
         width: parent.width - 20px;
         height: 100%;
         input-type: root.input-type;
+        enabled: root.enabled;
+        accessible-label: root.placeholder;
         read-only: !root.enabled;
         // Dua arah (<=>), BUKAN satu arah: binding satu arah
         // `text: root.text` PUTUS saat user mengetik (assignment ke
@@ -1486,7 +1494,7 @@ export component TextField inherits Rectangle {
         // true` milik TextField di tengah kata.
         width: parent.width - 20px;
         overflow: elide;
-        visible: root.text == "" && !input.has-focus;
+        visible: root.text == "";
     }
 }
 
@@ -1512,6 +1520,50 @@ export component TextField inherits Rectangle {
 //   tanpa ikatan, klik field tidak berbuat apa-apa.
 // ============================================================
 export component ComboBox inherits Rectangle {
+    public function focus-control() { combo-focus.focus(); }
+    forward-focus: combo-focus;
+    accessible-role: combobox;
+    accessible-label: root.current-index >= 0 && root.current-index < root.model.length ? root.model[root.current-index] : "Pilih opsi";
+    combo-focus := FocusScope {
+        x: 0; y: 0; width: 100%; height: 36px;
+        enabled: root.enabled;
+        focus-on-click: true;
+        KeyBinding {
+            keys: @keys(Return);
+            activated => {
+                if (!root.enabled) { return; }
+                if (root.popup) {
+                    root.open = true;
+                    root.request-popup(field-touch.absolute-position.x, field-touch.absolute-position.y, root.width, 36px, root.popup-id, root.current-index);
+                } else {
+                    root.open = !root.open;
+                }
+            }
+        }
+        KeyBinding {
+            keys: @keys(DownArrow);
+            activated => {
+                if (root.enabled && !root.popup && root.model.length > 0) {
+                    root.current-index = min(root.model.length - 1, root.current-index + 1);
+                    root.selected(root.current-index);
+                }
+            }
+        }
+        KeyBinding {
+            keys: @keys(UpArrow);
+            activated => {
+                if (root.enabled && !root.popup && root.model.length > 0) {
+                    root.current-index = max(0, root.current-index - 1);
+                    root.selected(root.current-index);
+                }
+            }
+        }
+        KeyBinding {
+            keys: @keys(Escape);
+            activated => { root.open = false; }
+        }
+    }
+    changed enabled => { if (!root.enabled) { root.open = false; } }
     in-out property <[string]> model: [];
     in-out property <int> current-index: 0;
     in-out property <bool> open: false;
@@ -1538,7 +1590,7 @@ export component ComboBox inherits Rectangle {
     changed popup-result-seq => {
         if (root.popup && root.popup-id != "" && root.popup-result-id == root.popup-id) {
             root.open = false;
-            if (root.popup-result-index >= 0 && root.popup-result-index < root.model.length) {
+            if (root.enabled && root.popup-result-index >= 0 && root.popup-result-index < root.model.length) {
                 root.current-index = root.popup-result-index;
                 root.selected(root.popup-result-index);
             }
@@ -1573,14 +1625,36 @@ export component ComboBox inherits Rectangle {
             // Sakuga) — sama seperti TextField: outline navy tebal
             // 2px + ring ungu saat terbuka. Sebelumnya tanpa cabang
             // Sakuga (border 1px border-focus/border-default).
-            border-color: Design.sk-active ? (root.open ? Design.accent : Design.sk-ink) : root.open ? Design.border-focus : Design.border-default;
+            border-color: Design.sk-active ? (root.open || combo-focus.has-focus ? Design.accent : Design.sk-ink) : root.open || combo-focus.has-focus ? Design.border-focus : field-touch.has-hover ? Design.border-focus : Design.border-default;
             border-width: Design.sk-active ? 2px : 1px;
             border-radius: Design.radius-sm;
 
+
+
+                        Text {
+                            x: 10px;
+                            width: parent.width - 34px;
+                            height: 100%;
+                            text: root.current-index >= 0 && root.current-index < root.model.length ? root.model[root.current-index] : "";
+                            font-size: Design.font-body;
+                            color: Design.text-primary;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        SvgIcon {
+                            x: parent.width - 26px;
+                            y: (parent.height - self.height) / 2;
+                            name: "chevron-down";
+                            size: 14px;
+                            icon-color: Design.text-muted;
+                        }
+
             field-touch := TouchArea {
+                x: 0; y: 0; width: 100%; height: 100%;
                 enabled: root.enabled;
                 mouse-cursor: pointer;
                 clicked => {
+                    combo-focus.focus();
                     if (root.popup) {
                         root.open = true;
                         root.request-popup(field-touch.absolute-position.x, field-touch.absolute-position.y, root.width, 36px, root.popup-id, root.current-index);
@@ -1588,24 +1662,6 @@ export component ComboBox inherits Rectangle {
                         root.open = !root.open;
                     }
                 }
-            }
-
-            Text {
-                x: 10px;
-                width: parent.width - 34px;
-                height: 100%;
-                text: root.current-index >= 0 && root.current-index < root.model.length ? root.model[root.current-index] : "";
-                font-size: Design.font-body;
-                color: Design.text-primary;
-                vertical-alignment: center;
-                overflow: elide;
-            }
-            SvgIcon {
-                x: parent.width - 26px;
-                y: (parent.height - self.height) / 2;
-                name: "chevron-down";
-                size: 14px;
-                icon-color: Design.text-muted;
             }
         }
 
@@ -1622,26 +1678,29 @@ export component ComboBox inherits Rectangle {
                 for item[i] in root.model : Rectangle {
                     height: 36px;
                     background: item-touch.has-hover ? Design.bg-hover : transparent;
+
+                                        Text {
+                                            x: 10px;
+                                            width: parent.width - 20px;
+                                            height: 100%;
+                                            text: item;
+                                            font-size: Design.font-body;
+                                            font-weight: root.current-index == i ? 700 : 400;
+                                            color: root.current-index == i ? Design.accent : Design.text-primary;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                        }
+
                     item-touch := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => {
-                            root.current-index = i;
-                            root.open = false;
-                            root.selected(i);
-                        }
+                                            enabled: root.enabled;
+                                            mouse-cursor: pointer;
+                                            clicked => {
+                                                root.current-index = i;
+                                                root.open = false;
+                                                root.selected(i);
+                                            }
+                                        }
                     }
-                    Text {
-                        x: 10px;
-                        width: parent.width - 20px;
-                        height: 100%;
-                        text: item;
-                        font-size: Design.font-body;
-                        font-weight: root.current-index == i ? 700 : 400;
-                        color: root.current-index == i ? Design.accent : Design.text-primary;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
-                }
             }
         }
     }
@@ -1669,6 +1728,23 @@ export component ComboBox inherits Rectangle {
 // field ini. Klik field/chevron = buka popup dengan daftar penuh.
 // ============================================================
 export component AutoCompleteBox inherits Rectangle {
+    public function focus-control() { autocomplete-focus.focus(); }
+    forward-focus: autocomplete-focus;
+    accessible-role: combobox;
+    accessible-label: root.text == "" ? root.placeholder : root.text;
+    autocomplete-focus := FocusScope {
+        x: 0; y: 0; width: 100%; height: 36px;
+        enabled: root.enabled;
+        focus-on-click: true;
+        KeyBinding {
+            keys: @keys(Return);
+            activated => {
+                if (root.enabled) {
+                    root.request-popup(field-touch.absolute-position.x, field-touch.absolute-position.y, root.width, 36px, root.popup-id);
+                }
+            }
+        }
+    }
     in-out property <string> text: "";
     in property <string> placeholder: "";
     in property <bool> enabled: true;
@@ -1691,7 +1767,7 @@ export component AutoCompleteBox inherits Rectangle {
     // binding dua arah.
     changed popup-result-seq => {
         if (root.popup-id != "" && root.popup-result-id == root.popup-id) {
-            if (root.popup-result-index >= 0) {
+            if (root.enabled && root.popup-result-index >= 0) {
                 root.selected(root.popup-result-index);
             }
         }
@@ -1704,34 +1780,38 @@ export component AutoCompleteBox inherits Rectangle {
     Rectangle {
         height: 36px;
         background: Design.bg-input;
-        border-color: Design.border-default;
-        border-width: 1px;
+        border-color: autocomplete-focus.has-focus || field-touch.has-hover ? Design.border-focus : Design.border-default;
+        border-width: Design.sk-active ? 2px : 1px;
         border-radius: Design.radius-sm;
 
-        field-touch := TouchArea {
+
+
+                Text {
+                    x: 10px;
+                    width: parent.width - 34px;
+                    height: 100%;
+                    text: root.text == "" ? root.placeholder : root.text;
+                    font-size: Design.font-body;
+                    color: root.text == "" ? Design.text-muted : Design.text-primary;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                SvgIcon {
+                    x: parent.width - 26px;
+                    y: (parent.height - self.height) / 2;
+                    name: "chevron-down";
+                    size: 14px;
+                    icon-color: Design.text-muted;
+                }
+
+                field-touch := TouchArea {
+            x: 0; y: 0; width: 100%; height: 100%;
             enabled: root.enabled;
             mouse-cursor: pointer;
             clicked => {
+                autocomplete-focus.focus();
                 root.request-popup(field-touch.absolute-position.x, field-touch.absolute-position.y, root.width, 36px, root.popup-id);
             }
-        }
-
-        Text {
-            x: 10px;
-            width: parent.width - 34px;
-            height: 100%;
-            text: root.text == "" ? root.placeholder : root.text;
-            font-size: Design.font-body;
-            color: root.text == "" ? Design.text-muted : Design.text-primary;
-            vertical-alignment: center;
-            overflow: elide;
-        }
-        SvgIcon {
-            x: parent.width - 26px;
-            y: (parent.height - self.height) / 2;
-            name: "chevron-down";
-            size: 14px;
-            icon-color: Design.text-muted;
         }
     }
 }

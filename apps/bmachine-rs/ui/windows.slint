@@ -334,30 +334,12 @@ export component ToolboxWindow inherits Window {
             border-color: Design.separator;
             border-width: 0.5px;
 
-            tb-drag := TouchArea {
+            tb-drag := WindowMoveArea {
                 x: root.chrome-button-position == "left" ? 130px : 0px;
                 y: 0;
                 width: parent.width - (root.chrome-button-position == "left" ? 130px : 108px);
                 height: 100%;
-                property <length> press-x: 0px;
-                property <length> press-y: 0px;
-                property <bool> dragging: false;
-                pointer-event(ev) => {
-                    if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
-                        self.press-x = self.mouse-x;
-                        self.press-y = self.mouse-y;
-                        self.dragging = true;
-                        root.drag-start();
-                    } else if (ev.kind == PointerEventKind.up) {
-                        self.dragging = false;
-                    } else if (ev.kind == PointerEventKind.cancel) {
-                        self.dragging = false;
-                    } else if (ev.kind == PointerEventKind.move && self.dragging) {
-                        root.move-window(self.mouse-x - self.press-x, self.mouse-y - self.press-y);
-                    }
                 }
-                double-clicked => { root.maximize-window(); }
-            }
 
             HorizontalLayout {
                 padding-left: 14px;
@@ -593,28 +575,11 @@ export component ReportBugDialog inherits Window {
             border-color: Design.separator;
             border-width: 0.5px;
 
-            bug-drag := TouchArea {
+            bug-drag := WindowMoveArea {
                 x: 0; y: 0;
                 width: parent.width - 48px;
                 height: 100%;
-                property <length> press-x: 0px;
-                property <length> press-y: 0px;
-                property <bool> dragging: false;
-                pointer-event(ev) => {
-                    if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
-                        self.press-x = self.mouse-x;
-                        self.press-y = self.mouse-y;
-                        self.dragging = true;
-                        root.drag-start();
-                    } else if (ev.kind == PointerEventKind.up) {
-                        self.dragging = false;
-                    } else if (ev.kind == PointerEventKind.cancel) {
-                        self.dragging = false;
-                    } else if (ev.kind == PointerEventKind.move && self.dragging) {
-                        root.move-window(self.mouse-x - self.press-x, self.mouse-y - self.press-y);
-                    }
                 }
-            }
 
             HorizontalLayout {
                 padding-left: 22px;
@@ -907,30 +872,12 @@ export component SpreadsheetWindow inherits Window {
             border-color: Design.separator;
             border-width: 0.5px;
 
-            sheet-drag := TouchArea {
+            sheet-drag := WindowMoveArea {
                 x: root.chrome-button-position == "left" ? 130px : 0px;
                 y: 0;
                 width: max(0px, parent.width - 420px - (root.chrome-button-position == "left" ? 130px : 0px));
                 height: 100%;
-                mouse-cursor: pointer;
-                property <length> press-x: 0px;
-                property <length> press-y: 0px;
-                property <bool> dragging: false;
-                pointer-event(ev) => {
-                    if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
-                        self.press-x = self.mouse-x;
-                        self.press-y = self.mouse-y;
-                        self.dragging = true;
-                        root.drag-start();
-                    } else if (ev.kind == PointerEventKind.up) {
-                        self.dragging = false;
-                    } else if (ev.kind == PointerEventKind.cancel) {
-                        self.dragging = false;
-                    } else if (ev.kind == PointerEventKind.move && self.dragging) {
-                        root.move-window(self.mouse-x - self.press-x, self.mouse-y - self.press-y);
-                    }
                 }
-            }
 
             HorizontalLayout {
                 padding-left: 14px;
@@ -3500,29 +3447,13 @@ export component BatchWindow inherits Window {
                 border-color: Design.separator;
                 border-width: 0.5px;
 
-                batch-drag := TouchArea {
-                    x: root.chrome-button-position == "left" ? 130px : 0px;
-                    y: 0;
-                    width: parent.width - (root.chrome-button-position == "left" ? 130px : 108px);
-                    height: 100%;
-                    property <length> press-x: 0px;
-                    property <length> press-y: 0px;
-                    property <bool> dragging: false;
-                    pointer-event(ev) => {
-                        if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
-                            self.press-x = self.mouse-x;
-                            self.press-y = self.mouse-y;
-                            self.dragging = true;
-                            root.drag-start();
-                        } else if (ev.kind == PointerEventKind.up) {
-                            self.dragging = false;
-                        } else if (ev.kind == PointerEventKind.cancel) {
-                            self.dragging = false;
-                        } else if (ev.kind == PointerEventKind.move && self.dragging) {
-                            root.move-window(self.mouse-x - self.press-x, self.mouse-y - self.press-y);
-                        }
-                    }
-                    double-clicked => { root.maximize-window(); }
+                // Native Slint move area: one OS drag path, without a
+                // second manual delta loop fighting Snap or window movement.
+                batch-drag := WindowMoveArea {
+                    x: root.chrome-button-position == "left" ? 130px : 8px;
+                    y: 8px;
+                    width: max(0px, parent.width - (root.chrome-button-position == "left" ? 138px : 116px));
+                    height: parent.height - 8px;
                 }
 
                 HorizontalLayout {
@@ -3544,9 +3475,9 @@ export component BatchWindow inherits Window {
                         font-weight: 800;
                         color: Design.text-primary;
                         vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
                     }
-
-                    Rectangle { horizontal-stretch: 1; }
 
                     if root.chrome-button-position == "right" : WindowControls {
                         y: (parent.height - self.height) / 2;
@@ -3794,30 +3725,12 @@ export component DocWindow inherits Window {
                 border-color: Design.separator;
                 border-width: 0.5px;
 
-                doc-drag := TouchArea {
+                doc-drag := WindowMoveArea {
                     x: root.chrome-button-position == "left" ? 130px : 0px;
                     y: 0;
                     width: parent.width - (root.chrome-button-position == "left" ? 130px : 108px);
                     height: 100%;
-                    property <length> press-x: 0px;
-                    property <length> press-y: 0px;
-                    property <bool> dragging: false;
-                    pointer-event(ev) => {
-                        if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
-                            self.press-x = self.mouse-x;
-                            self.press-y = self.mouse-y;
-                            self.dragging = true;
-                            root.drag-start();
-                        } else if (ev.kind == PointerEventKind.up) {
-                            self.dragging = false;
-                        } else if (ev.kind == PointerEventKind.cancel) {
-                            self.dragging = false;
-                        } else if (ev.kind == PointerEventKind.move && self.dragging) {
-                            root.move-window(self.mouse-x - self.press-x, self.mouse-y - self.press-y);
-                        }
                     }
-                    double-clicked => { root.maximize-window(); }
-                }
 
                 HorizontalLayout {
                     padding-left: 14px;

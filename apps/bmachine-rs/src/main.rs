@@ -15507,6 +15507,33 @@ fn install_dir() -> std::path::PathBuf {
 }
 
 fn main() -> Result<(), slint::PlatformError> {
+    // Opt-in QA gallery: real shared widgets, no account/DB initialization.
+    if std::env::args().any(|arg| arg == "--components-test") {
+        let w = ComponentsTestWindow::new()?;
+        for arg in std::env::args() {
+            if let Some(value) = arg.strip_prefix("--size=") {
+                if let Some((width, height)) = value.split_once('x') {
+                    if let (Ok(width), Ok(height)) = (width.parse::<u32>(), height.parse::<u32>()) {
+                        w.window().set_size(slint::PhysicalSize::new(width, height));
+                    }
+                }
+            }
+        }
+        let weak = w.as_weak();
+        let timer = slint::Timer::default();
+        let focus = std::env::args().find_map(|arg| arg.strip_prefix("--components-focus=").map(str::to_owned));
+        timer.start(slint::TimerMode::SingleShot, std::time::Duration::from_millis(200), move || {
+            if let Some(w) = weak.upgrade() {
+                match focus.as_deref() {
+                    Some("combo") => w.invoke_focus_combo(),
+                    Some("text") => w.invoke_focus_text(),
+                    Some("autocomplete") => w.invoke_focus_autocomplete(),
+                    _ => (),
+                }
+            }
+        });
+        return w.run();
+    }
     let ui = AppWindow::new()?;
 
     // Ukuran awal window utama 960x640 (keputusan abeng 27 Nov 2026
