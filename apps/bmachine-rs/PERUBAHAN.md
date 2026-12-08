@@ -1,3 +1,16 @@
+## 0.3.44 — 9 Des 2026: tampilan awal Forja = TREE
+
+Abeng: "buat tampilan awal forja itu awalannya fitur tree dulu dong".
+
+- `ui/batch.slint`: properti `forja-view-tree` (default **true**) menggantikan
+  syarat `src-empty` sebagai penentu tampilan. Forja sekarang dibuka langsung
+  dalam mode Kelola/tree; DAFTAR hanya muncul setelah tombol ‹ DAFTAR (atau
+  "CARI SEKOLAH (DAFTAR)" di kartu ajakan) ditekan.
+- Buka sekolah (dobel-klik baris DAFTAR, pilih dari dropdown Kelola, KELOLA)
+  otomatis mengembalikan mode tree.
+- Saat belum ada sekolah, tree menampilkan kartu ajakan: "Belum ada sekolah
+  dibuka" + tombol ke DAFTAR — bukan daftar langsung.
+
 ## 0.3.43 — 9 Des 2026: arah scroll horizontal dikunci REVERSE (koreksi 0.3.42)
 
 Laporan abeng (lanjutan, sama seperti 8 Des 13:15): "item atau tampilan yang

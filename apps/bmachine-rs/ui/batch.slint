@@ -532,6 +532,11 @@ export component BatchView inherits Rectangle {
     // OUTPUT kosong = tree output belum ada (teks "Output akan
     // muncul di sini." tampil).
     property <bool> src-empty: root.src-rows.length == 0;
+    // Tampilan awal Forja = TREE (abeng 9 Des 2026: "tampilan awal forja
+    // itu awalannya fitur tree dulu"). true = panel SOURCE/OUTPUT (mode
+    // Kelola), false = DAFTAR Folder Reguler. Tombol ‹ DAFTAR mematikan,
+    // buka sekolah/KELOLA menyalakan lagi.
+    in-out property <bool> forja-view-tree: true;
     property <bool> out-empty: root.out-rows.length == 0;
 
     // Callbacks BATCH -> host (AppWindow / BatchWindow teruskan ke
@@ -621,7 +626,7 @@ export component BatchView inherits Rectangle {
             HorizontalLayout {
                 x: 0; y: 0;
                 width: 100%; height: 100%;
-                visible: !root.src-empty;
+                visible: root.forja-view-tree;
                 VerticalLayout {
                     horizontal-stretch: 1;
                     height: 100%;
@@ -689,7 +694,7 @@ export component BatchView inherits Rectangle {
                                 root.combo-popup-model = root.batch-working-set-names;
                                 root.open-combo-popup(ax, ay, aw, ah, id, idx);
                             }
-                            selected(index) => { root.batch-working-set-picked(index); }
+                            selected(index) => { root.forja-view-tree = true; root.batch-working-set-picked(index); }
                             horizontal-stretch: 1;
                             // Tinggi eksplisit 36px = tinggi tombol aksi
                             // (Btn 36px): semuanya
@@ -722,7 +727,7 @@ export component BatchView inherits Rectangle {
                             variant: "outline";
                             scale: 1;
                             size: 36px;
-                            clicked => { root.batch-back-to-list(); }
+                            clicked => { root.forja-view-tree = false; root.batch-back-to-list(); }
                         }
                         if root.tree-narrow && !root.tree-tight : IconBtn {
                             icon: "menu";
@@ -768,7 +773,7 @@ export component BatchView inherits Rectangle {
                             scale: 1;
                             min-width: Design.btn-w-md;
                             horizontal-stretch: 0;
-                            clicked => { root.batch-back-to-list(); }
+                            clicked => { root.forja-view-tree = false; root.batch-back-to-list(); }
                         }
                         if !root.tree-narrow : Btn {
                             label: "TUGAS";
@@ -829,7 +834,7 @@ export component BatchView inherits Rectangle {
                             variant: "outline";
                             scale: 1;
                             size: 36px;
-                            clicked => { root.batch-back-to-list(); }
+                            clicked => { root.forja-view-tree = false; root.batch-back-to-list(); }
                         }
                         IconBtn {
                             icon: "menu";
@@ -875,9 +880,38 @@ export component BatchView inherits Rectangle {
                 // panel mengisi sisanya — jadi footer tidak pernah
                 // jatuh di bawah lipatan (rumus host lama lupa
                 // titlebar AppWindow, 28 Nov 2026).
+                if root.src-empty : Card {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 10px * root.ui-scale;
+                        Text {
+                            text: "Belum ada sekolah dibuka";
+                            font-size: Design.font-h3;
+                            font-weight: 700;
+                            color: Design.text-primary;
+                            horizontal-alignment: center;
+                        }
+                        Text {
+                            text: "Pilih dari dropdown di atas, atau cari di DAFTAR.";
+                            font-size: Design.font-body;
+                            color: Design.text-muted;
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                        }
+                        Btn {
+                            label: "‹ CARI SEKOLAH (DAFTAR)";
+                            variant: "outline";
+                            clicked => { root.forja-view-tree = false; root.batch-back-to-list(); }
+                        }
+                    }
+                }
                 HorizontalLayout {
                     vertical-stretch: 1;
                     spacing: Design.space-md;
+                    // Belum ada sekolah: panel diganti ajakan pilih sekolah
+                    // (tampilan awal Forja = tree, 9 Des 2026).
+                    visible: !root.src-empty;
 
                     // Panel SOURCE — TREE isi folder sekolah (flat rows
                     // dari Rust; klik nama = pilih + salin path).
@@ -1364,7 +1398,7 @@ export component BatchView inherits Rectangle {
             Rectangle {
                 x: 0; y: 0;
                 width: 100%; height: 100%;
-                visible: root.src-empty;
+                visible: !root.forja-view-tree;
                 VerticalLayout {
                     x: 0; y: 0; width: 100%; height: 100%;
                     padding-left: root.list-narrow ? Design.space-sm : Design.space-md;
@@ -1468,7 +1502,7 @@ export component BatchView inherits Rectangle {
                                 variant: "outline";
                                 scale: 1;
                                 size: 36px;
-                                clicked => { root.batch-reguler-manage(); }
+                                clicked => { root.forja-view-tree = true; root.batch-reguler-manage(); }
                             }
                             if root.list-narrow && !root.tree-tight : IconBtn {
                                 icon: "menu";
@@ -1491,7 +1525,7 @@ export component BatchView inherits Rectangle {
                                 variant: "outline";
                                 scale: 1;
                                 width: Design.btn-w-md;
-                                clicked => { root.batch-reguler-manage(); }
+                                clicked => { root.forja-view-tree = true; root.batch-reguler-manage(); }
                             }
                             if !root.list-narrow : Btn {
                                 label: "TUGAS";
@@ -1519,7 +1553,7 @@ export component BatchView inherits Rectangle {
                                 variant: "outline";
                                 scale: 1;
                                 size: 36px;
-                                clicked => { root.batch-reguler-manage(); }
+                                clicked => { root.forja-view-tree = true; root.batch-reguler-manage(); }
                             }
                             IconBtn {
                                 icon: "menu";
@@ -1734,7 +1768,7 @@ export component BatchView inherits Rectangle {
                                                         height: 100%;
                                                         mouse-cursor: pointer;
                                                         clicked => { root.reguler-selected-idx = idx; }
-                                                        double-clicked => { root.batch-list-open-school(idx); }
+                                                        double-clicked => { root.forja-view-tree = true; root.batch-list-open-school(idx); }
                                                     }
                                                 }
                                             }
