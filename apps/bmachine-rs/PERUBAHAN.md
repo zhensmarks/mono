@@ -1,3 +1,16 @@
+## 0.3.41 — 8 Des 2026: tombol BUKA dihapus dari header Forja Reguler
+
+Abeng: "sekarang berarti di forja reguler tidak perlu ada buka folder dong
+harusnya, karena sudah lebih pintar kan".
+
+- `ui/batch.slint`: tombol `BUKA` (mode lebar), ikon `folder-open` (mode
+  sempit), dan ikon `folder-open` di tier sangat sempit DIHAPUS dari header
+  Forja Reguler. Sekolah sudah masuk lewat scan Folder Reguler, dropdown
+  Kelola (termasuk shortcut `.lnk` folder output), dan "Kirim ke Forja".
+- Callback `batch-open-folder-manual` TIDAK dihapus (dipakai jalur menu lain).
+- Header Reguler kini: [cari][bulan][refresh][KELOLA][TUGAS][LEPAS] —
+  satu baris, semua tombol varian `outline`.
+
 ## 0.3.40 — 8 Des 2026: header Forja Reguler satu baris + border tombol
 
 Abeng: "dibuat sama juga ya untuk di forja reguler, dan tombol tombolnya tolong

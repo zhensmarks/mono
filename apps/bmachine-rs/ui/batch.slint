@@ -1339,6 +1339,13 @@ export component BatchView inherits Rectangle {
                     padding-bottom: 4px * root.ui-scale;
                     spacing: 3px * root.ui-scale;
 
+                    // Tombol BUKA (pilih folder manual) DIHAPUS 8 Des 2026
+                    // (abeng: "di forja reguler tidak perlu ada buka folder
+                    // dong, karena sudah lebih pintar kan") — sekolah masuk
+                    // lewat hasil scan Folder Reguler, dropdown Kelola, dan
+                    // shortcut .lnk di folder output. Callback
+                    // batch-open-folder-manual tetap ada untuk jalur lain
+                    // (menu / "Kirim ke Forja").
                     // Header daftar — SATU BARIS, TABEL YANG
                     // MENDOMINASI (1 Des 2026, abeng: tabel Daftar =
                     // fokus utama; toolbar sekunder, rapih, tidak
@@ -1422,14 +1429,6 @@ export component BatchView inherits Rectangle {
                                 clicked => { root.reguler-selected-idx = -1; root.batch-reguler-refresh(); }
                             }
                             if root.list-narrow && !root.tree-tight : IconBtn {
-                                icon: "folder-open";
-                                tip: "Buka folder sekolah";
-                                variant: "outline";
-                                scale: 1;
-                                size: 36px;
-                                clicked => { root.batch-open-folder-manual(); }
-                            }
-                            if root.list-narrow && !root.tree-tight : IconBtn {
                                 icon: "settings";
                                 tip: "Kelola";
                                 variant: "outline";
@@ -1452,14 +1451,6 @@ export component BatchView inherits Rectangle {
                                 scale: 1;
                                 size: 36px;
                                 clicked => { root.batch-tear-off-center(); }
-                            }
-                            if !root.list-narrow : Btn {
-                                label: "BUKA";
-                                icon: "folder-open";
-                                variant: "outline";
-                                scale: 1;
-                                width: Design.btn-w-md;
-                                clicked => { root.batch-open-folder-manual(); }
                             }
                             if !root.list-narrow : Btn {
                                 label: "KELOLA";
@@ -1488,14 +1479,6 @@ export component BatchView inherits Rectangle {
                         if root.tree-tight : HorizontalLayout {
                             alignment: end;
                             spacing: 4px;
-                            IconBtn {
-                                icon: "folder-open";
-                                tip: "Buka folder sekolah";
-                                variant: "outline";
-                                scale: 1;
-                                size: 36px;
-                                clicked => { root.batch-open-folder-manual(); }
-                            }
                             IconBtn {
                                 icon: "settings";
                                 tip: "Kelola";

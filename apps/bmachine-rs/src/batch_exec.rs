@@ -440,11 +440,18 @@ pub fn start_batch_run(
 // Daftar script master (tombol footer) — scan Scripts/Master/*.py
 // ---------------------------------------------------------------------------
 
-/// Satu entri script master (tombol footer): nama tampil + nama file.
+/// Satu entri script master (tombol footer): nama tampil, nama file,
+/// ikon ("" = chip teks) dan status tampil. `enabled = false` =
+/// disembunyikan dari footer TAPI tetap terdaftar di Script Manager
+/// supaya bisa dinyalakan lagi (paritas C# `ScriptConfig.Enabled`).
 #[derive(Debug, Clone)]
 pub struct BatchScriptEntry {
     pub display: String,
     pub filename: String,
+    /// Nama ikon Rust (`icons::ALL_ICON_NAMES`, mis. "sun"); "" = chip
+    /// teks seperti sebelumnya.
+    pub icon: String,
+    pub enabled: bool,
 }
 
 /// Helper impor-saja (di-import script lain, BUKAN script aksi yang
@@ -454,31 +461,166 @@ pub struct BatchScriptEntry {
 /// dari chip.
 const IMPORT_ONLY_HELPERS: &[&str] = &["master_codes.py"];
 
+/// "IconUserCircle" / "icon_user_circle" / "sun" → nama ikon Rust
+/// yang dikenal (`ALL_ICON_NAMES`); nama yang tidak dikenal → "" supaya
+/// chip tetap tampil sebagai teks (bukan ikon kosong).
+pub fn icon_name_from_key(key: &str) -> String {
+    let raw = key.trim();
+    let raw = raw
+        .strip_prefix("Icon")
+        .or_else(|| raw.strip_prefix("icon"))
+        .unwrap_or(raw);
+    let mut out = String::new();
+    for (i, ch) in raw.chars().enumerate() {
+        if ch.is_ascii_uppercase() {
+            if i > 0 && !out.ends_with('-') {
+                out.push('-');
+            }
+            out.push(ch.to_ascii_lowercase());
+        } else if ch == '_' || ch == ' ' {
+            if !out.is_empty() && !out.ends_with('-') {
+                out.push('-');
+            }
+        } else {
+            out.push(ch.to_ascii_lowercase());
+        }
+    }
+    if crate::icons::ALL_ICON_NAMES.contains(&out.as_str()) {
+        out
+    } else {
+        String::new()
+    }
+}
+
+/// Nama ikon Rust → key ala C# ("circle-dot" → "IconCircleDot") supaya
+/// `scripts.json` tetap terbaca app C#.
+pub fn icon_key_from_name(name: &str) -> String {
+    let mut out = String::from("Icon");
+    for part in name.split('-').filter(|p| !p.is_empty()) {
+        let mut cs = part.chars();
+        if let Some(first) = cs.next() {
+            out.extend(first.to_uppercase());
+            out.push_str(&cs.as_str().to_lowercase());
+        }
+    }
+    out
+}
+
+/// Baca `scripts.json` (objek per nama file). File rusak / tidak ada →
+/// objek kosong (perilaku lama: fallback ke nama file).
+fn read_scripts_map(dir: &std::path::Path) -> serde_json::Map<String, serde_json::Value> {
+    std::fs::read_to_string(dir.join("scripts.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .and_then(|v| v.as_object().cloned())
+        .unwrap_or_default()
+}
+
+/// Tulis balik `scripts.json` (pretty, LF) — key skrip lain dipertahankan.
+fn write_scripts_map(
+    dir: &std::path::Path,
+    map: &serde_json::Map<String, serde_json::Value>,
+) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(map).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join("scripts.json"), format!("{text}\n")).map_err(|e| e.to_string())
+}
+
+/// Ubah metadata satu skrip di `scripts.json` (None = jangan diubah).
+/// `icon` = nama ikon Rust ("" = chip teks).
+pub fn update_script_meta(
+    dir: &std::path::Path,
+    filename: &str,
+    name: Option<&str>,
+    icon: Option<&str>,
+    enabled: Option<bool>,
+) -> Result<(), String> {
+    let mut map = read_scripts_map(dir);
+    let entry = map
+        .entry(filename.to_string())
+        .or_insert_with(|| serde_json::Value::Object(Default::default()));
+    let Some(obj) = entry.as_object_mut() else {
+        *entry = serde_json::Value::Object(Default::default());
+        entry.as_object_mut().expect("objek baru")
+    };
+    if let Some(n) = name {
+        obj.insert("Name".into(), serde_json::Value::String(n.to_string()));
+    }
+    if let Some(ic) = icon {
+        obj.insert(
+            "IconKey".into(),
+            serde_json::Value::String(if ic.is_empty() {
+                String::new()
+            } else {
+                icon_key_from_name(ic)
+            }),
+        );
+    }
+    if let Some(en) = enabled {
+        obj.insert("Enabled".into(), serde_json::Value::Bool(en));
+    }
+    if !obj.contains_key("Order") {
+        obj.insert("Order".into(), serde_json::Value::Number(9999.into()));
+    }
+    write_scripts_map(dir, &map)
+}
+
+/// Tulis urutan tombol = urutan array (Order 0..n). Urutan hanya
+/// berpengaruh antar tombol master; key skrip lain tidak disentuh.
+pub fn apply_script_order(dir: &std::path::Path, ordered: &[String]) -> Result<(), String> {
+    let mut map = read_scripts_map(dir);
+    for (i, filename) in ordered.iter().enumerate() {
+        let entry = map
+            .entry(filename.clone())
+            .or_insert_with(|| serde_json::Value::Object(Default::default()));
+        if let Some(obj) = entry.as_object_mut() {
+            obj.insert(
+                "Order".into(),
+                serde_json::Value::Number(serde_json::Number::from(i as i64)),
+            );
+        }
+    }
+    write_scripts_map(dir, &map)
+}
+
 /// Scan `Scripts/Master/*.py` ala C# `LoadScriptsAsync`: lewati `_*.py`
 /// (helper), `master_codes.py` (library aturan impor-saja) dan
-/// `buat_master_duplikat.py` (tombol sendiri di panel OUTPUT); nama +
-/// urutan dari `scripts.json` bila ada (alias Name / Order), kalau
-/// tidak nama file tanpa ekstensi, order 9999. `buat_master.py` =
-/// dispatcher AUTO: tampil sebagai chip "AUTO" pertama dan terpilih
-/// default (abeng 29 Nov 13:28 — dispatcher melihat semua "pintu"
-/// lalu memanggil script yang cocok).
+/// `buat_master_duplikat.py` (tombol sendiri di panel OUTPUT); nama,
+/// urutan, ikon + status tampil dari `scripts.json` bila ada (alias
+/// Name / Order / IconKey / Enabled), kalau tidak nama file tanpa
+/// ekstensi, order 9999, tanpa ikon, tampil. `buat_master.py` =
+/// dispatcher AUTO: default tampil sebagai chip "AUTO" pertama dan
+/// terpilih (abeng 29 Nov 13:28) — nama tetap bisa diubah user lewat
+/// Script Manager.
 pub fn scan_master_scripts(scripts_dir: &std::path::Path) -> Vec<BatchScriptEntry> {
-    let mut aliases: std::collections::HashMap<String, (String, i64)> =
+    struct Alias {
+        name: String,
+        order: i64,
+        icon: String,
+        enabled: bool,
+    }
+    let mut aliases: std::collections::HashMap<String, Alias> =
         std::collections::HashMap::new();
-    if let Ok(text) = std::fs::read_to_string(scripts_dir.join("scripts.json")) {
-        if let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) {
-            if let Some(obj) = json.as_object() {
-                for (k, v) in obj {
-                    let name = v
-                        .get("Name")
-                        .and_then(|n| n.as_str())
-                        .unwrap_or("")
-                        .to_string();
-                    let order = v.get("Order").and_then(|n| n.as_i64()).unwrap_or(9999);
-                    aliases.insert(k.clone(), (name, order));
-                }
-            }
-        }
+    for (k, v) in read_scripts_map(scripts_dir) {
+        let name = v
+            .get("Name")
+            .and_then(|n| n.as_str())
+            .unwrap_or("")
+            .to_string();
+        let order = v.get("Order").and_then(|n| n.as_i64()).unwrap_or(9999);
+        let icon = icon_name_from_key(
+            v.get("IconKey").and_then(|n| n.as_str()).unwrap_or(""),
+        );
+        let enabled = v.get("Enabled").and_then(|n| n.as_bool()).unwrap_or(true);
+        aliases.insert(
+            k.clone(),
+            Alias {
+                name,
+                order,
+                icon,
+                enabled,
+            },
+        );
     }
     let master_dir = scripts_dir.join("Master");
     let mut entries: Vec<(BatchScriptEntry, i64)> = Vec::new();
@@ -500,24 +642,33 @@ pub fn scan_master_scripts(scripts_dir: &std::path::Path) -> Vec<BatchScriptEntr
             if !e.file_type().map(|t| t.is_file()).unwrap_or(false) {
                 continue;
             }
-            // Dispatcher AUTO: buat_master.py tampil sebagai chip
-            // "AUTO" pertama (order i64::MIN — selalu di depan apa
-            // pun Order di scripts.json). Klik AUTO = jalankan
-            // buat_master.py seperti biasa.
-            let (display, order) = if fname.eq_ignore_ascii_case("buat_master.py") {
-                ("AUTO".to_string(), i64::MIN)
-            } else {
-                match aliases.get(&fname) {
-                    Some((n, o)) if !n.is_empty() => (n.clone(), *o),
-                    _ => (fname.trim_end_matches(".py").to_string(), 9999),
+            let alias = aliases.get(&fname);
+            let (display, order) = match alias {
+                Some(a) if !a.name.is_empty() => (a.name.clone(), a.order),
+                // Dispatcher AUTO: buat_master.py tanpa alias tetap
+                // tampil sebagai chip "AUTO" pertama (order
+                // i64::MIN — selalu di depan apa pun Order di
+                // scripts.json). Klik AUTO = jalankan buat_master.py.
+                _ if fname.eq_ignore_ascii_case("buat_master.py") => {
+                    ("AUTO".to_string(), i64::MIN)
                 }
+                _ => (fname.trim_end_matches(".py").to_string(), 9999),
             };
-            entries.push((BatchScriptEntry { display, filename: fname }, order));
+            entries.push((
+                BatchScriptEntry {
+                    display,
+                    filename: fname,
+                    icon: alias.map(|a| a.icon.clone()).unwrap_or_default(),
+                    enabled: alias.map(|a| a.enabled).unwrap_or(true),
+                },
+                order,
+            ));
         }
     }
     entries.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.display.cmp(&b.0.display)));
     entries.into_iter().map(|(e, _)| e).collect()
 }
+
 
 #[cfg(test)]
 mod tests {
