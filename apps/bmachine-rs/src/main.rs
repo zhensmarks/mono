@@ -12178,9 +12178,52 @@ fn push_master_tree_to_ui(ui: &AppWindow, tree: &master_tree::MasterTreeState) {
 /// (murah: `from_rgba8` di atas piksel yang sudah didekode).
 /// Kunci mtime supaya JPG yang diganti ikut diperbarui (C# memakai
 /// path + write ticks sebagai kunci cache).
-static MASTER_THUMB_CACHE: std::sync::OnceLock<
-    std::sync::Mutex<std::collections::HashMap<String, (u64, image::RgbaImage)>>,
-> = std::sync::OnceLock::new();
+/// Batas memori cache thumbnail (8 Des 2026): dulu HashMap 400 entri
+/// @256px RGBA = sampai ~105 MB sebelum dibersihkan TOTAL (lonjakan RAM
+/// + semua thumbnail harus didekode ulang sesudah clear). Sekarang
+/// dibatasi per BYTE dengan eviksi FIFO, dan thumbnail 128px (kartu
+/// menampilkan 88px — 128px cukup, termasuk layar HiDPI).
+const MASTER_THUMB_MAX_BYTES: usize = 24 * 1024 * 1024;
+const MASTER_THUMB_MAX_PX: u32 = 128;
+
+struct MasterThumbCache {
+    map: std::collections::HashMap<String, (u64, image::RgbaImage)>,
+    order: std::collections::VecDeque<String>,
+    bytes: usize,
+}
+
+impl MasterThumbCache {
+    fn new() -> Self {
+        Self {
+            map: std::collections::HashMap::new(),
+            order: std::collections::VecDeque::new(),
+            bytes: 0,
+        }
+    }
+
+    /// Sisipkan + eviksi entri terlama sampai di bawah batas byte.
+    fn insert(&mut self, key: String, mtime: u64, rgba: image::RgbaImage) {
+        let size = rgba.as_raw().len();
+        if let Some((_, old)) = self.map.remove(&key) {
+            self.bytes = self.bytes.saturating_sub(old.as_raw().len());
+            self.order.retain(|k| k != &key);
+        }
+        self.bytes += size;
+        self.map.insert(key.clone(), (mtime, rgba));
+        self.order.push_back(key);
+        while self.bytes > MASTER_THUMB_MAX_BYTES {
+            let Some(oldest) = self.order.pop_front() else {
+                break;
+            };
+            if let Some((_, img)) = self.map.remove(&oldest) {
+                self.bytes = self.bytes.saturating_sub(img.as_raw().len());
+            }
+        }
+    }
+}
+
+static MASTER_THUMB_CACHE: std::sync::OnceLock<std::sync::Mutex<MasterThumbCache>> =
+    std::sync::OnceLock::new();
 
 /// Decode JPG pasangan jadi thumbnail Slint (sisi terpanjang 256px —
 /// kartu tampil 88px, 256px cukup untuk layar HiDPI; C# memakai
@@ -12193,22 +12236,19 @@ fn load_master_thumbnail(jpg_path: &str) -> Option<slint::Image> {
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let cache = MASTER_THUMB_CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    let cache = MASTER_THUMB_CACHE.get_or_init(|| std::sync::Mutex::new(MasterThumbCache::new()));
     if let Ok(guard) = cache.lock() {
-        if let Some((cached_mtime, rgba)) = guard.get(jpg_path) {
+        if let Some((cached_mtime, rgba)) = guard.map.get(jpg_path) {
             if *cached_mtime == mtime {
                 return Some(crate::avatar::rgba_to_image(rgba));
             }
         }
     }
     let decoded = image::open(path).ok()?;
-    let rgba = decoded.thumbnail(256, 256).to_rgba8();
+    let rgba = decoded.thumbnail(MASTER_THUMB_MAX_PX, MASTER_THUMB_MAX_PX).to_rgba8();
     let img = crate::avatar::rgba_to_image(&rgba);
     if let Ok(mut guard) = cache.lock() {
-        if guard.len() >= 400 {
-            guard.clear();
-        }
-        guard.insert(jpg_path.to_string(), (mtime, rgba));
+        guard.insert(jpg_path.to_string(), mtime, rgba);
     }
     Some(img)
 }
@@ -15815,7 +15855,10 @@ fn main() -> Result<(), slint::PlatformError> {
         let mut last_saved: Option<(u32, u32, i32, i32, bool)> = None;
         _win_autosave_timer.start(
             slint::TimerMode::Repeated,
-            std::time::Duration::from_millis(1000),
+            // 8 Des 2026: 1000 -> 3000 ms. Isinya hanya membandingkan
+            // geometri dengan snapshot terakhir (tulis DB cuma saat
+            // berubah); 3 detik tetap aman saat app ditutup paksa.
+            std::time::Duration::from_millis(3000),
             move || {
                 let Some(ui) = ui_weak.upgrade() else {
                     return;
@@ -16079,7 +16122,9 @@ fn main() -> Result<(), slint::PlatformError> {
         let mut last_saved: Option<(u32, u32, i32, i32)> = None;
         _doc_autosave_timer.start(
             slint::TimerMode::Repeated,
-            std::time::Duration::from_millis(1000),
+            // 8 Des 2026: 1000 -> 3000 ms (alasan sama dengan
+            // _win_autosave_timer).
+            std::time::Duration::from_millis(3000),
             move || {
                 let Some(ui) = ui_weak.upgrade() else {
                     return;
@@ -29793,17 +29838,27 @@ fn main() -> Result<(), slint::PlatformError> {
     let batch_timer = batch_win_cell.clone();
     let _hook_timer = slint::Timer::default();
     let window_rect_timer = Arc::clone(&window_rect);
+    // 8 Des 2026 (hemat CPU idle): dulu 16 ms tiap tick MEMBACA posisi +
+    // ukuran window (query ke compositor) — biaya idle terbesar app.
+    // Sekarang 33 ms (30 Hz, radial tetap terasa instan) dan rect window
+    // hanya disegarkan tiap ~500 ms (rect dipakai guard klik saat
+    // merekam, tidak perlu presisi 60 Hz).
+    let hook_tick = std::rc::Rc::new(std::cell::Cell::new(0u32));
     _hook_timer.start(
         slint::TimerMode::Repeated,
-        std::time::Duration::from_millis(16),
+        std::time::Duration::from_millis(33),
         move || {
+            let tick = hook_tick.get().wrapping_add(1);
+            hook_tick.set(tick);
             // Item 12: perbarui rect window utama untuk guard klik
             // saat merekam di thread hook (lihat atas).
-            if let Some(ui) = ui_weak.upgrade() {
-                let pos = ui.window().position();
-                let size = ui.window().size();
-                if let Ok(mut rect) = window_rect_timer.lock() {
-                    *rect = (pos.x, pos.y, size.width as i32, size.height as i32);
+            if tick % 15 == 1 {
+                if let Some(ui) = ui_weak.upgrade() {
+                    let pos = ui.window().position();
+                    let size = ui.window().size();
+                    if let Ok(mut rect) = window_rect_timer.lock() {
+                        *rect = (pos.x, pos.y, size.width as i32, size.height as i32);
+                    }
                 }
             }
             while let Ok(event) = hook_rx.try_recv() {
@@ -30112,7 +30167,10 @@ fn main() -> Result<(), slint::PlatformError> {
     let _bar_autohide_timer = slint::Timer::default();
     _bar_autohide_timer.start(
         slint::TimerMode::Repeated,
-        std::time::Duration::from_millis(500),
+        // 8 Des 2026: 500 -> 1000 ms. Tiap tick menanyakan window
+        // foreground ke OS; 1 detik sudah responsif untuk hide/show
+        // saat masuk/keluar fullscreen.
+        std::time::Duration::from_millis(1000),
         {
             let ui_weak = ui.as_weak();
             let bar_cell = bar_win_cell.clone();
@@ -30270,7 +30328,11 @@ fn main() -> Result<(), slint::PlatformError> {
         let media_rx_tick = media_rx.clone();
         _notch_tick_timer.start(
             slint::TimerMode::Repeated,
-            std::time::Duration::from_millis(250),
+            // 8 Des 2026: 250 -> 1000 ms. Isinya jam/tanggal/baterai/
+            // hitung-menit duduk — semuanya tidak butuh 4 Hz. Countdown
+            // fokus tetap tampil akurat karena dihitung dari waktu, bukan
+            // dari jumlah tick.
+            std::time::Duration::from_millis(1000),
             move || {
                 // Pengingat gerak (Dynanotch): hitung menit duduk selama
                 // ada aktivitas (kursor bergerak/klik) dan picu notice
@@ -30426,7 +30488,10 @@ fn main() -> Result<(), slint::PlatformError> {
     let _trello_auto_timer = slint::Timer::default();
     _trello_auto_timer.start(
         slint::TimerMode::Repeated,
-        std::time::Duration::from_secs(1),
+        // 8 Des 2026: 1 -> 2 detik. Tick ini hanya MEMERIKSA apakah
+        // sebuah list sudah jatuh tempo (interval default 60 detik);
+        // 2 detik tidak mengubah ketepatan refresh sama sekali.
+        std::time::Duration::from_secs(2),
         {
             let ui_weak = ui.as_weak();
             let state = trello_sync_state.clone();
@@ -30494,7 +30559,10 @@ fn main() -> Result<(), slint::PlatformError> {
     let _sheets_inbox_timer = slint::Timer::default();
     _sheets_inbox_timer.start(
         slint::TimerMode::Repeated,
-        std::time::Duration::from_millis(250),
+        // 8 Des 2026: 250 -> 600 ms. Inbox ini hanya menerapkan pesan
+        // dari thread fetch/tulis Sheets LIVE; 600 ms masih terasa
+        // langsung dan memotong wakeup jadi <2 Hz.
+        std::time::Duration::from_millis(600),
         {
             let ui_weak = ui.as_weak();
             let db_inbox = db.clone();
@@ -30969,7 +31037,10 @@ fn main() -> Result<(), slint::PlatformError> {
     let _pet_frame_timer = slint::Timer::default();
     _pet_frame_timer.start(
         slint::TimerMode::Repeated,
-        std::time::Duration::from_millis(50),
+        // 8 Des 2026: 50 -> 80 ms. Frame terpendek PetDex 110 ms, jadi
+        // 80 ms tetap tidak melewatkan frame; wakeup 12 Hz jauh lebih
+        // hemat saat app idle.
+        std::time::Duration::from_millis(80),
         {
             let ui_weak = ui.as_weak();
             let bar_cell = bar_win_cell.clone();

@@ -1,3 +1,9 @@
+## 0.3.22 (8 Des 2026) — optimasi idle: wakeup timer & cache thumbnail
+- Diukur di VM (steady state, 12 s warmup + 20 s sampling): idle **0,5 % satu core**, private **164 MB**, 17 thread — setara 0.3.21 (bukan regresi). Angka 7,8 % yang sempat terlihat dulu ternyata sampel saat startup, bukan idle.
+- Wakeup timer dipotong: hook global 16 → 33 ms (dan query posisi/ukuran window hanya tiap ~500 ms, dulu tiap 16 ms), jam/baterai island 250 → 1000 ms, auto-hide island 500 → 1000 ms, tick Trello 1 → 2 s, autosave geometri 1 → 3 s (main + doc), inbox Sheets LIVE 250 → 600 ms, frame PetDex 50 → 80 ms (frame terpendek 110 ms).
+- Cache thumbnail Master Browser: dulu `HashMap` sampai 400 entri @256px RGBA (≈105 MB) lalu **clear total** (lonjakan RAM + decode ulang semua). Sekarang batas keras **24 MB** dengan eviksi FIFO dan thumbnail **128px** (kartu 88px) — RAM tidak pernah melewati batas itu.
+- Semua timer yang tidak terpakai tetap early-exit (batch exec, scan reguler, pet) — yang dipotong hanya frekuensi bangunnya.
+
 ## 0.3.21 (8 Des 2026)
 - Forja Reguler (DAFTAR) jauh lebih compact: blok header tidak lagi ikut stretch (dulu menelan separuh tinggi panel), padding/spacing dirapatkan, baris tabel 28px, header tabel 22px, dan teks status "N sekolah" pindah ke kanan header tabel (disembunyikan di panel sempit). Hasil ukur VM 520x400: **6 baris penuh** kelihatan (dulu 3-4).
 - Tabel Daftar pakai `ListView` (repeater lazy) — hanya baris yang terlihat yang dibuat. Sebelumnya `Flickable` + `VerticalLayout` membuat SEMUA baris tiap model diganti.
