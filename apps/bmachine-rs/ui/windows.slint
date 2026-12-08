@@ -3493,6 +3493,8 @@ export component BatchWindow inherits Window {
             BatchView {
                 vertical-stretch: 1;
                 ui-scale: root.ui-scale;
+                win-width: root.width;
+                win-height: root.height;
                 content-width: root.width - 16px;
                 show-tear-off: false;
                 src-rows <=> root.src-rows;

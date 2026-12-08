@@ -1,3 +1,23 @@
+## 0.3.33 — 8 Des 2026: menu konteks di jendela kecil + ukur delay
+
+Uji 520x400 (tree sempit) atas permintaan abeng: "context menu kepotong atau
+tidak, lalu interaktif muncul konteks menu delay atau tidak".
+
+- **Ditemukan & diperbaiki:** pada 520x400 panel SOURCE hanya ~88-120px, jadi
+  clamp lama (`root.width - 230px - 8px`, root = lebar BatchView) menghasilkan
+  batas atas NEGATIF -> menu tergambar di x negatif dan tepi kirinya terpotong
+  jendela. Sekarang BatchView menerima `win-width`/`win-height` dari host
+  (AppWindow & BatchWindow) dan clamp memakai ukuran JENDELA, bukan lebar view:
+  menu boleh keluar dari area tree (overlay tidak ter-clip) tapi selalu utuh di
+  dalam jendela. Lebar menu `min(230px, win-width - 16px)`.
+- **Delay diukur, bukan dikira:** probe menangkap frame tiap ~8ms mulai saat
+  tombol kanan DILEPAS. Frame pertama (23,8ms) sudah identik dengan frame akhir
+  (diff 0,0) dan berbeda dari frame sebelum klik (diff 4,59) -> menu tampil
+  <= ~24ms setelah release (batas atas, termasuk biaya capture). Tidak ada jeda
+  yang terasa dan tidak ada animasi menu.
+- Catatan: 520x400 memang membuat panel SOURCE/OUTPUT sangat sempit (~110px);
+  itu desain responsif yang ada, bukan regresi menu.
+
 ## 0.3.32 — 8 Des 2026: popup/flyout punya perilaku toggle standar
 
 Abeng: "kaya flyout atau pop up tuh kalo 1x klik dia tampil tapi klik ke 2 ya

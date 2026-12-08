@@ -385,6 +385,12 @@ export component BatchView inherits Rectangle {
     // vertical-stretch dan mengambil sisa tinggi BatchView sendiri.
     in property <float> ui-scale: 1;
     in property <length> content-width: 960px;
+    // Ukuran WINDOW induk (bukan lebar view): dipakai overlay menu
+    // konteks supaya menu boleh keluar dari area tree yang sempit tapi
+    // tetap di dalam jendela (uji 520x400, 8 Des 2026 — dulu menu
+    // terpotong tepi kiri karena dijepit lebar view ~120px).
+    in property <length> win-width: 960px;
+    in property <length> win-height: 640px;
     // Sempit = header dua baris + drop-zone menumpuk. Satu baris
     // header butuh ~950px; di bawah itu tombol terpotong (1280px
     // panel-terbuka, 960px, 520px — 28 Nov 2026).
@@ -1800,9 +1806,9 @@ export component BatchView inherits Rectangle {
         }
 
         BatchCtxMenu {
-            width: 230px;
-            x: min(max(8px, root.ctx-panel-x + 8px), root.width - 230px - 8px);
-            y: min(max(8px, root.ctx-panel-y + 56px), root.height - self.height - 8px);
+            width: min(230px, root.win-width - 16px);
+            x: max(8px - root.absolute-position.x, min(root.ctx-panel-x + 8px, root.win-width - self.width - 8px - root.absolute-position.x));
+            y: max(8px - root.absolute-position.y, min(root.ctx-panel-y + 56px, root.win-height - self.height - 8px - root.absolute-position.y));
             menu-title: root.ctx-node;
             show-replace: root.ctx-is-dir && root.ctx-panel != "OUTPUT";
             show-copy-output: root.ctx-panel == "OUTPUT";
