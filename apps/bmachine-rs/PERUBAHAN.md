@@ -1,3 +1,17 @@
+## 0.3.29 — 8 Des 2026: header SOURCE/OUTPUT satu jajar
+
+Abeng menandai header kedua panel ("buat jadi 1 jajar").
+
+- `ui/batch.slint`: header SOURCE dan OUTPUT kini SATU BARIS — label
+  ("SOURCE"/"OUTPUT") + nama sekolah sebaris dalam satu `HorizontalLayout`
+  setinggi 36px. Sebelumnya dua baris (label di atas, nama di bawah),
+  sehingga tinggi header bertambah dan isi tree bergeser ke bawah.
+- Nama panjang tetap `overflow: elide` (dipotong "…"), tidak wrap.
+- Hitungan "N dipilih" tetap ada di baris yang sama, di kanan nama.
+- Verifikasi VM: 760x560 dan 980x620, nama panjang
+  "SEKOLAH MENENGAH ATAS NEGERI 1 KABUPATEN BANDUNG BARAT" → satu baris
+  kedua panel, tanpa offset vertikal antar panel.
+
 ## 0.3.28 — 8 Des 2026: nama sekolah di header SOURCE/OUTPUT satu baris
 
 Lanjutan 0.3.27 (abeng: "belum 1 baris untuk source/output yang menampilkan

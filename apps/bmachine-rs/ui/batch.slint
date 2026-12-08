@@ -908,45 +908,39 @@ export component BatchView inherits Rectangle {
                             // tinggi natural field ComboBox (36px,
                             // terukur 29 Nov 2026: 36px * ui-scale
                             // membuat label meleset 16px, batch10-04).
-                            VerticalLayout {
-                                spacing: 0px;
-                                HorizontalLayout {
-                                    spacing: 8px * root.ui-scale;
-                                    Text {
-                                        text: "SOURCE";
-                                        font-size: 11px * root.ui-scale;
-                                        font-weight: 800;
-                                        color: Design.text-muted;
-                                        letter-spacing: 1px * root.ui-scale;
-                                        height: 36px;
-                                        vertical-alignment: center;
-                                    }
-                                    Text {
-                                        text: root.batch-sel-count > 0 ? root.batch-sel-count + " dipilih" : "";
-                                        font-size: 11px * root.ui-scale;
-                                        font-weight: 700;
-                                        color: Design.accent;
-                                        height: 36px;
-                                        vertical-alignment: center;
-                                    }
-                                    Rectangle { horizontal-stretch: 1; }
-                                    // Dropdown "Hitung" DIHAPUS (7 Des 2026,
-                                    // permintaan abeng): hitungan memakai
-                                    // default Settings — tidak perlu kontrol
-                                    // di header tree SOURCE/OUTPUT.
+                            // Header SOURCE — SATU BARIS (abeng 8 Des 2026:
+                            // "buat jadi 1 jajar"): label "SOURCE" dan nama
+                            // sekolah sebaris; nama panjang dipotong elipsis
+                            // supaya tinggi header tidak bertambah.
+                            // Dropdown "Hitung" DIHAPUS (7 Des 2026).
+                            HorizontalLayout {
+                                spacing: 8px * root.ui-scale;
+                                Text {
+                                    text: "SOURCE";
+                                    font-size: 11px * root.ui-scale;
+                                    font-weight: 800;
+                                    color: Design.text-muted;
+                                    letter-spacing: 1px * root.ui-scale;
+                                    height: 36px;
+                                    vertical-alignment: center;
                                 }
                                 Text {
-                                    // Nama sekolah di header SELALU 1 baris
-                                    // (abeng 8 Des 2026): nama panjang dipotong
-                                    // elipsis, bukan wrap 2 baris yang mendorong
-                                    // isi tree ke bawah.
                                     text: root.src-name;
-                                    width: 100%;
+                                    horizontal-stretch: 1;
                                     font-size: 11px * root.ui-scale;
                                     font-weight: 700;
                                     color: Design.text-primary;
+                                    height: 36px;
                                     vertical-alignment: center;
                                     overflow: elide;
+                                }
+                                Text {
+                                    text: root.batch-sel-count > 0 ? root.batch-sel-count + " dipilih" : "";
+                                    font-size: 11px * root.ui-scale;
+                                    font-weight: 700;
+                                    color: Design.accent;
+                                    height: 36px;
+                                    vertical-alignment: center;
                                 }
                             }
                             HSeparator { }
@@ -1079,33 +1073,27 @@ export component BatchView inherits Rectangle {
                             // TANPA height tetap supaya tumbuh saat
                             // dropdown "Hitung" terbuka (lihat komentar
                             // header SOURCE — mekanisme sama).
-                            VerticalLayout {
-                                spacing: 0px;
-                                HorizontalLayout {
-                                    spacing: 8px * root.ui-scale;
-                                    Text {
-                                        text: "OUTPUT";
-                                        font-size: 11px * root.ui-scale;
-                                        font-weight: 800;
-                                        color: Design.text-muted;
-                                        letter-spacing: 1px * root.ui-scale;
-                                        height: 36px;
-                                        vertical-alignment: center;
-                                    }
-                                    Rectangle { horizontal-stretch: 1; }
-                                    // Dropdown "Hitung" DIHAPUS (7 Des 2026) —
-                                    // lihat komentar header SOURCE.
+                            // Header OUTPUT — SATU BARIS (abeng 8 Des 2026,
+                            // sama seperti header SOURCE): label "OUTPUT" dan
+                            // nama output sebaris, elide bila panjang.
+                            HorizontalLayout {
+                                spacing: 8px * root.ui-scale;
+                                Text {
+                                    text: "OUTPUT";
+                                    font-size: 11px * root.ui-scale;
+                                    font-weight: 800;
+                                    color: Design.text-muted;
+                                    letter-spacing: 1px * root.ui-scale;
+                                    height: 36px;
+                                    vertical-alignment: center;
                                 }
                                 Text {
-                                    // Nama sekolah di header SELALU 1 baris
-                                    // (abeng 8 Des 2026): nama panjang dipotong
-                                    // elipsis, bukan wrap 2 baris yang mendorong
-                                    // isi tree ke bawah.
                                     text: root.selected-output;
-                                    width: 100%;
+                                    horizontal-stretch: 1;
                                     font-size: 11px * root.ui-scale;
                                     font-weight: 700;
                                     color: Design.text-primary;
+                                    height: 36px;
                                     vertical-alignment: center;
                                     overflow: elide;
                                 }
