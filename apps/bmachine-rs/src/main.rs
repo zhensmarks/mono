@@ -25296,6 +25296,60 @@ fn main() -> Result<(), slint::PlatformError> {
         let ui_weak = ui.as_weak();
         let db_ed = db.clone();
 
+        // Pulihkan SATU slot dari template default di posisi terpilih
+        // (8 Des 2026): setelah "HAPUS SEMUA TEMPLATE" user sering hanya
+        // ingin mengembalikan satu slot (mis. Toolbox beserta 5 anggota
+        // `_tb_*.jsx`) — bukan seluruh 16 slot. Slot default dicari
+        // berdasarkan (halaman, sudut) yang sama, lalu slot lama di
+        // posisi itu diganti.
+        {
+            let ui_weak_rd = ui_weak.clone();
+            let db_rd = db_ed.clone();
+            let radial_cell_rd = radial_cell_ed.clone();
+            let radial_vis_rd = radial_vis_ed.clone();
+            let radial_page_rd = radial_page_ed.clone();
+            ui.on_radial_slot_restore_default(move |idx| {
+                let Some(ui) = ui_weak_rd.upgrade() else {
+                    return;
+                };
+                let page = (idx / 8).clamp(0, 1) as u8;
+                let angle = (idx % 8) * 45;
+                let defaults = radial_slots::default_slots();
+                let Some(def) = defaults
+                    .into_iter()
+                    .find(|s| s.page == page && s.angle.rem_euclid(360) == angle.rem_euclid(360))
+                else {
+                    ui.set_toast(slint::SharedString::from(
+                        "Template tidak punya slot di posisi ini",
+                    ));
+                    return;
+                };
+                let mut slots = radial_slots::load_slots(&db_rd);
+                slots.retain(|s| {
+                    !(s.page == page && s.angle.rem_euclid(360) == angle.rem_euclid(360))
+                });
+                let restored_label = def.label.clone();
+                let restored_members = def.members.len();
+                slots.push(def);
+                ui.set_app_radial_sel_idx(idx);
+                after_radial_slots_changed(
+                    &ui,
+                    &db_rd,
+                    &radial_cell_rd,
+                    &radial_vis_rd,
+                    &radial_page_rd,
+                    &slots,
+                    idx,
+                );
+                let msg = if restored_members > 0 {
+                    format!("{restored_label} dipulihkan ({} skrip)", restored_members)
+                } else {
+                    format!("{restored_label} dipulihkan")
+                };
+                ui.set_toast(slint::SharedString::from(msg));
+            });
+        }
+
         // Pilih slot → dorong anggota + status file + indeks ikon.
         let ui_weak_sel = ui_weak.clone();
         let db_sel = db_ed.clone();

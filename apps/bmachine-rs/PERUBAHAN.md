@@ -1,3 +1,6 @@
+## 0.3.24 (8 Des 2026) — pulihkan SATU slot radial dari template
+- Dulu setelah "HAPUS SEMUA TEMPLATE" satu-satunya jalan kembali adalah "PULIHKAN TEMPLATE DEFAULT" (16 slot sekaligus). Sekarang ada **"PULIHKAN SLOT TEMPLATE DI SINI"** di panel posisi kosong editor: slot default dicari berdasarkan (halaman, sudut) yang sama dan hanya slot itu yang dikembalikan — termasuk anggotanya (mis. Toolbox + 5 skrip `_tb_*.jsx`). Callback: `radial-slot-restore-default(idx)` → `on_radial_slot_restore_default`.
+
 ## 0.3.23 (8 Des 2026) — buka folder sekolah manual (tanpa Forja Reguler)
 - Header Daftar dapat tombol **BUKA** / ikon folder: memilih folder sekolah mana pun langsung masuk working set dan tree-nya tampil. Handler memanggil `platform::pick_folder` lalu `load_school_as_source` — fungsi yang sama dipakai dobel-klik baris Daftar, jadi format folder yang dibaca identik (sekolah → subfolder PILIHAN otomatis lewat `resolve_pilihan_dir`). Root Reguler (`Batch.FolderReguler.Active`) TIDAK diubah.
 - Catatan verifikasi: build + tombol tampil di VM (icon folder sebelum KELOLA); klik otomatis lewat PostMessage WM_LBUTTONDOWN belum tembus ke Slint pada build ini, jadi jalur dialog perlu diklik manual sekali oleh abeng.

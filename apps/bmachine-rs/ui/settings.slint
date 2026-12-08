@@ -1286,6 +1286,10 @@ export component SettingsView inherits Rectangle {
     in-out property <bool> radial-sel-jsx-missing: false;
     callback radial-slot-select(int);
     callback radial-slot-add(int);
+    // Pulihkan SATU slot dari template default di posisi terpilih
+    // (8 Des 2026, permintaan abeng: setelah "HAPUS SEMUA TEMPLATE",
+    // user cuma ingin mengembalikan Toolbox — bukan seluruh 16 slot).
+    callback radial-slot-restore-default(int);
     callback radial-slot-delete(int);
     callback radial-slot-move(int, int);
     callback radial-slot-save(int, string, string, string, string, bool, string);
@@ -6195,6 +6199,11 @@ for i in root.shortcut-ids.length : ShortcutRow {
                                             label: "TAMBAH SLOT DI SINI";
                                             variant: "primary";
                                             clicked => { root.radial-slot-add(root.radial-sel-idx); root.radial-load-selected(); }
+                                        }
+                                        Btn {
+                                            label: "PULIHKAN SLOT TEMPLATE DI SINI";
+                                            variant: "secondary";
+                                            clicked => { root.radial-slot-restore-default(root.radial-sel-idx); root.radial-load-selected(); }
                                         }
                                     }
                                 }

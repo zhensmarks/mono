@@ -1573,6 +1573,7 @@ export component AppWindow inherits Window {
     in-out property <int> app-radial-edit-icon-idx: 0;
     callback radial-slot-select(int);
     callback radial-slot-add(int);
+    callback radial-slot-restore-default(int);
     callback radial-slot-delete(int);
     callback radial-slot-move(int, int);
     callback radial-slot-save(int, string, string, string, string, bool, string);
@@ -4258,6 +4259,7 @@ export component AppWindow inherits Window {
         radial-icon-names <=> root.app-radial-icon-names;
         radial-slot-select(idx) => { root.radial-slot-select(idx); }
         radial-slot-add(idx) => { root.radial-slot-add(idx); }
+        radial-slot-restore-default(idx) => { root.radial-slot-restore-default(idx); }
         radial-slot-delete(idx) => { root.radial-slot-delete(idx); }
         radial-slot-move(idx, dir) => { root.radial-slot-move(idx, dir); }
         radial-slot-save(idx, label, short, icon, kind, visible, jsx) => { root.radial-slot-save(idx, label, short, icon, kind, visible, jsx); }
