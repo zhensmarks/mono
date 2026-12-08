@@ -1,3 +1,14 @@
+## 0.3.35 — 8 Des 2026: menu konteks tanpa judul nama sekolah
+
+Abeng: "harusnya di context menu ga ada nama sekolah sih".
+
+- `ui/batch.slint`: baris judul `"… " + menu-title` + separatornya dihapus
+  dari `BatchCtxMenu`; property `menu-title` ikut dilepas dari komponen dan
+  dari pemakaian overlay. Menu kini langsung daftar aksi, sama seperti
+  `ContextMenu` C# (tidak ada header nama node).
+- Menu tetap: New Subfolder… / Replace (Auto) / Replace (Manual) / Copy Path
+  (+ Copy Output Path di OUTPUT) / Kunci / Delete / Tutup, sesuai 0.3.34.
+
 ## 0.3.34 — 8 Des 2026: Replace di menu konteks disamakan dengan C#
 
 Abeng: "tambahkan replace yang ada di logika context menu di c#".

@@ -286,7 +286,6 @@ component BatchTreeRow inherits Rectangle {
 // 2026) + label Title Case (C#; §1.3). Posisi tetap di bawah
 // panel (x:8, bawah-8) seperti sebelumnya — bukan di kursor.
 component BatchCtxMenu inherits CtxMenu {
-    in property <string> menu-title: "";
     in property <bool> show-replace: false;
     in property <bool> show-copy-output: false;
     // C# (DashboardView.axaml, template CHILD): "New Subfolder…" dan
@@ -308,15 +307,9 @@ component BatchCtxMenu inherits CtxMenu {
     callback delete();
     callback close-menu();
 
-    Text {
-        text: "… " + root.menu-title;
-        font-size: 12px;
-        font-weight: 700;
-        color: Design.text-primary;
-        horizontal-stretch: 1;
-        overflow: elide;
-    }
-    HSeparator { }
+    // Judul (nama folder/sekolah) DIHAPUS dari menu (abeng 8 Des 2026:
+    // "harusnya di context menu ga ada nama sekolah sih"). Menu standar
+    // langsung daftar aksi, sama seperti ContextMenu C#.
 
     CtxItem {
         label: "New Subfolder…";
@@ -1814,7 +1807,6 @@ export component BatchView inherits Rectangle {
             width: min(230px, root.win-width - 16px);
             x: max(8px - root.absolute-position.x, min(root.ctx-panel-x + 8px, root.win-width - self.width - 8px - root.absolute-position.x));
             y: max(8px - root.absolute-position.y, min(root.ctx-panel-y + 56px, root.win-height - self.height - 8px - root.absolute-position.y));
-            menu-title: root.ctx-node;
             show-replace: root.ctx-is-dir;
             show-dir-actions: root.ctx-is-dir;
             show-copy-output: root.ctx-panel == "OUTPUT";
