@@ -936,12 +936,17 @@ export component BatchView inherits Rectangle {
                                     // di header tree SOURCE/OUTPUT.
                                 }
                                 Text {
+                                    // Nama sekolah di header SELALU 1 baris
+                                    // (abeng 8 Des 2026): nama panjang dipotong
+                                    // elipsis, bukan wrap 2 baris yang mendorong
+                                    // isi tree ke bawah.
                                     text: root.src-name;
+                                    width: 100%;
                                     font-size: 11px * root.ui-scale;
                                     font-weight: 700;
                                     color: Design.text-primary;
                                     vertical-alignment: center;
-                                    wrap: word-wrap;
+                                    overflow: elide;
                                 }
                             }
                             HSeparator { }
@@ -1092,12 +1097,17 @@ export component BatchView inherits Rectangle {
                                     // lihat komentar header SOURCE.
                                 }
                                 Text {
+                                    // Nama sekolah di header SELALU 1 baris
+                                    // (abeng 8 Des 2026): nama panjang dipotong
+                                    // elipsis, bukan wrap 2 baris yang mendorong
+                                    // isi tree ke bawah.
                                     text: root.selected-output;
+                                    width: 100%;
                                     font-size: 11px * root.ui-scale;
                                     font-weight: 700;
                                     color: Design.text-primary;
                                     vertical-alignment: center;
-                                    wrap: word-wrap;
+                                    overflow: elide;
                                 }
                             }
                             HSeparator { }

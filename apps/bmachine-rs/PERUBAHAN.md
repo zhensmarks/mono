@@ -1,3 +1,16 @@
+## 0.3.28 — 8 Des 2026: nama sekolah di header SOURCE/OUTPUT satu baris
+
+Lanjutan 0.3.27 (abeng: "belum 1 baris untuk source/output yang menampilkan
+nama sekolahnya").
+
+- `ui/batch.slint`: teks nama sekolah di header panel SOURCE (`src-name`) dan
+  OUTPUT (`selected-output`) kini `width: 100%` + `overflow: elide`, bukan
+  `wrap: word-wrap`. Nama panjang (mis. "SEKOLAH MENENGAH ATAS NEGERI 1
+  KABUPATEN BANDUNG BARAT") sebelumnya turun 2 baris dan mendorong isi tree
+  ke bawah; sekarang tetap 1 baris dengan elipsis.
+- Verifikasi VM: nama panjang → 1 baris elide di kedua panel; nama pendek
+  (`SEKOLAH MANUAL`, `03_SMA MERDEKA`) tetap utuh.
+
 ## 0.3.27 — 8 Des 2026: folder manual Forja + perbaikan baca path DB
 
 Diminta abeng: "logika Forja tree untuk folder manual (bukan dari Reguler)".
