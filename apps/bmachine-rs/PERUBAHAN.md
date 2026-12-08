@@ -1,3 +1,13 @@
+## 0.3.30 — 8 Des 2026: label "Sekolah:" di Forja dilepas
+
+Abeng: "hilangkan teks sekolah di samping kiri dropdown forja tree".
+
+- `ui/batch.slint`: `Text { text: "Sekolah:" }` di header Forja (kiri
+  dropdown working set) dihapus. Dropdown kini kontrol pertama di baris,
+  tetap `horizontal-stretch: 1` dan tinggi 36px supaya sejajar tombol aksi.
+- Dropdown lebih lebar dengan lebar window sama → nama sekolah panjang
+  terbaca lebih banyak sebelum elipsis.
+
 ## 0.3.29 — 8 Des 2026: header SOURCE/OUTPUT satu jajar
 
 Abeng menandai header kedua panel ("buat jadi 1 jajar").

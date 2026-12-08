@@ -655,14 +655,8 @@ export component BatchView inherits Rectangle {
                     spacing: 8px * root.ui-scale;
                     HorizontalLayout {
                         spacing: 8px;
-                        Text {
-                            text: "Sekolah:";
-                            visible: !root.tree-tight;
-                            font-size: 12px;
-                            color: Design.text-muted;
-                            height: 36px;
-                            vertical-alignment: center;
-                        }
+                        // Label "Sekolah:" DIHAPUS (abeng 8 Des 2026):
+                        // dropdown langsung jadi kontrol pertama di baris.
                         ComboBox {
                             model: root.batch-working-set-names;
                             current-index <=> root.batch-working-set-idx;
@@ -679,8 +673,8 @@ export component BatchView inherits Rectangle {
                             }
                             selected(index) => { root.batch-working-set-picked(index); }
                             horizontal-stretch: 1;
-                            // Tinggi eksplisit = tinggi label "Sekolah:"
-                            // (36px) + tombol aksi (Btn 36px): ketiganya
+                            // Tinggi eksplisit 36px = tinggi tombol aksi
+                            // (Btn 36px): semuanya
                             // satu tinggi → pusat vertikal sama persis
                             // (perbaikan kesejajaran 29 Nov 2026 — tanpa
                             // ini ComboBox pakai tinggi preferred-nya
