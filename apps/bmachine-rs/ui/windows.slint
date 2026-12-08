@@ -3318,6 +3318,8 @@ export component BatchWindow inherits Window {
     in-out property <[string]> reguler-months: ["Semua bulan"];
     in-out property <int> reguler-month-idx: 0;
     in-out property <[string]> batch-scripts: ["AUTO", "manasik", "wisuda", "pasfoto", "profesi"];
+    // Ikon per chip footer (paralel dengan batch-scripts; "" = teks).
+    in-out property <[string]> batch-script-icons: ["", "", "", "", ""];
     in-out property <string> batch-selected-script: "AUTO";
     in-out property <bool> batch-running: false;
 
@@ -3531,6 +3533,7 @@ export component BatchWindow inherits Window {
                 reguler-months <=> root.reguler-months;
                 reguler-month-idx <=> root.reguler-month-idx;
                 batch-scripts <=> root.batch-scripts;
+                batch-script-icons <=> root.batch-script-icons;
                 batch-selected-script <=> root.batch-selected-script;
                 batch-running <=> root.batch-running;
                 // Popup window (PR #3): kanal hasil + model + buka

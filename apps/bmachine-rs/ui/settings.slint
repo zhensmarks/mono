@@ -1284,6 +1284,33 @@ export component SettingsView inherits Rectangle {
     // File .jsx slot terpilih ada atau tidak (didorong Rust saat
     // pilihan berubah / JSX berubah).
     in-out property <bool> radial-sel-jsx-missing: false;
+    // ---- Script Manager: TOMBOL MASTER footer Forja (8 Des 2026) ----
+    // Array PARALEL: urutan array = urutan tombol di footer. `files` =
+    // nama file .py (key scripts.json), `names` = nama tampil (alias),
+    // `icons` = nama ikon vektor ("" = tombol teks), `visible` =
+    // tampil/sembunyi di footer. Semua perubahan disimpan Rust ke
+    // scripts.json lalu dikirim balik — footer ikut tanpa restart.
+    in-out property <[string]> master-script-files: [];
+    in-out property <[string]> master-script-names: [];
+    in-out property <[string]> master-script-icons: [];
+    in-out property <[bool]> master-script-visible: [];
+    callback master-script-save(int, string, string);
+    callback master-script-set-visible(int, bool);
+    callback master-script-move(int, int);
+    callback scripts-reload();
+    callback scripts-open-folder(string);
+    // Edit satu tombol (nama + ikon): -1 = tidak ada yang diedit. Field
+    // disalin saat pensil diklik (pola ToggleEdit C#) dan dibuang saat
+    // SIMPAN/BATAL.
+    property <int> ms-edit-idx: -1;
+    property <string> ms-edit-name: "";
+    property <string> ms-edit-icon: "";
+    property <bool> ms-icon-picker: false;
+    // Sel grid picker ikon tombol script sedang terpilih — dicocokkan
+    // lewat NAMA ikon (radial-icon-names unik, jadi tidak perlu index).
+    function ms-picker-selected(i: int) -> bool {
+        return root.ms-edit-icon != "" && root.radial-icon-names[i] == root.ms-edit-icon;
+    }
     callback radial-slot-select(int);
     callback radial-slot-add(int);
     // Pulihkan SATU slot dari template default di posisi terpilih
@@ -4041,17 +4068,17 @@ export component SettingsView inherits Rectangle {
                                     Btn {
                                         label: "BUKA FOLDER SCRIPTS/MASTER";
                                         variant: "secondary";
-                                        clicked => { root.toast("Folder Scripts/Master belum dikonfigurasi."); }
+                                        clicked => { root.scripts-open-folder("Master"); }
                                     }
                                     Btn {
                                         label: "BUKA FOLDER SCRIPTS/ACTION";
                                         variant: "secondary";
-                                        clicked => { root.toast("Folder Scripts/Action belum dikonfigurasi."); }
+                                        clicked => { root.scripts-open-folder("Action"); }
                                     }
                                     Btn {
                                         label: "RELOAD SCRIPTS.JSON";
                                         variant: "primary";
-                                        clicked => { root.toast("Metadata skrip berhasil direload."); }
+                                        clicked => { root.scripts-reload(); }
                                     }
                                 }
                                 if root.stacked : VerticalLayout {
@@ -4059,17 +4086,263 @@ export component SettingsView inherits Rectangle {
                                     Btn {
                                         label: "BUKA FOLDER SCRIPTS/MASTER";
                                         variant: "secondary";
-                                        clicked => { root.toast("Folder Scripts/Master belum dikonfigurasi."); }
+                                        clicked => { root.scripts-open-folder("Master"); }
                                     }
                                     Btn {
                                         label: "BUKA FOLDER SCRIPTS/ACTION";
                                         variant: "secondary";
-                                        clicked => { root.toast("Folder Scripts/Action belum dikonfigurasi."); }
+                                        clicked => { root.scripts-open-folder("Action"); }
                                     }
                                     Btn {
                                         label: "RELOAD SCRIPTS.JSON";
                                         variant: "primary";
-                                        clicked => { root.toast("Metadata skrip berhasil direload."); }
+                                        clicked => { root.scripts-reload(); }
+                                    }
+                                }
+                            }
+                        }
+
+                        // ===== TOMBOL MASTER footer Forja (8 Des 2026) =====
+                        // Atur tombol script master yang tampil di footer:
+                        // sembunyikan/tampilkan, ubah nama (teks atau ikon
+                        // saja), dan urutan. Urutan array = urutan footer;
+                        // semua disimpan ke scripts.json dan langsung
+                        // berlaku (chip footer dibangun ulang Rust).
+                        Card {
+                            VerticalLayout {
+                                padding: Design.space-lg;
+                                spacing: Design.space-md;
+
+                                Text {
+                                    text: "TOMBOL MASTER — FOOTER " + Design.forja-name;
+                                    font-size: Design.font-h3;
+                                    font-weight: 700;
+                                    letter-spacing: 1px;
+                                    color: Design.text-primary;
+                                    wrap: word-wrap;
+                                }
+                                Text {
+                                    text: "Sembunyikan/tampilkan tombol, ubah nama (teks atau ikon saja — ikon selalu bertooltip nama tombol), dan atur urutannya. Perubahan langsung tersimpan di scripts.json tanpa restart.";
+                                    font-size: Design.font-caption;
+                                    color: Design.text-muted;
+                                    wrap: word-wrap;
+                                    width: 100%;
+                                }
+
+                                if root.master-script-files.length == 0 : Text {
+                                    text: "Tidak ada script .py di folder Scripts/Master.";
+                                    font-size: Design.font-body;
+                                    color: Design.text-muted;
+                                    wrap: word-wrap;
+                                }
+
+                                for i in root.master-script-files.length : VerticalLayout {
+                                    spacing: 6px;
+
+                                    HorizontalLayout {
+                                        spacing: 8px;
+
+                                        // Tampil / sembunyi (C#: ikon mata
+                                        // ScriptConfig.Enabled). Btn, bukan
+                                        // Toggle: binding `checked` satu arah
+                                        // putus begitu user mengklik.
+                                        Btn {
+                                            label: i < root.master-script-visible.length && root.master-script-visible[i] ? "TAMPIL" : "SEMBUNYI";
+                                            variant: i < root.master-script-visible.length && root.master-script-visible[i] ? "secondary" : "outline";
+                                            small: true;
+                                            width: Design.btn-w-sm;
+                                            clicked => {
+                                                root.master-script-set-visible(
+                                                    i,
+                                                    !(i < root.master-script-visible.length && root.master-script-visible[i]));
+                                            }
+                                        }
+
+                                        // Pratinjau chip: ikon saja (nama di
+                                        // tooltip) atau teks nama.
+                                        if i < root.master-script-icons.length && root.master-script-icons[i] != "" : IconBtn {
+                                            icon: i < root.master-script-icons.length ? root.master-script-icons[i] : "";
+                                            size: 28px;
+                                            enabled: false;
+                                        }
+
+                                        VerticalLayout {
+                                            horizontal-stretch: 1;
+                                            spacing: 1px;
+                                            Text {
+                                                text: i < root.master-script-names.length ? root.master-script-names[i] : "";
+                                                font-size: Design.font-body;
+                                                font-weight: 600;
+                                                color: Design.text-primary;
+                                                overflow: elide;
+                                            }
+                                            Text {
+                                                text: (i < root.master-script-files.length ? root.master-script-files[i] : "")
+                                                    + (i < root.master-script-icons.length && root.master-script-icons[i] != "" ? "  ·  ikon: " + root.master-script-icons[i] : "  ·  teks");
+                                                font-size: Design.font-caption;
+                                                color: Design.text-muted;
+                                                overflow: elide;
+                                            }
+                                        }
+
+                                        IconBtn {
+                                            icon: "edit-3";
+                                            tip: "Ubah nama / ikon";
+                                            variant: "ghost";
+                                            size: 30px;
+                                            clicked => {
+                                                root.ms-edit-idx = i;
+                                                root.ms-edit-name = i < root.master-script-names.length ? root.master-script-names[i] : "";
+                                                root.ms-edit-icon = i < root.master-script-icons.length ? root.master-script-icons[i] : "";
+                                                root.ms-icon-picker = false;
+                                            }
+                                        }
+                                        IconBtn {
+                                            icon: "chevron-up";
+                                            tip: "Naikkan urutan";
+                                            variant: "ghost";
+                                            size: 30px;
+                                            enabled: i > 0;
+                                            clicked => { root.master-script-move(i, -1); }
+                                        }
+                                        IconBtn {
+                                            icon: "chevron-down";
+                                            tip: "Turunkan urutan";
+                                            variant: "ghost";
+                                            size: 30px;
+                                            enabled: i < root.master-script-files.length - 1;
+                                            clicked => { root.master-script-move(i, 1); }
+                                        }
+                                    }
+
+                                    // ---- Mode ubah nama + ikon ----
+                                    if root.ms-edit-idx == i : Rectangle {
+                                        background: Design.bg-input;
+                                        border-color: Design.separator;
+                                        border-width: 1px;
+                                        border-radius: Design.radius-sm;
+                                        VerticalLayout {
+                                            padding: 12px;
+                                            spacing: 8px;
+
+                                            Text {
+                                                text: "NAMA TOMBOL";
+                                                font-size: Design.font-caption;
+                                                font-weight: 800;
+                                                letter-spacing: 1px;
+                                                color: Design.text-muted;
+                                            }
+                                            TextField {
+                                                text: root.ms-edit-name;
+                                                placeholder: "mis. PAS FOTO";
+                                                edited(t) => { root.ms-edit-name = t; }
+                                                accepted(t) => {
+                                                    root.ms-edit-name = t;
+                                                    root.master-script-save(i, t, root.ms-edit-icon);
+                                                    root.ms-edit-idx = -1;
+                                                }
+                                            }
+                                            Text {
+                                                text: "TAMPILAN: " + (root.ms-edit-icon == "" ? "TEKS" : "IKON SAJA (" + root.ms-edit-icon + ") — nama jadi tooltip");
+                                                font-size: Design.font-caption;
+                                                color: Design.text-secondary;
+                                                wrap: word-wrap;
+                                                width: 100%;
+                                            }
+                                            HorizontalLayout {
+                                                spacing: 8px;
+                                                Btn {
+                                                    label: "TEKS";
+                                                    variant: root.ms-edit-icon == "" ? "primary" : "secondary";
+                                                    small: true;
+                                                    clicked => { root.ms-edit-icon = ""; root.ms-icon-picker = false; }
+                                                }
+                                                Btn {
+                                                    label: "IKON";
+                                                    variant: root.ms-edit-icon != "" || root.ms-icon-picker ? "primary" : "secondary";
+                                                    small: true;
+                                                    clicked => { root.ms-icon-picker = !root.ms-icon-picker; }
+                                                }
+                                                if root.ms-edit-icon != "" : IconBtn {
+                                                    icon: root.ms-edit-icon;
+                                                    size: 30px;
+                                                    enabled: false;
+                                                }
+                                                Btn {
+                                                    label: "HAPUS IKON";
+                                                    variant: "danger";
+                                                    small: true;
+                                                    enabled: root.ms-edit-icon != "";
+                                                    clicked => { root.ms-edit-icon = ""; root.ms-icon-picker = false; }
+                                                }
+                                            }
+
+                                            // Grid picker ikon (pola yang sama dengan
+                                            // picker ikon Radial Menu: klik = pilih).
+                                            if root.ms-icon-picker : Rectangle {
+                                                background: Design.card-bg;
+                                                border-color: Design.separator;
+                                                border-width: 1px;
+                                                border-radius: Design.radius-sm;
+                                                VerticalLayout {
+                                                    padding: 10px;
+                                                    spacing: 8px;
+                                                    Text {
+                                                        text: "PILIH IKON — KLIK IKON UNTUK MEMAKAI";
+                                                        font-size: Design.font-caption;
+                                                        font-weight: 800;
+                                                        letter-spacing: 1px;
+                                                        color: Design.text-muted;
+                                                    }
+                                                    GridLayout {
+                                                        spacing: 4px;
+                                                        for ic[k] in root.radial-icon-names : Rectangle {
+                                                            row: floor(k / 8);
+                                                            col: mod(k, 8);
+                                                            width: 38px;
+                                                            height: 38px;
+                                                            background: root.ms-picker-selected(k) ? Design.accent-subtle : Design.bg-input;
+                                                            border-color: root.ms-picker-selected(k) ? Design.accent : Design.separator;
+                                                            border-width: 1px;
+                                                            border-radius: 4px;
+                                                            SvgIcon {
+                                                                name: root.radial-icon-names[k];
+                                                                size: 20px;
+                                                                icon-color: root.ms-picker-selected(k) ? Design.accent : Design.text-primary;
+                                                                x: 9px;
+                                                                y: 9px;
+                                                            }
+                                                            ms-cell-touch := TouchArea {
+                                                                width: 100%;
+                                                                height: 100%;
+                                                                mouse-cursor: pointer;
+                                                                clicked => {
+                                                                    root.ms-edit-icon = root.radial-icon-names[k];
+                                                                    root.ms-icon-picker = false;
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+
+                                            HorizontalLayout {
+                                                spacing: 8px;
+                                                Btn {
+                                                    label: "SIMPAN";
+                                                    variant: "primary";
+                                                    clicked => {
+                                                        root.master-script-save(i, root.ms-edit-name, root.ms-edit-icon);
+                                                        root.ms-edit-idx = -1;
+                                                    }
+                                                }
+                                                Btn {
+                                                    label: "BATAL";
+                                                    variant: "secondary";
+                                                    clicked => { root.ms-edit-idx = -1; root.ms-icon-picker = false; }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }

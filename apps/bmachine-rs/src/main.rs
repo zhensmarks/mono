@@ -10652,6 +10652,32 @@ fn push_radial_editor_arrays(ui: &AppWindow, slots: &[radial_slots::RadialSlot])
     ui.set_app_radial_slot_jsx(shared_str_model(jsx));
 }
 
+/// Dorong chip script footer Forja: hanya entri `enabled` (diatur di
+/// Settings → Script Manager), plus ikon per chip (array PARALEL —
+/// "" = chip teks, nama ikon = chip ikon bertooltip).
+fn push_batch_scripts(ui: &AppWindow, entries: &[batch_exec::BatchScriptEntry]) {
+    let visible: Vec<&batch_exec::BatchScriptEntry> =
+        entries.iter().filter(|e| e.enabled).collect();
+    let names: Vec<String> = visible.iter().map(|e| e.display.clone()).collect();
+    let icons: Vec<String> = visible.iter().map(|e| e.icon.clone()).collect();
+    ui.set_batch_scripts(sheet_model(names));
+    ui.set_batch_script_icons(sheet_model(icons));
+}
+
+/// Dorong daftar tombol master untuk Settings → Script Manager: SEMUA
+/// entri, termasuk yang sedang disembunyikan, supaya bisa dinyalakan
+/// lagi (urutan array = urutan tombol di footer).
+fn push_master_scripts_ui(ui: &AppWindow, entries: &[batch_exec::BatchScriptEntry]) {
+    let files: Vec<String> = entries.iter().map(|e| e.filename.clone()).collect();
+    let names: Vec<String> = entries.iter().map(|e| e.display.clone()).collect();
+    let icons: Vec<String> = entries.iter().map(|e| e.icon.clone()).collect();
+    let visible: Vec<bool> = entries.iter().map(|e| e.enabled).collect();
+    ui.set_master_script_files(sheet_model(files));
+    ui.set_master_script_names(sheet_model(names));
+    ui.set_master_script_icons(sheet_model(icons));
+    ui.set_master_script_visible(sheet_model_bool(visible));
+}
+
 /// Dorong anggota + status file slot terpilih ke AppWindow (panel
 /// rincian editor): anggota grup + label tampil + ada-tidaknya
 /// file, indeks ikon (Slint tidak punya index-of), dan peringatan
@@ -11929,6 +11955,7 @@ fn sync_batch_window(w: &BatchWindow, ui: &AppWindow) {
     w.set_reguler_months(ui.get_reguler_months());
     w.set_reguler_month_idx(ui.get_reguler_month_idx());
     w.set_batch_scripts(ui.get_batch_scripts());
+    w.set_batch_script_icons(ui.get_batch_script_icons());
     w.set_batch_running(ui.get_batch_running());
 }
 
@@ -16713,15 +16740,11 @@ fn main() -> Result<(), slint::PlatformError> {
         &batch_scripts_dir(&db),
     )));
     {
-        let names: Vec<String> = batch_scripts
-            .lock()
-            .unwrap()
-            .iter()
-            .map(|e| e.display.clone())
-            .collect();
-        if !names.is_empty() {
-            ui.set_batch_scripts(sheet_model(names));
-        }
+        // Chip footer = entri yang tampil saja; Script Manager dapat
+        // SEMUA entri (termasuk yang disembunyikan) + urutannya.
+        let list = batch_scripts.lock().unwrap();
+        push_batch_scripts(&ui, &list);
+        push_master_scripts_ui(&ui, &list);
     }
 
     // Folder Reguler — state scan popup Kelola (tahap 4): hasil scan
@@ -20426,13 +20449,11 @@ fn main() -> Result<(), slint::PlatformError> {
             {
                 let dir = batch_scripts_dir(&db_c);
                 let fresh = batch_exec::scan_master_scripts(&dir);
-                let names: Vec<String> =
-                    fresh.iter().map(|e| e.display.clone()).collect();
+                let fresh_for_ui = fresh.clone();
                 *scripts.lock().unwrap() = fresh;
-                if !names.is_empty() {
-                    if let Some(ui) = ui_weak.upgrade() {
-                        ui.set_batch_scripts(sheet_model(names));
-                    }
+                if let Some(ui) = ui_weak.upgrade() {
+                    push_batch_scripts(&ui, &fresh_for_ui);
+                    push_master_scripts_ui(&ui, &fresh_for_ui);
                 }
             }
             {
@@ -26057,6 +26078,171 @@ fn main() -> Result<(), slint::PlatformError> {
                 idx,
             );
             ui.set_toast(slint::SharedString::from("Anggota disimpan"));
+        });
+
+        // ---- Script Manager: tombol master footer Forja ----
+        // Simpan nama + ikon satu tombol (ikon "" = chip teks; chip
+        // ikon selalu bertooltip nama). Semua perubahan ditulis ke
+        // `scripts.json` lalu chip footer + daftar manager didorong
+        // ulang — berlaku tanpa restart.
+        let ui_weak_msv2 = ui_weak.clone();
+        let db_msv2 = db_ed.clone();
+        let scripts_msv2 = batch_scripts.clone();
+        ui.on_master_script_save(move |idx, name, icon| {
+            let Some(ui) = ui_weak_msv2.upgrade() else {
+                return;
+            };
+            let dir = batch_scripts_dir(&db_msv2);
+            let file = scripts_msv2
+                .lock()
+                .unwrap()
+                .get(idx.max(0) as usize)
+                .map(|e| e.filename.clone());
+            let Some(file) = file else {
+                return;
+            };
+            let name = name.trim().to_string();
+            if name.is_empty() {
+                ui.set_toast(slint::SharedString::from(
+                    "Nama tombol tidak boleh kosong",
+                ));
+                return;
+            }
+            // Nama ikon asing diabaikan (tetap seperti sebelumnya); ""
+            // = chip teks lagi.
+            let icon = if icon.is_empty() || icons::ALL_ICON_NAMES.contains(&icon.as_str()) {
+                icon.to_string()
+            } else {
+                String::new()
+            };
+            match batch_exec::update_script_meta(&dir, &file, Some(&name), Some(&icon), None) {
+                Ok(()) => {
+                    let fresh = batch_exec::scan_master_scripts(&dir);
+                    *scripts_msv2.lock().unwrap() = fresh.clone();
+                    push_batch_scripts(&ui, &fresh);
+                    push_master_scripts_ui(&ui, &fresh);
+                    ui.set_toast(slint::SharedString::from("Tombol master disimpan"));
+                }
+                Err(e) => ui.set_toast(slint::SharedString::from(format!(
+                    "Gagal simpan scripts.json: {e}"
+                ))),
+            }
+        });
+
+        // Tampilkan / sembunyikan satu tombol (footer langsung ikut).
+        let ui_weak_msh = ui_weak.clone();
+        let db_msh = db_ed.clone();
+        let scripts_msh = batch_scripts.clone();
+        ui.on_master_script_set_visible(move |idx, visible| {
+            let Some(ui) = ui_weak_msh.upgrade() else {
+                return;
+            };
+            let dir = batch_scripts_dir(&db_msh);
+            let file = scripts_msh
+                .lock()
+                .unwrap()
+                .get(idx.max(0) as usize)
+                .map(|e| e.filename.clone());
+            let Some(file) = file else {
+                return;
+            };
+            match batch_exec::update_script_meta(&dir, &file, None, None, Some(visible)) {
+                Ok(()) => {
+                    let fresh = batch_exec::scan_master_scripts(&dir);
+                    *scripts_msh.lock().unwrap() = fresh.clone();
+                    push_batch_scripts(&ui, &fresh);
+                    push_master_scripts_ui(&ui, &fresh);
+                    ui.set_toast(slint::SharedString::from(if visible {
+                        "Tombol ditampilkan"
+                    } else {
+                        "Tombol disembunyikan"
+                    }));
+                }
+                Err(e) => ui.set_toast(slint::SharedString::from(format!(
+                    "Gagal simpan scripts.json: {e}"
+                ))),
+            }
+        });
+
+        // Pindah urutan tombol (dir -1 = naik, +1 = turun): tukar posisi
+        // lalu tulis Order = indeks untuk semua tombol master.
+        let ui_weak_msm = ui_weak.clone();
+        let db_msm = db_ed.clone();
+        let scripts_msm = batch_scripts.clone();
+        ui.on_master_script_move(move |idx, dir| {
+            let Some(ui) = ui_weak_msm.upgrade() else {
+                return;
+            };
+            let from = idx.max(0) as usize;
+            let to = if dir < 0 {
+                from.checked_sub(1)
+            } else {
+                Some(from + 1)
+            };
+            let Some(to) = to else {
+                return;
+            };
+            let mut list = scripts_msm.lock().unwrap().clone();
+            if from >= list.len() || to >= list.len() {
+                return;
+            }
+            list.swap(from, to);
+            let ordered: Vec<String> = list.iter().map(|e| e.filename.clone()).collect();
+            let dir_path = batch_scripts_dir(&db_msm);
+            match batch_exec::apply_script_order(&dir_path, &ordered) {
+                Ok(()) => {
+                    let fresh = batch_exec::scan_master_scripts(&dir_path);
+                    *scripts_msm.lock().unwrap() = fresh.clone();
+                    push_batch_scripts(&ui, &fresh);
+                    push_master_scripts_ui(&ui, &fresh);
+                }
+                Err(e) => ui.set_toast(slint::SharedString::from(format!(
+                    "Gagal simpan urutan: {e}"
+                ))),
+            }
+        });
+
+        // RELOAD SCRIPTS.JSON: scan ulang tanpa restart.
+        let ui_weak_msr = ui_weak.clone();
+        let db_msr = db_ed.clone();
+        let scripts_msr = batch_scripts.clone();
+        ui.on_scripts_reload(move || {
+            let Some(ui) = ui_weak_msr.upgrade() else {
+                return;
+            };
+            let dir = batch_scripts_dir(&db_msr);
+            let fresh = batch_exec::scan_master_scripts(&dir);
+            *scripts_msr.lock().unwrap() = fresh.clone();
+            push_batch_scripts(&ui, &fresh);
+            push_master_scripts_ui(&ui, &fresh);
+            ui.set_toast(slint::SharedString::from(format!(
+                "{} tombol master dimuat ulang",
+                fresh.len()
+            )));
+        });
+
+        // Buka folder Scripts/Master atau Scripts/Action dari Settings.
+        let ui_weak_msf = ui_weak.clone();
+        let db_msf = db_ed.clone();
+        ui.on_scripts_open_folder(move |kind| {
+            let Some(ui) = ui_weak_msf.upgrade() else {
+                return;
+            };
+            let dir = batch_scripts_dir(&db_msf);
+            let sub = if kind.to_string().eq_ignore_ascii_case("action") {
+                "Action"
+            } else {
+                "Master"
+            };
+            let path = dir.join(sub);
+            let path = if path.is_dir() {
+                path
+            } else {
+                dir.clone()
+            };
+            if let Err(e) = platform::open_path(&path.to_string_lossy()) {
+                ui.set_toast(slint::SharedString::from(format!("Gagal buka folder: {e}")));
+            }
         });
 
         // Hapus anggota grup.

@@ -1595,6 +1595,18 @@ export component AppWindow inherits Window {
     in-out property <int> app-radial-sel-idx: -1;
     in-out property <[string]> app-radial-icon-names: [];
     in-out property <bool> app-radial-sel-jsx-missing: false;
+    // Script Manager → TOMBOL MASTER footer Forja: nama/ikon/urutan/
+    // tampil per script master (urutan array = urutan footer). Ditulis
+    // Rust dari scripts.json; callback → Rust yang menyimpan.
+    in-out property <[string]> master-script-files: [];
+    in-out property <[string]> master-script-names: [];
+    in-out property <[string]> master-script-icons: [];
+    in-out property <[bool]> master-script-visible: [];
+    callback master-script-save(int, string, string);
+    callback master-script-set-visible(int, bool);
+    callback master-script-move(int, int);
+    callback scripts-reload();
+    callback scripts-open-folder(string);
     // Indeks ikon slot terpilih di app-radial-icon-names (ditulis
     // Rust saat pilihan berubah — Slint tidak punya index-of).
     in-out property <int> app-radial-edit-icon-idx: 0;
@@ -2490,6 +2502,8 @@ export component AppWindow inherits Window {
     in-out property <[TaskRow]> task-rows: [];
     // Footer: tombol script dari scripts.json (atau default 5).
     in-out property <[string]> batch-scripts: ["AUTO", "manasik", "wisuda", "pasfoto", "profesi"];
+    // Ikon per chip footer (paralel dengan batch-scripts; "" = teks).
+    in-out property <[string]> batch-script-icons: ["", "", "", "", ""];
     in-out property <string> batch-selected-script: "AUTO";
     in-out property <bool> batch-running: false;
     // Callbacks BATCH → Rust (src/batch.rs + src/batch_exec.rs).
@@ -3908,6 +3922,7 @@ export component AppWindow inherits Window {
                 reguler-months <=> root.reguler-months;
                 reguler-month-idx <=> root.reguler-month-idx;
                 batch-scripts <=> root.batch-scripts;
+                batch-script-icons <=> root.batch-script-icons;
                 batch-selected-script <=> root.batch-selected-script;
                 batch-running <=> root.batch-running;
                 // Popup window (PR #3): kanal hasil PopupListWindow +
@@ -4288,6 +4303,16 @@ export component AppWindow inherits Window {
         radial-slot-member-files <=> root.app-radial-slot-member-files;
         radial-slot-member-codes <=> root.app-radial-slot-member-codes;
         radial-slot-member-icon-idxs <=> root.app-radial-slot-member-icon-idxs;
+        // Script Manager → tombol master footer (nama/ikon/urutan/tampil).
+        master-script-files <=> root.master-script-files;
+        master-script-names <=> root.master-script-names;
+        master-script-icons <=> root.master-script-icons;
+        master-script-visible <=> root.master-script-visible;
+        master-script-save(idx, name, icon) => { root.master-script-save(idx, name, icon); }
+        master-script-set-visible(idx, visible) => { root.master-script-set-visible(idx, visible); }
+        master-script-move(idx, dir) => { root.master-script-move(idx, dir); }
+        scripts-reload() => { root.scripts-reload(); }
+        scripts-open-folder(kind) => { root.scripts-open-folder(kind); }
         radial-sel-idx <=> root.app-radial-sel-idx;
         radial-sel-jsx-missing <=> root.app-radial-sel-jsx-missing;
         radial-edit-icon-idx <=> root.app-radial-edit-icon-idx;

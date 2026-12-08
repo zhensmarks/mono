@@ -220,3 +220,15 @@ tetap dibandingkan PERSIS (bitmask) seperti C#. Unit test regresi: `keyboard_tri
   4. Guard `max(0px, ...)` supaya window sangat pendek tidak menghasilkan tinggi negatif.
   5. Alternatif lebih tahan banting (kalau mau sekali beres): buang tinggi eksplisit kedua HorizontalLayout, beri `vertical-stretch: 1` + `min-height: 88px` + `clip: true` → Slint membagi sisa ruang sendiri, apa pun gaya chrome-nya.
 - Verifikasi wajib: build, jalankan di VM (`--size=960x640` lalu turunkan ke 960x560 / 520x480) di tiga gaya chrome, screenshot, ukur bbox kartu bawah vs tepi window (harus 0 px terpotong).
+
+### Tombol master footer Forja bisa diatur di Script Manager **[RS]** — DIKERJAKAN 0.3.42
+- Permintaan abeng (8 Des 2026): "buat footer tombol master masternya bisa di atur dong di pengaturan menu script manager untuk mengatur hide/show tombol, edit nama tombol bisa teks atau icon saja misal jika icon saja berarti harus ada tooltips, lalu bisa edit urutan tombol".
+- Akar: halaman Script Manager port Rust masih placeholder — `ui/settings.slint` hanya 3 tombol toast ("Folder … belum dikonfigurasi", "Metadata skrip berhasil direload"); tidak ada cara menyembunyikan/mengganti nama/mengurutkan chip, dan `BatchScriptEntry` hanya membawa nama+file sehingga `IconKey`/`Enabled` dari `scripts.json` tidak pernah dipakai.
+- Perbaikan: `BatchScriptEntry` + scan membaca `IconKey`/`Enabled`; writer `update_script_meta` + `apply_script_order`; kartu Script Manager (TAMPIL/SEMBUNYI, ubah nama, TEKS/IKON + picker ikon, ↑↓); chip ikon memakai `IconBtn.icon` (vektor) + `Tooltip` di BatchView; semua perubahan langsung ke `scripts.json` dan footer dibangun ulang tanpa restart.
+- Verifikasi: unit test `batch_exec::` (ikon dua arah, entri tersembunyi tetap terdaftar, tulis Name/IconKey/Enabled/Order) + screenshot VM halaman Script Manager + footer chip ikon (lihat PERUBAHAN.md 0.3.42).
+
+### Scroll horizontal wajib REVERSE **[RS]** — DIKERJAKAN 0.3.42
+- Laporan abeng (8 Des 2026, diulang): "item atau tampilan yang menampilkan atau yang harus scroll horizontal masih harus reverse scroll mouse".
+- Kontrak yang sudah dicatat sesi sebelumnya (13:15) tapi belum diimplementasikan: roda ke ATAS menuju item di KANAN, roda ke BAWAH menuju item di KIRI (arah viewport, bukan arah gerak konten); scroll vertikal & drag scrollbar tidak dibalik.
+- Perbaikan: `ui/batch.slint` (dock chip footer) dan `ui/explorer.slint` (List Explorer: handler roda kartu + latar) — tanda `delta-y` dibalik; `delta-x` (tilt/trackpad) tetap natural.
+- Verifikasi: perlu uji roda di VM (dock chip sempit + List Explorer) — scroll ke atas harus memunculkan item kanan.

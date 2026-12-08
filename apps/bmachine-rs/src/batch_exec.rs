@@ -539,10 +539,10 @@ pub fn update_script_meta(
     let entry = map
         .entry(filename.to_string())
         .or_insert_with(|| serde_json::Value::Object(Default::default()));
-    let Some(obj) = entry.as_object_mut() else {
+    if !entry.is_object() {
         *entry = serde_json::Value::Object(Default::default());
-        entry.as_object_mut().expect("objek baru")
-    };
+    }
+    let obj = entry.as_object_mut().expect("objek scripts.json");
     if let Some(n) = name {
         obj.insert("Name".into(), serde_json::Value::String(n.to_string()));
     }
@@ -710,11 +710,14 @@ mod tests {
         );
         let list = scan_master_scripts(&d);
         let names: Vec<&str> = list.iter().map(|e| e.display.as_str()).collect();
-        // AUTO = buat_master.py (dispatcher), selalu chip pertama;
-        // master_codes.py (library impor-saja) disembunyikan.
-        assert_eq!(names, vec!["AUTO", "MANASIK", "tambahan_flat"]);
-        assert_eq!(list[0].filename, "buat_master.py");
-        assert_eq!(list[1].filename, "manasik.py");
+        // Nama + urutan dari scripts.json dihormati (8 Des 2026: tombol
+        // master bisa di-rename/diurutkan user), jadi buat_master.py
+        // memakai alias "BUAT MASTER" + Order 8 — bukan lagi dipaksa
+        // "AUTO" di depan. master_codes.py (library impor-saja) tetap
+        // disembunyikan; fallback nama "AUTO" hanya bila tidak ada alias.
+        assert_eq!(names, vec!["MANASIK", "BUAT MASTER", "tambahan_flat"]);
+        assert_eq!(list[0].filename, "manasik.py");
+        assert_eq!(list[1].filename, "buat_master.py");
         assert_eq!(list[2].filename, "tambahan_flat.py");
     }
 
@@ -727,6 +730,68 @@ mod tests {
         let list = scan_master_scripts(&d);
         let names: Vec<&str> = list.iter().map(|e| e.display.as_str()).collect();
         assert_eq!(names, vec!["pasfoto", "wisuda"]);
+    }
+
+    #[test]
+    fn icon_key_maps_both_ways_and_drops_unknown() {
+        assert_eq!(icon_name_from_key("IconSun"), "sun");
+        assert_eq!(icon_name_from_key("IconSave"), "save");
+        assert_eq!(icon_name_from_key("IconCircleDot"), "circle-dot");
+        // Tak ada padanan di pack Rust → "" (chip kembali jadi teks).
+        assert_eq!(icon_name_from_key("IconSkull"), "");
+        assert_eq!(icon_name_from_key(""), "");
+        assert_eq!(icon_key_from_name("sun"), "IconSun");
+        assert_eq!(icon_key_from_name("circle-dot"), "IconCircleDot");
+    }
+
+    #[test]
+    fn scan_master_scripts_keeps_hidden_entry_flagged() {
+        let d = tmpdir("scan-hidden");
+        let m = d.join("Master");
+        write_file(&m.join("manasik.py"), "# stub\n");
+        write_file(&m.join("wisuda.py"), "# stub\n");
+        write_file(
+            &d.join("scripts.json"),
+            r#"{"manasik.py": {"Name": "MANASIK", "Order": 1, "Enabled": false, "IconKey": "IconSun"}}"#,
+        );
+        let list = scan_master_scripts(&d);
+        assert_eq!(list.len(), 2, "yang disembunyikan tetap terdaftar");
+        let manasik = list.iter().find(|e| e.filename == "manasik.py").unwrap();
+        assert!(!manasik.enabled);
+        assert_eq!(manasik.icon, "sun");
+        assert_eq!(manasik.display, "MANASIK");
+        let wisuda = list.iter().find(|e| e.filename == "wisuda.py").unwrap();
+        assert!(wisuda.enabled);
+        assert_eq!(wisuda.icon, "");
+    }
+
+    #[test]
+    fn update_script_meta_and_order_persist_json() {
+        let d = tmpdir("meta");
+        let m = d.join("Master");
+        write_file(&m.join("pasfoto.py"), "# stub\n");
+        write_file(&m.join("wisuda.py"), "# stub\n");
+        update_script_meta(&d, "pasfoto.py", Some("PAS FOTO"), Some("user"), Some(false))
+            .unwrap();
+        let raw = std::fs::read_to_string(d.join("scripts.json")).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(v["pasfoto.py"]["Name"], "PAS FOTO");
+        assert_eq!(v["pasfoto.py"]["IconKey"], "IconUser");
+        assert_eq!(v["pasfoto.py"]["Enabled"], false);
+
+        apply_script_order(&d, &["wisuda.py".to_string(), "pasfoto.py".to_string()]).unwrap();
+        let raw = std::fs::read_to_string(d.join("scripts.json")).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(v["wisuda.py"]["Order"], 0);
+        assert_eq!(v["pasfoto.py"]["Order"], 1);
+        // Metadata lain tidak terhapus oleh penulisan urutan.
+        assert_eq!(v["pasfoto.py"]["Name"], "PAS FOTO");
+
+        // Ikon dikosongkan → chip teks lagi (string kosong, bukan key).
+        update_script_meta(&d, "pasfoto.py", None, Some(""), None).unwrap();
+        let raw = std::fs::read_to_string(d.join("scripts.json")).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(v["pasfoto.py"]["IconKey"], "");
     }
 
     #[test]

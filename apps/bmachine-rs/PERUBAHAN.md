@@ -1,3 +1,58 @@
+## 0.3.42 — 8 Des 2026: tombol master footer Forja bisa diatur + scroll horizontal reverse
+
+Abeng: "buat footer tombol master masternya bisa di atur dong di pengaturan
+menu script manager untuk mengatur hide / show tombol, edit nama tombol bisa
+teks atau icon saja misal jika icon saja berarti harus ada tooltips, lalu bisa
+edit urutan tombol. dan masih ada bug juga di item atau tampilan yang
+menampilkan atau yang harus scroll horizontal masih harus reverse scroll mouse".
+
+### Script Manager → TOMBOL MASTER (baru, nyata — bukan toast placeholder)
+
+- **`src/batch_exec.rs`**: `BatchScriptEntry` kini membawa `icon` + `enabled`.
+  `scan_master_scripts` membaca `Name`/`Order`/`IconKey`/`Enabled` dari
+  `scripts.json` dan **tetap memuat entri yang disembunyikan** (footer
+  memfilternya, Script Manager butuh semuanya). Helper baru:
+  `icon_name_from_key` ("IconSun" → "sun", tak dikenal → "" = chip teks),
+  `icon_key_from_name` (balik, tetap terbaca app C#), `update_script_meta`
+  (Name/IconKey/Enabled per file, key skrip lain dipertahankan),
+  `apply_script_order` (Order = indeks array). File ditulis pretty + LF.
+- **`ui/settings.slint`**: kartu "TOMBOL MASTER — FOOTER Forja" di halaman
+  Script Manager: baris per script berisi tombol TAMPIL/SEMBUNYI, pratinjau
+  chip (ikon atau teks), nama file + status ikon, pensil (ubah nama/ikon),
+  panah ↑ ↓ (urutan). Mode ubah: field nama, pilihan TEKS / IKON / HAPUS
+  IKON, dan grid picker ikon yang sama dengan picker Radial Menu. SIMPAN →
+  `master-script-save`, BATAL → kembali. Tombol halaman itu juga tidak lagi
+  toast kosong: "BUKA FOLDER SCRIPTS/MASTER|ACTION" membuka folder
+  (`platform::open_path`), "RELOAD SCRIPTS.JSON" memindai ulang.
+- **`src/main.rs`**: `push_batch_scripts` (chip = entri `enabled` saja + array
+  ikon paralel) dan `push_master_scripts_ui` (semua entri untuk Settings);
+  handler `on_master_script_save` / `on_master_script_set_visible` /
+  `on_master_script_move` / `on_scripts_reload` / `on_scripts_open_folder`.
+  Setiap perubahan menulis `scripts.json`, memindai ulang, lalu mendorong
+  chip footer + daftar manager → berlaku tanpa restart.
+- **`ui/batch.slint`**: `BatchScriptChip` memakai ikon VEKTOR (`IconBtn.icon`)
+  bukan glyph teks, jadi chip ikon-saja benar-benar bergambar; chip itu
+  selalu bertooltip nama tombol lewat instance `Tooltip` baru di BatchView
+  (anak terakhir = tidak terpotong `clip` footer). `batch-script-icons`
+  diteruskan AppWindow → BatchView/BatchWindow (`ui/main.slint`,
+  `ui/windows.slint`, `sync_batch_window`).
+
+### Scroll horizontal REVERSE (aturan user, semua dock/daftar horizontal)
+
+- **`ui/batch.slint`** (dock chip footer) dan **`ui/explorer.slint`** (List
+  Explorer, roda di atas kartu maupun ruang kosong): roda vertikal dibalik —
+  roda ke ATAS menuju item di KANAN, roda ke BAWAH menuju item di KIRI.
+  Tilt roda horizontal/trackpad (`delta-x`) tetap natural. Scroll vertikal
+  biasa dan drag scrollbar tidak diubah.
+
+### Belum / batas
+
+- `buat_master_duplikat.py` tetap TIDAK muncul di daftar tombol master
+  (tombolnya sendiri di panel OUTPUT); belum ada opsi menampilkannya.
+- Daftar tombol hanya memuat `Scripts/Master/*.py`; script Action/JSX tidak.
+
+
+
 ## 0.3.41 — 8 Des 2026: tombol BUKA dihapus dari header Forja Reguler
 
 Abeng: "sekarang berarti di forja reguler tidak perlu ada buka folder dong

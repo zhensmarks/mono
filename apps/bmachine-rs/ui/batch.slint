@@ -6,7 +6,7 @@
 // callback ke Rust. Jendela terlepas disinkronkan Rust dari AppWindow
 // (sync_batch_window di src/main.rs) tiap kali state berubah.
 
-import { Design, Card, HSeparator, Btn, IconBtn, TextField, ComboBox, SvgIcon, CtxMenu, CtxItem } from "design.slint";
+import { Design, Card, HSeparator, Btn, IconBtn, TextField, ComboBox, SvgIcon, CtxMenu, CtxItem, Tooltip } from "design.slint";
 import { LockerPasswordDialog } from "dialog.slint";
 // ListView (8 Des 2026) — repeater lazy untuk tabel Daftar Forja Reguler.
 import { ListView } from "std-widgets.slint";
@@ -57,11 +57,12 @@ export struct RegulerSchoolRow {
 }
 
 // Chip script footer — SATU komponen (abeng 29 Nov 13:06:
-// tombol script nantinya jadi IKON; sementara teks + scroll
-// horizontal ala Master Creator). `glyph` kosong = tampil teks
-// (sekarang); bila nanti diisi (mis. pemetaan nama script →
-// ikon), tampil ikon saja — footer + pemanggil tidak perlu
-// dirombak, cukup isi `glyph` per script.
+// tombol script bisa jadi IKON ala master-creator). `glyph` = nama
+// ikon VEKTOR (`icons::ALL_ICON_NAMES`, diatur di Settings → Script
+// Manager); kosong = chip teks (label = nama tombol). Chip ikon selalu
+// punya tooltip berisi nama tombol (syarat user 8 Des 2026: "jika icon
+// saja berarti harus ada tooltips"), jadi host WAJIB meneruskan
+// show-tip/hide-tip ke instance `Tooltip` milik BatchView.
 // Kedua anak diposisikan menumpuk (bukan di layout): hanya yang
 // terlihat yang tampil — `visible: false` saja tidak cukup di
 // layout (elemen tak terlihat tetap makan tempat); lebar diatur
@@ -76,6 +77,10 @@ component BatchScriptChip inherits Rectangle {
     // pilih + jalankan script itu.
     in property <bool> selected: false;
     callback run-script(string);
+    // (teks, x tengah, y atas) dalam koordinat WINDOW — host
+    // mengonversi ke koordinat view-nya sendiri.
+    callback show-tip(string, length, length);
+    callback hide-tip();
 
     // Lebar chip = lebar teks + padding (1 Des 2026): lebar Btn
     // tidak terhitung (layout dalam Btn width: 100% — lihat komentar
@@ -105,15 +110,21 @@ component BatchScriptChip inherits Rectangle {
         clicked => { root.run-script(root.script-name); }
     }
     chip-icon := IconBtn {
-        glyph: root.glyph;
-        // IconBtn belum mengenal "accent" (jatuh ke secondary) —
-        // highlight ikon mengikuti saat ikon diisi nanti.
+        // Ikon VEKTOR (bukan glyph teks): nilai `glyph` = nama ikon
+        // pack, dirender SvgIcon oleh IconBtn.
+        icon: root.glyph;
         variant: root.selected ? "accent" : "secondary";
         scale: root.scale;
         size: 36px;
         visible: root.glyph != "";
         // Use the shared disabled state, including keyboard focus and hover.
         enabled: root.enabled;
+        // Tooltip wajib untuk tombol ikon-saja.
+        tip: root.script-name;
+        show-tip(t) => {
+            root.show-tip(t, root.absolute-position.x + root.width / 2, root.absolute-position.y);
+        }
+        hide-tip() => { root.hide-tip(); }
         clicked => { root.run-script(root.script-name); }
     }
 }
@@ -504,6 +515,10 @@ export component BatchView inherits Rectangle {
     // Footer: tombol script dari scripts.json (atau default 5);
     // "AUTO" = buat_master.py (dispatcher), selalu chip pertama.
     in-out property <[string]> batch-scripts: ["AUTO", "manasik", "wisuda", "pasfoto", "profesi"];
+    // Ikon per chip script (array PARALEL dengan batch-scripts; "" =
+    // chip teks). Diisi Rust dari scripts.json `IconKey` — diatur user
+    // di Settings → Script Manager (nama / ikon / urutan / tampil).
+    in-out property <[string]> batch-script-icons: ["", "", "", "", ""];
     // Chip script terpilih (default AUTO = dispatcher buat_master.py,
     // abeng 29 Nov 13:28); klik chip = pilih + jalankan script itu.
     in-out property <string> batch-selected-script: "AUTO";
@@ -1274,7 +1289,13 @@ export component BatchView inherits Rectangle {
                                 width: 100%;
                                 height: 100%;
                                 scroll-event(ev) => {
-                                    // Roda ke bawah (delta-y > 0) = geser kanan.
+                                    // NATURAL (9 Des 2026, abeng: "masih
+                                    // harus reverse scroll mouse" = bug):
+                                    // roda ke BAWAH (delta-y > 0) menuju item
+                                    // di KANAN, roda ke ATAS ke KIRI — sama
+                                    // seperti scroll view pada umumnya.
+                                    // delta-x (tilt roda horizontal/trackpad)
+                                    // juga natural: kanan = ke kanan.
                                     root.chips-scroll-x = clamp(
                                         root.chips-scroll-x + (ev.delta-y != 0px ? ev.delta-y : ev.delta-x),
                                         0px,
@@ -1290,9 +1311,22 @@ export component BatchView inherits Rectangle {
                                     alignment: start;
                                     for i in root.batch-scripts.length : BatchScriptChip {
                                         script-name: root.batch-scripts[i];
+                                        // Ikon per chip (scripts.json IconKey),
+                                        // "" = chip teks. Chip ikon selalu
+                                        // bertooltip nama tombol.
+                                        glyph: i < root.batch-script-icons.length ? root.batch-script-icons[i] : "";
                                         scale: root.ui-scale;
                                         enabled: !root.batch-running;
                                         selected: root.batch-selected-script == root.batch-scripts[i];
+                                        show-tip(t, cx, cy) => {
+                                            script-tip.show-tip(
+                                                t,
+                                                cx - root.absolute-position.x,
+                                                cy - root.absolute-position.y,
+                                                "above",
+                                                36px);
+                                        }
+                                        hide-tip() => { script-tip.hide-tip(); }
                                         run-script(name) => {
                                             root.batch-script-idx = i;
                                             root.batch-selected-script = name;
@@ -1789,6 +1823,16 @@ export component BatchView inherits Rectangle {
             lock => { root.batch-ctx-lock(); }
             unlock => { root.batch-ctx-unlock(); }
         }
+    }
+
+    // ===== Tooltip chip script ikon-saja (8 Des 2026) =====
+    // Anak TERAKHIR BatchView = layer paling atas, jadi tidak terpotong
+    // `clip: true` milik footer. Chip ikon (tanpa teks) wajib memberi
+    // tooltip nama tombol — koordinat dikirim chip dalam koordinat
+    // WINDOW lalu dikonversi ke koordinat view di sini.
+    script-tip := Tooltip {
+        host-width: root.width;
+        host-height: root.height;
     }
 
 }
