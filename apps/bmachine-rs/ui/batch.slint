@@ -1289,15 +1289,15 @@ export component BatchView inherits Rectangle {
                                 width: 100%;
                                 height: 100%;
                                 scroll-event(ev) => {
-                                    // NATURAL (9 Des 2026, abeng: "masih
-                                    // harus reverse scroll mouse" = bug):
-                                    // roda ke BAWAH (delta-y > 0) menuju item
-                                    // di KANAN, roda ke ATAS ke KIRI — sama
-                                    // seperti scroll view pada umumnya.
-                                    // delta-x (tilt roda horizontal/trackpad)
-                                    // juga natural: kanan = ke kanan.
+                                    // ATURAN USER (8 Des 2026 13:15): konversi roda
+                                    // vertikal → scroll horizontal itu REVERSE:
+                                    // roda ke ATAS (delta-y < 0) menuju item di
+                                    // KANAN, roda ke BAWAH menuju item di KIRI
+                                    // (arah VIEWPORT menuju item, bukan arah
+                                    // gerak konten). delta-x (tilt roda/trackpad)
+                                    // tetap natural: kanan = ke kanan.
                                     root.chips-scroll-x = clamp(
-                                        root.chips-scroll-x + (ev.delta-y != 0px ? ev.delta-y : ev.delta-x),
+                                        root.chips-scroll-x + (ev.delta-y != 0px ? -ev.delta-y : ev.delta-x),
                                         0px,
                                         max(0px, chips-row.preferred-width - self.width));
                                     accept

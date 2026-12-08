@@ -3386,14 +3386,14 @@ export component ExplorerView inherits Rectangle {
                                         clicked => { root.clear-selection(); }
                                         // Item 3 (4 Des 2026): roda di ruang kosong
                                         // List juga menggeser kiri/kanan.
-                                        // NATURAL (9 Des 2026): roda ke BAWAH
-                                        // menuju kolom KANAN, roda ke ATAS ke
-                                        // KIRI. content-x negatif = konten
-                                        // digeser ke kanan, jadi viewport ke
-                                        // kanan = content-x berkurang.
+                                        // ATURAN USER (8 Des 2026 13:15): REVERSE
+                                        // — roda ke ATAS (delta-y < 0) menuju
+                                        // kolom KANAN, roda ke BAWAH ke KIRI
+                                        // (arah viewport). content-x negatif =
+                                        // konten digeser ke kanan.
                                         scroll-event(ev) => {
                                                                                     list-flick.content-x = clamp(
-                                                                                        list-flick.content-x - (ev.delta-y != 0px ? ev.delta-y : -ev.delta-x),
+                                                                                        list-flick.content-x + (ev.delta-y != 0px ? ev.delta-y : -ev.delta-x),
                                                                                         min(0px, list-flick.width - list-flick.content-width),
                                                                                         0px);
                                                                                     accept
@@ -3444,11 +3444,11 @@ export component ExplorerView inherits Rectangle {
                                         // content-x = posisi konten relatif Flickable dan
                                         // NEGATIF saat konten digeser ke kanan (lihat
                                         // dokumentasi Flickable: scroll-to 100px → content-x
-                                        // = -100px). NATURAL (9 Des 2026): roda ke
-                                        // BAWAH (d > 0) = viewport ke KANAN
-                                        // (content-x turun), roda ke ATAS = ke KIRI.
+                                        // = -100px). ATURAN USER (8 Des 2026 13:15):
+                                        // REVERSE — roda ke ATAS (d < 0) = viewport ke
+                                        // KANAN (content-x turun), roda ke BAWAH = ke KIRI.
                                         list-flick.content-x = clamp(
-                                            list-flick.content-x - d,
+                                            list-flick.content-x + d,
                                             min(0px, list-flick.width - list-flick.content-width),
                                             0px);
                                     }

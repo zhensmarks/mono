@@ -1,4 +1,26 @@
-## 0.3.42 — 8 Des 2026: tombol master footer Forja bisa diatur + scroll horizontal reverse
+## 0.3.43 — 9 Des 2026: arah scroll horizontal dikunci REVERSE (koreksi 0.3.42)
+
+Laporan abeng (lanjutan, sama seperti 8 Des 13:15): "item atau tampilan yang
+menampilkan atau yang harus scroll horizontal masih harus reverse scroll
+mouse".
+
+- **Arah yang dipakai (kontrak user 8 Des 2026 13:15):** roda ke ATAS menuju
+  item di KANAN, roda ke BAWAH menuju item di KIRI — arah VIEWPORT menuju
+  item, bukan arah gerak konten. Tilt roda/trackpad (`delta-x`) tetap
+  natural (kanan = ke kanan). Scroll vertikal biasa dan drag scrollbar tidak
+  dibalik.
+- **Koreksi:** commit 0.3.42 sempat mengubah dua handler ini ke arah
+  NATURAL (bawah = kanan) — itu bertentangan dengan kontrak di atas, jadi
+  dikembalikan di rilis ini: `ui/batch.slint` (dock chip footer Forja) dan
+  `ui/explorer.slint` (roda di atas kartu List + di ruang kosong List).
+  Komentar di kode kini menyebut aturannya eksplisit supaya tidak dibalik
+  lagi tanpa sengaja.
+- **Cara mengubah arah** kalau ternyata user ingin natural: satu tanda di
+  dua tempat — `chips-scroll-x + (delta-y != 0 ? delta-y : delta-x)` dan
+  `content-x + (delta-y != 0 ? -delta-y : delta-x)`. Jangan mengubah
+  `delta-x`.
+
+## 0.3.42 — 8 Des 2026: tombol master footer Forja bisa diatur
 
 Abeng: "buat footer tombol master masternya bisa di atur dong di pengaturan
 menu script manager untuk mengatur hide / show tombol, edit nama tombol bisa
