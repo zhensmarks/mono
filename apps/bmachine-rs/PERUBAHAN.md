@@ -1,3 +1,8 @@
+## 0.3.23 (8 Des 2026) — buka folder sekolah manual (tanpa Forja Reguler)
+- Header Daftar dapat tombol **BUKA** / ikon folder: memilih folder sekolah mana pun langsung masuk working set dan tree-nya tampil. Handler memanggil `platform::pick_folder` lalu `load_school_as_source` — fungsi yang sama dipakai dobel-klik baris Daftar, jadi format folder yang dibaca identik (sekolah → subfolder PILIHAN otomatis lewat `resolve_pilihan_dir`). Root Reguler (`Batch.FolderReguler.Active`) TIDAK diubah.
+- Catatan verifikasi: build + tombol tampil di VM (icon folder sebelum KELOLA); klik otomatis lewat PostMessage WM_LBUTTONDOWN belum tembus ke Slint pada build ini, jadi jalur dialog perlu diklik manual sekali oleh abeng.
+- Temuan yang membatalkan dua asumsi saya sebelumnya (dicek langsung di kode, bukan tebakan): **render Markdown Trello SUDAH ada** (`src/markdown.rs` + komponen `MarkdownView`, bold/italic/bullet/quote, selectable), dan **reset template radial SUDAH ada** (`PULIHKAN TEMPLATE DEFAULT` → `on_radial_template_restore` → `default_slots()` yang berisi slot `toolbox`).
+
 ## 0.3.22 (8 Des 2026) — optimasi idle: wakeup timer & cache thumbnail
 - Diukur di VM (steady state, 12 s warmup + 20 s sampling): idle **0,5 % satu core**, private **164 MB**, 17 thread — setara 0.3.21 (bukan regresi). Angka 7,8 % yang sempat terlihat dulu ternyata sampel saat startup, bukan idle.
 - Wakeup timer dipotong: hook global 16 → 33 ms (dan query posisi/ukuran window hanya tiap ~500 ms, dulu tiap 16 ms), jam/baterai island 250 → 1000 ms, auto-hide island 500 → 1000 ms, tick Trello 1 → 2 s, autosave geometri 1 → 3 s (main + doc), inbox Sheets LIVE 250 → 600 ms, frame PetDex 50 → 80 ms (frame terpendek 110 ms).

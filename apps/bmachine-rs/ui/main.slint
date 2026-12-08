@@ -2498,6 +2498,7 @@ export component AppWindow inherits Window {
     callback batch-back-to-list();
     callback batch-reguler-refresh();
     callback batch-reguler-manage();
+    callback batch-open-folder-manual();
     // Hapus sekolah dari daftar Kelola (working set) — 5 Des 2026.
     callback batch-working-set-remove();
     callback batch-reguler-filter-changed(string);
@@ -3914,6 +3915,7 @@ export component AppWindow inherits Window {
                 batch-back-to-list() => { root.batch-back-to-list(); }
                 batch-reguler-refresh() => { root.batch-reguler-refresh(); }
                 batch-reguler-manage() => { root.batch-reguler-manage(); }
+                batch-open-folder-manual() => { root.batch-open-folder-manual(); }
         batch-working-set-remove() => { root.batch-working-set-remove(); }
                 batch-reguler-filter-changed(text) => { root.batch-reguler-filter-changed(text); }
                 batch-reguler-month-picked(idx) => { root.batch-reguler-month-picked(idx); }

@@ -13285,6 +13285,12 @@ fn ensure_batch_window(
                 ui.invoke_batch_reguler_manage();
             }
         });
+        let ui_weak = ui.as_weak();
+        w.on_batch_open_folder_manual(move || {
+            if let Some(ui) = ui_weak.upgrade() {
+                ui.invoke_batch_open_folder_manual();
+            }
+        });
 
     {
         // Pass-through tombol HAPUS Kelola dari window Batch terlepas.
@@ -20236,6 +20242,42 @@ fn main() -> Result<(), slint::PlatformError> {
                 return;
             };
             load_school_as_source(&ui, &st, &db_c, &batch_c, &entry.path, &entry.name, None);
+        });
+    }
+    {
+        // -- Buka folder sekolah MANUAL (8 Des 2026): tanpa Forja Reguler.
+        // load_school_as_source hanya butuh path direktori + mencari
+        // subfolder PILIHAN sendiri (resolve_pilihan_dir), jadi folder
+        // yang dipilih dari mana pun terbaca dengan format yang sama.
+        // Root Reguler (Batch.FolderReguler.Active) TIDAK diubah.
+        let ui_weak = ui.as_weak();
+        let batch_c = batch_win_cell.clone();
+        let st = batch_state.clone();
+        let db_c = db.clone();
+        ui.on_batch_open_folder_manual(move || {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            let dir = match platform::pick_folder("Buka folder sekolah") {
+                platform::PickResult::Picked(p) => p,
+                platform::PickResult::Cancelled => return,
+                platform::PickResult::Unavailable(e) => {
+                    ui.set_toast(slint::SharedString::from(format!(
+                        "Tidak bisa membuka dialog folder: {e}"
+                    )));
+                    return;
+                }
+            };
+            let path = std::path::PathBuf::from(&dir);
+            if !path.is_dir() {
+                ui.set_toast(slint::SharedString::from("Folder tidak ditemukan"));
+                return;
+            }
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| dir.clone());
+            load_school_as_source(&ui, &st, &db_c, &batch_c, &dir, &name, None);
         });
     }
     {
