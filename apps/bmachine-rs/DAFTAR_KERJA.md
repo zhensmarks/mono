@@ -16,6 +16,22 @@
 
 ---
 
+### Perilaku popup standar: klik ke-2 anchor = TUTUP (8 Des 2026) — SELESAI 0.3.32
+- **Laporan**: "kaya flyout atau pop up tuh kalo 1x klik dia tampil tapi klik ke 2 ya tutup bukan buka lagi — semua komponen yang ada dong".
+- **Akar** (berlaku untuk SEMUA popup OS-window, bukan satu komponen): dismiss klik-di-luar berjalan di event PRESS
+  (`src/main.rs` timer drain `RadialHookEvent::GlobalClick` → `close_popup_windows`), sementara handler anchor
+  men-toggle di event RELEASE (`ui/main.slint:2892` avatar, `field-touch.clicked` ComboBox/AutoCompleteBox).
+  Press menutup + mematikan `show-flyout`/`open`, lalu release membaca state false → membuka lagi.
+- **Perbaikan**: `popup::DismissGuard` + `consume_reopen_block` (`src/popup.rs`); guard ditulis saat dismiss,
+  dikonsumsi saat request buka yang id-nya sama, dibuang tiap press baru. Dipasang di `open_flyout`,
+  `open_popup_list`, `open_popup_list_batch`, `open_theme_popup`, `open_trello_picker_popup`.
+- **Kriteria verifikasi**: flyout (4 gaya), dropdown Theme, ComboBox popup Settings/Forja, pemilih Trello —
+  klik-1 buka, klik-2 tutup (bukan buka lagi), klik-3 buka lagi; klik anchor lain saat popup terbuka
+  langsung membuka popup baru; klik area kosong menutup.
+- **Bukti**: `cargo test -- popup::` (4 test guard). Verifikasi klik VM dicatat di PERUBAHAN.md 0.3.32.
+
+---
+
 ## 1. Ukuran dashboard di-reset saat restart **[RS]** — DIKERJAKAN 4 Des 2026
 - Akar (terbukti): `window_looks_maximized` memakai `fullscreen::classify_coverage` yang bertoleransi 80px, jadi window besar yang BUKAN maximise (mis. selebar layar + tinggi ≥ work area−80) dianggap maximise → `save_window_state_to_db` hanya menulis `State` dan **geometri tidak pernah tersimpan** → relaunch kembali ke ukuran lama. Bukti VM: autosave & restore sendiri terbukti benar (drag 1000x720 → 850x720 tersimpan <3 detik dan dipulihkan setelah restart).
 - Perbaikan: `geometry_covers_screen` (toleransi 8px) + unit test `geometry_covers_screen_is_strict`.

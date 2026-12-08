@@ -6809,6 +6809,7 @@ fn open_popup_list(
     theme_cell: &ThemeWinCell,
     state_cell: &PopupStateCell,
     batch_cell: &BatchWinCell,
+    guard: &popup::DismissGuardCell,
     anchor_x: f32,
     anchor_y: f32,
     anchor_w: f32,
@@ -6816,6 +6817,13 @@ fn open_popup_list(
     id: &str,
     current_index: i32,
 ) {
+    // Ekor gesture klik-di-luar: press menutup popup ini, release-nya
+    // mengenai field yang sama → JANGAN buka lagi (abeng 8 Des 2026:
+    // "klik ke 2 harusnya tutup, bukan buka lagi").
+    if popup::consume_reopen_block(guard, popup::PopupKind::List, popup::PopupHost::App, id) {
+        deliver_popup_result(ui, id, -1);
+        return;
+    }
     // Toggle: klik ulang field yang sama menutup popup.
     if let Some(s) = state_cell.borrow().as_ref() {
         if s.kind == popup::PopupKind::List
@@ -6881,6 +6889,7 @@ fn open_popup_list_batch(
     theme_cell: &ThemeWinCell,
     state_cell: &PopupStateCell,
     batch_cell: &BatchWinCell,
+    guard: &popup::DismissGuardCell,
     anchor_x: f32,
     anchor_y: f32,
     anchor_w: f32,
@@ -6888,6 +6897,10 @@ fn open_popup_list_batch(
     id: &str,
     current_index: i32,
 ) {
+    if popup::consume_reopen_block(guard, popup::PopupKind::List, popup::PopupHost::Batch, id) {
+        deliver_popup_result_batch(batch, id, -1);
+        return;
+    }
     // Toggle: klik ulang field yang sama menutup popup.
     if let Some(s) = state_cell.borrow().as_ref() {
         if s.kind == popup::PopupKind::List
@@ -7339,12 +7352,17 @@ fn open_trello_picker_popup(
     theme_cell: &ThemeWinCell,
     state_cell: &PopupStateCell,
     batch_cell: &BatchWinCell,
+    guard: &popup::DismissGuardCell,
     anchor_x: f32,
     anchor_y: f32,
     anchor_w: f32,
     anchor_h: f32,
     id: &str,
 ) {
+    // Ekor gesture klik-di-luar — jangan buka lagi untuk field yang sama.
+    if popup::consume_reopen_block(guard, popup::PopupKind::List, popup::PopupHost::App, id) {
+        return;
+    }
     let Some((row, is_board)) = parse_trello_picker_id(id) else {
         return;
     };
@@ -7657,12 +7675,17 @@ fn open_theme_popup(
     theme_cell: &ThemeWinCell,
     state_cell: &PopupStateCell,
     batch_cell: &BatchWinCell,
+    guard: &popup::DismissGuardCell,
     db: &Option<Arc<Mutex<DatabaseService>>>,
     anchor_x: f32,
     anchor_y: f32,
     anchor_w: f32,
     anchor_h: f32,
 ) {
+    if popup::consume_reopen_block(guard, popup::PopupKind::Theme, popup::PopupHost::App, "theme") {
+        ui.set_theme_popup_open(false);
+        return;
+    }
     // Toggle: klik ulang field Theme menutup popup.
     if matches!(
         state_cell.borrow().as_ref(),
@@ -7764,6 +7787,7 @@ fn open_flyout(
     theme_cell: &ThemeWinCell,
     state_cell: &PopupStateCell,
     batch_cell: &BatchWinCell,
+    guard: &popup::DismissGuardCell,
     exit_cell: &ExitWinCell,
     exit_vis: &std::rc::Rc<std::cell::Cell<bool>>,
     last_style_cell: &std::rc::Rc<std::cell::RefCell<String>>,
@@ -7772,6 +7796,17 @@ fn open_flyout(
     style: &str,
     nav_expand_w: f32,
 ) {
+    // Ekor gesture klik-di-luar (abeng 8 Des 2026): press di avatar
+    // menutup flyout lalu release-nya men-toggle `show-flyout` jadi
+    // true — dulu flyout langsung terbuka lagi sehingga klik ke-2
+    // tidak pernah menutup. Sekarang permintaan buka dari gesture
+    // yang sama ditolak; `show-flyout` dikembalikan ke false supaya
+    // state AppWindow tetap konsisten.
+    if popup::consume_reopen_block(guard, popup::PopupKind::Flyout, popup::PopupHost::App, "flyout")
+    {
+        ui.set_show_flyout(false);
+        return;
+    }
     // Satu popup tampil dalam satu waktu — tutup yang lain dulu.
     close_popup_windows(ui, list_cell, flyout_cell, theme_cell, state_cell, batch_cell);
     // Window dibuat ULANG bila gaya berubah sejak terakhir dibuka:
@@ -13118,6 +13153,7 @@ fn ensure_batch_window(
     flyout_cell: &FlyoutWinCell,
     theme_cell: &ThemeWinCell,
     state_cell: &PopupStateCell,
+    guard_cell: &popup::DismissGuardCell,
 ) {
     if cell.borrow().is_some() {
         return;
@@ -13374,6 +13410,12 @@ fn ensure_batch_window(
             }
         });
         let ui_weak = ui.as_weak();
+        w.on_batch_tree_key(move |a| {
+            if let Some(ui) = ui_weak.upgrade() {
+                ui.invoke_batch_tree_key(a);
+            }
+        });
+        let ui_weak = ui.as_weak();
         w.on_batch_confirm_new_folder(move |a, b| {
             if let Some(ui) = ui_weak.upgrade() {
                 ui.invoke_batch_confirm_new_folder(a, b);
@@ -13397,6 +13439,7 @@ fn ensure_batch_window(
             let theme_cell = theme_cell.clone();
             let state_cell = state_cell.clone();
             let batch_cell = cell.clone();
+            let guard = guard_cell.clone();
             w.on_open_combo_popup(move |ax, ay, aw, ah, id, idx| {
                 let (Some(ui), Some(batch)) = (ui_weak.upgrade(), w_weak.upgrade()) else {
                     return;
@@ -13409,6 +13452,7 @@ fn ensure_batch_window(
                     &theme_cell,
                     &state_cell,
                     &batch_cell,
+                    &guard,
                     ax,
                     ay,
                     aw,
@@ -13458,11 +13502,12 @@ fn detach_batch_window(
     flyout_cell: &FlyoutWinCell,
     theme_cell: &ThemeWinCell,
     state_cell: &PopupStateCell,
+    guard_cell: &popup::DismissGuardCell,
 ) {
     if ui.get_batch_detached() {
         return;
     }
-    ensure_batch_window(ui, cell, db, list_cell, flyout_cell, theme_cell, state_cell);
+    ensure_batch_window(ui, cell, db, list_cell, flyout_cell, theme_cell, state_cell, guard_cell);
     // Posisi: drag grip memberi posisi eksplisit (titlebar di bawah
     // pointer); tombol Lepas tanpa geometri tersimpan -> pusatkan di
     // atas window utama; bila ada geometri tersimpan, JANGAN timpa —
@@ -14537,6 +14582,142 @@ fn batch_handle_double_click(
     // (keputusan abeng 28 Nov 07:05: tab LOG dihapus, FILES/MASTER/DOC
     // tetap), jadi semua file kini dibuka di aplikasi default.
     let _ = platform::open_url(&path.to_string_lossy());
+}
+
+/// Navigasi keyboard tree Forja (perilaku standar desktop, 8 Des 2026):
+/// Up/Down pindah baris, Home/End ke ujung, Right buka folder lalu masuk
+/// anak pertama, Left tutup folder / naik ke induk, Enter = klik ganda,
+/// Escape = kosongkan seleksi. Seleksi di sini TIDAK menyalin path (beda
+/// dengan klik mouse) supaya tidak membanjiri toast saat menekan tombol.
+fn batch_tree_key_action(
+    ui_weak: &slint::Weak<AppWindow>,
+    st: &Arc<Mutex<batch::BatchState>>,
+    pl: &Arc<Mutex<ProcessLogService>>,
+    spec: &str,
+    batch_win: &BatchWinCell,
+) {
+    let (panel_s, action) = match spec.split_once(':') {
+        Some(v) => v,
+        None => return,
+    };
+    let panel = if panel_s == "OUTPUT" {
+        batch::BatchPanel::Output
+    } else {
+        batch::BatchPanel::Source
+    };
+
+    let rows_now = |st: &Arc<Mutex<batch::BatchState>>| -> Vec<batch::FlatRow> {
+        let s = st.lock().unwrap();
+        match panel {
+            batch::BatchPanel::Source => s.src_rows(),
+            batch::BatchPanel::Output => s.out_rows(),
+        }
+    };
+
+    let rows = rows_now(st);
+    if rows.is_empty() {
+        return;
+    }
+    let cur = {
+        let s = st.lock().unwrap();
+        s.selection
+            .ids
+            .last()
+            .and_then(|id| rows.iter().position(|r| &r.id == id))
+    };
+
+    if action == "escape" {
+        {
+            let mut s = st.lock().unwrap();
+            s.selection.panel = Some(panel);
+            s.selection.ids.clear();
+            s.selection.anchor = None;
+        }
+        if let Some(ui) = ui_weak.upgrade() {
+            push_batch_to_ui(&ui, &st.lock().unwrap(), batch_win);
+        }
+        return;
+    }
+
+    if action == "enter" {
+        if let Some(i) = cur {
+            let id = rows[i].id.clone();
+            batch_handle_double_click(ui_weak, st, pl, panel, &id, batch_win);
+        }
+        return;
+    }
+
+    let n = rows.len();
+    let mut target = cur.unwrap_or(0);
+
+    if action == "right" || action == "left" {
+        let Some(i) = cur else { return };
+        let row = rows[i].clone();
+        let want_expand = action == "right";
+        if row.is_dir && row.has_kids {
+            if row.expanded != want_expand {
+                {
+                    let mut s = st.lock().unwrap();
+                    batch::toggle_expand(&mut s.roots, panel, &row.id);
+                }
+                let rows2 = rows_now(st);
+                let idx2 = rows2.iter().position(|r| r.id == row.id);
+                // Right: setelah membuka folder, masuk ke anak pertama.
+                target = if want_expand {
+                    idx2.map(|j| (j + 1).min(rows2.len().saturating_sub(1))).unwrap_or(i)
+                } else {
+                    idx2.unwrap_or(i)
+                };
+                let id = rows2
+                    .get(target)
+                    .map(|r| r.id.clone())
+                    .unwrap_or_else(|| row.id.clone());
+                if let Some(ui) = ui_weak.upgrade() {
+                    {
+                        let mut s = st.lock().unwrap();
+                        s.selection.panel = Some(panel);
+                        s.selection.ids = vec![id.clone()];
+                        s.selection.anchor = Some(id);
+                    }
+                    push_batch_to_ui(&ui, &st.lock().unwrap(), batch_win);
+                }
+                return;
+            }
+        }
+        if action == "left" {
+            // Naik ke induk: baris sebelumnya dengan depth lebih kecil.
+            let d = row.depth;
+            let mut j = i;
+            while j > 0 {
+                j -= 1;
+                if rows[j].depth < d {
+                    target = j;
+                    break;
+                }
+            }
+        } else {
+            target = (i + 1).min(n - 1);
+        }
+    } else {
+        match action {
+            "down" => target = (target + 1).min(n - 1),
+            "up" => target = target.saturating_sub(1),
+            "home" => target = 0,
+            "end" => target = n - 1,
+            _ => return,
+        }
+    }
+
+    let id = rows[target].id.clone();
+    {
+        let mut s = st.lock().unwrap();
+        s.selection.panel = Some(panel);
+        s.selection.ids = vec![id.clone()];
+        s.selection.anchor = Some(id);
+    }
+    if let Some(ui) = ui_weak.upgrade() {
+        push_batch_to_ui(&ui, &st.lock().unwrap(), batch_win);
+    }
 }
 
 /// Master template paths per jenis script (C# `ExecuteMaster`):
@@ -16219,6 +16400,11 @@ fn main() -> Result<(), slint::PlatformError> {
     let theme_win_cell: ThemeWinCell =
         std::rc::Rc::new(std::cell::RefCell::new(None));
     let popup_state_cell: PopupStateCell =
+        std::rc::Rc::new(std::cell::RefCell::new(None));
+    // Penanda "klik-di-luar barusan menutup popup ini" untuk gesture
+    // yang sedang berjalan (lihat popup::DismissGuard) — mencegah
+    // release klik yang sama MEMBUKA LAGI popup yang baru ditutup.
+    let dismiss_guard_cell: popup::DismissGuardCell =
         std::rc::Rc::new(std::cell::RefCell::new(None));
     // Gaya flyout saat FlyoutWindow terakhir dibuka ("" = belum
     // pernah dibuka sesi ini) — bila gaya berubah, open_flyout
@@ -19574,6 +19760,16 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
     {
+        // -- Navigasi keyboard tree Forja (panah/Home/End/Enter/Esc). --
+        let ui_weak = ui.as_weak();
+        let batch_c = batch_win_cell.clone();
+        let st = batch_state.clone();
+        let pl = proc_log.clone();
+        ui.on_batch_tree_key(move |spec| {
+            batch_tree_key_action(&ui_weak, &st, &pl, spec.as_str(), &batch_c);
+        });
+    }
+    {
         // -- Klik kanan DOWN pada nama: simpan seleksi, lalu expand/collapse. --
         let ui_weak = ui.as_weak();
         let batch_c = batch_win_cell.clone();
@@ -20902,6 +21098,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let flyout_c = flyout_win_cell.clone();
         let theme_c = theme_win_cell.clone();
         let state_c = popup_state_cell.clone();
+        let guard_c = dismiss_guard_cell.clone();
         ui.on_batch_tear_off(move |x, y| {
             let Some(ui) = ui_weak.upgrade() else {
                 return;
@@ -20916,7 +21113,7 @@ fn main() -> Result<(), slint::PlatformError> {
             // 14px dari atas) supaya drag bisa dilanjutkan; clamp >= 0.
             let nx = (px - (240.0 * scale) as i32).max(0);
             let ny = (py - (14.0 * scale) as i32).max(0);
-            detach_batch_window(&ui, &batch_c, &db_c, Some((nx, ny)), &list_c, &flyout_c, &theme_c, &state_c);
+            detach_batch_window(&ui, &batch_c, &db_c, Some((nx, ny)), &list_c, &flyout_c, &theme_c, &state_c, &guard_c);
         });
     }
     {
@@ -20929,11 +21126,12 @@ fn main() -> Result<(), slint::PlatformError> {
         let flyout_c = flyout_win_cell.clone();
         let theme_c = theme_win_cell.clone();
         let state_c = popup_state_cell.clone();
+        let guard_c = dismiss_guard_cell.clone();
         ui.on_batch_tear_off_center(move || {
             let Some(ui) = ui_weak.upgrade() else {
                 return;
             };
-            detach_batch_window(&ui, &batch_c, &db_c, None, &list_c, &flyout_c, &theme_c, &state_c);
+            detach_batch_window(&ui, &batch_c, &db_c, None, &list_c, &flyout_c, &theme_c, &state_c, &guard_c);
         });
     }
     {
@@ -24986,6 +25184,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let exit_cell = exit_win_cell.clone();
         let exit_vis = exit_visible.clone();
         let last_style_cell = flyout_last_style.clone();
+        let guard = dismiss_guard_cell.clone();
         let ui_weak = ui.as_weak();
         ui.on_flyout_open_requested(move |ax, ay, style, nav_w| {
             let Some(ui) = ui_weak.upgrade() else {
@@ -24998,6 +25197,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 &theme_cell,
                 &state_cell,
                 &batch_cell,
+                &guard,
                 &exit_cell,
                 &exit_vis,
                 &last_style_cell,
@@ -25035,6 +25235,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let theme_cell = theme_win_cell.clone();
         let state_cell = popup_state_cell.clone();
         let batch_cell = batch_win_cell.clone();
+        let guard = dismiss_guard_cell.clone();
         let ui_weak = ui.as_weak();
         ui.on_open_combo_popup(move |ax, ay, aw, ah, id, idx| {
             let Some(ui) = ui_weak.upgrade() else {
@@ -25047,6 +25248,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 &theme_cell,
                 &state_cell,
                 &batch_cell,
+                &guard,
                 ax,
                 ay,
                 aw,
@@ -25064,6 +25266,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let theme_cell = theme_win_cell.clone();
         let state_cell = popup_state_cell.clone();
         let batch_cell = batch_win_cell.clone();
+        let guard = dismiss_guard_cell.clone();
         let ui_weak = ui.as_weak();
         ui.on_open_trello_picker(move |ax, ay, aw, ah, id| {
             let Some(ui) = ui_weak.upgrade() else {
@@ -25076,6 +25279,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 &theme_cell,
                 &state_cell,
                 &batch_cell,
+                &guard,
                 ax,
                 ay,
                 aw,
@@ -25164,6 +25368,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let state_cell = popup_state_cell.clone();
         let batch_cell = batch_win_cell.clone();
         let db_clone = db.clone();
+        let guard = dismiss_guard_cell.clone();
         let ui_weak = ui.as_weak();
         ui.on_open_theme_popup(move |ax, ay, aw, ah| {
             let Some(ui) = ui_weak.upgrade() else {
@@ -25176,6 +25381,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 &theme_cell,
                 &state_cell,
                 &batch_cell,
+                &guard,
                 &db_clone,
                 ax,
                 ay,
@@ -29964,6 +30170,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let flyout_timer = flyout_win_cell.clone();
     let theme_timer = theme_win_cell.clone();
     let popup_state_timer = popup_state_cell.clone();
+    let dismiss_guard_timer = dismiss_guard_cell.clone();
     let batch_timer = batch_win_cell.clone();
     let _hook_timer = slint::Timer::default();
     let window_rect_timer = Arc::clone(&window_rect);
@@ -30002,6 +30209,10 @@ fn main() -> Result<(), slint::PlatformError> {
                             ui.set_radial_open(false);
                         }
                         RadialHookEvent::GlobalClick { x, y } => {
+                            // Setiap PRESS baru = gesture baru: penanda
+                            // "klik penutup" dari gesture sebelumnya tidak
+                            // berlaku lagi (klik ke-3 selalu membuka).
+                            *dismiss_guard_timer.borrow_mut() = None;
                             // Klik-di-luar popup (PR #2): tutup bila
                             // klik di luar rect popup + lewat masa
                             // tenggang 200ms (klik pembuka sendiri
@@ -30010,18 +30221,23 @@ fn main() -> Result<(), slint::PlatformError> {
                             // itu sendiri). `should_close` dihitung
                             // dulu supaya borrow state lepas sebelum
                             // close (yang mengambil state itu).
-                            let should_close = popup_state_timer
+                            let closing = popup_state_timer
                                 .borrow()
                                 .as_ref()
-                                .map(|s| {
+                                .filter(|s| {
                                     !s.contains(x, y)
                                         && s.opened_at.elapsed()
                                             >= std::time::Duration::from_millis(
                                                 popup::POPUP_CLICK_GRACE_MS,
                                             )
                                 })
-                                .unwrap_or(false);
-                            if should_close {
+                                .map(|s| (s.kind, s.host, s.id.clone()));
+                            if let Some((kind, host, id)) = closing {
+                                // Catat SEBELUM close: release klik ini
+                                // (handler anchor) harus ditolak, bukan
+                                // membuka popup lagi.
+                                *dismiss_guard_timer.borrow_mut() =
+                                    Some(popup::DismissGuard::new(kind, host, &id));
                                 close_popup_windows(
                                     &ui,
                                     &popup_list_timer,

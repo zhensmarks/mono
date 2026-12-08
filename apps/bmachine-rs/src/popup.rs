@@ -89,6 +89,65 @@ impl PopupState {
 /// diabaikan (itu klik pembuka yang sama).
 pub const POPUP_CLICK_GRACE_MS: u64 = 200;
 
+/// Penanda "popup ini barusan ditutup oleh klik-di-luar" untuk gesture
+/// yang SEDANG berjalan (press → release).
+///
+/// Akar masalah yang diperbaiki (abeng 8 Des 2026: "1x klik tampil,
+/// klik ke 2 harusnya tutup bukan buka lagi"): klik-di-luar diputuskan
+/// dari event PRES S (hook global) sementara handler anchor menjalankan
+/// TOGGLE-nya dari event RELEASE. Urutannya press → popup ditutup
+/// (`show-flyout`/`open` dimatikan Rust) → release → toggle membaca
+/// state yang sudah false → MEMBUKA LAGI. Hasilnya popup tidak pernah
+/// bisa ditutup lewat anchor-nya sendiri.
+///
+/// Perbaikan: klik-di-luar mencatat penanda (kind + host + id popup
+/// yang ditutup). Permintaan "buka" berikutnya yang id-nya cocok
+/// dianggap ekor gesture yang sama → ditolak (popup tetap tertutup),
+/// penanda dikonsumsi sekali. Penanda dibuang pada SETIAP press baru,
+/// jadi gesture berikutnya (klik ke-3, atau klik anchor lain) selalu
+/// membuka normal — tidak ada jendela waktu, tidak butuh timer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DismissGuard {
+    pub kind: PopupKind,
+    pub host: PopupHost,
+    pub id: String,
+}
+
+impl DismissGuard {
+    pub fn new(kind: PopupKind, host: PopupHost, id: &str) -> Self {
+        Self { kind, host, id: id.to_string() }
+    }
+
+    /// Apakah permintaan buka (kind/host/id) ini bagian dari gesture
+    /// yang menutup popup ini?
+    pub fn blocks(&self, kind: PopupKind, host: PopupHost, id: &str) -> bool {
+        self.kind == kind && self.host == host && self.id == id
+    }
+}
+
+/// Sel bersama `DismissGuard` (dipegang main.rs: ditulis timer drain
+/// hook global, dibaca fungsi `open_*`).
+pub type DismissGuardCell = std::rc::Rc<std::cell::RefCell<Option<DismissGuard>>>;
+
+/// true = permintaan buka ini harus DITOLAK karena ia ekor klik yang
+/// barusan menutup popup yang sama (penanda dikonsumsi).
+pub fn consume_reopen_block(
+    cell: &DismissGuardCell,
+    kind: PopupKind,
+    host: PopupHost,
+    id: &str,
+) -> bool {
+    let mut guard = cell.borrow_mut();
+    let blocked = guard
+        .as_ref()
+        .map(|g| g.blocks(kind, host, id))
+        .unwrap_or(false);
+    if blocked {
+        *guard = None;
+    }
+    blocked
+}
+
 /// Hitung origin (kiri-atas, physical px) popup dari anchor.
 ///
 /// - `anchor`: rect anchor dalam koordinat LOGICAL window induk
@@ -258,5 +317,48 @@ mod tests {
         assert_eq!(flyout_window_offset("standard"), (0.0, 0.0));
         assert_eq!(flyout_window_offset("nav-expand"), (0.0, 0.0));
         assert_eq!(flyout_window_offset("profile-fill"), (0.0, 0.0));
+    }
+
+    // ---- DismissGuard: klik ke-2 anchor harus MENUTUP, bukan buka lagi ----
+
+    fn guard_cell(g: Option<DismissGuard>) -> DismissGuardCell {
+        std::rc::Rc::new(std::cell::RefCell::new(g))
+    }
+
+    #[test]
+    fn dismiss_guard_blocks_only_the_same_popup() {
+        let g = DismissGuard::new(PopupKind::Flyout, PopupHost::App, "flyout");
+        assert!(g.blocks(PopupKind::Flyout, PopupHost::App, "flyout"));
+        // Anchor lain (ComboBox) tidak ikut tertahan.
+        assert!(!g.blocks(PopupKind::List, PopupHost::App, "settings-lang"));
+        // Popup yang sama di host lain (BatchWindow) tidak ikut.
+        assert!(!g.blocks(PopupKind::Flyout, PopupHost::Batch, "flyout"));
+        assert!(!g.blocks(PopupKind::List, PopupHost::App, "flyout"));
+    }
+
+    #[test]
+    fn dismiss_guard_consumed_once() {
+        let cell = guard_cell(Some(DismissGuard::new(PopupKind::Flyout, PopupHost::App, "flyout")));
+        // Permintaan buka dari release klik penutup → ditolak, penanda habis.
+        assert!(consume_reopen_block(&cell, PopupKind::Flyout, PopupHost::App, "flyout"));
+        assert!(cell.borrow().is_none());
+        // Klik berikutnya (gesture baru) membuka normal.
+        assert!(!consume_reopen_block(&cell, PopupKind::Flyout, PopupHost::App, "flyout"));
+    }
+
+    #[test]
+    fn dismiss_guard_empty_never_blocks() {
+        let cell = guard_cell(None);
+        assert!(!consume_reopen_block(&cell, PopupKind::List, PopupHost::App, "x"));
+        assert!(!consume_reopen_block(&cell, PopupKind::Theme, PopupHost::App, "theme"));
+    }
+
+    #[test]
+    fn dismiss_guard_leaves_foreign_request_untouched() {
+        // Klik anchor A menutup popup A, lalu release-nya jatuh di anchor B
+        // (drag): penanda A tidak boleh memblokir B, dan tidak dikonsumsi.
+        let cell = guard_cell(Some(DismissGuard::new(PopupKind::List, PopupHost::App, "a")));
+        assert!(!consume_reopen_block(&cell, PopupKind::List, PopupHost::App, "b"));
+        assert!(cell.borrow().is_some());
     }
 }

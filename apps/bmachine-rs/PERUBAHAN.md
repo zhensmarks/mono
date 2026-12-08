@@ -1,3 +1,62 @@
+## 0.3.32 — 8 Des 2026: popup/flyout punya perilaku toggle standar
+
+Abeng: "kaya flyout atau pop up tuh kalo 1x klik dia tampil tapi klik ke 2 ya
+tutup bukan buka lagi — semua komponen yang ada dong".
+
+- Akar masalah (bukan per-komponen): klik-di-luar diputuskan dari event
+  **PRESS** (hook global `rdev` → `RadialHookEvent::GlobalClick`), sedangkan
+  handler anchor menjalankan toggle-nya dari event **RELEASE** (`clicked`).
+  Urutan lama: press → popup ditutup + `show-flyout`/`open` dimatikan Rust →
+  release → toggle membaca state yang sudah false → **membuka lagi**. Karena
+  itu flyout profil, ComboBox mode popup, dropdown Theme, dan pemilih
+  board/list Trello semuanya tidak bisa ditutup lewat anchor-nya sendiri.
+- Perbaikan di satu tempat (bukan tambal per anchor): `popup::DismissGuard` —
+  klik-di-luar mencatat (kind + host + id) popup yang ditutup, dan permintaan
+  "buka" berikutnya dengan id yang sama ditolak (penanda dikonsumsi sekali).
+  Penanda dibuang pada SETIAP press baru, jadi klik ke-3 selalu membuka lagi
+  dan anchor lain tidak ikut tertahan — tanpa timer, tanpa jendela waktu.
+- Keluarga popup yang memakai jalur ini: `open_flyout` (menu profil 4 gaya),
+  `open_popup_list` + `open_popup_list_batch` (ComboBox mode popup: Settings,
+  Forja/`BatchWindow`, Explorer Settings), `open_theme_popup` (dropdown Theme),
+  `open_trello_picker_popup` (pemilih board/list Trello).
+- Dropdown in-flow yang sudah memakai `open = !open` (ComboBox mode inline,
+  menu kolom Spreadsheet, preset Trello, pemilih ikon radial) tidak berubah.
+- Test unit `src/popup.rs`: `dismiss_guard_blocks_only_the_same_popup`,
+  `dismiss_guard_consumed_once`, `dismiss_guard_empty_never_blocks`,
+  `dismiss_guard_leaves_foreign_request_untouched`.
+
+## 0.3.31 — 8 Des 2026: navigasi keyboard standar di tree Forja
+
+Lanjutan "perbaikan perilaku standar aplikasi".
+
+- Tree SOURCE dan OUTPUT kini punya FocusScope sendiri (`focus-on-click`),
+  jadi klik baris memberi fokus keyboard ke panel itu.
+- KeyBinding baru (callback `batch-tree-key`):
+  - `Up`/`Down` — pindah seleksi satu baris (tidak menyalin path, jadi
+    toast tidak banjir seperti klik mouse).
+  - `Home`/`End` — ke baris pertama/terakhir.
+  - `Right` — buka folder terpilih lalu masuk ke anak pertama;
+    pada baris file pindah ke baris berikutnya.
+  - `Left` — tutup folder terpilih; pada baris anak naik ke induknya.
+  - `Enter` — sama dengan klik ganda: folder buka/tutup, file dibuka di
+    aplikasi default.
+  - `Esc` — kosongkan seleksi panel itu.
+- Wiring lengkap: `ui/batch.slint` (FocusScope + KeyBinding), pass-through
+  di `ui/main.slint` dan `ui/windows.slint`, handler Rust
+  `batch_tree_key_action` (main.rs) dengan `batch_handle_double_click`
+  untuk Enter.
+- Verifikasi VM: klik baris → tombol Down memindah highlight; End ke baris
+  terakhir; Esc menghapus highlight.
+- Perilaku layer/overlay standar (8 Des 2026):
+  - `act-close-overlay` kini menutup **menu konteks Forja** lebih dulu
+    (`ctx-node != ""` → `batch-close-ctx()`), sebelum overlay/detail/flyout.
+    Sebelumnya Esc melewati menu konteks sehingga menutup flyout di bawahnya.
+  - Toast dashboard bisa ditutup dengan **klik di mana pun** pada kartunya
+    (sebelumnya hanya hilang sendiri setelah 2,5 detik; toast Sakuga punya ✕).
+  - Urutan layer Esc: popup OS → dialog → menu konteks → overlay view →
+    detail Trello → flyout. Dropdown/ComboBox sudah punya FocusScope +
+    Enter/Space/Down/Esc (tidak diubah).
+
 ## 0.3.30 — 8 Des 2026: label "Sekolah:" di Forja dilepas
 
 Abeng: "hilangkan teks sekolah di samping kiri dropdown forja tree".

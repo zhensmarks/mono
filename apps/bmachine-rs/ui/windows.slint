@@ -3337,6 +3337,7 @@ export component BatchWindow inherits Window {
     callback batch-row-right-down(string, string);
     callback batch-row-right-up(string, string);
     callback batch-toggle-expand(string, string);
+    callback batch-tree-key(string);
     callback batch-close-ctx();
     callback batch-ctx-new-subfolder();
     callback batch-ctx-replace-auto();
@@ -3542,6 +3543,7 @@ export component BatchWindow inherits Window {
                 batch-row-right-down(panel, id) => { root.batch-row-right-down(panel, id); }
                 batch-row-right-up(panel, id) => { root.batch-row-right-up(panel, id); }
                 batch-toggle-expand(panel, id) => { root.batch-toggle-expand(panel, id); }
+                batch-tree-key(action) => { root.batch-tree-key(action); }
                 batch-close-ctx() => { root.batch-close-ctx(); }
                 batch-ctx-new-subfolder() => { root.batch-ctx-new-subfolder(); }
                 batch-ctx-replace-auto() => { root.batch-ctx-replace-auto(); }

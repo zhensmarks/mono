@@ -529,6 +529,9 @@ export component BatchView inherits Rectangle {
     callback batch-row-right-down(string, string);
     callback batch-row-right-up(string, string);
     callback batch-toggle-expand(string, string);
+    // Navigasi keyboard tree (perilaku standar desktop, 8 Des 2026):
+    // "<PANEL>:<aksi>" — up/down/left/right/home/end/enter/escape.
+    callback batch-tree-key(string);
     callback batch-close-ctx();
     callback batch-ctx-new-subfolder();
     callback batch-ctx-replace-auto();
@@ -982,6 +985,18 @@ export component BatchView inherits Rectangle {
                             Rectangle {
                                 vertical-stretch: 1;
                                 clip: true;
+                                // FocusScope = penerima fokus keyboard tree SOURCE.
+                                tree-scope-source := FocusScope {
+                                width: 100%; height: 100%;
+                                focus-on-click: true;
+                                KeyBinding { keys: @keys(DownArrow); activated => { root.batch-tree-key("SOURCE:down"); } }
+                                KeyBinding { keys: @keys(UpArrow); activated => { root.batch-tree-key("SOURCE:up"); } }
+                                KeyBinding { keys: @keys(LeftArrow); activated => { root.batch-tree-key("SOURCE:left"); } }
+                                KeyBinding { keys: @keys(RightArrow); activated => { root.batch-tree-key("SOURCE:right"); } }
+                                KeyBinding { keys: @keys(Home); activated => { root.batch-tree-key("SOURCE:home"); } }
+                                KeyBinding { keys: @keys(End); activated => { root.batch-tree-key("SOURCE:end"); } }
+                                KeyBinding { keys: @keys(Return); activated => { root.batch-tree-key("SOURCE:enter"); } }
+                                KeyBinding { keys: @keys(Escape); activated => { root.batch-tree-key("SOURCE:escape"); } }
                                 Flickable {
                                     // Desktop: jangan geser konten dengan drag mouse
                                     mouse-drag-pan-enabled: false;
@@ -1010,36 +1025,8 @@ export component BatchView inherits Rectangle {
                                             }
                                     }
                                 }
-
-                                // Lapisan penutup menu: klik di luar menu
-                                // = tutup menu (C# menutup otomatis).
-                                ctx-dismiss-src := TouchArea {
-                                    x: 0; y: 0; width: 100%; height: 100%;
-                                    visible: root.ctx-node != "" && root.ctx-panel == "SOURCE";
-                                    clicked => { root.batch-close-ctx(); }
                                 }
 
-                                // Context menu SOURCE (popup di bawah panel).
-                                BatchCtxMenu {
-                                    x: 8px;
-                                    y: parent.height - self.height - 8px;
-                                    width: 230px;
-                                    visible: root.ctx-node != "" && root.ctx-panel == "SOURCE";
-                                    menu-title: root.ctx-node;
-                                    show-replace: root.ctx-is-dir;
-                                    show-copy-output: false;
-                                    show-lock: root.ctx-can-lock;
-                                    show-unlock: root.ctx-has-locked;
-                                    new-subfolder => { root.batch-ctx-new-subfolder(); }
-                                    replace-auto => { root.batch-ctx-replace-auto(); }
-                                    replace-manual => { root.batch-ctx-replace-manual(); }
-                                    copy-path => { root.batch-ctx-copy-path(); }
-                                    copy-output-path => { root.batch-ctx-copy-output-path(); }
-                                    delete => { root.batch-ctx-delete(); }
-                                    lock => { root.batch-ctx-lock(); }
-                                    unlock => { root.batch-ctx-unlock(); }
-                                    close-menu => { root.batch-close-ctx(); }
-                                }
                             }
                         }
                     }
@@ -1168,6 +1155,18 @@ export component BatchView inherits Rectangle {
                                         width: 100%;
                                     }
                                 }
+                                // FocusScope = penerima fokus keyboard tree OUTPUT.
+                                tree-scope-output := FocusScope {
+                                width: 100%; height: 100%;
+                                focus-on-click: true;
+                                KeyBinding { keys: @keys(DownArrow); activated => { root.batch-tree-key("OUTPUT:down"); } }
+                                KeyBinding { keys: @keys(UpArrow); activated => { root.batch-tree-key("OUTPUT:up"); } }
+                                KeyBinding { keys: @keys(LeftArrow); activated => { root.batch-tree-key("OUTPUT:left"); } }
+                                KeyBinding { keys: @keys(RightArrow); activated => { root.batch-tree-key("OUTPUT:right"); } }
+                                KeyBinding { keys: @keys(Home); activated => { root.batch-tree-key("OUTPUT:home"); } }
+                                KeyBinding { keys: @keys(End); activated => { root.batch-tree-key("OUTPUT:end"); } }
+                                KeyBinding { keys: @keys(Return); activated => { root.batch-tree-key("OUTPUT:enter"); } }
+                                KeyBinding { keys: @keys(Escape); activated => { root.batch-tree-key("OUTPUT:escape"); } }
                                 Flickable {
                                     // Desktop: jangan geser konten dengan drag mouse
                                     mouse-drag-pan-enabled: false;
@@ -1197,34 +1196,8 @@ export component BatchView inherits Rectangle {
                                             }
                                     }
                                 }
-
-                                ctx-dismiss-out := TouchArea {
-                                    x: 0; y: 0; width: 100%; height: 100%;
-                                    visible: root.ctx-node != "" && root.ctx-panel == "OUTPUT";
-                                    clicked => { root.batch-close-ctx(); }
                                 }
 
-                                // Context menu OUTPUT (tanpa Replace).
-                                BatchCtxMenu {
-                                    x: 8px;
-                                    y: parent.height - self.height - 8px;
-                                    width: 230px;
-                                    visible: root.ctx-node != "" && root.ctx-panel == "OUTPUT";
-                                    menu-title: root.ctx-node;
-                                    show-replace: false;
-                                    show-copy-output: true;
-                                    show-lock: root.ctx-can-lock;
-                                    show-unlock: root.ctx-has-locked;
-                                    new-subfolder => { root.batch-ctx-new-subfolder(); }
-                                    replace-auto => { root.batch-ctx-replace-auto(); }
-                                    replace-manual => { root.batch-ctx-replace-manual(); }
-                                    copy-path => { root.batch-ctx-copy-path(); }
-                                    copy-output-path => { root.batch-ctx-copy-output-path(); }
-                                    delete => { root.batch-ctx-delete(); }
-                                    lock => { root.batch-ctx-lock(); }
-                                    unlock => { root.batch-ctx-unlock(); }
-                                    close-menu => { root.batch-close-ctx(); }
-                                }
                             }
                         }
                     }
@@ -1804,6 +1777,47 @@ export component BatchView inherits Rectangle {
         password <=> root.locker-password;
         confirmed(pw) => { root.batch-locker-confirm(pw); }
         cancelled => { root.batch-locker-cancel(); }
+    }
+
+
+    // ===== Overlay menu konteks (8 Des 2026, abeng: "context menu masa
+    // kepotong sama tampilan") =====
+    // Dulu menu ini anak dari area tree yang `clip: true`, jadi terpotong
+    // tepi panel saat ruang di bawah baris tidak cukup. Sekarang layer
+    // sendiri di atas seluruh view: tidak ter-clip, mengambang di dekat
+    // panel yang diklik kanan, dan selalu muat di dalam jendela.
+    property <length> ctx-panel-x: root.ctx-panel == "OUTPUT" ? out-card.absolute-position.x - root.absolute-position.x : src-card.absolute-position.x - root.absolute-position.x;
+    property <length> ctx-panel-y: root.ctx-panel == "OUTPUT" ? out-card.absolute-position.y - root.absolute-position.y : src-card.absolute-position.y - root.absolute-position.y;
+
+    if root.ctx-node != "" : Rectangle {
+        x: 0; y: 0; width: 100%; height: 100%;
+        background: transparent;
+
+        // Klik di luar menu = tutup (perilaku standar).
+        TouchArea {
+            x: 0; y: 0; width: 100%; height: 100%;
+            clicked => { root.batch-close-ctx(); }
+        }
+
+        BatchCtxMenu {
+            width: 230px;
+            x: min(max(8px, root.ctx-panel-x + 8px), root.width - 230px - 8px);
+            y: min(max(8px, root.ctx-panel-y + 56px), root.height - self.height - 8px);
+            menu-title: root.ctx-node;
+            show-replace: root.ctx-is-dir && root.ctx-panel != "OUTPUT";
+            show-copy-output: root.ctx-panel == "OUTPUT";
+            show-lock: root.ctx-can-lock;
+            show-unlock: root.ctx-has-locked;
+            new-subfolder => { root.batch-ctx-new-subfolder(); }
+            replace-auto => { root.batch-ctx-replace-auto(); }
+            replace-manual => { root.batch-ctx-replace-manual(); }
+            copy-path => { root.batch-ctx-copy-path(); }
+            copy-output-path => { root.batch-ctx-copy-output-path(); }
+            delete => { root.batch-ctx-delete(); }
+            lock => { root.batch-ctx-lock(); }
+            unlock => { root.batch-ctx-unlock(); }
+            close-menu => { root.batch-close-ctx(); }
+        }
     }
 
 }
