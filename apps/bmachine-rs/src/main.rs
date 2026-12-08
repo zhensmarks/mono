@@ -15561,6 +15561,8 @@ fn main() -> Result<(), slint::PlatformError> {
     // (tabel sekolah tampil), tanpa membuka tree. Dipakai untuk
     // screenshot/ukur tinggi tabel di window sempit.
     let mut batch_filter_arg: Option<String> = None;
+    // --batch-source=<path>: QA/report — buka folder manual sebagai SOURCE.
+    let mut batch_source_arg: Option<String> = None;
     let argv: Vec<String> = std::env::args().skip(1).collect();
     // --parent-pid <pid> / --parent-pid=<pid>: proses anak hasil Ctrl+N
     // memantau PID induk supaya ikut mati saat aplikasi utama ditutup
@@ -15606,6 +15608,10 @@ fn main() -> Result<(), slint::PlatformError> {
             batch_filter_arg = Some(v.to_string());
         } else if let Some(v) = arg.strip_prefix("--batch-school=") {
             batch_school_arg = Some(v.to_string());
+        } else if let Some(v) = arg.strip_prefix("--batch-source=") {
+            // QA/report: buka folder apa pun sebagai SOURCE (jalur yang sama
+            // dengan "Buka folder sekolah" manual), tanpa dialog picker.
+            batch_source_arg = Some(v.to_string());
         } else if let Some(v) = arg.strip_prefix("--size=") {
             if let Some((w, h)) = v.split_once('x') {
                 if let (Ok(w), Ok(h)) = (w.trim().parse::<u32>(), h.trim().parse::<u32>()) {
@@ -31759,6 +31765,68 @@ fn main() -> Result<(), slint::PlatformError> {
                 t_stop.stop();
             },
         );
+    }
+
+    // QA/report: --batch-source=<path> — buka folder manual sebagai SOURCE
+    // lewat jalur yang sama dengan tombol "Buka folder sekolah".
+    if let Some(src) = batch_source_arg.clone() {
+        let ui_weak = ui.as_weak();
+        let st = batch_state.clone();
+        let db_c = db.clone();
+        let batch_c = batch_win_cell.clone();
+        let timer = std::rc::Rc::new(slint::Timer::default());
+        let t_stop = timer.clone();
+        let mut attempt = 0u32;
+        timer.start(
+            slint::TimerMode::Repeated,
+            std::time::Duration::from_millis(600),
+            move || {
+                attempt += 1;
+                if attempt > 20 {
+                    t_stop.stop();
+                    return;
+                }
+                let Some(ui) = ui_weak.upgrade() else {
+                    t_stop.stop();
+                    return;
+                };
+                let path = std::path::PathBuf::from(&src);
+                if !path.is_dir() {
+                    t_stop.stop();
+                    ui.set_toast(slint::SharedString::from(format!(
+                        "Folder tidak ditemukan: {src}"
+                    )));
+                    return;
+                }
+                let name = path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| src.clone());
+                load_school_as_source(&ui, &st, &db_c, &batch_c, &src, &name, None);
+                // Diagnostik QA: tulis path OUTPUT hasil prediksi apa adanya ke
+                // file (toast terlalu singkat untuk ditangkap screenshot VM).
+                {
+                    let s = st.lock().unwrap();
+                    let out = s
+                        .roots
+                        .first()
+                        .map(|r| r.output_path.display().to_string())
+                        .unwrap_or_default();
+                    let p = std::path::Path::new(&out);
+                    let report = format!(
+                        "source={}\nlocal_output={}\noutput_path={}\nabsolute={}\nexists={}\n",
+                        src,
+                        s.local_output,
+                        out,
+                        p.is_absolute(),
+                        p.is_dir()
+                    );
+                    let _ = std::fs::write("Z:\\qa-batch-source.txt", report);
+                }
+                t_stop.stop();
+            },
+        );
+        std::mem::forget(timer);
     }
 
     // QA/report: --batch-school=<teks> — isi filter Daftar seperti user

@@ -11,6 +11,14 @@ pub fn unquote_db_string(raw: &str) -> String {
         if let Ok(inner) = serde_json::from_str::<String>(t) {
             return inner;
         }
+        // Nilai ber-quote yang BUKAN JSON valid: C#/port lama menyimpan path
+        // Windows apa adanya ("C:\bm\out\"), sehingga escape seperti \o
+        // ilegal dan serde menolak. Dulu nilai mentah (lengkap dengan tanda
+        // kutip) dipakai sebagai path → folder OUTPUT selalu dianggap tidak
+        // ada ("(pending)") walau foldernya betul-betul ada. Buang kutip
+        // pembungkus lalu kembalikan escape ganda ke satu karakter.
+        let inner = &t[1..t.len() - 1];
+        return inner.replace("\\\\", "\\").replace("\\\"", "\"");
     }
     raw.to_string()
 }
@@ -450,6 +458,22 @@ fn create_tables(conn: &Connection) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn unquote_db_string_handles_json_and_raw_quoted_paths() {
+        // Nilai DB yang ber-quote tapi BUKAN JSON valid (kasus nyata
+        // Configs.Master.LocalOutput) dulu dipakai mentah sebagai path,
+        // jadi folder OUTPUT selalu dianggap tidak ada → "(pending)".
+        let q = '"';
+        let bs = '\\';
+        let plain = format!("C:{bs}bm{bs}out");
+        let json = format!("{q}C:{bs}{bs}bm{bs}{bs}out{q}");
+        let raw_quoted = format!("{q}{plain}{q}");
+        assert_eq!(unquote_db_string(&json), plain);
+        assert_eq!(unquote_db_string(&raw_quoted), plain);
+        assert_eq!(unquote_db_string(&plain), plain);
+        assert_eq!(unquote_db_string(""), "");
+    }
+
     use super::*;
 
     fn test_dir(name: &str) -> PathBuf {

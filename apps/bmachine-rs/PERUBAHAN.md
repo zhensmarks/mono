@@ -1,3 +1,33 @@
+## 0.3.27 — 8 Des 2026: folder manual Forja + perbaikan baca path DB
+
+Diminta abeng: "logika Forja tree untuk folder manual (bukan dari Reguler)".
+
+- **BUG NYATA:** `unquote_db_string` (`src/db.rs`) mengembalikan nilai DB
+  mentah — lengkap dengan tanda kutip — bila isinya ber-quote tapi bukan
+  JSON valid. Nilai nyata `Configs.Master.LocalOutput` tersimpan sebagai
+  `"C:\bm\batchtest\out\"` (path Windows dengan `\o` ilegal untuk
+  JSON), jadi serde menolak dan kode memakai string berkutip sebagai path.
+  Akibatnya prediksi OUTPUT salah (`absolute=false`, `exists=false`) dan
+  panel OUTPUT selalu `(pending)` walau foldernya ada — juga untuk sekolah
+  yang dibuka dari Forja Reguler, bukan hanya folder manual.
+  Perbaikan: kalau serde gagal, buang kutip pembungkus dan kembalikan
+  escape ganda; ditambah unit test `unquote_db_string_handles_json_and_raw_quoted_paths`.
+- Flag QA baru `--batch-source=<path>`: membuka folder apa pun sebagai
+  SOURCE lewat jalur yang sama dengan tombol "Buka folder sekolah"
+  (tanpa dialog picker), supaya folder manual bisa diuji reprodusibel.
+  Saat aktif ia juga menulis `qa-batch-source.txt` berisi source, nilai
+  LocalOutput, path OUTPUT hasil prediksi, `absolute`, dan `exists`.
+- Bukti VM (exe 0.3.27, tema Sakuga): buka
+  `Z:\manual-test\SEKOLAH MANUAL` (tanpa induk bulan) → tree SOURCE
+  terbaca (`001_FOTO.psd`, `002_FOTO.psd`, `CATATAN.txt`, folder `KE_1`
+  collapsed) dan OUTPUT memakai folder `SEKOLAH MANUAL` setelah path DB
+  terbaca benar.
+- Catatan format: tree manual TIDAK butuh struktur Reguler — pembacaan
+  folder generik (`scan_children`, lazy per level, sembunyikan `.lnk`/
+  `desktop.ini`). Yang bergantung struktur adalah prediksi OUTPUT:
+  folder bulan `DD BULAN YYYY` di atas SOURCE (maks 5 level) → output
+  relatif dari bulan itu; tanpa folder bulan → `LocalOutput/<nama folder>`.
+
 ## 0.3.26 — 8 Des 2026: navigasi dashboard seragam dengan tab Trello
 
 Diminta abeng: "ubah style navigasi dashboard agar lebih interaktif, tidak

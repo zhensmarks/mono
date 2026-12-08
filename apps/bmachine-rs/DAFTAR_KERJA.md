@@ -188,3 +188,19 @@ tetap dibandingkan PERSIS (bitmask) seperti C#. Unit test regresi: `keyboard_tri
 | S | Window anak (Explorer Ctrl+N) tetap hidup saat app utama ditutup/logout | **DIPERBAIKI** — spawn anak kini bawa `--parent-pid`; `platform::watch_parent` (OpenProcess handle dipegang, cek `GetExitCodeProcess==259` tiap 1 dtk via `slint::Timer`) → induk mati → `invoke_confirm_exit()` (simpan geometri lalu exit). Induk sudah mati saat start → exit langsung. `on_restart_app` sengaja TANPA `--parent-pid`. |
 | J | Forja Reguler window kecil (prioritas tabel) | **BELUM** — butuh screenshot target |
 | M | Sisa view terpotong | **SEBAGIAN** — Settings (semua halaman: content-height + content-width + kolom kontrol) beres & terverifikasi; view lain menyusul kalau ada laporan |
+
+## Tambahan 8 Des 2026 (laporan abeng, belum dikerjakan)
+
+### Widget dashboard terpotong saat Window chrome aktif **[RS]** — BELUM
+- Gejala: grid 2x2 StatWidget di HOME terpotong (baris bawah / kartu LATE-POINTS terpangkas) begitu Settings → Appearance → Window chrome dipakai (native/custom/wrapped), padahal di mode lain utuh.
+- Akar (dari kode, belum direproduksi di VM): tinggi baris widget memakai `root.height` mentah, tidak sadar offset chrome.
+  - `ui/main.slint:2956` tinggi area konten: `root.height - root.chrome-content-y - (wrapped ? 8px : 16px) - 68px*ui-scale` — ini SUDAH sadar chrome.
+  - `ui/main.slint:2976` + `:3030` tinggi tiap baris: `min((root.height - 68px*ui-scale - 42px)/2, 240px)` — masih pakai `root.height` dan konstanta 42px.
+  - Saat cap 240px TIDAK aktif, isi grid = `(h - 68u - 42) + spacing 12 + padding-bottom 24 = h - 68u - 6`, sedangkan ruang tersedia `h - chrome-content-y - chrome-content-bottom - 68u` → lebih isi sebesar `chrome-content-y + chrome-content-bottom - 6`: **native 10px, custom 38px, wrapped 38px, headless 10px**. Cap hanya aktif bila `h >= 590px` (ui-scale 1); di bawah itu baris bawah terpotong. Native chrome memotong client area ±31px (titlebar OS) sehingga ambang 590px tercapai lebih cepat → keluhan muncul "hanya kalau pakai window chrome".
+- Perbaikan yang direncanakan:
+  1. Satu properti turunan `content-h` = `root.height - root.chrome-content-y - (chrome-wrapped ? 8px : 16px) - 68px*ui-scale`; pakai untuk tinggi Rectangle konten (`:2956`), bukan rumus terpisah.
+  2. Tinggi baris = `max(88px, min((root.content-h - Design.space-md - 24px)/2, 240px))` — padding-bottom 24 + spacing 12 ikut dihitung, chrome otomatis terpakai.
+  3. `card-scale` (`:2413`) dihitung dari `content-h`, bukan `root.height`, supaya teks/angka di kartu ikut mengecil sebelum terpotong.
+  4. Guard `max(0px, ...)` supaya window sangat pendek tidak menghasilkan tinggi negatif.
+  5. Alternatif lebih tahan banting (kalau mau sekali beres): buang tinggi eksplisit kedua HorizontalLayout, beri `vertical-stretch: 1` + `min-height: 88px` + `clip: true` → Slint membagi sisa ruang sendiri, apa pun gaya chrome-nya.
+- Verifikasi wajib: build, jalankan di VM (`--size=960x640` lalu turunkan ke 960x560 / 520x480) di tiga gaya chrome, screenshot, ukur bbox kartu bawah vs tepi window (harus 0 px terpotong).
