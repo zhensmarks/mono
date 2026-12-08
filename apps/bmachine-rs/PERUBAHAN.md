@@ -1,3 +1,11 @@
+## 0.3.20 (8 Des 2026)
+- Footer Forja jadi SATU BARIS tiga kolom: kiri status master ("Master: belum/sudah dibuat", versi pendek "Master: belum/sudah" saat panel < 560px), tengah DOCK tombol script (AUTO/PROFESI/MANASIK/PAS FOTO/WISUDA/tambahan_flat) yang digeser kiri-kanan pakai roda mouse saat window sempit — tetap tombol, tidak pernah jadi dropdown, kanan ■ STOP (muncul hanya saat batch jalan).
+- Tombol ↻ refresh dan × clear dihapus dari footer Forja (callback `batch-refresh`/`batch-clear` tetap ada di komponen; host lain tetap memanggilnya).
+
+## 0.3.19 (7 Des 2026)
+- Footer Forja: chip script selalu tombol sebaris (cabang ComboBox dihapus) dan bisa digeser roda mouse saat panel sempit.
+- Catatan teknis: Slint 1.19 tidak punya `scroll-event` di `Flickable`, dan `Flickable` horizontal mengabaikan roda vertikal — roda harus ditangkap `TouchArea` INDUK baris chip (anak yang menolak roda meneruskannya ke parent), lalu baris digeser lewat `x: -chips-scroll-x` di dalam `Rectangle { clip: true }`. Jangan taruh handler roda di `TouchArea` sebaris (tidak pernah kena) atau di `Flickable interactive` (menelan event).
+
 ## 0.3.18 (7 Des 2026)
 - Footer Forja: tombol BUAT MASTER dihapus — klik chip script (AUTO/MANASIK/PAS FOTO/WISUDA/PROFESI) langsung menjalankan script itu, persis C#. Fase 2 (duplikat master) tetap di header tree dekat KIRIM.
 ## 2026-12-07 — Hermes (abeng: "gas") — Primitif UI: fokus keyboard, ring fokus, disabled seragam (0.3.16)

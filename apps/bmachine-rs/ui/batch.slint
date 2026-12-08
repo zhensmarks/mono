@@ -1233,27 +1233,22 @@ export component BatchView inherits Rectangle {
                     }
                 }
 
-                // Footer: DUA BARIS (7 Des 2026, permintaan abeng —
-                // tombol script manasik/pasfoto/wisuda/profesi kembali
-                // seperti C#). Baris 1 = chip script master (Flickable,
-                // bisa digeser di panel sempit); baris 2 = status master
-                // + ■ STOP + ↻ + × di ujung kanan (duplikat fase 2
-                // ada di header tree, dekat KIRIM).
+                // Footer Forja: SATU BARIS, TIGA KOLOM (7 Des 2026,
+                // permintaan abeng). Kiri = status master ("Master:
+                // belum/sudah dibuat"); tengah = DOCK tombol script (AUTO/manasik/
+                // pasfoto/wisuda/profesi/tambahan) yang bisa DIGESER
+                // kiri-kanan dengan roda mouse saat window sempit —
+                // tetap tombol, tidak pernah jadi dropdown; kanan =
+                // ■ STOP (hanya muncul saat batch jalan).
+                // Tombol ↻ refresh dan × clear Forja DIHAPUS dari footer
+                // (abeng: "kayaknya sudah tidak harus ada"); callback
+                // batch-refresh / batch-clear tetap ada di komponen
+                // (dipakai host lain), hanya tidak lagi punya tombol di
+                // sini. Tinggi dipatok supaya tree di atasnya tidak
+                // melompat saat batch jalan.
                 Card {
-                    // Footer DUA BARIS tetap, TANPA varian satu-baris
-                    // (7 Des 2026, permintaan abeng: tombol script
-                    // manasik/pasfoto/wisuda/profesi hilang di layout
-                    // sempit). Baris 1 = tombol script master
-                    // (AUTO/manasik/wisuda/pasfoto/profesi dari
-                    // Scripts/Master/*.py) — klik chip = LANGSUNG
-                    // jalan script itu (AUTO = buat_master.py
-                    // dispatcher; persis C#, 7 Des 2026); baris 2 =
-                    // status master + STOP + ↻ + ×. Tombol duplikat
-                    // (fase 2) tinggal di header tree dekat KIRIM.
-                    // Tinggi dipatok supaya
-                    // tree di atasnya tidak melompat saat batch jalan.
-                    height: 96px * root.ui-scale;
-                    VerticalLayout {
+                    height: 52px * root.ui-scale;
+                    HorizontalLayout {
                         x: 0;
                         y: 0;
                         width: 100%;
@@ -1264,23 +1259,49 @@ export component BatchView inherits Rectangle {
                         padding-bottom: 8px * root.ui-scale;
                         spacing: 8px * root.ui-scale;
 
-                        // ---- Baris 1: tombol script master ----
-                        // SELALU chip dalam satu baris (7 Des 2026, permintaan
-                        // abeng: jangan diganti dropdown/ComboBox saat panel
-                        // sempit). Saat chip melebihi lebar panel, baris bisa
-                        // DIGESER dengan roda mouse ke kiri dan kanan.
-                        chips-wrap := Rectangle {
+                        // ---- Kolom KIRI: status master ----
+                        HorizontalLayout {
+                            vertical-stretch: 0;
                             height: 36px * root.ui-scale;
-                            width: 100%;
+                            alignment: start;
+                            spacing: 4px * root.ui-scale;
+                            Text {
+                                text: "●";
+                                font-size: 10px * root.ui-scale;
+                                color: root.has-manifest ? Design.status-success : Design.status-danger;
+                                vertical-alignment: center;
+                            }
+                            // Sempit (panel Forja ~218px di window 520):
+                            // teks penuh makan tempat, jadi dipendekkan
+                            // tanpa menghilangkan info "belum/sudah".
+                            Text {
+                                text: root.footer-tight
+                                    ? (root.has-manifest ? "Master: sudah" : "Master: belum")
+                                    : (root.has-manifest ? "Master: sudah dibuat" : "Master: belum dibuat");
+                                font-size: 11px * root.ui-scale;
+                                color: Design.text-secondary;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+
+                        // ---- Kolom TENGAH: dock tombol script ----
+                        // horizontal-stretch 1 = kolom ini yang menerima
+                        // sisa lebar; isinya digeser roda mouse saat
+                        // melebihi lebar (chip tetap tombol, bukan dropdown).
+                        chips-wrap := Rectangle {
+                            horizontal-stretch: 1;
+                            vertical-stretch: 0;
+                            height: 36px * root.ui-scale;
                             background: transparent;
                             clip: true;
-                            // Slint 1.19: Flickable tidak punya scroll-event, dan
-                            // Flickable horizontal mengabaikan roda VERTIKAL
-                            // (is_allowed_scroll_direction butuh delta.x).
-                            // Jadi roda ditangkap TouchArea induk (chip yang
-                            // mengabaikan roda meneruskannya ke parent), offset
-                            // di root.chips-scroll-x, baris digeser lewat x
-                            // negatif di dalam Rectangle ber-clip.
+                            // Slint 1.19: Flickable tidak punya scroll-event,
+                            // dan Flickable horizontal mengabaikan roda
+                            // VERTIKAL (is_allowed_scroll_direction butuh
+                            // delta.x). Jadi roda ditangkap TouchArea induk
+                            // (chip yang mengabaikan roda meneruskannya ke
+                            // parent), offset di root.chips-scroll-x, baris
+                            // digeser lewat x negatif dalam area ber-clip.
                             chips-touch := TouchArea {
                                 x: 0;
                                 y: 0;
@@ -1315,50 +1336,15 @@ export component BatchView inherits Rectangle {
                                 }
                             }
                         }
-                        HorizontalLayout {
-                            height: 36px * root.ui-scale;
-                            spacing: 6px * root.ui-scale;
-                            // Sempit (panel Forja ~218px di window 520):
-                            // indikator + teks status makan tempat dan
-                            // mendorong ↻/× keluar panel — disembunyikan,
-                            // tombol master jadi "MASTER" (muat tanpa
-                            // elide). Lebar >= 700px tetap versi penuh.
-                            if !root.footer-tight : Text {
-                                text: "●";
-                                font-size: 10px * root.ui-scale;
-                                color: root.has-manifest ? Design.status-success : Design.status-danger;
-                                vertical-alignment: center;
-                            }
-                            if !root.footer-tight : Text {
-                                text: root.has-manifest ? "Master: sudah dibuat" : "Master: belum dibuat";
-                                font-size: 12px * root.ui-scale;
-                                color: Design.text-secondary;
-                                vertical-alignment: center;
-                                overflow: elide;
-                            }
-                            if root.batch-running : Btn {
-                                label: "■ STOP";
-                                variant: "danger";
-                                scale: root.ui-scale;
-                                small: true;
-                                width: Design.btn-w-sm * root.ui-scale;
-                                clicked => { root.batch-stop(); }
-                            }
-                            Rectangle { horizontal-stretch: 1; }
-                            IconBtn {
-                                icon: "refresh";
-                                variant: "ghost";
-                                scale: root.ui-scale;
-                                size: 36px;
-                                clicked => { root.batch-refresh(); }
-                            }
-                            IconBtn {
-                                glyph: "×";
-                                variant: "danger";
-                                scale: root.ui-scale;
-                                size: 36px;
-                                clicked => { root.batch-clear(); }
-                            }
+
+                        // ---- Kolom KANAN: STOP (hanya saat batch jalan) ----
+                        if root.batch-running : Btn {
+                            label: "■ STOP";
+                            variant: "danger";
+                            scale: root.ui-scale;
+                            small: true;
+                            width: Design.btn-w-sm * root.ui-scale;
+                            clicked => { root.batch-stop(); }
                         }
                     }
                 }
