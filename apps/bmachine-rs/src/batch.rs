@@ -106,7 +106,14 @@ pub fn predict_output_path(local_output: &Path, source_path: &Path) -> PathBuf {
         let Some(p) = cur else { break };
         if let Some(name) = p.file_name().and_then(|n| n.to_str()) {
             if is_month_folder(name) {
-                if let Ok(rel) = effective.strip_prefix(p) {
+                // Relatif dihitung dari PARENT folder bulan, bukan dari
+                // folder bulan itu sendiri — C# GetRelativePathFromMonth
+                // ikut menyertakan nama bulan
+                // (`D:\#GAWENA NOVEMBER 2026\BANDUNG (RUDI). RA RAUDHOH`).
+                // Dulu bulan terbuang sehingga OUTPUT selalu "(pending)"
+                // untuk sekolah di dalam folder bulan (abeng 8 Des 2026).
+                let base = p.parent().unwrap_or(p);
+                if let Ok(rel) = effective.strip_prefix(base) {
                     if rel.as_os_str().is_empty() {
                         return local_output.to_path_buf();
                     }
@@ -2114,13 +2121,19 @@ mod tests {
         let src = Path::new("/data/02 AGUSTUS 2025/27_SDN RANCAIYUH I");
         assert_eq!(
             predict_output_path(local, src),
-            PathBuf::from("/tmp/OUT/27_SDN RANCAIYUH I")
+            PathBuf::from("/tmp/OUT/02 AGUSTUS 2025/27_SDN RANCAIYUH I")
         );
         // Subfolder di bawah sekolah ikut relatif.
         let src2 = Path::new("/data/02 AGUSTUS 2025/27_SDN RANCAIYUH I/PILIHAN");
         assert_eq!(
             predict_output_path(local, src2),
-            PathBuf::from("/tmp/OUT/27_SDN RANCAIYUH I")
+            PathBuf::from("/tmp/OUT/02 AGUSTUS 2025/27_SDN RANCAIYUH I")
+        );
+        // Struktur nyata #GAWENA: bulan / kota / sekolah.
+        let src3 = Path::new("/data/05 NOVEMBER 2026/BANDUNG (RUDI)/22. RA RAUDHOH");
+        assert_eq!(
+            predict_output_path(local, src3),
+            PathBuf::from("/tmp/OUT/05 NOVEMBER 2026/BANDUNG (RUDI)/22. RA RAUDHOH")
         );
     }
 
@@ -2130,14 +2143,14 @@ mod tests {
         let src = Path::new("/data/11 NOVEMBER 2026/28_SDN BANTAR KAMBING 03/PILIHAN");
         assert_eq!(
             predict_output_path(local, src),
-            PathBuf::from("/tmp/OUT/28_SDN BANTAR KAMBING 03")
+            PathBuf::from("/tmp/OUT/11 NOVEMBER 2026/28_SDN BANTAR KAMBING 03")
         );
         // Typo pick_root (abeng 29 Nov 2026) ikut dipetakan ke parent.
         for typo in ["PILIHIN", "PLIHIN", "Pilihan"] {
             let src = Path::new("/data/11 NOVEMBER 2026/28_SDN BANTAR KAMBING 03").join(typo);
             assert_eq!(
                 predict_output_path(local, &src),
-                PathBuf::from("/tmp/OUT/28_SDN BANTAR KAMBING 03"),
+                PathBuf::from("/tmp/OUT/11 NOVEMBER 2026/28_SDN BANTAR KAMBING 03"),
                 "typo {typo} harus dipetakan ke folder sekolah"
             );
         }

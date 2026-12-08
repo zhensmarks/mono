@@ -1,3 +1,24 @@
+## 0.3.38 — 8 Des 2026: OUTPUT "(pending)" untuk sekolah di dalam folder bulan
+
+Laporan abeng (screenshot): sekolah dari shortcut terbaca, tapi panel OUTPUT
+tetap "(pending)".
+
+Akar masalah (bukan soal .lnk): `predict_output_path` menghitung path relatif
+DARI folder bulan, jadi nama bulannya ikut terbuang:
+
+- sumber `D:\#GAWENA NOVEMBER 2026\BANDUNG (RUDI). RA RAUDHOH`
+- prediksi lama `D:\#GAWENA\BANDUNG (RUDI). RA RAUDHOH` (tidak ada)
+- seharusnya `D:\#GAWENA NOVEMBER 2026\BANDUNG (RUDI). RA RAUDHOH`
+
+C# `GetRelativePathFromMonth` menyertakan nama bulan; port Rust-nya tidak.
+Karena folder output dianggap tidak ada, `output_root = None` -> "(pending)".
+
+- `src/batch.rs`: relatif dihitung dari PARENT folder bulan
+  (`p.parent().unwrap_or(p)`), jadi bulan ikut di path output.
+- Test `predict_output_with_month_folder` / `predict_output_pilihan_maps_to_parent`
+  diperbarui (dulu justru mengunci perilaku salah: expected tanpa bulan) +
+  kasus nyata bulan/kota/sekolah. `cargo test predict_output`: 3 lulus.
+
 ## 0.3.37 — 8 Des 2026: dropdown Kelola membaca shortcut .lnk folder output
 
 Permintaan abeng: daripada buka folder manual, folder output berisi shortcut
