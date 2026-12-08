@@ -12289,6 +12289,69 @@ struct RegulerScanState {
     filter: String,
     month: String,
     scanning: bool,
+    // Index cari (8 Des 2026 — lag saat mengetik): teks lower-case tiap
+    // baris (sekolah + marketing + jenis + kode NOTE), SEJAJAR `all`,
+    // dibangun sekali saat `all` berubah. Sebelumnya filter memanggil
+    // to_ascii_lowercase() 4x PER BARIS PER KETIKAN -> ribuan alokasi
+    // String tiap huruf.
+    search_lc: Vec<String>,
+    // Cache daftar bulan: dulu dihitung ulang tiap ketikan (clone semua
+    // baris + sort + dedup).
+    months_cache: Vec<String>,
+    // Sidik hasil filter terakhir: bila sama, model Slint tidak perlu
+    // dibangun ulang (itu yang paling mahal). Cell = bisa di-set lewat
+    // &RegulerScanState (fungsi push hanya memegang referensi).
+    last_sig: std::cell::Cell<u64>,
+    // Sidik daftar bulan terakhir (model ComboBox bulan).
+    months_sig: std::cell::Cell<u64>,
+}
+
+impl RegulerScanState {
+    /// Pasang hasil scan baru + bangun ulang index cari & cache bulan.
+    fn set_all(&mut self, rows: Vec<batch::RegulerRow>) {
+        self.search_lc = rows.iter().map(reguler_row_search_key).collect();
+        self.months_cache = batch::reguler_months(&rows);
+        self.all = rows;
+        self.last_sig.set(0);
+        self.months_sig.set(0);
+    }
+
+    /// Indeks baris yang cocok dengan query + bulan (urutan tetap).
+    fn filter_indices(&self, query: &str, month: &str) -> Vec<usize> {
+        let q = query.trim().to_lowercase();
+        self.all
+            .iter()
+            .enumerate()
+            .filter(|(i, r)| {
+                (month.is_empty() || r.bulan == month)
+                    && (q.is_empty()
+                        || self
+                            .search_lc
+                            .get(*i)
+                            .map(|k| k.contains(&q))
+                            .unwrap_or(false))
+            })
+            .map(|(i, _)| i)
+            .collect()
+    }
+}
+
+/// Kunci cari satu baris: gabungan lower-case dari kolom yang dicari.
+/// Pemisah 0x1f supaya "a"+"bc" tidak cocok dengan "ab"+"c".
+fn reguler_row_search_key(r: &batch::RegulerRow) -> String {
+    let mut k = String::with_capacity(
+        r.sekolah.len() + r.marketing.len() + r.kind.len() + r.note_codes.len() + 3,
+    );
+    for part in [&r.sekolah, &r.marketing, &r.kind, &r.note_codes] {
+        if part.is_empty() {
+            continue;
+        }
+        for ch in part.chars() {
+            k.extend(ch.to_lowercase());
+        }
+        k.push('\u{1f}');
+    }
+    k
 }
 
 /// Jalankan scan satu direktori reguler di thread latar (supaya UI
@@ -12422,7 +12485,7 @@ fn spawn_reguler_incremental(
         let _ = ui_weak.upgrade_in_event_loop(move |ui| {
             {
                 let mut sc = scan_state.lock().unwrap();
-                sc.all = rows;
+                sc.set_all(rows);
                 sc.scanning = false;
             }
             let s = st.lock().unwrap();
@@ -12553,7 +12616,11 @@ fn reguler_display_rows(
         return (Vec::new(), false);
     }
     let month = effective_reguler_month(scan);
-    let filtered = batch::filter_reguler_rows(&scan.all, &scan.filter, &month);
+    let filtered: Vec<batch::RegulerRow> = scan
+        .filter_indices(&scan.filter, &month)
+        .into_iter()
+        .map(|i| scan.all[i].clone())
+        .collect();
     if !filtered.is_empty() || !month.is_empty() {
         return (filtered, false);
     }
@@ -12598,7 +12665,24 @@ fn push_reguler_to_ui_inner(
     _run_active: bool,
 ) {
     let (filtered, is_fallback) = reguler_display_rows(st, scan);
-    let rows: Vec<RegulerSchoolRow> = filtered
+    // Sidik hasil (8 Des 2026 — lag saat mengetik): hasil yang sama tidak
+    // perlu membangun ulang model Slint (ratusan SharedString + reset
+    // model + repeater). Sidik = path tiap baris + flag fallback.
+    let sig = {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        is_fallback.hash(&mut h);
+        for r in &filtered {
+            r.path.hash(&mut h);
+        }
+        h.finish()
+    };
+    let rebuild_rows = scan.last_sig.get() != sig;
+    scan.last_sig.set(sig);
+    let rows: Vec<RegulerSchoolRow> = if !rebuild_rows {
+        Vec::new()
+    } else {
+        filtered
         .iter()
         .map(|r| RegulerSchoolRow {
             bulan: slint::SharedString::from(r.bulan.as_str()),
@@ -12629,11 +12713,22 @@ fn push_reguler_to_ui_inner(
             ),
             number: r.number.map(|n| n as i32).unwrap_or(-1),
         })
-        .collect();
-    let row_count = rows.len();
-    ui.set_reguler_scan_rows(slint::ModelRc::new(slint::VecModel::from(rows)));
+        .collect()
+    };
+    let row_count = filtered.len();
+    if rebuild_rows {
+        ui.set_reguler_scan_rows(slint::ModelRc::new(slint::VecModel::from(rows)));
+    }
     let mut months = vec!["Semua bulan".to_string()];
-    months.extend(batch::reguler_months(&scan.all));
+    months.extend(scan.months_cache.iter().cloned());
+    // Model bulan hanya di-set ulang saat daftar bulan berubah (dulu tiap
+    // ketikan meng-clone semua baris scan + sort).
+    let months_sig = {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        months.hash(&mut h);
+        h.finish()
+    };
     let month = effective_reguler_month(scan);
     let month_idx = if month.is_empty() {
         0
@@ -12644,7 +12739,10 @@ fn push_reguler_to_ui_inner(
             .map(|i| i as i32)
             .unwrap_or(0)
     };
-    ui.set_reguler_months(sheet_model(months));
+    if scan.months_sig.get() != months_sig {
+        scan.months_sig.set(months_sig);
+        ui.set_reguler_months(sheet_model(months));
+    }
     ui.set_reguler_month_idx(month_idx);
     let status = if scan.scanning {
         "Memindai…".to_string()
@@ -15386,6 +15484,10 @@ fn main() -> Result<(), slint::PlatformError> {
     // --batch-school=<teks>: QA/report — buka tab BATCH dan tampilkan tree
     // sekolah pertama yang namanya mengandung <teks>, tanpa klik mouse.
     let mut batch_school_arg: Option<String> = None;
+    // --batch-filter=<teks>: QA/report — HANYA isi kolom cari Daftar
+    // (tabel sekolah tampil), tanpa membuka tree. Dipakai untuk
+    // screenshot/ukur tinggi tabel di window sempit.
+    let mut batch_filter_arg: Option<String> = None;
     let argv: Vec<String> = std::env::args().skip(1).collect();
     // --parent-pid <pid> / --parent-pid=<pid>: proses anak hasil Ctrl+N
     // memantau PID induk supaya ikut mati saat aplikasi utama ditutup
@@ -15427,6 +15529,8 @@ fn main() -> Result<(), slint::PlatformError> {
             simulate_hotkey = true;
         } else if let Some(v) = arg.strip_prefix("--dialog=") {
             ui.set_dialog_open(v.into());
+        } else if let Some(v) = arg.strip_prefix("--batch-filter=") {
+            batch_filter_arg = Some(v.to_string());
         } else if let Some(v) = arg.strip_prefix("--batch-school=") {
             batch_school_arg = Some(v.to_string());
         } else if let Some(v) = arg.strip_prefix("--size=") {
@@ -16337,6 +16441,10 @@ fn main() -> Result<(), slint::PlatformError> {
     let reguler_scan_state = Arc::new(Mutex::new(RegulerScanState {
         dir: String::new(),
         all: Vec::new(),
+        search_lc: Vec::new(),
+        months_cache: Vec::new(),
+        last_sig: std::cell::Cell::new(0),
+        months_sig: std::cell::Cell::new(0),
         filter: String::new(),
         month: db
             .as_ref()
@@ -16375,7 +16483,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 {
                     let mut sc = reguler_scan_state.lock().unwrap();
                     sc.dir = dir.clone();
-                    sc.all = cache.rows.clone();
+                    sc.set_all(cache.rows.clone());
                     sc.scanning = false;
                 }
                 // Dorong daftar dari cache sekarang (tampil instan).
@@ -20092,17 +20200,59 @@ fn main() -> Result<(), slint::PlatformError> {
         let st = batch_state.clone();
         let scan = reguler_scan_state.clone();
         let handle = batch_run_handle.clone();
-        ui.on_batch_reguler_filter_changed(move |text| {
-            let Some(ui) = ui_weak.upgrade() else {
-                return;
-            };
-            {
-                let mut sc = scan.lock().unwrap();
-                sc.filter = text.to_string();
-            }
-            let run_active = handle.is_running();
-            push_reguler_to_ui(&ui, &st.lock().unwrap(), &scan.lock().unwrap(), run_active, &batch_c);
-        });
+        // Debounce 120 ms (8 Des 2026 — "tidak ada lag saat mencari"):
+        // tiap ketikan hanya MENJADWALKAN filter; yang benar-benar
+        // memfilter adalah timer. Mengetik cepat dulu memicu satu filter
+        // + satu rebuild model PER HURUF.
+        {
+            let pending = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+            let pending_in = pending.clone();
+            // Rc: slint::Timer tidak Clone; timer harus hidup selama
+            // closure handler masih dipasang.
+            let debounce = std::rc::Rc::new(slint::Timer::default());
+            let ui_weak = ui_weak.clone();
+            let batch_c = batch_c.clone();
+            let st = st.clone();
+            let scan = scan.clone();
+            let handle = handle.clone();
+            let debounce_ref = debounce.clone();
+            ui.on_batch_reguler_filter_changed(move |text| {
+                *pending_in.lock().unwrap() = text.to_string();
+                let ui_weak = ui_weak.clone();
+                let batch_c = batch_c.clone();
+                let st = st.clone();
+                let scan = scan.clone();
+                let handle = handle.clone();
+                let pending = pending.clone();
+                debounce_ref.start(
+                    slint::TimerMode::SingleShot,
+                    std::time::Duration::from_millis(120),
+                    move || {
+                        let q = pending.lock().unwrap().clone();
+                        {
+                            let mut sc = scan.lock().unwrap();
+                            if sc.filter == q {
+                                // Tidak ada perubahan nyata (mis. pengguna
+                                // mengetik lalu menghapus) -> jangan sentuh UI.
+                                return;
+                            }
+                            sc.filter = q;
+                        }
+                        let Some(ui) = ui_weak.upgrade() else {
+                            return;
+                        };
+                        let run_active = handle.is_running();
+                        push_reguler_to_ui(
+                            &ui,
+                            &st.lock().unwrap(),
+                            &scan.lock().unwrap(),
+                            run_active,
+                            &batch_c,
+                        );
+                    },
+                );
+            });
+        }
     }
     {
         // -- Folder Reguler: filter bulan (dipersisten ke DB).
@@ -31270,7 +31420,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     if sc.dir != dir {
                         return;
                     }
-                    sc.all = rows.clone();
+                    sc.set_all(rows.clone());
                     sc.scanning = false;
                     // Simpan cache scan penuh (buka instan berikutnya).
                     let cache = batch::RegulerCache {
@@ -31366,6 +31516,49 @@ fn main() -> Result<(), slint::PlatformError> {
     // memicu layout narrow; screenshot QA butuh ukuran penuh).
     if let Some((w, h)) = size_arg {
         ui.window().set_size(slint::PhysicalSize::new(w, h));
+    }
+
+    // QA/report: --batch-filter=<teks> — isi kolom cari Daftar saja
+    // (tabel tampil, tree TIDAK dibuka), untuk screenshot/ukur.
+    if let Some(q) = batch_filter_arg.clone() {
+        let ui_weak = ui.as_weak();
+        let st = batch_state.clone();
+        let scan_state = reguler_scan_state.clone();
+        let batch_c = batch_win_cell.clone();
+        let handle = batch_run_handle.clone();
+        let timer = std::rc::Rc::new(slint::Timer::default());
+        let t_stop = timer.clone();
+        timer.start(
+            slint::TimerMode::Repeated,
+            std::time::Duration::from_millis(700),
+            move || {
+                let Some(ui) = ui_weak.upgrade() else {
+                    t_stop.stop();
+                    return;
+                };
+                // Tunggu cache scan / hasil scan masuk dulu.
+                {
+                    let sc = scan_state.lock().unwrap();
+                    if sc.all.is_empty() {
+                        return;
+                    }
+                }
+                {
+                    let mut sc = scan_state.lock().unwrap();
+                    sc.filter = q.clone();
+                }
+                ui.set_reguler_filter(q.clone().into());
+                let run_active = handle.is_running();
+                push_reguler_to_ui(
+                    &ui,
+                    &st.lock().unwrap(),
+                    &scan_state.lock().unwrap(),
+                    run_active,
+                    &batch_c,
+                );
+                t_stop.stop();
+            },
+        );
     }
 
     // QA/report: --batch-school=<teks> — isi filter Daftar seperti user
@@ -31493,6 +31686,10 @@ mod tests {
             filter: "a".to_string(),
             month: String::new(),
             scanning: false,
+            search_lc: Vec::new(),
+            months_cache: Vec::new(),
+            last_sig: std::cell::Cell::new(0),
+            months_sig: std::cell::Cell::new(0),
         };
         let (rows, is_fallback) = reguler_display_rows(&st, &scan);
         assert!(is_fallback);

@@ -8,6 +8,8 @@
 
 import { Design, Card, HSeparator, Btn, IconBtn, TextField, ComboBox, SvgIcon, CtxMenu, CtxItem } from "design.slint";
 import { LockerPasswordDialog } from "dialog.slint";
+// ListView (8 Des 2026) — repeater lazy untuk tabel Daftar Forja Reguler.
+import { ListView } from "std-widgets.slint";
 
 // ===== BATCH — baris tree + menu konteks (model beneran, Rust) =====
 // Satu baris tree BATCH (flat row dari src/batch.rs): indentasi dari
@@ -1369,9 +1371,9 @@ export component BatchView inherits Rectangle {
                     x: 0; y: 0; width: 100%; height: 100%;
                     padding-left: root.list-narrow ? Design.space-sm : Design.space-md;
                     padding-right: root.list-narrow ? Design.space-sm : Design.space-md;
-                    padding-top: Design.space-sm;
-                    padding-bottom: Design.space-sm;
-                    spacing: root.list-narrow ? 4px * root.ui-scale : 6px * root.ui-scale;
+                    padding-top: 4px * root.ui-scale;
+                    padding-bottom: 4px * root.ui-scale;
+                    spacing: 3px * root.ui-scale;
 
                     // Header daftar — SATU BARIS, TABEL YANG
                     // MENDOMINASI (1 Des 2026, abeng: tabel Daftar =
@@ -1398,7 +1400,13 @@ export component BatchView inherits Rectangle {
                     // 1 Des 2026: kolom cari menyusut ke ~190px,
                     // tombol tersebar jarak ~90px).
                     VerticalLayout {
-                        spacing: 8px * root.ui-scale;
+                        // Header = CHROME, bukan penerima ruang (8 Des
+                        // 2026, abeng: "tidak ada ruang bebas terlalu
+                        // besar antara header dengan table" — dulu blok
+                        // ini ikut stretch 1 sehingga menelan separuh
+                        // tinggi panel dan tabel tinggal ~3 baris).
+                        vertical-stretch: 0;
+                        spacing: root.list-narrow ? 4px * root.ui-scale : 6px * root.ui-scale;
                         HorizontalLayout {
                             spacing: 8px;
                             TextField {
@@ -1535,16 +1543,11 @@ export component BatchView inherits Rectangle {
                         }
                     }
 
-                    // Status scan ("N sekolah" / "Memindai…" /
-                    // "Tidak ada sekolah" / "Pilih direktori dulu") —
-                    // hanya bila ada baris; saat kosong, status tampil
-                    // di tengah (blok kosong di bawah).
-                    if root.reguler-scan-rows.length > 0 : Text {
-                        text: root.reguler-scan-status;
-                        font-size: 11px * root.ui-scale;
-                        color: Design.text-muted;
-                        vertical-alignment: center;
-                    }
+                    // Status scan ("N sekolah") TIDAK lagi jadi baris
+                    // sendiri (8 Des 2026, abeng: tabel harus dapat
+                    // banyak baris di window kecil) — pindah ke ujung
+                    // kanan header tabel di bawah. Saat daftar kosong,
+                    // status tetap tampil di tengah blok kosong.
 
                     // Daftar sekolah sebagai TABEL ala Master Creator
                     // (29 Nov 2026, abeng — MC: QTableWidget kolom
@@ -1571,7 +1574,7 @@ export component BatchView inherits Rectangle {
                             spacing: 0px;
                             // Header tabel.
                             Rectangle {
-                                height: 28px;
+                                height: 22px * root.ui-scale;
                                 HorizontalLayout {
                                     x: 0; y: 0; width: 100%; height: 100%;
                                     padding-left: 8px;
@@ -1607,6 +1610,17 @@ export component BatchView inherits Rectangle {
                                         vertical-alignment: center;
                                         overflow: elide;
                                     }
+                                    // Status scan ("8 sekolah") di header
+                                    // tabel — hemat satu baris tinggi.
+                                    // Panel sempit: disembunyikan supaya
+                                    // kolom SEKOLAH tetap dapat ruang.
+                                    if !root.list-narrow : Text {
+                                        text: root.reguler-scan-status;
+                                        height: 100%;
+                                        font-size: 10px * root.ui-scale;
+                                        color: Design.text-muted;
+                                        vertical-alignment: center;
+                                    }
                                 }
                             }
                             Rectangle {
@@ -1617,23 +1631,31 @@ export component BatchView inherits Rectangle {
                             Rectangle {
                                 vertical-stretch: 1;
                                 clip: true;
-                                list-scroll := Flickable {
+                                // ListView = repeater LAZY (8 Des 2026): hanya
+                                // baris yang terlihat yang dibuat. Dulu
+                                // Flickable + VerticalLayout membuat SEMUA
+                                // baris (ratusan) tiap model diganti — itu
+                                // sumber lag saat mengetik di kolom cari.
+                                list-scroll := ListView {
                                     // Desktop: jangan geser konten dengan drag mouse
                                     mouse-drag-pan-enabled: false;
                                     x: 0; y: 0; width: 100%; height: 100%;
-                                    VerticalLayout {
-                                        width: list-scroll.width;
-                                        spacing: 0px;
-                                        for r[idx] in root.reguler-scan-rows : Rectangle {
-                                            // Sempit (list-narrow < 650px):
-                                            // baris 46px supaya nama sekolah
-                                            // panjang membungkus 2 baris dan
-                                            // tampil utuh (1 Des 2026 — di
-                                            // 520px "26_TK PUTRA AMANAH
-                                            // (SUSULAN)" meng-elide jadi
-                                            // "…(SU…"); lebar: nama tetap
-                                            // 30px satu baris.
-                                            height: root.list-narrow ? 46px : 30px;
+                                    horizontal-scrollbar-policy: always-off;
+                                    vertical-scrollbar-policy: as-needed;
+                                    // Lebar isi = lebar viewport supaya baris
+                                    // tidak melebar sendiri (content-width
+                                    // bawaan = total lebar anak).
+                                    content-width: list-scroll.visible-width;
+                                    for r[idx] in root.reguler-scan-rows : Rectangle {
+                                        width: list-scroll.visible-width;
+                                            // Baris 30px (8 Des 2026, abeng:
+                                            // di window kecil minimal 6 baris
+                                            // kelihatan). Dulu 46px + wrap di
+                                            // panel sempit -> cuma 3-4 baris.
+                                            // Nama panjang sekarang di-elide
+                                            // satu baris (tooltip tetap ada
+                                            // lewat kolom sekolah).
+                                            height: 28px * root.ui-scale;
                                             background: root.reguler-selected-idx == idx ? Design.accent-subtle : (list-row-touch.has-hover || school-touch.has-hover ? Design.bg-hover : transparent);
                                             border-radius: Design.radius-sm;
                                             // Klik-satu di mana saja di baris
@@ -1706,7 +1728,7 @@ export component BatchView inherits Rectangle {
                                                         // (lihat tinggi baris di
                                                         // atas); lebar tetap
                                                         // satu baris + elide.
-                                                        wrap: root.list-narrow ? word-wrap : no-wrap;
+                                                        wrap: no-wrap;
                                                         overflow: elide;
                                                     }
                                                     school-touch := TouchArea {
@@ -1718,7 +1740,6 @@ export component BatchView inherits Rectangle {
                                                     }
                                                 }
                                             }
-                                        }
                                     }
                                 }
                             }

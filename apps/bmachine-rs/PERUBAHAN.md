@@ -1,3 +1,10 @@
+## 0.3.21 (8 Des 2026)
+- Forja Reguler (DAFTAR) jauh lebih compact: blok header tidak lagi ikut stretch (dulu menelan separuh tinggi panel), padding/spacing dirapatkan, baris tabel 28px, header tabel 22px, dan teks status "N sekolah" pindah ke kanan header tabel (disembunyikan di panel sempit). Hasil ukur VM 520x400: **6 baris penuh** kelihatan (dulu 3-4).
+- Tabel Daftar pakai `ListView` (repeater lazy) — hanya baris yang terlihat yang dibuat. Sebelumnya `Flickable` + `VerticalLayout` membuat SEMUA baris tiap model diganti.
+- Cari jadi tanpa lag: index cari lower-case per baris dibangun sekali saat hasil scan berubah (`RegulerScanState::set_all`), daftar bulan di-cache, model Slint hanya di-set ulang bila sidik hasil berubah (`last_sig`), dan ketikan di-debounce 120 ms. Sebelumnya tiap huruf memanggil `to_ascii_lowercase()` 4x per baris + clone semua baris untuk daftar bulan + reset model.
+- QA: flag baru `--batch-filter=<teks>` mengisi kolom cari Daftar tanpa membuka tree (untuk screenshot/ukur).
+- Tes: `cargo test` 502 + 3 lulus.
+
 ## 0.3.20 (8 Des 2026)
 - Footer Forja jadi SATU BARIS tiga kolom: kiri status master ("Master: belum/sudah dibuat", versi pendek "Master: belum/sudah" saat panel < 560px), tengah DOCK tombol script (AUTO/PROFESI/MANASIK/PAS FOTO/WISUDA/tambahan_flat) yang digeser kiri-kanan pakai roda mouse saat window sempit — tetap tombol, tidak pernah jadi dropdown, kanan ■ STOP (muncul hanya saat batch jalan).
 - Tombol ↻ refresh dan × clear dihapus dari footer Forja (callback `batch-refresh`/`batch-clear` tetap ada di komponen; host lain tetap memanggilnya).
