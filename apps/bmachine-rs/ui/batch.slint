@@ -704,7 +704,7 @@ export component BatchView inherits Rectangle {
                         if root.tree-narrow && !root.tree-tight : IconBtn {
                             icon: "chevron-left";
                             tip: "Kembali ke Daftar";
-                            variant: "ghost";
+                            variant: "outline";
                             scale: 1;
                             size: 36px;
                             clicked => { root.batch-back-to-list(); }
@@ -712,7 +712,7 @@ export component BatchView inherits Rectangle {
                         if root.tree-narrow && !root.tree-tight : IconBtn {
                             icon: "menu";
                             tip: "Tugas";
-                            variant: "ghost";
+                            variant: "outline";
                             scale: 1;
                             size: 36px;
                             clicked => { root.batch-open-task-manager(); }
@@ -738,7 +738,7 @@ export component BatchView inherits Rectangle {
                         if root.tree-narrow && !root.tree-tight && root.show-tear-off : IconBtn {
                             icon: "copy";
                             tip: "Lepas";
-                            variant: "ghost";
+                            variant: "outline";
                             scale: 1;
                             size: 36px;
                             clicked => { root.batch-tear-off-center(); }
@@ -749,7 +749,7 @@ export component BatchView inherits Rectangle {
                         // dan mendesak dropdown sekolah.
                         if !root.tree-narrow : Btn {
                             label: "‹ DAFTAR";
-                            variant: "ghost";
+                            variant: "outline";
                             scale: 1;
                             min-width: Design.btn-w-md;
                             horizontal-stretch: 0;
@@ -758,7 +758,7 @@ export component BatchView inherits Rectangle {
                         if !root.tree-narrow : Btn {
                             label: "TUGAS";
                             icon: "menu";
-                            variant: "ghost";
+                            variant: "outline";
                             scale: 1;
                             min-width: Design.btn-w-md;
                             horizontal-stretch: 0;
@@ -794,7 +794,7 @@ export component BatchView inherits Rectangle {
                         if !root.tree-narrow && !root.tree-compact && root.show-tear-off : Btn {
                             label: "LEPAS";
                             icon: "copy";
-                            variant: "ghost";
+                            variant: "outline";
                             scale: 1;
                             min-width: Design.btn-w-md;
                             horizontal-stretch: 0;
@@ -811,7 +811,7 @@ export component BatchView inherits Rectangle {
                         IconBtn {
                             icon: "chevron-left";
                             tip: "Kembali ke Daftar";
-                            variant: "ghost";
+                            variant: "outline";
                             scale: 1;
                             size: 36px;
                             clicked => { root.batch-back-to-list(); }
@@ -819,7 +819,7 @@ export component BatchView inherits Rectangle {
                         IconBtn {
                             icon: "menu";
                             tip: "Tugas";
-                            variant: "ghost";
+                            variant: "outline";
                             scale: 1;
                             size: 36px;
                             clicked => { root.batch-open-task-manager(); }
@@ -845,7 +845,7 @@ export component BatchView inherits Rectangle {
                         if root.show-tear-off : IconBtn {
                             icon: "copy";
                             tip: "Lepas";
-                            variant: "ghost";
+                            variant: "outline";
                             scale: 1;
                             size: 36px;
                             clicked => { root.batch-tear-off-center(); }
@@ -1372,7 +1372,10 @@ export component BatchView inherits Rectangle {
                         vertical-stretch: 0;
                         spacing: root.list-narrow ? 4px * root.ui-scale : 6px * root.ui-scale;
                         HorizontalLayout {
-                            spacing: 8px;
+                            // 6px saat sempit (8 Des 2026): dengan 4 ikon aksi
+                            // sebaris, spacing 8px membuat ikon LEPAS terpotong
+                            // di tepi panel 500px.
+                            spacing: root.list-narrow ? 6px : 8px;
                             TextField {
                                 placeholder: "Cari nama sekolah…";
                                 text: root.reguler-filter;
@@ -1383,14 +1386,14 @@ export component BatchView inherits Rectangle {
                                 // Tier sempit (<770px) turun ke 120px:
                                 // kotak cari tetap bisa diketik saat
                                 // dropdown bulan 150px + aksi ikut.
-                                min-width: root.tree-tight ? 50px : (root.list-narrow ? 120px : 160px);
+                                min-width: root.tree-tight ? 50px : (root.list-narrow ? 96px : 160px);
                             }
                             ComboBox {
                                 // Lebar 180/200px (1 Des 2026): "03
                                 // SEPTEMBER 2026" (16 karakter) meng-elide
                                 // di 140/160px — popup ikut melebar
                                 // (lebar popup = lebar ComboBox, min 120).
-                                width: root.tree-tight ? 88px : (root.list-narrow ? 150px : (root.narrow ? 180px : 200px));
+                                width: root.tree-tight ? 88px : (root.list-narrow ? 128px : (root.narrow ? 180px : 200px));
                                 model: root.reguler-months;
                                 current-index <=> root.reguler-month-idx;
                                 // Mode popup (PR #3): daftar bulan overlay
@@ -1413,22 +1416,54 @@ export component BatchView inherits Rectangle {
                                 // punya glyph itu, PR #12); pakai icon
                                 // "refresh" (Hairline) supaya terbaca.
                                 icon: "refresh";
-                                variant: "ghost";
+                                variant: "outline";
                                 scale: 1;
                                 size: 36px;
                                 clicked => { root.reguler-selected-idx = -1; root.batch-reguler-refresh(); }
                             }
+                            if root.list-narrow && !root.tree-tight : IconBtn {
+                                icon: "folder-open";
+                                tip: "Buka folder sekolah";
+                                variant: "outline";
+                                scale: 1;
+                                size: 36px;
+                                clicked => { root.batch-open-folder-manual(); }
+                            }
+                            if root.list-narrow && !root.tree-tight : IconBtn {
+                                icon: "settings";
+                                tip: "Kelola";
+                                variant: "outline";
+                                scale: 1;
+                                size: 36px;
+                                clicked => { root.batch-reguler-manage(); }
+                            }
+                            if root.list-narrow && !root.tree-tight : IconBtn {
+                                icon: "menu";
+                                tip: "Tugas";
+                                variant: "outline";
+                                scale: 1;
+                                size: 36px;
+                                clicked => { root.batch-open-task-manager(); }
+                            }
+                            if root.list-narrow && !root.tree-tight && root.show-tear-off : IconBtn {
+                                icon: "copy";
+                                tip: "Lepas";
+                                variant: "outline";
+                                scale: 1;
+                                size: 36px;
+                                clicked => { root.batch-tear-off-center(); }
+                            }
                             if !root.list-narrow : Btn {
                                 label: "BUKA";
                                 icon: "folder-open";
-                                variant: "ghost";
+                                variant: "outline";
                                 scale: 1;
                                 width: Design.btn-w-md;
                                 clicked => { root.batch-open-folder-manual(); }
                             }
                             if !root.list-narrow : Btn {
                                 label: "KELOLA";
-                                variant: "ghost";
+                                variant: "outline";
                                 scale: 1;
                                 width: Design.btn-w-md;
                                 clicked => { root.batch-reguler-manage(); }
@@ -1436,7 +1471,7 @@ export component BatchView inherits Rectangle {
                             if !root.list-narrow : Btn {
                                 label: "TUGAS";
                                 icon: "menu";
-                                variant: "ghost";
+                                variant: "outline";
                                 scale: 1;
                                 width: Design.btn-w-md;
                                 clicked => { root.batch-open-task-manager(); }
@@ -1444,7 +1479,7 @@ export component BatchView inherits Rectangle {
                             if !root.list-narrow && root.show-tear-off : Btn {
                                 label: "LEPAS";
                                 icon: "copy";
-                                variant: "ghost";
+                                variant: "outline";
                                 scale: 1;
                                 width: Design.btn-w-md;
                                 clicked => { root.batch-tear-off-center(); }
@@ -1456,7 +1491,7 @@ export component BatchView inherits Rectangle {
                             IconBtn {
                                 icon: "folder-open";
                                 tip: "Buka folder sekolah";
-                                variant: "ghost";
+                                variant: "outline";
                                 scale: 1;
                                 size: 36px;
                                 clicked => { root.batch-open-folder-manual(); }
@@ -1464,7 +1499,7 @@ export component BatchView inherits Rectangle {
                             IconBtn {
                                 icon: "settings";
                                 tip: "Kelola";
-                                variant: "ghost";
+                                variant: "outline";
                                 scale: 1;
                                 size: 36px;
                                 clicked => { root.batch-reguler-manage(); }
@@ -1472,7 +1507,7 @@ export component BatchView inherits Rectangle {
                             IconBtn {
                                 icon: "menu";
                                 tip: "Tugas";
-                                variant: "ghost";
+                                variant: "outline";
                                 scale: 1;
                                 size: 36px;
                                 clicked => { root.batch-open-task-manager(); }
@@ -1480,55 +1515,13 @@ export component BatchView inherits Rectangle {
                             if root.show-tear-off : IconBtn {
                                 icon: "copy";
                                 tip: "Lepas";
-                                variant: "ghost";
+                                variant: "outline";
                                 scale: 1;
                                 size: 36px;
                                 clicked => { root.batch-tear-off-center(); }
                             }
                         }
-                        if root.list-narrow && !root.tree-tight : HorizontalLayout {
-                            alignment: end;
-                            IconBtn {
-                                icon: "folder-open";
-                                tip: "Buka folder sekolah";
-                                variant: "ghost";
-                                scale: 1;
-                                size: 36px;
-                                clicked => { root.batch-open-folder-manual(); }
-                            }
-                            // Tier sempit: tombol memakai lebar "sm" (76px)
-                            // — dulu btn-w-md (110px) sehingga KELOLA +
-                            // TUGAS + LEPAS = 346px meluber dan label
-                            // ketiga terpotong jadi "LE..." di panel
-                            // sempit (keluhan 7 Des 2026).
-                            spacing: 6px;
-                            Btn {
-                                label: "KELOLA";
-                                variant: "ghost";
-                                scale: 1;
-                                small: true;
-                                width: Design.btn-w-sm;
-                                clicked => { root.batch-reguler-manage(); }
-                            }
-                            Btn {
-                                label: "TUGAS";
-                                icon: "menu";
-                                variant: "ghost";
-                                scale: 1;
-                                small: true;
-                                width: Design.btn-w-sm;
-                                clicked => { root.batch-open-task-manager(); }
-                            }
-                            if root.show-tear-off : Btn {
-                                label: "LEPAS";
-                                icon: "copy";
-                                variant: "ghost";
-                                scale: 1;
-                                small: true;
-                                width: Design.btn-w-sm;
-                                clicked => { root.batch-tear-off-center(); }
-                            }
-                        }
+
                     }
 
                     // Status scan ("N sekolah") TIDAK lagi jadi baris

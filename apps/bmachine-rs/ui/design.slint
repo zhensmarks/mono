@@ -279,6 +279,10 @@ export component Btn inherits Rectangle {
     property <bool> is-ghost: variant == "ghost";
     property <bool> is-danger: variant == "danger";
     property <bool> is-accent: variant == "accent";
+    // "outline" (8 Des 2026, abeng: tombol header harus ber-border
+    // supaya selaras dengan field cari / dropdown): latar transparan
+    // + garis 1px warna border tombol sekunder.
+    property <bool> is-outline: variant == "outline";
 
     // Sakuga (§22.1, rework PR #13 — bahasa galeri sakuga-vfx):
     // tombol = kartu manga: outline tebal sk-ink + shadow offset
@@ -351,12 +355,14 @@ export component Btn inherits Rectangle {
             : is-danger ? (touch.has-hover ? Design.btn-danger-bg-hover : Design.btn-danger-bg)
             : is-accent ? Design.card-bg
             : is-ghost ? (touch.pressed ? Design.ghost-pressed : touch.has-hover ? Design.ghost-hover : transparent)
+            : is-outline ? (touch.pressed ? Design.ghost-pressed : touch.has-hover ? Design.ghost-hover : transparent)
             : (touch.pressed ? Design.btn-secondary-bg-pressed : touch.has-hover ? Design.btn-secondary-bg-hover : Design.btn-secondary-bg);
         border-width: root.sk ? 2px : (is-primary ? 0px : 1px);
         border-color: root.sk ? (is-danger ? Design.btn-danger-border : is-ghost ? transparent : Design.sk-ink)
             : is-danger ? Design.btn-danger-border
             : is-accent ? Design.accent
             : is-ghost ? transparent
+            : is-outline ? Design.btn-secondary-border
             : Design.btn-secondary-border;
 
         animate background { duration: Design.anim-normal; easing: ease-out; }
@@ -484,6 +490,7 @@ export component IconBtn inherits Rectangle {
     property <bool> is-ghost: variant == "ghost";
     property <bool> is-danger: variant == "danger";
     property <bool> is-accent: variant == "accent";
+    property <bool> is-outline: variant == "outline";
 
     width: size * scale;
     height: size * scale;
@@ -533,6 +540,7 @@ export component IconBtn inherits Rectangle {
         border-radius: Design.radius-sm * scale;
         background: is-danger ? (touch.has-hover ? Design.btn-danger-bg-hover : Design.btn-danger-bg)
             : is-ghost ? (touch.pressed ? Design.ghost-pressed : touch.has-hover ? Design.ghost-hover : transparent)
+            : is-outline ? (touch.pressed ? Design.ghost-pressed : touch.has-hover ? Design.ghost-hover : transparent)
             : is-accent ? Design.accent-subtle
             : (touch.pressed ? Design.btn-secondary-bg-pressed : touch.has-hover ? Design.btn-secondary-bg-hover : Design.btn-secondary-bg);
         border-width: root.sk ? 2px : (is-ghost ? 0px : 1px);

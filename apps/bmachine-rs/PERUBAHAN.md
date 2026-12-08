@@ -1,3 +1,22 @@
+## 0.3.40 — 8 Des 2026: header Forja Reguler satu baris + border tombol
+
+Abeng: "dibuat sama juga ya untuk di forja reguler, dan tombol tombolnya tolong
+adakan border tombol agar selaras".
+
+- `ui/design.slint`: varian tombol baru `outline` untuk `Btn` dan `IconBtn` —
+  latar transparan (hover/pressed sama seperti ghost) TAPI border 1px
+  `btn-secondary-border`. Ghost lama border-nya transparan sehingga tombol
+  header tampak "melayang" di samping field cari/dropdown yang ber-border.
+- `ui/batch.slint` header Forja Reguler: baris kedua mode sempit
+  (`list-narrow`, tombol `small: true`) DIHAPUS; BUKA/KELOLA/TUGAS/LEPAS jadi
+  `IconBtn` 36px SEBARIS dengan kotak cari + dropdown bulan + refresh
+  (ikon folder-open / settings / menu / copy, semua bertooltip).
+- Semua tombol header (tree Forja/Kelola + Reguler, termasuk tier sempit dan
+  ikon inline) memakai varian `outline` — 9 tombol per header. KIRIM dan
+  DUPLIKAT PSD tetap `secondary` (aksi utama sengaja menonjol).
+- Gelombang uji VM: jendela 800x560 (panel kiri ~500px) -> DAFTAR satu baris
+  dengan border; tree Forja juga satu baris.
+
 ## 0.3.39 — 8 Des 2026: header Forja (Kelola) satu baris di jendela sempit
 
 Abeng: "buat agar header forja kelola 1 baris saja dong" (screenshot jendela
