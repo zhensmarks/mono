@@ -697,6 +697,52 @@ export component BatchView inherits Rectangle {
                             enabled: root.batch-working-set-idx >= 0;
                             clicked => { root.batch-working-set-remove(); }
                         }
+                        // Mode sempit (abeng 8 Des 2026: "header forja kelola 1
+                        // baris saja"): DAFTAR/TUGAS/KIRIM/DUPLIKAT/LEPAS jadi
+                        // ikon 36px SEBARIS dengan dropdown — dulu turun ke baris
+                        // kedua sehingga header memakan tinggi tree.
+                        if root.tree-narrow && !root.tree-tight : IconBtn {
+                            icon: "chevron-left";
+                            tip: "Kembali ke Daftar";
+                            variant: "ghost";
+                            scale: 1;
+                            size: 36px;
+                            clicked => { root.batch-back-to-list(); }
+                        }
+                        if root.tree-narrow && !root.tree-tight : IconBtn {
+                            icon: "menu";
+                            tip: "Tugas";
+                            variant: "ghost";
+                            scale: 1;
+                            size: 36px;
+                            clicked => { root.batch-open-task-manager(); }
+                        }
+                        if root.tree-narrow && !root.tree-tight : IconBtn {
+                            icon: "zap";
+                            tip: "Kirim";
+                            variant: "secondary";
+                            scale: 1;
+                            size: 36px;
+                            enabled: root.batch-has-snap && !root.batch-running;
+                            clicked => { root.batch-run-snap(); }
+                        }
+                        if root.tree-narrow && !root.tree-tight : IconBtn {
+                            icon: "file-plus";
+                            tip: "Duplikat PSD";
+                            variant: "secondary";
+                            scale: 1;
+                            size: 36px;
+                            enabled: root.has-manifest && !root.batch-running;
+                            clicked => { root.batch-run-script("buat_master_duplikat"); }
+                        }
+                        if root.tree-narrow && !root.tree-tight && root.show-tear-off : IconBtn {
+                            icon: "copy";
+                            tip: "Lepas";
+                            variant: "ghost";
+                            scale: 1;
+                            size: 36px;
+                            clicked => { root.batch-tear-off-center(); }
+                        }
                         // Tombol aksi di-inline dengan lebar eksplisit
                         // (lihat catatan di atas BatchView): di dalam
                         // komponen layout Btn ikut melebar + menyebar
@@ -805,57 +851,7 @@ export component BatchView inherits Rectangle {
                             clicked => { root.batch-tear-off-center(); }
                         }
                     }
-                    if root.tree-narrow && !root.tree-tight : HorizontalLayout {
-                        alignment: end;
-                        spacing: 4px;
-                        Btn {
-                            label: "‹ DAFTAR";
-                            variant: "ghost";
-                            scale: 1;
-                            small: true;
-                            min-width: Design.btn-w-sm;
-                            horizontal-stretch: 0;
-                            clicked => { root.batch-back-to-list(); }
-                        }
-                        Btn {
-                            label: "TUGAS";
-                            variant: "ghost";
-                            scale: 1;
-                            small: true;
-                            min-width: Design.btn-w-sm;
-                            horizontal-stretch: 0;
-                            clicked => { root.batch-open-task-manager(); }
-                        }
-                        Btn {
-                            label: "→ KIRIM";
-                            variant: "secondary";
-                            scale: 1;
-                            small: true;
-                            min-width: Design.btn-w-sm;
-                            horizontal-stretch: 0;
-                            enabled: root.batch-has-snap && !root.batch-running;
-                            clicked => { root.batch-run-snap(); }
-                        }
-                        Btn {
-                            label: "DUPLIKAT";
-                            variant: "secondary";
-                            scale: 1;
-                            small: true;
-                            min-width: Design.btn-w-sm;
-                            horizontal-stretch: 0;
-                            enabled: root.has-manifest && !root.batch-running;
-                            clicked => { root.batch-run-script("buat_master_duplikat"); }
-                        }
-                        if root.show-tear-off : Btn {
-                            label: "LEPAS";
-                            variant: "ghost";
-                            scale: 1;
-                            small: true;
-                            min-width: Design.btn-w-sm;
-                            horizontal-stretch: 0;
-                            clicked => { root.batch-tear-off-center(); }
-                        }
-                    }
+
                 }
 
                 // Dua panel explorer (SOURCE kiri, OUTPUT kanan).

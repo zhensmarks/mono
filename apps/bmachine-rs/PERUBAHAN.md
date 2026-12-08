@@ -1,3 +1,18 @@
+## 0.3.39 — 8 Des 2026: header Forja (Kelola) satu baris di jendela sempit
+
+Abeng: "buat agar header forja kelola 1 baris saja dong" (screenshot jendela
+~800px: dropdown di baris 1, tombol DAFTAR/TUGAS/KIRIM/DUPLIKAT/LEPAS turun ke
+baris 2 sehingga header memakan tinggi tree).
+
+- `ui/batch.slint`: baris kedua mode sempit (tombol teks `small: true`)
+  DIHAPUS. Saat `tree-narrow` (< 650px) kelima aksi jadi `IconBtn` 36px
+  SEBARIS dengan dropdown + tombol ×: chevron-left (Daftar), menu (Tugas),
+  zap (Kirim), file-plus (Duplikat PSD), copy (Lepas) — semuanya punya
+  tooltip `tip`, status enabled sama seperti tombol teksnya.
+- Tier `tree-tight` (< 340px) tetap punya baris ikonnya sendiri; ikon inline
+  di-gate `tree-narrow && !tree-tight` supaya tidak dobel.
+- Lebar >= 650px tidak berubah: tombol berlabel seperti sebelumnya.
+
 ## 0.3.38 — 8 Des 2026: OUTPUT "(pending)" untuk sekolah di dalam folder bulan
 
 Laporan abeng (screenshot): sekolah dari shortcut terbaca, tapi panel OUTPUT
