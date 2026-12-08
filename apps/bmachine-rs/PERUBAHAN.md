@@ -1,3 +1,25 @@
+## 0.3.34 — 8 Des 2026: Replace di menu konteks disamakan dengan C#
+
+Abeng: "tambahkan replace yang ada di logika context menu di c#".
+
+Rujukan C# (`apps/bmachine/src/BMachine.UI/Views/DashboardView.axaml`
+template SOURCE/OUTPUT + `BatchViewModel.ReplaceSourceAuto/ReplaceOutputAuto/
+ReplaceSourceManual/ReplaceOutputManual`):
+
+- **Replace (Auto) kini juga ada di panel OUTPUT.** Sebelumnya overlay Rust
+  membatasi Replace ke SOURCE (`ctx-panel != "OUTPUT"`), padahal C# punya
+  `ReplaceOutputAutoCommand` di menu OUTPUT (parameternya beda sisi:
+  OUTPUT -> cari pasangan SOURCE). Handler Rust sudah generik per panel
+  (`batch::resolve_replace_pairs`), jadi cukup membuka visibilitasnya.
+- **Menu file vs folder disamakan dengan C#**: `New Subfolder…` dan
+  `Copy Path` hanya tampil untuk node DIREKTORI (`show-dir-actions`),
+  Replace hanya untuk direktori; file hanya Kunci/Delete/Tutup.
+  Sebelumnya file menampilkan New Subfolder + Copy Path.
+- Replace (Auto) tetap memakai seleksi multi (C# `SelectedSourceItems`/
+  `SelectedOutputItems`): kalau >1 folder terpilih, semua diproses.
+- Replace (Manual) dipertahankan (sudah ada di port; C# punya command-nya
+  walau tidak dipasang di menu XAML).
+
 ## 0.3.33 — 8 Des 2026: menu konteks di jendela kecil + ukur delay
 
 Uji 520x400 (tree sempit) atas permintaan abeng: "context menu kepotong atau

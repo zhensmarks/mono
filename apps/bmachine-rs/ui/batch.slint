@@ -289,6 +289,9 @@ component BatchCtxMenu inherits CtxMenu {
     in property <string> menu-title: "";
     in property <bool> show-replace: false;
     in property <bool> show-copy-output: false;
+    // C# (DashboardView.axaml, template CHILD): "New Subfolder…" dan
+    // "Copy Path" hanya untuk node DIREKTORI. File hanya Delete.
+    in property <bool> show-dir-actions: true;
     // Locker (29 Nov 2026): KUNCI bila node bisa dikunci (file
     // bukan .dma / folder berisi file bukan .dma); BUKA KUNCI bila
     // node sudah terkunci (file .dma / folder berisi .dma).
@@ -317,6 +320,7 @@ component BatchCtxMenu inherits CtxMenu {
 
     CtxItem {
         label: "New Subfolder…";
+        visible: root.show-dir-actions;
         clicked => { root.new-subfolder(); }
     }
     CtxItem {
@@ -331,6 +335,7 @@ component BatchCtxMenu inherits CtxMenu {
     }
     CtxItem {
         label: "Copy Path";
+        visible: root.show-dir-actions;
         clicked => { root.copy-path(); }
     }
     CtxItem {
@@ -1810,7 +1815,8 @@ export component BatchView inherits Rectangle {
             x: max(8px - root.absolute-position.x, min(root.ctx-panel-x + 8px, root.win-width - self.width - 8px - root.absolute-position.x));
             y: max(8px - root.absolute-position.y, min(root.ctx-panel-y + 56px, root.win-height - self.height - 8px - root.absolute-position.y));
             menu-title: root.ctx-node;
-            show-replace: root.ctx-is-dir && root.ctx-panel != "OUTPUT";
+            show-replace: root.ctx-is-dir;
+            show-dir-actions: root.ctx-is-dir;
             show-copy-output: root.ctx-panel == "OUTPUT";
             show-lock: root.ctx-can-lock;
             show-unlock: root.ctx-has-locked;
