@@ -317,20 +317,24 @@ Aturan:
 ## 7. NavTab — Tab Navigasi
 
 Komponen `NavTab` (`ui/design.slint`). **Lebar mengikuti isi**
-(label + padding horizontal 14px × scale) — jangan pernah
-set lebar eksplisit di tab. Tinggi 32px × scale. Label
-ExtraBold 12px, letter-spacing 1px, selalu di tengah (horizontal
-+ vertikal).
+(label + padding horizontal 12px × scale) — jangan pernah
+set lebar eksplisit di tab. Tinggi 36px × scale. Label
+ExtraBold 11px, letter-spacing 0.5px, selalu di tengah (horizontal
++ vertikal) dan **selalu tampil** (bukan ikon-saja saat tidak aktif).
 
-Gaya aktif (gaya Trello, contoh abeng 26 Nov 14:18):
+Gaya aktif = SAMA dengan `TrelloTab` di panel samping
+(`ui/windows.slint`) — satu bahasa visual untuk tab dashboard dan
+tab panel (permintaan abeng 8 Des 2026):
 
-- Latar `accent-subtle` (biru gelap samar) + teks warna aksen.
-- Garis indikator aksen 20×3px, diposisikan **ABSOLUT** di bawah
-  tengah tab (`x = (parent.width − 20px×scale) / 2`,
-  `y = parent.height − 5px×scale`) — di luar alur layout teks,
-  supaya label tetap di tengah sempurna.
-- Hover (tidak aktif) = latar `bg-hover`, teks tetap biasa
-  (tidak pernah aksen saat hover).
+- Latar `accent-subtle` + teks `text-primary` (bukan aksen penuh).
+- Garis indikator aksen 14×3px, diposisikan **ABSOLUT** di bawah
+  tengah tab (`x = (parent.width − 14px×scale) / 2`,
+  `y = parent.height − 3px×scale`).
+- Hover / ditekan (tidak aktif) = latar `bg-hover`, teks
+  `text-secondary`; tidak ada animasi highlight, tidak ada
+  perubahan lebar label, tidak ada efek puff/terangkat Sakuga.
+- Alasan: highlight harus terasa langsung. Animasi lebar label
+  200ms + `y` spring membuat perpindahan tab terasa tertinggal.
 
 Nav pill (wadah tab): kartu radius 8, padding 4; pill **mengikuti
 isi** — lebar pill = `preferred-width` layout dalamnya (tombol

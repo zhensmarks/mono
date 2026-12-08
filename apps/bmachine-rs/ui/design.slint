@@ -2106,84 +2106,53 @@ export component FlyoutItem inherits Rectangle {
 }
 
 // ============================================================
-// NavTab — pill navigasi (HOME / BATCH / LOCKER).
-// Aktif: bg accent-subtle + teks accent. Nonaktif: teks biasa.
+// NavTab — tab navigasi dashboard (HOME / Forja).
+// Gaya = TrelloTab panel samping (windows.slint): label selalu tampil,
+// aktif = bg accent-subtle + garis aksen bawah. Tanpa animasi highlight.
 // ============================================================
 export component NavTab inherits Rectangle {
     in property <string> label;
     in property <bool> selected;
     in property <string> icon: "";
-    // Nonaktif (7 Des 2026) — tab yang belum tersedia diredupkan & tak bisa diklik.
     in property <bool> enabled: true;
-    // Skala fluid: mengikuti ukuran window (1 = ukuran desain).
     in property <float> scale: 1;
     callback clicked();
 
-    // Sakuga (PR #13, galeri tabs): tab terpilih terangkat + label
-    // lebih bold/miring + gugus puff kecil di tepi atas saat pindah.
-    // select-t (gerak, spring) + select-fade (opacity) terpisah.
-    in-out property <bool> select-fx-active: false;
-    in-out property <float> select-t: 0;
-    in-out property <float> select-fade: 1;
-
-    animate select-t { duration: 260ms; easing: spring(0.55); }
-    animate select-fade { duration: 280ms; easing: ease-out; }
-    animate y { duration: 180ms; easing: spring(0.6); }
-
-    changed select-fx-active => {
-        if (root.select-fx-active) {
-            root.select-t = 1;
-            root.select-fade = 0;
-        } else {
-            root.select-t = 0;
-            root.select-fade = 1;
-        }
-    }
-
-    changed selected => {
-        if (root.selected && Design.sk-active && !Design.sk-reduce-motion) {
-            root.select-fx-active = true;
-        }
-    }
-
-    select-fx-off := Timer {
-        interval: 450ms;
-        running: root.select-fx-active;
-        triggered => { root.select-fx-active = false; }
-    }
-
-    height: 40px * scale;
+    // Dashboard navigation follows the production TrelloTab style.
+    // Stable labels and immediate feedback; no geometry/selection animation.
+    height: 36px * scale;
     opacity: root.enabled ? 1 : 0.45;
-    // Terangkat saat terpilih (Sakuga saja) — galeri sakuga-tabs:
-    // tab aktif adalah pelat terangkat yang menonjol ke atas strip
-    // (naik ~5px). Dulu hanya 1px (terlalu halus, abeng 19:23:
-    // "kenapa ga di terapin?") — kini 4px supaya benar-benar
-    // terlihat menonjol. Host nav (44px) tidak clip, jadi tab
-    // menonjol 2px di atas kapsul — efek pelat terangkat galeri.
-    y: (Design.sk-active && selected) ? -4px * scale : 0px;
-    // Rounded active highlight is a capsule nested inside the capsule nav host.
-    // Sakuga (29 Nov 2026, abeng 11:20): highlight terpilih HARUS
-    // se-bentuk kapsul luar — kapsul luar Sakuga 6px (nav-pill-radius)
-    // tapi highlight selalu pill 999px = oval di dalam kotak, terlihat
-    // aneh. Ikuti nav-pill-radius (pola main.slint:3636): default 999px
-    // tetap pill, Sakuga 6px = sudut tajam konsisten. BUKAN fitur
-    // pengaturan rounded user (itu untuk nanti).
-    background: selected ? Design.nav-selected-bg : (touch.has-hover ? Design.bg-hover : transparent);
-    border-radius: min(Design.nav-pill-radius, Design.radius-pill);
-    // Sakuga: outline tebal sk-ink di tab terpilih.
-    border-width: (Design.sk-active && selected) ? 2px : 0px;
-    border-color: Design.sk-ink;
+    background: selected ? Design.accent-subtle : (touch.pressed || touch.has-hover ? Design.bg-hover : transparent);
+    border-radius: Design.radius-sm;
 
-    animate background { duration: Design.anim-normal; easing: ease-out; }
+    HorizontalLayout {
+        width: 100%; height: 100%;
+        padding-left: 12px * scale;
+        padding-right: 12px * scale;
+        alignment: center;
+        Text {
+            text: root.label;
+            font-size: 11px * scale;
+            font-weight: 800;
+            letter-spacing: 0.5px * scale;
+            color: root.selected ? Design.text-primary : Design.text-secondary;
+            vertical-alignment: center;
+        }
+    }
 
-    // Fokus keyboard (7 Des 2026): Tab + Enter/Space memilih tab.
+    Rectangle {
+        x: (parent.width - 14px * scale) / 2;
+        y: parent.height - 3px * scale;
+        width: 14px * scale; height: 3px * scale;
+        background: Design.accent;
+        border-radius: 1.5px * scale;
+        visible: root.selected;
+    }
+
     fs := FocusScope {
-        x: 0px;
-        y: 0px;
-        width: 100%;
-        height: 100%;
-        focus-on-click: false;
+        width: 100%; height: 100%;
         enabled: root.enabled;
+        focus-on-click: false;
         key-pressed(ev) => {
             if (ev.text == " " || ev.text == "\n") {
                 root.clicked();
@@ -2192,89 +2161,15 @@ export component NavTab inherits Rectangle {
             return reject;
         }
     }
-
-    // Gugus puff kecil di tepi atas saat tab terpilih (Sakuga).
-    if root.select-fx-active : Rectangle {
-        for puff[i] in 3 : Rectangle {
-            property <length> px: parent.width / 2 + (i - 1) * 12px;
-            x: px - self.width / 2;
-            y: -4px - 8px * root.select-t;
-            width: 7px;
-            height: 7px;
-            background: Math.mod(i, 2) == 0 ? Design.sk-purple : Design.sk-shadow;
-            border-radius: 999px;
-            opacity: root.select-fade;
-        }
-    }
-
-    // ATURAN IKON+TEKS (27 Nov 2026): SvgIcon punya height eksplisit,
-    // jadi di dalam HorizontalLayout ia nempel ke ATAS baris (bukan
-    // tengah) — `alignment: center` hanya menengahkan sumbu horizontal.
-    // Text tanpa height eksplisit di-stretch setinggi baris dan
-    // `vertical-alignment: center` menengahkan glyph-nya. Akibatnya
-    // ikon selalu ~8px di atas teks. Perbaikan: bungkus SvgIcon dengan
-    // VerticalLayout{alignment:center} (di-stretch setinggi baris,
-    // lalu menengahkan ikon) — pola yang sama dipakai GroupRow dan
-    // search field di settings.slint. Berlaku di SEMUA baris ikon+teks.
-    // Label dinamis (abeng 27 Nov 18:46): hanya tampil saat selected;
-    // saat tidak terpilih pill mengecil jadi ikon saja — lebar
-    // label-box dianimasikan (dynamic move), gap 7px ikut di dalam
-    // lebar itu supaya pill yang mengecil tetap simetris.
-    HorizontalLayout {
-        width: 100%;
-        height: 100%;
-        padding-left: 14px * scale;
-        padding-right: 14px * scale;
-        alignment: center;
-
-        VerticalLayout {
-            alignment: center;
-            if icon == "layers" : SvgIcon {
-                name: "layers";
-                size: 16px * scale;
-                icon-color: selected ? Design.nav-selected-fg : Design.nav-unselected-fg;
-            }
-            if icon == "home" : SvgIcon {
-                name: "home";
-                size: 16px * scale;
-                icon-color: selected ? Design.nav-selected-fg : Design.nav-unselected-fg;
-            }
-        }
-        label-box := Rectangle {
-            width: selected ? label-text.preferred-width + 7px * scale : 0px;
-            clip: true;
-            animate width { duration: 200ms; easing: ease-out; }
-            label-text := Text {
-                x: 7px * scale;
-                height: 100%;
-                text: label;
-                font-size: 12px * scale;
-                font-weight: 800;
-                // Sakuga: label tab miring ala galeri.
-                font-italic: Design.sk-active;
-                letter-spacing: 0.6px * scale;
-                color: selected ? Design.nav-selected-fg : Design.nav-unselected-fg;
-                vertical-alignment: center;
-            }
-        }
-    }
-
-    // TouchArea PALING AKHIR (lihat Btn): HorizontalLayout di
-    // atasnya menelan press/hover bila TouchArea dideklarasi
-    // lebih dulu (terbukti verifikasi GUI 30 Nov 2026).
     if fs.has-focus && root.enabled : Rectangle {
-        x: 0px;
-        y: 0px;
-        width: 100%;
-        height: 100%;
+        width: 100%; height: 100%;
         background: transparent;
         border-color: Design.accent;
         border-width: 2px;
-        border-radius: min(Design.nav-pill-radius, Design.radius-pill);
+        border-radius: Design.radius-sm;
     }
     touch := TouchArea {
-        width: 100%;
-        height: 100%;
+        width: 100%; height: 100%;
         enabled: root.enabled;
         mouse-cursor: pointer;
         clicked => { root.clicked(); }

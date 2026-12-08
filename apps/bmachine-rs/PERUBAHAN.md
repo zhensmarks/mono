@@ -1,3 +1,31 @@
+## 0.3.26 — 8 Des 2026: navigasi dashboard seragam dengan tab Trello
+
+Diminta abeng: "ubah style navigasi dashboard agar lebih interaktif, tidak
+ada delay highlight-nya" lalu "samakan saja dengan style trello panel samping".
+
+- `ui/design.slint` — `NavTab` ditulis ulang mengikuti `TrelloTab`
+  (`ui/windows.slint`): label SELALU tampil (dulu label hanya muncul saat
+  terpilih dan lebarnya dianimasikan 200ms), tinggi 36px×scale, padding
+  horizontal 12px×scale, aktif = `accent-subtle` + teks `text-primary` +
+  garis aksen 14×3px di bawah, hover/ditekan = `bg-hover`.
+- Dihapus: animasi `animate width 200ms` pada label, `animate y` spring,
+  `select-t`/`select-fade`, puff Sakuga `for puff[i] in 3`, border `sk-ink`
+  pada tab terpilih. Tidak ada lagi animasi pada highlight maupun geometri
+  tab — status aktif berubah pada frame berikutnya.
+- Dihapus properti `icon` di pemakaian `NavTab` (`ui/main.slint`) — tab
+  sekarang teks saja seperti tab Trello (FILES/MASTER/DOC, EDITING/REVISI).
+- `ui/main.slint` — padding vertikal kapsul nav 2px → 4px supaya tab 36px
+  tetap terpusat di kapsul 44px.
+- `src/main.rs` — flag QA `--qa-theme=<preset>` (mis. `sakuga`) menerapkan
+  tema di memori saja, tidak menulis setting user; dipakai untuk mengukur
+  dan memotret kondisi tema yang benar-benar dipakai user.
+- Bukti VM (`Win10LTSC-Dev`, exe hash `745711315428882d…`, tema Sakuga,
+  `--size=980x620`): klik tab → frame pertama 28ms setelah pointer-up sudah
+  menunjukkan highlight DAN halaman Forja final (diff piksel nav = 0);
+  `--size=520x400` label HOME/KAZE utuh tanpa clipping/overflow.
+- Belum: pengukuran click-to-present lintas 30 transisi pada mesin user.
+  Lag yang dilaporkan user tidak berhasil direproduksi di VM.
+
 ## 0.3.25 — perbaikan dasar komponen UI
 - TextField: disabled mematikan input; placeholder tetap terlihat saat kosong/fokus; accessible-label memakai placeholder.
 - Btn/IconBtn: role dan nama aksesibilitas; IconBtn menerima varian accent. BatchScriptChip memakai enabled asli, bukan opacity/guard manual.

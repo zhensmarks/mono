@@ -31712,6 +31712,12 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.window().set_size(slint::PhysicalSize::new(w, h));
     }
 
+    // QA theme override is in-memory only; it does not save user settings.
+    if let Some(preset) = std::env::args().find_map(|a| a.strip_prefix("--qa-theme=").map(str::to_owned)) {
+        theme::apply_preset(&ui, &preset).expect("valid QA theme preset");
+        theme::apply_appearance(&ui).expect("valid QA appearance");
+    }
+
     // QA/report: --batch-filter=<teks> — isi kolom cari Daftar saja
     // (tabel tampil, tree TIDAK dibuka), untuk screenshot/ukur.
     if let Some(q) = batch_filter_arg.clone() {

@@ -2919,14 +2919,13 @@ export component AppWindow inherits Window {
                     height: 100%;
                     padding-left: 6px * root.ui-scale;
                     padding-right: 6px * root.ui-scale;
-                    padding-top: 2px * root.ui-scale;
-                    padding-bottom: 2px * root.ui-scale;
+                    padding-top: 4px * root.ui-scale;
+                    padding-bottom: 4px * root.ui-scale;
                     spacing: 6px * root.ui-scale;
                     alignment: center;
 
                     NavTab {
                         label: "HOME";
-                        icon: "home";
                         selected: root.current-tab == "HOME";
                         scale: root.ui-scale;
                         clicked => { root.current-tab = "HOME"; root.show-flyout = false; root.list-category = ""; root.selected-card = ""; root.add-manual-open = false; root.detail-panel = ""; root.detail-added-count = 0; root.detail-comment-draft = ""; }
@@ -2935,7 +2934,6 @@ export component AppWindow inherits Window {
                         label: Design.forja-name-upper;
                         selected: root.current-tab == "BATCH";
                         scale: root.ui-scale;
-                        icon: "layers";
                         clicked => { root.current-tab = "BATCH"; root.show-flyout = false; root.list-category = ""; root.selected-card = ""; root.add-manual-open = false; root.detail-panel = ""; root.detail-added-count = 0; root.detail-comment-draft = ""; }
                     }
                 }
