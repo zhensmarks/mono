@@ -23,7 +23,34 @@ tutup bukan buka lagi — semua komponen yang ada dong".
   menu kolom Spreadsheet, preset Trello, pemilih ikon radial) tidak berubah.
 - Test unit `src/popup.rs`: `dismiss_guard_blocks_only_the_same_popup`,
   `dismiss_guard_consumed_once`, `dismiss_guard_empty_never_blocks`,
-  `dismiss_guard_leaves_foreign_request_untouched`.
+  `dismiss_guard_leaves_foreign_request_untouched` (14 test popup lulus).
+- Verifikasi VM (`Win10LTSC-Dev`, biner rilis 0.3.32, sha256 `7c597f7f…`), klik
+  nyata di guest:
+  - Flyout profil: klik-1 avatar → terbuka, klik-2 → tertutup, klik-3 → terbuka,
+    klik-4 → tertutup (scan piksel header kartu: 15721 px vs 347 px).
+  - ComboBox working set Forja (mode popup): klik-1 → daftar terbuka
+    (1216 px berubah di bawah field), klik-2 → daftar tertutup
+    (0 px beda dari baseline).
+  - Flyout menampilkan versi `BmaSlint · 0.3.32` — biner uji = biner terbit.
+
+## 0.3.32 — 8 Des 2026: menu konteks tidak terpotong + tutup saat klik luar
+
+Abeng: "context menu masa kepotong sama tampilan, dropdown atau flyout di
+klik 2x harusnya tutup tidak mau menutup".
+
+- `ui/batch.slint`: menu konteks Forja (SOURCE/OUTPUT) DIPINDAH keluar dari
+  area tree yang `clip: true`. Sebelumnya menu dipotong tepi panel saat
+  ruang di bawah baris kurang. Sekarang satu overlay di level BatchView
+  (tidak ter-clip) yang mengambang di dekat panel yang diklik kanan, dengan
+  posisi dijepit ke dalam jendela (`min/max`) supaya tepi menu tidak pernah
+  keluar layar. Dua menu lama di dalam card dihapus.
+- `ui/main.slint`: layer penutup transparan yang muncul HANYA saat
+  `popup-open` atau `show-flyout`. Klik mana pun di window utama saat popup
+  /flyout terbuka = klik di luar → tutup (`close-popup-requested`,
+  `flyout-close-requested`). Ini yang membuat klik kedua pada trigger
+  benar-benar menutup, bukan sekadar mengaktifkan window utama.
+- Escape layer order tetap: popup OS → dialog → menu konteks → overlay view
+  → detail Trello → flyout.
 
 ## 0.3.31 — 8 Des 2026: navigasi keyboard standar di tree Forja
 
@@ -45,8 +72,11 @@ Lanjutan "perbaikan perilaku standar aplikasi".
   di `ui/main.slint` dan `ui/windows.slint`, handler Rust
   `batch_tree_key_action` (main.rs) dengan `batch_handle_double_click`
   untuk Enter.
-- Verifikasi VM: klik baris → tombol Down memindah highlight; End ke baris
-  terakhir; Esc menghapus highlight.
+- Fokus keyboard: klik baris memberi fokus ke FocusScope tree panel itu
+  (`tree-scope-source.focus()` / `tree-scope-output.focus()` di wiring
+  `row-clicked`). `focus-on-click` bawaan TIDAK cukup di sini — klik pada
+  TouchArea di dalam Flickable tidak memindahkan fokus, sehingga panah
+  tidak berpengaruh (terbukti di VM: seleksi tetap di baris yang sama).
 - Perilaku layer/overlay standar (8 Des 2026):
   - `act-close-overlay` kini menutup **menu konteks Forja** lebih dulu
     (`ctx-node != ""` → `batch-close-ctx()`), sebelum overlay/detail/flyout.

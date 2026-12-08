@@ -1018,7 +1018,7 @@ export component BatchView inherits Rectangle {
                                                 row-count-text: row.count-text;
                                                 row-locked: row.locked;
                                                 panel: "SOURCE";
-                                                row-clicked(panel, id) => { root.batch-row-clicked(panel, id); }
+                                                row-clicked(panel, id) => { tree-scope-source.focus(); root.batch-row-clicked(panel, id); }
                                                 row-right-down(panel, id) => { root.batch-row-right-down(panel, id); }
                                                 row-right-up(panel, id) => { root.batch-row-right-up(panel, id); }
                                                 row-toggle-expand(panel, id) => { root.batch-toggle-expand(panel, id); }
@@ -1189,7 +1189,7 @@ export component BatchView inherits Rectangle {
                                                 row-count-text: row.count-text;
                                                 row-locked: row.locked;
                                                 panel: "OUTPUT";
-                                                row-clicked(panel, id) => { root.batch-row-clicked(panel, id); }
+                                                row-clicked(panel, id) => { tree-scope-output.focus(); root.batch-row-clicked(panel, id); }
                                                 row-right-down(panel, id) => { root.batch-row-right-down(panel, id); }
                                                 row-right-up(panel, id) => { root.batch-row-right-up(panel, id); }
                                                 row-toggle-expand(panel, id) => { root.batch-toggle-expand(panel, id); }

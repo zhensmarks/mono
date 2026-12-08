@@ -5186,6 +5186,30 @@ export component AppWindow inherits Window {
         closed() => { root.toast = ""; }
     }
 
+    // ===== Penutup popup/flyout saat klik di luar (8 Des 2026) =====
+    // Abeng: "dropdown atau flyout di klik 2x harusnya tutup, tidak mau
+    // menutup". Popup/flyout adalah OS window terpisah, jadi klik pada
+    // window utama dulu hanya mengaktifkan window dan tidak menutup
+    // apa pun. Layer transparan ini muncul HANYA saat popup/flyout
+    // terbuka: klik mana pun di window utama = klik di luar → tutup
+    // (perilaku standar Windows; klik pertamanya memang dimakan).
+    if root.popup-open || root.show-flyout : Rectangle {
+        x: 0; y: 0; width: 100%; height: 100%;
+        background: transparent;
+        outside-dismiss := TouchArea {
+            x: 0; y: 0; width: 100%; height: 100%;
+            clicked => {
+                if (root.show-flyout) {
+                    root.show-flyout = false;
+                    root.flyout-close-requested();
+                }
+                if (root.popup-open) {
+                    root.close-popup-requested();
+                }
+            }
+        }
+    }
+
     // ===== Custom Titlebar (frameless drag + min/max/close) =====
     // Tampil saat gaya chrome "custom" / "wrapped" dan stage main.
     // Tombol kontrol = komponen WindowControls (gaya icons/dots,
