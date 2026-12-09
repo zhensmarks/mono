@@ -1,3 +1,26 @@
+## 0.3.45 — 9 Des 2026: deskripsi & komentar Trello bisa diblok seperti teks biasa
+
+Abeng: "perbaiki tampilan deskripsi dan komen ... teks pada umumnya yang bisa di
+blok tapi punya format tampilan dari trello".
+
+Akar: `src/markdown.rs` hanya menggabung paragraf POLOS jadi satu blok
+selectable; baris yang mengandung markup (bold/italic/link/mention) tetap
+dirender per-segmen — tiap segmen = TextInput sendiri, jadi drag-select cuma
+kena satu potongan kata.
+
+- `src/markdown.rs`: `make_row` dan jalur pemecahan segmen kini mengisi `text`
+  (versi POLOS, markup di-strip) untuk SEMUA baris — heading, list, quote.
+- `ui/trello-detail.slint`: `block-input` (TextInput read-only multi-baris)
+  jadi jalur utama; x/width ikut indent + marker, font heading (ukuran/tebal)
+  dipertahankan. Marker list ("•"/"1.") tetap Text terpisah (tidak ikut
+  terblok — perilaku Trello). Renderer segmen hanya dipakai bila baris tidak
+  punya teks polos. Blok kode tetap punya renderer mono sendiri.
+- Trade-off yang disadari: bold/italic/link INLINE dalam satu baris tampil
+  rata sebagai teks (struktur heading/list/quote/kode tetap). Ini harga dari
+  Slint 1.19 yang tidak punya rich text selectable; `@markdown()` hanya
+  mendukung inline (heading/kode/list ditolak parser-nya).
+- Tes: `cargo test markdown` 20 lulus.
+
 ## 0.3.44 — 9 Des 2026: tampilan awal Forja = TREE
 
 Abeng: "buat tampilan awal forja itu awalannya fitur tree dulu dong".

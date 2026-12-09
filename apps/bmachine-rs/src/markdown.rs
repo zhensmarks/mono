@@ -579,11 +579,17 @@ fn wrap_segments(
             while !rest.is_empty() {
                 let take = rest.len().min(MAX_SEGMENTS_PER_LINE);
                 let chunk: Vec<MdSeg> = rest.drain(..take).collect();
+                // `text` = versi POLOS (markup di-strip) supaya baris
+                // ini tetap selectable seperti teks biasa (keluhan
+                // abeng 9 Des 2026: deskripsi/komentar harus bisa
+                // diblok normal). Segmen bergaya tidak lagi dirender
+                // saat text terisi.
+                let plain: String = chunk.iter().map(|s| s.text.clone()).collect();
                 out.push(MdLine {
                     kind: row.kind,
                     indent: row.indent,
                     marker: if first_chunk { row.marker.clone() } else { String::new() },
-                    text: String::new(),
+                    text: plain,
                     segments: chunk,
                     gap: 0.0,
                 });
@@ -595,12 +601,16 @@ fn wrap_segments(
 }
 
 fn make_row(kind: MdLineKind, indent: i32, marker: &str, words: &[Word], gap: f32) -> MdLine {
+    let segments = words_to_segments(words);
+    // Teks polos untuk seleksi normal (markup dibuang): heading tebal /
+    // bullet ber-bold / baris ber-link tetap bisa diblok & Ctrl+C bersih.
+    let text: String = segments.iter().map(|s| s.text.clone()).collect();
     MdLine {
         kind,
         indent,
         marker: marker.to_string(),
-        text: String::new(),
-        segments: words_to_segments(words),
+        text,
+        segments,
         gap,
     }
 }

@@ -194,25 +194,47 @@ export component MarkdownView inherits VerticalLayout {
         // ≈ line-lh (font-size × 1.5) supaya spasi baris dalam blok
         // sama dengan baris bergaya di sekitarnya.
         block-input := TextInput {
-            x: 0; y: 0;
-            width: 100%;
+            // x/width ikut marker & indent (9 Des 2026): baris list tetap
+            // punya bullet/angka di kiri, teksnya satu blok selectable.
+            x: line.kind == "quote" ? 11px : line.indent * 18px + (line.marker != "" ? 20px : 0px);
+            y: 0;
+            width: parent.width - self.x;
             height: self.preferred-height;
             text: line.text;
             read-only: true;
             single-line: false;
             wrap: word-wrap;
-            font-size: root.font-size;
+            font-size: is-heading ? seg-font-size : root.font-size;
+            font-weight: is-heading ? 700 : 400;
             line-height-factor: 1.24;
-            color: Design.text-secondary;
+            color: is-heading ? Design.text-primary : Design.text-secondary;
             selection-foreground-color: white;
             selection-background-color: Design.accent;
             // (6 Des 2026) Tidak lagi dibatasi `para`: item list /
             // quote multi-baris juga memakai blok polos ini supaya
             // seleksi drag lintas baris seperti Trello.
-            visible: line.text != "";
+            // Blok kode punya renderer sendiri (Rectangle mono) — teksnya
+            // jangan dobel jadi TextInput.
+            visible: line.text != "" && line.kind != "code";
         }
-        // Baris isi: marker list + segmen-segmen (bukan blok polos).
-        if line.kind != "code" && line.kind != "blank" && (line.kind != "para" || line.text == "") : HorizontalLayout {
+        // Marker list untuk baris BLOK POLOS (seleksi normal): bullet /
+        // angka di kiri, teks selectable di sebelahnya. Marker sendiri
+        // sengaja Text (tidak ikut terblok, perilaku Trello).
+        if line.text != "" && line.marker != "" : Text {
+            x: line.kind == "quote" ? 11px : line.indent * 18px;
+            y: 0;
+            width: 20px;
+            height: line-lh;
+            text: line.marker;
+            font-size: seg-font-size;
+            font-weight: 700;
+            color: Design.text-muted;
+            vertical-alignment: center;
+        }
+        // Baris isi bergaya: hanya dipakai bila baris TIDAK punya teks
+        // polos (mis. baris marker-only). Semua teks kini lewat blok
+        // selectable di atas (9 Des 2026).
+        if line.kind != "code" && line.kind != "blank" && line.text == "" : HorizontalLayout {
             // Quote: menjorok 11px (3px bar + 8px celah). List
             // lanjutan: +20px supaya teks rata di bawah teks
             // baris pertama (bukan di bawah marker).
