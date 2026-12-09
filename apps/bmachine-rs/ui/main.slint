@@ -1347,6 +1347,7 @@ export component AppWindow inherits Window {
     // yang diedit via save-desc (Rust: edited_descs + model).
     pure callback parse-md(string, length) -> [MdLine];
     pure callback plain-md(string) -> string;
+    pure callback md-styled(string) -> styled-text;
     callback md-insert(string, string, int, int) -> string;
     callback save-desc(string);
     // Komentar Trello nyata (trello2, item 4): muat komentar API
@@ -2989,7 +2990,14 @@ export component AppWindow inherits Window {
 
             // ----- HOME: grid 2x2 StatWidget mengisi window -----
             // Hanya tampil saat tidak ada daftar kategori yang dibuka.
-            VerticalLayout {
+            // (9 Des 2026, keluhan "widget terpotong bawah"): tinggi baris
+            // dulu dihitung dari root.height minus konstanta — chrome yang
+            // lebih tebal dari asumsi membuat 2 baris + spacing + padding
+            // MELEBIHI kontainer → baris bawah terpotong. Sekarang kedua
+            // baris memakai vertical-stretch:1 sehingga layout membagi
+            // tinggi kontainer yang ADA; StatWidget sudah punya batas
+            // ukuran fontnya sendiri.
+            dash-layout := VerticalLayout {
                 x: 0; y: 0;
                 width: 100%; height: 100%;
                 visible: root.current-tab == "HOME" && root.list-category == "";
@@ -3000,7 +3008,11 @@ export component AppWindow inherits Window {
 
                 HorizontalLayout {
                     spacing: Design.space-md;
-                    height: min((root.height - 68px * root.ui-scale - 42px) / 2, 240px);
+                    // Tinggi baris = (tinggi layout − padding-bottom − spacing) / 2.
+                    // Sumbernya tinggi KONTAINER yang nyata, bukan root.height
+                    // (root.height termasuk chrome/nav → dulu kelebihan → baris
+                    // bawah terpotong di tepi panel).
+                    height: (dash-layout.height - 24px - Design.space-md) / 2;
                     StatWidget {
                         width: (root.content-width - 52px) / 2;
                         label: "EDITING"; value: root.stat-editing; suffix: "CARD";
@@ -3054,7 +3066,11 @@ export component AppWindow inherits Window {
                 }
                 HorizontalLayout {
                     spacing: Design.space-md;
-                    height: min((root.height - 68px * root.ui-scale - 42px) / 2, 240px);
+                    // Tinggi baris = (tinggi layout − padding-bottom − spacing) / 2.
+                    // Sumbernya tinggi KONTAINER yang nyata, bukan root.height
+                    // (root.height termasuk chrome/nav → dulu kelebihan → baris
+                    // bawah terpotong di tepi panel).
+                    height: (dash-layout.height - 24px - Design.space-md) / 2;
                     StatWidget {
                         width: (root.content-width - 52px) / 2;
                         label: "LATE"; value: root.stat-late; suffix: "CARD";
@@ -3713,6 +3729,7 @@ export component AppWindow inherits Window {
                     open-comment-window => { root.open-comment-window(); }
                     parse-md(s, w) => { root.parse-md(s, w) }
                     plain-md(s) => { root.plain-md(s) }
+                    md-styled(s) => { root.md-styled(s) }
                     md-insert(kind, text, cur, anch) => { root.md-insert(kind, text, cur, anch) }
                     save-description(text) => { root.save-desc(text); }
                 }
@@ -4939,6 +4956,7 @@ export component AppWindow inherits Window {
                             open-comment-window => { root.open-comment-window(); }
                             parse-md(s, w) => { root.parse-md(s, w) }
                             plain-md(s) => { root.plain-md(s) }
+                            md-styled(s) => { root.md-styled(s) }
                             md-insert(kind, text, cur, anch) => { root.md-insert(kind, text, cur, anch) }
                             save-description(text) => { root.save-desc(text); }
                         }

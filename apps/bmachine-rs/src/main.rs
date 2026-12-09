@@ -8213,6 +8213,91 @@ fn md_line_to_slint(l: markdown::MdLine) -> MdLine {
 /// (AppWindow + CommentWindow — handler yang sama).
 /// Teks polos penuh sumber Markdown — dipakai callback Slint `plain-md`
 /// (sumber Ctrl+C setelah Ctrl+A lintas blok).
+/// Markdown runtime -> `styled-text` (elemen Slint StyledText).
+/// `@markdown(...)` di .slint hanya mem-parse LITERAL saat kompilasi;
+/// nilai dari variabel jadi teks mentah (`**`, `#` ikut tampil).
+/// Jalur ini mem-parse CommonMark sungguhan di runtime.
+fn md_styled(text: slint::SharedString) -> slint::StyledText {
+    let prepared = sanitize_md_for_styled(text.as_str());
+    match slint::StyledText::from_markdown(&prepared) {
+        Ok(st) => st,
+        Err(_) => slint::StyledText::from_plain_text(text.as_str()),
+    }
+}
+
+/// Sanitasi Markdown Trello -> sintaks yang DIDUKUNG `StyledText` Slint.
+///
+/// Referensi sintaks resmi Trello (support.atlassian.com, "Format text
+/// in Trello"): **tebal**, *miring*, ~~coret~~, [link](url), heading
+/// `#`..`######`, blockquote `>`, list `1.` / `-` / `*`, kode ``` ```,
+/// kode inline, divider `---` / `***`, emoji `:nama:`.
+///
+/// Hasil ukur `from_markdown` (tes `qa_sample_parses_as_markdown`):
+/// OK  = bold, italic, coret, kode inline, list `-`/`1.`, link
+/// ERR = heading `#`, blockquote `>`, fenced ``` ```
+/// Fungsi ini menormalkan yang ERR ke bentuk OK, dan TIDAK menyentuh
+/// yang sudah didukung:
+///   `# Judul`        -> `**Judul**`        (heading tetap tebal)
+///   `> kutipan`      -> `▏ kutipan`        (bar quote jadi karakter)
+///   ``` blok ```     -> isi apa adanya, indent 2 spasi, pagar dibuang
+///   `---` / `***`    -> `──────────`       (divider sebagai garis)
+///   `* item`         -> `- item`           (bullet seragam; `*` ambigu
+///                                            dengan italic)
+fn sanitize_md_for_styled(src: &str) -> String {
+    let mut out: Vec<String> = Vec::with_capacity(src.lines().count());
+    let mut in_fence = false;
+    for line in src.lines() {
+        let trimmed = line.trim();
+        // Pagar kode: buka/tutup, barisnya sendiri dibuang.
+        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+            in_fence = !in_fence;
+            continue;
+        }
+        if in_fence {
+            out.push(format!("  {}", line));
+            continue;
+        }
+        let (indent, rest) = match line.find(|c: char| c != ' ') {
+            Some(i) => (&line[..i], &line[i..]),
+            None => ("", ""),
+        };
+        // Divider: --- / *** / ___ (minimal 3 karakter) -> garis teks.
+        let dash_only = !rest.is_empty()
+            && rest.chars().all(|c| c == '-' || c == '*' || c == '_' || c == ' ')
+            && rest.chars().filter(|c| *c != ' ').count() >= 3;
+        if dash_only {
+            out.push(format!("{}──────────", indent));
+            continue;
+        }
+        // Heading 1-6: buang tanda #, jadikan tebal.
+        let hashes = rest.chars().take_while(|c| *c == '#').count();
+        if hashes > 0 && hashes <= 6 && rest[hashes..].starts_with(' ') {
+            let body = rest[hashes..].trim();
+            if body.is_empty() {
+                out.push(String::new());
+            } else {
+                out.push(format!("{}**{}**", indent, body.trim_end_matches('#').trim()));
+            }
+            continue;
+        }
+        // Blockquote: `>` (termasuk `> >` bersarang) -> bar + isi.
+        if let Some(body) = rest.strip_prefix('>') {
+            let mut body = body;
+            while let Some(inner) = body.strip_prefix('>') {
+                body = inner;
+            }
+            out.push(format!("{}▏ {}", indent, body.trim()));
+            continue;
+        }
+        // Bullet `* item` -> `- item` (hindari ambigu dengan *miring*).
+        if rest.starts_with("* ") || rest == "*" {
+            out.push(format!("{}-{}", indent, &rest[1..]));
+            continue;
+        }
+        out.push(line.to_string());
+    }
+    out.join("\n")
+}
 fn md_plain(text: slint::SharedString) -> slint::SharedString {
     slint::SharedString::from(markdown::plain_text(text.as_str()))
 }
@@ -10275,6 +10360,7 @@ fn ensure_comment_window(
         // — handler yang sama dengan AppWindow.
         w.on_parse_md(|text, width| md_parse_model(text, width));
         w.on_plain_md(|text| md_plain(text));
+        w.on_md_styled(|text| md_styled(text));
         w.on_md_insert(|kind, text, cursor, anchor| {
             slint::SharedString::from(markdown::md_insert(
                 kind.as_str(),
@@ -21337,6 +21423,7 @@ fn main() -> Result<(), slint::PlatformError> {
     // toolbar editor (md-insert), simpan deskripsi yang diedit.
     ui.on_parse_md(|text, width| md_parse_model(text, width));
     ui.on_plain_md(|text| md_plain(text));
+    ui.on_md_styled(|text| md_styled(text));
     ui.on_md_insert(|kind, text, cursor, anchor| {
         slint::SharedString::from(markdown::md_insert(
             kind.as_str(),
@@ -23461,6 +23548,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     // save_trello_desc + segarkan salinan card-desc).
                     w.on_parse_md(|text, width| md_parse_model(text, width));
                     w.on_plain_md(|text| md_plain(text));
+                    w.on_md_styled(|text| md_styled(text));
                     w.on_md_insert(|kind, text, cursor, anchor| {
                         slint::SharedString::from(markdown::md_insert(
                             kind.as_str(),
@@ -32425,6 +32513,46 @@ fn main() -> Result<(), slint::PlatformError> {
 
 #[cfg(test)]
 mod tests {
+    /// 9 Des 2026: matriks dukungan `StyledText::from_markdown` untuk
+    /// sintaks Markdown RESMI Trello (support.atlassian.com).
+    /// Dipakai untuk memutuskan apa yang harus dinormalkan sanitizer.
+    #[test]
+    fn trello_markdown_syntax_matrix() {
+        let probes: [(&str, &str); 13] = [
+            ("bold", "**tebal**"),
+            ("italic", "*miring*"),
+            ("strike", "~~coret~~"),
+            ("link", "[a](https://x)"),
+            ("h1", "# Judul"),
+            ("h6", "###### Judul"),
+            ("quote", "> kutipan"),
+            ("quote nested", "> a\n> > b"),
+            ("ordered", "1. satu\n2. dua"),
+            ("bullet -", "- satu"),
+            ("bullet *", "* satu"),
+            ("inline code", "`kode`"),
+            ("fence", "```\nfn main(){}\n```"),
+        ];
+        for (name, md) in probes {
+            let r = slint::StyledText::from_markdown(md);
+            println!("{:>13} -> {}", name, if r.is_ok() { "ok" } else { "ERR" });
+        }
+        let divider = slint::StyledText::from_markdown("---");
+        println!("{:>13} -> {}", "divider", if divider.is_ok() { "ok" } else { "ERR" });
+        // Sanitizer WAJIB membuat SEMUA sintaks Trello lolos.
+        for (name, md) in probes {
+            let cleaned = sanitize_md_for_styled(md);
+            assert!(
+                slint::StyledText::from_markdown(&cleaned).is_ok(),
+                "sanitasi gagal untuk {name}: {cleaned:?}"
+            );
+        }
+        let cleaned = sanitize_md_for_styled(QA_SAMPLE_MD);
+        assert!(
+            slint::StyledText::from_markdown(&cleaned).is_ok(),
+            "sampel QA sesudah sanitasi harus lolos:\n{cleaned}"
+        );
+    }
     use super::*;
 
     #[test]
