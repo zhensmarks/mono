@@ -12281,7 +12281,7 @@ fn push_master_tree_to_ui(ui: &AppWindow, tree: &master_tree::MasterTreeState) {
 /// + semua thumbnail harus didekode ulang sesudah clear). Sekarang
 /// dibatasi per BYTE dengan eviksi FIFO, dan thumbnail 128px (kartu
 /// menampilkan 88px — 128px cukup, termasuk layar HiDPI).
-const MASTER_THUMB_MAX_BYTES: usize = 8 * 1024 * 1024;
+const MASTER_THUMB_MAX_BYTES: usize = 4 * 1024 * 1024;
 const MASTER_THUMB_MAX_PX: u32 = 128;
 
 struct MasterThumbCache {
@@ -15751,6 +15751,18 @@ fn install_dir() -> std::path::PathBuf {
 }
 
 fn main() -> Result<(), slint::PlatformError> {
+    // Optimasi RAM (9 Des 2026): renderer software (CPU) sebagai OPT-IN.
+    // GPU context femtovg memakan 30-60 MB; renderer software membuangnya.
+    // Aktif lewat arg `--software-renderer` atau env BMACHINE_SW=1.
+    // WAJIB di-set SEBELUM backend Slint pertama kali dibuat.
+    if std::env::args().any(|a| a == "--software-renderer")
+        || std::env::var("BMACHINE_SW").as_deref() == Ok("1")
+    {
+        // Jangan menimpa pilihan eksplisit user lewat SLINT_BACKEND.
+        if std::env::var("SLINT_BACKEND").is_err() {
+            unsafe { std::env::set_var("SLINT_BACKEND", "winit-software") };
+        }
+    }
     // Opt-in QA gallery: real shared widgets, no account/DB initialization.
     if std::env::args().any(|arg| arg == "--components-test") {
         let w = ComponentsTestWindow::new()?;
