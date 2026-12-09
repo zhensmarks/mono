@@ -142,196 +142,40 @@ export component MdSeg inherits Rectangle {
     }
 }
 
-// Renderer Markdown: VerticalLayout berisi baris-baris MdLine.
-// `width` HARUS definit dari pemakai (100% dari Flickable /
-// kolom yang lebarnya sudah pasti) — baris di-wrap Rust per
-// lebar ini, jadi lebar dari konten akan melingkar.
+// Renderer Markdown untuk deskripsi & komentar.
+//
+// 9 Des 2026 (keluhan abeng: "Ctrl+A cuma segini yang terblok" dan
+// "fill terpotong"): SELURUH bodi dirender sebagai SATU TextInput
+// multi-baris read-only. Slint tidak mengekspos keycode di callback
+// `key-pressed` (Ctrl+A datang dengan `text` KOSONG) dan tidak bisa
+// menyeleksi banyak TextInput sekaligus — jadi satu TextInput adalah
+// satu-satunya cara Ctrl+A / drag / Ctrl+C berlaku LINTAS baris
+// seperti Trello. Isinya teks polos dari Rust `plain-md` (tanpa **,
+// backtick, atau [](), marker list tetap ikut sebagai teks).
 export component MarkdownView inherits VerticalLayout {
     in property <string> source;
     in property <length> font-size: 12px;
+    // parse-md dipertahankan di signature supaya semua pemakai lama
+    // (CommentRow / TrelloDetailPanel / AppWindow) tidak perlu diubah.
     pure callback parse-md(string, length) -> [MdLine];
     pure callback plain-md(string) -> string;
     callback open-url(string);
     callback show-toast(string);
 
     spacing: 0;
-    property <[MdLine]> lines: root.parse-md(root.source, root.width);
-    // "Semua terpilih" (Ctrl+A): Slint TIDAK bisa menyeleksi banyak
-    // TextInput sekaligus, jadi seluruh baris diberi tint aksen dan
-    // clipboard diambil dari `proxy` (teks polos PENUH dari Rust
-    // `plain-md`). Keluhan abeng 9 Des 2026: Ctrl+A cuma memblok satu
-    // blok komentar.
-    property <bool> all-selected: false;
-    property <string> full-text: root.plain-md(root.source);
-    proxy := TextInput {
-        width: 1px; height: 1px;
-        text: root.full-text;
+    body := TextInput {
+        width: 100%;
+        height: self.preferred-height;
+        text: root.plain-md(root.source);
         read-only: true;
         single-line: false;
-        visible: false;
-    }
-    public function select-all-blocks() {
-        root.all-selected = true;
-        proxy.select-all();
-    }
-    public function copy-all-blocks() -> bool {
-        if (!root.all-selected) { return false; }
-        proxy.copy();
-        return true;
-    }
-    for line in root.lines : Rectangle {
-        width: 100%;
-        background: root.all-selected && line.kind != "blank" ? Design.accent.transparentize(0.72) : transparent;
-        // Klik di celah / di luar teks membatalkan sorotan Ctrl+A.
-        clear-touch := TouchArea {
-            width: 100%; height: 100%;
-            pointer-event(ev) => {
-                if (ev.kind == PointerEventKind.down) { root.all-selected = false; }
-            }
-        }
-        // Tinggi: blank = spasi kecil; code = isi + padding;
-        // blok polos (para + text) = tinggi isi blok + gap;
-        // lain = tinggi baris + gap.
-        height: line.kind == "blank" ? 6px : line.kind == "code" ? code-text.preferred-height + 16px : line.text != "" ? block-input.preferred-height + line.gap : line-lh + line.gap;
-        property <length> line-lh: line.kind == "h1" ? root.font-size * 2.0 : line.kind == "h2" ? root.font-size * 1.75 : line.kind == "h3" ? root.font-size * 1.6 : root.font-size * 1.5;
-        property <length> seg-font-size: line.kind == "h1" ? root.font-size * 1.33 : line.kind == "h2" ? root.font-size * 1.17 : line.kind == "h3" ? root.font-size * 1.08 : root.font-size;
-        property <bool> is-heading: line.kind == "h1" || line.kind == "h2" || line.kind == "h3";
-        property <color> seg-color: is-heading ? Design.text-primary : Design.text-secondary;
-
-        // Elemen ukur blok kode — selalu ada (preferred-height
-        // tetap terhitung), hanya terlihat untuk kind code.
-        code-text := Text {
-            text: line.text;
-            font-family: "JetBrains Mono";
-            font-size: root.font-size;
-            color: Design.text-secondary;
-            wrap: word-wrap;
-            width: parent.width - 16px;
-            visible: line.kind == "code";
-        }
-        // Blok kode: tint + border + radius, teks di dalam.
-        if line.kind == "code" : Rectangle {
-            width: 100%; height: 100%;
-            background: Design.surface-elevated;
-            border-width: 1px;
-            border-color: Design.separator;
-            border-radius: 6px;
-            Text {
-                x: 8px; y: 8px; width: parent.width - 16px;
-                text: line.text;
-                font-family: "JetBrains Mono";
-                font-size: root.font-size;
-                color: Design.text-secondary;
-                wrap: word-wrap;
-            }
-        }
-        // Bar quote di tepi kiri baris.
-        if line.kind == "quote" : Rectangle {
-            x: 0; y: 0; width: 3px; height: line-lh;
-            background: Design.accent;
-            border-radius: 2px;
-        }
-        // Blok teks polos (paragraf tanpa markup — src/markdown.rs
-        // menggabungkan baris-barisnya jadi SATU `text`): SATU
-        // TextInput multi-baris read-only — seleksi LINTAS baris +
-        // Ctrl+C bersih tanpa sintaks Markdown (keluhan abeng 4 Des
-        // 2026: render + selectable; Slint Text tidak selectable).
-        // Selalu dideklarasi (pola `code-text`) supaya preferred-
-        // height selalu terhitung untuk binding tinggi baris di
-        // atas; `visible` yang mematikannya. line-height-factor 1.24
-        // ≈ line-lh (font-size × 1.5) supaya spasi baris dalam blok
-        // sama dengan baris bergaya di sekitarnya.
-        block-input := TextInput {
-            // x/width ikut marker & indent (9 Des 2026): baris list tetap
-            // punya bullet/angka di kiri, teksnya satu blok selectable.
-            x: line.kind == "quote" ? 11px : line.indent * 18px + (line.marker != "" ? 20px : 0px);
-            y: 0;
-            width: parent.width - self.x;
-            height: self.preferred-height;
-            text: line.text;
-            read-only: true;
-            single-line: false;
-            wrap: word-wrap;
-            font-size: is-heading ? seg-font-size : root.font-size;
-            font-weight: is-heading ? 700 : 400;
-            line-height-factor: 1.24;
-            color: is-heading ? Design.text-primary : Design.text-secondary;
-            selection-foreground-color: white;
-            selection-background-color: Design.accent;
-            // (6 Des 2026) Tidak lagi dibatasi `para`: item list /
-            // quote multi-baris juga memakai blok polos ini supaya
-            // seleksi drag lintas baris seperti Trello.
-            // Blok kode punya renderer sendiri (Rectangle mono) — teksnya
-            // jangan dobel jadi TextInput.
-            visible: line.text != "" && line.kind != "code";
-            key-pressed(ev) => {
-                if (ev.modifiers.control && (ev.text == "a" || ev.text == "A" || ev.text == "\u{1}")) {
-                    root.select-all-blocks();
-                    return accept;
-                }
-                if (ev.modifiers.control && (ev.text == "c" || ev.text == "C" || ev.text == "\u{3}")) {
-                    if (root.copy-all-blocks()) { return accept; }
-                    return reject;
-                }
-                root.all-selected = false;
-                return reject;
-            }
-        }
-        // Marker list untuk baris BLOK POLOS (seleksi normal): bullet /
-        // angka di kiri, teks selectable di sebelahnya. Marker sendiri
-        // sengaja Text (tidak ikut terblok, perilaku Trello).
-        if line.text != "" && line.marker != "" : Text {
-            x: line.kind == "quote" ? 11px : line.indent * 18px;
-            y: 0;
-            width: 20px;
-            height: line-lh;
-            text: line.marker;
-            font-size: seg-font-size;
-            font-weight: 700;
-            color: Design.text-muted;
-            vertical-alignment: center;
-        }
-        // Baris isi bergaya: hanya dipakai bila baris TIDAK punya teks
-        // polos (mis. baris marker-only). Semua teks kini lewat blok
-        // selectable di atas (9 Des 2026).
-        if line.kind != "code" && line.kind != "blank" && line.text == "" : HorizontalLayout {
-            // Quote: menjorok 11px (3px bar + 8px celah). List
-            // lanjutan: +20px supaya teks rata di bawah teks
-            // baris pertama (bukan di bawah marker).
-            x: line.kind == "quote" ? 11px : line.indent * 18px + (line.kind == "li" && line.marker == "" ? 20px : 0px);
-            y: 0;
-            width: parent.width - self.x;
-            height: line-lh;
-            spacing: 0;
-            // Marker list ("1.", "•") sengaja Text, BUKAN TextInput:
-            // perilaku Trello (6 Des 2026) = angka penomoran tidak
-            // ikut terblok saat user drag memilih isi; isi baris
-            // tetap selectable lewat MdSeg. width eksplisit WAJIB
-            // karena Text tidak punya preferred-width mandiri di
-            // dalam layout (sebelumnya self.preferred-width = 0
-            // sehingga marker "1." terpotong).
-            if line.marker != "" : Text {
-                text: line.marker;
-                font-size: seg-font-size;
-                font-weight: 700;
-                color: Design.text-muted;
-                width: max(20px, marker-text.preferred-width + 4px);
-                height: 100%;
-                vertical-alignment: center;
-                marker-text := Text {
-                    text: line.marker;
-                    font-size: seg-font-size;
-                    font-weight: 700;
-                    visible: false;
-                }
-            }
-            if line.seg1-text != "" : MdSeg { text: line.seg1-text; kind: line.seg1-kind; url: line.seg1-url; font-size: seg-font-size; lh: line-lh; heading: is-heading; text-color: seg-color; open-url(u) => { root.open-url(u); } show-toast(t) => { root.show-toast(t); } ctrl-a() => { root.select-all-blocks(); } ctrl-c() => { return root.copy-all-blocks(); } }
-            if line.seg2-text != "" : MdSeg { text: line.seg2-text; kind: line.seg2-kind; url: line.seg2-url; font-size: seg-font-size; lh: line-lh; heading: is-heading; text-color: seg-color; open-url(u) => { root.open-url(u); } show-toast(t) => { root.show-toast(t); } ctrl-a() => { root.select-all-blocks(); } ctrl-c() => { return root.copy-all-blocks(); } }
-            if line.seg3-text != "" : MdSeg { text: line.seg3-text; kind: line.seg3-kind; url: line.seg3-url; font-size: seg-font-size; lh: line-lh; heading: is-heading; text-color: seg-color; open-url(u) => { root.open-url(u); } show-toast(t) => { root.show-toast(t); } ctrl-a() => { root.select-all-blocks(); } ctrl-c() => { return root.copy-all-blocks(); } }
-            if line.seg4-text != "" : MdSeg { text: line.seg4-text; kind: line.seg4-kind; url: line.seg4-url; font-size: seg-font-size; lh: line-lh; heading: is-heading; text-color: seg-color; open-url(u) => { root.open-url(u); } show-toast(t) => { root.show-toast(t); } ctrl-a() => { root.select-all-blocks(); } ctrl-c() => { return root.copy-all-blocks(); } }
-            if line.seg5-text != "" : MdSeg { text: line.seg5-text; kind: line.seg5-kind; url: line.seg5-url; font-size: seg-font-size; lh: line-lh; heading: is-heading; text-color: seg-color; open-url(u) => { root.open-url(u); } show-toast(t) => { root.show-toast(t); } ctrl-a() => { root.select-all-blocks(); } ctrl-c() => { return root.copy-all-blocks(); } }
-            if line.seg6-text != "" : MdSeg { text: line.seg6-text; kind: line.seg6-kind; url: line.seg6-url; font-size: seg-font-size; lh: line-lh; heading: is-heading; text-color: seg-color; open-url(u) => { root.open-url(u); } show-toast(t) => { root.show-toast(t); } ctrl-a() => { root.select-all-blocks(); } ctrl-c() => { return root.copy-all-blocks(); } }
-        }
+        wrap: word-wrap;
+        font-size: root.font-size;
+        font-family: Design.font-family;
+        line-height-factor: 1.5;
+        color: Design.text-secondary;
+        selection-foreground-color: white;
+        selection-background-color: Design.accent;
     }
 }
 
