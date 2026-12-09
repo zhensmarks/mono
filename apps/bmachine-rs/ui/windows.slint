@@ -1122,6 +1122,8 @@ export component CardListWindow inherits Window {
     // 320 + daftar min ~280 + spacing + padding; dulu 520px dari
     // lebar window saja).
     property <bool> single-view: root.width < 680px;
+    // Diteruskan dari AppWindow: arah auto-scroll seleksi.
+    in-out property <int> drag-scroll: 0;
     // Lebar panel detail pilihan user (item 1c, Des 2026): 0 =
     // otomatis (50/50 stretch), > 0 = lebar drag (clamp 320–650
     // ala C# + sisa minimal 300px untuk daftar). Efektif dipakai
@@ -1982,6 +1984,7 @@ export component CardListWindow inherits Window {
 
                 TrelloDetailPanel {
                     x: 0; y: 0; width: 100%; height: 100%;
+                    drag-scroll: root.drag-scroll;
                     card-title: root.card-titles[root.selected-idx];
                     event-date: root.card-due[root.selected-idx];
                     display-id: root.card-ids[root.selected-idx];

@@ -516,6 +516,10 @@ export component TrelloDetailPanel inherits Rectangle {
     // sedang diperluas — jadi otomatis kembali terlipat saat kartu berganti
     // tanpa perlu handler `changed`.
     property <string> expanded-card: "";
+    // Arah auto-scroll saat drag seleksi (-1 naik, 0 diam, +1 turun).
+    // Diisi Rust dari posisi kursor global + status tombol kiri; timer di
+    // dalam tiap Flickable yang menggeser content-y (9 Des 2026).
+    in-out property <int> drag-scroll: 0;
     property <bool> desc-expanded: root.card-id != "" && root.expanded-card == root.card-id;
     property <string> desc-draft: "";
     // Draft komentar tambahan (in-out supaya Rust bisa membaca /
@@ -637,6 +641,19 @@ export component TrelloDetailPanel inherits Rectangle {
     // bila ada masalah hit-test lagi — ukur dulu posisi render
     // tombolnya sebelum menyalahkan layout.
     card-view := Flickable {
+        // Auto-scroll seleksi: selama drag menempel tepi atas/bawah panel,
+        // Rust memberi arah lewat root.drag-scroll; timer ini menggeser
+        // content-y sehingga teks di luar layar ikut masuk ke seleksi.
+        as-card := Timer {
+            interval: 24ms;
+            running: root.drag-scroll != 0;
+            triggered => {
+                card-view.content-y = clamp(
+                    card-view.content-y + root.drag-scroll * 14px,
+                    0px,
+                    max(0px, card-content.preferred-height - card-view.height));
+            }
+        }
         // Desktop: jangan geser konten dengan drag mouse
         mouse-drag-pan-enabled: false;
         x: 0; y: 0; width: 100%; height: 100%;
@@ -1211,6 +1228,17 @@ export component TrelloDetailPanel inherits Rectangle {
                 vertical-stretch: 1;
                 clip: true;
                 comments-flick := Flickable {
+                    // Auto-scroll seleksi (lihat as-card di card-view).
+                    as-comments := Timer {
+                        interval: 24ms;
+                        running: root.drag-scroll != 0;
+                        triggered => {
+                            comments-flick.content-y = clamp(
+                                comments-flick.content-y + root.drag-scroll * 14px,
+                                0px,
+                                max(0px, comments-rows.preferred-height - comments-flick.height));
+                        }
+                    }
                     // Desktop: jangan geser konten dengan drag mouse
                     mouse-drag-pan-enabled: false;
                     x: 0; y: 0; width: 100%; height: 100%;

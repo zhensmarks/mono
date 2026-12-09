@@ -8217,6 +8217,99 @@ fn md_line_to_slint(l: markdown::MdLine) -> MdLine {
 /// `@markdown(...)` di .slint hanya mem-parse LITERAL saat kompilasi;
 /// nilai dari variabel jadi teks mentah (`**`, `#` ikut tampil).
 /// Jalur ini mem-parse CommonMark sungguhan di runtime.
+/// Auto-scroll seleksi teks (9 Des 2026).
+///
+/// Slint tidak memberi akses posisi kursor selama drag pada teks
+/// (StyledText memegang mouse), jadi posisi dibaca dari OS:
+/// `GetAsyncKeyState(VK_LBUTTON)` untuk status tombol dan
+/// `cursor_screen_position()` / `GetWindowRect` untuk posisi. Arah
+/// hasilnya dikirim ke Slint lewat properti `detail-drag-scroll`, lalu
+/// timer di dalam Flickable yang menggeser `content-y` — itulah yang
+/// membuat seleksi ikut bergulir saat drag menempel tepi atas/bawah.
+#[cfg(target_os = "windows")]
+fn left_button_held() -> bool {
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn GetAsyncKeyState(vkey: i32) -> i16;
+    }
+    // Bit tanda (0x8000) = tombol sedang ditekan sekarang.
+    unsafe { GetAsyncKeyState(0x01) < 0 }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn left_button_held() -> bool {
+    false
+}
+
+/// Rect luar window dalam px fisik layar: (kiri, atas, kanan, bawah).
+#[cfg(target_os = "windows")]
+fn window_outer_rect(w: &slint::Window) -> Option<(i32, i32, i32, i32)> {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    #[repr(C)]
+    struct R {
+        left: i32,
+        top: i32,
+        right: i32,
+        bottom: i32,
+    }
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn GetWindowRect(hwnd: *mut core::ffi::c_void, rect: *mut R) -> i32;
+    }
+    let binding = w.window_handle();
+    let handle = binding.window_handle().ok()?;
+    if let RawWindowHandle::Win32(x) = handle.as_raw() {
+        let mut r = R { left: 0, top: 0, right: 0, bottom: 0 };
+        if unsafe { GetWindowRect(x.hwnd.get() as *mut core::ffi::c_void, &mut r) } != 0 {
+            return Some((r.left, r.top, r.right, r.bottom));
+        }
+    }
+    None
+}
+
+#[cfg(not(target_os = "windows"))]
+fn window_outer_rect(_w: &slint::Window) -> Option<(i32, i32, i32, i32)> {
+    None
+}
+
+static DRAG_SCROLL_DIR: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+
+/// Timer 30 ms: tentukan arah auto-scroll dari posisi kursor.
+/// Hanya aktif saat tombol kiri DITAHAN; di luar itu arah = 0.
+fn start_drag_autoscroll(ui: &AppWindow) {
+    const EDGE_BOTTOM: i32 = 56;
+    const EDGE_TOP: i32 = 120;
+    let weak = ui.as_weak();
+    let timer = slint::Timer::default();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(30),
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let mut dir = 0;
+            if left_button_held() {
+                if let (Some((_cx, cy)), Some((_l, top, _r, bottom))) =
+                    (cursor_screen_position(), window_outer_rect(&ui.window()))
+                {
+                    if cy > bottom - EDGE_BOTTOM {
+                        dir = 1;
+                    } else if cy < top + EDGE_TOP {
+                        dir = -1;
+                    }
+                }
+            }
+            // Simpan juga di static: window Trello (CardListWindow) punya
+            // propertinya sendiri dan dibaca timer per-window di bawah.
+            DRAG_SCROLL_DIR.store(dir, std::sync::atomic::Ordering::Relaxed);
+            if ui.get_detail_drag_scroll() != dir {
+                ui.set_detail_drag_scroll(dir);
+            }
+        },
+    );
+    std::mem::forget(timer);
+}
 fn md_styled(text: slint::SharedString) -> slint::StyledText {
     let prepared = sanitize_md_for_styled(text.as_str());
     match slint::StyledText::from_markdown(&prepared) {
@@ -15882,6 +15975,7 @@ fn main() -> Result<(), slint::PlatformError> {
         return w.run();
     }
     let ui = AppWindow::new()?;
+    start_drag_autoscroll(&ui);
 
     // Ukuran awal window utama 960x640 (keputusan abeng 27 Nov 2026
     // 16:54: resizable, min-width 520 di .slint; BUKAN 1280x800).
@@ -23491,6 +23585,25 @@ fn main() -> Result<(), slint::PlatformError> {
                     // memegang min-width/min-height supaya window bisa
                     // di-resize — pola AppWindow.
                     w.window().set_size(slint::PhysicalSize::new(450, 600));
+                    // Auto-scroll seleksi: teruskan arah global ke window ini.
+                    {
+                        let weak_w = w.as_weak();
+                        let t = slint::Timer::default();
+                        t.start(
+                            slint::TimerMode::Repeated,
+                            std::time::Duration::from_millis(32),
+                            move || {
+                                if let Some(w) = weak_w.upgrade() {
+                                    let d = DRAG_SCROLL_DIR
+                                        .load(std::sync::atomic::Ordering::Relaxed);
+                                    if w.get_drag_scroll() != d {
+                                        w.set_drag_scroll(d);
+                                    }
+                                }
+                            },
+                        );
+                        std::mem::forget(t);
+                    }
                     // Lebar panel detail tersimpan (4 Des 2026, paritas
                     // C# UnifiedTrelloViewModel): `UnifiedTrello.DetailPanelWidth`
                     // — 0/kosong = default 400px di .slint.

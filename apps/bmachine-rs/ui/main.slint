@@ -2301,6 +2301,8 @@ export component AppWindow inherits Window {
     // celah 6 + padding 24. (C# CompactThreshold = 800 sebagai
     // pembanding.)
     property <bool> trello-single-view: root.content-width < 680px;
+    // Arah auto-scroll seleksi teks (diisi Rust; lihat trello-detail.slint).
+    in-out property <int> detail-drag-scroll: 0;
     // Lebar detail window Trello (panel 760×600, padding 16 → isi
     // 728 ≥ 726 = 400; saat window utama sempit, isi < 726 = 320).
     property <length> tw-detail-w: min(760px, root.width - 40px) - 32px >= 726px ? 400px : 320px;
