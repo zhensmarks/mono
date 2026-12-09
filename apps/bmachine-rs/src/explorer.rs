@@ -1888,7 +1888,7 @@ pub const PREVIEW_IMAGE_MAX_BYTES: u64 = 32 * 1024 * 1024;
 
 /// Sisi terpanjang thumbnail preview (px). Downscale menjaga memori
 /// tetap kecil walau file aslinya 24MP.
-pub const PREVIEW_IMAGE_MAX_SIDE: u32 = 1024;
+pub const PREVIEW_IMAGE_MAX_SIDE: u32 = 512;
 
 /// Muat gambar sebagai `slint::Image` untuk panel preview.
 /// None = bukan gambar / file hilang / terlalu besar / gagal decode

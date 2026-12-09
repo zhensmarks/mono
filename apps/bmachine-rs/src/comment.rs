@@ -159,10 +159,7 @@ pub fn fetch_board_members(
     token: &str,
     board_id: &str,
 ) -> Result<Vec<BoardMember>, String> {
-    let client = reqwest::blocking::Client::builder()
-        .timeout(std::time::Duration::from_secs(10))
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = crate::trello_api::shared_client()?;
     let url = format!(
         "{}?key={}&token={}&fields=fullName,username,initials",
         endpoint(base_url, &format!("/boards/{}", board_id.trim())),
@@ -489,10 +486,7 @@ pub fn fetch_card_activities(
     token: &str,
     card_id: &str,
 ) -> Result<Vec<CardActivity>, String> {
-    let client = reqwest::blocking::Client::builder()
-        .timeout(std::time::Duration::from_secs(10))
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = crate::trello_api::shared_client()?;
     let url = format!(
         "{}?key={}&token={}&filter={}&memberCreator=true&memberCreator_fields=fullName,initials",
         endpoint(base_url, &format!("/cards/{}/actions", card_id.trim())),

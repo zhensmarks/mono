@@ -12281,7 +12281,7 @@ fn push_master_tree_to_ui(ui: &AppWindow, tree: &master_tree::MasterTreeState) {
 /// + semua thumbnail harus didekode ulang sesudah clear). Sekarang
 /// dibatasi per BYTE dengan eviksi FIFO, dan thumbnail 128px (kartu
 /// menampilkan 88px — 128px cukup, termasuk layar HiDPI).
-const MASTER_THUMB_MAX_BYTES: usize = 24 * 1024 * 1024;
+const MASTER_THUMB_MAX_BYTES: usize = 8 * 1024 * 1024;
 const MASTER_THUMB_MAX_PX: u32 = 128;
 
 struct MasterThumbCache {

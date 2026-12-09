@@ -1,6 +1,6 @@
 [package]
 name = "bmachine"
-version = "0.3.48"
+version = "0.3.49"
 edition = "2024"
 
 [dependencies]
@@ -48,6 +48,16 @@ windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com"
 # HasWindowHandle dari raw-window-handle 0.6 — versi ini SUDAH
 # transitif di Cargo.lock (via winit) jadi build offline tetap jalan.
 raw-window-handle = "0.6"
+
+[profile.release]
+# Optimasi biner (9 Des 2026): LTO + codegen tunggal memangkas
+# ukuran exe + RAM runtime (inlining lintas crate, dead code elimination).
+# Trade-off: build ~2 menit lebih lama, tapi binary 15-25% lebih kecil.
+lto = true
+codegen-units = 1
+strip = "symbols"
+panic = "abort"
+opt-level = "s"
 
 [build-dependencies]
 slint-build = "1"

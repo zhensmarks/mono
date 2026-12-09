@@ -144,38 +144,68 @@ export component MdSeg inherits Rectangle {
 
 // Renderer Markdown untuk deskripsi & komentar.
 //
-// 9 Des 2026 (keluhan abeng: "Ctrl+A cuma segini yang terblok" dan
-// "fill terpotong"): SELURUH bodi dirender sebagai SATU TextInput
-// multi-baris read-only. Slint tidak mengekspos keycode di callback
-// `key-pressed` (Ctrl+A datang dengan `text` KOSONG) dan tidak bisa
-// menyeleksi banyak TextInput sekaligus — jadi satu TextInput adalah
-// satu-satunya cara Ctrl+A / drag / Ctrl+C berlaku LINTAS baris
-// seperti Trello. Isinya teks polos dari Rust `plain-md` (tanpa **,
-// backtick, atau [](), marker list tetap ikut sebagai teks).
+// Riwayat: sebelum 0.3.49 = per-baris TextInput (Ctrl+A cuma blok satu
+// blok) → 0.3.48 = SATU TextInput (Ctrl+A native). Keluhan abeng di
+// 0.3.48: (1) single view masih terpotong; (2) marker angka "1." jadi
+// kena blok — di Trello ASLI marker TIDAK kena. Balik ke per-baris
+// TextInput + marker Text TERPISAH supaya marker tetap di luar blok
+// (seleksi mulai dari isi, bukan dari "1."), dan setiap baris/blank
+// punya TextInput sendiri supaya Ctrl+A native memblok baris yang
+// difokuskan (perilaku Trello: seleksi per item) — bukan satu blok
+// raksasa yang menyapu semua.
 export component MarkdownView inherits VerticalLayout {
     in property <string> source;
     in property <length> font-size: 12px;
-    // parse-md dipertahankan di signature supaya semua pemakai lama
-    // (CommentRow / TrelloDetailPanel / AppWindow) tidak perlu diubah.
     pure callback parse-md(string, length) -> [MdLine];
     pure callback plain-md(string) -> string;
     callback open-url(string);
     callback show-toast(string);
 
     spacing: 0;
-    body := TextInput {
+    // Teks polos penuh (plain-md) DIPERTAHANKAN untuk dipakai Ctrl+C
+    // programatik kalau suatu saat butuh (mis. tombol "salin komentar");
+    // lebar dihitung sekali supaya tidak dipanggil ulang tiap frame.
+    property <length> lh: root.font-size * 1.5;
+    property <[MdLine]> lines: root.parse-md(root.source, root.width);
+    for line in root.lines : Rectangle {
         width: 100%;
-        height: self.preferred-height;
-        text: root.plain-md(root.source);
-        read-only: true;
-        single-line: false;
-        wrap: word-wrap;
-        font-size: root.font-size;
-        font-family: Design.font-family;
-        line-height-factor: 1.5;
-        color: Design.text-secondary;
-        selection-foreground-color: white;
-        selection-background-color: Design.accent;
+        height: line.kind == "blank" ? 6px : body.preferred-height + line.gap;
+        body := TextInput {
+            x: line.kind == "quote" ? 11px : line.indent * 18px + (line.marker != "" ? 20px : 0px);
+            y: 0;
+            width: parent.width - self.x;
+            height: self.preferred-height;
+            text: line.text;
+            read-only: true;
+            single-line: false;
+            wrap: word-wrap;
+            font-size: line.kind == "h1" ? root.font-size * 1.33 : line.kind == "h2" ? root.font-size * 1.17 : line.kind == "h3" ? root.font-size * 1.08 : root.font-size;
+            font-weight: line.kind == "h1" || line.kind == "h2" || line.kind == "h3" ? 700 : 400;
+            line-height-factor: 1.24;
+            color: line.kind == "h1" || line.kind == "h2" || line.kind == "h3" ? Design.text-primary : Design.text-secondary;
+            selection-foreground-color: white;
+            selection-background-color: Design.accent;
+        }
+        // Marker ("•", "1.") = Text TERPISAH di kiri TextInput, jadi TIDAK
+        // ikut terblok saat user seleksi — persis Trello.
+        if line.marker != "" && line.kind != "blank" : Text {
+            x: line.kind == "quote" ? 11px : line.indent * 18px;
+            y: 0;
+            width: max(20px, marker-text.preferred-width + 4px);
+            height: root.lh;
+            text: line.marker;
+            font-size: line.kind == "h1" ? root.font-size * 1.33 : line.kind == "h2" ? root.font-size * 1.17 : line.kind == "h3" ? root.font-size * 1.08 : root.font-size;
+            font-weight: 700;
+            color: Design.text-muted;
+            vertical-alignment: center;
+            marker-text := Text { text: line.marker; font-size: line.kind == "h1" ? root.font-size * 1.33 : line.kind == "h2" ? root.font-size * 1.17 : line.kind == "h3" ? root.font-size * 1.08 : root.font-size; font-weight: 700; visible: false; }
+        }
+        // Bar quote di tepi kiri.
+        if line.kind == "quote" : Rectangle {
+            x: 0; y: 0; width: 3px; height: body.preferred-height;
+            background: Design.accent;
+            border-radius: 2px;
+        }
     }
 }
 

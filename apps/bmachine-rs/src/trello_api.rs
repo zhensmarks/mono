@@ -379,6 +379,25 @@ pub fn web_url_for_card(base_url: &str, card_id: &str) -> String {
     format!("{}/c/{}", web_origin(base_url), card_id.trim())
 }
 
+/// Client HTTP bersama (9 Des 2026, optimasi RAM): sebelumnya setiap
+/// panggilan Trello membuat `reqwest::blocking::Client` BARU (29 tempat)
+/// — tiap client memuat connection pool + TLS config + DNS cache sendiri
+/// (beberapa MB, dan tidak pernah dilepas). Sekarang satu client statis
+/// dipakai ulang; `Client` di dalamnya `Arc`, jadi `clone()` murah.
+pub fn shared_client() -> Result<reqwest::blocking::Client, String> {
+    static CLIENT: std::sync::OnceLock<reqwest::blocking::Client> = std::sync::OnceLock::new();
+    if let Some(c) = CLIENT.get() {
+        return Ok(c.clone());
+    }
+    let built = reqwest::blocking::Client::builder()
+        .timeout(std::time::Duration::from_secs(10))
+        .pool_max_idle_per_host(2)
+        .build()
+        .map_err(|e| e.to_string())?;
+    let _ = CLIENT.set(built.clone());
+    Ok(built)
+}
+
 pub struct TrelloApiService;
 
 impl TrelloApiService {
@@ -388,10 +407,7 @@ impl TrelloApiService {
         api_key: &str,
         token: &str,
     ) -> Result<Vec<TrelloBoardItem>, String> {
-        let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_secs(10))
-            .build()
-            .map_err(|e| e.to_string())?;
+        let client = crate::trello_api::shared_client()?;
 
         let url = format!(
             "{}?key={}&token={}&fields=name,id",
@@ -419,10 +435,7 @@ impl TrelloApiService {
         token: &str,
         board_id: &str,
     ) -> Result<Vec<TrelloListItem>, String> {
-        let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_secs(10))
-            .build()
-            .map_err(|e| e.to_string())?;
+        let client = crate::trello_api::shared_client()?;
 
         let url = format!(
             "{}?key={}&token={}&fields=name,id,idBoard",
@@ -448,10 +461,7 @@ impl TrelloApiService {
         api_key: &str,
         token: &str,
     ) -> Result<TrelloMember, String> {
-        let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_secs(10))
-            .build()
-            .map_err(|e| e.to_string())?;
+        let client = crate::trello_api::shared_client()?;
 
         let url = format!(
             "{}?key={}&token={}&fields=id,fullName,username",
@@ -477,10 +487,7 @@ impl TrelloApiService {
         token: &str,
         list_id: &str,
     ) -> Result<Vec<TrelloCardItem>, String> {
-        let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_secs(10))
-            .build()
-            .map_err(|e| e.to_string())?;
+        let client = crate::trello_api::shared_client()?;
 
         let url = format!(
             "{}?key={}&token={}&fields=name,desc,due,id,shortUrl,labels,badges,pos&checklists=all",
@@ -510,10 +517,7 @@ impl TrelloApiService {
         card_id: &str,
         text: &str,
     ) -> Result<(), String> {
-        let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_secs(10))
-            .build()
-            .map_err(|e| e.to_string())?;
+        let client = crate::trello_api::shared_client()?;
         let url = format!(
             "{}?key={}&token={}",
             endpoint(
@@ -547,10 +551,7 @@ impl TrelloApiService {
         card_id: &str,
         desc: &str,
     ) -> Result<(), String> {
-        let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_secs(10))
-            .build()
-            .map_err(|e| e.to_string())?;
+        let client = crate::trello_api::shared_client()?;
         let url = endpoint(base_url, &format!("/cards/{}", card_id.trim()));
         let res = client
             .put(&url)
@@ -581,10 +582,7 @@ impl TrelloApiService {
         card_id: &str,
         pos: f64,
     ) -> Result<(), String> {
-        let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_secs(10))
-            .build()
-            .map_err(|e| e.to_string())?;
+        let client = crate::trello_api::shared_client()?;
         let url = endpoint(base_url, &format!("/cards/{}", card_id.trim()));
         let pos_str = pos.to_string();
         let res = client
@@ -613,10 +611,7 @@ impl TrelloApiService {
         token: &str,
         card_id: &str,
     ) -> Result<Vec<TrelloComment>, String> {
-        let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_secs(10))
-            .build()
-            .map_err(|e| e.to_string())?;
+        let client = crate::trello_api::shared_client()?;
         let url = format!(
             "{}?key={}&token={}&filter=commentCard",
             endpoint(base_url, &format!("/cards/{}/actions", card_id.trim())),
@@ -646,10 +641,7 @@ impl TrelloApiService {
         token: &str,
         card_id: &str,
     ) -> Result<Vec<TrelloChecklist>, String> {
-        let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_secs(10))
-            .build()
-            .map_err(|e| e.to_string())?;
+        let client = crate::trello_api::shared_client()?;
         let url = format!(
             "{}?key={}&token={}&fields=id,name,idCard&checkItems=all&checkItem_fields=id,name,state,pos",
             endpoint(base_url, &format!("/cards/{}/checklists", card_id.trim())),
@@ -681,10 +673,7 @@ impl TrelloApiService {
         item_id: &str,
         complete: bool,
     ) -> Result<(), String> {
-        let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_secs(10))
-            .build()
-            .map_err(|e| e.to_string())?;
+        let client = crate::trello_api::shared_client()?;
         let url = endpoint(
             base_url,
             &format!(
@@ -724,10 +713,7 @@ impl TrelloApiService {
         source_id: Option<&str>,
         name: &str,
     ) -> Result<TrelloChecklist, String> {
-        let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_secs(10))
-            .build()
-            .map_err(|e| e.to_string())?;
+        let client = crate::trello_api::shared_client()?;
         let url = endpoint(base_url, "/checklists");
         let mut q: Vec<(&str, &str)> = vec![
             ("key", api_key.trim()),
@@ -759,10 +745,7 @@ impl TrelloApiService {
         token: &str,
         checklist_id: &str,
     ) -> Result<(), String> {
-        let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_secs(10))
-            .build()
-            .map_err(|e| e.to_string())?;
+        let client = crate::trello_api::shared_client()?;
         let url = format!(
             "{}?key={}&token={}",
             endpoint(base_url, &format!("/checklists/{}", checklist_id.trim())),
@@ -790,10 +773,7 @@ impl TrelloApiService {
         checklist_id: &str,
         name: &str,
     ) -> Result<(), String> {
-        let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_secs(10))
-            .build()
-            .map_err(|e| e.to_string())?;
+        let client = crate::trello_api::shared_client()?;
         let url = format!(
             "{}?key={}&token={}",
             endpoint(
@@ -824,10 +804,7 @@ impl TrelloApiService {
         token: &str,
         card_id: &str,
     ) -> Result<Vec<TrelloAttachment>, String> {
-        let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_secs(10))
-            .build()
-            .map_err(|e| e.to_string())?;
+        let client = crate::trello_api::shared_client()?;
         let url = format!(
             "{}?key={}&token={}",
             endpoint(
@@ -859,10 +836,7 @@ impl TrelloApiService {
         card_id: &str,
         attachment_id: &str,
     ) -> Result<(), String> {
-        let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_secs(10))
-            .build()
-            .map_err(|e| e.to_string())?;
+        let client = crate::trello_api::shared_client()?;
         let url = format!(
             "{}?key={}&token={}",
             endpoint(
@@ -1002,10 +976,7 @@ impl TrelloApiService {
         board_id: &str,
         list_id: &str,
     ) -> Result<(), String> {
-        let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_secs(10))
-            .build()
-            .map_err(|e| e.to_string())?;
+        let client = crate::trello_api::shared_client()?;
         let url = endpoint(base_url, &format!("/cards/{}", card_id.trim()));
         let res = client
             .put(&url)
@@ -1034,10 +1005,7 @@ impl TrelloApiService {
         action_id: &str,
         text: &str,
     ) -> Result<(), String> {
-        let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_secs(10))
-            .build()
-            .map_err(|e| e.to_string())?;
+        let client = crate::trello_api::shared_client()?;
         let url = endpoint(
             base_url,
             &format!(
@@ -1070,10 +1038,7 @@ impl TrelloApiService {
         card_id: &str,
         action_id: &str,
     ) -> Result<(), String> {
-        let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_secs(10))
-            .build()
-            .map_err(|e| e.to_string())?;
+        let client = crate::trello_api::shared_client()?;
         let url = format!(
             "{}?key={}&token={}",
             endpoint(
