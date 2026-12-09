@@ -1313,6 +1313,30 @@ tebal");
     }
 
     #[test]
+    fn styled_lines_are_selectable_plain_text() {
+        // 9 Des 2026 (permintaan abeng): SEMUA baris harus punya `text`
+        // polos supaya dirender satu TextInput selectable — bukan potongan
+        // segmen per kata. Markup inline dibuang dari teks, struktur tetap.
+        let md = "# Judul\n- bullet **dua**\n1. nomor `satu`\n> kutipan [link](https://x)";
+        let lines = parse_markdown(md, 320.0, 12.0);
+        for l in &lines {
+            assert!(!l.text.contains("**"), "marker bold tersisa: {:?}", l.text);
+            assert!(!l.text.contains('`'), "backtick tersisa: {:?}", l.text);
+            assert!(!l.text.contains("]("), "sintaks link tersisa: {:?}", l.text);
+        }
+        let h1 = lines.iter().find(|l| l.kind == MdLineKind::H1).expect("heading hilang");
+        assert_eq!(h1.text, "Judul");
+        let bullet = lines.iter().find(|l| l.kind == MdLineKind::Bullet).expect("bullet hilang");
+        assert_eq!(bullet.text, "bullet dua");
+        assert_eq!(bullet.marker, "•");
+        let num = lines.iter().find(|l| l.kind == MdLineKind::Numbered).expect("numbered hilang");
+        assert_eq!(num.text, "nomor satu");
+        assert_eq!(num.marker, "1.");
+        let quote = lines.iter().find(|l| l.kind == MdLineKind::Quote).expect("quote hilang");
+        assert_eq!(quote.text, "kutipan link");
+    }
+
+    #[test]
     fn blank_line_between_plain_paragraphs_stays_selectable() {
         // Baris kosong di antara dua paragraf polos tidak boleh memutus
         // blok seleksi: dulu tiap paragraf jadi TextInput sendiri dan

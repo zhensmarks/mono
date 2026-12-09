@@ -7989,10 +7989,25 @@ fn push_chrome_to_cardlist(w: &CardListWindow, ui: &AppWindow) {
 /// (30 Nov 2026: tab window INDEPENDEN dari tab dashboard — daftar
 /// dashboard (`list-*`) TIDAK disentuh di sini; `list-*` hanya
 /// mengikuti `list-category`).
+/// --qa-card-md: buka kartu pertama otomatis di window Trello supaya
+/// panel detail (deskripsi Markdown) bisa dipotret tanpa klik mouse
+/// (injeksi klik di VM tidak selalu tembus ke window anak).
+const QA_SAMPLE_MD: &str = "# Judul Heading\nBaris **tebal**, *miring*, ~~coret~~, `kode`, dan [link](https://trello.com).\n\n- bullet satu\n- bullet **dua**\n1. nomor satu\n2. nomor dua\n\n> kutipan satu baris\n\n```\nfn main() { println!(\"hai\"); }\n```";
+
+static QA_AUTO_CARD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 fn fill_card_window(w: &CardListWindow, ui: &AppWindow, cat: &str) {
     w.set_category(slint::SharedString::from(cat));
     ui.set_trello_window_cat(slint::SharedString::from(cat));
     w.set_trello_connected(ui.get_app_trello_connected());
+    // QA: pakai deskripsi sampel untuk SEMUA kartu + pilih kartu pertama,
+    // supaya render Markdown bisa dipotret tanpa bergantung isi kartu asli.
+    if QA_AUTO_CARD.load(std::sync::atomic::Ordering::Relaxed) {
+        let n = ui.get_editing_titles().row_count().max(1);
+        let descs: Vec<slint::SharedString> =
+            (0..n).map(|_| slint::SharedString::from(QA_SAMPLE_MD)).collect();
+        w.set_card_desc(slint::ModelRc::new(slint::VecModel::from(descs)));
+        w.set_selected_idx(0);
+    }
     if cat == "EDITING" {
         w.set_category_accent(slint::Color::from_rgb_u8(59, 130, 246));
         w.set_card_titles(ui.get_editing_titles());
@@ -15786,6 +15801,11 @@ fn main() -> Result<(), slint::PlatformError> {
     let mut batch_filter_arg: Option<String> = None;
     // --batch-source=<path>: QA/report — buka folder manual sebagai SOURCE.
     let mut batch_source_arg: Option<String> = None;
+    // --qa-card-md: QA render Markdown (deskripsi/komentar Trello) dengan
+    // kartu contoh — verifikasi drag-select di VM yang tak punya kredensial
+    // Trello asli (permintaan abeng 9 Des 2026).
+    let mut qa_card_md = false;
+    QA_AUTO_CARD.store(false, std::sync::atomic::Ordering::Relaxed);
     let argv: Vec<String> = std::env::args().skip(1).collect();
     // --parent-pid <pid> / --parent-pid=<pid>: proses anak hasil Ctrl+N
     // memantau PID induk supaya ikut mati saat aplikasi utama ditutup
@@ -15812,6 +15832,9 @@ fn main() -> Result<(), slint::PlatformError> {
             ui.set_settings_group(v.into());
         } else if let Some(v) = arg.strip_prefix("--tab=") {
             ui.set_current_tab(v.into());
+        } else if arg == "--qa-card-md" {
+            qa_card_md = true;
+            QA_AUTO_CARD.store(true, std::sync::atomic::Ordering::Relaxed);
         } else if arg == "--log" {
             log_arg = true;
             ui.set_show_logpanel(true);
@@ -32216,6 +32239,41 @@ fn main() -> Result<(), slint::PlatformError> {
                     &batch_c,
                 );
                 t_stop.stop();
+            },
+        );
+    }
+
+    // QA: --qa-card-md — isi model kartu EDITING dengan satu kartu contoh
+    // berisi Markdown lengkap, lalu buka window Trello (kategori EDEMO).
+    // Dipakai untuk memotret hasil render deskripsi di VM tanpa API Trello.
+    if qa_card_md {
+        let ui_weak = ui.as_weak();
+        let timer = std::rc::Rc::new(slint::Timer::default());
+        let t_stop = timer.clone();
+        timer.start(
+            slint::TimerMode::SingleShot,
+            std::time::Duration::from_millis(900),
+            move || {
+                t_stop.stop();
+                let Some(ui) = ui_weak.upgrade() else {
+                    return;
+                };
+                let sample = QA_SAMPLE_MD;
+                let one_s = |v: &str| -> slint::ModelRc<slint::SharedString> {
+                    slint::ModelRc::new(slint::VecModel::from(vec![slint::SharedString::from(v)]))
+                };
+                ui.set_editing_titles(one_s("QA Markdown Card"));
+                ui.set_editing_subs(one_s("QA"));
+                ui.set_editing_due(one_s(""));
+                ui.set_editing_ids(one_s("QA-1"));
+                ui.set_editing_card_ids(one_s("qa-card-1"));
+                ui.set_editing_urls(one_s(""));
+                ui.set_editing_label1(one_s("QA"));
+                ui.set_editing_label2(one_s(""));
+                ui.set_editing_desc(one_s(sample));
+                ui.set_editing_atts(slint::ModelRc::new(slint::VecModel::from(vec![0i32])));
+                ui.set_editing_done(slint::ModelRc::new(slint::VecModel::from(vec![false])));
+                ui.invoke_open_new_card_window(slint::SharedString::from("EDITING"));
             },
         );
     }
