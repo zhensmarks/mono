@@ -1967,11 +1967,13 @@ export component CardListWindow inherits Window {
 
             if root.selected-idx >= 0 : Rectangle {
                 horizontal-stretch: 1;
-                // Lebar drag user (item 1c): min==max memaksa lebar
-                // itu di layout (stretch tidak bisa menggesernya);
-                // 0 = otomatis 50/50 seperti sebelumnya.
-                min-width: root.detail-w-eff > 0px ? root.detail-w-eff : 0px;
-                max-width: root.detail-w-eff > 0px ? root.detail-w-eff : 100000px;
+                // Lebar drag user (item 1c): min==max memaksa lebar itu di
+                // layout. TAPI saat SINGLE-VIEW panel harus memenuhi seluruh
+                // lebar window — dulu min/max tetap memakai detail-w-eff
+                // (mis. 400px) sehingga panel menggantung dan sisi kanan
+                // kosong (keluhan abeng 9 Des 2026).
+                min-width: root.single-view ? 0px : (root.detail-w-eff > 0px ? root.detail-w-eff : 0px);
+                max-width: root.single-view ? 100000px : (root.detail-w-eff > 0px ? root.detail-w-eff : 100000px);
                 background: Design.surface-elevated;
                 border-color: Design.separator;
                 border-width: 1px;

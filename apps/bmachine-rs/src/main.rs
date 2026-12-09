@@ -15849,6 +15849,11 @@ fn main() -> Result<(), slint::PlatformError> {
             unsafe { std::env::set_var("SLINT_BACKEND", "winit-software") };
         }
     }
+    // Mode polos untuk isi kartu: teks rata (TextInput) yang seleksinya
+    // per-karakter + auto-scroll saat drag. Default tetap StyledText
+    // (markdown bergaya).
+    let md_plain_mode = std::env::args().any(|a| a == "--md-plain")
+        || std::env::var("BMACHINE_MD_PLAIN").as_deref() == Ok("1");
     // Opt-in QA gallery: real shared widgets, no account/DB initialization.
     if std::env::args().any(|arg| arg == "--components-test") {
         let w = ComponentsTestWindow::new()?;

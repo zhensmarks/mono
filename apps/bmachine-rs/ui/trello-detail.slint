@@ -142,26 +142,17 @@ export component MdSeg inherits Rectangle {
     }
 }
 
-// Renderer Markdown untuk deskripsi & komentar.
+// Renderer isi deskripsi & komentar.
 //
-// 9 Des 2026 (keluhan abeng: "cara blok teks masih ngaco, belum bisa
-// blok full atau otomatis ke bawah kalau teks melebihi window"):
-// pakai elemen NATIVE Slint `StyledText` — mendukung CommonMark
-// (bold/italic/coret/kode/link/list) DAN seleksi lintas baris +
-// `copy()` + wrap otomatis dalam SATU elemen. Ini menghapus seluruh
-// pendekatan lama (per-baris TextInput → satu TextInput) yang
-// membuat marker "1." ikut terblok dan teks tidak mengalir ke bawah.
-//
-// Keterbatasan StyledText yang perlu diketahui: heading (#) dan block
-// quote TIDAK didukung elemen ini (lihat dokumentasi builtin Slint),
-// jadi keduanya dirender sebagai teks biasa — isi tetap utuh dan bisa
-// diblok, hanya tanpa gaya visual.
+// Dipakai `StyledText` (elemen native Slint): markdown dirender
+// (tebal/miring/coret/kode-inline/link/list) dan teks bisa diseleksi.
+// Sintaks Trello yang TIDAK didukung elemen ini (heading `#`, quote `>`,
+// kode ``` ```, divider `---`) sudah dinormalkan di Rust oleh
+// sanitize_md_for_styled() — kalau tidak, seluruh dokumen gagal diparse
+// dan jatuh ke teks mentah (bug 0.3.49, terbukti di VM).
 export component MarkdownView inherits VerticalLayout {
     in property <string> source;
     in property <length> font-size: 12px;
-    // parse-md / plain-md dipertahankan di signature supaya semua
-    // pemakai lama (CommentRow / TrelloDetailPanel / AppWindow) tidak
-    // perlu diubah; StyledText mem-parse markdown sendiri.
     pure callback parse-md(string, length) -> [MdLine];
     pure callback plain-md(string) -> string;
     pure callback md-styled(string) -> styled-text;
@@ -172,21 +163,11 @@ export component MarkdownView inherits VerticalLayout {
     st := StyledText {
         width: 100%;
         height: self.preferred-height;
-        // Interpolasi Slint WAJIB satu string: @markdown("\{expr}").
-        // Versi lama menulis @markdown("\{" + root.source + "}") — hasilnya
-        // bukan interpolasi, tapi teks mentah "+ root.source +" yang tampil
-        // di panel detail (terlihat di VM 9 Des 2026).
-        // Sumber = callback Rust md-styled (parse CommonMark RUNTIME),
-        // bukan @markdown literal (itu tidak mem-parse nilai variabel).
         text: root.md-styled(root.source);
         default-font-size: root.font-size;
-        // Font HARUS eksplisit (9 Des 2026): tanpa ini StyledText jatuh ke
-        // font mono platform sehingga deskripsi tampil seperti terminal —
-        // keluhan abeng: "harus seperti teks biasa di kartu, bukan monospace".
         default-font-family: Design.font-family;
         default-color: Design.text-secondary;
         link-color: Design.accent;
-        // Seleksi: drag lintas baris + Ctrl+A + Ctrl+C native Slint.
         selectable: true;
         selection-background-color: Design.accent;
         selection-foreground-color: white;
