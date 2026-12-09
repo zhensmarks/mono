@@ -828,8 +828,16 @@ export component TrelloDetailPanel inherits Rectangle {
             // Shadow = anak pertama root (bukan anak face) supaya
             // clip face tidak memotongnya. Tekan = salah satu
             // segmen ditekan (comment-seg-touch / arrow-seg-touch).
+            // (9 Des 2026, keluhan abeng: "tombol > untuk buka comment
+            // window tombolnya stretch jadi aneh"): Rectangle ini TIDAK
+            // punya lebar sendiri, jadi sebagai anak HorizontalLayout ia
+            // menelan SISA LEBAR baris aksi → tombol melar dan segmen
+            // panah terdorong jauh ke kanan. Sekarang lebarnya mengikuti
+            // isi (label + pemisah 1px + segmen panah) dan stretch dimatikan.
             Rectangle {
                 height: 32px;
+                horizontal-stretch: 0;
+                width: comment-label.preferred-width + 24px + 1px + 20px;
                 if Design.sk-active : Rectangle {
                     x: (comment-seg-touch.pressed || arrow-seg-touch.pressed) ? 1px : 2px;
                     y: (comment-seg-touch.pressed || arrow-seg-touch.pressed) ? 1px : 3px;
@@ -878,7 +886,7 @@ export component TrelloDetailPanel inherits Rectangle {
                             background: Design.btn-secondary-border;
                         }
                         arrow-seg := Rectangle {
-                            width: 16px;
+                            width: 20px;
                             height: 100%;
                             background: arrow-seg-touch.has-hover ? Design.btn-secondary-bg-hover : transparent;
                             arrow-seg-touch := TouchArea {
