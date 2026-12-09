@@ -1292,6 +1292,7 @@ export component CardListWindow inherits Window {
     // md-insert; simpan deskripsi via save-desc (Rust:
     // edited_descs + model AppWindow).
     pure callback parse-md(string, length) -> [MdLine];
+    pure callback plain-md(string) -> string;
     callback md-insert(string, string, int, int) -> string;
     callback save-desc(string);
     // Komentar Trello nyata (trello2, item 4): muat komentar API
@@ -2039,6 +2040,7 @@ export component CardListWindow inherits Window {
                     show-toast(t) => { root.toast(t); }
                     open-url(u) => { root.open-url(u); }
                     parse-md(s, w) => { root.parse-md(s, w) }
+                    plain-md(s) => { root.plain-md(s) }
                     md-insert(kind, text, cur, anch) => { root.md-insert(kind, text, cur, anch) }
                     save-description(text) => { root.save-desc(text); }
                 }
@@ -2198,6 +2200,7 @@ export component CommentWindow inherits Window {
     // pure supaya bisa dipanggil dari binding; toolbar editor
     // via md-insert (Rust).
     pure callback parse-md(string, length) -> [MdLine];
+    pure callback plain-md(string) -> string;
     callback md-insert(string, string, int, int) -> string;
 
     // Draft komentar (in-out, 4 Des 2026): Rust membaca/menulisnya
@@ -2434,6 +2437,7 @@ export component CommentWindow inherits Window {
                             // handler edit-comment/delete-comment).
                             is-mine: false;
                             parse-md(s, w) => { root.parse-md(s, w) }
+                            plain-md(s) => { root.plain-md(s) }
                             open-url(u) => { root.open-url(u); }
                             show-toast(t) => { root.toast(t); }
                         }
@@ -2444,6 +2448,7 @@ export component CommentWindow inherits Window {
                             initial: root.user-initial;
                             avatar-bg: Design.accent;
                             parse-md(s, w) => { root.parse-md(s, w) }
+                            plain-md(s) => { root.plain-md(s) }
                             open-url(u) => { root.open-url(u); }
                             show-toast(t) => { root.toast(t); }
                         }
@@ -2454,6 +2459,7 @@ export component CommentWindow inherits Window {
                             initial: root.user-initial;
                             avatar-bg: Design.accent;
                             parse-md(s, w) => { root.parse-md(s, w) }
+                            plain-md(s) => { root.plain-md(s) }
                             open-url(u) => { root.open-url(u); }
                             show-toast(t) => { root.toast(t); }
                         }
@@ -2464,6 +2470,7 @@ export component CommentWindow inherits Window {
                             initial: root.user-initial;
                             avatar-bg: Design.accent;
                             parse-md(s, w) => { root.parse-md(s, w) }
+                            plain-md(s) => { root.plain-md(s) }
                             open-url(u) => { root.open-url(u); }
                             show-toast(t) => { root.toast(t); }
                         }
@@ -2494,6 +2501,7 @@ export component CommentWindow inherits Window {
                                 initial: a.initial;
                                 avatar-bg: Design.text-muted;
                                 parse-md(s, w) => { root.parse-md(s, w) }
+                                plain-md(s) => { root.plain-md(s) }
                                 open-url(u) => { root.open-url(u); }
                                 show-toast(t) => { root.toast(t); }
                             }
@@ -2819,6 +2827,7 @@ export component CommentWindow inherits Window {
                         source: root.comment-draft;
                         font-size: 12px;
                         parse-md(s, w) => { root.parse-md(s, w) }
+                        plain-md(s) => { root.plain-md(s) }
                         open-url(u) => { root.open-url(u); }
                         show-toast(t) => { root.toast(t); }
                     }

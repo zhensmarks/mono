@@ -620,6 +620,34 @@ fn make_row(kind: MdLineKind, indent: i32, marker: &str, words: &[Word], gap: f3
 /// Parse Markdown lengkap jadi baris-baris render.
 /// `width_px` = lebar area teks (px logis), `base_font_px`
 /// = ukuran font isi (12px di detail/komentar).
+/// Teks polos PENUH dari sumber Markdown (tanpa sintaks `**`, backtick,
+/// `[]()`), dipakai Slint sebagai sumber Ctrl+C setelah Ctrl+A
+/// (keluhan abeng 9 Des 2026: Ctrl+A hanya memblok satu blok).
+/// Diparse dengan lebar sangat besar supaya TIDAK ada pemecahan baris
+/// buatan; struktur list tetap lewat prefix marker.
+pub fn plain_text(src: &str) -> String {
+    let lines = parse_markdown(src, 100_000.0, 12.0);
+    let mut out: Vec<String> = Vec::new();
+    for l in lines {
+        let body = if l.text.is_empty() {
+            l.segments.iter().map(|s| s.text.as_str()).collect::<String>()
+        } else {
+            l.text.clone()
+        };
+        match l.kind {
+            MdLineKind::Blank => out.push(String::new()),
+            MdLineKind::Bullet | MdLineKind::Numbered => {
+                let prefix = if l.marker.is_empty() { "  ".to_string() } else { format!("{} ", l.marker) };
+                out.push(format!("{}{}", prefix, body));
+            }
+            _ => out.push(body),
+        }
+    }
+    while out.last().map(|s| s.is_empty()).unwrap_or(false) {
+        out.pop();
+    }
+    out.join("\n")
+}
 pub fn parse_markdown(src: &str, width_px: f32, base_font_px: f32) -> Vec<MdLine> {
     let src = src.replace("\r\n", "\n").replace('\r', "\n");
     let lines: Vec<&str> = src.lines().collect();
@@ -1312,6 +1340,18 @@ mod tests {
 tebal");
     }
 
+    #[test]
+    fn plain_text_joins_every_block_without_markup() {
+        let md = "# Judul\n\n- bullet **dua**\n1. nomor `satu`\n> kutipan [link](https://x)";
+        let plain = plain_text(md);
+        assert!(!plain.contains("**"));
+        assert!(!plain.contains('`'));
+        assert!(!plain.contains("]("));
+        assert!(plain.contains("Judul"));
+        assert!(plain.contains("\u{2022} bullet dua"));
+        assert!(plain.contains("1. nomor satu"));
+        assert!(plain.contains("kutipan link"));
+    }
     #[test]
     fn styled_lines_are_selectable_plain_text() {
         // 9 Des 2026 (permintaan abeng): SEMUA baris harus punya `text`

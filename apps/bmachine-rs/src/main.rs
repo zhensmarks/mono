@@ -8211,6 +8211,11 @@ fn md_line_to_slint(l: markdown::MdLine) -> MdLine {
 
 /// Parse Markdown jadi model `[MdLine]` untuk callback `parse-md`
 /// (AppWindow + CommentWindow — handler yang sama).
+/// Teks polos penuh sumber Markdown — dipakai callback Slint `plain-md`
+/// (sumber Ctrl+C setelah Ctrl+A lintas blok).
+fn md_plain(text: slint::SharedString) -> slint::SharedString {
+    slint::SharedString::from(markdown::plain_text(text.as_str()))
+}
 fn md_parse_model(text: slint::SharedString, width: f32) -> slint::ModelRc<MdLine> {
     let lines = markdown::parse_markdown(text.as_str(), width, 12.0);
     slint::ModelRc::new(slint::VecModel::from(
@@ -10269,6 +10274,7 @@ fn ensure_comment_window(
         // Markdown (komentar): parse + toolbar editor + buka link
         // — handler yang sama dengan AppWindow.
         w.on_parse_md(|text, width| md_parse_model(text, width));
+        w.on_plain_md(|text| md_plain(text));
         w.on_md_insert(|kind, text, cursor, anchor| {
             slint::SharedString::from(markdown::md_insert(
                 kind.as_str(),
@@ -21318,6 +21324,7 @@ fn main() -> Result<(), slint::PlatformError> {
     // Markdown (deskripsi & komentar): parse ke model [MdLine],
     // toolbar editor (md-insert), simpan deskripsi yang diedit.
     ui.on_parse_md(|text, width| md_parse_model(text, width));
+    ui.on_plain_md(|text| md_plain(text));
     ui.on_md_insert(|kind, text, cursor, anchor| {
         slint::SharedString::from(markdown::md_insert(
             kind.as_str(),
@@ -23441,6 +23448,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     // yang sama dengan AppWindow (simpan memakai helper
                     // save_trello_desc + segarkan salinan card-desc).
                     w.on_parse_md(|text, width| md_parse_model(text, width));
+                    w.on_plain_md(|text| md_plain(text));
                     w.on_md_insert(|kind, text, cursor, anchor| {
                         slint::SharedString::from(markdown::md_insert(
                             kind.as_str(),

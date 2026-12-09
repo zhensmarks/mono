@@ -68,6 +68,11 @@ export component MdSeg inherits Rectangle {
     in property <color> text-color: Design.text-secondary;
     callback open-url(string);
     callback show-toast(string);
+    // Ctrl+A / Ctrl+C diteruskan ke MarkdownView: Slint tidak bisa
+    // menyeleksi banyak TextInput sekaligus, jadi induk yang mengatur
+    // sorotan "semua terpilih" + clipboard penuh (9 Des 2026).
+    callback ctrl-a();
+    callback ctrl-c() -> bool;
 
     height: root.lh;
     // Chip code/mention: teks + padding 5px kiri-kanan.
@@ -102,6 +107,17 @@ export component MdSeg inherits Rectangle {
         height: 100%;
         horizontal-alignment: root.kind == "code" || root.kind == "mention" ? center : left;
         vertical-alignment: center;
+        key-pressed(ev) => {
+            if (ev.modifiers.control && (ev.text == "a" || ev.text == "A" || ev.text == "\u{1}")) {
+                root.ctrl-a();
+                return accept;
+            }
+            if (ev.modifiers.control && (ev.text == "c" || ev.text == "C" || ev.text == "\u{3}")) {
+                if (root.ctrl-c()) { return accept; }
+                return reject;
+            }
+            return reject;
+        }
     }
     // Garis bawah link.
     if root.kind == "link" : Rectangle {
@@ -134,13 +150,45 @@ export component MarkdownView inherits VerticalLayout {
     in property <string> source;
     in property <length> font-size: 12px;
     pure callback parse-md(string, length) -> [MdLine];
+    pure callback plain-md(string) -> string;
     callback open-url(string);
     callback show-toast(string);
 
     spacing: 0;
     property <[MdLine]> lines: root.parse-md(root.source, root.width);
+    // "Semua terpilih" (Ctrl+A): Slint TIDAK bisa menyeleksi banyak
+    // TextInput sekaligus, jadi seluruh baris diberi tint aksen dan
+    // clipboard diambil dari `proxy` (teks polos PENUH dari Rust
+    // `plain-md`). Keluhan abeng 9 Des 2026: Ctrl+A cuma memblok satu
+    // blok komentar.
+    property <bool> all-selected: false;
+    property <string> full-text: root.plain-md(root.source);
+    proxy := TextInput {
+        width: 1px; height: 1px;
+        text: root.full-text;
+        read-only: true;
+        single-line: false;
+        visible: false;
+    }
+    public function select-all-blocks() {
+        root.all-selected = true;
+        proxy.select-all();
+    }
+    public function copy-all-blocks() -> bool {
+        if (!root.all-selected) { return false; }
+        proxy.copy();
+        return true;
+    }
     for line in root.lines : Rectangle {
         width: 100%;
+        background: root.all-selected && line.kind != "blank" ? Design.accent.transparentize(0.72) : transparent;
+        // Klik di celah / di luar teks membatalkan sorotan Ctrl+A.
+        clear-touch := TouchArea {
+            width: 100%; height: 100%;
+            pointer-event(ev) => {
+                if (ev.kind == PointerEventKind.down) { root.all-selected = false; }
+            }
+        }
         // Tinggi: blank = spasi kecil; code = isi + padding;
         // blok polos (para + text) = tinggi isi blok + gap;
         // lain = tinggi baris + gap.
@@ -216,6 +264,18 @@ export component MarkdownView inherits VerticalLayout {
             // Blok kode punya renderer sendiri (Rectangle mono) — teksnya
             // jangan dobel jadi TextInput.
             visible: line.text != "" && line.kind != "code";
+            key-pressed(ev) => {
+                if (ev.modifiers.control && (ev.text == "a" || ev.text == "A" || ev.text == "\u{1}")) {
+                    root.select-all-blocks();
+                    return accept;
+                }
+                if (ev.modifiers.control && (ev.text == "c" || ev.text == "C" || ev.text == "\u{3}")) {
+                    if (root.copy-all-blocks()) { return accept; }
+                    return reject;
+                }
+                root.all-selected = false;
+                return reject;
+            }
         }
         // Marker list untuk baris BLOK POLOS (seleksi normal): bullet /
         // angka di kiri, teks selectable di sebelahnya. Marker sendiri
@@ -265,12 +325,12 @@ export component MarkdownView inherits VerticalLayout {
                     visible: false;
                 }
             }
-            if line.seg1-text != "" : MdSeg { text: line.seg1-text; kind: line.seg1-kind; url: line.seg1-url; font-size: seg-font-size; lh: line-lh; heading: is-heading; text-color: seg-color; open-url(u) => { root.open-url(u); } show-toast(t) => { root.show-toast(t); } }
-            if line.seg2-text != "" : MdSeg { text: line.seg2-text; kind: line.seg2-kind; url: line.seg2-url; font-size: seg-font-size; lh: line-lh; heading: is-heading; text-color: seg-color; open-url(u) => { root.open-url(u); } show-toast(t) => { root.show-toast(t); } }
-            if line.seg3-text != "" : MdSeg { text: line.seg3-text; kind: line.seg3-kind; url: line.seg3-url; font-size: seg-font-size; lh: line-lh; heading: is-heading; text-color: seg-color; open-url(u) => { root.open-url(u); } show-toast(t) => { root.show-toast(t); } }
-            if line.seg4-text != "" : MdSeg { text: line.seg4-text; kind: line.seg4-kind; url: line.seg4-url; font-size: seg-font-size; lh: line-lh; heading: is-heading; text-color: seg-color; open-url(u) => { root.open-url(u); } show-toast(t) => { root.show-toast(t); } }
-            if line.seg5-text != "" : MdSeg { text: line.seg5-text; kind: line.seg5-kind; url: line.seg5-url; font-size: seg-font-size; lh: line-lh; heading: is-heading; text-color: seg-color; open-url(u) => { root.open-url(u); } show-toast(t) => { root.show-toast(t); } }
-            if line.seg6-text != "" : MdSeg { text: line.seg6-text; kind: line.seg6-kind; url: line.seg6-url; font-size: seg-font-size; lh: line-lh; heading: is-heading; text-color: seg-color; open-url(u) => { root.open-url(u); } show-toast(t) => { root.show-toast(t); } }
+            if line.seg1-text != "" : MdSeg { text: line.seg1-text; kind: line.seg1-kind; url: line.seg1-url; font-size: seg-font-size; lh: line-lh; heading: is-heading; text-color: seg-color; open-url(u) => { root.open-url(u); } show-toast(t) => { root.show-toast(t); } ctrl-a() => { root.select-all-blocks(); } ctrl-c() => { return root.copy-all-blocks(); } }
+            if line.seg2-text != "" : MdSeg { text: line.seg2-text; kind: line.seg2-kind; url: line.seg2-url; font-size: seg-font-size; lh: line-lh; heading: is-heading; text-color: seg-color; open-url(u) => { root.open-url(u); } show-toast(t) => { root.show-toast(t); } ctrl-a() => { root.select-all-blocks(); } ctrl-c() => { return root.copy-all-blocks(); } }
+            if line.seg3-text != "" : MdSeg { text: line.seg3-text; kind: line.seg3-kind; url: line.seg3-url; font-size: seg-font-size; lh: line-lh; heading: is-heading; text-color: seg-color; open-url(u) => { root.open-url(u); } show-toast(t) => { root.show-toast(t); } ctrl-a() => { root.select-all-blocks(); } ctrl-c() => { return root.copy-all-blocks(); } }
+            if line.seg4-text != "" : MdSeg { text: line.seg4-text; kind: line.seg4-kind; url: line.seg4-url; font-size: seg-font-size; lh: line-lh; heading: is-heading; text-color: seg-color; open-url(u) => { root.open-url(u); } show-toast(t) => { root.show-toast(t); } ctrl-a() => { root.select-all-blocks(); } ctrl-c() => { return root.copy-all-blocks(); } }
+            if line.seg5-text != "" : MdSeg { text: line.seg5-text; kind: line.seg5-kind; url: line.seg5-url; font-size: seg-font-size; lh: line-lh; heading: is-heading; text-color: seg-color; open-url(u) => { root.open-url(u); } show-toast(t) => { root.show-toast(t); } ctrl-a() => { root.select-all-blocks(); } ctrl-c() => { return root.copy-all-blocks(); } }
+            if line.seg6-text != "" : MdSeg { text: line.seg6-text; kind: line.seg6-kind; url: line.seg6-url; font-size: seg-font-size; lh: line-lh; heading: is-heading; text-color: seg-color; open-url(u) => { root.open-url(u); } show-toast(t) => { root.show-toast(t); } ctrl-a() => { root.select-all-blocks(); } ctrl-c() => { return root.copy-all-blocks(); } }
         }
     }
 }
@@ -314,6 +374,7 @@ export component CommentRow inherits HorizontalLayout {
     in property <bool> is-mine: false;
     in property <color> avatar-bg: Design.accent;
     pure callback parse-md(string, length) -> [MdLine];
+    pure callback plain-md(string) -> string;
     callback open-url(string);
     callback show-toast(string);
     callback edit-comment(string);
@@ -388,6 +449,7 @@ export component CommentRow inherits HorizontalLayout {
             source: root.body;
             font-size: 12px;
             parse-md(s, w) => { root.parse-md(s, w); }
+            plain-md(s) => { root.plain-md(s) }
             open-url(u) => { root.open-url(u); }
             show-toast(t) => { root.show-toast(t); }
         }
@@ -528,6 +590,7 @@ export component TrelloDetailPanel inherits Rectangle {
     // deskripsi ke Rust via `save-description` (Rust menulis ke
     // `edited_descs` + update model supaya langsung ter-render).
     pure callback parse-md(string, length) -> [MdLine];
+    pure callback plain-md(string) -> string;
     callback md-insert(string, string, int, int) -> string;
     callback save-description(string);
     // Minta Rust memuat komentar API kartu ini (dipicu saat
@@ -1067,6 +1130,7 @@ export component TrelloDetailPanel inherits Rectangle {
                     source: root.description;
                     font-size: 12px;
                     parse-md(s, w) => { root.parse-md(s, w); }
+                    plain-md(s) => { root.plain-md(s) }
                     open-url(u) => { root.open-url(u); }
                     show-toast(t) => { root.show-toast(t); }
                 }
@@ -1122,6 +1186,7 @@ export component TrelloDetailPanel inherits Rectangle {
                         source: root.desc-draft;
                         font-size: 12px;
                         parse-md(s, w) => { root.parse-md(s, w) }
+                        plain-md(s) => { root.plain-md(s) }
                         open-url(u) => { root.open-url(u); }
                         show-toast(t) => { root.show-toast(t); }
                     }
@@ -1274,7 +1339,12 @@ export component TrelloDetailPanel inherits Rectangle {
                     // Desktop: jangan geser konten dengan drag mouse
                     mouse-drag-pan-enabled: false;
                     x: 0; y: 0; width: 100%; height: 100%;
-                    VerticalLayout {
+                    // WAJIB: tanpa viewport-height Flickable memakai
+                    // tinggi sendiri sebagai viewport → daftar komentar
+                    // terpotong di tepi bawah dan TIDAK bisa di-scroll
+                    // (keluhan abeng 9 Des 2026: "fill terpotong").
+                    viewport-height: comments-rows.preferred-height;
+                    comments-rows := VerticalLayout {
                         x: 0; width: parent.width;
                         spacing: 12px;
                         // Komentar dari API Trello (trello2, item 4) —
@@ -1293,6 +1363,7 @@ export component TrelloDetailPanel inherits Rectangle {
                             comment-id: c.comment-id;
                             is-mine: c.is-mine;
                             parse-md(s, w) => { root.parse-md(s, w) }
+                            plain-md(s) => { root.plain-md(s) }
                             open-url(u) => { root.open-url(u); }
                             show-toast(t) => { root.show-toast(t); }
                             edit-comment(id) => {
@@ -1311,6 +1382,7 @@ export component TrelloDetailPanel inherits Rectangle {
                             initial: root.user-initial;
                             avatar-bg: Design.accent;
                             parse-md(s, w) => { root.parse-md(s, w) }
+                            plain-md(s) => { root.plain-md(s) }
                             open-url(u) => { root.open-url(u); }
                             show-toast(t) => { root.show-toast(t); }
                         }
@@ -1321,6 +1393,7 @@ export component TrelloDetailPanel inherits Rectangle {
                             initial: root.user-initial;
                             avatar-bg: Design.accent;
                             parse-md(s, w) => { root.parse-md(s, w) }
+                            plain-md(s) => { root.plain-md(s) }
                             open-url(u) => { root.open-url(u); }
                             show-toast(t) => { root.show-toast(t); }
                         }
@@ -1331,6 +1404,7 @@ export component TrelloDetailPanel inherits Rectangle {
                             initial: root.user-initial;
                             avatar-bg: Design.accent;
                             parse-md(s, w) => { root.parse-md(s, w) }
+                            plain-md(s) => { root.plain-md(s) }
                             open-url(u) => { root.open-url(u); }
                             show-toast(t) => { root.show-toast(t); }
                         }
@@ -1489,6 +1563,7 @@ export component TrelloDetailPanel inherits Rectangle {
                         source: root.comment-draft;
                         font-size: 12px;
                         parse-md(s, w) => { root.parse-md(s, w) }
+                        plain-md(s) => { root.plain-md(s) }
                         open-url(u) => { root.open-url(u); }
                         show-toast(t) => { root.show-toast(t); }
                     }

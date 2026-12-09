@@ -1346,6 +1346,7 @@ export component AppWindow inherits Window {
     // binding; toolbar editor via md-insert; simpan deskripsi
     // yang diedit via save-desc (Rust: edited_descs + model).
     pure callback parse-md(string, length) -> [MdLine];
+    pure callback plain-md(string) -> string;
     callback md-insert(string, string, int, int) -> string;
     callback save-desc(string);
     // Komentar Trello nyata (trello2, item 4): muat komentar API
@@ -3711,6 +3712,7 @@ export component AppWindow inherits Window {
                     open-url(u) => { root.open-url(u); }
                     open-comment-window => { root.open-comment-window(); }
                     parse-md(s, w) => { root.parse-md(s, w) }
+                    plain-md(s) => { root.plain-md(s) }
                     md-insert(kind, text, cur, anch) => { root.md-insert(kind, text, cur, anch) }
                     save-description(text) => { root.save-desc(text); }
                 }
@@ -4936,6 +4938,7 @@ export component AppWindow inherits Window {
                             open-url(u) => { root.open-url(u); }
                             open-comment-window => { root.open-comment-window(); }
                             parse-md(s, w) => { root.parse-md(s, w) }
+                            plain-md(s) => { root.plain-md(s) }
                             md-insert(kind, text, cur, anch) => { root.md-insert(kind, text, cur, anch) }
                             save-description(text) => { root.save-desc(text); }
                         }
