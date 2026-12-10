@@ -538,7 +538,6 @@ export component BatchView inherits Rectangle {
     // buka sekolah/KELOLA menyalakan lagi.
     in-out property <bool> forja-view-tree: true;
     property <bool> out-empty: root.out-rows.length == 0;
-
     // Callbacks BATCH -> host (AppWindow / BatchWindow teruskan ke
     // Rust, src/batch.rs + src/batch_exec.rs). confirm-new-folder
     // menerima (nama, panel) sebagai argumen — handler Rust TIDAK
@@ -670,11 +669,16 @@ export component BatchView inherits Rectangle {
                 // melihatnya meleset dari dropdown): aksi turun ke
                 // baris 2 rata kanan (pola header Daftar) supaya
                 // tidak ada kontrol yang hilang.
-                VerticalLayout {
-                    // Header = CHROME, bukan penerima ruang (5 Des 2026):
-                    // vertical-stretch 0 eksplisit -> sisa ruang window
-                    // seluruhnya jatuh ke panel tree di bawahnya.
-                    vertical-stretch: 0;
+                wrap-box := VerticalLayout {
+                    // Stretch 1 PERMANEN (abeng 10 Des 2026, dikonfirmasi
+                    // lewat clarify: "header atas, isi tengah, footer
+                    // menempel di dasar jendela"). Sisa tinggi window
+                    // jatuh ke sini; footer-card (anak terakhir, tinggi
+                    // tetap 52px) selalu menempel di dasar — di mode
+                    // kosong maupun saat tree tampil (panels-row di bawah
+                    // juga stretch 1, jadi keduanya membagi tidak apa-apa:
+                    // mode kosong panels-row invisible = tidak makan ruang).
+                    vertical-stretch: 1;
                     spacing: 8px * root.ui-scale;
                     HorizontalLayout {
                         spacing: 8px;
@@ -895,62 +899,68 @@ export component BatchView inherits Rectangle {
                 // itu Card dibuat SELALU ada dengan `visible:` — item layout
                 // yang invisible tidak memakai ruang, dan stretch-nya tetap
                 // berlaku saat tampil.
-                empty-card := Card {
-                    visible: root.src-empty;
+                                // AREA PENGISI (abeng 10 Des 2026 — jawaban pilihan:
+                // "footer menempel di dasar jendela, header atas, isi
+                // tengah"). Satu layout dengan vertical-stretch 1
+                // mengambil SELURUH sisa tinggi antara header dan footer,
+                // lalu `alignment: center` memusatkan isinya di sumbu
+                // vertikal. Dua-spacer versi sebelumnya gagal karena
+                // spacer hanya membagi sisa ruang yang memang 0 (konten
+                // menempel atas, sisa kosong di bawah). Footer tetap
+                // Card 52px sebagai anak terakhir wrapper → menempel
+                // dasar jendela, tidak ikut bergeser.
+                // `if` (bukan `visible:`): elemen yang visible:false TETAP
+                // memakan ruang di layout Slint — terbukti lewat probe
+                // 900x600 (areaH 364 vs 575 sesudah pakai `if`).
+                // Area isi Kosong: Rectangle sebagai wadah (vertical-stretch 1)
+                // + VerticalLayout alignment center di dalamnya. `if` dipakai
+                // supaya saat tree tampil elemen ini TIDAK memakan ruang.
+                // Border berwarna = penanda sementara untuk verifikasi visual;
+                // dihapus setelah terukur.
+                if root.src-empty : Rectangle {
                     vertical-stretch: 1;
+                    background: transparent;
+                    border-color: #ff00ff;
+                    border-width: 1px;
                     VerticalLayout {
-                        spacing: 0px;
-                        // Spacer atas.
-                        Rectangle { vertical-stretch: 1; }
-                        // Blok konten (tinggi = isi).
-                        VerticalLayout {
-                            spacing: 10px * root.ui-scale;
-                            Text {
-                                text: "Belum ada sekolah dibuka";
-                                font-size: Design.font-h3;
-                                font-weight: 700;
-                                color: Design.text-primary;
-                                horizontal-alignment: center;
-                            }
-                            Text {
-                                text: "Pilih dari dropdown di atas, atau cari di DAFTAR.";
-                                font-size: Design.font-body;
-                                color: Design.text-muted;
-                                horizontal-alignment: center;
-                                wrap: word-wrap;
-                            }
-                            // Tombol di tengah: spacer kiri/kanan.
-                            HorizontalLayout {
-                                spacing: 0px;
-                                Rectangle { horizontal-stretch: 1; }
-                                Btn {
-                                    label: "‹ CARI SEKOLAH (DAFTAR)";
-                                    variant: "outline";
-                                    // Btn = Rectangle tanpa layout (semua anak
-                                    // absolute), jadi preferred-width = 0:
-                                    // tanpa width eksplisit tombol ini HILANG
-                                    // saat horizontal-stretch: 0.
-                                    // min-width WAJIB: properti `width` di dalam
-                                    // layout diabaikan Slint, dan `width` +
-                                    // `min-width` bareng = error compile
-                                    // ("Cannot specify both"), jadi pakai
-                                    // min-width saja.
-                                    min-width: 230px * root.ui-scale;
-                                    clicked => { root.forja-view-tree = false; root.batch-back-to-list(); }
-                                }
-                                Rectangle { horizontal-stretch: 1; }
-                            }
+                        alignment: center;
+                        spacing: 10px * root.ui-scale;
+                        Text {
+                            text: "Belum ada sekolah dibuka";
+                            font-size: Design.font-h3;
+                            font-weight: 700;
+                            color: Design.text-primary;
+                            horizontal-alignment: center;
                         }
-                        // Spacer bawah.
-                        Rectangle { vertical-stretch: 1; }
+                        Text {
+                            text: "Pilih dari dropdown di atas, atau cari di DAFTAR.";
+                            font-size: Design.font-body;
+                            color: Design.text-muted;
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            spacing: 0px;
+                            Rectangle { horizontal-stretch: 1; }
+                            Btn {
+                                label: "‹ CARI SEKOLAH (DAFTAR)";
+                                variant: "outline";
+                                min-width: 230px * root.ui-scale;
+                                clicked => { root.forja-view-tree = false; root.batch-back-to-list(); }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
                     }
                 }
-
-                HorizontalLayout {
-                    vertical-stretch: 1;
+                panels-row := HorizontalLayout {
+                    // Stretch HANYA saat tree tampil. `visible: false` TIDAK
+                    // menghapus jatah ruang di layout Slint — terbukti:
+                    // area empty state hanya dapat 280px (y159-438) padahal
+                    // wrap-box ~578px, karena panels-row (hidden) tetap
+                    // merebut ~200px. Dengan stretch 0 saat kosong, seluruh
+                    // sisa ruang jatuh ke area isi → benar-benar di tengah.
+                    vertical-stretch: root.src-empty ? 0 : 1;
                     spacing: Design.space-md;
-                    // Belum ada sekolah: panel diganti ajakan pilih sekolah
-                    // (tampilan awal Forja = tree, 9 Des 2026).
                     visible: !root.src-empty;
 
                     // Panel SOURCE — TREE isi folder sekolah (flat rows
@@ -1301,7 +1311,7 @@ export component BatchView inherits Rectangle {
                 // (dipakai host lain), hanya tidak lagi punya tombol di
                 // sini. Tinggi dipatok supaya tree di atasnya tidak
                 // melompat saat batch jalan.
-                Card {
+                footer-card := Card {
                     height: 52px * root.ui-scale;
                     HorizontalLayout {
                         x: 0;

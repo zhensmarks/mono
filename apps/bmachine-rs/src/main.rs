@@ -2103,6 +2103,22 @@ fn col_x_offsets(cols: &[sheet_model::DynColumn]) -> Vec<f32> {
 /// x < 43px = gutter -> -1; selebihnya jalan di offset kumulatif
 /// lebar kolom. Dihitung Rust karena Slint 1.19 tidak punya `for`
 /// di dalam fungsi.
+/// Saring opsi dropdown kolom `col` dengan teks `q` (case-insensitive,
+/// contains). Dipakai SpreadsheetComponent untuk autocomplete: pengguna
+/// mengetik di sel dropdown, daftar opsi menyempit seketika.
+fn dd_filter_items(st: &spreadsheet_guard::SpreadsheetState, col: i32, q: &str) -> Vec<String> {
+    let cols = st.display_columns();
+    if col < 0 || col as usize >= cols.len() {
+        return Vec::new();
+    }
+    let needle = q.trim().to_lowercase();
+    cols[col as usize]
+        .items
+        .iter()
+        .filter(|it| needle.is_empty() || it.to_lowercase().contains(&needle))
+        .map(|it| it.clone())
+        .collect()
+}
 fn sheet_hit_col(x_px: f32, cols: &[sheet_model::DynColumn]) -> i32 {
     let px = x_px - 43.0;
     if px < 0.0 {
@@ -2585,6 +2601,23 @@ fn first_number_column(
 
 /// Pindah halaman grid (delta +1/-1); dorong ulang kedua tampilan bila
 /// berubah (no-op bila sudah di ujung).
+/// Infinite scroll: tambah jendela baris (+100) selama belum mencapai
+/// total. Pager "Hal X dari Y" sudah dihapus (tidak ada di C#); grid
+/// Slint tidak memvirtualisasi, jadi baris tetap dimuat bertahap tapi
+/// otomatis saat pengguna mendekati dasar. Mengembalikan true bila
+/// jendela bertambah (pemanggil mendorong grid baru).
+fn grow_sheet_window(
+    st: &mut spreadsheet_guard::SpreadsheetState,
+    total: usize,
+) -> bool {
+    if st.page_size >= total {
+        return false;
+    }
+    // Lompatan 100 baris, tapi jangan melewati total (hindari jendela
+    // kosong di ujung data).
+    st.page_size = (st.page_size + spreadsheet_guard::SHEET_PAGE_SIZE).min(total.max(1));
+    true
+}
 fn turn_sheet_page(
     st: &mut spreadsheet_guard::SpreadsheetState,
     ui: &AppWindow,
@@ -6615,7 +6648,7 @@ fn create_popup_list_window(
                 w.set_model(slint::ModelRc::new(slint::VecModel::from(names)));
                 w.window().set_size(slint::PhysicalSize::new(
                     width.max(0) as u32,
-                    ((count * 36.0 + 36.0) * scale) as u32,
+                    ((count.min(5.0) * 36.0 + 36.0) * scale) as u32,
                 ));
                 w.window().request_redraw();
                 let _ = is_board;
@@ -6674,7 +6707,7 @@ fn create_popup_list_window(
             w.set_model(slint::ModelRc::new(slint::VecModel::from(names)));
             w.window().set_size(slint::PhysicalSize::new(
                 width.max(0) as u32,
-                ((count * 36.0 + 36.0) * scale) as u32,
+                ((count.min(5.0) * 36.0 + 36.0) * scale) as u32,
             ));
             w.window().request_redraw();
         });
@@ -6957,6 +6990,18 @@ fn open_popup_list_batch(
 /// (pemanggil mengirim hasil batal ke host-nya supaya ComboBox
 /// tidak nyangkut `open`).
 #[allow(clippy::too_many_arguments)]
+/// Tinggi window popup daftar (px logis). Dibatasi 5 baris tampak
+/// (abeng 10 Des 2026: dropdown sekolah bisa puluhan shortcut; "biar
+/// tidak menghabiskan tampilan, misal hanya 5 baris, sisanya scroll").
+/// Semua entri tetap ada di model — hanya tinggi window yang dibatasi,
+/// sisanya digeser di Flickable PopupListWindow.
+fn popup_list_height(items: usize, filter_enabled: bool) -> f32 {
+    const MAX_VISIBLE_ROWS: f32 = 5.0;
+    let rows = (items.max(1) as f32).min(MAX_VISIBLE_ROWS);
+    // +4px = padding atas+bawah list-layout. Tanpa ini tinggi window
+    // kurang 4px sehingga baris terakhir terpotong (8 Des 2026).
+    rows * 36.0 + 4.0 + if filter_enabled { 40.0 } else { 0.0 }
+}
 fn show_popup_list(
     ui: &AppWindow,
     list_cell: &PopupListCell,
@@ -6975,14 +7020,11 @@ fn show_popup_list(
         return false;
     };
     let (anchor_x, anchor_y, anchor_w, anchor_h) = anchor;
-    let count = items.len().max(1) as f32;
     // Baris 36px (sama dengan row di PopupListWindow .slint);
     // lebar = lebar anchor (min 120px). Pemilih API (PR #4) punya
     // baris filter ketik 36px di atas daftar.
     let popup_w = anchor_w.max(120.0);
-    // +4px = padding atas+bawah list-layout di PopupListWindow. Tanpa ini
-    // tinggi window kurang 4px sehingga baris terakhir terpotong (8 Des 2026).
-    let popup_h = count * 36.0 + 4.0 + if filter_enabled { 40.0 } else { 0.0 };
+    let popup_h = popup_list_height(items.len(), filter_enabled);
     let screen = rdev::display_size()
         .map(|(w, h)| (w as u32, h as u32))
         .unwrap_or((1920, 1080));
@@ -22451,6 +22493,27 @@ fn main() -> Result<(), slint::PlatformError> {
                             turn_sheet_page(&mut st, &ui, &sheet_page2, 1);
                         }
                     });
+                    // Infinite scroll di SpreadsheetWindow mandiri.
+                    {
+                        let state_lm = sheet_state.clone();
+                        let w_weak_lm = w.as_weak();
+                        w.on_sheet_load_more(move || {
+                            if let Some(w) = w_weak_lm.upgrade() {
+                                let display = {
+                                    let st = state_lm.borrow();
+                                    sheet_display_rows(&st)
+                                };
+                                let total = {
+                                    let st = state_lm.borrow();
+                                    st.view_window(&display).total
+                                };
+                                let mut st = state_lm.borrow_mut();
+                                if grow_sheet_window(&mut st, total) {
+                                    push_grid_to_sheet_win(&w, &st, &display);
+                                }
+                            }
+                        });
+                    }
                     // Toast window -> toast window utama (sebelum ini
                     // callback toast SpreadsheetWindow tidak di-wire, jadi
                     // semua toast dari komponen spreadsheet di window ini
@@ -22604,6 +22667,15 @@ fn main() -> Result<(), slint::PlatformError> {
                         w.on_sheet_hit_col(move |x| {
                             let st = state.borrow();
                             sheet_hit_col(x, &st.display_columns())
+                        });
+                    }
+                    // Autocomplete dropdown: saring opsi kolom dengan teks
+                    // yang diketik pengguna (case-insensitive contains).
+                    {
+                        let state = sheet_state.clone();
+                        w.on_sheet_dd_filter(move |col, q| {
+                            let st = state.borrow();
+                            sheet_model(dd_filter_items(&st, col, q.as_str()))
                         });
                     }
                     {
@@ -23146,6 +23218,31 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         });
     }
+    // Infinite scroll (embedded): tambah jendela baris saat mendekati dasar.
+    {
+        let state = sheet_state.clone();
+        let ui_weak = ui.as_weak();
+        let sheet_cell = sheet_win_cell.clone();
+        ui.on_sheet_load_more(move || {
+            if let Some(ui) = ui_weak.upgrade() {
+                let display = {
+                    let st = state.borrow();
+                    sheet_display_rows(&st)
+                };
+                let total = {
+                    let st = state.borrow();
+                    st.view_window(&display).total
+                };
+                let mut st = state.borrow_mut();
+                if grow_sheet_window(&mut st, total) {
+                    push_grid_to_main(&ui, &st, &display);
+                    if let Some(w) = sheet_cell.borrow().as_ref() {
+                        push_grid_to_sheet_win(w, &st, &display);
+                    }
+                }
+            }
+        });
+    }
 
     // ---- Spreadsheet beneran: fill-down / hapus / auto-sum / kalender,
     // handler tampilan embedded (sinkron ke SpreadsheetWindow bila terbuka).
@@ -23281,6 +23378,15 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.on_sheet_hit_col(move |x| {
             let st = state.borrow();
             sheet_hit_col(x, &st.display_columns())
+        });
+    }
+    // Autocomplete dropdown (tampilan embedded): saring opsi kolom
+    // dengan teks yang diketik pengguna.
+    {
+        let state = sheet_state.clone();
+        ui.on_sheet_dd_filter(move |col, q| {
+            let st = state.borrow();
+            sheet_model(dd_filter_items(&st, col, q.as_str()))
         });
     }
     {
@@ -32696,6 +32802,16 @@ fn main() -> Result<(), slint::PlatformError> {
 
 #[cfg(test)]
 mod tests {
+    /// 10 Des 2026: dropdown sekolah dibatasi 5 baris tampak walau
+    /// entrinya 20+ (sisanya scroll). Bukti: tinggi = 5*36+4 = 184px.
+    #[test]
+    fn popup_list_height_caps_at_five_rows() {
+        assert_eq!(super::popup_list_height(3, false), 3.0 * 36.0 + 4.0);
+        assert_eq!(super::popup_list_height(5, false), 5.0 * 36.0 + 4.0);
+        assert_eq!(super::popup_list_height(20, false), 184.0);
+        assert_eq!(super::popup_list_height(0, false), 40.0);
+        assert_eq!(super::popup_list_height(20, true), 224.0);
+    }
     /// 9 Des 2026: matriks dukungan `StyledText::from_markdown` untuk
     /// sintaks Markdown RESMI Trello (support.atlassian.com).
     /// Dipakai untuk memutuskan apa yang harus dinormalkan sanitizer.

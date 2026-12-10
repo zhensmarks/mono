@@ -417,7 +417,21 @@ export component PopupListWindow inherits Window {
     // sehingga baris terakhir terpotong (8 Des 2026). 0px = pakai
     // preferred-height layout.
     in-out property <length> popup-height: 0px;
+    // Tinggi satu baris daftar (10 Des 2026): dipakai tinggi window
+    // (Rust) dan auto-scroll baris aktif di bawah.
+    in property <length> row-height: 36px;
     height: root.popup-height > 0px ? root.popup-height : list-layout.preferred-height;
+
+    // Auto-scroll baris aktif: panah Atas/Bawah tidak boleh memilih
+    // baris yang berada di luar 5 baris yang tampak (10 Des 2026).
+    changed current-index => {
+        if (root.current-index >= 0) {
+            flick.content-y = min(
+                max(0px, root.row-height * root.current-index - (flick.height - root.row-height) / 2.0),
+                max(0px, rows-layout.preferred-height - flick.height)
+            );
+        }
+    }
 
     // Esc = tutup (pola KeyBinding keys-scope AppWindow).
     forward-focus: list-scope;
@@ -468,46 +482,58 @@ export component PopupListWindow inherits Window {
                         edited(text) => { root.filter-changed(text); }
                     }
                 }
-                for item[i] in root.model : Rectangle {
-                    height: 36px;
-                    background: root.current-index == i ? Design.accent-subtle : item-touch.has-hover ? Design.bg-hover : transparent;
-                    accessible-role: list-item;
-                    accessible-label: item;
-                    Text {
-                        x: 10px;
-                        width: parent.width - 20px;
-                        height: 100%;
-                        text: item;
-                        font-size: Design.font-body;
-                        font-weight: root.current-index == i ? 700 : 400;
-                        color: root.current-index == i ? Design.accent : Design.text-primary;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
-                    // Keep the hit target above the label, covering the
-                    // entire row rather than only its empty margins.
-                    item-touch := TouchArea {
-                        x: 0; y: 0; width: 100%; height: 100%;
-                        mouse-cursor: pointer;
-                        clicked => {
-                            root.current-index = i;
-                            root.selected(i);
+                // Daftar baris DI DALAM Flickable (abeng 10 Des 2026):
+                // dropdown sekolah bisa berisi puluhan shortcut; window
+                // dulu tumbuh sepanjang isi. Sekarang tinggi window
+                // dibatasi Rust (5 baris) dan sisanya di-scroll di sini.
+                flick := Flickable {
+                    vertical-stretch: 1;
+                    interactive: true;
+                    content-width: self.width;
+                    content-height: rows-layout.preferred-height;
+                    rows-layout := VerticalLayout {
+                        for item[i] in root.model : Rectangle {
+                            height: root.row-height;
+                            background: root.current-index == i ? Design.accent-subtle : item-touch.has-hover ? Design.bg-hover : transparent;
+                            accessible-role: list-item;
+                            accessible-label: item;
+                            Text {
+                                x: 10px;
+                                width: parent.width - 20px;
+                                height: 100%;
+                                text: item;
+                                font-size: Design.font-body;
+                                font-weight: root.current-index == i ? 700 : 400;
+                                color: root.current-index == i ? Design.accent : Design.text-primary;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            // Keep the hit target above the label, covering the
+                            // entire row rather than only its empty margins.
+                            item-touch := TouchArea {
+                                x: 0; y: 0; width: 100%; height: 100%;
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.current-index = i;
+                                    root.selected(i);
+                                }
+                            }
                         }
-                    }
-                }
-                // Filter tidak cocok apa pun: katakan jujur, bukan
-                // daftar kosong tanpa penjelasan (PR #4).
-                if root.model.length == 0 : Rectangle {
-                    height: 36px;
-                    Text {
-                        x: 10px;
-                        width: parent.width - 20px;
-                        height: 100%;
-                        text: "Tidak ada yang cocok";
-                        font-size: Design.font-body;
-                        color: Design.text-muted;
-                        vertical-alignment: center;
-                        overflow: elide;
+                        // Filter tidak cocok apa pun: katakan jujur, bukan
+                        // daftar kosong tanpa penjelasan (PR #4).
+                        if root.model.length == 0 : Rectangle {
+                            height: root.row-height;
+                            Text {
+                                x: 10px;
+                                width: parent.width - 20px;
+                                height: 100%;
+                                text: "Tidak ada yang cocok";
+                                font-size: Design.font-body;
+                                color: Design.text-muted;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
                     }
                 }
             }
@@ -1277,7 +1303,10 @@ export component AppWindow inherits Window {
     callback sheet-add-row();
     callback sheet-prev-page();
     callback sheet-next-page();
+    // Infinite scroll: tambah jendela baris (menggantikan pager).
+    callback sheet-load-more();
     callback sheet-hit-col(length) -> int;
+    callback sheet-dd-filter(int, string) -> [string];
     callback sheet-select-rows(int, int, int, int) -> [bool];
     callback sheet-is-typeahead-char(string) -> bool;
     callback sheet-search-changed(string);
@@ -2483,6 +2512,8 @@ export component AppWindow inherits Window {
     // Folder Reguler (ala master_creator): daftar sekolah di
     // tampilan awal + popup kelola + dropdown working set treeview.
     in-out property <[string]> batch-working-set-names: [];
+    // Debug geometri Forja (10 Des 2026, BM_GEOM=1): diteruskan dari
+    // BatchView supaya Rust bisa membaca posisi nyata setelah layout.
     in-out property <int> batch-working-set-idx: -1;
     // Hitungan file BATCH (28 Nov 2026; 29 Nov 2026: tiap panel
     // punya Hitung sendiri — SOURCE dan OUTPUT bisa beda jenis).
@@ -4620,7 +4651,9 @@ export component AppWindow inherits Window {
         sheet-add-row() => { root.sheet-add-row(); }
         sheet-prev-page() => { root.sheet-prev-page(); }
         sheet-next-page() => { root.sheet-next-page(); }
+        sheet-load-more() => { root.sheet-load-more(); }
         sheet-hit-col(x) => { return root.sheet-hit-col(x); }
+        sheet-dd-filter(c, q) => { return root.sheet-dd-filter(c, q); }
         sheet-select-rows(r, c, m, a) => { return root.sheet-select-rows(r, c, m, a); }
         sheet-is-typeahead-char(t) => { return root.sheet-is-typeahead-char(t); }
         zoom-level <=> root.sheet-zoom-level;

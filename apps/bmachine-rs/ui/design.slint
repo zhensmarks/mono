@@ -301,6 +301,16 @@ export component Btn inherits Rectangle {
     property <bool> sk: Design.sk-active;
 
     height: root.height-override > 0px ? root.height-override : 36px * scale;
+    // LEBAR MINIMUM dari isi label (10 Des 2026, abeng: "tombol di
+    // spreadsheet jangan terpotong di window kecil"). Sebelum ini Btn
+    // = Rectangle tanpa layout anak, jadi preferred-width = 0: di dalam
+    // HorizontalLayout ia dibagi ruang sisa dan label di-elide jadi
+    // "Pilih Ta…". min-width dihitung dari panjang label (±6.6px/char
+    // untuk font 11–12px SemiBold) + padding + ikon, sehingga layout
+    // tidak pernah menyusutkan tombol di bawah teksnya.
+    min-width: root.label == ""
+        ? (root.icon != "" ? 32px * scale : 8px * scale)
+        : ((root.label.character-count * 6.6px) + (root.icon != "" ? 18px * scale : 0px) + (root.small ? 20px * scale : 32px * scale)) * 1.0;
     opacity: enabled ? 1 : 0.4;
 
     // ---------- Fokus keyboard (7 Des 2026) ----------

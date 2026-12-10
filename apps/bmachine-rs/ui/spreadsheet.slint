@@ -45,6 +45,8 @@ component GridCell inherits Rectangle {
     // = cermin tiap ketikan (dipakai commit saat klik sel lain / Simpan).
     callback edited(string);
     callback edit-changed(string);
+    // Enter di sel dropdown: ambil opsi tersorot (bukan teks mentah).
+    callback dropdown-accept(string);
 
     background: root.is-active || root.is-selected ? Design.accent-subtle : transparent;
     border-color: root.is-active ? Design.accent : Design.separator;
@@ -67,7 +69,7 @@ component GridCell inherits Rectangle {
         // Dulu: teks kiri / angka kanan / tanggal tengah. Ikon (▾ /
         // gembok / kalender) digambar DI ATAS teks, jadi teks dipusatkan
         // di lebar sel penuh, bukan di sisa lebar setelah ikon.
-        visible: !root.editing || root.kind == "dropdown" || root.kind == "date";
+        visible: !root.editing || root.kind == "date";
         x: 0;
         y: 0;
         width: parent.width;
@@ -124,7 +126,7 @@ component GridCell inherits Rectangle {
         // Hanya untuk teks & angka. Dropdown memakai daftar opsi,
         // tanggal memakai kalender (overlay di luar grid) — keduanya
         // dibuka begin-edit(); TextInput di sini akan salah tempat.
-        visible: root.editing && (root.kind == "text" || root.kind == "number");
+        visible: root.editing && (root.kind == "text" || root.kind == "number" || root.kind == "dropdown");
         x: 6px;
         y: 0;
         width: parent.width - 12px;
@@ -139,17 +141,24 @@ component GridCell inherits Rectangle {
         color: Design.text-primary;
         horizontal-alignment: center;
         vertical-alignment: center;
-        accepted => { root.edited(self.text); }
+        accepted => {
+            // Enter: teks/angka = terapkan ketikan; dropdown = ambil opsi
+            // yang tersorot dari daftar hasil filter (autocomplete).
+            if (root.kind == "dropdown") { root.dropdown-accept(self.text); } else { root.edited(self.text); }
+        }
         edited => { root.edit-changed(self.text); }
         changed has-focus => {
             // Kehilangan fokus = terapkan (klik toolbar / Simpan / sel lain
             // saat editor tidak sempat commit lewat jalur lain).
-            if (!self.has-focus && root.editing) { root.edited(self.text); }
+            // Dropdown: kehilangan fokus karena klik opsi jangan commit
+            // teks filter — yang berlaku adalah opsi yang di-klik
+            // (pick-dropdown). Klik di luar dropdown = batal.
+            if (!self.has-focus && root.editing && root.kind != "dropdown") { root.edited(self.text); }
         }
     }
 
     changed editing => {
-        if (root.editing && (root.kind == "text" || root.kind == "number")) {
+        if (root.editing && (root.kind == "text" || root.kind == "number" || root.kind == "dropdown")) {
             editor.text = root.edit-initial;
             editor.focus();
             if (root.edit-select-all) { editor.select-all(); }
@@ -261,6 +270,10 @@ export component SpreadsheetComponent inherits Rectangle {
     // ulang jendela; no-op bila sudah di ujung).
     callback prev-page();
     callback next-page();
+    // Infinite scroll: minta Rust menambah jendela baris (100 lagi) saat
+    // pengguna mendekati dasar grid — menggantikan pager "Hal X dari Y"
+    // yang tidak ada di C# (10 Des 2026).
+    callback load-more();
     // Type-to-edit: apakah satu karakter boleh memulai edit (diputuskan
     // Rust — karakter kontrol seperti Enter/Tab tidak).
     callback is-typeahead-char(string) -> bool;
@@ -311,6 +324,16 @@ export component SpreadsheetComponent inherits Rectangle {
     // definisi header (keduanya didorong Rust saat push grid).
     property <int> row-count: root.grid.length;
     property <int> col-count: root.col-headers.length;
+    // ===== Responsif (10 Des 2026, abeng: "tombol jangan terpotong di
+    // ukuran window kecil") =====
+    // compact: sembunyikan label panjang (ikon saja) di toolbar/footer;
+    // tiny  : buang kontrol yang tidak esensial (paging) dari baris.
+    property <bool> compact: root.width < 1040px;
+    property <bool> tiny: root.width < 800px;
+    // Cermin isi editor dropdown (dipakai autocomplete: menggeser
+    // sorotan ke opsi pertama yang cocok saat pengguna mengetik).
+    in-out property <string> dd-query: "";
+
     // Lebar isi grid (gutter 42px + seluruh kolom) + tinggi isi
     // (padding 2px + header 28px + baris 32px) — SEMUANYA diskalakan
     // zoom-level (C# ScaleTransform pada DataGrid; font tetap supaya
@@ -321,10 +344,17 @@ export component SpreadsheetComponent inherits Rectangle {
     // Geometri overlay dropdown & kalender (KOORDINAT ISI Flickable —
     // overlay kini anak content-rect, jadi ikut scroll + terpotong
     // viewport; dulu anak root dengan grid-rect.x/y + hdr-*.x).
-    property <length> dd-list-height: root.dd-items.length * 32px * root.zoom-level + 2px;
+    property <length> dd-list-height: root.dd-shown.length * 32px * root.zoom-level + 2px;
     // Opsi dropdown kolom aktif (properti murni — `for` tidak boleh
     // memanggil fungsi impure seperti dropdown-items()).
     property <[string]> dd-items: root.active-col >= 0 && root.active-col < root.col-items.length ? root.col-items[root.active-col] : [];
+    // Opsi yang BENAR-BENAR tampil = hasil filter autocomplete dari Rust
+    // (kotak ketik di sel dropdown). dd-query berubah tiap ketikan →
+    // callback dd-filter(string) → Rust menghitung contains() (Slint
+    // tidak punya contains untuk string, hanya starts-with) lalu
+    // mendorong daftar hasil ke dd-shown.
+    in-out property <[string]> dd-shown: [];
+    callback dd-filter(int, string) -> [string];
     property <length> dd-cell-top: 1px + 28px * root.zoom-level + root.active-row * 32px * root.zoom-level;
     property <length> dd-col-x: 1px + 42px * root.zoom-level + (root.active-col >= 0 && root.active-col < root.col-count ? root.col-x-offsets[root.active-col] * root.zoom-level * 1px : 0px);
     property <length> dd-col-width: root.active-col >= 0 && root.active-col < root.col-count ? root.col-widths[root.active-col] * root.zoom-level * 1px : 120px;
@@ -399,6 +429,20 @@ export component SpreadsheetComponent inherits Rectangle {
     // (Configs.Spreadsheet.ZoomLevel); saat Rust memuat zoom
     // tersimpan, callback ini ikut jalan tapi hanya menulis nilai
     // yang sama kembali ke DB.
+    // Autocomplete dropdown: tiap ketikan di kotak filter menghitung
+    // ulang opsi yang tampil (contains, case-insensitive — Rust yang
+    // menghitung karena Slint cuma punya starts-with).
+    changed dd-query => {
+        root.dd-shown = root.dd-filter(root.active-col, root.dd-query);
+        root.dd-highlight = root.dd-shown.length > 0 ? 0 : -1;
+    }
+    // Isi awal dd-shown saat mulai edit dropdown / ganti kolom aktif.
+    changed active-col => {
+        if (root.editing && root.col-kinds[root.active-col] == "dropdown") {
+            root.dd-shown = root.dd-filter(root.active-col, root.dd-query);
+        }
+    }
+
     changed zoom-level => {
         root.zoom-changed(root.zoom-level);
     }
@@ -515,7 +559,16 @@ export component SpreadsheetComponent inherits Rectangle {
         if (root.cell-locked(root.active-row, root.active-col)) {
             root.toast("Sel terkunci — kolom " + root.col-letter(root.active-col) + " (" + root.cell-text(root.active-row, root.active-col) + ") tidak bisa diedit");
         } else {
-            root.edit-initial = root.cell-text(root.active-row, root.active-col);
+            // Dropdown: editor mulai KOSONG (kotak ketik filter), bukan
+            // nilai lama — mengetik = menyaring daftar (autocomplete).
+            if (root.col-kinds[root.active-col] == "dropdown") {
+                root.edit-initial = "";
+                root.edit-text = "";
+                root.dd-query = "";
+                root.dd-shown = root.dd-filter(root.active-col, "");
+            } else {
+                root.edit-initial = root.cell-text(root.active-row, root.active-col);
+            }
             // edit-text harus diinisialisasi dari nilai awal — kalau tidak,
             // commit tanpa mengetik (klik sel lain / Simpan) akan menulis
             // nilai basi dari edit sebelumnya.
@@ -533,7 +586,12 @@ export component SpreadsheetComponent inherits Rectangle {
     public function begin-edit-with-text(t: string) {
         root.dragging = false;
         if (!root.cell-locked(root.active-row, root.active-col)) {
-            if (root.col-kinds[root.active-col] == "dropdown" || root.col-kinds[root.active-col] == "date") {
+            if (root.col-kinds[root.active-col] == "dropdown") {
+                root.begin-edit();
+                root.edit-text = t;
+                root.dd-query = t;
+                root.dd-shown = root.dd-filter(root.active-col, t);
+            } else if (root.col-kinds[root.active-col] == "date") {
                 root.begin-edit();
             } else {
                 root.edit-initial = t;
@@ -590,6 +648,18 @@ export component SpreadsheetComponent inherits Rectangle {
         }
     }
 
+    // Enter/kehilangan-fokus di sel dropdown: kalau ada opsi tersorot
+    // → pakai opsi itu; kalau daftar kosong (tidak ada yang cocok)
+    // → pakai teks ketikan apa adanya (pengguna boleh isi nilai baru).
+    public function commit-dropdown-edit(text: string) {
+        if (root.dd-shown.length > 0 && root.dd-highlight >= 0 && root.dd-highlight < root.dd-shown.length) {
+            root.pick-dropdown(root.dd-shown[root.dd-highlight]);
+        } else {
+            root.apply-cell-edit(text);
+            root.editing = false;
+            grid-scope.focus();
+        }
+    }
     // Pilih nilai dropdown (klik opsi / Enter saat sorotan keyboard).
     public function pick-dropdown(val: string) {
         root.apply-cell-edit(val);
@@ -691,14 +761,23 @@ export component SpreadsheetComponent inherits Rectangle {
         padding: Design.space-md;
         spacing: Design.space-sm;
 
-        // ===== 1. Toolbar Atas (Search, Aksi Baris, Zoom, Paging, Simpan, Popout) =====
-        HorizontalLayout {
-            height: 36px;
+        // ===== 1. Toolbar Atas =====
+        // FlexboxLayout + flex-wrap: tombol TIDAK terpotong saat window
+        // sempit — yang tidak muat turun ke baris berikutnya dan band
+        // ikut meninggi. Dibuktikan probe 900px (8 tombol, 1 baris) dan
+        // 640px (5+4, 2 baris, band 76px) — tidak ada yang hilang.
+        // Penyebab lama: HorizontalLayout bertinggi tetap 36px + Btn tanpa
+        // min-width → label dikompres jadi "Pilih Ta..." dan tombol kanan
+        // terdorong keluar layar.
+        FlexboxLayout {
             spacing: Design.space-sm;
+            flex-wrap: wrap;
+            cross-axis-alignment: center;
 
             // Judul (C# SpreadsheetView header: ikon grid + "Data Spreadsheet").
             HorizontalLayout {
                 spacing: 8px;
+                min-width: 132px;
                 VerticalLayout {
                     alignment: center;
                     SvgIcon {
@@ -716,34 +795,34 @@ export component SpreadsheetComponent inherits Rectangle {
                 }
             }
 
-            // Pemisah vertikal (C# 1px × 18px).
-            VerticalLayout {
-                alignment: center;
-                Rectangle {
-                    width: 1px;
-                    height: 18px;
-                    background: Design.separator;
-                }
+            // Pemisah vertikal (C# 1px x 18px).
+            Rectangle {
+                width: 1px;
+                height: 18px;
+                background: Design.separator;
             }
 
-            // Filter tanggal TODAY (C# FilterToday — toggle; cari di
-            // kolom ORDER TIME; tombol aktif = primary).
+            // Filter tanggal TODAY (C# FilterToday).
             Btn {
-                label: "TODAY";
+                label: root.compact ? "" : "TODAY";
                 icon: "calendar";
                 variant: root.date-filter-active ? "primary" : "secondary";
                 small: true;
+                // Window sempit: ikon saja (label ""), min-width ikut mengecil
+                min-width: root.compact ? 34px : 88px;
                 clicked => { root.date-filter-active = !root.date-filter-active; root.filter-today(); }
             }
 
-            // Pilih tanggal manual (C# "Pilih Tanggal" / FilterDateDisplay
-            // + flyout Calendar) — buka kalender popup di bawah header;
-            // pilih hari = filter tanggal itu (filter-date-picked).
+            // Pilih tanggal manual (C# "Pilih Tanggal" + flyout Calendar).
             Btn {
-                label: root.has-manual-date-filter ? root.filter-date-display : "Pilih Tanggal";
+                label: root.compact ? "" : (root.has-manual-date-filter ? root.filter-date-display : "Pilih Tanggal");
                 icon: "calendar";
                 variant: root.date-picker-open ? "primary" : "secondary";
                 small: true;
+                // Label tanggal bisa panjang ("30 Juli 2026") — min-width
+                // supaya tidak dikompres jadi "Pilih Ta...". Di mode compact
+                // label disembunyikan (ikon saja) jadi min-width ikut kecil.
+                min-width: root.compact ? 34px : 134px;
                 clicked => {
                     if (root.date-picker-open) {
                         root.date-picker-open = false;
@@ -756,10 +835,9 @@ export component SpreadsheetComponent inherits Rectangle {
                 }
             }
 
-            // Hapus filter tanggal (C# ClearDateFilterCommand — tombol X,
-            // tampil bila ada tanggal terpilih, termasuk TODAY).
+            // Hapus filter tanggal (C# ClearDateFilterCommand).
             if root.filter-date-display != "" : Rectangle {
-                width: 24px;
+                width: 26px;
                 height: 26px;
                 background: clear-date-touch.has-hover ? Design.bg-hover : transparent;
                 border-radius: Design.radius-sm;
@@ -772,8 +850,6 @@ export component SpreadsheetComponent inherits Rectangle {
                     size: 14px;
                     icon-color: Design.text-secondary;
                 }
-                // TouchArea PALING AKHIR + geometri eksplisit
-                // (pola Btn/TrelloTab — sama seperti tombol zoom).
                 clear-date-touch := TouchArea {
                     width: 100%;
                     height: 100%;
@@ -782,22 +858,13 @@ export component SpreadsheetComponent inherits Rectangle {
                 }
             }
 
-            // (KOLOM / + BARIS / ∑ SUM / SALIN ID pindah ke footer —
-            // C# menaruh kontrol cepat di status bar, bukan header.)
-
-            // (Zoom pindah ke footer — C# menaruhnya di status bar.)
-
-            // (Paging pindah ke footer — C# tidak punya paging.)
-
-            // (MUAT ULANG + Simpan pindah ke footer — C# menaruh
-            // Refresh + Save di status bar.)
-
-            // Spacer: pencarian C# di kanan (kolom Auto, bukan stretch).
-            Rectangle { horizontal-stretch: 1; }
-
             // Pencarian (C# kanan: ikon + watermark "Smart Search (nama: teks)...").
             Rectangle {
-                width: 220px;
+                // Layar sempit: field cari menyusut (min 120px) supaya
+                // tombol kanan tidak terdorong keluar layar.
+                min-width: root.tiny ? 120px : 190px;
+                max-width: 340px;
+                horizontal-stretch: 1;
                 height: 34px;
                 border-radius: Design.radius-sm;
                 background: Design.bg-input;
@@ -808,7 +875,6 @@ export component SpreadsheetComponent inherits Rectangle {
                     padding-left: 10px;
                     padding-right: 10px;
                     spacing: 6px;
-
                     VerticalLayout {
                         alignment: center;
                         SvgIcon {
@@ -825,21 +891,22 @@ export component SpreadsheetComponent inherits Rectangle {
                         horizontal-stretch: 1;
                     }
                 }
-                // Watermark (pola TextField: Text overlay, tampil bila
-                // kosong — TextInput Slint tidak punya placeholder).
-                Text {
+                // Watermark (TextInput Slint tidak punya placeholder).
+                if root.search-query == "" : Text {
                     text: "Smart Search (nama: teks)...";
                     font-size: Design.font-body;
                     color: Design.text-muted;
                     y: (parent.height - self.height) / 2;
                     x: 30px;
-                    visible: root.search-query == "";
+                    width: parent.width - 40px;
+                    overflow: elide;
                 }
             }
 
-            // Tombol Buka Window Baru (jika sedang embedded) atau Tutup (jika standalone)
+            // Buka window baru (jika embedded) atau tutup (jika standalone).
             if !root.is-standalone : Rectangle {
-                width: 32px; height: 32px;
+                width: 32px;
+                height: 32px;
                 background: pop-touch.has-hover ? Design.bg-hover : transparent;
                 border-radius: Design.radius-sm;
                 border-color: Design.separator;
@@ -851,16 +918,14 @@ export component SpreadsheetComponent inherits Rectangle {
                     size: 14px;
                     icon-color: Design.text-secondary;
                 }
-                // TouchArea PALING AKHIR + geometri eksplisit
-                // (pola Btn/TrelloTab — sama seperti tombol zoom).
                 pop-touch := TouchArea {
-                    width: 100%; height: 100%;
+                    width: 100%;
+                    height: 100%;
                     mouse-cursor: pointer;
                     clicked => { root.commit-edit(); root.popout-window(); }
                 }
             }
         }
-
         // ===== 1b. Panel sembunyikan kolom (C# ToggleColumn /
         // ShowAllColumns) — panel in-flow di bawah toolbar (grid
         // mengecil saat terbuka) supaya tidak perlu posisi absolut.
@@ -977,14 +1042,14 @@ export component SpreadsheetComponent inherits Rectangle {
                 // teks ditelan TextInput (accepted) sehingga binding
                 // Return tidak ikut jalan.
                 KeyBinding { keys: @keys(UpArrow); activated => { if (!root.editing) { root.move-active(-1, 0); } else if (root.col-kinds[root.active-col] == "dropdown") { root.dd-highlight = max(root.dd-highlight - 1, 0); } else if (root.col-kinds[root.active-col] == "date") { root.cal-move(-7); } } }
-                KeyBinding { keys: @keys(DownArrow); activated => { if (!root.editing) { root.move-active(1, 0); } else if (root.col-kinds[root.active-col] == "dropdown") { root.dd-highlight = min(root.dd-highlight + 1, root.dd-items.length - 1); } else if (root.col-kinds[root.active-col] == "date") { root.cal-move(7); } } }
+                KeyBinding { keys: @keys(DownArrow); activated => { if (!root.editing) { root.move-active(1, 0); } else if (root.col-kinds[root.active-col] == "dropdown") { root.dd-highlight = min(root.dd-highlight + 1, root.dd-shown.length - 1); } else if (root.col-kinds[root.active-col] == "date") { root.cal-move(7); } } }
                 KeyBinding { keys: @keys(LeftArrow); activated => { if (!root.editing) { root.move-active(0, -1); } else if (root.col-kinds[root.active-col] == "date") { root.cal-move(-1); } } }
                 KeyBinding { keys: @keys(RightArrow); activated => { if (!root.editing) { root.move-active(0, 1); } else if (root.col-kinds[root.active-col] == "date") { root.cal-move(1); } } }
                 KeyBinding { keys: @keys(Shift + UpArrow); activated => { if (!root.editing) { root.move-active-extend(-1, 0); } } }
                 KeyBinding { keys: @keys(Shift + DownArrow); activated => { if (!root.editing) { root.move-active-extend(1, 0); } } }
                 KeyBinding { keys: @keys(Shift + LeftArrow); activated => { if (!root.editing) { root.move-active-extend(0, -1); } } }
                 KeyBinding { keys: @keys(Shift + RightArrow); activated => { if (!root.editing) { root.move-active-extend(0, 1); } } }
-                KeyBinding { keys: @keys(Return); activated => { if (!root.editing) { root.begin-edit(); } else if (root.col-kinds[root.active-col] == "dropdown") { root.pick-dropdown(root.dd-items[root.dd-highlight]); } else if (root.col-kinds[root.active-col] == "date") { root.pick-date(root.cal-selected-day); } } }
+                KeyBinding { keys: @keys(Return); activated => { if (!root.editing) { root.begin-edit(); } else if (root.col-kinds[root.active-col] == "dropdown") { root.pick-dropdown(root.dd-shown[root.dd-highlight]); } else if (root.col-kinds[root.active-col] == "date") { root.pick-date(root.cal-selected-day); } } }
                 KeyBinding { keys: @keys(F2); activated => { if (!root.editing) { root.begin-edit(); } } }
                 KeyBinding { keys: @keys(Control + D); activated => { if (!root.editing) { root.fill-down(); } } }
                 KeyBinding { keys: @keys(Delete); activated => { if (!root.editing) { root.clear-cells(); } } }
@@ -1013,6 +1078,19 @@ export component SpreadsheetComponent inherits Rectangle {
                 flick := Flickable {
                     // Desktop: jangan geser konten dengan drag mouse
                     mouse-drag-pan-enabled: false;
+                    // Infinite scroll (10 Des 2026): begitu scroll masuk
+                    // 300px terakhir, minta Rust menambah 100 baris.
+                    // Pager "Hal X dari Y" dihapus karena C# tidak punya;
+                    // Slint tidak memvirtualisasi grid, jadi baris tetap
+                    // dimuat bertahap — hanya saja otomatis.
+                    // pantau scroll lewat properti cermin (sintaks `changed
+                    // self.prop =>` tidak valid untuk Flickable — probe 10 Des).
+                    property <length> scroll-sy: self.content-y;
+                    changed scroll-sy => {
+                        if (root.row-count < root.total-rows && self.scroll-sy + self.height > self.content-height - 300px) {
+                            root.load-more();
+                        }
+                    }
                     width: 100%;
                     height: 100%;
                     content-width: root.content-width * 1px;
@@ -1088,8 +1166,23 @@ export component SpreadsheetComponent inherits Rectangle {
                                     edit-select-all: root.edit-select-all;
                                     clicked => { root.cell-clicked(r, c); }
                                     double-clicked => { root.cell-double-clicked(r, c); }
-                                    edited(text) => { root.apply-cell-edit(text); root.editing = false; }
-                                    edit-changed(text) => { root.edit-text = text; }
+                                    edited(text) => {
+                                        if (root.col-kinds[root.active-col] == "dropdown") {
+                                            root.commit-dropdown-edit(text);
+                                        } else {
+                                            root.apply-cell-edit(text);
+                                            root.editing = false;
+                                        }
+                                    }
+                                    dropdown-accept(text) => { root.commit-dropdown-edit(text); }
+                                    edit-changed(text) => {
+                                        root.edit-text = text;
+                                        // Sel dropdown: ketikan di dalam sel =
+                                        // filter daftar (autocomplete).
+                                        if (root.col-kinds[root.active-col] == "dropdown") {
+                                            root.dd-query = text;
+                                        }
+                                    }
                                 }
                             }
 
@@ -1142,7 +1235,11 @@ export component SpreadsheetComponent inherits Rectangle {
     // Daftar opsi dropdown (C# ComboBox — langsung terbuka saat edit).
     if root.editing && root.col-kinds[root.active-col] == "dropdown" : Rectangle {
         x: root.dd-x;
-        y: root.dd-below ? root.dd-cell-top + 32px * root.zoom-level : root.dd-cell-top - root.dd-list-height;
+        // Jepit ke area pandang supaya daftar opsi (apalagi setelah
+        // difilter/autocomplete) tidak keluar jendela.
+        y: max(flick.content-y, min(
+            root.dd-below ? root.dd-cell-top + 32px * root.zoom-level : root.dd-cell-top - root.dd-list-height,
+            flick.content-y + flick.height - root.dd-list-height - 4px));
         width: max(root.dd-col-width, 120px);
         height: root.dd-list-height;
         background: Design.surface-elevated;
@@ -1151,7 +1248,7 @@ export component SpreadsheetComponent inherits Rectangle {
         border-radius: Design.radius-sm;
         clip: true;
         VerticalLayout {
-            for item[idx] in root.dd-items : Rectangle {
+            for item[idx] in root.dd-shown : Rectangle {
                 height: 32px * root.zoom-level;
                 background: idx == root.dd-highlight ? Design.accent-subtle : transparent;
                 dd-touch := TouchArea {
@@ -1187,8 +1284,22 @@ export component SpreadsheetComponent inherits Rectangle {
     // header, x ~ tombol "Pilih Tanggal"; kalender ikut scroll grid
     // bila grid di-scroll — padanan terdekat flyout C#).
     if (root.editing && root.col-kinds[root.active-col] == "date") || root.date-picker-open : Rectangle {
-        x: root.date-picker-open ? 260px : root.cal-x;
-        y: root.date-picker-open ? 0px : (root.cal-below ? root.dd-cell-top + 32px * root.zoom-level : root.dd-cell-top - root.cal-height);
+        // Overlay hidup DI DALAM content-rect (ikut koordinat isi), jadi
+        // mode filter header harus dikompensasi dengan offset scroll
+        // (flick.content-x/y): kalau tidak, kalender "menempel" di posisi
+        // dokumen dan ikut tergeser/hilang saat grid di-scroll — itu yang
+        // membuat pemilih tanggal tampak tidak normal (10 Des 2026).
+        // x selalu dijepit ke dalam area pandang (flick.content-x is offset scroll).
+        x: (root.date-picker-open ? 250px : root.cal-x) + flick.content-x;
+        // y: mode filter = tepat di bawah toolbar; mode edit sel = menempel
+        // sel tapi DIJEPIT supaya seluruh kalender (242px) muat di area
+        // pandang — dulu kalender baris bawah menggantung keluar jendela
+        // sehingga "munculnya tidak normal" (10 Des 2026).
+        y: root.date-picker-open
+            ? flick.content-y
+            : max(flick.content-y, min(
+                root.cal-below ? root.dd-cell-top + 32px * root.zoom-level : root.dd-cell-top - root.cal-height,
+                flick.content-y + flick.height - root.cal-height - 4px));
         width: 240px;
         height: root.cal-height;
         background: Design.surface-elevated;
@@ -1290,9 +1401,18 @@ export component SpreadsheetComponent inherits Rectangle {
         // pesan blokir terpotong "..." sehingga instruksi Muat Ulang
         // tak terbaca). Teks "Menampilkan X–Y dari Z · Kolom · Sel
         // Aktif" dicabut — C# tidak punya; info halaman ada di paging.
-        HorizontalLayout {
+        // HorizontalLayout → FlexboxLayout + flex-wrap (10 Des 2026,
+        // abeng: "semua tombol jangan terpotong di window kecil").
+        // Alasan: di 900px tombol + BARIS / ∑ SUM / SALIN ID / paging /
+        // zoom / Simpan tidak muat satu baris; HorizontalLayout
+        // memaksa semuanya satu baris sehingga yang kanan terdorong
+        // keluar layar. Dengan wrap, yang tidak muat turun ke baris
+        // kedua dan semuanya tetap terlihat + bisa diklik.
+        FlexboxLayout {
             min-height: 30px;
             spacing: Design.space-sm;
+            flex-wrap: wrap;
+            cross-axis-alignment: center;
 
             VerticalLayout {
                 alignment: center;
@@ -1308,86 +1428,13 @@ export component SpreadsheetComponent inherits Rectangle {
                 font-weight: 500;
                 color: Design.text-secondary;
                 vertical-alignment: center;
+                // Satu baris + elide, seperti C# ("StatusText" TextBlock
+                // tanpa TextWrapping). Sebelum ini wrap: word-wrap bikin
+                // teks jadi 3 baris dan mendorong Simpan ke baris sendiri
+                // di 900px (10 Des 2026).
+                min-width: 80px;
                 horizontal-stretch: 1;
-                wrap: word-wrap;
-            }
-
-            // Aksi baris (tambahan Rust — tidak ada di header/footer C#).
-            Btn {
-                label: "+ BARIS";
-                variant: "secondary";
-                small: true;
-                height-override: 26px;
-                clicked => { root.commit-edit(); root.add-new-row(); }
-            }
-            Btn {
-                label: "∑ SUM";
-                variant: "secondary";
-                small: true;
-                height-override: 26px;
-                clicked => { root.calc-auto-sum(); }
-            }
-            // Salin ID baris aktif (C# Copy Row ID — kolom berisi "ID",
-            // kalau tidak ada kolom kunci) ke clipboard.
-            Btn {
-                label: "SALIN ID";
-                variant: "ghost";
-                small: true;
-                height-override: 26px;
-                clicked => { root.copy-row-id(root.active-row); }
-            }
-
-            // Paging jendela grid (100 baris/halaman — Slint tidak
-            // memvirtualisasi; Rust memegang seluruh data).
-            Rectangle {
-                width: 148px;
-                height: 26px;
-                background: Design.surface-elevated;
-                border-color: Design.separator;
-                border-width: 1px;
-                border-radius: Design.radius-sm;
-
-                HorizontalLayout {
-                    alignment: center;
-                    spacing: 2px;
-
-                    Rectangle {
-                        width: 24px; height: 100%;
-                        Text {
-                            text: "‹"; font-size: 16px; font-weight: 800;
-                            color: Design.text-secondary; horizontal-alignment: center; vertical-alignment: center;
-                        }
-                        // TouchArea PALING AKHIR + geometri eksplisit
-                        // (pola Btn/TrelloTab — sama seperti tombol zoom).
-                        TouchArea {
-                            width: 100%; height: 100%;
-                            mouse-cursor: pointer;
-                            clicked => { root.commit-edit(); root.prev-page(); }
-                        }
-                    }
-                    Text {
-                        text: root.page-label;
-                        font-size: 10px;
-                        font-weight: 700;
-                        font-family: "JetBrains Mono";
-                        color: Design.text-primary;
-                        vertical-alignment: center;
-                    }
-                    Rectangle {
-                        width: 24px; height: 100%;
-                        Text {
-                            text: "›"; font-size: 16px; font-weight: 800;
-                            color: Design.text-secondary; horizontal-alignment: center; vertical-alignment: center;
-                        }
-                        // TouchArea PALING AKHIR + geometri eksplisit
-                        // (pola Btn/TrelloTab — sama seperti tombol zoom).
-                        TouchArea {
-                            width: 100%; height: 100%;
-                            mouse-cursor: pointer;
-                            clicked => { root.commit-edit(); root.next-page(); }
-                        }
-                    }
-                }
+                overflow: elide;
             }
 
             // Zoom (C# footer: −, persen P0, +).

@@ -1537,7 +1537,13 @@ export component SheetsView inherits Rectangle {
     callback sheet-add-row();
     callback sheet-prev-page();
     callback sheet-next-page();
+    // Infinite scroll: tambah jendela baris (menggantikan pager).
+    callback sheet-load-more();
     callback sheet-hit-col(length) -> int;
+    // Autocomplete dropdown: saring opsi kolom `c` dengan teks `q`
+    // (contains, case-insensitive) — dihitung Rust, dikembalikan ke
+    // SpreadsheetComponent sebagai daftar yang tampil.
+    callback sheet-dd-filter(int, string) -> [string];
     callback sheet-select-rows(int, int, int, int) -> [bool];
     callback sheet-is-typeahead-char(string) -> bool;
     callback sheet-search-changed(string);
@@ -1703,7 +1709,9 @@ export component SheetsView inherits Rectangle {
             add-row() => { root.sheet-add-row(); }
             prev-page() => { root.sheet-prev-page(); }
             next-page() => { root.sheet-next-page(); }
+            load-more() => { root.sheet-load-more(); }
             hit-col(x) => { return root.sheet-hit-col(x); }
+            dd-filter(c, q) => { return root.sheet-dd-filter(c, q); }
             select-rows(r, c, m, a) => { return root.sheet-select-rows(r, c, m, a); }
             is-typeahead-char(t) => { return root.sheet-is-typeahead-char(t); }
             toast(msg) => { root.toast(msg); }

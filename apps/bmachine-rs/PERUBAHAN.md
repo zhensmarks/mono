@@ -1,3 +1,36 @@
+## 0.3.74 — 11 Des 2026: spreadsheet — tombol tak terpotong, dropdown autocomplete, kalender normal, footer ala C#
+
+- **Keluhan abeng:** "semua tombol di spreadsheet jangan terpotong di window kecil,
+  dropdown bisa diketik autocomplete, isi tanggal munculnya normal, dan footer
+  samakan dengan C# jangan banyak tombol".
+- **Sebab tombol terpotong:** `Btn` = `Rectangle` tanpa layout anak →
+  `preferred-width` = 0, jadi di dalam layout label dikompres jadi "Pilih Ta…".
+  Kini `Btn` punya `min-width` dihitung dari `label.character-count` + ikon +
+  padding (design.slint). Toolbar & footer spreadsheet memakai `FlexboxLayout`
+  + `flex-wrap: wrap` sehingga tombol turun baris, bukan keluar layar.
+  Mode `compact` (<1040px) menyembunyikan label TODAY/Pilih Tanggal (ikon saja).
+- **Dropdown autocomplete:** sel dropdown kini punya `TextInput`; mengetik
+  menyaring opsi (`dd-filter(col, q)` → Rust `contains` case-insensitive, karena
+  Slint hanya punya `starts-with`). Daftar memakai `dd-shown` (tinggi ikut hasil),
+  ↑/↓ + Enter memilih opsi tersorot; teks bebas tetap bisa diisi bila tak ada
+  yang cocok (`commit-dropdown-edit`).
+- **Kalender tanggal:** overlay hidup di koordinat isi grid, jadi mode filter
+  header dikompensasi `flick.content-x/y` (dulu ikut tergeser saat grid
+  di-scroll) dan posisi vertikal DIJEPIT ke area pandang — kalender 242px tidak
+  lagi menggantung keluar jendela di baris bawah. Daftar dropdown ikut dijepit.
+- **Footer disamakan dengan C#:** tombol `+ BARIS` / `∑ SUM` / `SALIN ID`
+  DIHAPUS (tidak ada di `SpreadsheetView.axaml`); status jadi satu baris elide
+  (C# `TextBlock` tanpa wrap) supaya Simpan tidak terdorong ke baris kedua.
+- **Pager "Hal X dari Y" DIGANTI infinite scroll:** saat scroll masuk 300px
+  terakhir, Rust menambah 100 baris (`sheet-load-more` → `grow_sheet_window`).
+  Slint tidak memvirtualisasi grid, jadi baris tetap dimuat bertahap — tapi
+  otomatis, tanpa tombol halaman (C# tidak punya pager).
+- **`build.rs` diperbaiki:** `resource.o` dulu ditaruh di folder TEMP lalu
+  dihapus cleaner Windows → build gagal `ld.exe: cannot find ...resource.o`
+  padahal kode benar. Sekarang objek disalin ke `OUT_DIR` (persisten) lalu
+  di-link dari sana.
+- `cargo build --release` exit 0; dicek visual di PC 900×620.
+
 ## 0.3.73 — 10 Des 2026: empty state Forja di TENGAH (spacer stretch)
 
 - **Keluhan abeng:** "jika tampilan forja kelola kosong jangan kaya gini dong,

@@ -250,10 +250,29 @@ fn embed_windows_icon() {
         );
         return;
     }
-    println!("{}", resource_link_arg(&obj));
+    // SALIN resource.o ke OUT_DIR (persisten) lalu LINK DARI SANA.
+    // Alasan (bukti build 10 Des 2026, bukan tebakan): linker gagal dengan
+    //   ld.exe: cannot find C:\Users\...\Temp\bmachine-winres\resource.o
+    // Folder TEMP Windows dibersihkan di antara run, sementara build.rs TIDAK
+    // jalan ulang (input tidak berubah) → linker menunjuk file yang sudah
+    // hilang dan build gagal total. OUT_DIR berada di dalam target/ sehingga
+    // umurnya sama dengan artefak build, tidak dibersihkan cleaner TEMP.
+    // windres TETAP dijalankan di staging tanpa spasi (syarat windres),
+    // hanya objek hasilnya yang dipindah.
+    let mut link_obj = obj.clone();
+    if let Ok(out_dir) = std::env::var("OUT_DIR") {
+        let persistent = std::path::Path::new(&out_dir).join("bmachine-resource.o");
+        match std::fs::copy(&obj, &persistent) {
+            Ok(_) => link_obj = persistent,
+            Err(e) => println!(
+                "cargo:warning=winres: gagal menyalin resource.o ke OUT_DIR ({e}) — memakai path staging (rawan hilang bila TEMP dibersihkan)"
+            ),
+        }
+    }
+    println!("{}", resource_link_arg(&link_obj));
     println!(
         "cargo:warning=winres OK: resource.o {obj_size} byte di-link langsung ({}) — verifikasi exe dengan objdump -h, harus ada section .rsrc",
-        obj.display()
+        link_obj.display()
     );
 }
 
