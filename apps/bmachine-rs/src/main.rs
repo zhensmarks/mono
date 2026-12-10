@@ -8272,13 +8272,45 @@ fn window_outer_rect(_w: &slint::Window) -> Option<(i32, i32, i32, i32)> {
     None
 }
 
-static DRAG_SCROLL_DIR: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+/// Arah auto-scroll seleksi untuk satu window (9 Des 2026, revisi
+/// 0.3.55 — perbaikan flick scroll laporan abeng).
+///
+/// Syarat: tombol kiri DITAHAN **dan kursor berada di dalam rect window
+/// ini**. Versi 0.3.54 hanya mengecek posisi Y terhadap rect AppWindow
+/// (`_cx` diabaikan, tanpa batas kiri/kanan): `GetAsyncKeyState` itu
+/// global, jadi menahan klik di mana saja di layar — drag file, geser
+/// window, klik di app lain — ikut menggulung deskripsi. Itu salah
+/// satu sumber "flick scroll". Zona tepi atas mengecualikan titlebar
+/// (±32px) supaya drag window tidak ikut menggulung isi.
+/// Tiap window menghitung arahnya sendiri dari rect-nya (dulu satu
+/// arah global AppWindow dipakai juga untuk CardListWindow).
+fn drag_scroll_dir_for(w: &slint::Window) -> i32 {
+    const EDGE_BOTTOM: i32 = 56;
+    const EDGE_TOP: i32 = 120;
+    const TITLEBAR: i32 = 32;
+    if !left_button_held() {
+        return 0;
+    }
+    let (Some((cx, cy)), Some((l, top, r, bottom))) =
+        (cursor_screen_position(), window_outer_rect(w))
+    else {
+        return 0;
+    };
+    if cx < l || cx > r || cy < top || cy > bottom {
+        return 0;
+    }
+    if cy > bottom - EDGE_BOTTOM {
+        1
+    } else if cy > top + TITLEBAR && cy < top + EDGE_TOP {
+        -1
+    } else {
+        0
+    }
+}
 
 /// Timer 30 ms: tentukan arah auto-scroll dari posisi kursor.
 /// Hanya aktif saat tombol kiri DITAHAN; di luar itu arah = 0.
 fn start_drag_autoscroll(ui: &AppWindow) {
-    const EDGE_BOTTOM: i32 = 56;
-    const EDGE_TOP: i32 = 120;
     let weak = ui.as_weak();
     let timer = slint::Timer::default();
     timer.start(
@@ -8288,21 +8320,7 @@ fn start_drag_autoscroll(ui: &AppWindow) {
             let Some(ui) = weak.upgrade() else {
                 return;
             };
-            let mut dir = 0;
-            if left_button_held() {
-                if let (Some((_cx, cy)), Some((_l, top, _r, bottom))) =
-                    (cursor_screen_position(), window_outer_rect(&ui.window()))
-                {
-                    if cy > bottom - EDGE_BOTTOM {
-                        dir = 1;
-                    } else if cy < top + EDGE_TOP {
-                        dir = -1;
-                    }
-                }
-            }
-            // Simpan juga di static: window Trello (CardListWindow) punya
-            // propertinya sendiri dan dibaca timer per-window di bawah.
-            DRAG_SCROLL_DIR.store(dir, std::sync::atomic::Ordering::Relaxed);
+            let dir = drag_scroll_dir_for(&ui.window());
             if ui.get_detail_drag_scroll() != dir {
                 ui.set_detail_drag_scroll(dir);
             }
@@ -8398,6 +8416,24 @@ fn md_parse_model(text: slint::SharedString, width: f32) -> slint::ModelRc<MdLin
     let lines = markdown::parse_markdown(text.as_str(), width, 12.0);
     slint::ModelRc::new(slint::VecModel::from(
         lines.into_iter().map(md_line_to_slint).collect::<Vec<_>>(),
+    ))
+}
+
+fn md_block_to_slint(b: markdown::MdBlock) -> MdBlock {
+    let mut out = MdBlock::default();
+    out.marker = slint::SharedString::from(b.marker);
+    out.indent = b.indent;
+    out.source = slint::SharedString::from(b.source);
+    out
+}
+
+/// Blok render MarkdownView (0.3.55): sanitasi dulu (heading/quote/
+/// fence/divider ala Trello) lalu pecah jadi paragraf + item list
+/// terpisah — marker list di luar teks seleksi, ala Trello asli.
+fn md_blocks_model(text: slint::SharedString) -> slint::ModelRc<MdBlock> {
+    let blocks = markdown::split_md_blocks(&sanitize_md_for_styled(text.as_str()));
+    slint::ModelRc::new(slint::VecModel::from(
+        blocks.into_iter().map(md_block_to_slint).collect::<Vec<_>>(),
     ))
 }
 
@@ -10454,6 +10490,7 @@ fn ensure_comment_window(
         w.on_parse_md(|text, width| md_parse_model(text, width));
         w.on_plain_md(|text| md_plain(text));
         w.on_md_styled(|text| md_styled(text));
+        w.on_md_blocks(|text| md_blocks_model(text));
         w.on_md_insert(|kind, text, cursor, anchor| {
             slint::SharedString::from(markdown::md_insert(
                 kind.as_str(),
@@ -21523,6 +21560,7 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.on_parse_md(|text, width| md_parse_model(text, width));
     ui.on_plain_md(|text| md_plain(text));
     ui.on_md_styled(|text| md_styled(text));
+    ui.on_md_blocks(|text| md_blocks_model(text));
     ui.on_md_insert(|kind, text, cursor, anchor| {
         slint::SharedString::from(markdown::md_insert(
             kind.as_str(),
@@ -21531,6 +21569,20 @@ fn main() -> Result<(), slint::PlatformError> {
             anchor,
         ))
     });
+    // Salin teks deskripsi/komentar ke clipboard (tombol SALIN,
+    // 0.3.61) — drag-select TextInput di panel detail tidak jalan.
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_copy_text(move |text| {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            match platform::copy_to_clipboard(text.as_str()) {
+                Ok(()) => ui.set_toast(slint::SharedString::from("Disalin ke clipboard")),
+                Err(e) => ui.set_toast(slint::SharedString::from(e)),
+            }
+        });
+    }
     {
         let ui_weak = ui.as_weak();
         let edited_descs_save = edited_descs.clone();
@@ -23585,7 +23637,8 @@ fn main() -> Result<(), slint::PlatformError> {
                     // memegang min-width/min-height supaya window bisa
                     // di-resize — pola AppWindow.
                     w.window().set_size(slint::PhysicalSize::new(450, 600));
-                    // Auto-scroll seleksi: teruskan arah global ke window ini.
+                    // Auto-scroll seleksi: hitung arah dari window INI
+                    // (rect tepi sendiri — bukan arah global AppWindow).
                     {
                         let weak_w = w.as_weak();
                         let t = slint::Timer::default();
@@ -23594,8 +23647,7 @@ fn main() -> Result<(), slint::PlatformError> {
                             std::time::Duration::from_millis(32),
                             move || {
                                 if let Some(w) = weak_w.upgrade() {
-                                    let d = DRAG_SCROLL_DIR
-                                        .load(std::sync::atomic::Ordering::Relaxed);
+                                    let d = drag_scroll_dir_for(&w.window());
                                     if w.get_drag_scroll() != d {
                                         w.set_drag_scroll(d);
                                     }
@@ -23667,6 +23719,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     w.on_parse_md(|text, width| md_parse_model(text, width));
                     w.on_plain_md(|text| md_plain(text));
                     w.on_md_styled(|text| md_styled(text));
+                    w.on_md_blocks(|text| md_blocks_model(text));
                     w.on_md_insert(|kind, text, cursor, anchor| {
                         slint::SharedString::from(markdown::md_insert(
                             kind.as_str(),
@@ -24022,6 +24075,18 @@ fn main() -> Result<(), slint::PlatformError> {
                                 d.active = false;
                                 d.snapshot.clear();
                                 d.dragged_id.clear();
+                            }
+                        });
+                    }
+                    {
+                        let ui_weak_copy = ui_weak.clone();
+                        w.on_copy_text(move |text| {
+                            let Some(ui) = ui_weak_copy.upgrade() else {
+                                return;
+                            };
+                            match platform::copy_to_clipboard(text.as_str()) {
+                                Ok(()) => ui.set_toast(slint::SharedString::from("Disalin ke clipboard")),
+                                Err(e) => ui.set_toast(slint::SharedString::from(e)),
                             }
                         });
                     }

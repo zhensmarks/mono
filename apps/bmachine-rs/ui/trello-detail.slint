@@ -144,34 +144,43 @@ export component MdSeg inherits Rectangle {
 
 // Renderer isi deskripsi & komentar.
 //
-// Dipakai `StyledText` (elemen native Slint): markdown dirender
-// (tebal/miring/coret/kode-inline/link/list) dan teks bisa diseleksi.
-// Sintaks Trello yang TIDAK didukung elemen ini (heading `#`, quote `>`,
-// kode ``` ```, divider `---`) sudah dinormalkan di Rust oleh
-// sanitize_md_for_styled() — kalau tidak, seluruh dokumen gagal diparse
-// dan jatuh ke teks mentah (bug 0.3.49, terbukti di VM).
+// 10 Des 2026 (keputusan abeng): SATU TextInput read-only berisi teks
+// polos penuh dari `plain-md` (Rust). Marker list "•"/"1." diganti
+// indent spasi (ikut tercopy, tapi marker tidak). Teks rata (tanpa
+// tebal/miring). Konsekuensi positif: drag-select LINTAS BARIS native,
+// Ctrl+A / Ctrl+C native, auto-scroll saat drag ke tepi native
+// (hanya TextInput yang memanggil try_scroll_rect_into_visible).
+// Blok isi Markdown (dipakai callback `md-blocks`; kept untuk signature
+// pemakai lama walau renderer sekarang satu TextInput).
+export struct MdBlock {
+    marker: string, // "" = paragraf, "•" / "1." = item list
+    indent: int,    // tingkat list (0/1/...)
+    source: string, // isi blok (sudah disanitasi, tanpa marker list)
+}
 export component MarkdownView inherits VerticalLayout {
     in property <string> source;
     in property <length> font-size: 12px;
     pure callback parse-md(string, length) -> [MdLine];
     pure callback plain-md(string) -> string;
     pure callback md-styled(string) -> styled-text;
+    pure callback md-blocks(string) -> [MdBlock];
     callback open-url(string);
     callback show-toast(string);
 
     spacing: 0;
-    st := StyledText {
+    body := TextInput {
         width: 100%;
         height: self.preferred-height;
-        text: root.md-styled(root.source);
-        default-font-size: root.font-size;
-        default-font-family: Design.font-family;
-        default-color: Design.text-secondary;
-        link-color: Design.accent;
-        selectable: true;
+        text: root.plain-md(root.source);
+        read-only: true;
+        single-line: false;
+        wrap: word-wrap;
+        font-size: root.font-size;
+        font-family: Design.font-family;
+        color: Design.text-secondary;
+        line-height-factor: 1.45;
         selection-background-color: Design.accent;
         selection-foreground-color: white;
-        link-clicked(link) => { root.open-url(link); }
     }
 }
 
@@ -216,6 +225,7 @@ export component CommentRow inherits HorizontalLayout {
     pure callback parse-md(string, length) -> [MdLine];
     pure callback plain-md(string) -> string;
     pure callback md-styled(string) -> styled-text;
+    pure callback md-blocks(string) -> [MdBlock];
     callback open-url(string);
     callback show-toast(string);
     callback edit-comment(string);
@@ -292,6 +302,7 @@ export component CommentRow inherits HorizontalLayout {
             parse-md(s, w) => { root.parse-md(s, w); }
             plain-md(s) => { root.plain-md(s) }
             md-styled(s) => { root.md-styled(s) }
+            md-blocks(s) => { root.md-blocks(s) }
             open-url(u) => { root.open-url(u); }
             show-toast(t) => { root.show-toast(t); }
         }
@@ -434,8 +445,13 @@ export component TrelloDetailPanel inherits Rectangle {
     pure callback parse-md(string, length) -> [MdLine];
     pure callback plain-md(string) -> string;
     pure callback md-styled(string) -> styled-text;
+    pure callback md-blocks(string) -> [MdBlock];
     callback md-insert(string, string, int, int) -> string;
     callback save-description(string);
+    // Salin teks (deskripsi/komentar) ke clipboard — 0.3.61. Dipakai
+    // karena drag-select TextInput di dalam panel detail tidak jalan
+    // (0.3.55–0.3.60); Rust menyalin via platform::copy_to_clipboard.
+    callback copy-text(string);
     // Minta Rust memuat komentar API kartu ini (dipicu saat
     // sub-panel "comments" dibuka); kirim komentar baru ke API
     // (dipicu send-comment setelah slot lokal terisi).
@@ -641,21 +657,37 @@ export component TrelloDetailPanel inherits Rectangle {
     // bila ada masalah hit-test lagi — ukur dulu posisi render
     // tombolnya sebelum menyalahkan layout.
     card-view := Flickable {
+        // AKAR drag-select gagal (10 Des 2026, dibaca dari sumber Slint
+        // i-slint-core/items/flickable.rs): Flickable yang BISA pan
+        // (content > viewport) mengembalikan DelayForwarding(100ms) saat
+        // Press, lalu event Moved berikutnya di-Intercept dan mouse di-GRAB
+        // oleh Flickable (handle_mouse_filter + should_capture_mouse_direction).
+        // Anak (TextInput deskripsi) karena itu TIDAK PERNAH menerima Moved
+        // → seleksi tidak terbentuk. Composer di luar Flickable normal —
+        // inilah bedanya, bukan TextInput/for/interactive.
+        //
+        // mouse-drag-pan-enabled: false membuat accepts_pan_event() = false
+        // untuk Press/Moved/Released MOUSE → filter mengembalikan
+        // ForwardAndIgnore (tidak grab). Roda mouse TETAP menggulir karena
+        // Wheel selalu diterima (accepts_pan_event: Wheel => true).
+        mouse-drag-pan-enabled: false;
         // Auto-scroll seleksi: selama drag menempel tepi atas/bawah panel,
         // Rust memberi arah lewat root.drag-scroll; timer ini menggeser
         // content-y sehingga teks di luar layar ikut masuk ke seleksi.
+        // Auto-scroll seleksi (0.3.55): content-y Slint 0 di atas dan
+        // NEGATIF saat turun — versi 0.3.54 memakai clamp(0..maks)
+        // dengan tanda + sehingga tiap tick melompat balik ke atas =
+        // flick scroll. Timer hanya jalan saat panel deskripsi tampil.
         as-card := Timer {
             interval: 24ms;
-            running: root.drag-scroll != 0;
+            running: root.drag-scroll != 0 && root.sub-panel == "" && !root.is-points;
             triggered => {
                 card-view.content-y = clamp(
-                    card-view.content-y + root.drag-scroll * 14px,
-                    0px,
-                    max(0px, card-content.preferred-height - card-view.height));
+                    card-view.content-y - root.drag-scroll * 14px,
+                    -max(0px, card-content.preferred-height - card-view.height),
+                    0px);
             }
         }
-        // Desktop: jangan geser konten dengan drag mouse
-        mouse-drag-pan-enabled: false;
         x: 0; y: 0; width: 100%; height: 100%;
         visible: root.sub-panel == "" && !root.is-points;
         viewport-height: card-content.preferred-height;
@@ -965,6 +997,30 @@ export component TrelloDetailPanel inherits Rectangle {
                 vertical-alignment: center;
             }
             Rectangle { horizontal-stretch: 1; }
+            // Salin deskripsi (teks polos, tanpa marker list) — 0.3.68.
+            // TES DIAGNOSTIK #4: SALIN sebagai Text+TouchArea di HEADER
+            // DESCRIPTION (sebelah EDIT), bukan di bawah deskripsi.
+            // 0.3.64–0.3.67 membuktikan elemen apa pun di bawah deskripsi
+            // (Btn/Rectangle, di dalam/sibling VerticalLayout) tidak tampil
+            // — scroll berhenti di MAPS. Header DESCRIPTION sudah terbukti
+            // menampilkan EDIT; kalau Text SALIN tampil di sini, pakai
+            // header sebagai tempat tombol salin. BUKAN final — jangan commit.
+            if !root.is-manual && !root.desc-editing : Rectangle {
+                width: 44px;
+                height: 18px;
+                salin-hdr-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.show-toast("tes SALIN header"); }
+                }
+                Text {
+                    text: "SALIN";
+                    font-size: 11px;
+                    font-weight: 700;
+                    color: salin-hdr-touch.has-hover ? #ffffff : #9ca3af;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
             // Edit deskripsi (Markdown) — tidak untuk kartu manual
             // (deskripsinya = URL, bukan teks).
             if !root.is-manual && !root.desc-editing : Btn {
@@ -977,13 +1033,31 @@ export component TrelloDetailPanel inherits Rectangle {
         }
         // Deskripsi (9 Des 2026 — paritas Trello).
         //
-        // - Markdown dirender lewat `StyledText` (bukan TextInput) supaya
-        //   drag/double-click/Ctrl+C memakai seleksi native Slint.
+        // - Markdown dirender lewat `TextInput` read-only per blok
+        //   (MarkdownView) supaya drag/double-click/Ctrl+C memakai
+        //   seleksi native Slint.
         // - TIDAK dibungkus Flickable: dulu pembungkus itu menelan drag
         //   mouse sehingga blok teks "ngaco" (keluhan abeng).
         // - Deskripsi panjang dipotong ~220px + tombol "Show more",
         //   `Show less` saat terbuka (perilaku Trello).
-        if !root.desc-editing : VerticalLayout {
+        // Salin deskripsi via keyboard (0.3.70): Ctrl+Shift+C menyalin
+        // deskripsi (teks polos, tanpa marker list) ke clipboard.
+        // TES DIAGNOSTIK #5 (perbaikan fokus): KeyBinding 0.3.69 TIDAK
+        // jalan — FocusScope 0px terpisah tidak pernah dapat fokus
+        // (klik deskripsi tidak memberi fokus ke apa pun, TextInput
+        // tidak ambil fokus). Sekarang KeyBinding ada di dalam FocusScope
+        // yang MEMBUNGKUS tampilan deskripsi, jadi klik deskripsi memberi
+        // fokus ke FocusScope ini (rantai fokus editor memakai pola yang
+        // sama). BUKAN final — jangan commit.
+        if !root.desc-editing : FocusScope {
+            width: 100%;
+            KeyBinding {
+                keys: @keys(Control+Shift+C);
+                activated => {
+                    root.copy-text(root.plain-md(root.description));
+                }
+            }
+        VerticalLayout {
             spacing: 4px;
             width: 100%;
             Rectangle {
@@ -997,6 +1071,7 @@ export component TrelloDetailPanel inherits Rectangle {
                     parse-md(s, w) => { root.parse-md(s, w); }
                     plain-md(s) => { root.plain-md(s) }
                     md-styled(s) => { root.md-styled(s) }
+                    md-blocks(s) => { root.md-blocks(s) }
                     open-url(u) => { root.open-url(u); }
                     show-toast(t) => { root.show-toast(t); }
                 }
@@ -1016,6 +1091,8 @@ export component TrelloDetailPanel inherits Rectangle {
                 }
             }
         }
+        }
+        // (0.3.68: SALIN sibling dihapus — pindah ke header DESCRIPTION.)
         // Editor deskripsi: toolbar Markdown + TextInput multi-baris
         // + pratinjau live + Simpan/Batal.
         // (9 Des 2026, paritas Trello #11): Esc saat editor terbuka
@@ -1078,6 +1155,7 @@ export component TrelloDetailPanel inherits Rectangle {
                         parse-md(s, w) => { root.parse-md(s, w) }
                         plain-md(s) => { root.plain-md(s) }
                         md-styled(s) => { root.md-styled(s) }
+                        md-blocks(s) => { root.md-blocks(s) }
                         open-url(u) => { root.open-url(u); }
                         show-toast(t) => { root.show-toast(t); }
                     }
@@ -1229,14 +1307,17 @@ export component TrelloDetailPanel inherits Rectangle {
                 clip: true;
                 comments-flick := Flickable {
                     // Auto-scroll seleksi (lihat as-card di card-view).
+                    // Auto-scroll seleksi (0.3.55): sama seperti
+                    // as-card — content-y negatif saat turun, timer
+                    // hanya jalan saat panel komentar tampil.
                     as-comments := Timer {
                         interval: 24ms;
-                        running: root.drag-scroll != 0;
+                        running: root.drag-scroll != 0 && root.sub-panel == "comments";
                         triggered => {
                             comments-flick.content-y = clamp(
-                                comments-flick.content-y + root.drag-scroll * 14px,
-                                0px,
-                                max(0px, comments-rows.preferred-height - comments-flick.height));
+                                comments-flick.content-y - root.drag-scroll * 14px,
+                                -max(0px, comments-rows.preferred-height - comments-flick.height),
+                                0px);
                         }
                     }
                     // Desktop: jangan geser konten dengan drag mouse
@@ -1268,6 +1349,7 @@ export component TrelloDetailPanel inherits Rectangle {
                             parse-md(s, w) => { root.parse-md(s, w) }
                             plain-md(s) => { root.plain-md(s) }
                             md-styled(s) => { root.md-styled(s) }
+                            md-blocks(s) => { root.md-blocks(s) }
                             open-url(u) => { root.open-url(u); }
                             show-toast(t) => { root.show-toast(t); }
                             edit-comment(id) => {
@@ -1288,6 +1370,7 @@ export component TrelloDetailPanel inherits Rectangle {
                             parse-md(s, w) => { root.parse-md(s, w) }
                             plain-md(s) => { root.plain-md(s) }
                             md-styled(s) => { root.md-styled(s) }
+                            md-blocks(s) => { root.md-blocks(s) }
                             open-url(u) => { root.open-url(u); }
                             show-toast(t) => { root.show-toast(t); }
                         }
@@ -1300,6 +1383,7 @@ export component TrelloDetailPanel inherits Rectangle {
                             parse-md(s, w) => { root.parse-md(s, w) }
                             plain-md(s) => { root.plain-md(s) }
                             md-styled(s) => { root.md-styled(s) }
+                            md-blocks(s) => { root.md-blocks(s) }
                             open-url(u) => { root.open-url(u); }
                             show-toast(t) => { root.show-toast(t); }
                         }
@@ -1312,6 +1396,7 @@ export component TrelloDetailPanel inherits Rectangle {
                             parse-md(s, w) => { root.parse-md(s, w) }
                             plain-md(s) => { root.plain-md(s) }
                             md-styled(s) => { root.md-styled(s) }
+                            md-blocks(s) => { root.md-blocks(s) }
                             open-url(u) => { root.open-url(u); }
                             show-toast(t) => { root.show-toast(t); }
                         }
@@ -1472,6 +1557,7 @@ export component TrelloDetailPanel inherits Rectangle {
                         parse-md(s, w) => { root.parse-md(s, w) }
                         plain-md(s) => { root.plain-md(s) }
                         md-styled(s) => { root.md-styled(s) }
+                        md-blocks(s) => { root.md-blocks(s) }
                         open-url(u) => { root.open-url(u); }
                         show-toast(t) => { root.show-toast(t); }
                     }

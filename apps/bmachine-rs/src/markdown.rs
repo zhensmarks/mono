@@ -637,8 +637,12 @@ pub fn plain_text(src: &str) -> String {
         match l.kind {
             MdLineKind::Blank => out.push(String::new()),
             MdLineKind::Bullet | MdLineKind::Numbered => {
-                let prefix = if l.marker.is_empty() { "  ".to_string() } else { format!("{} ", l.marker) };
-                out.push(format!("{}{}", prefix, body));
+                // 10 Des 2026 (pilihan abeng): marker TIDAK ikut teks —
+                // diganti indent spasi (lebar marker + 1 spasi). Spasi ini
+                // ikut tercopy, tapi marker "•"/"1." tidak.
+                let indent = " ".repeat(if l.marker.is_empty() { 2 } else { l.marker.chars().count() + 1 });
+                let extra = l.indent as usize * 2;
+                out.push(format!("{}{}{}", " ".repeat(extra), indent, body));
             }
             _ => out.push(body),
         }
@@ -989,6 +993,124 @@ fn parse_numbered(s: &str) -> Option<(u32, &str)> {
     } else {
         None
     }
+}
+
+/// Apakah baris (tanpa indent) adalah item list?
+fn is_list_line(rest: &str) -> bool {
+    rest.starts_with("- ") || rest.starts_with("+ ") || parse_numbered(rest).is_some()
+}
+
+/// Satu blok render `MarkdownView` (0.3.55): paragraf (marker kosong)
+/// atau satu item list (marker "•" / "1." di luar teks seleksi).
+///
+/// Latar: Slint `StyledText` memasukkan marker list ke dalam teks
+/// paragrafnya (`i-slint-common::styled_text::begin_paragraph` menulis
+/// "• "/"1. " ke `text`), jadi satu StyledText untuk seluruh deskripsi
+/// membuat marker ikut terblok saat drag-select / ikut tersalin —
+/// padahal di Trello asli marker TIDAK ikut seleksi. Blok list
+/// dirender marker-nya sebagai `Text` terpisah (tidak selectable),
+/// isinya StyledText sendiri.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MdBlock {
+    pub marker: String,
+    pub indent: i32,
+    pub source: String,
+}
+
+/// Pecah sumber Markdown (SUDAH disanitasi oleh
+/// `sanitize_md_for_styled`) jadi blok-blok render.
+///
+/// - Baris-baris non-list berurutan digabung jadi satu blok paragraf
+///   (seleksi lintas baris tetap jalan di dalam satu StyledText).
+/// - Tiap item list jadi blok sendiri: marker di luar `source`, jadi
+///   tidak ikut terblok; isi tetap bisa di-select seperti teks biasa.
+/// - Nomor urut dihitung ulang per run dan per tingkat indent (ala
+///   CommonMark/Trello: "1. a\n1. b" tampil "1."/"2."); baris kosong
+///   tidak memutus run, baris teks biasa memutusnya.
+/// - Baris lanjutan item (indent ≥ 2 spasi, tanpa baris kosong di
+///   antaranya) menempel ke item di atasnya.
+pub fn split_md_blocks(src: &str) -> Vec<MdBlock> {
+    let src = src.replace("\r\n", "\n").replace('\r', "\n");
+    let lines: Vec<&str> = src.lines().collect();
+    let mut blocks: Vec<MdBlock> = Vec::new();
+    let mut para: Vec<String> = Vec::new();
+    // Nomor berikut per tingkat indent untuk run list bernomor.
+    let mut ordered_next: Vec<(i32, u32)> = Vec::new();
+    // Gabungkan para jadi satu blok (buang baris kosong di ujung).
+    let flush_para = |blocks: &mut Vec<MdBlock>, para: &mut Vec<String>| {
+        let start = para.iter().position(|l| !l.trim().is_empty());
+        let end = para.iter().rposition(|l| !l.trim().is_empty());
+        if let (Some(start), Some(end)) = (start, end) {
+            blocks.push(MdBlock {
+                marker: String::new(),
+                indent: 0,
+                source: para[start..=end].join("\n"),
+            });
+        }
+        para.clear();
+    };
+    let mut i = 0usize;
+    while i < lines.len() {
+        let line = lines[i];
+        let lead = line.len() - line.trim_start_matches(' ').len();
+        let rest = &line[lead..];
+        let level = (lead / 2) as i32;
+        let mut marker: Option<String> = None;
+        let mut content = "";
+        if let Some(c) = rest
+            .strip_prefix("- ")
+            .or_else(|| rest.strip_prefix("+ "))
+        {
+            marker = Some("•".to_string());
+            content = c;
+            // Item bullet memulai list baru di tingkatnya: run bernomor
+            // di tingkat ini dan di bawahnya dihitung ulang, tapi run
+            // di tingkat atas (list induk) tetap jalan.
+            ordered_next.retain(|(ind, _)| *ind < level);
+        } else if let Some((num, c)) = parse_numbered(rest) {
+            match ordered_next.iter_mut().find(|(ind, _)| *ind == level) {
+                Some((_, next)) => {
+                    marker = Some(format!("{next}."));
+                    *next += 1;
+                }
+                None => {
+                    ordered_next.push((level, num + 1));
+                    marker = Some(format!("{num}."));
+                }
+            }
+            content = c;
+        }
+        if let Some(marker) = marker {
+            flush_para(&mut blocks, &mut para);
+            let mut source = content.to_string();
+            // Baris lanjutan item (indent ≥ 2, tanpa baris kosong di
+            // antaranya, dan bukan item list baru) menempel ke item.
+            let mut j = i + 1;
+            while j < lines.len() {
+                let l2 = lines[j];
+                let lead2 = l2.len() - l2.trim_start_matches(' ').len();
+                let rest2 = &l2[lead2..];
+                if l2.trim().is_empty() || lead2 < 2 || is_list_line(rest2) {
+                    break;
+                }
+                source.push('\n');
+                source.push_str(l2);
+                j += 1;
+            }
+            blocks.push(MdBlock { marker, indent: level, source });
+            i = j;
+            continue;
+        }
+        // Baris teks biasa mengakhiri semua run list bernomor; baris
+        // kosong tidak memutus run (loose list ala CommonMark/Trello).
+        if !rest.trim().is_empty() {
+            ordered_next.clear();
+        }
+        para.push(line.to_string());
+        i += 1;
+    }
+    flush_para(&mut blocks, &mut para);
+    blocks
 }
 
 // ------------------------- toolbar editor -------------------------
@@ -1342,15 +1464,22 @@ tebal");
 
     #[test]
     fn plain_text_joins_every_block_without_markup() {
+        // 10 Des 2026 (keputusan abeng): marker list DIGANTI indent spasi,
+        // jadi marker "•"/"1." TIDAK boleh muncul di teks yang bisa
+        // diblok/dicopy — hanya spasinya.
         let md = "# Judul\n\n- bullet **dua**\n1. nomor `satu`\n> kutipan [link](https://x)";
         let plain = plain_text(md);
         assert!(!plain.contains("**"));
         assert!(!plain.contains('`'));
         assert!(!plain.contains("]("));
         assert!(plain.contains("Judul"));
-        assert!(plain.contains("\u{2022} bullet dua"));
-        assert!(plain.contains("1. nomor satu"));
+        assert!(!plain.contains("\u{2022}"), "marker bullet tidak boleh ikut: {plain:?}");
+        assert!(!plain.contains("1. nomor"), "marker angka tidak boleh ikut: {plain:?}");
+        assert!(plain.contains("bullet dua"));
+        assert!(plain.contains("nomor satu"));
         assert!(plain.contains("kutipan link"));
+        // Indent spasi HARUS ada di depan isi item list.
+        assert!(plain.lines().any(|l| l.starts_with("  bullet dua")), "indent bullet: {plain:?}");
     }
     #[test]
     fn styled_lines_are_selectable_plain_text() {
@@ -1429,6 +1558,55 @@ ALAMAT : Jl. Madrasah No.12");
         assert_eq!(md_insert("mention", "tanya ", 6, 6), "tanya @");
         // Offset byte di tengah karakter multi-byte dijepit ke boundary.
         assert_eq!(md_insert("bold", "aé b", 2, 2), "aé**teks tebal** b");
+    }
+
+    #[test]
+    fn split_md_blocks_para_and_lists() {
+        // Paragraf digabung jadi satu blok; marker di luar source.
+        let b = split_md_blocks("halo dunia\nbaris dua\n\n- bullet satu\n- bullet **dua**\n\n1. nomor satu\n1. nomor dua");
+        assert_eq!(b.len(), 5);
+        assert_eq!(b[0].marker, "");
+        assert_eq!(b[0].source, "halo dunia\nbaris dua");
+        assert_eq!(b[1].marker, "•");
+        assert_eq!(b[1].indent, 0);
+        assert_eq!(b[1].source, "bullet satu");
+        assert_eq!(b[2].marker, "•");
+        assert_eq!(b[2].source, "bullet **dua**");
+        assert_eq!(b[3].marker, "1.");
+        assert_eq!(b[3].source, "nomor satu");
+        // Run bernomor dihitung ulang: "1." kedua tampil "2.".
+        assert_eq!(b[4].marker, "2.");
+        assert_eq!(b[4].source, "nomor dua");
+        // Marker tidak ada di dalam source — tidak ikut terblok.
+        assert!(b.iter().all(|x| !x.source.contains('•')));
+    }
+
+    #[test]
+    fn split_md_blocks_nested_and_continuation() {
+        let b = split_md_blocks("- induk\n  - anak\n  1. anak nomor\n\nteks biasa\n\n1. lagi");
+        assert_eq!(b[0].marker, "•");
+        assert_eq!(b[0].source, "induk");
+        assert_eq!(b[1].marker, "•");
+        assert_eq!(b[1].indent, 1);
+        assert_eq!(b[1].source, "anak");
+        assert_eq!(b[2].marker, "1.");
+        assert_eq!(b[2].indent, 1);
+        assert_eq!(b[2].source, "anak nomor");
+        assert_eq!(b[3].marker, "");
+        assert_eq!(b[3].source, "teks biasa");
+        // Baris teks memutus run: "1. lagi" mulai dari 1 lagi.
+        assert_eq!(b[4].marker, "1.");
+        // Baris lanjutan (indent ≥ 2) menempel ke item di atasnya.
+        let b = split_md_blocks("- item\n  lanjutan\n- item dua");
+        assert_eq!(b.len(), 2);
+        assert_eq!(b[0].source, "item\n  lanjutan");
+        assert_eq!(b[1].source, "item dua");
+        // Baris kosong di antara item tidak memutus run bernomor.
+        let b = split_md_blocks("1. a\n\n1. b");
+        assert_eq!(b[1].marker, "2.");
+        // Sumber kosong / hanya kosong -> tidak ada blok.
+        assert!(split_md_blocks("").is_empty());
+        assert!(split_md_blocks("\n\n").is_empty());
     }
 
 }

@@ -12,7 +12,7 @@ import { ExplorerSettingsView } from "explorer-settings.slint";
 import { ToolboxView, SheetsView, LeaderboardView } from "modul.slint";
 import { LogPanelView } from "logpanel.slint";
 import { ExplorerView } from "explorer.slint";
-import { TrelloDetailPanel, MdLine, ApiComment, ChecklistRow, AttachmentRow, MoveTarget } from "trello-detail.slint";
+import { TrelloDetailPanel, MdLine, MdBlock, ApiComment, ChecklistRow, AttachmentRow, MoveTarget } from "trello-detail.slint";
 import { RadialMenuView } from "radial.slint";
 import { BatchView, BatchRow, RegulerSchoolRow } from "batch.slint";
 import { SplashView } from "splash.slint";
@@ -1348,8 +1348,10 @@ export component AppWindow inherits Window {
     pure callback parse-md(string, length) -> [MdLine];
     pure callback plain-md(string) -> string;
     pure callback md-styled(string) -> styled-text;
+    pure callback md-blocks(string) -> [MdBlock];
     callback md-insert(string, string, int, int) -> string;
     callback save-desc(string);
+    callback copy-text(string);
     // Komentar Trello nyata (trello2, item 4): muat komentar API
     // kartu (panel → Rust) + kirim komentar baru ke API.
     callback load-comments(string);
@@ -3666,6 +3668,7 @@ export component AppWindow inherits Window {
                     x: 0; y: 0; width: 100%; height: 100%;
                     panel-bg: transparent;
                     card-title: root.selected-card;
+                    drag-scroll: root.detail-drag-scroll;
                     event-date: root.selected-is-manual ? "—" : root.list-due[root.selected-index];
                     display-id: root.selected-is-manual ? "" : root.list-ids[root.selected-index];
                     // ID API Trello asli (c.id) — dipakai PUT deskripsi +
@@ -3732,8 +3735,10 @@ export component AppWindow inherits Window {
                     parse-md(s, w) => { root.parse-md(s, w) }
                     plain-md(s) => { root.plain-md(s) }
                     md-styled(s) => { root.md-styled(s) }
+                    md-blocks(s) => { root.md-blocks(s) }
                     md-insert(kind, text, cur, anch) => { root.md-insert(kind, text, cur, anch) }
                     save-description(text) => { root.save-desc(text); }
+                    copy-text(text) => { root.copy-text(text); }
                 }
             }
 
@@ -4891,6 +4896,7 @@ export component AppWindow inherits Window {
                         TrelloDetailPanel {
                             x: 0; y: 0; width: 100%; height: 100%;
                             card-title: root.selected-card;
+                            drag-scroll: root.detail-drag-scroll;
                             event-date: root.selected-is-manual ? "—" : root.list-due[root.selected-index];
                             display-id: root.selected-is-manual ? "" : root.list-ids[root.selected-index];
                             // ID API Trello asli (c.id) — dipakai PUT deskripsi +
@@ -4959,8 +4965,10 @@ export component AppWindow inherits Window {
                             parse-md(s, w) => { root.parse-md(s, w) }
                             plain-md(s) => { root.plain-md(s) }
                             md-styled(s) => { root.md-styled(s) }
+                            md-blocks(s) => { root.md-blocks(s) }
                             md-insert(kind, text, cur, anch) => { root.md-insert(kind, text, cur, anch) }
                             save-description(text) => { root.save-desc(text); }
+                            copy-text(text) => { root.copy-text(text); }
                         }
                     }
                 }
