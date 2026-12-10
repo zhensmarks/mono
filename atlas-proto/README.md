@@ -39,9 +39,36 @@ pub fn fast_read_dir(path: &Path) -> io::Result<Vec<FastEntry>>
 - ✅ **Drop-in terverifikasi:** `fast_dir.rs` (file tunggal siap
   salin ke BMachine) dikompilasi langsung via `rustc` sebagai modul
   mandiri — Linux DAN Windows, keduanya exit 0, 0 warning.
+- ⚠️ **BUG DITEMUKAN HERMES 10 Des 2026 (SUDAH DIPERBAIKI di source,
+  BELUM terverifikasi ulang di Windows):** `atlas-bench.exe` pertama
+  panic `Invalid handle` (0 entri) di folder lokal 5000 file, dan
+  0 entri (sukses kosong) di folder NAS. Penyebab:
+  1. Konstanta `STATUS_NO_MORE_FILES` salah: tertulis 0xC0000018
+     (itu `STATUS_NO_MORE_ENTRIES`), yang benar **0x80000006**.
+     Akibatnya akhir enumerasi yang normal dianggap error dan
+     semua entri yang sudah terkumpul dibuang → 0 entri + panic.
+  2. Handle dibuka tanpa `SYNCHRONIZE` — wajib untuk
+     `NtQueryDirectoryFile` sinkron.
+  3. Status dibaca dari return value saja; yang otoritatif adalah
+     `iosb.status` (penting untuk redirector/SMB), dan
+     `STATUS_PENDING` harus ditunggu.
+  Perbaikan (commit terbaru branch ini): konstanta dibetulkan,
+  `SYNCHRONIZE` + `FILE_READ_ATTRIBUTES` ditambahkan ke
+  `CreateFileW`, `iosb.status` dipakai sebagai otoritatif,
+  `STATUS_PENDING` ditunggu via `WaitForSingleObject`,
+  `NO_MORE_FILES`/`NO_MORE_ENTRIES` diperlakukan sebagai akhir
+  enumerasi normal. `cargo check --target x86_64-pc-windows-gnu`
+  lolos; `fast_dir.rs` mandiri lolos `rustc` Windows.
+  **Verifikasi runtime Windows HARUS diulang Hermes** sebelum
+  integrasi — jangan anggap beres sebelum `Isi sama: true`.
 - ⏳ **BELUM terukur di Windows.** Speedup riil di Windows HARUS
   diukur dulu sebelum integrasi — jalankan `atlas-bench.exe` di PC
   (lihat bawah). Ini satu-satunya hal yang belum terbukti.
+- Catatan jujur (temuan Hermes): `std::fs::read_dir` + metadata
+  untuk 5000 file lokal cuma ~4,5 ms — premis "Explorer 5000 ms
+  untuk 100k file" tidak tereproduksi di sini. Jadi ruang speedup
+  untuk folder lokal kecil; manfaat kemungkinan baru terasa di
+  folder jaringan / folder sangat besar. Ukur dulu, baru putuskan.
 
 ## Plug and play — isi paket ini
 
@@ -51,7 +78,7 @@ Supaya Hermes tinggal salin-tempel tanpa error:
 | --- | --- |
 | `fast_dir.rs` | Modul tunggal siap salin ke `apps/bmachine-rs/src/fast_dir.rs`. Tanpa dependensi, tanpa ubah `Cargo.toml`. |
 | `read_folder_fast.rs` | Pengganti fungsi `read_folder` di `src/explorer.rs` (nama + signature sama). Semua logika lama dipertahankan (symlink, `.lnk`, icon, sorting); hanya sumber enumerasinya diganti. |
-| `atlas-bench.exe` | (di `target/x86_64-pc-windows-gnu/release/`) Benchmark buat verifikasi di PC sebelum integrasi. |
+| `atlas-bench.exe` | (di `target/x86_64-pc-windows-gnu/release/`) Benchmark buat verifikasi di PC sebelum integrasi. **Versi di branch ini masih yang LAMA (bug) — build ulang dari source.** |
 | `src/lib.rs` + `src/main.rs` | Sumber prototype (crate `atlas-proto`) — `fast_dir.rs` adalah salinan mandiri dari `lib.rs`. |
 
 Langkah Hermes (3 langkah):
@@ -73,7 +100,18 @@ Langkah Hermes (3 langkah):
 
 ## Cara Hermes memverifikasi di Windows (PC)
 
-1. Salin `target/x86_64-pc-windows-gnu/release/atlas-bench.exe` ke PC.
+> **10 Des 2026 — build sendiri dulu:** `atlas-bench.exe` prebuilt
+> di branch ini adalah versi LAMA (bug, jangan dipakai). Linker
+> MinGW di VM sedang dipulihkan, jadi exe perbaikan belum bisa
+> saya build. Build dari source (Hermes sudah terbukti bisa):
+>
+> ```
+> cargo build --release --target x86_64-pc-windows-gnu
+> ```
+>
+> Hasilnya di `target/x86_64-pc-windows-gnu/release/atlas-bench.exe`.
+
+1. Build `atlas-bench.exe` dari source (di atas), salin ke PC.
 2. Jalankan di PowerShell/CMD:
    ```
    atlas-bench.exe "D:\#PROJECT SEKOLAH\2026-2027" 5000

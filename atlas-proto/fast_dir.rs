@@ -1,12 +1,12 @@
 //! DROP-IN: enumerasi folder cepat ala Atlas, untuk BMachine.
-//!
+//
 //! CARA PAKAI (plug and play):
 //!   1. Salin file ini ke `apps/bmachine-rs/src/fast_dir.rs`.
 //!   2. Di `src/main.rs`, tambahkan: `mod fast_dir;`
 //!   3. Di `src/explorer.rs`, ganti isi `read_folder` dengan versi
 //!      `read_folder_fast` di bawah (file `read_folder_fast.rs`
 //!      di folder ini) — ATAU ganti panggilannya saja.
-//!   4. `cargo build` — tidak ada dependensi baru, tidak ada
+//!   4. `cargo build` — selesai. Tidak ada dependensi baru, tidak ada
 //!      perubahan Cargo.toml.
 //!
 //! Isi: `NtQueryDirectoryFile` (API kernel Windows via ntdll.dll) —
@@ -22,9 +22,12 @@
 //!
 //! Teknik ditulis ulang dari dokumentasi API Windows (bukan salinan
 //! kode Atlas) — tidak membawa kewajiban AGPL.
+//!
+//! PERBAIKAN 10 Des 2026 (temuan Hermes): STATUS_NO_MORE_FILES yang
+//! benar 0x80000006 (bukan 0xC0000018); handle dibuka dengan
+//! SYNCHRONIZE + FILE_READ_ATTRIBUTES; status otoritatif dari
+//! iosb.status; STATUS_PENDING ditunggu.
 
-#[cfg(not(windows))]
-use std::fs;
 use std::io;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -99,6 +102,10 @@ mod win {
     const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x0000_0010;
     const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;
     const FILE_LIST_DIRECTORY: u32 = 0x0000_0001;
+    const FILE_READ_ATTRIBUTES: u32 = 0x0000_0080;
+    // SYNCHRONIZE WAJIB untuk NtQueryDirectoryFile sinkron (tanpa ini
+    // handle ditolak / perilaku tak tentu — temuan Hermes 10 Des 2026).
+    const SYNCHRONIZE: u32 = 0x0010_0000;
     const FILE_SHARE_READ: u32 = 0x0000_0001;
     const FILE_SHARE_WRITE: u32 = 0x0000_0002;
     const FILE_SHARE_DELETE: u32 = 0x0000_0004;
@@ -106,7 +113,12 @@ mod win {
     const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
     const FILE_DIRECTORY_INFORMATION: u32 = 1; // FILE_INFORMATION_CLASS
     const STATUS_SUCCESS: i32 = 0;
-    const STATUS_NO_MORE_FILES: i32 = 0xC000_0018u32 as i32;
+    const STATUS_PENDING: i32 = 0x0000_0103;
+    // PERBAIKAN 10 Des 2026: nilai lama 0xC0000018 itu
+    // STATUS_NO_MORE_ENTRIES, BUKAN NoMoreFiles. Yang benar:
+    const STATUS_NO_MORE_FILES: i32 = 0x8000_0006u32 as i32;
+    const STATUS_NO_MORE_ENTRIES: i32 = 0xC000_0018u32 as i32;
+    const INFINITE: u32 = 0xFFFF_FFFF;
 
     type Handle = *mut core::ffi::c_void;
     type Boolean = u8;
@@ -154,6 +166,7 @@ mod win {
             template_file: Handle,
         ) -> Handle;
         fn CloseHandle(handle: Handle) -> i32;
+        fn WaitForSingleObject(handle: Handle, milliseconds: u32) -> u32;
     }
 
     #[link(name = "ntdll")]
@@ -201,7 +214,8 @@ mod win {
         let handle = unsafe {
             CreateFileW(
                 wide.as_ptr(),
-                FILE_LIST_DIRECTORY, // akses enumerasi folder
+                // FILE_LIST_DIRECTORY + SYNCHRONIZE + FILE_READ_ATTRIBUTES
+                FILE_LIST_DIRECTORY | SYNCHRONIZE | FILE_READ_ATTRIBUTES,
                 FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                 std::ptr::null_mut(),
                 OPEN_EXISTING,
@@ -239,12 +253,32 @@ mod win {
                 )
             };
             restart = 0;
-            if status == STATUS_NO_MORE_FILES {
+            // Status otoritatif = iosb.status (bukan hanya return value).
+            // Pada redirector/SMB, return value bisa 0 padahal iosb.status
+            // yang benar — dan sebaliknya. Kalau PENDING, tunggu sampai
+            // selesai lalu baca iosb.status.
+            let mut status = status;
+            if status == STATUS_PENDING {
+                unsafe {
+                    WaitForSingleObject(handle, INFINITE);
+                }
+                status = iosb.status as i32;
+            } else if iosb.status != 0 {
+                status = iosb.status as i32;
+            }
+            // Akhir enumerasi yang NORMAL (bukan error): kembalikan
+            // entri yang sudah terkumpul.
+            if status == STATUS_NO_MORE_FILES
+                || status == STATUS_NO_MORE_ENTRIES
+            {
                 break;
             }
             if status != STATUS_SUCCESS {
                 unsafe { CloseHandle(handle) };
                 return Err(io::Error::from_raw_os_error(status));
+            }
+            if iosb.information == 0 {
+                break;
             }
             // Parse rantai entri dalam buffer.
             let mut offset: usize = 0;
