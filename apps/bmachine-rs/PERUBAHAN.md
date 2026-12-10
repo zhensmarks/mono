@@ -1,3 +1,28 @@
+## 0.3.72 — 10 Des 2026: SOURCE Forja baca PILIHAN lewat shortcut .lnk (bukan mirror OUTPUT)
+
+- **Bug (dilaporkan abeng 10 Des 2026):** panel SOURCE di tab Forja menampilkan
+  isi yang SAMA dengan panel OUTPUT (mirror), bukan isi folder sumber sekolah.
+- **Akar masalah (terbukti dari disk + .lnk di PC abeng):** dropdown Kelola membaca
+  `*.lnk` di folder output (`D:\#GAWENA\*.lnk`). Tiap `.lnk` itu menunjuk ke
+  **folder OUTPUT** sekolah, misal
+  `D:\#GAWENA\06 DESEMBER 2026\BEKASI (HALED)\3_TKI AS ADIYYAH`. Di dalam folder
+  output itu, `PILIHAN` ada sebagai **`PILIHAN.lnk`** (shortcut balik ke folder
+  sumber di NAS), BUKAN folder. `resolve_pilihan_dir()` dulu hanya memeriksa
+  `is_dir()`, jadi `PILIHAN.lnk` terlewat → jatuh ke fallback `p.clone()` = folder
+  output itu sendiri → SOURCE == OUTPUT (mirror). C# tidak kena karena memakai
+  `ResolveShortcutTarget` (`E.Visual/` drag folder ATAU shortcut PILIHAN).
+- **Perbaikan:** `resolve_pilihan_dir()` sekarang juga mengenali `PILIHAN*.lnk` /
+  `PILIHIN*.lnk` (typo) di dalam folder: target `.lnk` di-resolve lewat
+  `platform::resolve_shortcut` (COM `IShellLinkW`, jalur sama dengan C#), lalu
+  dipakai bila target valid folder. Prioritas tetap folder PILIHAN langsung,
+  lalu shortcut dengan jarak nama terkecil (deterministik).
+- **Terverifikasi di PC (app 0.3.72 dijalankan, capture window):** sekolah
+  `2_KB INSAN ROBBANI` → SOURCE menampilkan `1. FOTO 10RP_WISUDA_GRADASI`,
+  `2. FOTO 10RP_OB PROFESI_GRADASI` (isi `PILIHAN` di NAS — dicek langsung di
+  disk), sedangkan OUTPUT menampilkan `#BAHAN PNG`, `8.SOUVENIR_FREE HANGING`
+  (isi folder output `D:\#GAWENA\06 DESEMBER 2026\BANDUNG (SHANTY)\2_KB INSAN
+  ROBBANI`). Kedua panel kini BERBEDA — mirror hilang.
+- `cargo check` + `cargo build --release` exit 0.
 ## 0.3.71 — 10 Des 2026: satu TextInput (plain-md, marker->indent) + card-view mouse-drag-pan false
 
 - Keputusan abeng (10 Des 2026, lewat pilihan 3): MarkdownView = SATU TextInput

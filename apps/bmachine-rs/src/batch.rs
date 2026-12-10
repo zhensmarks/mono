@@ -1304,13 +1304,53 @@ pub fn resolve_pilihan_dir(school: &Path) -> Option<PathBuf> {
     }
     // 3+4. Scan anak-anak: kandidat terbaik (jarak terkecil ke
     // "PILIHAN"; seri → nama terkecil supaya deterministik).
+    //
+    // 10 Des 2026 (bug mirror SOURCE=OUTPUT, terbukti di PC abeng):
+    // folder OUTPUT memuat PILIHAN sebagai SHORTCUT ".lnk", bukan
+    // folder — dulu hanya is_dir() yang diperiksa sehingga .lnk ini
+    // dilewati dan fungsi jatuh ke fallback (folder output sendiri)
+    // → panel SOURCE menampilkan isi OUTPUT (mirror). C# menangani
+    // kedua bentuk (folder via drag, shortcut via ResolveShortcutTarget
+    // — "user biasanya antara drag folder PILIHAN atau shortcut PILIHAN",
+    // abeng 10 Des 2026). Sekarang: folder PILIHAN LANGSUNG dipakai;
+    // "PILIHAN*.lnk" di-resolve targetnya dan dipakai bila target itu
+    // folder valid.
     let mut best: Option<(usize, String, PathBuf)> = None;
     if let Ok(rd) = std::fs::read_dir(school) {
         for e in rd.flatten() {
-            if !e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+            let is_dir = e.file_type().map(|t| t.is_dir()).unwrap_or(false);
+            let name = e.file_name().to_string_lossy().into_owned();
+            if !is_dir {
+                // Shortcut PILIHAN.lnk / PILIHIN.lnk di folder output:
+                // resolve target .lnk (jalur COM yang sama dengan C#).
+                let is_lnk = name.to_ascii_lowercase().ends_with(".lnk");
+                if !is_lnk {
+                    continue;
+                }
+                let stem = name.trim_end_matches(".lnk").trim_end_matches(".LNK").trim();
+                let d = pilihan_distance(stem);
+                if d > 2 {
+                    continue;
+                }
+                let target = match crate::platform::resolve_shortcut(
+                    &e.path().to_string_lossy(),
+                ) {
+                    Some(t) => t,
+                    None => continue,
+                };
+                let tp = std::path::PathBuf::from(&target);
+                if !tp.is_dir() {
+                    continue;
+                }
+                let replace = match &best {
+                    None => true,
+                    Some((bd, bn, _)) => d < *bd || (d == *bd && (stem) < (bn.as_str())),
+                };
+                if replace {
+                    best = Some((d, stem.to_string(), tp));
+                }
                 continue;
             }
-            let name = e.file_name().to_string_lossy().into_owned();
             let d = pilihan_distance(&name);
             if d > 2 {
                 continue;
