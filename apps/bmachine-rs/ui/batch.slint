@@ -880,32 +880,72 @@ export component BatchView inherits Rectangle {
                 // panel mengisi sisanya — jadi footer tidak pernah
                 // jatuh di bawah lipatan (rumus host lama lupa
                 // titlebar AppWindow, 28 Nov 2026).
-                if root.src-empty : Card {
+                // Empty state Forja — DI TENGAH (abeng 10 Des 2026:
+                // "jika tampilan forja kelola kosong ... buat tengah tengah
+                // saja"). Sebelumnya `alignment: center` pada VerticalLayout
+                // TIDAK menengahkan — isi nempel di atas (terbukti di
+                // screenshot PC). Diganti spacer: dua Rectangle
+                // vertical-stretch 1 di atas & bawah membagi rata sisa
+                // tinggi, jadi blok teks otomatis center vertikal tanpa
+                // bergantung pada perilaku `alignment`.
+                // CATATAN: dulu `if root.src-empty : Card {...}`. Elemen di
+                // dalam `if` TIDAK mewarisi `vertical-stretch: 1` (terbukti
+                // 10 Des 2026: piksel konten di y≈263-403 sementara pusat
+                // panel ≈440 → nempel atas, spacer tak punya ruang). Karena
+                // itu Card dibuat SELALU ada dengan `visible:` — item layout
+                // yang invisible tidak memakai ruang, dan stretch-nya tetap
+                // berlaku saat tampil.
+                empty-card := Card {
+                    visible: root.src-empty;
                     vertical-stretch: 1;
                     VerticalLayout {
-                        alignment: center;
-                        spacing: 10px * root.ui-scale;
-                        Text {
-                            text: "Belum ada sekolah dibuka";
-                            font-size: Design.font-h3;
-                            font-weight: 700;
-                            color: Design.text-primary;
-                            horizontal-alignment: center;
+                        spacing: 0px;
+                        // Spacer atas.
+                        Rectangle { vertical-stretch: 1; }
+                        // Blok konten (tinggi = isi).
+                        VerticalLayout {
+                            spacing: 10px * root.ui-scale;
+                            Text {
+                                text: "Belum ada sekolah dibuka";
+                                font-size: Design.font-h3;
+                                font-weight: 700;
+                                color: Design.text-primary;
+                                horizontal-alignment: center;
+                            }
+                            Text {
+                                text: "Pilih dari dropdown di atas, atau cari di DAFTAR.";
+                                font-size: Design.font-body;
+                                color: Design.text-muted;
+                                horizontal-alignment: center;
+                                wrap: word-wrap;
+                            }
+                            // Tombol di tengah: spacer kiri/kanan.
+                            HorizontalLayout {
+                                spacing: 0px;
+                                Rectangle { horizontal-stretch: 1; }
+                                Btn {
+                                    label: "‹ CARI SEKOLAH (DAFTAR)";
+                                    variant: "outline";
+                                    // Btn = Rectangle tanpa layout (semua anak
+                                    // absolute), jadi preferred-width = 0:
+                                    // tanpa width eksplisit tombol ini HILANG
+                                    // saat horizontal-stretch: 0.
+                                    // min-width WAJIB: properti `width` di dalam
+                                    // layout diabaikan Slint, dan `width` +
+                                    // `min-width` bareng = error compile
+                                    // ("Cannot specify both"), jadi pakai
+                                    // min-width saja.
+                                    min-width: 230px * root.ui-scale;
+                                    clicked => { root.forja-view-tree = false; root.batch-back-to-list(); }
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                            }
                         }
-                        Text {
-                            text: "Pilih dari dropdown di atas, atau cari di DAFTAR.";
-                            font-size: Design.font-body;
-                            color: Design.text-muted;
-                            horizontal-alignment: center;
-                            wrap: word-wrap;
-                        }
-                        Btn {
-                            label: "‹ CARI SEKOLAH (DAFTAR)";
-                            variant: "outline";
-                            clicked => { root.forja-view-tree = false; root.batch-back-to-list(); }
-                        }
+                        // Spacer bawah.
+                        Rectangle { vertical-stretch: 1; }
                     }
                 }
+
                 HorizontalLayout {
                     vertical-stretch: 1;
                     spacing: Design.space-md;

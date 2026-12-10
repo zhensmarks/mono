@@ -1959,7 +1959,11 @@ impl BatchState {
     /// dropdown. Mengembalikan true bila daftar berubah (UI perlu push ulang).
     pub fn sync_shortcut_links(&mut self) -> bool {
         let dir = std::path::PathBuf::from(self.local_output.trim());
-        let mut found: Vec<(String, String, String)> = Vec::new(); // (lnk, nama, target)
+        // (lnk, nama, target, (detik, nanos)-waktu-dibuat) — waktu
+        // dipakai untuk urutan dropdown: abeng 10 Des 2026 minta urutan
+        // mengikuti "urutan yang saya buat" (shortcut dibuat berurutan),
+        // bukan urutan abjad nama sekolah.
+        let mut found: Vec<(String, String, String, (u64, u32))> = Vec::new();
         if !self.local_output.trim().is_empty() {
             if let Ok(rd) = std::fs::read_dir(&dir) {
                 for e in rd.flatten() {
@@ -1982,11 +1986,23 @@ impl BatchState {
                     if !std::path::Path::new(&target).is_dir() {
                         continue;
                     }
-                    found.push((p.to_string_lossy().into_owned(), name, target));
+                    // Urutan dropdown = waktu .lnk DIBUAT (bukan abjad).
+                    // `created()` = creation time NTFS/Windows; fallback
+                    // `modified()` bila FS tidak mendukung (Linux/VM).
+                    let stamp = std::fs::metadata(&p)
+                        .ok()
+                        .and_then(|m| m.created().or_else(|_| m.modified()).ok())
+                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                        .map(|d| (d.as_secs(), d.subsec_nanos()))
+                        .unwrap_or((0, 0));
+                    found.push((p.to_string_lossy().into_owned(), name, target, stamp));
                 }
             }
         }
-        found.sort_by(|a, b| natural_cmp(&a.1, &b.1));
+        // Kronologis: yang dibuat lebih dulu di atas, jadi urutannya
+        // sama dengan urutan abeng membuat shortcut-nya. Seri →
+        // abjad nama supaya deterministik.
+        found.sort_by(|a, b| a.3.cmp(&b.3).then_with(|| natural_cmp(&a.1, &b.1)));
 
         let new_targets: Vec<String> = found.iter().map(|f| f.2.to_ascii_lowercase()).collect();
         let mut changed = false;
@@ -2004,7 +2020,7 @@ impl BatchState {
         }
 
         // Tambah / perbarui entri dari shortcut yang ada sekarang.
-        for (_lnk, name, target) in &found {
+        for (_lnk, name, target, _mt) in &found {
             let had = self
                 .working_set
                 .iter()
@@ -2014,11 +2030,26 @@ impl BatchState {
                 changed = true;
             }
         }
-        // Urutkan ulang nama (working_set_add menaruh di depan).
-        self.working_set.sort_by(|a, b| natural_cmp(&a.name, &b.name));
+        // Kembalikan urutan working set ke urutan `found` (waktu dibuat).
+        // Dulu diurutkan abjad nama di sini sehingga urutan di atas hilang.
+        // Entri yang tidak berasal dari shortcut ditaruh di akhir.
+        let order: Vec<String> = found
+            .iter()
+            .map(|f| f.2.to_ascii_lowercase())
+            .collect();
+        self.working_set.sort_by(|a, b| {
+            let ia = order.iter().position(|t| *t == a.path.to_ascii_lowercase());
+            let ib = order.iter().position(|t| *t == b.path.to_ascii_lowercase());
+            match (ia, ib) {
+                (Some(x), Some(y)) => x.cmp(&y),
+                (Some(_), None) => std::cmp::Ordering::Less,
+                (None, Some(_)) => std::cmp::Ordering::Greater,
+                (None, None) => natural_cmp(&a.name, &b.name),
+            }
+        });
 
         let new_links: Vec<(String, String)> =
-            found.into_iter().map(|(lnk, _n, target)| (lnk, target)).collect();
+            found.into_iter().map(|(lnk, _n, target, _s)| (lnk, target)).collect();
         if new_links != self.shortcut_links {
             self.shortcut_links = new_links;
             changed = true;

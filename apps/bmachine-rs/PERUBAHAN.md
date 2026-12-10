@@ -1,3 +1,33 @@
+## 0.3.73 — 10 Des 2026: empty state Forja di TENGAH (spacer stretch)
+
+- **Keluhan abeng:** "jika tampilan forja kelola kosong jangan kaya gini dong,
+  buat tengah tengah saja" — teks "Belum ada sekolah dibuka" menempel di atas,
+  bukan di tengah panel.
+- **Sebab:** `VerticalLayout { alignment: center; }` tidak menengahkan isi
+  (terbukti di screenshot PC 0.3.72). Blok teks + tombol render rata atas.
+- **Perbaikan:** dua `Rectangle` bertinggi `vertical-stretch: 1` sebagai spacer
+  di atas & bawah blok konten, di dalam `VerticalLayout` yang mengisi `Card`
+  (vertical-stretch 1). Sisa tinggi dibagi rata → konten otomatis center
+  vertikal, tanpa bergantung pada perilaku `alignment`.
+- Tombol "CARI SEKOLAH (DAFTAR)" juga di tengah: dibungkus HorizontalLayout
+  dengan spacer kiri/kanan. `min-width: 230px` WAJIB diberikan — `Btn` adalah
+  `Rectangle` tanpa layout (semua anak absolute) sehingga preferred-width = 0;
+  tanpa min-width tombol HILANG saat tidak stretch.
+- `cargo build --release` exit 0 (diverifikasi visual di PC).
+
+### 0.3.73b — dropdown Kelola urut WAKTU DIBUAT, bukan abjad
+
+- **Keluhan abeng:** "dropdown di forja kelola yang menampilkan folder link itu
+  dia sort by date modified, biar berurutan sesuai urutan yang saya buat".
+- **Sebab:** `sync_shortcut_links` mengurutkan `found` dan `working_set` dengan
+  `natural_cmp` (abjad nama sekolah) sehingga urutan pembuatan shortcut hilang.
+- **Perbaikan:** tiap `.lnk` dibaca `created()` (creation time NTFS; fallback
+  `modified()` di FS tanpa birth-time), lalu `found` diurutkan naik menurut
+  stamp itu (seri → abjad, deterministik). Setelah `working_set_add` (yang
+  selalu menyisipkan di depan) urutan `working_set` dipulihkan mengikuti urutan
+  `found`; entri yang bukan dari shortcut ditaruh di akhir. Efeknya dropdown
+  tampil kronologis: shortcut yang dibuat lebih dulu ada di atas.
+- `cargo check` bersih.
 ## 0.3.72 — 10 Des 2026: SOURCE Forja baca PILIHAN lewat shortcut .lnk (bukan mirror OUTPUT)
 
 - **Bug (dilaporkan abeng 10 Des 2026):** panel SOURCE di tab Forja menampilkan
