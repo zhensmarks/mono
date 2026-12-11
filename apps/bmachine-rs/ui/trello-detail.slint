@@ -1948,66 +1948,6 @@ export component TrelloDetailPanel inherits Rectangle {
                                 clicked => { root.move-board-open = !root.move-board-open; }
                             }
                         }
-            Rectangle {
-                vertical-stretch: 0;
-                height: root.move-board-open ? 150px : 0px;
-                clip: true;
-                move-boards-flick := Flickable {
-                    // Desktop: jangan geser konten dengan drag mouse
-                    mouse-drag-pan-enabled: false;
-                    x: 0; y: 0; width: 100%; height: 100%;
-                    viewport-height: move-boards-rows.preferred-height;
-                    move-boards-rows := VerticalLayout {
-                        x: 0; width: parent.width;
-                        spacing: 2px;
-                        if root.move-note != "" && root.move-boards-view.length == 0 : Text {
-                            text: root.move-note;
-                            font-size: 12px;
-                            color: Design.text-muted;
-                            wrap: word-wrap;
-                        }
-                        for b in root.move-boards-view : Rectangle {
-                            height: 32px;
-                            background: b.id == root.move-board-id ? Design.accent.transparentize(0.85) : transparent;
-                            border-radius: 6px;
-                            HorizontalLayout {
-                                x: 0; y: 0; width: 100%; height: 100%;
-                                spacing: 8px;
-                                Text {
-                                    text: b.name;
-                                    font-size: 12px;
-                                    font-weight: b.id == root.move-board-id ? 700 : 400;
-                                    color: Design.text-primary;
-                                    vertical-alignment: center;
-                                    horizontal-stretch: 1;
-                                    overflow: elide;
-                                }
-                                if b.id == root.move-board-id : Text {
-                                    text: "✓";
-                                    font-size: 12px;
-                                    font-weight: 700;
-                                    color: Design.accent;
-                                    vertical-alignment: center;
-                                }
-                            }
-                            board-touch := TouchArea {
-                                width: 100%; height: 100%;
-                                mouse-cursor: pointer;
-                                clicked => {
-                                    if (root.move-board-id != b.id) {
-                                        root.move-board-open = false;
-                                        root.move-board-id = b.id;
-                                        root.move-board = b.name;
-                                        root.move-list-id = "";
-                                        root.move-list = "";
-                                        root.select-move-board(b.id);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
             Text {
                 text: "Destination List";
                 font-size: 12px;
@@ -2064,68 +2004,6 @@ export component TrelloDetailPanel inherits Rectangle {
                                 clicked => { root.move-list-open = !root.move-list-open; }
                             }
                         }
-            Rectangle {
-                vertical-stretch: 0;
-                height: root.move-list-open ? 150px : 0px;
-                clip: true;
-                move-lists-flick := Flickable {
-                    // Desktop: jangan geser konten dengan drag mouse
-                    mouse-drag-pan-enabled: false;
-                    x: 0; y: 0; width: 100%; height: 100%;
-                    viewport-height: move-lists-rows.preferred-height;
-                    move-lists-rows := VerticalLayout {
-                        x: 0; width: parent.width;
-                        spacing: 2px;
-                        if root.move-board-id == "" : Text {
-                            text: "Pilih board dulu.";
-                            font-size: 12px;
-                            color: Design.text-muted;
-                            wrap: word-wrap;
-                        }
-                        if root.move-board-id != "" && root.move-lists-view.length == 0 : Text {
-                            text: "Tidak ada list di board ini.";
-                            font-size: 12px;
-                            color: Design.text-muted;
-                            wrap: word-wrap;
-                        }
-                        for l in root.move-lists-view : Rectangle {
-                            height: 32px;
-                            background: l.id == root.move-list-id ? Design.accent.transparentize(0.85) : transparent;
-                            border-radius: 6px;
-                            HorizontalLayout {
-                                x: 0; y: 0; width: 100%; height: 100%;
-                                spacing: 8px;
-                                Text {
-                                    text: l.name;
-                                    font-size: 12px;
-                                    font-weight: l.id == root.move-list-id ? 700 : 400;
-                                    color: Design.text-primary;
-                                    vertical-alignment: center;
-                                    horizontal-stretch: 1;
-                                    overflow: elide;
-                                }
-                                if l.id == root.move-list-id : Text {
-                                    text: "✓";
-                                    font-size: 12px;
-                                    font-weight: 700;
-                                    color: Design.accent;
-                                    vertical-alignment: center;
-                                }
-                            }
-                            list-touch := TouchArea {
-                                width: 100%; height: 100%;
-                                mouse-cursor: pointer;
-                                clicked => {
-                                    root.move-list-open = false;
-                                    root.move-list-q = "";
-                                    root.move-list-id = l.id;
-                                    root.move-list = l.name;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
             Btn {
                 label: root.move-batch ? ("MOVE " + root.move-batch-count + " KARTU") : "CONFIRM MOVE";
                 variant: "primary";
@@ -2152,6 +2030,150 @@ export component TrelloDetailPanel inherits Rectangle {
                 }
             }
         }
+            // Dropdown MENGAMBANG: tidak memakan ruang layout, jadi
+            // Destination List / tombol CONFIRM tidak ikut bergeser.
+            if root.move-board-open : Rectangle {
+                x: board-field.absolute-position.x - move-panel.absolute-position.x;
+                y: board-field.absolute-position.y - move-panel.absolute-position.y + board-field.height + 2px;
+                width: board-field.width;
+                height: 150px;
+                background: Design.surface-elevated;
+                border-color: Design.border-default;
+                border-width: 1px;
+                border-radius: Design.radius-sm;
+                clip: true;
+                drop-shadow-blur: 12px;
+                drop-shadow-color: #000000aa;
+                    move-boards-flick := Flickable {
+                        // Desktop: jangan geser konten dengan drag mouse
+                        mouse-drag-pan-enabled: false;
+                        x: 0; y: 0; width: 100%; height: 100%;
+                        viewport-height: move-boards-rows.preferred-height;
+                        move-boards-rows := VerticalLayout {
+                            x: 0; width: parent.width;
+                            spacing: 2px;
+                            if root.move-note != "" && root.move-boards-view.length == 0 : Text {
+                                text: root.move-note;
+                                font-size: 12px;
+                                color: Design.text-muted;
+                                wrap: word-wrap;
+                            }
+                            for b in root.move-boards-view : Rectangle {
+                                height: 32px;
+                                background: b.id == root.move-board-id ? Design.accent.transparentize(0.85) : transparent;
+                                border-radius: 6px;
+                                HorizontalLayout {
+                                    x: 0; y: 0; width: 100%; height: 100%;
+                                    spacing: 8px;
+                                    Text {
+                                        text: b.name;
+                                        font-size: 12px;
+                                        font-weight: b.id == root.move-board-id ? 700 : 400;
+                                        color: Design.text-primary;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                        overflow: elide;
+                                    }
+                                    if b.id == root.move-board-id : Text {
+                                        text: "✓";
+                                        font-size: 12px;
+                                        font-weight: 700;
+                                        color: Design.accent;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                board-touch := TouchArea {
+                                    width: 100%; height: 100%;
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        if (root.move-board-id != b.id) {
+                                            root.move-board-open = false;
+                                            root.move-board-id = b.id;
+                                            root.move-board = b.name;
+                                            root.move-list-id = "";
+                                            root.move-list = "";
+                                            root.select-move-board(b.id);
+                                        }
+                                    }
+                                }
+                            }
+                    }
+                }
+            }
+
+            // Dropdown MENGAMBANG: tidak memakan ruang layout, jadi
+            // Destination List / tombol CONFIRM tidak ikut bergeser.
+            if root.move-list-open : Rectangle {
+                x: list-field.absolute-position.x - move-panel.absolute-position.x;
+                y: list-field.absolute-position.y - move-panel.absolute-position.y + list-field.height + 2px;
+                width: list-field.width;
+                height: 150px;
+                background: Design.surface-elevated;
+                border-color: Design.border-default;
+                border-width: 1px;
+                border-radius: Design.radius-sm;
+                clip: true;
+                drop-shadow-blur: 12px;
+                drop-shadow-color: #000000aa;
+                    move-lists-flick := Flickable {
+                        // Desktop: jangan geser konten dengan drag mouse
+                        mouse-drag-pan-enabled: false;
+                        x: 0; y: 0; width: 100%; height: 100%;
+                        viewport-height: move-lists-rows.preferred-height;
+                        move-lists-rows := VerticalLayout {
+                            x: 0; width: parent.width;
+                            spacing: 2px;
+                            if root.move-board-id == "" : Text {
+                                text: "Pilih board dulu.";
+                                font-size: 12px;
+                                color: Design.text-muted;
+                                wrap: word-wrap;
+                            }
+                            if root.move-board-id != "" && root.move-lists-view.length == 0 : Text {
+                                text: "Tidak ada list di board ini.";
+                                font-size: 12px;
+                                color: Design.text-muted;
+                                wrap: word-wrap;
+                            }
+                            for l in root.move-lists-view : Rectangle {
+                                height: 32px;
+                                background: l.id == root.move-list-id ? Design.accent.transparentize(0.85) : transparent;
+                                border-radius: 6px;
+                                HorizontalLayout {
+                                    x: 0; y: 0; width: 100%; height: 100%;
+                                    spacing: 8px;
+                                    Text {
+                                        text: l.name;
+                                        font-size: 12px;
+                                        font-weight: l.id == root.move-list-id ? 700 : 400;
+                                        color: Design.text-primary;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                        overflow: elide;
+                                    }
+                                    if l.id == root.move-list-id : Text {
+                                        text: "✓";
+                                        font-size: 12px;
+                                        font-weight: 700;
+                                        color: Design.accent;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                list-touch := TouchArea {
+                                    width: 100%; height: 100%;
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.move-list-open = false;
+                                        root.move-list-q = "";
+                                        root.move-list-id = l.id;
+                                        root.move-list = l.name;
+                                    }
+                                }
+                            }
+                    }
+                }
+            }
+
     }
 
     // ================= SUB-PANEL: ATTACHMENTS =================
