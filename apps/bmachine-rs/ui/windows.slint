@@ -1179,6 +1179,7 @@ export component CardListWindow inherits Window {
     in-out property <string> detail-attachments-note: "";
     // Target pindah kartu (4 Des 2026) — lihat M-4.
     in-out property <[MoveTarget]> detail-move-boards: [];
+    callback filter-move(string, string) -> [MoveTarget];
     in-out property <[MoveTarget]> detail-move-lists: [];
     in-out property <string> detail-move-note: "";
     in-out property <string> detail-move-board-id: "";
@@ -2028,6 +2029,7 @@ export component CardListWindow inherits Window {
                     attachments <=> root.detail-attachments;
                     attachments-note <=> root.detail-attachments-note;
                     move-boards <=> root.detail-move-boards;
+                    filter-move(kind, q) => { return root.filter-move(kind, q); }
                     move-lists <=> root.detail-move-lists;
                     move-note <=> root.detail-move-note;
                     move-board-id <=> root.detail-move-board-id;

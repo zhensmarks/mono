@@ -668,7 +668,10 @@ pub struct SpreadsheetState {
 }
 
 /// Jumlah baris per halaman jendela grid.
-pub const SHEET_PAGE_SIZE: usize = 100;
+// 40 (bukan 100): 100 baris x 20 kolom = 2000 GridCell membuat
+// re-layout tiap ketikan terasa lag (abeng 11 Des 2026).
+// Scroll tetap mulus: load-more menambah 40 baris saat mendekati akhir.
+pub const SHEET_PAGE_SIZE: usize = 40;
 
 /// Hasil jendela tampil setelah filter (dipakai push grid): baris
 /// tampil + baris asli yang sama + nomor baris sheet absolut per

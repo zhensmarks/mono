@@ -21611,6 +21611,28 @@ fn main() -> Result<(), slint::PlatformError> {
             anchor,
         ))
     });
+    // Filter daftar MOVE (sub-panel MOVE, 11 Des 2026): contains
+    // case-insensitive — Slint hanya punya starts-with.
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_filter_move(move |kind, q| {
+            let empty = || slint::ModelRc::new(slint::VecModel::from(Vec::<MoveTarget>::new()));
+            let Some(ui) = ui_weak.upgrade() else {
+                return empty();
+            };
+            let src = if kind.as_str() == "board" {
+                ui.get_detail_move_boards()
+            } else {
+                ui.get_detail_move_lists()
+            };
+            let needle = q.to_lowercase();
+            let out: Vec<MoveTarget> = src
+                .iter()
+                .filter(|t| needle.is_empty() || t.name.to_lowercase().contains(&needle))
+                .collect();
+            slint::ModelRc::new(slint::VecModel::from(out))
+        });
+    }
     // Salin teks deskripsi/komentar ke clipboard (tombol SALIN,
     // 0.3.61) — drag-select TextInput di panel detail tidak jalan.
     {
@@ -24228,6 +24250,27 @@ fn main() -> Result<(), slint::PlatformError> {
                             }
                             ui.set_sheet_search_query(slint::SharedString::from(q));
                             ui.invoke_open_new_sheet_window();
+                        });
+                    }
+                    {
+                        // Sama untuk window "Trello Cards" (daftar kartu).
+                        let w_weak_fm = w.as_weak();
+                        w.on_filter_move(move |kind, q| {
+                            let empty = || slint::ModelRc::new(slint::VecModel::from(Vec::<MoveTarget>::new()));
+                            let Some(win) = w_weak_fm.upgrade() else {
+                                return empty();
+                            };
+                            let src = if kind.as_str() == "board" {
+                                win.get_detail_move_boards()
+                            } else {
+                                win.get_detail_move_lists()
+                            };
+                            let needle = q.to_lowercase();
+                            let out: Vec<MoveTarget> = src
+                                .iter()
+                                .filter(|t| needle.is_empty() || t.name.to_lowercase().contains(&needle))
+                                .collect();
+                            slint::ModelRc::new(slint::VecModel::from(out))
                         });
                     }
                     {

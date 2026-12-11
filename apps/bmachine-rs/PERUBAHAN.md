@@ -1,3 +1,17 @@
+## 0.3.78 — 11 Des 2026: dropdown MOVE (ketik = filter) + grid lebih ringan
+
+- **Keluhan abeng:** "untuk saat mengetik gue rasa lag mulu... lalu konsep
+  dropdown ini terapkan pada tampilan move di detail panel trello".
+- Perf: `SHEET_PAGE_SIZE` 100 → **40**. 100 baris x 20 kolom = 2000 GridCell
+  membuat re-layout tiap ketikan berat; 40 baris = 800 sel (2,5x lebih ringan).
+  Scroll tetap mulus: load-more menambah 40 baris saat mendekati akhir.
+- Sub-panel MOVE: `AutoCompleteBox` (buka window popup terpisah) DIGANTI field
+  inline + daftar di bawahnya yang menyaring tiap ketikan (konsep dropdown
+  spreadsheet). Callback baru `filter-move(kind, query) -> [MoveTarget]`
+  (Rust: contains lowercase) diteruskan lewat `main.slint` (2 instance) dan
+  `windows.slint` (window Trello Cards).
+- Panel MOVE dibuka → query dikosongkan + daftar penuh ditampilkan lagi;
+  memilih board/list mengosongkan kotak cari.
 ## 0.3.77 — 11 Des 2026: dropdown sel ala Excel (tidak terpotong, bisa diketik)
 
 - **Keluhan abeng:** "dropdown yang di C# harusnya normal... malah terpotong dan
