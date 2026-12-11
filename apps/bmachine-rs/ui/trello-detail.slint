@@ -30,7 +30,7 @@
 //   badge bila 0 — Fase 6: sembunyikan bila API mengembalikan 0).
 // ============================================================
 
-import { Design, Btn, IconBtn, HSeparator, SvgIcon, AutoCompleteBox } from "design.slint";
+import { Design, Btn, IconBtn, HSeparator, SvgIcon } from "design.slint";
 
 // ============================================================
 // Markdown — deskripsi & komentar ala Trello
@@ -517,10 +517,8 @@ export component TrelloDetailPanel inherits Rectangle {
     in-out property <string> popup-result-id: "";
     in-out property <int> popup-result-index: 0;
     in-out property <int> popup-result-seq: 0;
-    callback open-move-picker(length, length, length, length, string);
     // Item popup dipilih (index pada daftar TERSARING) — Rust yang
     // mengisi move-board / move-list beserta ID-nya.
-    callback move-picker-picked(int);
     callback move-card(string, string, string);
     // Batch (11 Des 2026): pindahkan SEMUA kartu yang dicentang.
     callback move-cards(string, string, string);

@@ -21965,32 +21965,6 @@ fn main() -> Result<(), slint::PlatformError> {
             load_move_lists_into_app(ui_weak.clone(), board_id.to_string());
         });
     }
-    // Pemilih Move = PopupListWindow (sama seperti Settings).
-    {
-        let list_cell = popup_list_cell.clone();
-        let flyout_cell = flyout_win_cell.clone();
-        let theme_cell = theme_win_cell.clone();
-        let state_cell = popup_state_cell.clone();
-        let batch_cell = batch_win_cell.clone();
-        let ui_weak = ui.as_weak();
-        ui.on_open_move_picker(move |ax, ay, aw, ah, id| {
-            let Some(ui) = ui_weak.upgrade() else {
-                return;
-            };
-            open_move_picker_popup(
-                &ui, &list_cell, &flyout_cell, &theme_cell, &state_cell, &batch_cell,
-                ax, ay, aw, ah, id.as_str(),
-            );
-        });
-    }
-    {
-        let ui_weak = ui.as_weak();
-        ui.on_move_picker_picked(move |idx| {
-            if let Some(ui) = ui_weak.upgrade() {
-                apply_move_picker_choice(&ui, idx);
-            }
-        });
-    }
     // ----- Batch move (11 Des 2026): centang kartu -> MOVE (n) -----
     // Status centang dipegang Rust (Slint tidak bisa mengubah isi array).
     let checked_ids: std::rc::Rc<std::cell::RefCell<std::collections::BTreeSet<String>>> =
@@ -24982,34 +24956,6 @@ fn main() -> Result<(), slint::PlatformError> {
                         });
                     }
                     // Pemilih Move (popup) untuk CardListWindow.
-                    {
-                        let ui_weak_m = ui_weak.clone();
-                        let w_weak_m = w.as_weak();
-                        let list_c = popup_list_cw.clone();
-                        let flyout_c = flyout_win_cw.clone();
-                        let theme_c = theme_win_cw.clone();
-                        let state_c = popup_state_cw.clone();
-                        let batch_c = batch_win_cw.clone();
-                        w.on_open_move_picker(move |ax, ay, aw, ah, id| {
-                            let (Some(card), Some(ui)) = (w_weak_m.upgrade(), ui_weak_m.upgrade()) else {
-                                return;
-                            };
-                            open_move_picker_popup_card(
-                                &card, &ui, &list_c, &flyout_c, &theme_c, &state_c, &batch_c,
-                                ax, ay, aw, ah, id.as_str(),
-                            );
-                        });
-                    }
-                    {
-                        let ui_weak_m = ui_weak.clone();
-                        let w_weak_m = w.as_weak();
-                        w.on_move_picker_picked(move |idx| {
-                            let (Some(card), Some(ui)) = (w_weak_m.upgrade(), ui_weak_m.upgrade()) else {
-                                return;
-                            };
-                            apply_move_picker_choice_card(&card, &ui, idx);
-                        });
-                    }
                     {
                         // PUT pindah kartu + refresh penuh via
                         // `spawn_trello_sync` (fn lokal `main()` —
