@@ -2429,6 +2429,8 @@ export component AppWindow inherits Window {
     in-out property <bool> move-batch: false;
     in-out property <int> move-batch-count: 0;
     callback toggle-check([string], int) -> [bool];
+    callback toggle-check-all([string]) -> [bool];
+    callback batch-acc();
     callback move-cards(string, string, string);
     callback open-batch-move();
     // Link web kartu aktif (sejajar list-ids) — dipakai detail kartu
@@ -3227,7 +3229,7 @@ export component AppWindow inherits Window {
                         border-color: Design.separator;
                         border-width: 1px;
                         border-radius: Design.radius-md;
-                        HorizontalLayout {
+                        if root.checked-count == 0 : HorizontalLayout {
                             padding: 4px * root.ui-scale;
                             spacing: 2px * root.ui-scale;
                             TrelloTab {
@@ -3276,6 +3278,64 @@ export component AppWindow inherits Window {
                                 }
                             }
                         }
+                        // Toolbar seleksi (11 Des 2026, ref abeng): saat ada
+                        // kartu dicentang, baris tab DIGANTI pill: [✓ semua] |
+                        // [ACC] [Move] — yang tercentang bisa di-ACC / move batch.
+                        if root.checked-count > 0 : HorizontalLayout {
+                            spacing: 6px * root.ui-scale;
+                            alignment: center;
+                            Rectangle {
+                                width: 16px * root.ui-scale;
+                                height: 16px * root.ui-scale;
+                                background: root.checked-count == root.list-titles.length ? root.list-accent : transparent;
+                                border-color: root.checked-count == root.list-titles.length ? root.list-accent : Design.border-hover;
+                                border-width: 1px;
+                                border-radius: 4px * root.ui-scale;
+                                Text {
+                                    width: 100%; height: 100%;
+                                    text: "✓";
+                                    font-size: 11px * root.ui-scale;
+                                    font-weight: 700;
+                                    color: white;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                    visible: root.checked-count == root.list-titles.length;
+                                }
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.list-checked = root.toggle-check-all(root.list-card-ids);
+                                    }
+                                }
+                            }
+                            Rectangle { width: 1px; height: 20px * root.ui-scale; background: Design.separator; }
+                            Btn {
+                                label: "ACC";
+                                variant: "primary";
+                                small: true;
+                                height-override: 26px;
+                                clicked => { root.batch-acc(); }
+                            }
+                            Btn {
+                                label: "Move";
+                                variant: "secondary";
+                                small: true;
+                                height-override: 26px;
+                                clicked => { root.open-batch-move(); }
+                            }
+                            // Batal seleksi
+                            Btn {
+                                label: "×";
+                                variant: "ghost";
+                                small: true;
+                                height-override: 26px;
+                                clicked => {
+                                    root.list-checked = [];
+                                    root.checked-count = 0;
+                                }
+                            }
+                        }
+
                     }
                 }
 

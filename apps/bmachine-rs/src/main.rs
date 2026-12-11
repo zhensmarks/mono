@@ -22034,6 +22034,29 @@ fn main() -> Result<(), slint::PlatformError> {
             });
         }
         {
+            // Centang / batal-centang SEMUA kartu di daftar (kotak di
+            // toolbar seleksi).
+            let checked = checked_ids.clone();
+            let ui_weak_ca = ui.as_weak();
+            ui.on_toggle_check_all(move |ids| {
+                let mut set = checked.borrow_mut();
+                let all: Vec<String> = ids.iter().map(|s| s.to_string()).collect();
+                let all_on = !all.is_empty() && all.iter().all(|id| set.contains(id));
+                if all_on {
+                    set.clear();
+                } else {
+                    for id in all.iter() {
+                        set.insert(id.clone());
+                    }
+                }
+                let flags: Vec<bool> = all.iter().map(|id| set.contains(id)).collect();
+                if let Some(ui) = ui_weak_ca.upgrade() {
+                    ui.set_checked_count(flags.iter().filter(|b| **b).count() as i32);
+                }
+                slint::ModelRc::new(slint::VecModel::from(flags))
+            });
+        }
+        {
             let checked = checked_ids.clone();
             let ui_weak_bm = ui.as_weak();
             ui.on_open_batch_move(move || {
@@ -22138,6 +22161,95 @@ fn main() -> Result<(), slint::PlatformError> {
                             "Gagal memindah kartu — buka lagi panel Move untuk coba ulang",
                         ));
                     }
+                });
+            });
+        });
+    }
+    // ---- Batch ACC: pindahkan kartu tercentang ke board/list ACC ----
+    // Target dari Settings (Trello.AccBoardId / Trello.AccListId).
+    {
+        let ui_weak = ui.as_weak();
+        let bar_store_acc = bar_store.clone();
+        let trello_state_acc = trello_sync_state.clone();
+        let edited_descs_acc = edited_descs.clone();
+        let card_store_acc = trello_card_store.clone();
+        let drag_state_acc = trello_drag_state.clone();
+        let card_cell_acc = card_win_cell.clone();
+        let checked_acc = checked_ids.clone();
+        ui.on_batch_acc(move || {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            let board_id = ui.get_acc_board_id().to_string();
+            let list_id = ui.get_acc_list_id().to_string();
+            if board_id.is_empty() || list_id.is_empty() {
+                ui.set_toast(slint::SharedString::from(
+                    "ACC belum diatur — set board/list ACC di Settings (Trello)",
+                ));
+                return;
+            }
+            let ids: Vec<String> = checked_acc.borrow().iter().cloned().collect();
+            if ids.is_empty() {
+                return;
+            }
+            checked_acc.borrow_mut().clear();
+            let base_url = ui.get_trello_base_url().to_string();
+            let api_key = ui.get_trello_api_key().to_string();
+            let token = ui.get_trello_token().to_string();
+            let card_win_acc = card_cell_acc.borrow().as_ref().map(|w| w.as_weak());
+            let ui_weak_acc = ui_weak.clone();
+            let bar_store_t = bar_store_acc.clone();
+            let trello_state_t = trello_state_acc.clone();
+            let edited_descs_t = edited_descs_acc.clone();
+            let card_store_t = card_store_acc.clone();
+            let drag_state_t = drag_state_acc.clone();
+            std::thread::spawn(move || {
+                let mut ok = 0usize;
+                let mut last_err = String::new();
+                for id in &ids {
+                    match trello_api::TrelloApiService::move_card(
+                        &base_url, &api_key, &token, id, &board_id, &list_id,
+                    ) {
+                        Ok(()) => ok += 1,
+                        Err(e) => last_err = e,
+                    }
+                }
+                let total = ids.len();
+                let ui_weak_sync = ui_weak_acc.clone();
+                let _ = ui_weak_acc.upgrade_in_event_loop(move |u| {
+                    u.set_list_checked(slint::ModelRc::new(slint::VecModel::from(
+                        Vec::<bool>::new(),
+                    )));
+                    u.set_checked_count(0);
+                    u.set_move_batch(false);
+                    u.set_move_batch_count(0);
+                    u.set_selected_card(slint::SharedString::from(""));
+                    u.set_detail_panel(slint::SharedString::from(""));
+                    let msg = if ok == total {
+                        format!("{} kartu di-ACC", ok)
+                    } else if ok == 0 {
+                        format!("Gagal ACC {} kartu: {}", total, last_err)
+                    } else {
+                        format!("{}/{} kartu di-ACC", ok, total)
+                    };
+                    u.set_toast(slint::SharedString::from(msg));
+                    spawn_trello_sync(
+                        ui_weak_sync,
+                        u.get_trello_api_key().to_string(),
+                        u.get_trello_token().to_string(),
+                        u.get_trello_base_url().to_string(),
+                        u.get_editing_list_id().to_string(),
+                        u.get_revision_list_id().to_string(),
+                        u.get_late_list_id().to_string(),
+                        u.get_app_user_name().to_string(),
+                        false,
+                        bar_store_t.clone(),
+                        trello_state_t.clone(),
+                        edited_descs_t.clone(),
+                        card_store_t.clone(),
+                        drag_state_t.clone(),
+                        card_win_acc,
+                    );
                 });
             });
         });

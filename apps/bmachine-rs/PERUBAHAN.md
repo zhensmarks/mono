@@ -1,3 +1,17 @@
+## 0.3.80 — 11 Des 2026: toolbar seleksi (✓ semua | ACC | Move)
+
+- **Ref abeng:** saat checkbox aktif, navigasi (EDITING/REVISI/SUSULAN)
+  berganti jadi pill: `[✓] | [ACC] [Move]` — yang tercentang bisa di-ACC
+  atau di-move secara batch.
+- `main.slint`: baris tab dibungkus `if checked-count == 0`; saat ada seleksi
+  muncul toolbar seleksi (lebarnya center) berisi kotak centang-semua,
+  pemisah, tombol **ACC** (primary), **Move** (secondary, buka panel MOVE
+  batch), dan **×** untuk batal seleksi.
+- `toggle-check-all([string]) -> [bool]`: kalau semua sudah tercentang →
+  bersihkan, kalau belum → centang semua; jumlah dipush ke `checked-count`.
+- `batch-acc()`: pindahkan kartu tercentang ke board/list ACC dari Settings
+  (`Trello.AccBoardId` / `Trello.AccListId`), toast hasil, lalu sync ulang.
+  Kalau ACC belum diatur → toast "ACC belum diatur … set di Settings".
 ## 0.3.79 — 11 Des 2026: move selected card (checkbox + MOVE (n))
 
 - **Permintaan abeng:** "jangan lupa ada move selected card juga" (C# punya
