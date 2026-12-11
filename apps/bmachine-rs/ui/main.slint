@@ -3229,7 +3229,7 @@ export component AppWindow inherits Window {
                         border-color: Design.separator;
                         border-width: 1px;
                         border-radius: Design.radius-md;
-                        if root.checked-count == 0 : HorizontalLayout {
+                        HorizontalLayout {
                             padding: 4px * root.ui-scale;
                             spacing: 2px * root.ui-scale;
                             TrelloTab {
@@ -3281,7 +3281,32 @@ export component AppWindow inherits Window {
                         // Toolbar seleksi (11 Des 2026, ref abeng): saat ada
                         // kartu dicentang, baris tab DIGANTI pill: [✓ semua] |
                         // [ACC] [Move] — yang tercentang bisa di-ACC / move batch.
-                        if root.checked-count > 0 : HorizontalLayout {
+
+
+                    }
+                }
+
+                // Daftar baris kartu (di-scroll via Flickable — C#:
+                // daftar Trello ada di ScrollViewer; isi bisa lebih
+                // panjang dari Card saat kartu manual ditambahkan).
+
+                list-card := Card {
+                    // (overlay seleksi — anak Card, koordinat absolut)
+                    // Toolbar seleksi = OVERLAY mengambang di atas daftar,
+                    // TIDAK memakan ruang layout (dulu menggantikan tab sehingga
+                    // semua isi bergeser — keluhan abeng 11 Des 2026).
+                    if root.checked-count > 0 : Rectangle {
+                        x: (parent.width - self.width) / 2;
+                        y: 6px * root.ui-scale;
+                        height: 36px * root.ui-scale;
+                        width: sel-row.preferred-width + 20px;
+                        background: Design.surface-elevated;
+                        border-color: Design.separator;
+                        border-width: 1px;
+                        border-radius: 10px;
+                        sel-row := HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
                             spacing: 6px * root.ui-scale;
                             alignment: center;
                             Rectangle {
@@ -3301,48 +3326,32 @@ export component AppWindow inherits Window {
                                     vertical-alignment: center;
                                     visible: root.checked-count == root.list-titles.length;
                                 }
-                                TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => {
-                                        root.list-checked = root.toggle-check-all(root.list-card-ids);
-                                    }
-                                }
+                                TouchArea { mouse-cursor: pointer; clicked => { root.list-checked = root.toggle-check-all(root.list-card-ids); } }
                             }
-                            Rectangle { width: 1px; height: 20px * root.ui-scale; background: Design.separator; }
+                            Rectangle { width: 1px; height: 18px * root.ui-scale; background: Design.separator; }
                             Btn {
                                 label: "ACC";
                                 variant: "primary";
                                 small: true;
-                                height-override: 26px;
+                                height-override: 24px;
                                 clicked => { root.batch-acc(); }
                             }
                             Btn {
                                 label: "Move";
                                 variant: "secondary";
                                 small: true;
-                                height-override: 26px;
+                                height-override: 24px;
                                 clicked => { root.open-batch-move(); }
                             }
-                            // Batal seleksi
                             Btn {
                                 label: "×";
                                 variant: "ghost";
                                 small: true;
-                                height-override: 26px;
-                                clicked => {
-                                    root.list-checked = [];
-                                    root.checked-count = 0;
-                                }
+                                height-override: 24px;
+                                clicked => { root.list-checked = []; root.checked-count = 0; }
                             }
                         }
-
                     }
-                }
-
-                // Daftar baris kartu (di-scroll via Flickable — C#:
-                // daftar Trello ada di ScrollViewer; isi bisa lebih
-                // panjang dari Card saat kartu manual ditambahkan).
-                list-card := Card {
                     vertical-stretch: 1;
                     Flickable {
                         // Desktop: jangan geser konten dengan drag mouse
@@ -3710,19 +3719,7 @@ export component AppWindow inherits Window {
                             vertical-alignment: center;
                         }
                         Rectangle { horizontal-stretch: 1; }
-                        // MOVE (n): batch move kartu tercentang (11 Des 2026).
-                        if root.checked-count > 0 : HorizontalLayout {
-                            padding-right: Design.space-sm;
-                            alignment: center;
-                            Btn {
-                                label: "MOVE (" + root.checked-count + ")";
-                                icon: "arrow-right";
-                                variant: "primary";
-                                small: true;
-                                height-override: 26px;
-                                clicked => { root.open-batch-move(); }
-                            }
-                        }
+
                         // Wadah tombol + (EDITING saja): lebar 0 saat
                         // tersembunyi supaya tidak makan ruang (Slint:
                         // visible:false saja tetap makan ruang layout).
