@@ -1,3 +1,19 @@
+## 0.3.77 — 11 Des 2026: dropdown sel ala Excel (tidak terpotong, bisa diketik)
+
+- **Keluhan abeng:** "dropdown yang di C# harusnya normal... malah terpotong dan
+  tidak bisa ketik... harusnya tetap ada dropdownnya agar user ketik c dia mulai
+  memfilter".
+- Akar masalah: overlay daftar digambar DI DALAM `content-rect` (di dalam
+  `Flickable`), jadi ikut ter-clip kotak grid — daftar terpotong di kanan/bawah,
+  tidak bisa melebar menutupi kolom sebelah.
+- Sekarang overlay dipindah ke LEVEL ROOT (saudara `VerticalLayout`, setelahnya):
+  `x/y` dihitung dari `grid-rect.absolute-position` + posisi sel - scroll,
+  lebar `max(lebar kolom, 200px)`, tinggi maks 6 baris + scroll sendiri,
+  dijepit ke dalam jendela (buka ke atas bila tidak muat ke bawah).
+- Ditambah **kotak filter di atas daftar** (ikon cari + TextInput + tombol ×),
+  terhubung ke `dd-query` — mengetik di sel MAUPUN di kotak itu memfilter
+  daftar (Rust: contains, case-insensitive), dan daftar TETAP terbuka.
+- Daftar kosong menampilkan "(tidak ada pilihan cocok)".
 ## 0.3.76 — 11 Des 2026: klik ID di panel detail Trello = salin + cari di spreadsheet
 
 - **Permintaan abeng:** "nomor id dari panel detail card trello saat di klik dia copy
