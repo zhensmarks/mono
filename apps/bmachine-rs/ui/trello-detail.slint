@@ -522,6 +522,10 @@ export component TrelloDetailPanel inherits Rectangle {
     // mengisi move-board / move-list beserta ID-nya.
     callback move-picker-picked(int);
     callback move-card(string, string, string);
+    // Batch (11 Des 2026): pindahkan SEMUA kartu yang dicentang.
+    callback move-cards(string, string, string);
+    in property <bool> move-batch: false;
+    in property <int> move-batch-count: 0;
     // Edit / hapus komentar sendiri (4 Des 2026, PUT / DELETE
     // /cards/{id}/actions/{actionId}/comments): simpan hasil
     // edit (id action + teks baru), hapus komentar. Hanya
@@ -622,7 +626,7 @@ export component TrelloDetailPanel inherits Rectangle {
     changed sub-panel => {
         // Sub-panel MOVE dibuka: tampilkan daftar board/list penuh lagi
         // (konsep dropdown spreadsheet, 11 Des 2026).
-        if (root.sub-panel == "MOVE") {
+        if (root.sub-panel == "move") {
             root.move-board-q = "";
             root.move-list-q = "";
             root.move-boards-view = root.move-boards;
@@ -1864,7 +1868,7 @@ export component TrelloDetailPanel inherits Rectangle {
                 height: 28px;
                 spacing: 8px;
                 Text {
-                    text: "MOVE CARD";
+                    text: root.move-batch ? ("MOVE " + root.move-batch-count + " KARTU") : "MOVE CARD";
                     font-size: 18px;
                     font-weight: 600;
                     color: Design.text-primary;
@@ -2097,7 +2101,7 @@ export component TrelloDetailPanel inherits Rectangle {
                 }
             }
             Btn {
-                label: "CONFIRM MOVE";
+                label: root.move-batch ? ("MOVE " + root.move-batch-count + " KARTU") : "CONFIRM MOVE";
                 variant: "primary";
                 scale: 1.06;
                 width: 100%;
@@ -2112,7 +2116,11 @@ export component TrelloDetailPanel inherits Rectangle {
                         // Panel ditutup langsung (hasil PUT
                         // diberitahu Rust lewat toast; gagal =
                         // buka lagi panelnya untuk coba ulang).
-                        root.move-card(root.move-board-id, root.move-list-id, root.move-list);
+                        if (root.move-batch) {
+                            root.move-cards(root.move-board-id, root.move-list-id, root.move-list);
+                        } else {
+                            root.move-card(root.move-board-id, root.move-list-id, root.move-list);
+                        }
                         root.sub-panel = "";
                     }
                 }

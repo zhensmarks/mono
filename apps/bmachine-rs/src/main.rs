@@ -21991,6 +21991,10 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         });
     }
+    // ----- Batch move (11 Des 2026): centang kartu -> MOVE (n) -----
+    // Status centang dipegang Rust (Slint tidak bisa mengubah isi array).
+    let checked_ids: std::rc::Rc<std::cell::RefCell<std::collections::BTreeSet<String>>> =
+        std::rc::Rc::new(std::cell::RefCell::new(std::collections::BTreeSet::new()));
     {
         // PUT pindah kartu + refresh penuh (kartu hilang dari list
         // lama). `spawn_trello_sync` adalah fn lokal `main()`,
@@ -22004,6 +22008,73 @@ fn main() -> Result<(), slint::PlatformError> {
         let card_store_move = trello_card_store.clone();
         let drag_state_move = trello_drag_state.clone();
         let card_cell_move = card_win_cell.clone();
+        // ----- Batch move: status centang (dideklarasikan di luar blok) -----
+        {
+            let checked = checked_ids.clone();
+            let ui_weak_tc = ui.as_weak();
+            ui.on_toggle_check(move |ids, idx| {
+                let mut set = checked.borrow_mut();
+                let n = ids.row_count();
+                if idx >= 0 && (idx as usize) < n {
+                    if let Some(id) = ids.row_data(idx as usize) {
+                        let id = id.to_string();
+                        if !set.remove(&id) {
+                            set.insert(id);
+                        }
+                    }
+                }
+                let mut flags = vec![false; n];
+                for (i, id) in ids.iter().enumerate() {
+                    flags[i] = set.contains(id.as_str());
+                }
+                if let Some(ui) = ui_weak_tc.upgrade() {
+                    ui.set_checked_count(flags.iter().filter(|b| **b).count() as i32);
+                }
+                slint::ModelRc::new(slint::VecModel::from(flags))
+            });
+        }
+        {
+            let checked = checked_ids.clone();
+            let ui_weak_bm = ui.as_weak();
+            ui.on_open_batch_move(move || {
+                let Some(ui) = ui_weak_bm.upgrade() else {
+                    return;
+                };
+                let set = checked.borrow().clone();
+                eprintln!("[batch] open-batch-move: {} terpilih", set.len());
+                if set.is_empty() {
+                    return;
+                }
+                let cat = ui.get_list_category().to_string();
+                let ids = match cat.as_str() {
+                    "REVISION" => ui.get_revision_card_ids(),
+                    "LATE" => ui.get_late_card_ids(),
+                    _ => ui.get_editing_card_ids(),
+                };
+                let titles = match cat.as_str() {
+                    "REVISION" => ui.get_revision_titles(),
+                    "LATE" => ui.get_late_titles(),
+                    _ => ui.get_editing_titles(),
+                };
+                let mut found = None;
+                for (i, id) in ids.iter().enumerate() {
+                    if set.contains(id.as_str()) {
+                        found = Some(i);
+                        break;
+                    }
+                }
+                let Some(idx) = found else {
+                    return;
+                };
+                if let Some(t) = titles.row_data(idx) {
+                    ui.set_selected_card(t);
+                }
+                ui.set_selected_index(idx as i32);
+                ui.set_move_batch(true);
+                ui.set_move_batch_count(set.len() as i32);
+                ui.set_detail_panel(slint::SharedString::from("move"));
+            });
+        }
         ui.on_move_card(move |board_id, list_id, list_name| {
             let Some(ui) = ui_weak.upgrade() else {
                 return;
@@ -22067,6 +22138,92 @@ fn main() -> Result<(), slint::PlatformError> {
                             "Gagal memindah kartu — buka lagi panel Move untuk coba ulang",
                         ));
                     }
+                });
+            });
+        });
+    }
+    // ---- Batch move: pindahkan semua kartu tercentang (11 Des 2026) ----
+    {
+        let ui_weak = ui.as_weak();
+        let bar_store_mv = bar_store.clone();
+        let trello_state_mv = trello_sync_state.clone();
+        let edited_descs_mv = edited_descs.clone();
+        let card_store_mv = trello_card_store.clone();
+        let drag_state_mv = trello_drag_state.clone();
+        let card_cell_mv = card_win_cell.clone();
+        let checked_mv = checked_ids.clone();
+        ui.on_move_cards(move |board_id, list_id, list_name| {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            let ids: Vec<String> = checked_mv.borrow().iter().cloned().collect();
+            if ids.is_empty() {
+                return;
+            }
+            // Kosongkan di UI thread SEBELUM spawn: Rc tidak Send, tidak
+            // boleh ikut ke dalam thread.
+            checked_mv.borrow_mut().clear();
+            let base_url = ui.get_trello_base_url().to_string();
+            let api_key = ui.get_trello_api_key().to_string();
+            let token = ui.get_trello_token().to_string();
+            let board_id = board_id.to_string();
+            let list_id = list_id.to_string();
+            let list_name = list_name.to_string();
+            let card_win_mv = card_cell_mv.borrow().as_ref().map(|w| w.as_weak());
+            let ui_weak_mv = ui_weak.clone();
+            let bar_store_t = bar_store_mv.clone();
+            let trello_state_t = trello_state_mv.clone();
+            let edited_descs_t = edited_descs_mv.clone();
+            let card_store_t = card_store_mv.clone();
+            let drag_state_t = drag_state_mv.clone();
+            std::thread::spawn(move || {
+                let mut ok = 0usize;
+                let mut last_err = String::new();
+                for id in &ids {
+                    match trello_api::TrelloApiService::move_card(
+                        &base_url, &api_key, &token, id, &board_id, &list_id,
+                    ) {
+                        Ok(()) => ok += 1,
+                        Err(e) => last_err = e,
+                    }
+                }
+                let total = ids.len();
+                let list_name_c = list_name.clone();
+                let ui_weak_sync = ui_weak_mv.clone();
+                let _ = ui_weak_mv.upgrade_in_event_loop(move |u| {
+                    u.set_list_checked(slint::ModelRc::new(slint::VecModel::from(
+                        Vec::<bool>::new(),
+                    )));
+                    u.set_checked_count(0);
+                    u.set_move_batch(false);
+                    u.set_move_batch_count(0);
+                    u.set_selected_card(slint::SharedString::from(""));
+                    u.set_detail_panel(slint::SharedString::from(""));
+                    let msg = if ok == total {
+                        format!("{} kartu dipindah ke {}", ok, list_name_c)
+                    } else if ok == 0 {
+                        format!("Gagal memindah {} kartu: {}", total, last_err)
+                    } else {
+                        format!("{}/{} kartu dipindah ke {}", ok, total, list_name_c)
+                    };
+                    u.set_toast(slint::SharedString::from(msg));
+                    spawn_trello_sync(
+                        ui_weak_sync,
+                        u.get_trello_api_key().to_string(),
+                        u.get_trello_token().to_string(),
+                        u.get_trello_base_url().to_string(),
+                        u.get_editing_list_id().to_string(),
+                        u.get_revision_list_id().to_string(),
+                        u.get_late_list_id().to_string(),
+                        u.get_app_user_name().to_string(),
+                        false,
+                        bar_store_t.clone(),
+                        trello_state_t.clone(),
+                        edited_descs_t.clone(),
+                        card_store_t.clone(),
+                        drag_state_t.clone(),
+                        card_win_mv,
+                    );
                 });
             });
         });

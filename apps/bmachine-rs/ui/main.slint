@@ -2421,6 +2421,16 @@ export component AppWindow inherits Window {
     // ID API kartu aktif (sejajar list-ids) — dipakai PUT deskripsi +
     // komentar ke API (trello2, item 3/4).
     property <[string]> list-card-ids: root.list-category == "EDITING" ? root.editing-card-ids : root.list-category == "REVISION" ? root.revision-card-ids : root.list-category == "LATE" ? root.late-card-ids : [];
+    // Seleksi batch (11 Des 2026): checkbox tiap kartu -> MOVE (n).
+    // Status centang dipegang Rust (Slint tidak bisa mengubah isi array),
+    // dikirim balik sebagai flags sejajar list-card-ids.
+    in-out property <[bool]> list-checked: [];
+    in-out property <int> checked-count: 0;
+    in-out property <bool> move-batch: false;
+    in-out property <int> move-batch-count: 0;
+    callback toggle-check([string], int) -> [bool];
+    callback move-cards(string, string, string);
+    callback open-batch-move();
     // Link web kartu aktif (sejajar list-ids) — dipakai detail kartu
     // untuk tombol buka di browser (dari `shortUrl` API).
     property <[string]> list-urls: root.list-category == "EDITING" ? root.editing-urls : root.list-category == "REVISION" ? root.revision-urls : root.list-category == "LATE" ? root.late-urls : [];
@@ -3230,6 +3240,8 @@ export component AppWindow inherits Window {
                                     root.list-due = root.editing-due;
                                     root.selected-card = "";
                                     root.list-category = "EDITING";
+                                    root.list-checked = [];
+                                    root.checked-count = 0;
                                     root.toast = "Daftar EDITING — " + root.list-titles.length + " kartu";
                                 }
                             }
@@ -3243,6 +3255,8 @@ export component AppWindow inherits Window {
                                     root.list-due = root.revision-due;
                                     root.selected-card = "";
                                     root.list-category = "REVISION";
+                                    root.list-checked = [];
+                                    root.checked-count = 0;
                                     root.toast = "Daftar REVISI — " + root.list-titles.length + " kartu";
                                 }
                             }
@@ -3256,6 +3270,8 @@ export component AppWindow inherits Window {
                                     root.list-due = root.late-due;
                                     root.selected-card = "";
                                     root.list-category = "LATE";
+                                    root.list-checked = [];
+                                    root.checked-count = 0;
                                     root.toast = "Daftar SUSULAN — " + root.list-titles.length + " kartu";
                                 }
                             }
@@ -3327,7 +3343,7 @@ export component AppWindow inherits Window {
                                     // Checkbox seleksi (C# CheckBox kiri kartu).
                                     // Wadah setinggi baris; kotak 16px di tengah.
                                     check-wrap := Rectangle {
-                                        property <bool> checked: false;
+                                        property <bool> checked: index < root.list-checked.length ? root.list-checked[index] : false;
                                         width: 16px * root.ui-scale;
                                         height: 48px * root.ui-scale;
                                         check-box := Rectangle {
@@ -3357,7 +3373,7 @@ export component AppWindow inherits Window {
                                             width: 16px * root.ui-scale;
                                             height: 16px * root.ui-scale;
                                             mouse-cursor: pointer;
-                                            clicked => { check-wrap.checked = !check-wrap.checked; }
+                                            clicked => { root.list-checked = root.toggle-check(root.list-card-ids, index); }
                                             // Klik kanan di checkbox = kembali ke dashboard
                                             // (check-touch men-grab press duluan — tanpa handler
                                             // ini klik kanan di kotak 16px ini ditelan).
@@ -3634,6 +3650,19 @@ export component AppWindow inherits Window {
                             vertical-alignment: center;
                         }
                         Rectangle { horizontal-stretch: 1; }
+                        // MOVE (n): batch move kartu tercentang (11 Des 2026).
+                        if root.checked-count > 0 : HorizontalLayout {
+                            padding-right: Design.space-sm;
+                            alignment: center;
+                            Btn {
+                                label: "MOVE (" + root.checked-count + ")";
+                                icon: "arrow-right";
+                                variant: "primary";
+                                small: true;
+                                height-override: 26px;
+                                clicked => { root.open-batch-move(); }
+                            }
+                        }
                         // Wadah tombol + (EDITING saja): lebar 0 saat
                         // tersembunyi supaya tidak makan ruang (Slint:
                         // visible:false saja tetap makan ruang layout).
@@ -3760,6 +3789,9 @@ export component AppWindow inherits Window {
                     open-move-picker(ax, ay, aw, ah, id) => { root.open-move-picker(ax, ay, aw, ah, id); }
                     move-picker-picked(idx) => { root.move-picker-picked(idx); }
                     move-card(b, l, n) => { root.move-card(b, l, n); }
+                    move-cards(b, l, n) => { root.move-cards(b, l, n); }
+                    move-batch: root.move-batch;
+                    move-batch-count: root.move-batch-count;
                     save-comment-edit(id, t) => { root.save-comment-edit(id, t); }
                     delete-comment(id) => { root.delete-comment(id); }
                     user-name: root.app-user-name;
@@ -5000,6 +5032,9 @@ export component AppWindow inherits Window {
                     open-move-picker(ax, ay, aw, ah, id) => { root.open-move-picker(ax, ay, aw, ah, id); }
                     move-picker-picked(idx) => { root.move-picker-picked(idx); }
                             move-card(b, l, n) => { root.move-card(b, l, n); }
+                    move-cards(b, l, n) => { root.move-cards(b, l, n); }
+                    move-batch: root.move-batch;
+                    move-batch-count: root.move-batch-count;
                             save-comment-edit(id, t) => { root.save-comment-edit(id, t); }
                             delete-comment(id) => { root.delete-comment(id); }
                             user-name: root.app-user-name;

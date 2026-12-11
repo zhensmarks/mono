@@ -1,3 +1,20 @@
+## 0.3.79 — 11 Des 2026: move selected card (checkbox + MOVE (n))
+
+- **Permintaan abeng:** "jangan lupa ada move selected card juga" (C# punya
+  checkbox + batch move: `HasSelectedCards` / `IsBatchMoveMode`).
+- Checkbox tiap baris kartu kini NYATA: status centang disimpan Rust
+  (`BTreeSet<String>` berisi card id) — Slint tidak bisa mengubah isi array,
+  jadi callback `toggle-check([string] ids, int index) -> [bool]` mengembalikan
+  flags sejajar `list-card-ids`; jumlah terpilih dipush ke `checked-count`.
+- Tombol **MOVE (n)** muncul di bar tab EDITING/REVISI/SUSULAN saat ada yang
+  dicentang. Klik = `open-batch-move`: Rust memilih kartu tercentang pertama,
+  membuka sub-panel `move` dengan `move-batch=true` + jumlahnya.
+- Panel MOVE: judul/ tombol jadi "MOVE n KARTU"; konfirmasi memanggil
+  `move-cards(board, list, list_name)` → Rust memanggil PUT per kartu
+  (TrelloApiService::move_card) di thread, lalu toast hasil
+  ("n kartu dipindah ke X" / "x/n kartu dipindah" / gagal) + sync ulang.
+- Seleksi dikosongkan sebelum thread jalan (Rc tidak `Send`), dan saat ganti
+  kategori. Kartu tetap terpilih di Trello = sumber kebenaran setelah sync.
 ## 0.3.78 — 11 Des 2026: dropdown MOVE (ketik = filter) + grid lebih ringan
 
 - **Keluhan abeng:** "untuk saat mengetik gue rasa lag mulu... lalu konsep
