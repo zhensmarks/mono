@@ -131,7 +131,7 @@ function buildPresetTip(c){
  if(c.exportPng)ctrl.push("PNG");
  if(c.crop2x3)ctrl.push("crop 2x3");
  if(c.crop4x6)ctrl.push("crop 4x6");
- if(c.saveToBahan)ctrl.push("BAHAN"+(c.bahanPerKelas?" per KELAS":""));
+ if(c.saveToBahan)ctrl.push("BAHAN"+(c.exportPng?" #BAHAN PNG":"")+(c.exportJpg?" #BAHAN JPG":""));
  if(c.processAction)ctrl.push("anti ramijud");
  if(c.batch)ctrl.push("BATCH");
  if(!c.keepOpen)ctrl.push("tutup dokumen");
@@ -144,19 +144,23 @@ function buildPresetTip(c){
 }
 function showAdvancedMode(){
  var presets=loadAdvancedPresets(),pos=loadSettings(),dlg=new Window("dialog","Save Master - Advanced");dlg.orientation="column";dlg.alignChildren=["fill","top"];dlg.spacing=7;dlg.margins=12;
- var panel=dlg.add("panel",undefined,"Saved presets - click button to run");panel.orientation="column";panel.alignChildren=["fill","top"];panel.preferredSize=[350,140];var area=panel.add("group");area.orientation="column";area.alignChildren=["fill","top"];
- var name=dlg.add("edittext",undefined,"");
+ var panel=dlg.add("panel",undefined,"Saved presets - click to run | E = edit | X = hapus");panel.orientation="column";panel.alignChildren=["fill","top"];panel.preferredSize=[430,150];var area=panel.add("group");area.orientation="column";area.alignChildren=["fill","top"];
+ var rowName=dlg.add("group");rowName.orientation="row";rowName.spacing=6;
+ rowName.add("statictext",undefined,"Nama preset:").preferredSize=[80,20];
+ var name=rowName.add("edittext",undefined,"");name.preferredSize=[260,22];
  name.helpTip="Nama preset (untuk Simpan/Run di bawah). Kosongkan untuk Run Current tanpa nama."
- var desc=dlg.add("edittext",undefined,"");
+ var rowDesc=dlg.add("group");rowDesc.orientation="row";rowDesc.spacing=6;
+ rowDesc.add("statictext",undefined,"Keterangan:").preferredSize=[80,20];
+ var desc=rowDesc.add("edittext",undefined,"");desc.preferredSize=[260,22];
  desc.helpTip="Keterangan bebas: jelaskan preset ini untuk apa. Muncul di tooltip tombol preset saat hover."
  var row1=dlg.add("group");row1.orientation="row";
  var master=row1.add("checkbox",undefined,"Save PSD");master.value=true;
  master.helpTip="Simpan master PSD (ukuran asli, tanpa crop) ke folder tujuan. Sumber raster (JPG/PNG) otomatis dikonversi ke PSD."
  var jpg=row1.add("checkbox",undefined,"JPG");
- jpg.helpTip="Export JPG kualitas 12 (flatten + tambah layer putih sebelum flatten). Jika BAHAN ON, hasil ke folder BAHAN JPG."
+ jpg.helpTip="Export JPG kualitas 12 (flatten + tambah layer putih sebelum flatten). Jika BAHAN ON, hasil ke folder #BAHAN JPG di folder INDUK (samping folder kelas), dengan subfolder nama folder PSD."
  var row2=dlg.add("group");row2.orientation="row";
  var png=row2.add("checkbox",undefined,"PNG");
- png.helpTip="Export PNG transparan (mergeVisible, tanpa flatten supaya alpha terjaga). Jika BAHAN ON, hasil ke folder BAHAN PNG."
+ png.helpTip="Export PNG transparan (mergeVisible, tanpa flatten supaya alpha terjaga). Jika BAHAN ON, hasil ke folder #BAHAN PNG di folder INDUK (samping folder kelas), dengan subfolder nama folder PSD."
  var action=row2.add("checkbox",undefined,"Run anti ramijud action");action.value=true;
  action.helpTip="Jalankan action \"anti ramijud\" dari set \"starter pack\" pada duplicate sebelum export. Kalau BAHAN ON, ditambah UnsharpMask(50,2,0) identik NOISEWARE."
  var row3=dlg.add("group");row3.orientation="row";
@@ -172,31 +176,69 @@ function showAdvancedMode(){
  c46.helpTip="Simpan juga versi crop 4x6 ke subfolder 4x6 (seperti tombol PAS FOTO 4x6). JPG ukuran asli 3x4 tidak ikut dibuat kecuali checkbox JPG dicentang.";
  cropRow.add("statictext",undefined,"(crop saja, tanpa 3x4)");
  var pBahan=dlg.add("panel",undefined,"Save to Bahan");
- pBahan.orientation="row";pBahan.alignChildren=["left","center"];pBahan.spacing=12;pBahan.margins=6;
- var bBahan=pBahan.add("checkbox",undefined,"Save ke folder BAHAN");
- bBahan.helpTip="Simpan hasil ke folder BAHAN (bukan folder sumber). Dokumen WAJIB sudah punya path. KELAS OFF: parent/BAHAN [format]. KELAS ON: naik 1 level, root/BAHAN/BAHAN <KELAS> [format]."
- var bKelas=pBahan.add("checkbox",undefined,"BAHAN per KELAS");
- bKelas.helpTip="Naik satu level ke folder induk, buat BAHAN/BAHAN <KELAS> [format]. Kelas = nama folder dokumen sumber.";
+ pBahan.orientation="column";pBahan.alignChildren=["left","top"];pBahan.spacing=3;pBahan.margins=10;
+ var bBahan=pBahan.add("checkbox",undefined,"Simpan hasil ke #BAHAN PNG / #BAHAN JPG");
+ bBahan.helpTip="Simpan hasil export ke folder #BAHAN PNG / #BAHAN JPG yang dibuat di folder INDUK dari folder PSD (satu level di luar folder kelas/sesi), bukan di dalamnya. Isi: subfolder bernama folder PSD (mis. KELAS B5). Dokumen WAJIB sudah punya path.";
+ var lblBahan=pBahan.add("statictext",undefined,"PNG -> #BAHAN PNG   JPG -> #BAHAN JPG   (folder terpisah, subfolder = nama folder PSD)");
+ lblBahan.enabled=false;
  var buttons=dlg.add("group");buttons.orientation="row";buttons.alignment="center";
  var save=buttons.add("button",undefined,"Save / Edit");
- save.helpTip="Simpan (atau perbarui) preset dengan nama di atas ke save_master_presets.json. Kalau nama sudah ada, preset lama ditimpa."
+ save.helpTip="Simpan (atau perbarui) preset dengan nama di atas ke save_master_presets.json. Kalau nama sudah ada, preset lama ditimpa. Saat mengedit (tombol E), nama boleh diubah: entry lama diganti, bukan diduplikat."
  var run=buttons.add("button",undefined,"Run Current");
  run.helpTip="Jalankan langsung semua centang di atas (PSD/JPG/PNG/crop/BAHAN/anti ramijud) tanpa disimpan jadi preset."
  var cancel=buttons.add("button",undefined,"Cancel");
  cancel.helpTip="Batal tanpa eksekusi, kembali ke dialog Save Master."
- function conf(){return{name:name.text,desc:desc.text,saveMaster:master.value,exportJpg:jpg.value,exportPng:png.value,processAction:action.value,keepOpen:keep.value,batch:batch.value,crop2x3:c23.value,crop4x6:c46.value,saveToBahan:bBahan.value,bahanPerKelas:bKelas.value};}
- function execute(c){if(!c.saveMaster&&!c.exportJpg&&!c.exportPng&&!c.crop2x3&&!c.crop4x6&&!c.saveToBahan){alert("Aktifkan minimal satu proses.");return;}dlg.close(1);runAdvancedMode({saveMaster:!!c.saveMaster,exportJpg:!!c.exportJpg,exportPng:!!c.exportPng,processAction:!!c.processAction,keepOpen:!!c.keepOpen,batch:isBatchEnabled(c.batch),path:"",crop2x3:!!c.crop2x3,crop4x6:!!c.crop4x6,saveToBahan:!!c.saveToBahan,bahanPerKelas:!!c.bahanPerKelas});}
- function populate(){while(area.children.length)area.remove(area.children[0]);var r=null;for(var i=0;i<presets.length;i++){if(i%3===0){r=area.add("group");r.orientation="row";}var item=r.add("group");item.orientation="row";item.spacing=1;var b=item.add("button",undefined,presets[i].name);b.preferredSize=[88,25];b.idx=i;
- b.helpTip=buildPresetTip(presets[i]);b.onClick=function(){var c=presets[this.idx];if(typeof c.batch==="undefined")c.batch=false;if(typeof c.crop2x3==="undefined")c.crop2x3=false;if(typeof c.crop4x6==="undefined")c.crop4x6=false;if(typeof c.saveToBahan==="undefined")c.saveToBahan=false;if(typeof c.bahanPerKelas==="undefined")c.bahanPerKelas=false;execute(c);};var x=item.add("button",undefined,"X");x.preferredSize=[18,25];x.idx=i;x.helpTip="Hapus preset";x.onClick=function(){var idx=this.idx;if(!confirm("Hapus preset '"+presets[idx].name+"'?"))return;presets.splice(idx,1);if(!saveAdvancedPresets(presets)){alert("Gagal menghapus preset.");return;}populate();};}if(!presets.length)area.add("statictext",undefined,"Belum ada preset tersimpan.");area.layout.layout(true);panel.layout.layout(true);dlg.layout.layout(true);dlg.update();}
+ function conf(){return{name:name.text,desc:desc.text,saveMaster:master.value,exportJpg:jpg.value,exportPng:png.value,processAction:action.value,keepOpen:keep.value,batch:batch.value,crop2x3:c23.value,crop4x6:c46.value,saveToBahan:bBahan.value};}
+ function execute(c){if(!c.saveMaster&&!c.exportJpg&&!c.exportPng&&!c.crop2x3&&!c.crop4x6&&!c.saveToBahan){alert("Aktifkan minimal satu proses.");return;}dlg.close(1);runAdvancedMode({saveMaster:!!c.saveMaster,exportJpg:!!c.exportJpg,exportPng:!!c.exportPng,processAction:!!c.processAction,keepOpen:!!c.keepOpen,batch:isBatchEnabled(c.batch),path:"",crop2x3:!!c.crop2x3,crop4x6:!!c.crop4x6,saveToBahan:!!c.saveToBahan});}
+ // Indeks preset yang sedang diedit (-1 = mode baru). Saat diisi, Simpan
+ // MENGGANTI entry ini (boleh ganti nama) alih-alih menambah entry baru.
+ var editingIdx=-1;
+ function setPresetFields(c){
+  name.text=c.name||"";
+  desc.text=c.desc||"";
+  master.value=!!c.saveMaster;
+  jpg.value=!!c.exportJpg;
+  png.value=!!c.exportPng;
+  action.value=!!c.processAction;
+  keep.value=!!c.keepOpen;
+  batch.value=isBatchEnabled(c.batch);
+  c23.value=!!c.crop2x3;
+  c46.value=!!c.crop4x6;
+  bBahan.value=!!c.saveToBahan;
+ }
+ function loadPresetForEdit(idx){
+  if(idx<0||idx>=presets.length)return;
+  setPresetFields(presets[idx]);
+  editingIdx=idx;
+  save.text="Simpan Perubahan";
+  save.helpTip="Simpan perubahan ke preset '"+presets[idx].name+"'. Nama boleh diubah: entry lama diganti, tidak diduplikat.";
+  populate();dlg.layout.layout(true);dlg.update();
+ }
+ function clearEditing(){
+  editingIdx=-1;
+  save.text="Save / Edit";
+  save.helpTip="Simpan (atau perbarui) preset dengan nama di atas ke save_master_presets.json. Kalau nama sudah ada, preset lama ditimpa. Saat mengedit (tombol E), nama boleh diubah: entry lama diganti, bukan diduplikat.";
+ }
+ function populate(){while(area.children.length)area.remove(area.children[0]);var r=null;for(var i=0;i<presets.length;i++){if(i%3===0){r=area.add("group");r.orientation="row";}var item=r.add("group");item.orientation="row";item.spacing=1;var b=item.add("button",undefined,presets[i].name);b.preferredSize=[78,25];b.idx=i;
+ b.helpTip=buildPresetTip(presets[i]);b.onClick=function(){var c=presets[this.idx];if(typeof c.batch==="undefined")c.batch=false;if(typeof c.crop2x3==="undefined")c.crop2x3=false;if(typeof c.crop4x6==="undefined")c.crop4x6=false;if(typeof c.saveToBahan==="undefined")c.saveToBahan=false;execute(c);};var e=item.add("button",undefined,"E");e.preferredSize=[18,25];e.idx=i;e.helpTip="Edit preset ini: isi nama/keterangan/centangan ke form di atas, lalu ubah dan Simpan.";e.onClick=function(){loadPresetForEdit(this.idx);};var x=item.add("button",undefined,"X");x.preferredSize=[18,25];x.idx=i;x.helpTip="Hapus preset";x.onClick=function(){var idx=this.idx;if(!confirm("Hapus preset '"+presets[idx].name+"'?"))return;presets.splice(idx,1);if(!saveAdvancedPresets(presets)){alert("Gagal menghapus preset.");return;}if(editingIdx===idx)clearEditing();else if(editingIdx>idx)editingIdx--;populate();};}if(!presets.length)area.add("statictext",undefined,"Belum ada preset tersimpan.");area.layout.layout(true);panel.layout.layout(true);dlg.layout.layout(true);dlg.update();}
  populate();
  function savePreset(){
   var c=conf(),n=c.name.replace(/^\s+|\s+$/g,"");
   if(!n){alert("Isi nama preset.");return;}
   c.name=n;
+  if(editingIdx>=0&&editingIdx<presets.length){
+  // Mode edit: ganti entry yang sama (tetap di posisinya), nama boleh berubah.
+  var dup=-1;
+  for(var dj=0;dj<presets.length;dj++)if(dj!==editingIdx&&presets[dj].name===n)dup=dj;
+  if(dup>=0){alert("Nama '"+n+"' sudah dipakai preset lain. Pakai nama berbeda atau edit preset itu.");return;}
+  presets[editingIdx]=c;
+  }else{
   var i=-1;
   for(var j=0;j<presets.length;j++)if(presets[j].name===n)i=j;
   if(i<0)presets.push(c);else presets[i]=c;
+  }
   if(!saveAdvancedPresets(presets)){alert("Gagal menyimpan preset.");return;}
+  clearEditing();
   populate();area.layout.layout(true);panel.layout.layout(true);dlg.layout.layout(true);dlg.layout.resize();dlg.update();
  }
  save.onClick=savePreset;
@@ -232,27 +274,18 @@ function runAdvancedMode(c){
  function resolveAdvTarget(pathInput,srcFolder){
   if(c.saveToBahan){
    if(!srcFolder)throw new Error("BAHAN: dokumen belum pernah disimpan, tidak bisa menentukan folder BAHAN. Simpan dulu dokumennya.");
-   var srcParent=srcFolder;
+   // Folder bahan SELALU satu level DI LUAR folder PSD (folder induk) — bukan di dalam
+   // folder kelas/sesi. Isi folder bahan = subfolder bernama folder PSD itu sendiri.
+   //   .../1. FOTO 10RP OB PROFESI GRADASI/KELAS B5/4.psd
+   //     -> .../1. FOTO 10RP OB PROFESI GRADASI/#BAHAN PNG/KELAS B5/4.png
+   //   .../#OKE ABENG/1.FOTO10RP_WISUDA_GRADASI/1.psd
+   //     -> .../#OKE ABENG/#BAHAN PNG/1.FOTO10RP_WISUDA_GRADASI/1.png
+   var bahanRoot=resolveBahanRoot(srcFolder);
+   var subFolderName=resolveBahanSubName(srcFolder,bahanRoot);
    var subJpg=null,subPng=null;
-   if(c.bahanPerKelas){
-    try{ if(srcFolder.parent){srcParent=new Folder(srcFolder.fsName+"/");} }catch(eP){srcParent=srcFolder;}
-    var bahanRoot=new Folder(srcParent.fsName+"/BAHAN");
-    if(!bahanRoot.exists){try{bahanRoot.create();}catch(eRoot){}}
-    var kelasSuffix=srcFolder.name;
-    var jpgName="BAHAN "+kelasSuffix+(c.exportJpg?" JPG":"");
-    var pngName="BAHAN "+kelasSuffix+(c.exportPng?" PNG":"");
-    if(c.exportJpg){subJpg=new Folder(bahanRoot.fsName+"/"+jpgName);if(!subJpg.exists){try{subJpg.create();}catch(eJ){}}}
-    if(c.exportPng){subPng=new Folder(bahanRoot.fsName+"/"+pngName);if(!subPng.exists){try{subPng.create();}catch(ePng2){}}}
-    if(!c.exportJpg&&!c.exportPng){var noFmt=new Folder(bahanRoot.fsName+"/BAHAN "+kelasSuffix);if(!noFmt.exists){try{noFmt.create();}catch(eNF){}};subJpg=subPng=noFmt;}
-    return {jpg:subJpg?subJpg.fsName:null,png:subPng?subPng.fsName:null,psd:bahanRoot.fsName};
-   }else{
-    var singleName="BAHAN";
-    if(c.exportJpg)singleName="BAHAN JPG";
-    else if(c.exportPng)singleName="BAHAN PNG";
-    var fBahan=new Folder(srcFolder.fsName+"/"+singleName);
-    if(!fBahan.exists){try{fBahan.create();}catch(eB){}}
-    return {jpg:fBahan.fsName,png:fBahan.fsName,psd:fBahan.fsName};
-   }
+   if(c.exportPng)subPng=ensureBahanFolder(bahanRoot,"PNG",subFolderName);
+   if(c.exportJpg||c.crop2x3||c.crop4x6)subJpg=ensureBahanFolder(bahanRoot,"JPG",subFolderName);
+   return {jpg:subJpg,png:subPng,psd:bahanRoot.fsName};
   }
   if(!pathInput||pathInput.length===0)return srcFolder?srcFolder.fsName:null;
   var target=new Folder(pathInput);
@@ -295,14 +328,13 @@ function runAdvancedMode(c){
     // semua dokumen tetap tersimpan (bukan hanya yang pertama).
     var docPath=null,docPathJpg=null,docPathPng=null,docPathPsd=null;
     if(c.saveToBahan){
-     // BAHAN mode: resolve folder BAHAN (per KELAS atau langsung di parent)
+     // BAHAN mode: #BAHAN PNG / #BAHAN JPG di folder INDUK, isi = subfolder nama folder PSD.
+     // Master PSD sendiri tetap disimpan di lokasi aslinya (folder kelas/sesi).
      var bahanTargets=resolveAdvTarget(c.path,srcFolder);
      docPathJpg=bahanTargets.jpg;
      docPathPng=bahanTargets.png;
      docPathPsd=bahanTargets.psd;
-     // Kalau tidak ada format (JPG/PNG) tapi Save PSD ON, folder BAHAN tetap dibuat
-     if(!docPathJpg&&docPathPsd){docPathJpg=docPathPsd;}
-     docPath=docPathJpg?docPathJpg:docPathPsd;
+     docPath=docPathPng||docPathJpg||(srcFolder?srcFolder.fsName:null);
     }else{
      if(c.saveMaster||c.exportJpg||c.exportPng||crop2x3||crop4x6){
       docPath=resolveAdvTarget(c.path,srcFolder);
@@ -310,10 +342,10 @@ function runAdvancedMode(c){
      }
     }
 
-    // --- SAVE PSD (master) ---
+    // Mode BAHAN: master PSD tetap di LOKASI ASLINYA (folder kelas/sesi).
     if(c.saveMaster){
-     if(c.saveToBahan&&docPathPsd){
-      var fb=new File(docPathPsd+"/"+base+".psd"),ob=new PhotoshopSaveOptions();
+     if(c.saveToBahan){
+      var fb=new File(srcFolder.fsName+"/"+base+".psd"),ob=new PhotoshopSaveOptions();
       ob.embedColorProfile=true;ob.layers=true;ob.maximizeCompatibility=true;
       d.saveAs(fb,ob,true,Extension.LOWERCASE);
      }else if(ext==="jpg"||ext==="jpeg"||ext==="png"){
@@ -1333,6 +1365,38 @@ function main() {
 main();
 
 // === HELPERS ===
+
+// === BAHAN folder placement ===
+// Folder #BAHAN PNG / #BAHAN JPG selalu dibuat di folder INDUK dari folder PSD,
+// yaitu DI LUAR folder kelas/sesi — bukan di dalam folder kelas.
+// Contoh:
+//  .../#OKE ABENG/#SUSULAN/1. FOTO .../KELAS B5/4.psd
+//  -> .../#OKE ABENG/#SUSULAN/1. FOTO .../#BAHAN PNG/KELAS B5/4.png
+//  .../#OKE ABENG/1.FOTO10RP_WISUDA_GRADASI/1.psd
+//  -> .../#OKE ABENG/#BAHAN PNG/1.FOTO10RP_WISUDA_GRADASI/1.png
+function resolveBahanRoot(srcFolder) {
+  // Naik satu level: BAHAN selalu dibuat di folder INDUK dari folder PSD
+  // (di samping folder-folder sesi), bukan di dalam folder kelas.
+  var parent = null;
+  try { parent = srcFolder.parent; } catch (e) { }
+  if (!parent) return srcFolder;
+  return parent;
+}
+// Nama subfolder di dalam #BAHAN <FORMAT>: nama folder PSD itu sendiri
+// (mis. "KELAS B5" atau "1.FOTO10RP_WISUDA_GRADASI").
+function resolveBahanSubName(srcFolder, bahanRoot) {
+  return String(srcFolder.name || "");
+}
+// Buat <bahanRoot>/#BAHAN <kind>/<subFolder>, kembalikan fsName.
+function ensureBahanFolder(bahanRoot, kind, subFolder) {
+  var root = new Folder(bahanRoot.fsName + "/#BAHAN " + kind);
+  if (!root.exists) { try { root.create(); } catch (e) { } }
+  var sub = new Folder(root.fsName + "/" + subFolder);
+  if (!sub.exists) { try { sub.create(); } catch (e2) { } }
+  return sub.fsName;
+}
+// === /BAHAN folder placement ===
+
 function saveJPG(doc, filePath, quality) {
     var jpgOptions = new JPEGSaveOptions();
     jpgOptions.quality = quality;
