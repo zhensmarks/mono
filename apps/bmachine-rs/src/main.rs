@@ -25044,6 +25044,165 @@ fn main() -> Result<(), slint::PlatformError> {
                             });
                         });
                     }
+                    // ---- Batch move / ACC untuk CardListWindow (11 Des 2026) ----
+                    {
+                        // Centang per kartu: flags disimpan di properti Slint
+                        // (list-checked) — tidak butuh state Rust terpisah.
+                        let w_weak_b = w.as_weak();
+                        w.on_toggle_check(move |ids, idx| {
+                            let Some(card) = w_weak_b.upgrade() else {
+                                return slint::ModelRc::new(slint::VecModel::from(Vec::<bool>::new()));
+                            };
+                            let mut flags: Vec<bool> = card.get_list_checked().iter().collect();
+                            flags.resize(ids.row_count(), false);
+                            if idx >= 0 && (idx as usize) < flags.len() {
+                                flags[idx as usize] = !flags[idx as usize];
+                            }
+                            let n = flags.iter().filter(|b| **b).count() as i32;
+                            card.set_list_checked(slint::ModelRc::new(slint::VecModel::from(flags.clone())));
+                            card.set_checked_count(n);
+                            slint::ModelRc::new(slint::VecModel::from(flags))
+                        });
+                    }
+                    {
+                        let w_weak_b2 = w.as_weak();
+                        w.on_toggle_check_all(move |ids| {
+                            let Some(card) = w_weak_b2.upgrade() else {
+                                return slint::ModelRc::new(slint::VecModel::from(Vec::<bool>::new()));
+                            };
+                            let n_rows = ids.row_count();
+                            let cur: Vec<bool> = card.get_list_checked().iter().collect();
+                            let all_on = n_rows > 0 && (0..n_rows).all(|i| cur.get(i).copied().unwrap_or(false));
+                            let flags: Vec<bool> = vec![!all_on; n_rows];
+                            let n = if all_on { 0 } else { n_rows as i32 };
+                            card.set_list_checked(slint::ModelRc::new(slint::VecModel::from(flags.clone())));
+                            card.set_checked_count(n);
+                            slint::ModelRc::new(slint::VecModel::from(flags))
+                        });
+                    }
+                    {
+                        let w_weak_b3 = w.as_weak();
+                        w.on_open_batch_move(move || {
+                            let Some(card) = w_weak_b3.upgrade() else {
+                                return;
+                            };
+                            let flags = card.get_list_checked();
+                            let mut first = None;
+                            for (i, on) in flags.iter().enumerate() {
+                                if on {
+                                    first = Some(i as i32);
+                                    break;
+                                }
+                            }
+                            let Some(i) = first else { return };
+                            card.set_selected_idx(i);
+                            card.set_move_batch(true);
+                            card.set_move_batch_count(card.get_checked_count());
+                            card.set_detail_sub_panel(slint::SharedString::from("move"));
+                        });
+                    }
+                    {
+                        // Pindahkan semua kartu tercentang (PUT per kartu).
+                        let ui_weak_b4 = ui_weak.clone();
+                        let w_weak_b4 = w.as_weak();
+                        w.on_move_cards(move |board_id, list_id, list_name| {
+                            let Some(ui) = ui_weak_b4.upgrade() else { return };
+                            let Some(card) = w_weak_b4.upgrade() else { return };
+                            let flags = card.get_list_checked();
+                            let ids = card.get_card_api_ids();
+                            let mut targets: Vec<String> = Vec::new();
+                            for (i, on) in flags.iter().enumerate() {
+                                if on {
+                                    if let Some(id) = ids.row_data(i) {
+                                        targets.push(id.to_string());
+                                    }
+                                }
+                            }
+                            if targets.is_empty() { return }
+                            let base_url = ui.get_trello_base_url().to_string();
+                            let api_key = ui.get_trello_api_key().to_string();
+                            let token = ui.get_trello_token().to_string();
+                            let board_id = board_id.to_string();
+                            let list_id = list_id.to_string();
+                            let list_name = list_name.to_string();
+                            let w_weak_done = w_weak_b4.clone();
+                            std::thread::spawn(move || {
+                                let mut ok = 0usize;
+                                for id in &targets {
+                                    if trello_api::TrelloApiService::move_card(
+                                        &base_url, &api_key, &token, id, &board_id, &list_id,
+                                    )
+                                    .is_ok()
+                                    {
+                                        ok += 1;
+                                    }
+                                }
+                                let total = targets.len();
+                                let _ = w_weak_done.upgrade_in_event_loop(move |cw| {
+                                    cw.set_list_checked(slint::ModelRc::new(slint::VecModel::from(
+                                        Vec::<bool>::new(),
+                                    )));
+                                    cw.set_checked_count(0);
+                                    cw.set_move_batch(false);
+                                    cw.set_move_batch_count(0);
+                                    cw.set_detail_sub_panel(slint::SharedString::from(""));
+                                    cw.set_selected_idx(-1);
+                                });
+                            });
+                        });
+                    }
+                    {
+                        // ACC: pindah ke board/list ACC dari Settings.
+                        let ui_weak_b5 = ui_weak.clone();
+                        let w_weak_b5 = w.as_weak();
+                        w.on_batch_acc(move || {
+                            let Some(ui) = ui_weak_b5.upgrade() else { return };
+                            let Some(card) = w_weak_b5.upgrade() else { return };
+                            let board_id = ui.get_acc_board_id().to_string();
+                            let list_id = ui.get_acc_list_id().to_string();
+                            if board_id.is_empty() || list_id.is_empty() {
+                                return;
+                            }
+                            let flags = card.get_list_checked();
+                            let ids = card.get_card_api_ids();
+                            let mut targets: Vec<String> = Vec::new();
+                            for (i, on) in flags.iter().enumerate() {
+                                if on {
+                                    if let Some(id) = ids.row_data(i) {
+                                        targets.push(id.to_string());
+                                    }
+                                }
+                            }
+                            if targets.is_empty() { return }
+                            let base_url = ui.get_trello_base_url().to_string();
+                            let api_key = ui.get_trello_api_key().to_string();
+                            let token = ui.get_trello_token().to_string();
+                            let w_weak_done2 = w_weak_b5.clone();
+                            std::thread::spawn(move || {
+                                let mut ok = 0usize;
+                                for id in &targets {
+                                    if trello_api::TrelloApiService::move_card(
+                                        &base_url, &api_key, &token, id, &board_id, &list_id,
+                                    )
+                                    .is_ok()
+                                    {
+                                        ok += 1;
+                                    }
+                                }
+                                let total = targets.len();
+                                let _ = w_weak_done2.upgrade_in_event_loop(move |cw| {
+                                    cw.set_list_checked(slint::ModelRc::new(slint::VecModel::from(
+                                        Vec::<bool>::new(),
+                                    )));
+                                    cw.set_checked_count(0);
+                                    cw.set_move_batch(false);
+                                    cw.set_move_batch_count(0);
+                                    cw.set_detail_sub_panel(slint::SharedString::from(""));
+                                    cw.set_selected_idx(-1);
+                                });
+                            });
+                        });
+                    }
                     // ---- Edit / hapus komentar sendiri (4 Des 2026).
                     {
                         let ui_weak_e = ui_weak.clone();

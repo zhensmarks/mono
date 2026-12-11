@@ -1275,6 +1275,17 @@ export component CardListWindow inherits Window {
     // komentar ke API; sejajar card-ids yang berisi display id).
     // Diisi Rust saat window dibuka dari model AppWindow.
     in-out property <[string]> card-api-ids: [];
+    // Seleksi batch (11 Des 2026) — sama dengan window dashboard:
+    // status centang dipegang Rust, flags sejajar card-api-ids.
+    in-out property <[bool]> list-checked: [];
+    in-out property <int> checked-count: 0;
+    in-out property <bool> move-batch: false;
+    in-out property <int> move-batch-count: 0;
+    callback toggle-check([string], int) -> [bool];
+    callback toggle-check-all([string]) -> [bool];
+    callback batch-acc();
+    callback move-cards(string, string, string);
+    callback open-batch-move();
     in-out property <[string]> card-urls: [];
     in-out property <[string]> card-label1: [];
     in-out property <[string]> card-label2: [];
@@ -1613,32 +1624,54 @@ export component CardListWindow inherits Window {
                         HorizontalLayout {
                             padding: 4px;
                             spacing: 2px;
-                            TrelloTab {
+                            if root.checked-count == 0 : TrelloTab {
                                 label: "EDITING";
                                 selected: root.category == "EDITING";
                                 clicked => {
                                     root.selected-idx = -1;
                                     root.category = "EDITING";
+                                    root.list-checked = [];
+                                    root.checked-count = 0;
                                     root.category-changed("EDITING");
                                 }
                             }
-                            TrelloTab {
+                            if root.checked-count == 0 : TrelloTab {
                                 label: "REVISI";
                                 selected: root.category == "REVISION";
                                 clicked => {
                                     root.selected-idx = -1;
                                     root.category = "REVISION";
+                                    root.list-checked = [];
+                                    root.checked-count = 0;
                                     root.category-changed("REVISION");
                                 }
                             }
-                            TrelloTab {
+                            if root.checked-count == 0 : TrelloTab {
                                 label: "SUSULAN";
                                 selected: root.category == "LATE";
                                 clicked => {
                                     root.selected-idx = -1;
                                     root.category = "LATE";
+                                    root.list-checked = [];
+                                    root.checked-count = 0;
                                     root.category-changed("LATE");
                                 }
+                            }
+                            // Seleksi aktif: label berganti, gaya TrelloTab sama.
+                            if root.checked-count > 0 : TrelloTab {
+                                label: "MOVE (" + root.checked-count + ")";
+                                selected: true;
+                                clicked => { root.open-batch-move(); }
+                            }
+                            if root.checked-count > 0 : TrelloTab {
+                                label: "ACC";
+                                selected: false;
+                                clicked => { root.batch-acc(); }
+                            }
+                            if root.checked-count > 0 : TrelloTab {
+                                label: "BATAL";
+                                selected: false;
+                                clicked => { root.list-checked = []; root.checked-count = 0; }
                             }
                         }
                     }
@@ -1777,7 +1810,7 @@ export component CardListWindow inherits Window {
                                 // callback toggle-done juga tidak pernah
                                 // di-handle Rust).
                                 chk-box := Rectangle {
-                                    property <bool> checked: false;
+                                    property <bool> checked: idx < root.list-checked.length ? root.list-checked[idx] : false;
                                     width: 16px; height: 16px;
                                     y: (parent.height - self.height) / 2;
                                     border-radius: 4px;
@@ -1796,7 +1829,7 @@ export component CardListWindow inherits Window {
                                             // toggle checkbox sesudah drag
                                             // (cek drag-active juga).
                                             if (!root.drag-suppress && !root.drag-active) {
-                                                chk-box.checked = !chk-box.checked;
+                                                root.list-checked = root.toggle-check(root.card-api-ids, idx);
                                             }
                                         }
                                         // Klik kanan di checkbox = tutup
@@ -2053,6 +2086,9 @@ export component CardListWindow inherits Window {
                     load-move-targets => { root.load-move-targets(); }
                     select-move-board(id) => { root.select-move-board(id); }
                     move-card(b, l, n) => { root.move-card(b, l, n); }
+                    move-cards(b, l, n) => { root.move-cards(b, l, n); }
+                    move-batch: root.move-batch;
+                    move-batch-count: root.move-batch-count;
                     save-comment-edit(id, t) => { root.save-comment-edit(id, t); }
                     delete-comment(id) => { root.delete-comment(id); }
                     open-comment-window => { root.open-comment-window(); }

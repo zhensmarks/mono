@@ -412,9 +412,11 @@ export component TrelloDetailPanel inherits Rectangle {
     // mengetik di field memfilter daftar DI BAWAHNYA, bukan buka window popup.
     in-out property <[MoveTarget]> move-boards-view: [];
     in-out property <string> move-board-q: "";
+    in-out property <bool> move-board-open: false;
     in property <[MoveTarget]> move-lists: [];
     in-out property <[MoveTarget]> move-lists-view: [];
     in-out property <string> move-list-q: "";
+    in-out property <bool> move-list-open: false;
     // Catatan di atas daftar tujuan ("Memuat board…" / pesan
     // bila server tidak mendukung / "" bila tidak ada).
     in property <string> move-note: "";
@@ -627,6 +629,8 @@ export component TrelloDetailPanel inherits Rectangle {
         if (root.sub-panel == "move") {
             root.move-board-q = "";
             root.move-list-q = "";
+            root.move-board-open = false;
+            root.move-list-open = false;
             root.move-boards-view = root.move-boards;
             root.move-lists-view = root.move-lists;
         }
@@ -1834,9 +1838,11 @@ export component TrelloDetailPanel inherits Rectangle {
         if (root.move-list-q == "") { root.move-lists-view = root.move-lists; }
     }
     changed move-board-q => {
+        root.move-board-open = true;
         root.move-boards-view = root.filter-move("board", root.move-board-q);
     }
     changed move-list-q => {
+        root.move-list-open = true;
         root.move-lists-view = root.filter-move("list", root.move-list-q);
     }
     // ================= SUB-PANEL: MOVE CARD =================
@@ -1897,7 +1903,7 @@ export component TrelloDetailPanel inherits Rectangle {
                         // ngaco (Enter memilih baris terakhir, dsb).
                         // Field bisa diketik; daftar di bawah menyaring live
                         // (konsep dropdown spreadsheet, 11 Des 2026).
-                        Rectangle {
+                        board-field := Rectangle {
                             height: 32px;
                             background: Design.bg-input;
                             border-color: Design.border-default;
@@ -1932,9 +1938,19 @@ export component TrelloDetailPanel inherits Rectangle {
                                 size: 12px;
                                 icon-color: Design.text-muted;
                             }
+                            // Chevron = buka/tutup daftar (dropdown).
+                            flip-touch := TouchArea {
+                                x: parent.width - 26px;
+                                y: 0;
+                                width: 26px;
+                                height: 100%;
+                                mouse-cursor: pointer;
+                                clicked => { root.move-board-open = !root.move-board-open; }
+                            }
                         }
             Rectangle {
-                vertical-stretch: 1;
+                vertical-stretch: 0;
+                height: root.move-board-open ? 150px : 0px;
                 clip: true;
                 move-boards-flick := Flickable {
                     // Desktop: jangan geser konten dengan drag mouse
@@ -1979,6 +1995,7 @@ export component TrelloDetailPanel inherits Rectangle {
                                 mouse-cursor: pointer;
                                 clicked => {
                                     if (root.move-board-id != b.id) {
+                                        root.move-board-open = false;
                                         root.move-board-id = b.id;
                                         root.move-board = b.name;
                                         root.move-list-id = "";
@@ -2002,7 +2019,7 @@ export component TrelloDetailPanel inherits Rectangle {
             // board dipilih — paritas C#).
             // Field bisa diketik; daftar di bawah menyaring live
                         // (konsep dropdown spreadsheet, 11 Des 2026).
-                        Rectangle {
+                        list-field := Rectangle {
                             height: 32px;
                             background: Design.bg-input;
                             border-color: Design.border-default;
@@ -2037,9 +2054,19 @@ export component TrelloDetailPanel inherits Rectangle {
                                 size: 12px;
                                 icon-color: Design.text-muted;
                             }
+                            // Chevron = buka/tutup daftar (dropdown).
+                            flip-touch-2 := TouchArea {
+                                x: parent.width - 26px;
+                                y: 0;
+                                width: 26px;
+                                height: 100%;
+                                mouse-cursor: pointer;
+                                clicked => { root.move-list-open = !root.move-list-open; }
+                            }
                         }
             Rectangle {
-                vertical-stretch: 1;
+                vertical-stretch: 0;
+                height: root.move-list-open ? 150px : 0px;
                 clip: true;
                 move-lists-flick := Flickable {
                     // Desktop: jangan geser konten dengan drag mouse
@@ -2089,6 +2116,7 @@ export component TrelloDetailPanel inherits Rectangle {
                                 width: 100%; height: 100%;
                                 mouse-cursor: pointer;
                                 clicked => {
+                                    root.move-list-open = false;
                                     root.move-list-q = "";
                                     root.move-list-id = l.id;
                                     root.move-list = l.name;
