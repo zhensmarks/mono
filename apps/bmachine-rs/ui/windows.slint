@@ -768,6 +768,8 @@ export component SpreadsheetWindow inherits Window {
     callback sheet-select-rows(int, int, int, int) -> [bool];
     callback sheet-is-typeahead-char(string) -> bool;
     callback sheet-search-changed(string);
+    // Kotak cari spreadsheet (diisi Rust: mis. saat klik ID di panel Trello).
+    in-out property <string> search-query: "";
     callback sheet-filter-today();
     callback sheet-filter-date-picked(string);
     callback sheet-clear-date-filter();
@@ -986,6 +988,7 @@ export component SpreadsheetWindow inherits Window {
             active-col <=> root.active-col;
             row-nums <=> root.row-nums;
             search-changed(q) => { root.sheet-search-changed(q); }
+            search-query <=> root.search-query;
             filter-today() => { root.sheet-filter-today(); }
             filter-date-picked(iso) => { root.sheet-filter-date-picked(iso); }
             clear-date-filter() => { root.sheet-clear-date-filter(); }
@@ -1308,6 +1311,9 @@ export component CardListWindow inherits Window {
     callback md-insert(string, string, int, int) -> string;
     callback save-desc(string);
     callback copy-text(string);
+    // Klik chip ID di panel detail: salin (sudah lewat copy-text) lalu buka
+    // spreadsheet sebagai window baru dengan kotak cari terisi ID itu.
+    callback find-in-sheet(string);
     // Komentar Trello nyata (trello2, item 4): muat komentar API
     // kartu (panel → Rust) + kirim komentar baru ke API.
     callback load-comments(string);
@@ -2062,6 +2068,7 @@ export component CardListWindow inherits Window {
                     md-insert(kind, text, cur, anch) => { root.md-insert(kind, text, cur, anch) }
                     save-description(text) => { root.save-desc(text); }
                     copy-text(text) => { root.copy-text(text); }
+                    find-in-sheet(id) => { root.find-in-sheet(id); }
                 }
             }
                 }

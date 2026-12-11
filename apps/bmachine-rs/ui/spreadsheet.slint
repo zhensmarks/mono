@@ -785,7 +785,13 @@ export component SpreadsheetComponent inherits Rectangle {
     background: Design.app-bg;
     border-radius: root.outer-radius;
 
+
+    // x/y absolut: memutus binding loop tinggi (root.height dipakai anak).
     VerticalLayout {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 100%;
         // C#: header band & footer band menempel tepi window; isi grid
         // yang mengisi sisa ruang (Grid Row 0/1/2).
         padding: 0px;
@@ -801,7 +807,7 @@ export component SpreadsheetComponent inherits Rectangle {
         // terdorong keluar layar.
         // Band header (padanan Border Grid.Row=0 C#: latar kartu, garis
         // bawah tipis, tombol menempel tepi).
-        Rectangle {
+        hdr-band := Rectangle {
             background: Design.card-bg;
             HorizontalLayout {
                 padding-left: 10px;
@@ -1055,8 +1061,17 @@ export component SpreadsheetComponent inherits Rectangle {
         // ===== 2. Area grid =====
         // C# Grid Row=1 tanpa padding; di sini diberi margin 10px kiri/kanan
         // supaya border kotak tidak menempel frame window.
+        // Tinggi grid mengikuti isi (abeng 11 Des 2026): kalau hasil cari
+        // sedikit / kosong, area grid TIDAK lagi melar sampai dasar window
+        // (dulu: header, ruang kosong besar, footer melayang di bawah).
+        // vertical-stretch: 1 dihapus; tinggi = isi, dibatasi sisa ruang.
         VerticalLayout {
-            vertical-stretch: 1;
+            vertical-stretch: 0;
+            // max(..., 60px): jangan sampai tinggi negatif di window sangat kecil.
+            // 84px = tinggi band header (~40) + band footer (~39) + margin.
+            // TIDAK boleh hdr-band.height/ftr-band.height: itu membuat binding
+            // loop (tinggi layout -> tinggi band -> tinggi layout).
+            height: max(min(root.content-height + 12px, root.height - 84px), 60px);
             padding-left: 10px;
             padding-right: 10px;
             padding-bottom: 6px;
@@ -1438,7 +1453,7 @@ export component SpreadsheetComponent inherits Rectangle {
         // (zoom, kolom, refresh, Simpan).
         // Band footer (C# Border Grid.Row=2: latar kartu + garis atas,
         // Padding 10,6).
-        Rectangle {
+        ftr-band := Rectangle {
             background: Design.card-bg;
             // Garis atas band.
             Rectangle {
@@ -1589,5 +1604,8 @@ export component SpreadsheetComponent inherits Rectangle {
             }
             }
         }
+        // Sisa ruang ditaruh SETELAH footer (bukan di antara header &
+        // footer): header + isi + footer jadi satu blok padat.
+        Rectangle { vertical-stretch: 1; min-height: 0px; }
     }
 }

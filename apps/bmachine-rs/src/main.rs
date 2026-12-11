@@ -23053,6 +23053,27 @@ fn main() -> Result<(), slint::PlatformError> {
                     }
                     w.set_sheet_guard_result(slint::SharedString::from(""));
                 }
+                // Kotak cari tertunda (mis. klik chip ID di panel detail Trello):
+                // isi search-query window ini lalu kosongkan di window utama.
+                // WAJIB ditunda: di titik ini RefMut window (sheet_win_cell)
+                // masih hidup, dan set_search_query memicu changed ->
+                // on_sheet_search_changed yang mem-borrow cell yang sama
+                // (panik "RefCell already mutably borrowed", 0.3.76-rc).
+                if let Some(ui) = ui_weak.upgrade() {
+                    let q = ui.get_sheet_search_query().to_string();
+                    if !q.is_empty() {
+                        ui.set_sheet_search_query(slint::SharedString::from(""));
+                        let w_weak_q = w.as_weak();
+                        slint::Timer::single_shot(
+                            std::time::Duration::from_millis(120),
+                            move || {
+                                if let Some(w) = w_weak_q.upgrade() {
+                                    w.set_search_query(slint::SharedString::from(q));
+                                }
+                            },
+                        );
+                    }
+                }
                 // Hide + show = naik ke depan (Slint tidak punya Activate).
                 let _ = w.hide();
                 let _ = w.show();
@@ -23428,9 +23449,14 @@ fn main() -> Result<(), slint::PlatformError> {
                 };
                 push_grid_to_main(&ui, &st, &display);
                 ui.set_sheet_status_text(slint::SharedString::from(status.clone()));
-                if let Some(w) = sheet_cell.borrow().as_ref() {
-                    push_grid_to_sheet_win(w, &st, &display);
-                    w.set_sheet_status_text(slint::SharedString::from(status));
+                // try_borrow: handler ini bisa terpanggil saat window spreadsheet
+                // sedang dibuka/diisi dan RefMut-nya masih hidup (panik
+                // "RefCell already mutably borrowed").
+                if let Ok(cell) = sheet_cell.try_borrow() {
+                    if let Some(w) = cell.as_ref() {
+                        push_grid_to_sheet_win(w, &st, &display);
+                        w.set_sheet_status_text(slint::SharedString::from(status));
+                    }
                 }
             }
         });
@@ -24182,6 +24208,26 @@ fn main() -> Result<(), slint::PlatformError> {
                                 d.snapshot.clear();
                                 d.dragged_id.clear();
                             }
+                        });
+                    }
+                    {
+                        // Klik chip ID di panel detail (window Trello Cards):
+                        // window spreadsheet terpisah TIDAK punya akses langsung ke
+                        // UI utama, jadi titipkan ID lewat sheet-search-query lalu
+                        // picu callback open-new-sheet-window milik window utama.
+                        // Window spreadsheet membaca query itu saat dibuat
+                        // (lihat ui.on_open_new_sheet_window).
+                        let ui_weak_find = ui_weak.clone();
+                        w.on_find_in_sheet(move |id| {
+                            let Some(ui) = ui_weak_find.upgrade() else {
+                                return;
+                            };
+                            let q = id.to_string();
+                            if q.is_empty() {
+                                return;
+                            }
+                            ui.set_sheet_search_query(slint::SharedString::from(q));
+                            ui.invoke_open_new_sheet_window();
                         });
                     }
                     {

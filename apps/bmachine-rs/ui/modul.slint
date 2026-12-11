@@ -1547,6 +1547,8 @@ export component SheetsView inherits Rectangle {
     callback sheet-select-rows(int, int, int, int) -> [bool];
     callback sheet-is-typeahead-char(string) -> bool;
     callback sheet-search-changed(string);
+    // Kotak cari spreadsheet (diisi Rust, mis. dari klik ID Trello).
+    in-out property <string> search-query: "";
     callback sheet-filter-today();
     callback sheet-filter-date-picked(string);
     callback sheet-clear-date-filter();
@@ -1660,6 +1662,7 @@ export component SheetsView inherits Rectangle {
             active-col <=> root.active-col;
             row-nums <=> root.row-nums;
             search-changed(q) => { root.sheet-search-changed(q); }
+            search-query <=> root.search-query;
             filter-today() => { root.sheet-filter-today(); }
             filter-date-picked(iso) => { root.sheet-filter-date-picked(iso); }
             clear-date-filter() => { root.sheet-clear-date-filter(); }

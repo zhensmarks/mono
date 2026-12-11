@@ -1,3 +1,28 @@
+## 0.3.76 — 11 Des 2026: klik ID di panel detail Trello = salin + cari di spreadsheet
+
+- **Permintaan abeng:** "nomor id dari panel detail card trello saat di klik dia copy
+  teks ID tersebut dan mencarinya juga di spreadsheet".
+- Chip `ID:` di `trello-detail.slint` dulu hanya memunculkan toast mockup
+  ("Buka spreadsheet untuk ID … (mockup — Fase 6)"). Sekarang klik =
+  `copy-text(display-id)` + callback baru `find-in-sheet(display-id)`.
+- `main.slint`: callback `open-sheet-with-id(string)` + properti
+  `sheet-search-query` yang diteruskan ke `SpreadsheetComponent` (lewat
+  `modul.slint`). Panel detail meneruskan `find-in-sheet(id)`.
+- `main.slint` wiring: klik ID = salin + set `sheet-search-query` +
+  `open-new-sheet-window()` — jadi spreadsheet terbuka sebagai WINDOW BARU
+  (koreksi abeng: "harusnya spreadsheetnya juga keluar sebagai new window"),
+  bukan berpindah tab overlay.
+- `windows.slint` (window "Trello Cards"): panel detail di sana punya salinan
+  sendiri; callback `find-in-sheet` awalnya TIDAK tersambung sehingga klik
+  chip ID jadi no-op. Sekarang disambungkan ke root callback, dan Rust
+  `w.on_find_in_sheet` menitipkan ID ke `sheet-search-query` window utama lalu
+  memanggil `invoke_open_new_sheet_window()`.
+- Rust `on_open_new_sheet_window`: setelah grid didorong, query tertunda
+  (`sheet-search-query`) dipindahkan ke `search-query` window baru lalu
+  dikosongkan — window baru langsung terfilter ID itu, buka berikutnya bersih.- **Jalur update data tetap satu:** draft → guard → Simpan
+  (`update_cells_mapped` + `append_row`). Forja Reguler hanya memindai folder,
+  tidak menulis ke sheet, jadi tidak ada jalur tulis kedua.
+
 ### 0.3.75b — layout spreadsheet disamakan dengan C#
 
 - **Keluhan abeng:** "kurang lebih layout nya sama seperti C# saja tata letak

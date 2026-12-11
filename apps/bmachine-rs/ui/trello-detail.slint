@@ -452,6 +452,9 @@ export component TrelloDetailPanel inherits Rectangle {
     // karena drag-select TextInput di dalam panel detail tidak jalan
     // (0.3.55–0.3.60); Rust menyalin via platform::copy_to_clipboard.
     callback copy-text(string);
+    // Klik chip ID: buka spreadsheet, isi kotak cari dengan ID ini,
+    // dan tampilkan barisnya (sunting tetap lewat alur draft + Simpan).
+    callback find-in-sheet(string);
     // Minta Rust memuat komentar API kartu ini (dipicu saat
     // sub-panel "comments" dibuka); kirim komentar baru ke API
     // (dipicu send-comment setelah slot lokal terisi).
@@ -791,7 +794,12 @@ export component TrelloDetailPanel inherits Rectangle {
                 id-touch := TouchArea {
                     width: 100%; height: 100%;
                     mouse-cursor: pointer;
-                    clicked => { root.show-toast("Buka spreadsheet untuk ID " + root.display-id + " (mockup — Fase 6)"); }
+                    // Klik ID: salin teks ID + buka spreadsheet & cari ID itu
+                    // (abeng 11 Des 2026). Pengganti toast mockup "Fase 6".
+                    clicked => {
+                        root.copy-text(root.display-id);
+                        root.find-in-sheet(root.display-id);
+                    }
                 }
             }
             Rectangle {

@@ -1310,6 +1310,9 @@ export component AppWindow inherits Window {
     callback sheet-select-rows(int, int, int, int) -> [bool];
     callback sheet-is-typeahead-char(string) -> bool;
     callback sheet-search-changed(string);
+    // (klik chip ID Trello: lihat wiring find-in-sheet di panel detail)
+    // Kotak cari spreadsheet (ditulis Rust saat open-sheet-with-id).
+    in-out property <string> sheet-search-query: "";
     callback sheet-filter-today();
     callback sheet-filter-date-picked(string);
     callback sheet-clear-date-filter();
@@ -3770,6 +3773,12 @@ export component AppWindow inherits Window {
                     md-insert(kind, text, cur, anch) => { root.md-insert(kind, text, cur, anch) }
                     save-description(text) => { root.save-desc(text); }
                     copy-text(text) => { root.copy-text(text); }
+                    // Klik ID: isi kotak cari lalu BUKA spreadsheet sebagai
+                    // window baru (abeng 11 Des 2026) — bukan pindah tab.
+                    find-in-sheet(id) => {
+                        root.sheet-search-query = id;
+                        root.open-new-sheet-window();
+                    }
                 }
             }
 
@@ -4664,6 +4673,7 @@ export component AppWindow inherits Window {
         active-col <=> root.sheet-active-col;
         row-nums <=> root.sheet-row-nums;
         sheet-search-changed(q) => { root.sheet-search-changed(q); }
+        search-query <=> root.sheet-search-query;
         sheet-filter-today() => { root.sheet-filter-today(); }
         sheet-filter-date-picked(iso) => { root.sheet-filter-date-picked(iso); }
         sheet-clear-date-filter() => { root.sheet-clear-date-filter(); }
