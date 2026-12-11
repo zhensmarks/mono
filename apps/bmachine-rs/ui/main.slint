@@ -3291,20 +3291,23 @@ export component AppWindow inherits Window {
                 // panjang dari Card saat kartu manual ditambahkan).
 
                 list-card := Card {
-                    // (overlay seleksi — anak Card, koordinat absolut)
-                    // Toolbar seleksi = OVERLAY mengambang di atas daftar,
-                    // TIDAK memakan ruang layout (dulu menggantikan tab sehingga
-                    // semua isi bergeser — keluhan abeng 11 Des 2026).
+                    // Toolbar seleksi = pill MENGAMBANG di dasar daftar (di atas
+                    // status bar). Ukuran EKSPLISIT — dulu width = preferred-width
+                    // layout yang belum punya ukuran -> 0, jadi hanya teksnya yang
+                    // tumpah menimpa kartu (keluhan abeng 11 Des 2026).
                     if root.checked-count > 0 : Rectangle {
                         x: (parent.width - self.width) / 2;
-                        y: 6px * root.ui-scale;
-                        height: 36px * root.ui-scale;
-                        width: sel-row.preferred-width + 20px;
-                        background: Design.surface-elevated;
+                        y: parent.height - 56px * root.ui-scale;
+                        width: 232px * root.ui-scale;
+                        height: 40px * root.ui-scale;
+                        background: Design.card-bg;
                         border-color: Design.separator;
                         border-width: 1px;
-                        border-radius: 10px;
-                        sel-row := HorizontalLayout {
+                        border-radius: 12px;
+                        clip: true;
+                        drop-shadow-blur: 14px;
+                        drop-shadow-color: #000000aa;
+                        HorizontalLayout {
                             padding-left: 10px;
                             padding-right: 10px;
                             spacing: 6px * root.ui-scale;
@@ -3333,25 +3336,26 @@ export component AppWindow inherits Window {
                                 label: "ACC";
                                 variant: "primary";
                                 small: true;
-                                height-override: 24px;
+                                height-override: 26px;
                                 clicked => { root.batch-acc(); }
                             }
                             Btn {
                                 label: "Move";
                                 variant: "secondary";
                                 small: true;
-                                height-override: 24px;
+                                height-override: 26px;
                                 clicked => { root.open-batch-move(); }
                             }
                             Btn {
                                 label: "×";
                                 variant: "ghost";
                                 small: true;
-                                height-override: 24px;
+                                height-override: 26px;
                                 clicked => { root.list-checked = []; root.checked-count = 0; }
                             }
                         }
                     }
+
                     vertical-stretch: 1;
                     Flickable {
                         // Desktop: jangan geser konten dengan drag mouse
