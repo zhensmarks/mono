@@ -1624,32 +1624,6 @@ export component SheetsView inherits Rectangle {
         padding-bottom: 24px;
         spacing: Design.space-sm;
 
-        HorizontalLayout {
-            height: 36px;
-            spacing: Design.space-sm;
-            Text {
-                text: "SPREADSHEET";
-                font-size: Design.font-h2;
-                font-weight: 800;
-                color: Design.text-primary;
-                vertical-alignment: center;
-            }
-            Text {
-                text: "1 Google Sheet (service account)";
-                font-size: Design.font-body;
-                font-weight: 700;
-                color: Design.cat-points;
-                vertical-alignment: center;
-            }
-            Rectangle { horizontal-stretch: 1; }
-            Btn {
-                label: "BUKA WINDOW BARU";
-                variant: "secondary";
-                small: true;
-                clicked => { root.popout-window(); }
-            }
-        }
-
         // Full Interactive Spreadsheet Component
         SpreadsheetComponent {
             is-standalone: false;

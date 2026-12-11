@@ -328,8 +328,15 @@ export component SpreadsheetComponent inherits Rectangle {
     // ukuran window kecil") =====
     // compact: sembunyikan label panjang (ikon saja) di toolbar/footer;
     // tiny  : buang kontrol yang tidak esensial (paging) dari baris.
-    property <bool> compact: root.width < 1040px;
+    // C# selalu menampilkan label TODAY / Pilih Tanggal; ikon-saja
+    // baru dipakai saat window benar-benar sempit.
+    property <bool> compact: root.width < 720px;
     property <bool> tiny: root.width < 800px;
+    // Marquee status footer: geser teks saat lebih lebar dari kotaknya.
+    // `over` dihitung di kotak status (butuh id-nya) lewat properti ini.
+    in-out property <length> status-shift: 0px;
+    in-out property <bool> status-dir-left: true;
+    in-out property <length> status-over: 0px;
     // Cermin isi editor dropdown (dipakai autocomplete: menggeser
     // sorotan ke opsi pertama yang cocok saat pengguna mengetik).
     in-out property <string> dd-query: "";
@@ -754,12 +761,35 @@ export component SpreadsheetComponent inherits Rectangle {
         }
     }
 
+    // Timer marquee: hanya hidup bila teks terpotong. 40ms/1px ~ 25px/dtk;
+    // sampai ujung kanan, tahan sesaat lalu balik ke awal (ping-pong).
+    Timer {
+        interval: 40ms;
+        running: root.status-over > 1px;
+        triggered => {
+            if (root.status-dir-left) {
+                root.status-shift -= 1px;
+                if (root.status-shift <= 0px - root.status-over) {
+                    root.status-shift = 0px - root.status-over;
+                    root.status-dir-left = false;
+                }
+            } else {
+                root.status-shift += 1px;
+                if (root.status-shift >= 0px) {
+                    root.status-shift = 0px;
+                    root.status-dir-left = true;
+                }
+            }
+        }
+    }
     background: Design.app-bg;
     border-radius: root.outer-radius;
 
     VerticalLayout {
-        padding: Design.space-md;
-        spacing: Design.space-sm;
+        // C#: header band & footer band menempel tepi window; isi grid
+        // yang mengisi sisa ruang (Grid Row 0/1/2).
+        padding: 0px;
+        spacing: 0px;
 
         // ===== 1. Toolbar Atas =====
         // FlexboxLayout + flex-wrap: tombol TIDAK terpotong saat window
@@ -769,161 +799,162 @@ export component SpreadsheetComponent inherits Rectangle {
         // Penyebab lama: HorizontalLayout bertinggi tetap 36px + Btn tanpa
         // min-width → label dikompres jadi "Pilih Ta..." dan tombol kanan
         // terdorong keluar layar.
-        FlexboxLayout {
-            spacing: Design.space-sm;
-            flex-wrap: wrap;
-            cross-axis-alignment: center;
-
-            // Judul (C# SpreadsheetView header: ikon grid + "Data Spreadsheet").
+        // Band header (padanan Border Grid.Row=0 C#: latar kartu, garis
+        // bawah tipis, tombol menempel tepi).
+        Rectangle {
+            background: Design.card-bg;
             HorizontalLayout {
-                spacing: 8px;
-                min-width: 132px;
-                VerticalLayout {
-                    alignment: center;
-                    SvgIcon {
-                        name: "grid";
-                        size: 15px;
-                        icon-color: Design.text-muted;
-                    }
-                }
-                Text {
-                    text: "Data Spreadsheet";
-                    font-size: 12.5px;
-                    font-weight: 600;
-                    color: Design.text-primary;
-                    vertical-alignment: center;
-                }
-            }
+                padding-left: 10px;
+                padding-right: 10px;
+                padding-top: 4px;
+                padding-bottom: 4px;
+                spacing: Design.space-sm;
+                // (HorizontalLayout: tidak wrap; C# juga tidak wrap)
+                // Perataan sumbu utama = KIRI (dulu "center" membuat
+                // seluruh bar rata tengah — keluhan abeng 11 Des 2026).
+                // alignment default (stretch): spacer horizontal-stretch
+                // ikut mengisi sisa ruang. `alignment: start/center` membuat
+                // Slint MENGABAIKAN stretch dan menumpuk isi (keluhan abeng).
 
-            // Pemisah vertikal (C# 1px x 18px).
-            Rectangle {
-                width: 1px;
-                height: 18px;
-                background: Design.separator;
-            }
-
-            // Filter tanggal TODAY (C# FilterToday).
-            Btn {
-                label: root.compact ? "" : "TODAY";
-                icon: "calendar";
-                variant: root.date-filter-active ? "primary" : "secondary";
-                small: true;
-                // Window sempit: ikon saja (label ""), min-width ikut mengecil
-                min-width: root.compact ? 34px : 88px;
-                clicked => { root.date-filter-active = !root.date-filter-active; root.filter-today(); }
-            }
-
-            // Pilih tanggal manual (C# "Pilih Tanggal" + flyout Calendar).
-            Btn {
-                label: root.compact ? "" : (root.has-manual-date-filter ? root.filter-date-display : "Pilih Tanggal");
-                icon: "calendar";
-                variant: root.date-picker-open ? "primary" : "secondary";
-                small: true;
-                // Label tanggal bisa panjang ("30 Juli 2026") — min-width
-                // supaya tidak dikompres jadi "Pilih Ta...". Di mode compact
-                // label disembunyikan (ikon saja) jadi min-width ikut kecil.
-                min-width: root.compact ? 34px : 134px;
-                clicked => {
-                    if (root.date-picker-open) {
-                        root.date-picker-open = false;
-                        root.cal-for-filter = false;
-                    } else {
-                        root.cal-for-filter = true;
-                        root.date-picker-open = true;
-                        root.cal-open(root.filter-date-display == "" ? root.cal-today-iso : root.filter-date-display);
-                    }
-                }
-            }
-
-            // Hapus filter tanggal (C# ClearDateFilterCommand).
-            if root.filter-date-display != "" : Rectangle {
-                width: 26px;
-                height: 26px;
-                background: clear-date-touch.has-hover ? Design.bg-hover : transparent;
-                border-radius: Design.radius-sm;
-                border-color: Design.separator;
-                border-width: 1px;
-                SvgIcon {
-                    x: (parent.width - self.width) / 2;
-                    y: (parent.height - self.height) / 2;
-                    name: "x";
-                    size: 14px;
-                    icon-color: Design.text-secondary;
-                }
-                clear-date-touch := TouchArea {
-                    width: 100%;
-                    height: 100%;
-                    mouse-cursor: pointer;
-                    clicked => { root.clear-date-filter(); }
-                }
-            }
-
-            // Pencarian (C# kanan: ikon + watermark "Smart Search (nama: teks)...").
-            Rectangle {
-                // Layar sempit: field cari menyusut (min 120px) supaya
-                // tombol kanan tidak terdorong keluar layar.
-                min-width: root.tiny ? 120px : 190px;
-                max-width: 340px;
-                horizontal-stretch: 1;
-                height: 34px;
-                border-radius: Design.radius-sm;
-                background: Design.bg-input;
-                border-color: Design.border-default;
-                border-width: 1px;
-
+                // Judul (C# SpreadsheetView header: ikon grid + "Data Spreadsheet").
                 HorizontalLayout {
-                    padding-left: 10px;
-                    padding-right: 10px;
-                    spacing: 6px;
+                    spacing: 8px;
+                    min-width: 132px;
                     VerticalLayout {
                         alignment: center;
                         SvgIcon {
-                            name: "search";
-                            size: 14px;
+                            name: "grid";
+                            size: 15px;
                             icon-color: Design.text-muted;
                         }
                     }
-                    TextInput {
-                        text <=> root.search-query;
-                        font-size: Design.font-body;
+                    Text {
+                        text: "Data Spreadsheet";
+                        font-size: 12.5px;
+                        font-weight: 600;
                         color: Design.text-primary;
                         vertical-alignment: center;
-                        horizontal-stretch: 1;
                     }
                 }
-                // Watermark (TextInput Slint tidak punya placeholder).
-                if root.search-query == "" : Text {
-                    text: "Smart Search (nama: teks)...";
-                    font-size: Design.font-body;
-                    color: Design.text-muted;
-                    y: (parent.height - self.height) / 2;
-                    x: 30px;
-                    width: parent.width - 40px;
-                    overflow: elide;
-                }
-            }
 
-            // Buka window baru (jika embedded) atau tutup (jika standalone).
-            if !root.is-standalone : Rectangle {
-                width: 32px;
-                height: 32px;
-                background: pop-touch.has-hover ? Design.bg-hover : transparent;
-                border-radius: Design.radius-sm;
-                border-color: Design.separator;
-                border-width: 1px;
-                SvgIcon {
-                    x: (parent.width - self.width) / 2;
-                    y: (parent.height - self.height) / 2;
-                    name: "external-link";
-                    size: 14px;
-                    icon-color: Design.text-secondary;
+                // Pemisah vertikal (C# 1px x 18px).
+                Rectangle {
+                    width: 1px;
+                    height: 18px;
+                    background: Design.separator;
                 }
-                pop-touch := TouchArea {
-                    width: 100%;
-                    height: 100%;
-                    mouse-cursor: pointer;
-                    clicked => { root.commit-edit(); root.popout-window(); }
+
+                // Filter tanggal TODAY (C# FilterToday).
+                Btn {
+                    label: root.compact ? "" : "TODAY";
+                    icon: "calendar";
+                    variant: root.date-filter-active ? "primary" : "secondary";
+                    small: true;
+                    // Window sempit: ikon saja (label ""), min-width ikut mengecil
+                    min-width: root.compact ? 34px : 88px;
+                    clicked => { root.date-filter-active = !root.date-filter-active; root.filter-today(); }
                 }
+
+                // Pilih tanggal manual (C# "Pilih Tanggal" + flyout Calendar).
+                Btn {
+                    label: root.compact ? "" : (root.has-manual-date-filter ? root.filter-date-display : "Pilih Tanggal");
+                    icon: "calendar";
+                    variant: root.date-picker-open ? "primary" : "secondary";
+                    small: true;
+                    // Label tanggal bisa panjang ("30 Juli 2026") — min-width
+                    // supaya tidak dikompres jadi "Pilih Ta...". Di mode compact
+                    // label disembunyikan (ikon saja) jadi min-width ikut kecil.
+                    min-width: root.compact ? 34px : 134px;
+                    clicked => {
+                        if (root.date-picker-open) {
+                            root.date-picker-open = false;
+                            root.cal-for-filter = false;
+                        } else {
+                            root.cal-for-filter = true;
+                            root.date-picker-open = true;
+                            root.cal-open(root.filter-date-display == "" ? root.cal-today-iso : root.filter-date-display);
+                        }
+                    }
+                }
+
+                // Hapus filter tanggal (C# ClearDateFilterCommand).
+                if root.filter-date-display != "" : Rectangle {
+                    width: 26px;
+                    height: 26px;
+                    background: clear-date-touch.has-hover ? Design.bg-hover : transparent;
+                    border-radius: Design.radius-sm;
+                    border-color: Design.separator;
+                    border-width: 1px;
+                    SvgIcon {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        name: "x";
+                        size: 14px;
+                        icon-color: Design.text-secondary;
+                    }
+                    clear-date-touch := TouchArea {
+                        width: 100%;
+                        height: 100%;
+                        mouse-cursor: pointer;
+                        clicked => { root.clear-date-filter(); }
+                    }
+                }
+
+                // Spacer: C# memakai Grid "Auto, Auto, *, Auto" — grup tanggal
+                // menempel kiri setelah pemisah, kotak cari menempel KANAN.
+                Rectangle { horizontal-stretch: 1; min-width: 4px; }
+
+                // Pencarian (C# kanan: ikon + watermark "Smart Search (nama: teks)...").
+                Rectangle {
+                    // C#: Border MinWidth 112, lebarnya mengikuti isi kolom
+                    // kanan (bukan melebar sendiri). Di sini dipatok 240px
+                    // (menyusut ke 140px bila window sempit).
+                    width: root.tiny ? 140px : 240px;
+                    height: 30px;
+                    border-radius: Design.radius-sm;
+                    background: Design.bg-input;
+                    border-color: Design.border-default;
+                    border-width: 1px;
+
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        spacing: 6px;
+                        VerticalLayout {
+                            alignment: center;
+                            SvgIcon {
+                                name: "search";
+                                size: 14px;
+                                icon-color: Design.text-muted;
+                            }
+                        }
+                        TextInput {
+                            text <=> root.search-query;
+                            font-size: Design.font-body;
+                            color: Design.text-primary;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                    }
+                    // Watermark (TextInput Slint tidak punya placeholder).
+                    if root.search-query == "" : Text {
+                        text: "Smart Search (nama: teks)...";
+                        font-size: Design.font-body;
+                        color: Design.text-muted;
+                        y: (parent.height - self.height) / 2;
+                        x: 30px;
+                        width: parent.width - 40px;
+                        overflow: elide;
+                    }
+                }
+
+            }
+            // Garis bawah band (C# BorderThickness "0,0,0,1").
+            Rectangle {
+                y: parent.height - 1px;
+                width: 100%;
+                height: 1px;
+                background: Design.separator;
             }
         }
         // ===== 1b. Panel sembunyikan kolom (C# ToggleColumn /
@@ -1021,398 +1052,413 @@ export component SpreadsheetComponent inherits Rectangle {
         // ribu px); baris dirender per jendela halaman (100 baris).
         // Hit-test overlay di dalam isi (koordinat isi, bukan viewport)
         // — hit-col (Rust) / row-from-y memakai offset Rust.
-        grid-rect := Rectangle {
+        // ===== 2. Area grid =====
+        // C# Grid Row=1 tanpa padding; di sini diberi margin 10px kiri/kanan
+        // supaya border kotak tidak menempel frame window.
+        VerticalLayout {
             vertical-stretch: 1;
-            background: Design.card-bg;
-            border-color: Design.separator;
-            border-width: 1px;
-            border-radius: Design.radius-md;
-            clip: true;
+            padding-left: 10px;
+            padding-right: 10px;
+            padding-bottom: 6px;
+                grid-rect := Rectangle {
+                vertical-stretch: 1;
+                background: Design.card-bg;
+                border-color: Design.separator;
+                border-width: 1px;
+                border-radius: Design.radius-md;
+                clip: true;
 
-            grid-scope := FocusScope {
-                width: 100%;
-                height: 100%;
-                focus-on-click: false;
-                // Navigasi + aksi keyboard (aktif juga saat fokus di editor
-                // teks — key event membubbling ke scope ini, pola
-                // main.slint keys-scope). Slint melarang dua KeyBinding
-                // dengan tombol yang sama di satu scope — jadi satu
-                // binding per tombol, mode (tidak edit / dropdown /
-                // tanggal) dipilih di dalam activated. Enter saat mengedit
-                // teks ditelan TextInput (accepted) sehingga binding
-                // Return tidak ikut jalan.
-                KeyBinding { keys: @keys(UpArrow); activated => { if (!root.editing) { root.move-active(-1, 0); } else if (root.col-kinds[root.active-col] == "dropdown") { root.dd-highlight = max(root.dd-highlight - 1, 0); } else if (root.col-kinds[root.active-col] == "date") { root.cal-move(-7); } } }
-                KeyBinding { keys: @keys(DownArrow); activated => { if (!root.editing) { root.move-active(1, 0); } else if (root.col-kinds[root.active-col] == "dropdown") { root.dd-highlight = min(root.dd-highlight + 1, root.dd-shown.length - 1); } else if (root.col-kinds[root.active-col] == "date") { root.cal-move(7); } } }
-                KeyBinding { keys: @keys(LeftArrow); activated => { if (!root.editing) { root.move-active(0, -1); } else if (root.col-kinds[root.active-col] == "date") { root.cal-move(-1); } } }
-                KeyBinding { keys: @keys(RightArrow); activated => { if (!root.editing) { root.move-active(0, 1); } else if (root.col-kinds[root.active-col] == "date") { root.cal-move(1); } } }
-                KeyBinding { keys: @keys(Shift + UpArrow); activated => { if (!root.editing) { root.move-active-extend(-1, 0); } } }
-                KeyBinding { keys: @keys(Shift + DownArrow); activated => { if (!root.editing) { root.move-active-extend(1, 0); } } }
-                KeyBinding { keys: @keys(Shift + LeftArrow); activated => { if (!root.editing) { root.move-active-extend(0, -1); } } }
-                KeyBinding { keys: @keys(Shift + RightArrow); activated => { if (!root.editing) { root.move-active-extend(0, 1); } } }
-                KeyBinding { keys: @keys(Return); activated => { if (!root.editing) { root.begin-edit(); } else if (root.col-kinds[root.active-col] == "dropdown") { root.pick-dropdown(root.dd-shown[root.dd-highlight]); } else if (root.col-kinds[root.active-col] == "date") { root.pick-date(root.cal-selected-day); } } }
-                KeyBinding { keys: @keys(F2); activated => { if (!root.editing) { root.begin-edit(); } } }
-                KeyBinding { keys: @keys(Control + D); activated => { if (!root.editing) { root.fill-down(); } } }
-                KeyBinding { keys: @keys(Delete); activated => { if (!root.editing) { root.clear-cells(); } } }
-                KeyBinding { keys: @keys(Backspace); activated => { if (!root.editing) { root.clear-cells(); } } }
-                // Copy/paste sel (C# Copy Row ID ada di tombol SALIN ID):
-                // Ctrl+C = sel aktif (atau baris terpilih, kolom fokus),
-                // Ctrl+V = tempel clipboard ke sel aktif / baris terpilih.
-                // Guard !editing supaya Ctrl+C/V editor teks tidak
-                // direbut (editor TextInput menangani salin/tempelnya
-                // sendiri saat mengedit).
-                KeyBinding { keys: @keys(Control + C); activated => { if (!root.editing) { root.copy-cells(); } } }
-                KeyBinding { keys: @keys(Control + V); activated => { if (!root.editing) { root.paste-cells(); } } }
-                KeyBinding { keys: @keys(Escape); activated => { if (root.editing) { root.cancel-edit(); } } }
-                // Ketik langsung saat sel terpilih (type-to-edit, pola
-                // explorer.slint): satu karakter tercetak, tanpa modifier.
-                // Apakah karakter bisa memulai edit diputuskan Rust
-                // (is-typeahead-char — Slint tidak bisa menulis "\n").
-                key-pressed(event) => {
-                    if (!root.editing && event.text.character-count == 1 && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta && root.is-typeahead-char(event.text)) {
-                        root.begin-edit-with-text(event.text);
-                        return accept;
-                    }
-                    reject
-                }
-
-                flick := Flickable {
-                    // Desktop: jangan geser konten dengan drag mouse
-                    mouse-drag-pan-enabled: false;
-                    // Infinite scroll (10 Des 2026): begitu scroll masuk
-                    // 300px terakhir, minta Rust menambah 100 baris.
-                    // Pager "Hal X dari Y" dihapus karena C# tidak punya;
-                    // Slint tidak memvirtualisasi grid, jadi baris tetap
-                    // dimuat bertahap — hanya saja otomatis.
-                    // pantau scroll lewat properti cermin (sintaks `changed
-                    // self.prop =>` tidak valid untuk Flickable — probe 10 Des).
-                    property <length> scroll-sy: self.content-y;
-                    changed scroll-sy => {
-                        if (root.row-count < root.total-rows && self.scroll-sy + self.height > self.content-height - 300px) {
-                            root.load-more();
-                        }
-                    }
+                grid-scope := FocusScope {
                     width: 100%;
                     height: 100%;
-                    content-width: root.content-width * 1px;
-                    content-height: root.content-height;
-
-                    content-rect := Rectangle {
-                        width: flick.content-width;
-                        height: flick.content-height;
-
-                        VerticalLayout {
-                            padding: 1px;
-                            spacing: 0;
-                            width: 100%;
-                            height: 100%;
-
-                            // Header Kolom (huruf + nama, dari Rust)
-                            HorizontalLayout {
-                                height: 28px * root.zoom-level;
-                                spacing: 0;
-
-                                // Header baris kosong di pojok kiri atas
-                                Rectangle {
-                                    width: 42px * root.zoom-level;
-                                    background: Design.surface-elevated;
-                                    border-color: Design.separator;
-                                    border-width: 0.5px;
-                                    Text { text: "#"; font-size: 10px; font-weight: 800; color: Design.text-muted; horizontal-alignment: center; vertical-alignment: center; }
-                                }
-
-                                for c in root.col-count : GridCell {
-                                    width: root.col-widths[c] * root.zoom-level * 1px;
-                                    text: root.col-letters[c] + "  " + root.col-headers[c];
-                                    is-header: true;
-                                    is-numeric: root.col-kinds[c] == "number";
-                                }
-                            }
-
-                            // Baris-baris DataGrid (jendela halaman)
-                            for r in root.row-count : HorizontalLayout {
-                                height: 32px * root.zoom-level;
-                                spacing: 0;
-
-                                // Nomor Baris (nomor sheet asli, bukan 1..N
-                                // jendela — live: header_row + view_start;
-                                // saat filter aktif dari row-nums Rust).
-                                Rectangle {
-                                    width: 42px * root.zoom-level;
-                                    background: root.active-row == r ? Design.accent-subtle : Design.surface-elevated;
-                                    border-color: Design.separator;
-                                    border-width: 0.5px;
-                                    Text {
-                                        text: root.row-nums.length == root.row-count ? root.row-nums[r] : root.row-num-base + r;
-                                        font-size: 11px;
-                                        font-weight: 700;
-                                        font-family: "JetBrains Mono";
-                                        color: root.active-row == r ? Design.accent : Design.text-muted;
-                                        horizontal-alignment: center;
-                                        vertical-alignment: center;
-                                    }
-                                }
-
-                                for c in root.col-count : GridCell {
-                                    width: root.col-widths[c] * root.zoom-level * 1px;
-                                    text: root.grid[r][c];
-                                    is-numeric: root.col-kinds[c] == "number";
-                                    text-color: root.col-headers[c] == "STATUS" ? (root.grid[r][c] == "SELESAI" ? Design.status-success : root.grid[r][c] == "REVISI" ? Design.status-danger : Design.status-warning) : root.col-headers[c] == "POIN" ? Design.cat-points : Design.text-primary;
-                                    is-active: root.active-row == r && root.active-col == c;
-                                    is-selected: r < root.sel-rows.length && root.sel-rows[r] && root.focus-col == c;
-                                    is-locked: root.col-locked[c] && !(c == root.key-col && root.grid[r][c] == "");
-                                    kind: root.col-kinds[c];
-                                    editing: root.editing && root.active-row == r && root.active-col == c;
-                                    edit-initial: root.edit-initial;
-                                    edit-select-all: root.edit-select-all;
-                                    clicked => { root.cell-clicked(r, c); }
-                                    double-clicked => { root.cell-double-clicked(r, c); }
-                                    edited(text) => {
-                                        if (root.col-kinds[root.active-col] == "dropdown") {
-                                            root.commit-dropdown-edit(text);
-                                        } else {
-                                            root.apply-cell-edit(text);
-                                            root.editing = false;
-                                        }
-                                    }
-                                    dropdown-accept(text) => { root.commit-dropdown-edit(text); }
-                                    edit-changed(text) => {
-                                        root.edit-text = text;
-                                        // Sel dropdown: ketikan di dalam sel =
-                                        // filter daftar (autocomplete).
-                                        if (root.col-kinds[root.active-col] == "dropdown") {
-                                            root.dd-query = text;
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Ruang kosong pengisi ke bawah
-                            Rectangle { vertical-stretch: 1; }
+                    focus-on-click: false;
+                    // Navigasi + aksi keyboard (aktif juga saat fokus di editor
+                    // teks — key event membubbling ke scope ini, pola
+                    // main.slint keys-scope). Slint melarang dua KeyBinding
+                    // dengan tombol yang sama di satu scope — jadi satu
+                    // binding per tombol, mode (tidak edit / dropdown /
+                    // tanggal) dipilih di dalam activated. Enter saat mengedit
+                    // teks ditelan TextInput (accepted) sehingga binding
+                    // Return tidak ikut jalan.
+                    KeyBinding { keys: @keys(UpArrow); activated => { if (!root.editing) { root.move-active(-1, 0); } else if (root.col-kinds[root.active-col] == "dropdown") { root.dd-highlight = max(root.dd-highlight - 1, 0); } else if (root.col-kinds[root.active-col] == "date") { root.cal-move(-7); } } }
+                    KeyBinding { keys: @keys(DownArrow); activated => { if (!root.editing) { root.move-active(1, 0); } else if (root.col-kinds[root.active-col] == "dropdown") { root.dd-highlight = min(root.dd-highlight + 1, root.dd-shown.length - 1); } else if (root.col-kinds[root.active-col] == "date") { root.cal-move(7); } } }
+                    KeyBinding { keys: @keys(LeftArrow); activated => { if (!root.editing) { root.move-active(0, -1); } else if (root.col-kinds[root.active-col] == "date") { root.cal-move(-1); } } }
+                    KeyBinding { keys: @keys(RightArrow); activated => { if (!root.editing) { root.move-active(0, 1); } else if (root.col-kinds[root.active-col] == "date") { root.cal-move(1); } } }
+                    KeyBinding { keys: @keys(Shift + UpArrow); activated => { if (!root.editing) { root.move-active-extend(-1, 0); } } }
+                    KeyBinding { keys: @keys(Shift + DownArrow); activated => { if (!root.editing) { root.move-active-extend(1, 0); } } }
+                    KeyBinding { keys: @keys(Shift + LeftArrow); activated => { if (!root.editing) { root.move-active-extend(0, -1); } } }
+                    KeyBinding { keys: @keys(Shift + RightArrow); activated => { if (!root.editing) { root.move-active-extend(0, 1); } } }
+                    KeyBinding { keys: @keys(Return); activated => { if (!root.editing) { root.begin-edit(); } else if (root.col-kinds[root.active-col] == "dropdown") { root.pick-dropdown(root.dd-shown[root.dd-highlight]); } else if (root.col-kinds[root.active-col] == "date") { root.pick-date(root.cal-selected-day); } } }
+                    KeyBinding { keys: @keys(F2); activated => { if (!root.editing) { root.begin-edit(); } } }
+                    KeyBinding { keys: @keys(Control + D); activated => { if (!root.editing) { root.fill-down(); } } }
+                    KeyBinding { keys: @keys(Delete); activated => { if (!root.editing) { root.clear-cells(); } } }
+                    KeyBinding { keys: @keys(Backspace); activated => { if (!root.editing) { root.clear-cells(); } } }
+                    // Copy/paste sel (C# Copy Row ID ada di tombol SALIN ID):
+                    // Ctrl+C = sel aktif (atau baris terpilih, kolom fokus),
+                    // Ctrl+V = tempel clipboard ke sel aktif / baris terpilih.
+                    // Guard !editing supaya Ctrl+C/V editor teks tidak
+                    // direbut (editor TextInput menangani salin/tempelnya
+                    // sendiri saat mengedit).
+                    KeyBinding { keys: @keys(Control + C); activated => { if (!root.editing) { root.copy-cells(); } } }
+                    KeyBinding { keys: @keys(Control + V); activated => { if (!root.editing) { root.paste-cells(); } } }
+                    KeyBinding { keys: @keys(Escape); activated => { if (root.editing) { root.cancel-edit(); } } }
+                    // Ketik langsung saat sel terpilih (type-to-edit, pola
+                    // explorer.slint): satu karakter tercetak, tanpa modifier.
+                    // Apakah karakter bisa memulai edit diputuskan Rust
+                    // (is-typeahead-char — Slint tidak bisa menulis "\n").
+                    key-pressed(event) => {
+                        if (!root.editing && event.text.character-count == 1 && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta && root.is-typeahead-char(event.text)) {
+                            root.begin-edit-with-text(event.text);
+                            return accept;
                         }
+                        reject
+                    }
 
-                        // Overlay hit-test: menangkap klik/seret/klik-ganda
-                        // di seluruh isi grid saat TIDAK mengedit. Nonaktif
-                        // saat mengedit supaya klik sampai ke TouchArea
-                        // tiap sel (commit/cancel + pindah sel).
-                        // Klik tunggal pada sel dropdown/tanggal langsung
-                        // buka editornya (C# — "dulu harus klik ganda,
-                        // jadi terasa tidak bisa diklik").
-                        grid-overlay := TouchArea {
-                            x: 0; y: 0; width: 100%; height: 100%;
-                            enabled: !root.editing;
-                            mouse-cursor: pointer;
-                            pointer-event(ev) => {
-                                if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
-                                    grid-scope.focus();
-                                    if (ev.modifiers.shift) {
-                                        root.extend-selection(root.row-from-y(self.mouse-y), root.hit-col(self.mouse-x / root.zoom-level));
-                                        root.dragging = true;
-                                    } else if (ev.modifiers.control) {
-                                        root.toggle-row(root.row-from-y(self.mouse-y), root.hit-col(self.mouse-x / root.zoom-level));
-                                        root.dragging = true;
-                                    } else {
-                                        root.select-cell(root.row-from-y(self.mouse-y), root.hit-col(self.mouse-x / root.zoom-level));
-                                        // Tekan sel dropdown/tanggal langsung buka editor
-                                        // (C#) — pointer-up-nya hilang karena overlay
-                                        // nonaktif saat mengedit, jadi drag TIDAK boleh
-                                        // dimulai di sini (kalau tidak, dragging nyangkut
-                                        // true dan gerak mouse tanpa klik ikut seleksi).
-                                        if (root.col-kinds[root.active-col] == "dropdown" || root.col-kinds[root.active-col] == "date") {
-                                            root.begin-edit();
-                                        } else {
+                    flick := Flickable {
+                        // Desktop: jangan geser konten dengan drag mouse
+                        mouse-drag-pan-enabled: false;
+                        // Infinite scroll (10 Des 2026): begitu scroll masuk
+                        // 300px terakhir, minta Rust menambah 100 baris.
+                        // Pager "Hal X dari Y" dihapus karena C# tidak punya;
+                        // Slint tidak memvirtualisasi grid, jadi baris tetap
+                        // dimuat bertahap — hanya saja otomatis.
+                        // pantau scroll lewat properti cermin (sintaks `changed
+                        // self.prop =>` tidak valid untuk Flickable — probe 10 Des).
+                        property <length> scroll-sy: self.content-y;
+                        changed scroll-sy => {
+                            if (root.row-count < root.total-rows && self.scroll-sy + self.height > self.content-height - 300px) {
+                                root.load-more();
+                            }
+                        }
+                        width: 100%;
+                        height: 100%;
+                        content-width: root.content-width * 1px;
+                        content-height: root.content-height;
+
+                        content-rect := Rectangle {
+                            width: flick.content-width;
+                            height: flick.content-height;
+
+                            VerticalLayout {
+                                padding: 1px;
+                                spacing: 0;
+                                width: 100%;
+                                height: 100%;
+
+                                // Header Kolom (huruf + nama, dari Rust)
+                                HorizontalLayout {
+                                    height: 28px * root.zoom-level;
+                                    spacing: 0;
+
+                                    // Header baris kosong di pojok kiri atas
+                                    Rectangle {
+                                        width: 42px * root.zoom-level;
+                                        background: Design.surface-elevated;
+                                        border-color: Design.separator;
+                                        border-width: 0.5px;
+                                        Text { text: "#"; font-size: 10px; font-weight: 800; color: Design.text-muted; horizontal-alignment: center; vertical-alignment: center; }
+                                    }
+
+                                    for c in root.col-count : GridCell {
+                                        width: root.col-widths[c] * root.zoom-level * 1px;
+                                        text: root.col-letters[c] + "  " + root.col-headers[c];
+                                        is-header: true;
+                                        is-numeric: root.col-kinds[c] == "number";
+                                    }
+                                }
+
+                                // Baris-baris DataGrid (jendela halaman)
+                                for r in root.row-count : HorizontalLayout {
+                                    height: 32px * root.zoom-level;
+                                    spacing: 0;
+
+                                    // Nomor Baris (nomor sheet asli, bukan 1..N
+                                    // jendela — live: header_row + view_start;
+                                    // saat filter aktif dari row-nums Rust).
+                                    Rectangle {
+                                        width: 42px * root.zoom-level;
+                                        background: root.active-row == r ? Design.accent-subtle : Design.surface-elevated;
+                                        border-color: Design.separator;
+                                        border-width: 0.5px;
+                                        Text {
+                                            text: root.row-nums.length == root.row-count ? root.row-nums[r] : root.row-num-base + r;
+                                            font-size: 11px;
+                                            font-weight: 700;
+                                            font-family: "JetBrains Mono";
+                                            color: root.active-row == r ? Design.accent : Design.text-muted;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+
+                                    for c in root.col-count : GridCell {
+                                        width: root.col-widths[c] * root.zoom-level * 1px;
+                                        text: root.grid[r][c];
+                                        is-numeric: root.col-kinds[c] == "number";
+                                        text-color: root.col-headers[c] == "STATUS" ? (root.grid[r][c] == "SELESAI" ? Design.status-success : root.grid[r][c] == "REVISI" ? Design.status-danger : Design.status-warning) : root.col-headers[c] == "POIN" ? Design.cat-points : Design.text-primary;
+                                        is-active: root.active-row == r && root.active-col == c;
+                                        is-selected: r < root.sel-rows.length && root.sel-rows[r] && root.focus-col == c;
+                                        is-locked: root.col-locked[c] && !(c == root.key-col && root.grid[r][c] == "");
+                                        kind: root.col-kinds[c];
+                                        editing: root.editing && root.active-row == r && root.active-col == c;
+                                        edit-initial: root.edit-initial;
+                                        edit-select-all: root.edit-select-all;
+                                        clicked => { root.cell-clicked(r, c); }
+                                        double-clicked => { root.cell-double-clicked(r, c); }
+                                        edited(text) => {
+                                            if (root.col-kinds[root.active-col] == "dropdown") {
+                                                root.commit-dropdown-edit(text);
+                                            } else {
+                                                root.apply-cell-edit(text);
+                                                root.editing = false;
+                                            }
+                                        }
+                                        dropdown-accept(text) => { root.commit-dropdown-edit(text); }
+                                        edit-changed(text) => {
+                                            root.edit-text = text;
+                                            // Sel dropdown: ketikan di dalam sel =
+                                            // filter daftar (autocomplete).
+                                            if (root.col-kinds[root.active-col] == "dropdown") {
+                                                root.dd-query = text;
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Ruang kosong pengisi ke bawah
+                                Rectangle { vertical-stretch: 1; }
+                            }
+
+                            // Overlay hit-test: menangkap klik/seret/klik-ganda
+                            // di seluruh isi grid saat TIDAK mengedit. Nonaktif
+                            // saat mengedit supaya klik sampai ke TouchArea
+                            // tiap sel (commit/cancel + pindah sel).
+                            // Klik tunggal pada sel dropdown/tanggal langsung
+                            // buka editornya (C# — "dulu harus klik ganda,
+                            // jadi terasa tidak bisa diklik").
+                            grid-overlay := TouchArea {
+                                x: 0; y: 0; width: 100%; height: 100%;
+                                enabled: !root.editing;
+                                mouse-cursor: pointer;
+                                pointer-event(ev) => {
+                                    if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                                        grid-scope.focus();
+                                        if (ev.modifiers.shift) {
+                                            root.extend-selection(root.row-from-y(self.mouse-y), root.hit-col(self.mouse-x / root.zoom-level));
                                             root.dragging = true;
+                                        } else if (ev.modifiers.control) {
+                                            root.toggle-row(root.row-from-y(self.mouse-y), root.hit-col(self.mouse-x / root.zoom-level));
+                                            root.dragging = true;
+                                        } else {
+                                            root.select-cell(root.row-from-y(self.mouse-y), root.hit-col(self.mouse-x / root.zoom-level));
+                                            // Tekan sel dropdown/tanggal langsung buka editor
+                                            // (C#) — pointer-up-nya hilang karena overlay
+                                            // nonaktif saat mengedit, jadi drag TIDAK boleh
+                                            // dimulai di sini (kalau tidak, dragging nyangkut
+                                            // true dan gerak mouse tanpa klik ikut seleksi).
+                                            if (root.col-kinds[root.active-col] == "dropdown" || root.col-kinds[root.active-col] == "date") {
+                                                root.begin-edit();
+                                            } else {
+                                                root.dragging = true;
+                                            }
                                         }
+                                    } else if (ev.kind == PointerEventKind.up) {
+                                        root.dragging = false;
+                                    } else if (ev.kind == PointerEventKind.move && root.dragging) {
+                                        root.extend-selection(root.row-from-y(self.mouse-y), root.hit-col(self.mouse-x / root.zoom-level));
                                     }
-                                } else if (ev.kind == PointerEventKind.up) {
-                                    root.dragging = false;
-                                } else if (ev.kind == PointerEventKind.move && root.dragging) {
-                                    root.extend-selection(root.row-from-y(self.mouse-y), root.hit-col(self.mouse-x / root.zoom-level));
                                 }
+                                double-clicked => { root.begin-edit(); }
                             }
-                            double-clicked => { root.begin-edit(); }
-                        }
 
-    // Daftar opsi dropdown (C# ComboBox — langsung terbuka saat edit).
-    if root.editing && root.col-kinds[root.active-col] == "dropdown" : Rectangle {
-        x: root.dd-x;
-        // Jepit ke area pandang supaya daftar opsi (apalagi setelah
-        // difilter/autocomplete) tidak keluar jendela.
-        y: max(flick.content-y, min(
-            root.dd-below ? root.dd-cell-top + 32px * root.zoom-level : root.dd-cell-top - root.dd-list-height,
-            flick.content-y + flick.height - root.dd-list-height - 4px));
-        width: max(root.dd-col-width, 120px);
-        height: root.dd-list-height;
-        background: Design.surface-elevated;
-        border-color: Design.border-default;
-        border-width: 1px;
-        border-radius: Design.radius-sm;
-        clip: true;
-        VerticalLayout {
-            for item[idx] in root.dd-shown : Rectangle {
-                height: 32px * root.zoom-level;
-                background: idx == root.dd-highlight ? Design.accent-subtle : transparent;
-                dd-touch := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.pick-dropdown(item); }
-                }
-                Text {
-                    text: item;
-                    font-size: 12px;
-                    font-weight: item == root.edit-initial ? 700 : 400;
-                    color: item == root.edit-initial ? Design.accent : Design.text-primary;
-                    vertical-alignment: center;
-                    x: 10px;
-                    width: parent.width - 34px;
-                }
-                if item == root.edit-initial : Text {
-                    text: "✓";
-                    font-size: 12px;
-                    font-weight: 700;
-                    color: Design.accent;
-                    x: parent.width - 22px;
-                    y: 0;
-                    height: 100%;
-                    vertical-alignment: center;
-                }
-            }
-        }
-    }
-
-    // Kalender tanggal (C# Calendar SingleDate + tombol TODAY).
-    // Dua mode: edit sel tanggal (posisi di sel aktif) atau pemilih
-    // tanggal filter header (date-picker-open — posisi tetap di bawah
-    // header, x ~ tombol "Pilih Tanggal"; kalender ikut scroll grid
-    // bila grid di-scroll — padanan terdekat flyout C#).
-    if (root.editing && root.col-kinds[root.active-col] == "date") || root.date-picker-open : Rectangle {
-        // Overlay hidup DI DALAM content-rect (ikut koordinat isi), jadi
-        // mode filter header harus dikompensasi dengan offset scroll
-        // (flick.content-x/y): kalau tidak, kalender "menempel" di posisi
-        // dokumen dan ikut tergeser/hilang saat grid di-scroll — itu yang
-        // membuat pemilih tanggal tampak tidak normal (10 Des 2026).
-        // x selalu dijepit ke dalam area pandang (flick.content-x is offset scroll).
-        x: (root.date-picker-open ? 250px : root.cal-x) + flick.content-x;
-        // y: mode filter = tepat di bawah toolbar; mode edit sel = menempel
-        // sel tapi DIJEPIT supaya seluruh kalender (242px) muat di area
-        // pandang — dulu kalender baris bawah menggantung keluar jendela
-        // sehingga "munculnya tidak normal" (10 Des 2026).
-        y: root.date-picker-open
-            ? flick.content-y
-            : max(flick.content-y, min(
-                root.cal-below ? root.dd-cell-top + 32px * root.zoom-level : root.dd-cell-top - root.cal-height,
-                flick.content-y + flick.height - root.cal-height - 4px));
-        width: 240px;
-        height: root.cal-height;
-        background: Design.surface-elevated;
-        border-color: Design.border-default;
-        border-width: 1px;
-        border-radius: Design.radius-sm;
-        clip: true;
-        VerticalLayout {
-            padding: 4px;
-            spacing: 2px;
-            // Header: ‹ bulan › + label + TODAY
-            HorizontalLayout {
-                height: 32px;
-                spacing: 2px;
-                Rectangle {
-                    width: 28px; height: 28px;
-                    background: cal-prev-touch.has-hover ? Design.bg-hover : transparent;
-                    border-radius: Design.radius-sm;
-                    cal-prev-touch := TouchArea { mouse-cursor: pointer; clicked => { root.cal-nav(-1); } }
-                    Text { text: "‹"; font-size: 16px; font-weight: 700; color: Design.text-primary; horizontal-alignment: center; vertical-alignment: center; }
-                }
-                Text {
-                    text: root.cal-label;
-                    font-size: 12px;
-                    font-weight: 700;
-                    color: Design.text-primary;
-                    horizontal-stretch: 1;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-                Rectangle {
-                    width: 28px; height: 28px;
-                    background: cal-next-touch.has-hover ? Design.bg-hover : transparent;
-                    border-radius: Design.radius-sm;
-                    cal-next-touch := TouchArea { mouse-cursor: pointer; clicked => { root.cal-nav(1); } }
-                    Text { text: "›"; font-size: 16px; font-weight: 700; color: Design.text-primary; horizontal-alignment: center; vertical-alignment: center; }
-                }
-                Rectangle {
-                    width: 52px; height: 28px;
-                    background: cal-today-touch.has-hover ? Design.accent-subtle : transparent;
-                    border-color: Design.accent;
-                    border-width: 1px;
-                    border-radius: Design.radius-sm;
-                    cal-today-touch := TouchArea { mouse-cursor: pointer; clicked => { root.pick-today(); } }
-                    Text { text: "TODAY"; font-size: 10px; font-weight: 800; color: Design.accent; horizontal-alignment: center; vertical-alignment: center; }
-                }
-            }
-            // Nama hari (Senin dulu, seperti sheet kantor)
-            HorizontalLayout {
-                height: 20px;
-                spacing: 0;
-                for wd in ["S", "S", "R", "K", "J", "S", "M"] : Text {
-                    text: wd;
-                    font-size: 10px;
-                    font-weight: 700;
-                    color: Design.text-muted;
-                    width: 32px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-            }
-            // Grid 6×7 hari (cal-cells: 42 angka, 0 = sel kosong)
-            for dw in 6 : HorizontalLayout {
-                height: 28px;
-                spacing: 0;
-                for dc in 7 : Rectangle {
-                    width: 32px;
-                    height: 28px;
-                    visible: root.cal-cells[dw * 7 + dc] != 0;
-                    background: root.cal-cells[dw * 7 + dc] == root.cal-selected-day ? Design.accent : (root.cal-cells[dw * 7 + dc] == root.cal-today ? Design.accent-subtle : transparent);
-                    border-radius: Design.radius-sm;
-                    day-touch := TouchArea {
+        // Daftar opsi dropdown (C# ComboBox — langsung terbuka saat edit).
+        if root.editing && root.col-kinds[root.active-col] == "dropdown" : Rectangle {
+            x: root.dd-x;
+            // Jepit ke area pandang supaya daftar opsi (apalagi setelah
+            // difilter/autocomplete) tidak keluar jendela.
+            y: max(flick.content-y, min(
+                root.dd-below ? root.dd-cell-top + 32px * root.zoom-level : root.dd-cell-top - root.dd-list-height,
+                flick.content-y + flick.height - root.dd-list-height - 4px));
+            width: max(root.dd-col-width, 120px);
+            height: root.dd-list-height;
+            background: Design.surface-elevated;
+            border-color: Design.border-default;
+            border-width: 1px;
+            border-radius: Design.radius-sm;
+            clip: true;
+            VerticalLayout {
+                for item[idx] in root.dd-shown : Rectangle {
+                    height: 32px * root.zoom-level;
+                    background: idx == root.dd-highlight ? Design.accent-subtle : transparent;
+                    dd-touch := TouchArea {
                         mouse-cursor: pointer;
-                        clicked => { root.pick-date(root.cal-cells[dw * 7 + dc]); }
+                        clicked => { root.pick-dropdown(item); }
                     }
                     Text {
-                        text: root.cal-cells[dw * 7 + dc];
+                        text: item;
                         font-size: 12px;
-                        font-weight: root.cal-cells[dw * 7 + dc] == root.cal-selected-day || root.cal-cells[dw * 7 + dc] == root.cal-today ? 700 : 400;
-                        color: root.cal-cells[dw * 7 + dc] == root.cal-selected-day ? white : Design.text-primary;
-                        horizontal-alignment: center;
+                        font-weight: item == root.edit-initial ? 700 : 400;
+                        color: item == root.edit-initial ? Design.accent : Design.text-primary;
+                        vertical-alignment: center;
+                        x: 10px;
+                        width: parent.width - 34px;
+                    }
+                    if item == root.edit-initial : Text {
+                        text: "✓";
+                        font-size: 12px;
+                        font-weight: 700;
+                        color: Design.accent;
+                        x: parent.width - 22px;
+                        y: 0;
+                        height: 100%;
                         vertical-alignment: center;
                     }
                 }
             }
         }
-    } // tutup blok kalender
-                    } // tutup content-rect
-                } // tutup flick
-            } // tutup grid-scope
-        } // tutup grid-rect
+
+        // Kalender tanggal (C# Calendar SingleDate + tombol TODAY).
+        // Dua mode: edit sel tanggal (posisi di sel aktif) atau pemilih
+        // tanggal filter header (date-picker-open — posisi tetap di bawah
+        // header, x ~ tombol "Pilih Tanggal"; kalender ikut scroll grid
+        // bila grid di-scroll — padanan terdekat flyout C#).
+        if (root.editing && root.col-kinds[root.active-col] == "date") || root.date-picker-open : Rectangle {
+            // Overlay hidup DI DALAM content-rect (ikut koordinat isi), jadi
+            // mode filter header harus dikompensasi dengan offset scroll
+            // (flick.content-x/y): kalau tidak, kalender "menempel" di posisi
+            // dokumen dan ikut tergeser/hilang saat grid di-scroll — itu yang
+            // membuat pemilih tanggal tampak tidak normal (10 Des 2026).
+            // x selalu dijepit ke dalam area pandang (flick.content-x is offset scroll).
+            x: (root.date-picker-open ? 250px : root.cal-x) + flick.content-x;
+            // y: mode filter = tepat di bawah toolbar; mode edit sel = menempel
+            // sel tapi DIJEPIT supaya seluruh kalender (242px) muat di area
+            // pandang — dulu kalender baris bawah menggantung keluar jendela
+            // sehingga "munculnya tidak normal" (10 Des 2026).
+            y: root.date-picker-open
+                ? flick.content-y
+                : max(flick.content-y, min(
+                    root.cal-below ? root.dd-cell-top + 32px * root.zoom-level : root.dd-cell-top - root.cal-height,
+                    flick.content-y + flick.height - root.cal-height - 4px));
+            width: 240px;
+            height: root.cal-height;
+            background: Design.surface-elevated;
+            border-color: Design.border-default;
+            border-width: 1px;
+            border-radius: Design.radius-sm;
+            clip: true;
+            VerticalLayout {
+                padding: 4px;
+                spacing: 2px;
+                // Header: ‹ bulan › + label + TODAY
+                HorizontalLayout {
+                    height: 32px;
+                    spacing: 2px;
+                    Rectangle {
+                        width: 28px; height: 28px;
+                        background: cal-prev-touch.has-hover ? Design.bg-hover : transparent;
+                        border-radius: Design.radius-sm;
+                        cal-prev-touch := TouchArea { mouse-cursor: pointer; clicked => { root.cal-nav(-1); } }
+                        Text { text: "‹"; font-size: 16px; font-weight: 700; color: Design.text-primary; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                    Text {
+                        text: root.cal-label;
+                        font-size: 12px;
+                        font-weight: 700;
+                        color: Design.text-primary;
+                        horizontal-stretch: 1;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    Rectangle {
+                        width: 28px; height: 28px;
+                        background: cal-next-touch.has-hover ? Design.bg-hover : transparent;
+                        border-radius: Design.radius-sm;
+                        cal-next-touch := TouchArea { mouse-cursor: pointer; clicked => { root.cal-nav(1); } }
+                        Text { text: "›"; font-size: 16px; font-weight: 700; color: Design.text-primary; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                    Rectangle {
+                        width: 52px; height: 28px;
+                        background: cal-today-touch.has-hover ? Design.accent-subtle : transparent;
+                        border-color: Design.accent;
+                        border-width: 1px;
+                        border-radius: Design.radius-sm;
+                        cal-today-touch := TouchArea { mouse-cursor: pointer; clicked => { root.pick-today(); } }
+                        Text { text: "TODAY"; font-size: 10px; font-weight: 800; color: Design.accent; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                }
+                // Nama hari (Senin dulu, seperti sheet kantor)
+                HorizontalLayout {
+                    height: 20px;
+                    spacing: 0;
+                    for wd in ["S", "S", "R", "K", "J", "S", "M"] : Text {
+                        text: wd;
+                        font-size: 10px;
+                        font-weight: 700;
+                        color: Design.text-muted;
+                        width: 32px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+                // Grid 6×7 hari (cal-cells: 42 angka, 0 = sel kosong)
+                for dw in 6 : HorizontalLayout {
+                    height: 28px;
+                    spacing: 0;
+                    for dc in 7 : Rectangle {
+                        width: 32px;
+                        height: 28px;
+                        visible: root.cal-cells[dw * 7 + dc] != 0;
+                        background: root.cal-cells[dw * 7 + dc] == root.cal-selected-day ? Design.accent : (root.cal-cells[dw * 7 + dc] == root.cal-today ? Design.accent-subtle : transparent);
+                        border-radius: Design.radius-sm;
+                        day-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.pick-date(root.cal-cells[dw * 7 + dc]); }
+                        }
+                        Text {
+                            text: root.cal-cells[dw * 7 + dc];
+                            font-size: 12px;
+                            font-weight: root.cal-cells[dw * 7 + dc] == root.cal-selected-day || root.cal-cells[dw * 7 + dc] == root.cal-today ? 700 : 400;
+                            color: root.cal-cells[dw * 7 + dc] == root.cal-selected-day ? white : Design.text-primary;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        } // tutup blok kalender
+                        } // tutup content-rect
+                    } // tutup flick
+                } // tutup grid-scope
+            } // tutup grid-rect
+        } // tutup pembungkus padding grid
 
         // ===== 3. Footer Status Bar (C# SpreadsheetView Row 2) =====
-        // Kiri: ikon simpan + StatusText (11.5 Medium, TextSecondary).
-        // Kanan: kontrol cepat C# — zoom, kolom, refresh, simpan —
-        // didahului aksi baris Rust (+ BARIS / ∑ SUM / SALIN ID /
-        // paging) yang tidak ada di C# tapi fungsinya dipakai harian.
-        // Pesan guard panjang tetap wrap ke 2 baris (28 Nov 2026:
-        // pesan blokir terpotong "..." sehingga instruksi Muat Ulang
-        // tak terbaca). Teks "Menampilkan X–Y dari Z · Kolom · Sel
-        // Aktif" dicabut — C# tidak punya; info halaman ada di paging.
-        // HorizontalLayout → FlexboxLayout + flex-wrap (10 Des 2026,
-        // abeng: "semua tombol jangan terpotong di window kecil").
-        // Alasan: di 900px tombol + BARIS / ∑ SUM / SALIN ID / paging /
-        // zoom / Simpan tidak muat satu baris; HorizontalLayout
-        // memaksa semuanya satu baris sehingga yang kanan terdorong
-        // keluar layar. Dengan wrap, yang tidak muat turun ke baris
-        // kedua dan semuanya tetap terlihat + bisa diklik.
-        FlexboxLayout {
+        // Pola C#: Border Padding 10,6 + Grid "* , Auto" — status di kiri
+        // (ikon simpan + teks bergulir), kontrol cepat di kanan
+        // (zoom, kolom, refresh, Simpan).
+        // Band footer (C# Border Grid.Row=2: latar kartu + garis atas,
+        // Padding 10,6).
+        Rectangle {
+            background: Design.card-bg;
+            // Garis atas band.
+            Rectangle {
+                width: 100%;
+                height: 1px;
+                background: Design.separator;
+            }
+            HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            padding-top: 6px;
+            padding-bottom: 6px;
             min-height: 30px;
             spacing: Design.space-sm;
-            flex-wrap: wrap;
-            cross-axis-alignment: center;
+                // (HorizontalLayout: tidak wrap)
+                // Perataan sumbu utama = KIRI (dulu "center" membuat
+                // seluruh bar rata tengah — keluhan abeng 11 Des 2026).
+                // alignment default (stretch): spacer horizontal-stretch
+                // ikut mengisi sisa ruang. `alignment: start/center` membuat
+                // Slint MENGABAIKAN stretch dan menumpuk isi (keluhan abeng).
 
             VerticalLayout {
                 alignment: center;
@@ -1422,19 +1468,31 @@ export component SpreadsheetComponent inherits Rectangle {
                     icon-color: Design.text-muted;
                 }
             }
-            Text {
-                text: root.status-text;
-                font-size: 11.5px;
-                font-weight: 500;
-                color: Design.text-secondary;
-                vertical-alignment: center;
-                // Satu baris + elide, seperti C# ("StatusText" TextBlock
-                // tanpa TextWrapping). Sebelum ini wrap: word-wrap bikin
-                // teks jadi 3 baris dan mendorong Simpan ke baris sendiri
-                // di 900px (10 Des 2026).
-                min-width: 80px;
+            // Status: SATU baris + auto-scroll (marquee) bila teks lebih
+            // panjang dari ruang. Sebelumnya elide → info hilang; wrap →
+            // Simpan terdorong baris kedua (keluhan abeng 11 Des 2026).
+            Rectangle {
                 horizontal-stretch: 1;
-                overflow: elide;
+                min-width: 90px;
+                height: 18px;
+                clip: true;
+                background: transparent;
+
+                // Kelebihan lebar teks terhadap kotak (0 = muat, tanpa scroll)
+                property <length> over: max(0px, status-label.preferred-width - self.width);
+                changed over => { root.status-over = self.over; root.status-shift = 0px; root.status-dir-left = true; }
+
+                status-label := Text {
+                    text: root.status-text;
+                    width: status-label.preferred-width;
+                    height: 100%;
+                    x: root.status-shift;
+                    font-size: 11.5px;
+                    font-weight: 500;
+                    color: Design.text-secondary;
+                    vertical-alignment: center;
+                    wrap: no-wrap;
+                }
             }
 
             // Zoom (C# footer: −, persen P0, +).
@@ -1528,6 +1586,7 @@ export component SpreadsheetComponent inherits Rectangle {
                 small: true;
                 height-override: 26px;
                 clicked => { root.commit-save(); }
+            }
             }
         }
     }

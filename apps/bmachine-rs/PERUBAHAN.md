@@ -1,3 +1,39 @@
+### 0.3.75b — layout spreadsheet disamakan dengan C#
+
+- **Keluhan abeng:** "kurang lebih layout nya sama seperti C# saja tata letak
+  tombol dll nya" + "karena ini dipanggil sudah new window harusnya tidak ada
+  lagi tombol buka new window".
+- **Header (C# `SpreadsheetView.axaml` Grid Row 0):** judul + pemisah + grup
+  filter tanggal (TODAY / Pilih Tanggal / X) menempel KIRI, kotak cari
+  menempel KANAN (spacer `*`). Sebelumnya kotak cari melebar di tengah.
+  Band header kini `Rectangle` berlatar `card-bg` dengan padding 10/4 dan
+  garis bawah 1px (C# `BorderThickness="0,0,0,1"`), menempel tepi window.
+- **Tombol "BUKA WINDOW BARU" dihapus** dari view spreadsheet (header besar
+  "SPREADSHEET 1 Google Sheet (service account)" di `modul.slint` ikut dibuang)
+  — sheet sudah tampil di window sendiri, jadi tombol itu tidak relevan.
+  Ikon external-link/popout di toolbar `SpreadsheetComponent` juga dibuang.
+- **Footer (C# Grid Row 2):** band `Rectangle` berlatar `card-bg` + garis atas
+  1px, padding 10/6. Isi tetap: status (marquee) di kiri, zoom/kolom/refresh/
+  Simpan di kanan.
+- **Area grid:** dibungkus `VerticalLayout` ber-padding 10px kiri-kanan + 6px
+  bawah supaya kotak grid tidak menempel frame (C# Grid Row=1).
+- `cargo check` bersih (0 error) setelah 3 iterasi perbaikan sintaks Slint
+  (`margin-*` tidak ada di Rectangle, `width` + `min-width` tidak boleh
+  bersamaan, `padding-*` hanya berlaku pada elemen layout).
+
+## 0.3.75 — 11 Des 2026: status footer SATU baris + auto-scroll (marquee)
+
+- **Keluhan abeng:** "bawahnya dibuat 1 baris saja teksnya, jika terpotong
+  dibuat otomatis scroll gitu aja dah atau dipersingkat informasinya".
+- Status footer sekarang dibungkus `Rectangle { clip: true }` setinggi 18px;
+  `Text` di dalamnya memakai lebar preferensinya sendiri (tidak wrap, tidak
+  elide) dan digeser lewat `Timer` 40ms/1px (ping-pong kiri-kanan).
+- Timer hanya hidup saat teks lebih lebar dari kotak (`status-over > 1px`),
+  jadi teks pendek diam di tempat dan tidak memakan CPU saat muat.
+- Bukti di PC: dua capture 6 detik terpisah menampilkan potongan teks berbeda
+  (`"di-push ke sh…"` → `"udah berubah."`) — marquee benar-benar berjalan.
+- `cargo build --release` exit 0.
+
 ## 0.3.74 — 11 Des 2026: spreadsheet — tombol tak terpotong, dropdown autocomplete, kalender normal, footer ala C#
 
 - **Keluhan abeng:** "semua tombol di spreadsheet jangan terpotong di window kecil,
