@@ -1,3 +1,17 @@
+## 0.3.83 — 11 Des 2026: nav berganti label (bukan gaya) saat ada seleksi
+
+- **Klarifikasi abeng:** "saat checkbox aktif navigation button EDITING/REVISI/
+  SUSULAN berganti menjadi tombol MOVE, tapi tidak mengubah style navigasi
+  button itu sendiri".
+- Pill mengambang (0.3.80–0.3.82) DIBUANG — itu yang bikin tampilan ngaco.
+- Baris nav sekarang: kalau `checked-count == 0` → tiga `TrelloTab` seperti
+  biasa; kalau ada seleksi → tiga `TrelloTab` juga, tapi labelnya
+  **MOVE (n)** (aktif/highlight), **ACC**, dan **BATAL**. Komponen sama,
+  ukuran/posisi sama → tidak ada yang bergeser, gaya tetap konsisten.
+- MOVE (n) → `open-batch-move` (panel MOVE yang SUDAH ADA, judulnya
+  "MOVE n KARTU", konfirmasi memanggil `move-cards` untuk kartu tercentang).
+- ACC → `batch-acc` (pindah ke board/list ACC dari Settings).
+  BATAL → kosongkan seleksi.
 ## 0.3.80 — 11 Des 2026: toolbar seleksi (✓ semua | ACC | Move)
 
 - **Ref abeng:** saat checkbox aktif, navigasi (EDITING/REVISI/SUSULAN)

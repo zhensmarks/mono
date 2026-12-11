@@ -3232,7 +3232,7 @@ export component AppWindow inherits Window {
                         HorizontalLayout {
                             padding: 4px * root.ui-scale;
                             spacing: 2px * root.ui-scale;
-                            TrelloTab {
+                            if root.checked-count == 0 : TrelloTab {
                                 label: "EDITING";
                                 scale: root.ui-scale;
                                 selected: root.list-category == "EDITING";
@@ -3247,7 +3247,7 @@ export component AppWindow inherits Window {
                                     root.toast = "Daftar EDITING — " + root.list-titles.length + " kartu";
                                 }
                             }
-                            TrelloTab {
+                            if root.checked-count == 0 : TrelloTab {
                                 label: "REVISI";
                                 scale: root.ui-scale;
                                 selected: root.list-category == "REVISION";
@@ -3262,7 +3262,7 @@ export component AppWindow inherits Window {
                                     root.toast = "Daftar REVISI — " + root.list-titles.length + " kartu";
                                 }
                             }
-                            TrelloTab {
+                            if root.checked-count == 0 : TrelloTab {
                                 label: "SUSULAN";
                                 scale: root.ui-scale;
                                 selected: root.list-category == "LATE";
@@ -3276,6 +3276,26 @@ export component AppWindow inherits Window {
                                     root.checked-count = 0;
                                     root.toast = "Daftar SUSULAN — " + root.list-titles.length + " kartu";
                                 }
+                            }
+                            // Seleksi aktif: tombol bergaya SAMA dengan tab,
+                            // cuma labelnya berganti (abeng 11 Des 2026).
+                            if root.checked-count > 0 : TrelloTab {
+                                label: "MOVE (" + root.checked-count + ")";
+                                scale: root.ui-scale;
+                                selected: true;
+                                clicked => { root.open-batch-move(); }
+                            }
+                            if root.checked-count > 0 : TrelloTab {
+                                label: "ACC";
+                                scale: root.ui-scale;
+                                selected: false;
+                                clicked => { root.batch-acc(); }
+                            }
+                            if root.checked-count > 0 : TrelloTab {
+                                label: "BATAL";
+                                scale: root.ui-scale;
+                                selected: false;
+                                clicked => { root.list-checked = []; root.checked-count = 0; }
                             }
                         }
                         // Toolbar seleksi (11 Des 2026, ref abeng): saat ada
@@ -3291,70 +3311,7 @@ export component AppWindow inherits Window {
                 // panjang dari Card saat kartu manual ditambahkan).
 
                 list-card := Card {
-                    // Toolbar seleksi = pill MENGAMBANG di dasar daftar (di atas
-                    // status bar). Ukuran EKSPLISIT — dulu width = preferred-width
-                    // layout yang belum punya ukuran -> 0, jadi hanya teksnya yang
-                    // tumpah menimpa kartu (keluhan abeng 11 Des 2026).
-                    if root.checked-count > 0 : Rectangle {
-                        x: (parent.width - self.width) / 2;
-                        y: parent.height - 56px * root.ui-scale;
-                        width: 232px * root.ui-scale;
-                        height: 40px * root.ui-scale;
-                        background: Design.card-bg;
-                        border-color: Design.separator;
-                        border-width: 1px;
-                        border-radius: 12px;
-                        clip: true;
-                        drop-shadow-blur: 14px;
-                        drop-shadow-color: #000000aa;
-                        HorizontalLayout {
-                            padding-left: 10px;
-                            padding-right: 10px;
-                            spacing: 6px * root.ui-scale;
-                            alignment: center;
-                            Rectangle {
-                                width: 16px * root.ui-scale;
-                                height: 16px * root.ui-scale;
-                                background: root.checked-count == root.list-titles.length ? root.list-accent : transparent;
-                                border-color: root.checked-count == root.list-titles.length ? root.list-accent : Design.border-hover;
-                                border-width: 1px;
-                                border-radius: 4px * root.ui-scale;
-                                Text {
-                                    width: 100%; height: 100%;
-                                    text: "✓";
-                                    font-size: 11px * root.ui-scale;
-                                    font-weight: 700;
-                                    color: white;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
-                                    visible: root.checked-count == root.list-titles.length;
-                                }
-                                TouchArea { mouse-cursor: pointer; clicked => { root.list-checked = root.toggle-check-all(root.list-card-ids); } }
-                            }
-                            Rectangle { width: 1px; height: 18px * root.ui-scale; background: Design.separator; }
-                            Btn {
-                                label: "ACC";
-                                variant: "primary";
-                                small: true;
-                                height-override: 26px;
-                                clicked => { root.batch-acc(); }
-                            }
-                            Btn {
-                                label: "Move";
-                                variant: "secondary";
-                                small: true;
-                                height-override: 26px;
-                                clicked => { root.open-batch-move(); }
-                            }
-                            Btn {
-                                label: "×";
-                                variant: "ghost";
-                                small: true;
-                                height-override: 26px;
-                                clicked => { root.list-checked = []; root.checked-count = 0; }
-                            }
-                        }
-                    }
+
 
                     vertical-stretch: 1;
                     Flickable {
