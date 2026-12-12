@@ -22533,10 +22533,13 @@ fn main() -> Result<(), slint::PlatformError> {
         let drag_state: std::rc::Rc<std::cell::RefCell<Option<PanelDragState>>> =
             std::rc::Rc::new(std::cell::RefCell::new(None));
         let drag_timer = std::rc::Rc::new(slint::Timer::default());
+        // Lebar terakhir yang dihitung selama drag (dipakai saat release).
+        let drag_last_w = std::rc::Rc::new(std::cell::Cell::new(0.0f32));
 
         let ui_w_start = ui.as_weak();
         let state_start = drag_state.clone();
         let timer_start = drag_timer.clone();
+        let drag_last_w_start = drag_last_w.clone();
         ui.on_panel_drag_start(move |kind| {
             let Some(u) = ui_w_start.upgrade() else {
                 return;
@@ -22562,6 +22565,7 @@ fn main() -> Result<(), slint::PlatformError> {
             });
             let state_t = state_start.clone();
             let ui_t = ui_w_start.clone();
+            let last_w2 = drag_last_w_start.clone();
             timer_start.start(
                 slint::TimerMode::Repeated,
                 std::time::Duration::from_millis(16),
@@ -22591,12 +22595,16 @@ fn main() -> Result<(), slint::PlatformError> {
                             }
                         }
                         2 => {
+                            // JANGAN ubah lebar panel di sini: tiap perubahan
+                            // memicu relayout seluruh window (dashboard ikut)
+                            // → patah-patah. Cukup gerakkan garis panduan,
+                            // lebar diterapkan sekali saat mouse dilepas.
                             let win_w = u.window().size().width as f32 / u.window().scale_factor();
                             let max_w = (win_w - 200.0).max(180.0);
                             let w = want.clamp(180.0, max_w);
-                            if (w - u.get_log_panel_width()).abs() >= 1.0 {
-                                u.set_log_panel_width(w);
-                            }
+                            last_w2.set(w);
+                            let gx = win_w - 16.0 - w - 8.0;
+                            u.set_resize_ghost_x(gx.max(0.0));
                         }
                         _ => {}
                     }
@@ -22606,6 +22614,7 @@ fn main() -> Result<(), slint::PlatformError> {
 
         let ui_w_end = ui.as_weak();
         let state_end = drag_state.clone();
+        let last_w_end = drag_last_w.clone();
         let timer_end = drag_timer.clone();
         ui.on_panel_drag_end(move || {
             eprintln!("[panel-drag] end");
@@ -22614,7 +22623,14 @@ fn main() -> Result<(), slint::PlatformError> {
             if let (Some(st), Some(u)) = (taken, ui_w_end.upgrade()) {
                 match st.kind {
                     1 => u.invoke_save_trello_detail_w(u.get_trello_detail_w_user()),
-                    2 => u.invoke_save_logpanel_width(u.get_log_panel_width()),
+                    2 => {
+                        let w = last_w_end.get();
+                        if w > 0.0 {
+                            u.set_log_panel_width(w);
+                        }
+                        u.set_resize_ghost_x(-1000.0);
+                        u.invoke_save_logpanel_width(u.get_log_panel_width());
+                    }
                     _ => {}
                 }
             }

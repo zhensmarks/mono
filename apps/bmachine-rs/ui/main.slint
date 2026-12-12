@@ -1541,6 +1541,8 @@ export component AppWindow inherits Window {
     in-out property <bool> app-settings-sidebar-collapsed: false;
     // Drag handle panel samping sedang aktif (bekukan isi panel).
     in-out property <bool> log-panel-dragging: false;
+    // Posisi X garis panduan saat resize panel (logika: tanpa relayout).
+    in-out property <float> resize-ghost-x: -1000.0;
     // Turunan geometri chrome (dipakai titlebar, dashboard, overlay,
     // panel wrapped — supaya satu sumber kebenaran, bukan ternary
     // berulang di tiap elemen):
@@ -5519,6 +5521,19 @@ export component AppWindow inherits Window {
     // bulan). Klik baris sekolah = pilih, klik ganda / tombol
     // "Jadikan Source" = jadikan SOURCE BATCH. Tutup via ×,
     // "Tutup", klik di luar kartu, klik kanan, atau Esc.
+
+    // ===== Garis panduan resize panel (12 Des 2026) =====
+    // Selama handle panel digeser, TIDAK ada lebar yang diubah — hanya
+    // garis 2px ini yang bergerak (murah, tanpa relayout). Lebar panel
+    // baru diterapkan sekali saat tombol mouse dilepas.
+    Rectangle {
+        x: root.resize-ghost-x * 1px - 1px;
+        y: 0px;
+        width: 2px;
+        height: root.height;
+        background: #F59E0B;
+        visible: root.log-panel-dragging && root.resize-ghost-x > -100.0;
+    }
 
     // ===== Burst Sakuga (tema Sakuga, §22.1) — PALING AKHIR supaya
     // paling atas: overlay seluruh window, non-interaktif (klik
