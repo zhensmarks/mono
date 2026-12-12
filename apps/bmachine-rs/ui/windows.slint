@@ -192,6 +192,8 @@ export component ToolboxWindow inherits Window {
     in-out property <[string]> nama-row-original;
     in-out property <[string]> nama-row-new;
     in-out property <[bool]> nama-row-changed;
+    in-out property <bool> nama-options-open: true;
+    in-out property <int> adv-cols: 3;
 
     // --- MantraNama advanced (list mode) ---
     in-out property <string> adv-ref-folder: "";
@@ -260,6 +262,7 @@ export component ToolboxWindow inherits Window {
     callback nama-remove-parentheses();
     callback nama-execute();
     callback nama-clear();
+    callback nama-remove-row(string);
     callback adv-pick-ref();
     callback adv-pick-target();
     callback adv-refresh(int, bool, bool, int);
@@ -431,6 +434,8 @@ export component ToolboxWindow inherits Window {
                     nama-row-original <=> root.nama-row-original;
                     nama-row-new <=> root.nama-row-new;
                     nama-row-changed <=> root.nama-row-changed;
+                    nama-options-open <=> root.nama-options-open;
+                    adv-cols <=> root.adv-cols;
                     adv-ref-folder <=> root.adv-ref-folder;
                     adv-target-folder <=> root.adv-target-folder;
                     adv-filter-index <=> root.adv-filter-index;

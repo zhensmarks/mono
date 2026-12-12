@@ -4392,6 +4392,20 @@ fn wire_toolbox_callbacks(
     {
         let st = state.clone();
         let w_weak = w.as_weak();
+        // Hapus satu item (C# RemoveItem) — dicocokkan lewat nama file.
+        w.on_nama_remove_row(move |name| {
+            let Some(w) = w_weak.upgrade() else {
+                return;
+            };
+            let mut st = st.borrow_mut();
+            let target = name.to_string();
+            st.nama_items.retain(|it| it.original_name != target);
+            toolbox_push_nama_preview(&w, &st);
+        });
+    }
+    {
+        let st = state.clone();
+        let w_weak = w.as_weak();
         w.on_nama_clear(move || {
             let Some(w) = w_weak.upgrade() else {
                 return;

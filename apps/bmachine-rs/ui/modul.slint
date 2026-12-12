@@ -296,6 +296,10 @@ export component ToolboxView inherits Rectangle {
     in-out property <bool> nama-exclude-ext: true;
     in-out property <string> nama-filter: "";
     in-out property <string> nama-status: "Pilih file atau folder sumber terlebih dahulu";
+    // Panel opsi Cari & Ganti bisa dilipat (C# ToggleOptions).
+    in-out property <bool> nama-options-open: true;
+    // Jumlah kolom grid thumbnail (C# ColumnOptions: 2/3/4).
+    in-out property <int> adv-cols: 3;
     in-out property <bool> nama-advanced: false;
     in-out property <[string]> nama-row-original;
     in-out property <[string]> nama-row-new;
@@ -373,6 +377,7 @@ export component ToolboxView inherits Rectangle {
     callback nama-remove-parentheses();
     callback nama-execute();
     callback nama-clear();
+    callback nama-remove-row(string);
     // MantraNama advanced
     callback adv-pick-ref();
     callback adv-pick-target();
@@ -676,6 +681,21 @@ export component ToolboxView inherits Rectangle {
                                     selected: root.adv-thumb-mode;
                                     clicked => { root.adv-mode-changed(true); }
                                 }
+                                if root.adv-thumb-mode : OptionChip {
+                                    label: "2";
+                                    selected: root.adv-cols == 2;
+                                    clicked => { root.adv-cols = 2; }
+                                }
+                                if root.adv-thumb-mode : OptionChip {
+                                    label: "3";
+                                    selected: root.adv-cols == 3;
+                                    clicked => { root.adv-cols = 3; }
+                                }
+                                if root.adv-thumb-mode : OptionChip {
+                                    label: "4";
+                                    selected: root.adv-cols == 4;
+                                    clicked => { root.adv-cols = 4; }
+                                }
                                 Rectangle { horizontal-stretch: 1; }
                                 Text {
                                     text: root.nama-advanced ? "Samakan nama file: kiri = referensi, kanan = target" : "Cari & ganti nama file";
@@ -719,6 +739,11 @@ export component ToolboxView inherits Rectangle {
                                                 color: Design.text-muted;
                                                 vertical-alignment: center;
                                             }
+                                        }
+                                        Btn {
+                                            label: root.nama-options-open ? "SEMBUNYIKAN OPSI" : "OPSI LANJUTAN";
+                                            variant: "ghost";
+                                            clicked => { root.nama-options-open = !root.nama-options-open; }
                                         }
                                         TextField {
                                             text: root.nama-filter;
@@ -775,6 +800,19 @@ export component ToolboxView inherits Rectangle {
                                                                 vertical-alignment: center;
                                                                 overflow: elide;
                                                             }
+                                                            TouchArea {
+                                                                width: 20px;
+                                                                height: 20px;
+                                                                mouse-cursor: pointer;
+                                                                clicked => { root.nama-remove-row(orig); }
+                                                                SvgIcon {
+                                                                    name: "x";
+                                                                    size: 11px;
+                                                                    icon-color: Design.text-muted;
+                                                                    x: (parent.width - self.width) / 2;
+                                                                    y: (parent.height - self.height) / 2;
+                                                                }
+                                                            }
                                                         }
                                                     }
                                                 }
@@ -788,7 +826,7 @@ export component ToolboxView inherits Rectangle {
                                         }
                                     }
                                 }
-                                Card {
+                                if root.nama-options-open : Card {
                                     VerticalLayout {
                                         padding: Design.space-md;
                                         spacing: Design.space-md;
@@ -1085,11 +1123,11 @@ export component ToolboxView inherits Rectangle {
                                                 content-height: ref-thumb-grid.height;
                                                 ref-thumb-grid := Rectangle {
                                                     width: 100%;
-                                                    height: Math.max(1.0, Math.ceil(root.adv-ref-thumbs.length / 3)) * 132px;
+                                                    height: Math.max(1.0, Math.ceil(root.adv-ref-thumbs.length / root.adv-cols)) * 132px;
                                                     for img[i] in root.adv-ref-thumbs : Rectangle {
-                                                        x: Math.mod(i, 3) * (parent.width / 3);
-                                                        y: (i / 3) * 132px;
-                                                        width: parent.width / 3;
+                                                        x: Math.mod(i, root.adv-cols) * (parent.width / root.adv-cols);
+                                                        y: Math.floor(i / root.adv-cols) * 132px;
+                                                        width: parent.width / root.adv-cols;
                                                         height: 132px;
                                                         background: transparent;
                                                         VerticalLayout {
@@ -1217,11 +1255,11 @@ export component ToolboxView inherits Rectangle {
                                                 content-height: tgt-thumb-grid.height;
                                                 tgt-thumb-grid := Rectangle {
                                                     width: 100%;
-                                                    height: Math.max(1.0, Math.ceil(root.adv-tgt-thumbs.length / 3)) * 132px;
+                                                    height: Math.max(1.0, Math.ceil(root.adv-tgt-thumbs.length / root.adv-cols)) * 132px;
                                                     for img[i] in root.adv-tgt-thumbs : Rectangle {
-                                                        x: Math.mod(i, 3) * (parent.width / 3);
-                                                        y: (i / 3) * 132px;
-                                                        width: parent.width / 3;
+                                                        x: Math.mod(i, root.adv-cols) * (parent.width / root.adv-cols);
+                                                        y: Math.floor(i / root.adv-cols) * 132px;
+                                                        width: parent.width / root.adv-cols;
                                                         height: 132px;
                                                         background: transparent;
                                                         VerticalLayout {
