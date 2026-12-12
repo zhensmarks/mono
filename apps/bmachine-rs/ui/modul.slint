@@ -110,6 +110,40 @@ component MiniProgress inherits Rectangle {
     }
 }
 
+// Kotak drop-zone (C# `Border.DropZoneBox`): kotak input besar
+// dengan ajakan "Seret (Drag & Drop) ..." di tengah; border jadi
+// accent saat hover. Dipakai PsdBucin + MantraGanda + MantraNama.
+component DropBox inherits Rectangle {
+    in property <string> label;
+    in property <string> icon-name: "folder-open";
+    height: 68px;
+    background: db-touch.has-hover ? Design.bg-hover : Design.bg-input;
+    border-color: db-touch.has-hover ? Design.accent : Design.separator;
+    border-width: 1px;
+    border-radius: Design.radius-sm;
+
+    db-touch := TouchArea {
+        width: 100%; height: 100%;
+    }
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 6px;
+        SvgIcon {
+            name: root.icon-name;
+            size: 20px;
+            icon-color: Design.accent;
+        }
+        Text {
+            text: root.label;
+            font-size: 12px;
+            font-weight: 600;
+            color: Design.text-primary;
+            horizontal-alignment: center;
+        }
+    }
+}
+
 // ================= TOOLBOX =================
 // Tab MantraNama / MantraGanda / PsdBucin (BMACHINE_ALUR_APLIKASI.md §4.5).
 // ================= TOOLBOX =================
@@ -556,11 +590,10 @@ export component ToolboxView inherits Rectangle {
                             vertical-alignment: center;
                         }
                     }
-                    if root.show-breadcrumb : Text {
-                        text: "›";
-                        font-size: Design.font-body;
-                        color: Design.text-muted;
-                        vertical-alignment: center;
+                    if root.show-breadcrumb : Rectangle {
+                        width: 1px;
+                        height: 14px;
+                        background: Design.separator;
                     }
                     Text {
                         text: root.module-title;
@@ -606,7 +639,7 @@ export component ToolboxView inherits Rectangle {
                                 height: 36px;
                                 spacing: Design.space-sm;
                                 Text {
-                                    text: "Mode Lanjutan";
+                                    text: "ADVANCED MODE";
                                     font-size: Design.font-body;
                                     font-weight: 600;
                                     color: Design.text-secondary;
@@ -622,7 +655,7 @@ export component ToolboxView inherits Rectangle {
                                 }
                                 Rectangle { horizontal-stretch: 1; }
                                 Text {
-                                    text: root.nama-advanced ? "Pasangan referensi ↔ target" : "Cari & ganti nama file";
+                                    text: root.nama-advanced ? "Samakan nama file: kiri = referensi, kanan = target" : "Cari & ganti nama file";
                                     font-size: Design.font-caption;
                                     color: Design.text-muted;
                                     vertical-alignment: center;
@@ -1012,7 +1045,7 @@ export component ToolboxView inherits Rectangle {
                                         VerticalLayout {
                                             padding: Design.space-sm;
                                             spacing: Design.space-xs;
-                                            SectionLabel { text: "REFERENSI"; }
+                                            SectionLabel { text: "REFERENSI KIRI"; }
                                             HSeparator { }
                                             Flickable {
                                                 // Desktop: jangan geser konten dengan drag mouse
@@ -1043,7 +1076,7 @@ export component ToolboxView inherits Rectangle {
                                         VerticalLayout {
                                             padding: Design.space-sm;
                                             spacing: Design.space-xs;
-                                            SectionLabel { text: "PASANGAN"; }
+                                            SectionLabel { text: "USULAN PASANGAN"; }
                                             HSeparator { }
                                             Flickable {
                                                 // Desktop: jangan geser konten dengan drag mouse
@@ -1102,7 +1135,7 @@ export component ToolboxView inherits Rectangle {
                                         VerticalLayout {
                                             padding: Design.space-sm;
                                             spacing: Design.space-xs;
-                                            SectionLabel { text: "TARGET"; }
+                                            SectionLabel { text: "TARGET KANAN"; }
                                             HSeparator { }
                                             Flickable {
                                                 // Desktop: jangan geser konten dengan drag mouse
@@ -1147,21 +1180,30 @@ export component ToolboxView inherits Rectangle {
                                 VerticalLayout {
                                     padding: Design.space-md;
                                     spacing: Design.space-md;
-                                    SectionLabel { text: "FILE / FOLDER MASTER"; }
+                                    SectionLabel { text: "MASTER & OUTPUT"; }
+                                    DropBox {
+                                        label: "Seret (Drag & Drop) file master template ke sini";
+                                        icon-name: "layers";
+                                    }
                                     HorizontalLayout {
                                         height: 36px;
                                         spacing: Design.space-sm;
                                         TextField {
                                             horizontal-stretch: 1;
                                             text: root.ganda-master;
-                                            placeholder: "Path file atau folder master…";
+                                            placeholder: "Path file master template...";
                                             edited(text) => { root.ganda-master = text; root.ganda-refresh(root.ganda-count, root.ganda-start, root.ganda-sep, root.ganda-format, root.ganda-base); }
                                         }
                                         Btn {
-                                            label: "PILIH FILE";
+                                            label: "PILIH";
                                             variant: "secondary";
                                             clicked => { root.ganda-pick-master(); }
                                         }
+                                    }
+                                    SectionLabel { text: "FOLDER DATA (OPSIONAL)"; }
+                                    DropBox {
+                                        label: "Seret (Drag & Drop) folder sumber data bila diperlukan";
+                                        icon-name: "folder";
                                     }
                                     HorizontalLayout {
                                         height: 36px;
@@ -1169,7 +1211,7 @@ export component ToolboxView inherits Rectangle {
                                         TextField {
                                             horizontal-stretch: 1;
                                             text: root.ganda-data;
-                                            placeholder: "Path folder data tambahan (opsional)…";
+                                            placeholder: "Path folder data tambahan (opsional)...";
                                             edited(text) => { root.ganda-data = text; root.ganda-refresh(root.ganda-count, root.ganda-start, root.ganda-sep, root.ganda-format, root.ganda-base); }
                                         }
                                         Btn {
@@ -1219,8 +1261,9 @@ export component ToolboxView inherits Rectangle {
                                         height: 36px;
                                         spacing: Design.space-sm;
                                         Text {
-                                            text: "Jumlah";
-                                            font-size: Design.font-body;
+                                            text: "JUMLAH DUPLIKAT";
+                                            font-size: 11px;
+                                            letter-spacing: 0.6px;
                                             font-weight: 600;
                                             color: Design.text-primary;
                                             vertical-alignment: center;
@@ -1232,8 +1275,9 @@ export component ToolboxView inherits Rectangle {
                                             edited(text) => { root.ganda-count = text; root.ganda-refresh(text, root.ganda-start, root.ganda-sep, root.ganda-format, root.ganda-base); }
                                         }
                                         Text {
-                                            text: "Mulai no.";
-                                            font-size: Design.font-body;
+                                            text: "MULAI DARI NOMOR";
+                                            font-size: 11px;
+                                            letter-spacing: 0.6px;
                                             font-weight: 600;
                                             color: Design.text-primary;
                                             vertical-alignment: center;
@@ -1245,8 +1289,9 @@ export component ToolboxView inherits Rectangle {
                                             edited(text) => { root.ganda-start = text; root.ganda-refresh(root.ganda-count, text, root.ganda-sep, root.ganda-format, root.ganda-base); }
                                         }
                                         Text {
-                                            text: "Pemisah";
-                                            font-size: Design.font-body;
+                                            text: "PEMISAH (_, -, SPASI)";
+                                            font-size: 11px;
+                                            letter-spacing: 0.6px;
                                             font-weight: 600;
                                             color: Design.text-primary;
                                             vertical-alignment: center;
@@ -1258,8 +1303,9 @@ export component ToolboxView inherits Rectangle {
                                             edited(text) => { root.ganda-sep = text; root.ganda-refresh(root.ganda-count, root.ganda-start, text, root.ganda-format, root.ganda-base); }
                                         }
                                         Text {
-                                            text: "Nama dasar";
-                                            font-size: Design.font-body;
+                                            text: "NAMA DASAR (OPSIONAL)";
+                                            font-size: 11px;
+                                            letter-spacing: 0.6px;
                                             font-weight: 600;
                                             color: Design.text-primary;
                                             vertical-alignment: center;
@@ -1277,6 +1323,7 @@ export component ToolboxView inherits Rectangle {
                                         color: Design.text-muted;
                                         wrap: word-wrap;
                                     }
+                                    SectionLabel { text: "PREVIEW HASIL"; }
                                     HorizontalLayout {
                                         height: 36px;
                                         spacing: Design.space-sm;
@@ -1325,71 +1372,111 @@ export component ToolboxView inherits Rectangle {
                             spacing: Design.space-md;
 
                             // --- Setup (bukan viewer) ---
-                            if !root.bucin-viewer : Card {
-                                VerticalLayout {
-                                    padding: Design.space-md;
-                                    spacing: Design.space-md;
-                                    SectionLabel { text: "FOLDER MASTER (PSD) & FOLDER FOTO"; }
-                                    HorizontalLayout {
-                                        height: 36px;
-                                        spacing: Design.space-sm;
-                                        TextField {
-                                            horizontal-stretch: 1;
-                                            text: root.bucin-master;
-                                            placeholder: "Folder master (PSD)…";
-                                            edited(text) => { root.bucin-master = text; }
+                            // --- Setup (bukan viewer) — paritas C#:
+                            // dua kartu terpisah "MASTER & OUTPUT" dan
+                            // "INPUT FOTO", masing-masing punya DropZoneBox
+                            // + baris path + tombol "Pilih" (18 Des 2026).
+                            if !root.bucin-viewer : VerticalLayout {
+                                spacing: Design.space-md;
+
+                                Card {
+                                    VerticalLayout {
+                                        padding: Design.space-md;
+                                        spacing: Design.space-md;
+                                        SectionLabel { text: "MASTER & OUTPUT"; }
+                                        DropBox {
+                                            label: "Seret (Drag & Drop) folder template master PSD ke sini";
+                                            icon-name: "layers";
                                         }
-                                        Btn {
-                                            label: "PILIH FOLDER";
-                                            variant: "secondary";
-                                            clicked => { root.bucin-pick-master(); }
-                                        }
-                                    }
-                                    HorizontalLayout {
-                                        height: 36px;
-                                        spacing: Design.space-sm;
-                                        TextField {
-                                            horizontal-stretch: 1;
-                                            text: root.bucin-photo;
-                                            placeholder: "Folder foto…";
-                                            edited(text) => { root.bucin-photo = text; }
-                                        }
-                                        Btn {
-                                            label: "PILIH FOLDER";
-                                            variant: "secondary";
-                                            clicked => { root.bucin-pick-photo(); }
+                                        HorizontalLayout {
+                                            height: 36px;
+                                            spacing: Design.space-sm;
+                                            TextField {
+                                                horizontal-stretch: 1;
+                                                text: root.bucin-master;
+                                                placeholder: "Path folder master PSD...";
+                                                edited(text) => { root.bucin-master = text; }
+                                            }
+                                            Btn {
+                                                label: "PILIH";
+                                                variant: "secondary";
+                                                clicked => { root.bucin-pick-master(); }
+                                            }
                                         }
                                     }
-                                    HorizontalLayout {
-                                        height: 36px;
+                                }
+
+                                Card {
+                                    VerticalLayout {
+                                        padding: Design.space-md;
+                                        spacing: Design.space-md;
+                                        SectionLabel { text: "INPUT FOTO"; }
+                                        DropBox {
+                                            label: "Seret (Drag & Drop) folder foto JPG sumber ke sini";
+                                            icon-name: "image";
+                                        }
+                                        HorizontalLayout {
+                                            height: 36px;
+                                            spacing: Design.space-sm;
+                                            TextField {
+                                                horizontal-stretch: 1;
+                                                text: root.bucin-photo;
+                                                placeholder: "Path folder foto JPG...";
+                                                edited(text) => { root.bucin-photo = text; }
+                                            }
+                                            Btn {
+                                                label: "PILIH";
+                                                variant: "secondary";
+                                                clicked => { root.bucin-pick-photo(); }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Kartu progress (C# "MEMPROSES") — hanya saat jalan.
+                                if root.bucin-running : Card {
+                                    VerticalLayout {
+                                        padding: Design.space-md;
                                         spacing: Design.space-sm;
-                                        Btn {
-                                            label: "MULAI MANUAL";
-                                            variant: "primary";
-                                            enabled: !root.bucin-running;
-                                            clicked => { root.bucin-start-manual(); }
-                                        }
-                                        Btn {
-                                            label: "PROSES FILE FOTO…";
-                                            variant: "secondary";
-                                            enabled: !root.bucin-running;
-                                            clicked => { root.bucin-process-file(); }
-                                        }
-                                        Rectangle { horizontal-stretch: 1; }
+                                        SectionLabel { text: "MEMPROSES"; }
+                                        MiniProgress { frac: root.bucin-progress; }
                                         Text {
-                                            text: root.bucin-running ? root.bucin-step + " / " + root.bucin-max : "";
+                                            text: root.bucin-step + " / " + root.bucin-max;
                                             font-size: Design.font-body;
-                                            font-weight: 600;
                                             color: Design.text-secondary;
-                                            vertical-alignment: center;
                                         }
                                     }
-                                    if root.bucin-running : MiniProgress { frac: root.bucin-progress; }
-                                    Text {
-                                        text: root.bucin-status;
-                                        font-size: Design.font-body;
-                                        color: Design.text-secondary;
-                                        wrap: word-wrap;
+                                }
+
+                                // Action bar (C#: status kiri, tombol kanan).
+                                Card {
+                                    VerticalLayout {
+                                        padding: Design.space-md;
+                                        spacing: Design.space-sm;
+                                        HorizontalLayout {
+                                            height: 36px;
+                                            spacing: Design.space-sm;
+                                            Text {
+                                                horizontal-stretch: 1;
+                                                text: root.bucin-status;
+                                                font-size: Design.font-body;
+                                                color: Design.text-secondary;
+                                                vertical-alignment: center;
+                                                overflow: elide;
+                                            }
+                                            Btn {
+                                                label: "MULAI";
+                                                variant: "primary";
+                                                enabled: !root.bucin-running;
+                                                clicked => { root.bucin-start-manual(); }
+                                            }
+                                            Btn {
+                                                label: "PROSES FILE FOTO…";
+                                                variant: "secondary";
+                                                enabled: !root.bucin-running;
+                                                clicked => { root.bucin-process-file(); }
+                                            }
+                                        }
                                     }
                                 }
                             }
