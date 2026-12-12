@@ -16132,7 +16132,10 @@ fn main() -> Result<(), slint::PlatformError> {
     // QA/report helper: membuka state tertentu lewat argumen startup, tanpa
     // menyuntik klik mouse/keyboard ke user. Dipakai runner screenshot VM;
     // tidak ada efek bila aplikasi dijalankan normal (tanpa argumen).
-    let mut no_splash = false;
+    // Splash DIMATIKAN default (12 Des 2026, permintaan abeng: aplikasi
+    // sudah stabil tanpa splash). Aktifkan lagi hanya bila dipanggil
+    // eksplisit dengan --splash (QA/debug).
+    let mut no_splash = true;
     let mut radial_test = false;
     let mut toolbox_test = false;
     let mut simulate_hotkey = false;
@@ -16191,6 +16194,8 @@ fn main() -> Result<(), slint::PlatformError> {
             ui.set_show_flyout(true);
         } else if arg == "--no-splash" {
             no_splash = true;
+        } else if arg == "--splash" {
+            no_splash = false;
         } else if arg == "--radial-test" {
             radial_test = true;
         } else if arg == "--toolbox" {

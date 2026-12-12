@@ -1131,16 +1131,18 @@ export component AppWindow inherits Window {
     // custom 28px (app-chrome). Tampilan yang hilang/terpotong di ukuran
     // sangat kecil itu wajar — user menyesuaikan sendiri.
     min-width: Design.window-min-width;
-    // Zona resize tepi (1 Des 2026, keluhan snap/resize): Slint
-    // 1.19.1 sudah menangani resize window frameless, tapi lebar zona
-    // dibaca dari properti ini yang default-nya 0 — tanpa ini resize
-    // dari tepi/sudut tidak pernah terpicu walau window resizable.
-    resize-border-width: 8px;
+    // Zona resize tepi — HANYA untuk frameless. Chrome native punya
+    // border OS sendiri; zona 8px di dalamnya mencuri klik resize dan
+    // membuat window terasa "nyangkut" (stabilitas chrome, 12 Des 2026).
+    resize-border-width: root.app-chrome == "native" ? 0px : 8px;
     title: "BmaSlint";
     // Icon aplikasi (bunglon, abeng 29 Nov 2026): tampil di titlebar
     // + taskbar. Path relatif terhadap file .slint ini.
     icon: @image-url("../assets/icon/chameleon_128.png");
-    background: transparent;
+    // Native: latar OPAQUE (tanpa ini area klien transparan di atas
+    // frame OS → kedip hitam/tepi aneh saat maximize/snap). Frameless
+    // tetap transparan supaya sudut rounded terlihat.
+    background: root.app-chrome == "native" ? Design.app-bg : transparent;
     default-font-family: Design.font-family;
 
     in-out property <string> current-tab: "HOME";
