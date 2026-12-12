@@ -3843,7 +3843,12 @@ export component AppWindow inherits Window {
             // log-resize-handle). Sembunyi saat single-view (detail
             // layar penuh) atau panel tertutup.
             trello-detail-resize := Rectangle {
-                x: parent.width - root.trello-detail-w - 8px;
+                // Posisi DI-FREEZE selama drag: kalau x ikut berubah tiap
+                // lebar berubah, `mouse-x` relatif handle bergeser juga →
+                // panel bergerak 2x kursor (terlalu sensitif). Freeze =
+                // delta 1:1 dengan kursor.
+                x: detail-resize-touch.dragging ? detail-resize-touch.freeze-x
+                   : parent.width - root.trello-detail-w - 8px;
                 y: 0; width: 8px; height: 100%;
                 visible: root.current-tab == "HOME" && root.trello-panel-open && !root.trello-single-view;
                 background: transparent;
@@ -3860,9 +3865,11 @@ export component AppWindow inherits Window {
                     // 2026). `handle-abs` = x handle + mouse-x = posisi
                     // kursor di koordinat induk, tidak terpengaruh.
                     property <length> press-abs: 0px;
+                    property <length> freeze-x: 0px;
                     pointer-event(ev) => {
                         if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
                             self.press-x = self.mouse-x;
+                            self.freeze-x = trello-detail-resize.x;
                             self.press-abs = trello-detail-resize.x + self.mouse-x;
                             self.start-w = root.trello-detail-w;
                             self.dragging = true;
@@ -3872,9 +3879,9 @@ export component AppWindow inherits Window {
                                 root.save-trello-detail-w(root.trello-detail-w-user);
                             }
                         } else if (ev.kind == PointerEventKind.move && self.dragging) {
-                            // Handle di tepi kiri panel: geser kiri =
-                            // panel melebar (abs − press-abs negatif).
-                            root.trello-detail-w-user = clamp(self.start-w - ((trello-detail-resize.x + self.mouse-x) - self.press-abs), 320px, 650px);
+                            // Handle absolute di-freeze saat drag → delta
+                            // mix mouse-x == gerak kursor nyata (1:1).
+                            root.trello-detail-w-user = clamp(self.start-w - (self.mouse-x - self.press-x), 320px, 650px);
                         }
                     }
                 }
@@ -4177,7 +4184,10 @@ export component AppWindow inherits Window {
                         } else if (ev.kind == PointerEventKind.move && self.dragging) {
                             // Handle di tepi kiri panel: geser kiri =
                             // panel melebar (delta negatif).
-                            root.log-panel-width = max(180px, min(root.width - 200px, root.log-panel-width - ((log-resize-handle.x + self.mouse-x) - self.press-abs)));
+                            // Handle ikut bergeser saat lebar berubah → delta terukur 2x gerak
+                            // kursor (panel lari 2x = "terlalu sensitif").
+                            // Faktor 0.5 mengembalikannya ke 1:1.
+                            root.log-panel-width = max(180px, min(root.width - 200px, root.log-panel-width - 0.5 * ((log-resize-handle.x + self.mouse-x) - self.press-abs)));
                         }
                     }
                 }

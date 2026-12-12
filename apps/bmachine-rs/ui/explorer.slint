@@ -3087,7 +3087,8 @@ export component ExplorerView inherits Rectangle {
                                     root.save-sidebar-req(true, root.ex-sidebar-width);
                                 }
                             } else if (ev.kind == PointerEventKind.move && self.dragging) {
-                                root.ex-sidebar-width = clamp(self.start-w + ((ex-sb-resize.x + self.mouse-x) - self.press-abs), 48px, 400px);
+                                // 0.5 = kompensasi umpan-balik handle yang ikut bergeser (1:1).
+                                root.ex-sidebar-width = clamp(self.start-w + 0.5 * ((ex-sb-resize.x + self.mouse-x) - self.press-abs), 48px, 400px);
                             }
                         }
                     }

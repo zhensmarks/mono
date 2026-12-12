@@ -2014,7 +2014,8 @@ export component CardListWindow inherits Window {
                         } else if (ev.kind == PointerEventKind.move && self.dragging) {
                             // Handle di tepi kiri panel: geser kiri =
                             // panel melebar (delta negatif).
-                            root.detail-w-user = clamp(self.start-w - ((tw-resize-handle.x + self.mouse-x) - self.press-abs), 320px, 650px);
+                            // 0.5 = kompensasi umpan-balik handle yang ikut bergeser (1:1).
+                            root.detail-w-user = clamp(self.start-w - 0.5 * ((tw-resize-handle.x + self.mouse-x) - self.press-abs), 320px, 650px);
                         }
                     }
                 }
