@@ -95,6 +95,10 @@ static BATCH_LAST_CLICK: Mutex<Option<(String, String, std::time::Instant)>> =
 // deteksi double-click di Rust, pola sama seperti BATCH_LAST_CLICK
 // (Slint `TouchArea.double-clicked` tidak bisa diandalkan karena
 // model `mb-rows` diganti wholesale tiap push).
+// True selama handle panel samping digeser: push tree MASTER ditahan
+// supaya thumbnail tidak di-decode ulang tiap frame (drag mulus).
+static PANEL_DRAGGING: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 static MASTER_LAST_CLICK: Mutex<Option<(String, String, std::time::Instant)>> =
     Mutex::new(None);
 
@@ -22533,6 +22537,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let drag_state: std::rc::Rc<std::cell::RefCell<Option<PanelDragState>>> =
             std::rc::Rc::new(std::cell::RefCell::new(None));
         let drag_timer = std::rc::Rc::new(slint::Timer::default());
+
         // Lebar terakhir yang dihitung selama drag (dipakai saat release).
         let drag_last_w = std::rc::Rc::new(std::cell::Cell::new(0.0f32));
 
@@ -22558,6 +22563,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 2 => u.get_log_panel_width() as f64,
                 _ => return,
             };
+            PANEL_DRAGGING.store(true, std::sync::atomic::Ordering::Relaxed);
             *state_start.borrow_mut() = Some(PanelDragState {
                 kind,
                 edge_phys: cx as f64 + w0 * scale,
@@ -22595,16 +22601,17 @@ fn main() -> Result<(), slint::PlatformError> {
                             }
                         }
                         2 => {
-                            // JANGAN ubah lebar panel di sini: tiap perubahan
-                            // memicu relayout seluruh window (dashboard ikut)
-                            // → patah-patah. Cukup gerakkan garis panduan,
-                            // lebar diterapkan sekali saat mouse dilepas.
+                            // Realtime (12 Des 2026): lebar panel langsung
+                            // di-set. Isi panel dibekukan (drag-frozen) dan
+                            // push tree ditahan selama drag → tidak ada
+                            // re-layout/re-decode per frame.
                             let win_w = u.window().size().width as f32 / u.window().scale_factor();
                             let max_w = (win_w - 200.0).max(180.0);
                             let w = want.clamp(180.0, max_w);
                             last_w2.set(w);
-                            let gx = win_w - 16.0 - w - 8.0;
-                            u.set_resize_ghost_x(gx.max(0.0));
+                            if (w - u.get_log_panel_width()).abs() >= 0.5 {
+                                u.set_log_panel_width(w);
+                            }
                         }
                         _ => {}
                     }
@@ -22616,20 +22623,26 @@ fn main() -> Result<(), slint::PlatformError> {
         let state_end = drag_state.clone();
         let last_w_end = drag_last_w.clone();
         let timer_end = drag_timer.clone();
+        let tree_end = master_tree_state.clone();
         ui.on_panel_drag_end(move || {
             eprintln!("[panel-drag] end");
             timer_end.stop();
+            PANEL_DRAGGING.store(false, std::sync::atomic::Ordering::Relaxed);
             let taken = state_end.borrow_mut().take();
             if let (Some(st), Some(u)) = (taken, ui_w_end.upgrade()) {
                 match st.kind {
                     1 => u.invoke_save_trello_detail_w(u.get_trello_detail_w_user()),
                     2 => {
-                        let w = last_w_end.get();
-                        if w > 0.0 {
-                            u.set_log_panel_width(w);
-                        }
-                        u.set_resize_ghost_x(-1000.0);
                         u.invoke_save_logpanel_width(u.get_log_panel_width());
+                        // Push tree SEKALI setelah lebar final: kolom
+                        // thumbnail mengikuti lebar baru, tanpa decode
+                        // ulang selama drag.
+                        let cols = master_tree::master_thumb_columns(
+                            u.get_log_panel_width(),
+                        ) as i32;
+                        u.set_mb_cols(cols);
+                        let t = tree_end.lock().unwrap();
+                        push_master_tree_to_ui(&u, &t);
                     }
                     _ => {}
                 }
@@ -29613,6 +29626,11 @@ fn main() -> Result<(), slint::PlatformError> {
             // push walau jumlah kolom tidak berubah. Tanpa ini, debounce
             // 140ms membuat panel tetap kosong (keluhan 12 Des 2026).
             let empty = ui.get_mb_rows().row_count() == 0;
+            // Sedang drag resize panel: catat kolom saja, jangan push.
+            if PANEL_DRAGGING.load(std::sync::atomic::Ordering::Relaxed) {
+                ui.set_mb_cols(cols);
+                return;
+            }
             if cols == ui.get_mb_cols() && !empty {
                 return;
             }

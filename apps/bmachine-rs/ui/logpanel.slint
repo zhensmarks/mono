@@ -464,6 +464,19 @@ export component LogPanelView inherits Rectangle {
     // (BatchVM.IsDocFloating di C#). MASTER selalu tampil.
     in property <bool> show-explorer-tab: true;
     in property <bool> show-doc-tab: true;
+    // Tab fallback (12 Des 2026): kalau tab FILES dimatikan di Settings
+    // dan tab aktif masih EXPLORER, panel jadi kosong sampai diklik.
+    // Pindah otomatis ke tab yang tersedia (DOC dulu, lalu MASTER).
+    init => {
+        if (!root.show-explorer-tab && root.panel-tab == "EXPLORER") {
+            root.panel-tab = root.show-doc-tab ? "DOC" : "MASTER";
+        }
+    }
+    changed show-explorer-tab => {
+        if (!root.show-explorer-tab && root.panel-tab == "EXPLORER") {
+            root.panel-tab = root.show-doc-tab ? "DOC" : "MASTER";
+        }
+    }
     // Folder terpilih di daftar compact (untuk Kirim ke BATCH).
     in-out property <string> ex-sel-path: "";
     // Isi Explorer compact dari Rust (array sejajar ex-it-* AppWindow).
