@@ -1341,6 +1341,9 @@ export component SettingsView inherits Rectangle {
     // State lokal editor radial (bukan DB): halaman yang ditampilkan
     // + isi field rincian slot terpilih + konfirmasi dua-klik.
     property <int> radial-editor-page: 0;
+    // Pemilih posisi saat menambah template (12 Des 2026): user yang
+    // menentukan slot tujuan, bukan app memilih posisi kosong pertama.
+    in-out property <bool> radial-add-chooser-open: false;
     property <string> radial-edit-label: "";
     property <string> radial-edit-short: "";
     property <string> radial-edit-icon: "";
@@ -6481,21 +6484,79 @@ for i in root.shortcut-ids.length : ShortcutRow {
                                     }
                                 }
 
+                                // Pemilih posisi simpan template (12 Des 2026):
+                                // user memilih halaman + sudut sendiri.
+                                if root.radial-add-chooser-open : Rectangle {
+                                    background: Design.bg-hover;
+                                    border-color: Design.separator;
+                                    border-width: 1px;
+                                    border-radius: Design.radius-sm;
+                                    VerticalLayout {
+                                        padding: 10px;
+                                        spacing: 8px;
+                                        Text {
+                                            text: "SIMPAN TEMPLATE DI POSISI:";
+                                            font-size: Design.font-caption;
+                                            font-weight: 600;
+                                            color: Design.text-secondary;
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            OptionChip {
+                                                label: "HALAMAN 1";
+                                                horizontal-stretch: 1;
+                                                selected: root.radial-editor-page == 0;
+                                                clicked => { root.radial-editor-page = 0; root.radial-sel-idx = -1; root.radial-load-selected(); }
+                                            }
+                                            OptionChip {
+                                                label: "HALAMAN 2";
+                                                horizontal-stretch: 1;
+                                                selected: root.radial-editor-page == 1;
+                                                clicked => { root.radial-editor-page = 1; root.radial-sel-idx = -1; root.radial-load-selected(); }
+                                            }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            for pos in 4 : OptionChip {
+                                                label: root.radial-angle-labels[pos] + (root.radial-slot-ids[root.radial-editor-page * 8 + pos] == "" ? "" : " •");
+                                                horizontal-stretch: 1;
+                                                selected: false;
+                                                                                                clicked => {
+                                                    root.radial-slot-add(root.radial-editor-page * 8 + pos);
+                                                    root.radial-add-chooser-open = false;
+                                                    root.radial-load-selected();
+                                                }
+                                            }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            for pos2 in 4 : OptionChip {
+                                                label: root.radial-angle-labels[pos2 + 4] + (root.radial-slot-ids[root.radial-editor-page * 8 + pos2 + 4] == "" ? "" : " •");
+                                                horizontal-stretch: 1;
+                                                selected: false;
+                                                                                                clicked => {
+                                                    root.radial-slot-add(root.radial-editor-page * 8 + pos2 + 4);
+                                                    root.radial-add-chooser-open = false;
+                                                    root.radial-load-selected();
+                                                }
+                                            }
+                                        }
+                                        Text {
+                                            text: "Posisi yang sudah terisi tidak bisa dipilih. Pindah slot pakai ↑ / ↓, atau kosongkan dulu.";
+                                            font-size: Design.font-caption;
+                                            color: Design.text-muted;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+                                }
+
                                 // Aksi template.
                                 HorizontalLayout {
                                     spacing: 8px;
                                     Btn {
-                                        label: "TAMBAH SLOT";
+                                        label: root.radial-add-chooser-open ? "TUTUP PILIH POSISI" : "TAMBAH SLOT…";
                                         variant: "secondary";
-                                        clicked => {
-                                            let p: int = root.radial-first-empty-pos();
-                                            if (p < 0) {
-                                                root.toast("Halaman penuh (8 slot)");
-                                            } else {
-                                                root.radial-slot-add(root.radial-editor-page * 8 + p);
-                                                root.radial-load-selected();
-                                            }
-                                        }
+                                        clicked => { root.radial-add-chooser-open = !root.radial-add-chooser-open; }
                                     }
                                     Btn {
                                         label: root.radial-confirm-clear ? "YAKIN HAPUS SEMUA?" : "HAPUS SEMUA TEMPLATE";
