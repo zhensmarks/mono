@@ -1368,6 +1368,11 @@ export component AppWindow inherits Window {
     // FancyZones bekerja dengan chrome custom (drag manual
     // `set_position` tidak dikenali OS sebagai caption drag).
     callback win-drag-start();
+    // Drag pembatas panel kanan mengikuti kursor OS absolut (12 Des 2026):
+    // Slint hanya memberi posisi relatif handle, dan handle bergeser saat
+    // lebar berubah -> delta terasa 2x. Rust mem-poll GetCursorPos tiap 8ms.
+    callback panel-drag-start(int);
+    callback panel-drag-end();
     callback open-new-sheet-window();
     callback open-new-card-window(string);
     // Buka komentar kartu terpilih di CommentWindow (window OS
@@ -3843,12 +3848,7 @@ export component AppWindow inherits Window {
             // log-resize-handle). Sembunyi saat single-view (detail
             // layar penuh) atau panel tertutup.
             trello-detail-resize := Rectangle {
-                // Posisi DI-FREEZE selama drag: kalau x ikut berubah tiap
-                // lebar berubah, `mouse-x` relatif handle bergeser juga →
-                // panel bergerak 2x kursor (terlalu sensitif). Freeze =
-                // delta 1:1 dengan kursor.
-                x: detail-resize-touch.dragging ? detail-resize-touch.freeze-x
-                   : parent.width - root.trello-detail-w - 8px;
+                x: parent.width - root.trello-detail-w - 8px;
                 y: 0; width: 8px; height: 100%;
                 visible: root.current-tab == "HOME" && root.trello-panel-open && !root.trello-single-view;
                 background: transparent;
@@ -3864,24 +3864,15 @@ export component AppWindow inherits Window {
                     // umpan balik → drag tersendat/glitch (keluhan 4 Des
                     // 2026). `handle-abs` = x handle + mouse-x = posisi
                     // kursor di koordinat induk, tidak terpengaruh.
-                    property <length> press-abs: 0px;
-                    property <length> freeze-x: 0px;
                     pointer-event(ev) => {
                         if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
-                            self.press-x = self.mouse-x;
-                            self.freeze-x = trello-detail-resize.x;
-                            self.press-abs = trello-detail-resize.x + self.mouse-x;
-                            self.start-w = root.trello-detail-w;
                             self.dragging = true;
+                            root.panel-drag-start(1);
                         } else if (ev.kind == PointerEventKind.up) {
                             if (self.dragging) {
                                 self.dragging = false;
-                                root.save-trello-detail-w(root.trello-detail-w-user);
+                                root.panel-drag-end();
                             }
-                        } else if (ev.kind == PointerEventKind.move && self.dragging) {
-                            // Handle absolute di-freeze saat drag → delta
-                            // mix mouse-x == gerak kursor nyata (1:1).
-                            root.trello-detail-w-user = clamp(self.start-w - (self.mouse-x - self.press-x), 320px, 650px);
                         }
                     }
                 }
@@ -4163,31 +4154,16 @@ export component AppWindow inherits Window {
                 // klik apa pun (tanpa TouchArea).
                 if !root.log-panel-collapsed : handle-touch := TouchArea {
                     mouse-cursor: ew-resize;
-                    property <length> press-x: 0px;
                     property <bool> dragging: false;
-                    // Delta dari kursor ABSOLUT (x handle + mouse-x) —
-                    // handle bergeser saat lebar panel berubah, jadi
-                    // `mouse-x` relatif menghasilkan umpan balik →
-                    // drag tersendat (perbaikan 4 Des 2026, pola sama
-                    // dengan handle panel detail Trello).
-                    property <length> press-abs: 0px;
                     pointer-event(ev) => {
                         if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
-                            self.press-x = self.mouse-x;
-                            self.press-abs = log-resize-handle.x + self.mouse-x;
                             self.dragging = true;
+                            root.panel-drag-start(2);
                         } else if (ev.kind == PointerEventKind.up) {
                             if (self.dragging) {
                                 self.dragging = false;
-                                root.save-logpanel-width(root.log-panel-width);
+                                root.panel-drag-end();
                             }
-                        } else if (ev.kind == PointerEventKind.move && self.dragging) {
-                            // Handle di tepi kiri panel: geser kiri =
-                            // panel melebar (delta negatif).
-                            // Handle ikut bergeser saat lebar berubah → delta terukur 2x gerak
-                            // kursor (panel lari 2x = "terlalu sensitif").
-                            // Faktor 0.5 mengembalikannya ke 1:1.
-                            root.log-panel-width = max(180px, min(root.width - 200px, root.log-panel-width - 0.5 * ((log-resize-handle.x + self.mouse-x) - self.press-abs)));
                         }
                     }
                 }

@@ -22456,6 +22456,97 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
+    // ---- Drag pembatas panel kanan (12 Des 2026): ikut kursor OS
+    // ABSOLUT, bukan posisi relatif handle. Handle bergeser tiap lebar
+    // berubah sehingga delta Slint terukur ~2x gerak kursor (keluhan:
+    // "masih sensitif, tidak stabil mengikuti kursor"). Di sini Rust
+    // mem-poll GetCursorPos tiap 8 ms → lebar = tepi_kanan − kursor.
+    {
+        struct PanelDragState {
+            kind: i32,
+            edge_phys: f64,
+            scale: f64,
+        }
+        let drag_state: std::rc::Rc<std::cell::RefCell<Option<PanelDragState>>> =
+            std::rc::Rc::new(std::cell::RefCell::new(None));
+        let drag_timer = std::rc::Rc::new(slint::Timer::default());
+
+        let ui_w_start = ui.as_weak();
+        let state_start = drag_state.clone();
+        let timer_start = drag_timer.clone();
+        ui.on_panel_drag_start(move |kind| {
+            let Some(u) = ui_w_start.upgrade() else {
+                return;
+            };
+            let Some((cx, _cy)) = fullscreen::cursor_pos() else {
+                return;
+            };
+            let scale = u.window().scale_factor() as f64;
+            eprintln!("[panel-drag] start kind={} cursor=({cx})", kind);
+            let w0 = match kind {
+                1 => {
+                    let w = u.get_trello_detail_w_user() as f64;
+                    // 0 = lebar otomatis (400 di layar lebar, 320 sempit).
+                    if w > 0.0 { w } else { 400.0 }
+                }
+                2 => u.get_log_panel_width() as f64,
+                _ => return,
+            };
+            *state_start.borrow_mut() = Some(PanelDragState {
+                kind,
+                edge_phys: cx as f64 + w0 * scale,
+                scale,
+            });
+            let state_t = state_start.clone();
+            let ui_t = ui_w_start.clone();
+            timer_start.start(
+                slint::TimerMode::Repeated,
+                std::time::Duration::from_millis(8),
+                move || {
+                    let Some((kind, edge, scale)) = state_t
+                        .borrow()
+                        .as_ref()
+                        .map(|st| (st.kind, st.edge_phys, st.scale))
+                    else {
+                        return;
+                    };
+                    let Some((cx, _)) = fullscreen::cursor_pos() else {
+                        return;
+                    };
+                    let Some(u) = ui_t.upgrade() else {
+                        return;
+                    };
+                    let want = ((edge - cx as f64) / scale) as f32;
+                    match kind {
+                        1 => u.set_trello_detail_w_user(want.clamp(320.0, 650.0)),
+                        2 => {
+                            let win_w = u.window().size().width as f32 / u.window().scale_factor();
+                            let max_w = (win_w - 200.0).max(180.0);
+                            u.set_log_panel_width(want.clamp(180.0, max_w));
+                        }
+                        _ => {}
+                    }
+                },
+            );
+        });
+
+        let ui_w_end = ui.as_weak();
+        let state_end = drag_state.clone();
+        let timer_end = drag_timer.clone();
+        ui.on_panel_drag_end(move || {
+            eprintln!("[panel-drag] end");
+            timer_end.stop();
+            let taken = state_end.borrow_mut().take();
+            if let (Some(st), Some(u)) = (taken, ui_w_end.upgrade()) {
+                match st.kind {
+                    1 => u.invoke_save_trello_detail_w(u.get_trello_detail_w_user()),
+                    2 => u.invoke_save_logpanel_width(u.get_log_panel_width()),
+                    _ => {}
+                }
+            }
+        });
+    }
+
     // ---- Log Panel: simpan lebar + state buka/tutup ke DB (C#
     // Dashboard.LogPanelWidth / Dashboard.IsLogPanelOpen; lebar
     // disimpan saat drag handle dilepas, state lewat watcher
