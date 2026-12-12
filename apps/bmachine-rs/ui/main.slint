@@ -2348,6 +2348,9 @@ export component AppWindow inherits Window {
     in-out property <[string]> list-titles: [];
     in-out property <[string]> list-subs: [];
     in-out property <[string]> list-due: [];
+    // Badge tanggal panel detail = TANGGAL EVENT dari deskripsi kartu
+    // (fallback list-due bila deskripsi tidak memuat field itu).
+    in-out property <[string]> list-event-date: [];
 
     // Window Trello (CardListWindow C#) — dibuka dari TANDA PANAH
     // widget EDITING/REVISION/LATE: "" = tidak ada window;
@@ -3759,7 +3762,7 @@ export component AppWindow inherits Window {
                     default-move-list-id: root.acc-list-id;
                     card-title: root.selected-card;
                     drag-scroll: root.detail-drag-scroll;
-                    event-date: root.selected-is-manual ? "—" : root.list-due[root.selected-index];
+                    event-date: root.selected-is-manual ? "—" : (root.list-event-date[root.selected-index] != "" ? root.list-event-date[root.selected-index] : root.list-due[root.selected-index]);
                     display-id: root.selected-is-manual ? "" : root.list-ids[root.selected-index];
                     // ID API Trello asli (c.id) — dipakai PUT deskripsi +
                     // komentar ke API (trello2, item 3/4); "" bila manual.
@@ -4145,7 +4148,8 @@ export component AppWindow inherits Window {
                 // collapse jadi tidak ada jarak"). `content-width` di atas
                 // memang sudah mengurangi 8px di kedua keadaan, jadi dulu
                 // ada 8px yang hilang saat collapsed.
-                width: root.show-logpanel ? 8px : 0px;
+                width: root.show-logpanel
+                    && (root.app-dash-explorer-visible || !root.doc-detached) ? 8px : 0px;
                 height: 100%;
                 visible: root.show-logpanel;
                 background: transparent;
@@ -4174,7 +4178,12 @@ export component AppWindow inherits Window {
             // saat terbuka penuh; visible:false tetap makan ruang
             // jadi lebar yang mengatur) -----
             log-panel := LogPanelView {
-                width: root.show-logpanel ? (root.log-panel-collapsed ? 44px : root.log-panel-width) : 0px;
+                // Panel samping hanya tampil bila ada tab file yang
+                // diizinkan (FILES di Settings / DOC belum dilepas).
+                // Dulu tab FILES dimatikan tapi panel tetap tampil dengan
+                // isi explorer (keluhan abeng 12 Des 2026).
+                width: root.show-logpanel && (root.app-dash-explorer-visible || !root.doc-detached)
+                    ? (root.log-panel-collapsed ? 44px : root.log-panel-width) : 0px;
                 height: 100%;
                 visible: root.show-logpanel;
                 flat: root.chrome-wrapped;
@@ -4983,7 +4992,7 @@ export component AppWindow inherits Window {
                             default-move-list: root.acc-list-name;
                             default-move-list-id: root.acc-list-id;
                             drag-scroll: root.detail-drag-scroll;
-                            event-date: root.selected-is-manual ? "—" : root.list-due[root.selected-index];
+                            event-date: root.selected-is-manual ? "—" : (root.list-event-date[root.selected-index] != "" ? root.list-event-date[root.selected-index] : root.list-due[root.selected-index]);
                             display-id: root.selected-is-manual ? "" : root.list-ids[root.selected-index];
                             // ID API Trello asli (c.id) — dipakai PUT deskripsi +
                             // komentar ke API (trello2, item 3/4); "" bila manual.

@@ -8037,6 +8037,30 @@ fn push_chrome_to_cardlist(w: &CardListWindow, ui: &AppWindow) {
 const QA_SAMPLE_MD: &str = "# Judul Heading\nBaris **tebal**, *miring*, ~~coret~~, `kode`, dan [link](https://trello.com).\n\n- bullet satu\n- bullet **dua**\n1. nomor satu\n2. nomor dua\n\n> kutipan satu baris\n\n```\nfn main() { println!(\"hai\"); }\n```";
 
 static QA_AUTO_CARD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Tanggal Event dari DESKRIPSI kartu ("TANGGAL EVENT : 26 NOVEMBER
+/// 2026"). Badge chip-2 panel detail memakai ini (bukan due/list) —
+/// keluhan abeng 12 Des 2026. Kosong = fallback ke due di Slint.
+fn event_date_from_desc(desc: &str) -> String {
+    for line in desc.lines() {
+        let up = line.to_uppercase();
+        if !up.contains("TANGGAL EVENT") {
+            continue;
+        }
+        let value = match line.split_once(':') {
+            Some((_, v)) => v.trim().to_string(),
+            None => {
+                let idx = up.find("TANGGAL EVENT").unwrap_or(0) + "TANGGAL EVENT".len();
+                up[idx..].trim().to_string()
+            }
+        };
+        let value = value.trim_start_matches('-').trim();
+        if !value.is_empty() {
+            return value.to_uppercase();
+        }
+    }
+    String::new()
+}
+
 fn fill_card_window(w: &CardListWindow, ui: &AppWindow, cat: &str) {
     w.set_category(slint::SharedString::from(cat));
     ui.set_trello_window_cat(slint::SharedString::from(cat));
@@ -8090,6 +8114,21 @@ fn fill_card_window(w: &CardListWindow, ui: &AppWindow, cat: &str) {
         w.set_card_label2(ui.get_late_label2());
         w.set_card_atts(ui.get_late_atts());
     }
+    // Badge tanggal panel detail = TANGGAL EVENT dari deskripsi kartu.
+    let desc_model = match cat {
+        "EDITING" => ui.get_editing_desc(),
+        "REVISION" => ui.get_revision_desc(),
+        _ => ui.get_late_desc(),
+    };
+    let event_dates: Vec<slint::SharedString> = (0..desc_model.row_count())
+        .map(|i| {
+            desc_model
+                .row_data(i)
+                .map(|d| slint::SharedString::from(event_date_from_desc(d.as_str())))
+                .unwrap_or_default()
+        })
+        .collect();
+    w.set_card_event_date(slint::ModelRc::new(slint::VecModel::from(event_dates)));
     w.set_user_name(ui.get_app_user_name());
     w.set_user_initial(ui.get_app_user_initial());
 }
@@ -18450,6 +18489,14 @@ fn main() -> Result<(), slint::PlatformError> {
                                 )));
                                 u.set_list_subs(slint::ModelRc::new(slint::VecModel::from(subs)));
                                 u.set_list_due(slint::ModelRc::new(slint::VecModel::from(dues)));
+                                // Badge tanggal = TANGGAL EVENT dari deskripsi.
+                                let event_dates: Vec<slint::SharedString> = descs
+                                    .iter()
+                                    .map(|d| slint::SharedString::from(event_date_from_desc(d)))
+                                    .collect();
+                                u.set_list_event_date(slint::ModelRc::new(
+                                    slint::VecModel::from(event_dates),
+                                ));
                             }
                             // Window Trello: segarkan bila sedang
                             // menampilkan EDITING (drag aktif sudah
@@ -18618,6 +18665,14 @@ fn main() -> Result<(), slint::PlatformError> {
                                 )));
                                 u.set_list_subs(slint::ModelRc::new(slint::VecModel::from(subs)));
                                 u.set_list_due(slint::ModelRc::new(slint::VecModel::from(dues)));
+                                // Badge tanggal = TANGGAL EVENT dari deskripsi.
+                                let event_dates: Vec<slint::SharedString> = descs
+                                    .iter()
+                                    .map(|d| slint::SharedString::from(event_date_from_desc(d)))
+                                    .collect();
+                                u.set_list_event_date(slint::ModelRc::new(
+                                    slint::VecModel::from(event_dates),
+                                ));
                             }
                             // Window Trello: segarkan bila sedang
                             // menampilkan REVISION.
@@ -18785,6 +18840,14 @@ fn main() -> Result<(), slint::PlatformError> {
                                 )));
                                 u.set_list_subs(slint::ModelRc::new(slint::VecModel::from(subs)));
                                 u.set_list_due(slint::ModelRc::new(slint::VecModel::from(dues)));
+                                // Badge tanggal = TANGGAL EVENT dari deskripsi.
+                                let event_dates: Vec<slint::SharedString> = descs
+                                    .iter()
+                                    .map(|d| slint::SharedString::from(event_date_from_desc(d)))
+                                    .collect();
+                                u.set_list_event_date(slint::ModelRc::new(
+                                    slint::VecModel::from(event_dates),
+                                ));
                             }
                             // Window Trello: segarkan bila sedang
                             // menampilkan LATE.
