@@ -1539,6 +1539,8 @@ export component AppWindow inherits Window {
     // Sidebar Settings ciut (rail ikon) — DB
     // Settings.SidebarCollapsed (Bool), default false (terbuka).
     in-out property <bool> app-settings-sidebar-collapsed: false;
+    // Drag handle panel samping sedang aktif (bekukan isi panel).
+    in-out property <bool> log-panel-dragging: false;
     // Turunan geometri chrome (dipakai titlebar, dashboard, overlay,
     // panel wrapped — supaya satu sumber kebenaran, bukan ternary
     // berulang di tiap elemen):
@@ -4162,10 +4164,12 @@ export component AppWindow inherits Window {
                     pointer-event(ev) => {
                         if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
                             self.dragging = true;
+                            root.log-panel-dragging = true;
                             root.panel-drag-start(2);
                         } else if (ev.kind == PointerEventKind.up) {
                             if (self.dragging) {
                                 self.dragging = false;
+                                root.log-panel-dragging = false;
                                 root.panel-drag-end();
                             }
                         }
@@ -4190,6 +4194,7 @@ export component AppWindow inherits Window {
                 collapsed <=> root.log-panel-collapsed;
                 toggle-collapsed() => { root.log-panel-collapsed = !root.log-panel-collapsed; }
                 show-explorer-tab: root.app-dash-explorer-visible;
+                drag-frozen: root.log-panel-dragging;
                 show-doc-tab: !root.doc-detached;
                 // Two-way (1 Des 2026): klik tab di panel memperbarui
                 // logpanel-tab AppWindow, dan sebaliknya — fallback tab

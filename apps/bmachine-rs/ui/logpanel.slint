@@ -518,6 +518,16 @@ export component LogPanelView inherits Rectangle {
     // Mode datar: panel di dalam kartu wrapped luar — tanpa kartu
     // sendiri ("bungkus di dalam bungkus" dilarang abeng 27 Nov 22:03).
     in property <bool> flat: false;
+    // Drag resize sedang berjalan: bekukan lebar isi supaya tree/file
+    // list tidak re-layout + re-decode tiap piksel (keluhan lag saat
+    // panel dilebarkan, 12 Des 2026). Relayout sekali saat drag selesai.
+    in-out property <bool> drag-frozen: false;
+    in-out property <length> drag-frozen-w: 0px;
+    changed drag-frozen => {
+        if (root.drag-frozen) {
+            root.drag-frozen-w = root.width;
+        }
+    }
 
     // State tab MASTER & DOC (diikat dua arah ke AppWindow).
     in-out property <string> master-search: "";
@@ -597,7 +607,8 @@ export component LogPanelView inherits Rectangle {
     clip: true;
 
     VerticalLayout {
-        width: 100%;
+        // Saat resize, isi tetap selebar awal drag (beku) → drag mulus.
+        width: root.drag-frozen && root.drag-frozen-w > 0px ? root.drag-frozen-w : parent.width;
         height: 100%;
         // Diciutkan: padding 2px saja supaya strip 44px muat ikon 40px.
         padding: root.collapsed ? 2px : Design.space-md;
