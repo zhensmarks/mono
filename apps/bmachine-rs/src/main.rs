@@ -22564,7 +22564,7 @@ fn main() -> Result<(), slint::PlatformError> {
             let ui_t = ui_w_start.clone();
             timer_start.start(
                 slint::TimerMode::Repeated,
-                std::time::Duration::from_millis(8),
+                std::time::Duration::from_millis(16),
                 move || {
                     let Some((kind, edge, scale)) = state_t
                         .borrow()
@@ -22581,11 +22581,22 @@ fn main() -> Result<(), slint::PlatformError> {
                     };
                     let want = ((edge - cx as f64) / scale) as f32;
                     match kind {
-                        1 => u.set_trello_detail_w_user(want.clamp(320.0, 650.0)),
+                        1 => {
+                            let w = want.clamp(320.0, 650.0);
+                            // Set hanya bila berubah >=1px: tiap set memicu
+                            // relayout seluruh window (dashboard ikut) —
+                            // nilai sama = relayout sia-sia.
+                            if (w - u.get_trello_detail_w_user()).abs() >= 1.0 {
+                                u.set_trello_detail_w_user(w);
+                            }
+                        }
                         2 => {
                             let win_w = u.window().size().width as f32 / u.window().scale_factor();
                             let max_w = (win_w - 200.0).max(180.0);
-                            u.set_log_panel_width(want.clamp(180.0, max_w));
+                            let w = want.clamp(180.0, max_w);
+                            if (w - u.get_log_panel_width()).abs() >= 1.0 {
+                                u.set_log_panel_width(w);
+                            }
                         }
                         _ => {}
                     }
@@ -29582,7 +29593,11 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.on_mb_width_changed(move |width| {
             let Some(ui) = ui_weak.upgrade() else { return };
             let cols = master_tree::master_thumb_columns(width) as i32;
-            if cols == ui.get_mb_cols() {
+            // Panel masih KOSONG (tree belum pernah dipush sesi ini) ->
+            // push walau jumlah kolom tidak berubah. Tanpa ini, debounce
+            // 140ms membuat panel tetap kosong (keluhan 12 Des 2026).
+            let empty = ui.get_mb_rows().row_count() == 0;
+            if cols == ui.get_mb_cols() && !empty {
                 return;
             }
             ui.set_mb_cols(cols);
