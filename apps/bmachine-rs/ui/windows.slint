@@ -217,6 +217,11 @@ export component ToolboxWindow inherits Window {
     in-out property <[string]> adv-pair-result;
     in-out property <[string]> adv-pair-status;
     in-out property <[bool]> adv-pair-reviewed;
+    in-out property <bool> adv-thumb-mode: false;
+    in-out property <[image]> adv-ref-thumbs;
+    in-out property <[image]> adv-tgt-thumbs;
+    in-out property <[string]> adv-ref-thumb-names;
+    in-out property <[string]> adv-tgt-thumb-names;
 
     // --- MantraGanda ---
     in-out property <string> ganda-master: "";
@@ -258,6 +263,8 @@ export component ToolboxWindow inherits Window {
     callback adv-pick-ref();
     callback adv-pick-target();
     callback adv-refresh(int, bool, bool, int);
+    callback adv-search-changed(int, string);
+    callback adv-mode-changed(bool);
     callback adv-auto-pair();
     callback adv-review-all(bool);
     callback adv-pair-review-changed(int, bool);
@@ -271,6 +278,7 @@ export component ToolboxWindow inherits Window {
     callback ganda-execute();
     callback ganda-stop();
     callback bucin-pick-master();
+    callback bucin-clear();
     callback bucin-pick-photo();
     callback bucin-start-manual();
     callback bucin-process-file();
@@ -446,6 +454,11 @@ export component ToolboxWindow inherits Window {
                     adv-pair-result <=> root.adv-pair-result;
                     adv-pair-status <=> root.adv-pair-status;
                     adv-pair-reviewed <=> root.adv-pair-reviewed;
+                    adv-thumb-mode <=> root.adv-thumb-mode;
+                    adv-ref-thumbs <=> root.adv-ref-thumbs;
+                    adv-tgt-thumbs <=> root.adv-tgt-thumbs;
+                    adv-ref-thumb-names <=> root.adv-ref-thumb-names;
+                    adv-tgt-thumb-names <=> root.adv-tgt-thumb-names;
                     ganda-master <=> root.ganda-master;
                     ganda-data <=> root.ganda-data;
                     ganda-count <=> root.ganda-count;
@@ -483,6 +496,8 @@ export component ToolboxWindow inherits Window {
                     adv-pick-ref() => { root.adv-pick-ref(); }
                     adv-pick-target() => { root.adv-pick-target(); }
                     adv-refresh(a, b, c, d) => { root.adv-refresh(a, b, c, d); }
+                    adv-search-changed(panel, txt) => { root.adv-search-changed(panel, txt); }
+                    adv-mode-changed(thumb) => { root.adv-mode-changed(thumb); }
                     adv-auto-pair() => { root.adv-auto-pair(); }
                     adv-review-all(a) => { root.adv-review-all(a); }
                     adv-pair-review-changed(a, b) => { root.adv-pair-review-changed(a, b); }
@@ -496,6 +511,7 @@ export component ToolboxWindow inherits Window {
                     ganda-execute() => { root.ganda-execute(); }
                     ganda-stop() => { root.ganda-stop(); }
                     bucin-pick-master() => { root.bucin-pick-master(); }
+                    bucin-clear() => { root.bucin-clear(); }
                     bucin-pick-photo() => { root.bucin-pick-photo(); }
                     bucin-start-manual() => { root.bucin-start-manual(); }
                     bucin-process-file() => { root.bucin-process-file(); }

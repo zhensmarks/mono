@@ -2063,6 +2063,10 @@ fn sheet_model(v: Vec<String>) -> slint::ModelRc<slint::SharedString> {
     ))
 }
 
+fn image_model(v: Vec<slint::Image>) -> slint::ModelRc<slint::Image> {
+    slint::ModelRc::new(slint::VecModel::from(v))
+}
+
 fn sheet_model_bool(v: Vec<bool>) -> slint::ModelRc<bool> {
     slint::ModelRc::new(slint::VecModel::from(v))
 }
@@ -3724,6 +3728,14 @@ struct ToolboxState {
     adv_include_sub: bool,
     adv_group_folder: bool,
     adv_sort_index: i32,
+    // Pencarian per panel (C# AdvancedReferenceSearch / TargetSearch).
+    adv_ref_search: String,
+    adv_target_search: String,
+    // Mode Thumbnail (C# IsThumbnailMode) + cache thumbnail per path.
+    adv_thumb_mode: bool,
+    adv_thumb_gen: u64,
+    adv_ref_thumbs: std::collections::HashMap<String, slint::Image>,
+    adv_tgt_thumbs: std::collections::HashMap<String, slint::Image>,
     adv_running: bool,
     adv_undo: Vec<(PathBuf, PathBuf)>,
     adv_undo_label: String,
@@ -3766,6 +3778,12 @@ impl ToolboxState {
             adv_include_sub: false,
             adv_group_folder: false,
             adv_sort_index: 0,
+            adv_ref_search: String::new(),
+            adv_target_search: String::new(),
+            adv_thumb_mode: false,
+            adv_thumb_gen: 0,
+            adv_ref_thumbs: std::collections::HashMap::new(),
+            adv_tgt_thumbs: std::collections::HashMap::new(),
             adv_running: false,
             adv_undo: Vec::new(),
             adv_undo_label: String::new(),
@@ -3873,8 +3891,10 @@ fn toolbox_reload_adv(st: &mut ToolboxState) {
 fn toolbox_push_adv_lists(w: &ToolboxWindow, st: &mut ToolboxState) {
     toolbox::adv_refresh_pair_statuses(&mut st.adv_pairs);
     toolbox_mark_paired(st);
-    let ref_disp = toolbox::adv_build_display_list(&st.adv_refs, "", 500);
-    let tgt_disp = toolbox::adv_build_display_list(&st.adv_tgts, "", 500);
+    let ref_search = st.adv_ref_search.clone();
+    let tgt_search = st.adv_target_search.clone();
+    let ref_disp = toolbox::adv_build_display_list(&st.adv_refs, &ref_search, 500);
+    let tgt_disp = toolbox::adv_build_display_list(&st.adv_tgts, &tgt_search, 500);
     w.set_adv_ref_names(sheet_model(
         ref_disp.iter().map(|f| f.name.clone()).collect(),
     ));
@@ -3919,6 +3939,30 @@ fn toolbox_push_adv_lists(w: &ToolboxWindow, st: &mut ToolboxState) {
     w.set_adv_unmatched(slint::SharedString::from(summary));
     w.set_adv_undo_label(slint::SharedString::from(st.adv_undo_label.clone()));
     w.set_adv_can_undo(!st.adv_undo.is_empty());
+    // Mode Thumbnail: daftar gambar tanpa baris header (grid).
+    w.set_adv_thumb_mode(st.adv_thumb_mode);
+    let ref_items: Vec<&toolbox::AdvFile> =
+        ref_disp.iter().filter(|f| !f.is_header).collect();
+    let tgt_items: Vec<&toolbox::AdvFile> =
+        tgt_disp.iter().filter(|f| !f.is_header).collect();
+    w.set_adv_ref_thumb_names(sheet_model(
+        ref_items.iter().map(|f| f.name.clone()).collect(),
+    ));
+    w.set_adv_tgt_thumb_names(sheet_model(
+        tgt_items.iter().map(|f| f.name.clone()).collect(),
+    ));
+    w.set_adv_ref_thumbs(image_model(
+        ref_items
+            .iter()
+            .map(|f| st.adv_ref_thumbs.get(&f.path).cloned().unwrap_or_default())
+            .collect(),
+    ));
+    w.set_adv_tgt_thumbs(image_model(
+        tgt_items
+            .iter()
+            .map(|f| st.adv_tgt_thumbs.get(&f.path).cloned().unwrap_or_default())
+            .collect(),
+    ));
 }
 
 /// Dorong status Ganda (CheckState) ke window.
@@ -4122,6 +4166,21 @@ fn toolbox_drain_channel(w: &ToolboxWindow, st: &mut ToolboxState) {
                 st.adv_undo_label = label;
                 w.set_adv_undo_label(slint::SharedString::from(st.adv_undo_label.clone()));
                 w.set_adv_can_undo(true);
+            }
+            toolbox::ToolboxMsg::AdvThumbs { job: job_id, panel, items } => {
+                // Hasil generasi lama (folder/cari berubah) -> abaikan.
+                if job_id == st.adv_thumb_gen {
+                    for (path, rgba) in items {
+                        let img = avatar::rgba_to_image(&rgba);
+                        let key = path.to_string_lossy().replace('\\', "/");
+                        if panel == 0 {
+                            st.adv_ref_thumbs.insert(key, img);
+                        } else {
+                            st.adv_tgt_thumbs.insert(key, img);
+                        }
+                    }
+                    toolbox_push_adv_lists(w, st);
+                }
             }
         }
     }
@@ -4385,6 +4444,88 @@ fn wire_toolbox_callbacks(
                     toolbox_push_adv_lists(&w, &mut st);
                 }
             }
+        });
+    }
+    {
+        let st = state.clone();
+        let w_weak = w.as_weak();
+        // Pencarian per panel (C#: AdvancedReferenceSearch / TargetSearch).
+        // Hanya memfilter tampilan — daftar file & pasangan tidak berubah.
+        w.on_adv_search_changed(move |panel, text| {
+            let Some(w) = w_weak.upgrade() else {
+                return;
+            };
+            let mut st = st.borrow_mut();
+            if panel == 0 {
+                st.adv_ref_search = text.to_string();
+            } else {
+                st.adv_target_search = text.to_string();
+            }
+            toolbox_push_adv_lists(&w, &mut st);
+        });
+    }
+    {
+        let st = state.clone();
+        let w_weak = w.as_weak();
+        // Mode List <-> Thumbnail (C# SetListMode/SetThumbnailMode).
+        // Thumbnail di-decode di thread latar, batch 8, dikirim lewat
+        // channel yang sama dengan modul lain (tick 200ms menguras).
+        w.on_adv_mode_changed(move |thumb| {
+            let Some(w) = w_weak.upgrade() else {
+                return;
+            };
+            let mut st = st.borrow_mut();
+            st.adv_thumb_mode = thumb;
+            w.set_adv_thumb_mode(thumb);
+            if !thumb {
+                return;
+            }
+            st.adv_thumb_gen += 1;
+            let job_id = st.adv_thumb_gen;
+            // Kumpulkan path yang belum punya thumbnail di cache.
+            let mut jobs: Vec<(i32, String)> = Vec::new();
+            for f in st.adv_refs.iter().take(300) {
+                if !st.adv_ref_thumbs.contains_key(&f.path.replace('\\', "/")) {
+                    jobs.push((0, f.path.clone()));
+                }
+            }
+            for f in st.adv_tgts.iter().take(300) {
+                if !st.adv_tgt_thumbs.contains_key(&f.path.replace('\\', "/")) {
+                    jobs.push((1, f.path.clone()));
+                }
+            }
+            let tx = st.tx.clone();
+            std::thread::spawn(move || {
+                let mut batch: Vec<(PathBuf, image::RgbaImage)> = Vec::new();
+                let mut last_panel = -1;
+                for (panel, path) in jobs {
+                    if panel != last_panel && !batch.is_empty() {
+                        let _ = tx.send(toolbox::ToolboxMsg::AdvThumbs {
+                            job: job_id,
+                            panel: last_panel,
+                            items: std::mem::take(&mut batch),
+                        });
+                    }
+                    last_panel = panel;
+                    if let Some(img) = toolbox::adv_make_thumb(Path::new(&path), 260, 340) {
+                        batch.push((PathBuf::from(&path), img));
+                        if batch.len() >= 8 {
+                            let _ = tx.send(toolbox::ToolboxMsg::AdvThumbs {
+                                job: job_id,
+                                panel,
+                                items: std::mem::take(&mut batch),
+                            });
+                        }
+                    }
+                }
+                if !batch.is_empty() {
+                    let _ = tx.send(toolbox::ToolboxMsg::AdvThumbs {
+                        job: job_id,
+                        panel: last_panel,
+                        items: batch,
+                    });
+                }
+            });
         });
     }
     {
@@ -4737,6 +4878,25 @@ fn wire_toolbox_callbacks(
                     w.set_bucin_status(slint::SharedString::from(v.status_text));
                 }
             }
+        });
+    }
+    {
+        let st = state.clone();
+        let w_weak = w.as_weak();
+        // Clear paths (C# PsdBucinViewModel.ClearPathsCommand).
+        w.on_bucin_clear(move || {
+            let Some(w) = w_weak.upgrade() else {
+                return;
+            };
+            let mut st = st.borrow_mut();
+            st.bucin_master.clear();
+            st.bucin_photo.clear();
+            st.bucin_prepared = None;
+            st.bucin_buttons.clear();
+            w.set_bucin_master(slint::SharedString::from(""));
+            w.set_bucin_photo(slint::SharedString::from(""));
+            let v = toolbox::bucin_validate("", "");
+            w.set_bucin_status(slint::SharedString::from(v.status_text));
         });
     }
     {

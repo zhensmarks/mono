@@ -117,6 +117,16 @@ pub fn rel_path(root: &Path, path: &Path) -> String {
     }
 }
 
+/// Thumbnail untuk panel advanced MantraNama (mode Thumbnail).
+/// Decode gambar lalu perkecil agar muat dalam kotak `box_w` x `box_h`
+/// (aspect ratio dipertahankan — C# memakai ImageMagick, port memakai
+/// crate `image` yang sudah dipakai avatar/petdex). None = gagal
+/// decode (file rusak / format tak didukung build ini).
+pub fn adv_make_thumb(path: &Path, box_w: u32, box_h: u32) -> Option<image::RgbaImage> {
+    let img = image::open(path).ok()?;
+    img.thumbnail(box_w, box_h).to_rgba8().into()
+}
+
 /// Bandingkan dua nama file secara natural (angka diurutkan numerik),
 /// case-insensitive — `batch::natural_cmp`.
 pub fn natural_cmp_ci(a: &str, b: &str) -> Ordering {
@@ -166,6 +176,13 @@ pub enum ToolboxMsg {
     AdvUndoReady(Vec<(PathBuf, PathBuf)>, String),
     /// Bucin viewer: foto terakhir sudah diproses — tutup viewer.
     BucinViewerDone,
+    /// MantraNama advanced: thumbnail siap (mode Thumbnail).
+    /// `gen` = generasi job; hasil generasi lama diabaikan.
+    AdvThumbs {
+        job: u64,
+        panel: i32,
+        items: Vec<(PathBuf, image::RgbaImage)>,
+    },
 }
 
 /// Bendera pembatalan bersama (tombol BERHENTI / Stop).

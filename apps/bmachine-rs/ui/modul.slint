@@ -306,11 +306,20 @@ export component ToolboxView inherits Rectangle {
     in-out property <string> adv-target-folder: "";
     in-out property <int> adv-filter-index: 0;
     in-out property <bool> adv-include-sub: false;
+    // Pencarian per panel (C# AdvancedReferenceSearch / TargetSearch).
+    in-out property <string> adv-ref-search: "";
+    in-out property <string> adv-target-search: "";
     in-out property <bool> adv-group-folder: false;
     in-out property <int> adv-sort-index: 0;
     in-out property <string> adv-status: "";
     in-out property <string> adv-undo-label: "";
     in-out property <bool> adv-can-undo: false;
+    // Mode Thumbnail (C# IsThumbnailMode) + gambar thumbnail per panel.
+    in-out property <bool> adv-thumb-mode: false;
+    in-out property <[image]> adv-ref-thumbs;
+    in-out property <[image]> adv-tgt-thumbs;
+    in-out property <[string]> adv-ref-thumb-names;
+    in-out property <[string]> adv-tgt-thumb-names;
     in-out property <string> adv-unmatched: "";
     in-out property <[string]> adv-ref-names;
     in-out property <[bool]> adv-ref-paired;
@@ -368,6 +377,8 @@ export component ToolboxView inherits Rectangle {
     callback adv-pick-ref();
     callback adv-pick-target();
     callback adv-refresh(int, bool, bool, int);
+    callback adv-search-changed(int, string);
+    callback adv-mode-changed(bool);
     callback adv-auto-pair();
     callback adv-review-all(bool);
     callback adv-pair-review-changed(int, bool);
@@ -383,6 +394,7 @@ export component ToolboxView inherits Rectangle {
     callback ganda-stop();
     // PsdBucin
     callback bucin-pick-master();
+    callback bucin-clear();
     callback bucin-pick-photo();
     // Mode OTOMATIS tidak ada — C# menghapus StartAutoAsync
     // ("switching to manual mode only"); yang ada hanya viewer manual
@@ -652,6 +664,17 @@ export component ToolboxView inherits Rectangle {
                                     toggle-style: root.toggle-style;
                                     checked: root.nama-advanced;
                                     toggled(on) => { root.nama-advanced = on; }
+                                }
+                                // Segmented List / Thumbnail (C# Button.Seg).
+                                OptionChip {
+                                    label: "LIST";
+                                    selected: !root.adv-thumb-mode;
+                                    clicked => { root.adv-mode-changed(false); }
+                                }
+                                OptionChip {
+                                    label: "THUMBNAIL";
+                                    selected: root.adv-thumb-mode;
+                                    clicked => { root.adv-mode-changed(true); }
                                 }
                                 Rectangle { horizontal-stretch: 1; }
                                 Text {
@@ -1046,8 +1069,50 @@ export component ToolboxView inherits Rectangle {
                                             padding: Design.space-sm;
                                             spacing: Design.space-xs;
                                             SectionLabel { text: "REFERENSI KIRI"; }
+                                            TextField {
+                                                text: root.adv-ref-search;
+                                                placeholder: "Cari file...";
+                                                edited(text) => {
+                                                    root.adv-ref-search = text;
+                                                    root.adv-search-changed(0, text);
+                                                }
+                                            }
                                             HSeparator { }
-                                            Flickable {
+                                            // Grid thumbnail (C# AdvThumb ListBox).
+                                            if root.adv-thumb-mode : Flickable {
+                                                mouse-drag-pan-enabled: false;
+                                                vertical-stretch: 1;
+                                                content-height: ref-thumb-grid.height;
+                                                ref-thumb-grid := Rectangle {
+                                                    width: 100%;
+                                                    height: Math.max(1.0, Math.ceil(root.adv-ref-thumbs.length / 3)) * 132px;
+                                                    for img[i] in root.adv-ref-thumbs : Rectangle {
+                                                        x: Math.mod(i, 3) * (parent.width / 3);
+                                                        y: (i / 3) * 132px;
+                                                        width: parent.width / 3;
+                                                        height: 132px;
+                                                        background: transparent;
+                                                        VerticalLayout {
+                                                            padding: 3px;
+                                                            spacing: 3px;
+                                                            Image {
+                                                                source: img;
+                                                                image-fit: contain;
+                                                                height: 102px;
+                                                                width: 100%;
+                                                            }
+                                                            Text {
+                                                                text: i < root.adv-ref-thumb-names.length ? root.adv-ref-thumb-names[i] : "";
+                                                                font-size: 9px;
+                                                                color: Design.text-muted;
+                                                                horizontal-alignment: center;
+                                                                overflow: elide;
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            if !root.adv-thumb-mode : Flickable {
                                                 // Desktop: jangan geser konten dengan drag mouse
                                                 mouse-drag-pan-enabled: false;
                                                 vertical-stretch: 1;
@@ -1136,8 +1201,50 @@ export component ToolboxView inherits Rectangle {
                                             padding: Design.space-sm;
                                             spacing: Design.space-xs;
                                             SectionLabel { text: "TARGET KANAN"; }
+                                            TextField {
+                                                text: root.adv-target-search;
+                                                placeholder: "Cari file...";
+                                                edited(text) => {
+                                                    root.adv-target-search = text;
+                                                    root.adv-search-changed(1, text);
+                                                }
+                                            }
                                             HSeparator { }
-                                            Flickable {
+                                            // Grid thumbnail (C# AdvThumb ListBox).
+                                            if root.adv-thumb-mode : Flickable {
+                                                mouse-drag-pan-enabled: false;
+                                                vertical-stretch: 1;
+                                                content-height: tgt-thumb-grid.height;
+                                                tgt-thumb-grid := Rectangle {
+                                                    width: 100%;
+                                                    height: Math.max(1.0, Math.ceil(root.adv-tgt-thumbs.length / 3)) * 132px;
+                                                    for img[i] in root.adv-tgt-thumbs : Rectangle {
+                                                        x: Math.mod(i, 3) * (parent.width / 3);
+                                                        y: (i / 3) * 132px;
+                                                        width: parent.width / 3;
+                                                        height: 132px;
+                                                        background: transparent;
+                                                        VerticalLayout {
+                                                            padding: 3px;
+                                                            spacing: 3px;
+                                                            Image {
+                                                                source: img;
+                                                                image-fit: contain;
+                                                                height: 102px;
+                                                                width: 100%;
+                                                            }
+                                                            Text {
+                                                                text: i < root.adv-tgt-thumb-names.length ? root.adv-tgt-thumb-names[i] : "";
+                                                                font-size: 9px;
+                                                                color: Design.text-muted;
+                                                                horizontal-alignment: center;
+                                                                overflow: elide;
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            if !root.adv-thumb-mode : Flickable {
                                                 // Desktop: jangan geser konten dengan drag mouse
                                                 mouse-drag-pan-enabled: false;
                                                 vertical-stretch: 1;
@@ -1463,6 +1570,12 @@ export component ToolboxView inherits Rectangle {
                                                 color: Design.text-secondary;
                                                 vertical-alignment: center;
                                                 overflow: elide;
+                                            }
+                                            Btn {
+                                                label: "CLEAR";
+                                                variant: "ghost";
+                                                enabled: !root.bucin-running;
+                                                clicked => { root.bucin-clear(); }
                                             }
                                             Btn {
                                                 label: "MULAI";
