@@ -561,7 +561,7 @@ dependencies = [
 
 [[package]]
 name = "bmachine"
-version = "0.3.86"
+version = "0.3.88"
 dependencies = [
  "base64 0.22.1",
  "chrono",

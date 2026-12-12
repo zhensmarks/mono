@@ -420,6 +420,12 @@ export component TrelloDetailPanel inherits Rectangle {
     // Catatan di atas daftar tujuan ("Memuat board…" / pesan
     // bila server tidak mendukung / "" bila tidak ada).
     in property <string> move-note: "";
+    // Default tujuan dari Settings akun (board/list ACC): panel MOVE
+    // langsung terisi ini, jadi user tinggal pilih/ubah kalau perlu.
+    in property <string> default-move-board: "";
+    in property <string> default-move-board-id: "";
+    in property <string> default-move-list: "";
+    in property <string> default-move-list-id: "";
     in property <color> accent;
     in property <bool> done;
     in property <string> description;
@@ -623,6 +629,19 @@ export component TrelloDetailPanel inherits Rectangle {
     // kartu ini (trello2, item 4). Instans embedded + overlay
     // sama-sama memicu (sub-panel di-bind dua arah di keduanya) —
     // fetch idempotent, hasil sama.
+    // Default dari Settings bisa baru resolve (nama board/list diambil
+    // dari API saat panel dibuka) — isi ID yang belum terisi.
+    changed default-move-board-id => {
+        if (root.sub-panel == "move" && root.move-board-id == "") {
+            root.move-board-id = root.default-move-board-id;
+        }
+    }
+    changed default-move-list-id => {
+        if (root.sub-panel == "move" && root.move-list-id == "") {
+            root.move-list-id = root.default-move-list-id;
+        }
+    }
+
     changed sub-panel => {
         // Sub-panel MOVE dibuka: tampilkan daftar board/list penuh lagi
         // (konsep dropdown spreadsheet, 11 Des 2026).
@@ -646,10 +665,13 @@ export component TrelloDetailPanel inherits Rectangle {
         if (root.sub-panel == "move" && root.card-id != "") {
             // Pilihan lama dibersihkan tiap buka panel (kartu bisa
             // berganti) — daftar board/list dimuat Rust.
-            root.move-board = "";
-            root.move-list = "";
-            root.move-board-id = "";
-            root.move-list-id = "";
+            // Prefill dari Settings: board + list tujuan default.
+            root.move-board = root.default-move-board;
+            root.move-board-id = root.default-move-board-id;
+            root.move-list = root.default-move-list;
+            root.move-list-id = root.default-move-list-id;
+            root.move-board-q = "";
+            root.move-list-q = "";
             root.load-move-targets();
         }
     }
@@ -1922,13 +1944,13 @@ export component TrelloDetailPanel inherits Rectangle {
                                 }
                             }
                             if root.move-board-q == "" : Text {
-                                text: "Cari board...";
+                                text: root.move-board != "" ? root.move-board : (root.default-move-board != "" ? root.default-move-board : "Cari board...");
                                 x: 10px;
                                 width: parent.width - 34px;
                                 height: 100%;
                                 vertical-alignment: center;
                                 font-size: Design.font-body;
-                                color: Design.text-muted;
+                                color: (root.move-board != "" || root.default-move-board != "") ? Design.text-primary : Design.text-muted;
                                 overflow: elide;
                             }
                             SvgIcon {
@@ -1978,13 +2000,13 @@ export component TrelloDetailPanel inherits Rectangle {
                                 }
                             }
                             if root.move-list-q == "" : Text {
-                                text: "Cari list...";
+                                text: root.move-list != "" ? root.move-list : (root.default-move-list != "" ? root.default-move-list : "Cari list...");
                                 x: 10px;
                                 width: parent.width - 34px;
                                 height: 100%;
                                 vertical-alignment: center;
                                 font-size: Design.font-body;
-                                color: Design.text-muted;
+                                color: (root.move-list != "" || root.default-move-list != "") ? Design.text-primary : Design.text-muted;
                                 overflow: elide;
                             }
                             SvgIcon {

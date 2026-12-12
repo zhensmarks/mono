@@ -9609,6 +9609,12 @@ fn load_move_boards_into_app(ui_weak: slint::Weak<AppWindow>) {
         let res = trello_api::TrelloApiService::fetch_boards(&base_url, &api_key, &token);
         let _ = ui_weak_load.upgrade_in_event_loop(move |u| match res {
             Ok(boards) => {
+                let acc_id = u.get_acc_board_id().to_string();
+                if !acc_id.is_empty() {
+                    if let Some(b) = boards.iter().find(|b| b.id == acc_id) {
+                        u.set_acc_board_name(slint::SharedString::from(b.name.clone()));
+                    }
+                }
                 u.set_detail_move_boards(slint::ModelRc::new(slint::VecModel::from(
                     trello_boards_to_rows(&boards),
                 )));
@@ -9650,6 +9656,12 @@ fn load_move_boards_into_card_window(
         let res = trello_api::TrelloApiService::fetch_boards(&base_url, &api_key, &token);
         let _ = w_weak_load.upgrade_in_event_loop(move |w| match res {
             Ok(boards) => {
+                let acc_id_w = w.get_acc_board_id().to_string();
+                if !acc_id_w.is_empty() {
+                    if let Some(b) = boards.iter().find(|b| b.id == acc_id_w) {
+                        w.set_acc_board_name(slint::SharedString::from(b.name.clone()));
+                    }
+                }
                 w.set_detail_move_boards(slint::ModelRc::new(slint::VecModel::from(
                     trello_boards_to_rows(&boards),
                 )));
@@ -9689,6 +9701,12 @@ fn load_move_lists_into_app(ui_weak: slint::Weak<AppWindow>, board_id: String) {
             }
             match res {
                 Ok(lists) => {
+                    let acc_l = u.get_acc_list_id().to_string();
+                    if !acc_l.is_empty() {
+                        if let Some(l) = lists.iter().find(|l| l.id == acc_l) {
+                            u.set_acc_list_name(slint::SharedString::from(l.name.clone()));
+                        }
+                    }
                     u.set_detail_move_lists(slint::ModelRc::new(slint::VecModel::from(
                         trello_lists_to_rows(&lists),
                     )));
@@ -9733,6 +9751,12 @@ fn load_move_lists_into_card_window(
             }
             match res {
                 Ok(lists) => {
+                    let acc_l_w = w.get_acc_list_id().to_string();
+                    if !acc_l_w.is_empty() {
+                        if let Some(l) = lists.iter().find(|l| l.id == acc_l_w) {
+                            w.set_acc_list_name(slint::SharedString::from(l.name.clone()));
+                        }
+                    }
                     w.set_detail_move_lists(slint::ModelRc::new(slint::VecModel::from(
                         trello_lists_to_rows(&lists),
                     )));
@@ -21957,6 +21981,14 @@ fn main() -> Result<(), slint::PlatformError> {
         let ui_weak = ui.as_weak();
         ui.on_load_move_targets(move || {
             load_move_boards_into_app(ui_weak.clone());
+            // Prefill dari Settings: board tujuan sudah terisi -> langsung
+            // muat list-nya supaya user tinggal pilih list.
+            if let Some(u) = ui_weak.upgrade() {
+                let bid = u.get_detail_move_board_id().to_string();
+                if !bid.is_empty() {
+                    load_move_lists_into_app(ui_weak.clone(), bid);
+                }
+            }
         });
     }
     {
@@ -24022,6 +24054,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let bar_store_cw = bar_store.clone();
         let trello_state_cw = trello_sync_state.clone();
         let ui_weak = ui.as_weak();
+        let ui_weak_acc = ui.as_weak();
         ui.on_open_new_card_window(move |cat| {
             let cat_str = cat.as_str().to_string();
             let mut opt = card_cell.borrow_mut();
@@ -24030,6 +24063,14 @@ fn main() -> Result<(), slint::PlatformError> {
             }
             if opt.is_none() {
                 if let Ok(w) = CardListWindow::new() {
+                    // Destination default dari Settings (board/list ACC) —
+                    // panel MOVE di window ini ikut terisi otomatis.
+                    if let Some(u) = ui_weak_acc.upgrade() {
+                        w.set_acc_board_name(u.get_acc_board_name());
+                        w.set_acc_board_id(u.get_acc_board_id());
+                        w.set_acc_list_name(u.get_acc_list_name());
+                        w.set_acc_list_id(u.get_acc_list_id());
+                    }
                     // Ukuran awal 450x600 (1 Des 2026): .slint kini hanya
                     // memegang min-width/min-height supaya window bisa
                     // di-resize — pola AppWindow.
@@ -24942,6 +24983,18 @@ fn main() -> Result<(), slint::PlatformError> {
                                 w_weak_m.clone(),
                                 ui_weak_m.clone(),
                             );
+                            // Prefill: board default dari Settings sudah
+                            // terisi -> muat list-nya.
+                            if let Some(w) = w_weak_m.upgrade() {
+                                let bid = w.get_detail_move_board_id().to_string();
+                                if !bid.is_empty() {
+                                    load_move_lists_into_card_window(
+                                        w_weak_m.clone(),
+                                        ui_weak_m.clone(),
+                                        bid,
+                                    );
+                                }
+                            }
                         });
                     }
                     {

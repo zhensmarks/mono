@@ -1270,6 +1270,11 @@ export component CardListWindow inherits Window {
     // model AppWindow kategori aktif — sebelumnya deskripsi detail
     // masih mock hardcode).
     in-out property <[string]> card-desc: [];
+    // Destination default dari Settings (board/list ACC) buat prefill MOVE.
+    in-out property <string> acc-board-name: "";
+    in-out property <string> acc-board-id: "";
+    in-out property <string> acc-list-name: "";
+    in-out property <string> acc-list-id: "";
     in-out property <[string]> card-ids: [];
     // ID API Trello asli tiap kartu (`c.id` — dipakai PUT deskripsi +
     // komentar ke API; sejajar card-ids yang berisi display id).
@@ -2033,6 +2038,10 @@ export component CardListWindow inherits Window {
                 TrelloDetailPanel {
                     x: 0; y: 0; width: 100%; height: 100%;
                     drag-scroll: root.drag-scroll;
+                    default-move-board: root.acc-board-name;
+                    default-move-board-id: root.acc-board-id;
+                    default-move-list: root.acc-list-name;
+                    default-move-list-id: root.acc-list-id;
                     card-title: root.card-titles[root.selected-idx];
                     event-date: root.card-due[root.selected-idx];
                     display-id: root.card-ids[root.selected-idx];

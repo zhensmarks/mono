@@ -3748,6 +3748,10 @@ export component AppWindow inherits Window {
                 TrelloDetailPanel {
                     x: 0; y: 0; width: 100%; height: 100%;
                     panel-bg: transparent;
+                    default-move-board: root.acc-board-name;
+                    default-move-board-id: root.acc-board-id;
+                    default-move-list: root.acc-list-name;
+                    default-move-list-id: root.acc-list-id;
                     card-title: root.selected-card;
                     drag-scroll: root.detail-drag-scroll;
                     event-date: root.selected-is-manual ? "—" : root.list-due[root.selected-index];
@@ -4988,6 +4992,10 @@ export component AppWindow inherits Window {
                         TrelloDetailPanel {
                             x: 0; y: 0; width: 100%; height: 100%;
                             card-title: root.selected-card;
+                            default-move-board: root.acc-board-name;
+                            default-move-board-id: root.acc-board-id;
+                            default-move-list: root.acc-list-name;
+                            default-move-list-id: root.acc-list-id;
                             drag-scroll: root.detail-drag-scroll;
                             event-date: root.selected-is-manual ? "—" : root.list-due[root.selected-index];
                             display-id: root.selected-is-manual ? "" : root.list-ids[root.selected-index];
