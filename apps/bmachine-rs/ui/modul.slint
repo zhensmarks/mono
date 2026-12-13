@@ -1268,7 +1268,7 @@ export component ToolboxView inherits Rectangle {
                                     spacing: 10px;
 
                                     Card {
-                                        width: 366px;
+                                        width: 340px;
                                         VerticalLayout {
                                             padding: 12px;
                                             spacing: 10px;
@@ -1371,19 +1371,7 @@ export component ToolboxView inherits Rectangle {
                                                 }
                                             }
 
-                                            Rectangle { vertical-stretch: 1; }
 
-                                            Btn {
-                                                label: "HAPUS KURUNG ()";
-                                                variant: "secondary";
-                                                clicked => { root.nama-remove-parentheses(); }
-                                            }
-                                            Btn {
-                                                label: root.nama-running ? "MEMPROSES…" : "PROSES NAMA";
-                                                variant: "primary";
-                                                enabled: !root.nama-running && root.nama-find != "" && root.nama-row-original.length > 0;
-                                                clicked => { root.nama-execute(); }
-                                            }
                                         }
                                     }
 
@@ -1408,11 +1396,12 @@ export component ToolboxView inherits Rectangle {
                                                 }
                                                 Rectangle { horizontal-stretch: 1; }
                                                 Text {
-                                                    text: root.nama-status;
-                                                    font-size: Design.font-caption;
+                                                    text: root.nama-row-original.length + " ITEM";
+                                                    font-family: "JetBrains Mono";
+                                                    font-size: 9px;
+                                                    letter-spacing: 0.8px;
                                                     color: Design.text-muted;
                                                     vertical-alignment: center;
-                                                    overflow: elide;
                                                 }
                                             }
 
@@ -1534,6 +1523,46 @@ export component ToolboxView inherits Rectangle {
                                                     }
                                                 }
                                             }
+                                        }
+                                    }
+                                }
+
+                                // Footer aksi selebar panel (pola Apply/Cancel
+                                // PowerRename): status kiri, aksi kanan.
+                                Card {
+                                    height: 54px;
+                                    HorizontalLayout {
+                                        height: 100%;
+                                        padding-left: 12px;
+                                        padding-right: 12px;
+                                        spacing: 10px;
+                                        Rectangle {
+                                            cross-axis-self-alignment: center;
+                                            width: 8px;
+                                            height: 8px;
+                                            border-radius: 4px;
+                                            background: root.nama-running ? Design.status-success : root.nama-find != "" && root.nama-row-original.length > 0 ? Design.accent : Design.text-muted;
+                                        }
+                                        Text {
+                                            horizontal-stretch: 1;
+                                            text: root.nama-status;
+                                            font-size: Design.font-body;
+                                            color: Design.text-secondary;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                        }
+                                        Btn {
+                                            label: "HAPUS KURUNG";
+                                            variant: "secondary";
+                                            width: 150px;
+                                            clicked => { root.nama-remove-parentheses(); }
+                                        }
+                                        Btn {
+                                            label: root.nama-running ? "MEMPROSES…" : "PROSES NAMA";
+                                            variant: "accent";
+                                            width: 160px;
+                                            enabled: !root.nama-running && root.nama-find != "" && root.nama-row-original.length > 0;
+                                            clicked => { root.nama-execute(); }
                                         }
                                     }
                                 }
