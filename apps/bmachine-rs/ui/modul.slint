@@ -797,12 +797,12 @@ export component ToolboxView inherits Rectangle {
             }
         }
 
-        // Sisa tinggi dibagi rata atas-bawah: susunan modul tampak seimbang.
-        Rectangle { vertical-stretch: 1; }
-
         // Baris 1 — modul utama selebar panel (alur yang paling sering dipakai).
         ModuleCard {
-            height: 180px;
+            // Mengisi tinggi sisa: baris kartu yang melar lebih baik
+            // daripada pita kosong di dasar launcher.
+            vertical-stretch: 1;
+            min-height: 174px;
             mod-name: "MANTRA BUCIN";
             mod-desc: "Otomatis generate master PSD dari folder foto.";
             meta-1: "MASTER & OUTPUT · INPUT FOTO";
@@ -821,7 +821,8 @@ export component ToolboxView inherits Rectangle {
 
         // Baris 2 — dua modul pendamping.
         HorizontalLayout {
-            height: 190px;
+            vertical-stretch: 1;
+            min-height: 184px;
             spacing: 14px;
             ModuleCard {
                 horizontal-stretch: 1;
@@ -937,9 +938,6 @@ export component ToolboxView inherits Rectangle {
                 }
             }
         }
-
-        // Penyerap sisa tinggi: grid tetap di atas, strip petunjuk di dasar.
-        Rectangle { vertical-stretch: 1; }
 
         // Petunjuk tetap (selalu tampil saat tidak ada proses jalan).
         if !root.any-running : HorizontalLayout {
