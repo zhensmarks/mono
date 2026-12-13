@@ -2259,12 +2259,12 @@ export component ToolboxView inherits Rectangle {
                             // "INPUT FOTO", masing-masing punya DropZoneBox
                             // + baris path + tombol "Pilih" (18 Des 2026).
                             if !root.bucin-viewer : VerticalLayout {
-                                // Mengisi tinggi panel: tanpa ini sisa ruang
-                                // menumpuk sebagai pita kosong DI BAWAH
-                                // action bar (keluhan "space bawah aneh").
-                                // parent.height (bukan 100%) supaya mengikuti
-                                // tinggi layout induk di dalam Flickable.
-                                height: parent.height;
+                                // Melar di dalam layout induk (vertical-stretch),
+                                // BUKAN height 100%/parent.height: keduanya
+                                // memicu binding loop dengan preferred-height.
+                                // Dengan stretch, sisa ruang diserap kartu
+                                // langkah dan action bar menempel dasar panel.
+                                vertical-stretch: 1;
                                 spacing: 10px;
 
                                 Card {
