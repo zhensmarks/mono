@@ -558,10 +558,16 @@ export component ToolboxView inherits Rectangle {
     }
 
     // ================= LAUNCHER =================
-    VerticalLayout {
+    // Flickable: di window minimum (580px) susunan kartu tetap utuh dan bisa
+    // digeser, bukan terpotong. Drag-pan mouse dimatikan (desktop).
+    launcher-scroll := Flickable {
         width: 100%;
         height: 100%;
         visible: !root.overlay-open;
+        mouse-drag-pan-enabled: false;
+        VerticalLayout {
+        width: 100%;
+        height: max(parent.height, self.preferred-height);
         padding-left: Design.space-xl;
         padding-right: Design.space-xl;
         padding-top: Design.space-xl;
@@ -629,32 +635,32 @@ export component ToolboxView inherits Rectangle {
             }
         }
 
-        // Sisa tinggi dibagi rata atas-bawah: grid tampak seimbang, tidak
-        // menempel header dan tidak menyisakan pita kosong di dasar.
+        // Sisa tinggi dibagi rata atas-bawah: susunan modul tampak seimbang.
         Rectangle { vertical-stretch: 1; }
 
-        // Tinggi kartu DITETAPKAN (bukan stretch): tinggi window 730px
-        // membuat kartu 290px dan isinya menggantung di 40% atas.
-        HorizontalLayout {
-            height: 236px;
-            spacing: 14px;
-            ModuleCard {
-                horizontal-stretch: 1;
-                mod-name: "MANTRA BUCIN";
-                mod-desc: "Otomatis generate master PSD dari folder foto.";
-                meta-1: "MASTER & OUTPUT · INPUT FOTO";
-                meta-2: "VIEWER MANUAL · PROSES FILE FOTO";
-                icon-name: "layers";
-                tint: #3b82f6;
-                running: root.bucin-running;
-                step: root.bucin-step;
-                max: root.bucin-max;
-                progress: root.bucin-progress;
-                clicked => {
-                    root.tool-tab = "PsdBucin";
-                    root.overlay-open = true;
-                }
+        // Baris 1 — modul utama selebar panel (alur yang paling sering dipakai).
+        ModuleCard {
+            height: 196px;
+            mod-name: "MANTRA BUCIN";
+            mod-desc: "Otomatis generate master PSD dari folder foto.";
+            meta-1: "MASTER & OUTPUT · INPUT FOTO";
+            meta-2: "VIEWER MANUAL · PROSES FILE FOTO";
+            icon-name: "layers";
+            tint: #3b82f6;
+            running: root.bucin-running;
+            step: root.bucin-step;
+            max: root.bucin-max;
+            progress: root.bucin-progress;
+            clicked => {
+                root.tool-tab = "PsdBucin";
+                root.overlay-open = true;
             }
+        }
+
+        // Baris 2 — dua modul pendamping.
+        HorizontalLayout {
+            height: 200px;
+            spacing: 14px;
             ModuleCard {
                 horizontal-stretch: 1;
                 mod-name: "MANTRA NAMA";
@@ -670,10 +676,6 @@ export component ToolboxView inherits Rectangle {
                     root.overlay-open = true;
                 }
             }
-        }
-        HorizontalLayout {
-            height: 236px;
-            spacing: 14px;
             ModuleCard {
                 horizontal-stretch: 1;
                 mod-name: "MANTRA GANDA";
@@ -691,15 +693,69 @@ export component ToolboxView inherits Rectangle {
                     root.overlay-open = true;
                 }
             }
-            ModuleCard {
-                horizontal-stretch: 1;
-                mod-name: "MANTRA DATA";
-                mod-desc: "Kelola data & manifest batch.";
-                meta-1: "BELUM TERSEDIA DI PORT INI";
-                icon-name: "hard-drive";
-                tint: #71717a;
-                enabled: false;
-                clicked => { }
+        }
+
+        // Baris 3 — modul nonaktif sebagai strip ringkas (bukan kartu besar
+        // yang isinya cuma satu baris).
+        Rectangle {
+            height: 76px;
+            background: Design.card-bg;
+            border-color: Design.separator;
+            border-width: 1px;
+            border-radius: Design.radius-lg;
+            opacity: 0.55;
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 14px;
+                Rectangle {
+                    cross-axis-self-alignment: center;
+                    width: 40px;
+                    height: 40px;
+                    background: #71717a26;
+                    border-radius: Design.radius-md;
+                    SvgIcon {
+                        x: 8px; y: 8px;
+                        name: "hard-drive";
+                        size: 24px;
+                        icon-color: #71717a;
+                    }
+                }
+                VerticalLayout {
+                    cross-axis-self-alignment: center;
+                    spacing: 3px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: "MANTRA DATA";
+                            font-size: 15px;
+                            font-weight: 800;
+                            color: Design.text-primary;
+                            vertical-alignment: center;
+                        }
+                        Chip {
+                            width: 64px;
+                            label: "LOCKED";
+                            accent: Design.status-warning;
+                        }
+                    }
+                    Text {
+                        text: "Kelola data & manifest batch — belum tersedia di port ini.";
+                        font-size: Design.font-caption;
+                        color: Design.text-muted;
+                        vertical-alignment: center;
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                Text {
+                    cross-axis-self-alignment: center;
+                    text: "MAINTENANCE";
+                    font-family: "JetBrains Mono";
+                    font-size: 10px;
+                    letter-spacing: 0.8px;
+                    color: Design.text-muted;
+                    vertical-alignment: center;
+                }
             }
         }
 
@@ -780,6 +836,8 @@ export component ToolboxView inherits Rectangle {
                 }
             }
         }
+    }
+
     }
 
     // ================= OVERLAY POPUP =================
