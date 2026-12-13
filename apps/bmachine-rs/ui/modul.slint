@@ -2262,7 +2262,9 @@ export component ToolboxView inherits Rectangle {
                                 // Mengisi tinggi panel: tanpa ini sisa ruang
                                 // menumpuk sebagai pita kosong DI BAWAH
                                 // action bar (keluhan "space bawah aneh").
-                                height: 100%;
+                                // parent.height (bukan 100%) supaya mengikuti
+                                // tinggi layout induk di dalam Flickable.
+                                height: parent.height;
                                 spacing: 10px;
 
                                 Card {
