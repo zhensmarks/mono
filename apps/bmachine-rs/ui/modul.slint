@@ -1843,6 +1843,47 @@ export component ToolboxView inherits Rectangle {
                             x: 0; width: 100%;
                             height: max(parent.height, self.preferred-height);
                             spacing: Design.space-md;
+                            // Strip alur di atas: status nyata per tahap,
+                            // terlihat tanpa perlu scroll ke bawah.
+                            Card {
+                                height: 74px;
+                                HorizontalLayout {
+                                    height: 100%;
+                                    padding-left: Design.space-md;
+                                    padding-right: Design.space-md;
+                                    spacing: 6px;
+                                    FlowStep {
+                                        horizontal-stretch: 1;
+                                        n: 1;
+                                        label: "MASTER";
+                                        done: root.ganda-master != "";
+                                    }
+                                    Rectangle {
+                                        width: 22px;
+                                        height: 1px;
+                                        cross-axis-self-alignment: center;
+                                        background: Design.separator;
+                                    }
+                                    FlowStep {
+                                        horizontal-stretch: 1;
+                                        n: 2;
+                                        label: "DATA";
+                                        done: root.ganda-data != "";
+                                    }
+                                    Rectangle {
+                                        width: 22px;
+                                        height: 1px;
+                                        cross-axis-self-alignment: center;
+                                        background: Design.separator;
+                                    }
+                                    FlowStep {
+                                        horizontal-stretch: 1;
+                                        n: 3;
+                                        label: "GANDAKAN";
+                                        active: root.ganda-running;
+                                    }
+                                }
+                            }
                             Card {
                                 VerticalLayout {
                                     padding: Design.space-md;
@@ -2042,45 +2083,6 @@ export component ToolboxView inherits Rectangle {
                                         }
                                     }
 
-                                    Rectangle {
-                                        height: 1px;
-                                        background: Design.separator;
-                                    }
-
-                                    HorizontalLayout {
-                                        height: 46px;
-                                        spacing: 6px;
-                                        FlowStep {
-                                            horizontal-stretch: 1;
-                                            n: 1;
-                                            label: "MASTER";
-                                            done: root.ganda-master != "";
-                                        }
-                                        Rectangle {
-                                            width: 22px;
-                                            height: 1px;
-                                            cross-axis-self-alignment: center;
-                                            background: Design.separator;
-                                        }
-                                        FlowStep {
-                                            horizontal-stretch: 1;
-                                            n: 2;
-                                            label: "DATA";
-                                            done: root.ganda-data != "";
-                                        }
-                                        Rectangle {
-                                            width: 22px;
-                                            height: 1px;
-                                            cross-axis-self-alignment: center;
-                                            background: Design.separator;
-                                        }
-                                        FlowStep {
-                                            horizontal-stretch: 1;
-                                            n: 3;
-                                            label: "GANDAKAN";
-                                            active: root.ganda-running;
-                                        }
-                                    }
                                 }
                             }
                         }
