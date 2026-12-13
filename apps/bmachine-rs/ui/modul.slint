@@ -802,7 +802,7 @@ export component ToolboxView inherits Rectangle {
             // Tinggi tetap: kartu yang DIMELAR memindahkan ruang kosong
             // ke dalam kartu. Angka ini menghabiskan tinggi window
             // (46 header + 200 + 200 + 84 + gaps + hint ≈ 670).
-            height: 200px;
+            height: 214px;
             mod-name: "MANTRA BUCIN";
             mod-desc: "Otomatis generate master PSD dari folder foto.";
             meta-1: "MASTER & OUTPUT · INPUT FOTO";
@@ -821,7 +821,7 @@ export component ToolboxView inherits Rectangle {
 
         // Baris 2 — dua modul pendamping.
         HorizontalLayout {
-            height: 200px;
+            height: 214px;
             spacing: 14px;
             ModuleCard {
                 horizontal-stretch: 1;
@@ -860,12 +860,13 @@ export component ToolboxView inherits Rectangle {
         // Baris 3 — modul nonaktif sebagai strip ringkas (bukan kartu besar
         // yang isinya cuma satu baris).
         Rectangle {
-            height: 84px;
+            height: 100px;
             background: Design.card-bg;
             border-color: Design.separator;
             border-width: 1px;
             border-radius: Design.radius-lg;
-            opacity: 0.55;
+            // Tetap terbaca walau nonaktif (dulu 0.55 → teks hilang).
+            opacity: 0.78;
             HorizontalLayout {
                 padding-left: 16px;
                 padding-right: 16px;
