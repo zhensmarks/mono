@@ -2261,215 +2261,199 @@ export component ToolboxView inherits Rectangle {
                             // dua kartu terpisah "MASTER & OUTPUT" dan
                             // "INPUT FOTO", masing-masing punya DropZoneBox
                             // + baris path + tombol "Pilih" (18 Des 2026).
-                            if !root.bucin-viewer : VerticalLayout {
-                                // Tinggi mengikuti layout induk (definitif karena
-                                // Rectangle di atas tanpa Flickable) — nested LAYOUT
-                                // tidak menerima vertical-stretch dari induk, itu
-                                // sebabnya pita kosong tetap ada di build 0.3.135/136.
-                                height: parent.height;
-                                spacing: 10px;
+                            if !root.bucin-viewer : Card {
+                                vertical-stretch: 1;
+                                min-height: 168px;
+                                VerticalLayout {
+                                    padding: Design.space-md;
+                                    spacing: Design.space-md;
 
-                                Card {
-                                    vertical-stretch: 1;
-                                    min-height: 168px;
-                                    VerticalLayout {
-                                        padding: Design.space-md;
-                                        spacing: Design.space-md;
-
-                                        StepLabel {
-                                            step: 1;
-                                            title: "MASTER & OUTPUT";
-                                            hint: "FOLDER TEMPLATE .PSD";
-                                        }
-
-                                        DropBox {
-                                            label: "Seret folder template master PSD ke sini";
-                                            hint: "atau pakai PILIH untuk memilih folder";
-                                            zone-id: "bucin-master";
-                                            drag-active: root.drag-active;
-                                            drag-x: root.drag-x;
-                                            drag-y: root.drag-y;
-                                            hover-changed(on) => { root.drop-zone = on ? "bucin-master" : (root.drop-zone == "bucin-master" ? "" : root.drop-zone); }
-                                            icon-name: "layers";
-                                        }
-
-                                        HorizontalLayout {
-                                            height: 36px;
-                                            spacing: Design.space-sm;
-                                            TextField {
-                                                horizontal-stretch: 1;
-                                                text: root.bucin-master;
-                                                placeholder: "Belum ada folder master dipilih";
-                                                edited(text) => { root.bucin-master = text; }
-                                            }
-                                            Btn {
-                                                label: "PILIH";
-                                                variant: "secondary";
-                                                width: Design.btn-w-sm;
-                                                clicked => { root.bucin-pick-master(); }
-                                            }
-                                        }
+                                    StepLabel {
+                                        step: 1;
+                                        title: "MASTER & OUTPUT";
+                                        hint: "FOLDER TEMPLATE .PSD";
                                     }
-                                }
 
-                                Card {
-                                    vertical-stretch: 1;
-                                    min-height: 168px;
-                                    VerticalLayout {
-                                        padding: Design.space-md;
-                                        spacing: Design.space-md;
-
-                                        StepLabel {
-                                            step: 2;
-                                            title: "INPUT FOTO";
-                                            hint: "FOLDER FOTO .JPG";
-                                        }
-
-                                        DropBox {
-                                            label: "Seret folder foto JPG sumber ke sini";
-                                            hint: "atau pakai PILIH untuk memilih folder";
-                                            zone-id: "bucin-photo";
-                                            drag-active: root.drag-active;
-                                            drag-x: root.drag-x;
-                                            drag-y: root.drag-y;
-                                            hover-changed(on) => { root.drop-zone = on ? "bucin-photo" : (root.drop-zone == "bucin-photo" ? "" : root.drop-zone); }
-                                            icon-name: "image";
-                                        }
-
-                                        HorizontalLayout {
-                                            height: 36px;
-                                            spacing: Design.space-sm;
-                                            TextField {
-                                                horizontal-stretch: 1;
-                                                text: root.bucin-photo;
-                                                placeholder: "Belum ada folder foto dipilih";
-                                                edited(text) => { root.bucin-photo = text; }
-                                            }
-                                            Btn {
-                                                label: "PILIH";
-                                                variant: "secondary";
-                                                width: Design.btn-w-sm;
-                                                clicked => { root.bucin-pick-photo(); }
-                                            }
-                                        }
+                                    DropBox {
+                                        label: "Seret folder template master PSD ke sini";
+                                        hint: "atau pakai PILIH untuk memilih folder";
+                                        zone-id: "bucin-master";
+                                        drag-active: root.drag-active;
+                                        drag-x: root.drag-x;
+                                        drag-y: root.drag-y;
+                                        hover-changed(on) => { root.drop-zone = on ? "bucin-master" : (root.drop-zone == "bucin-master" ? "" : root.drop-zone); }
+                                        icon-name: "layers";
                                     }
-                                }
 
-                                // Strip alur: mengisi ruang kosong panel dengan
-                                // status nyata tiap tahap (bukan dekorasi).
-                                Card {
-                                    height: 84px;
                                     HorizontalLayout {
-                                        height: 100%;
-                                        padding-left: Design.space-md;
-                                        padding-right: Design.space-md;
-                                        spacing: 6px;
-                                        FlowStep {
+                                        height: 36px;
+                                        spacing: Design.space-sm;
+                                        TextField {
                                             horizontal-stretch: 1;
-                                            n: 1;
-                                            label: "MASTER & OUTPUT";
-                                            done: root.bucin-master != "";
+                                            text: root.bucin-master;
+                                            placeholder: "Belum ada folder master dipilih";
+                                            edited(text) => { root.bucin-master = text; }
                                         }
-                                        Rectangle {
-                                            width: 26px;
-                                            height: 1px;
-                                            cross-axis-self-alignment: center;
-                                            background: Design.separator;
-                                        }
-                                        FlowStep {
-                                            horizontal-stretch: 1;
-                                            n: 2;
-                                            label: "INPUT FOTO";
-                                            done: root.bucin-photo != "";
-                                        }
-                                        Rectangle {
-                                            width: 26px;
-                                            height: 1px;
-                                            cross-axis-self-alignment: center;
-                                            background: Design.separator;
-                                        }
-                                        FlowStep {
-                                            horizontal-stretch: 1;
-                                            n: 3;
-                                            label: "PROSES";
-                                            active: root.bucin-running;
+                                        Btn {
+                                            label: "PILIH";
+                                            variant: "secondary";
+                                            width: Design.btn-w-sm;
+                                            clicked => { root.bucin-pick-master(); }
                                         }
                                     }
                                 }
+                            }
+                            if !root.bucin-viewer : Card {
+                                vertical-stretch: 1;
+                                min-height: 168px;
+                                VerticalLayout {
+                                    padding: Design.space-md;
+                                    spacing: Design.space-md;
 
-                                // Action bar: status + progres + aksi (urutan
-                                // sekunder → utama ke kanan, satu tinggi 36px).
-                                Card {
-                                    VerticalLayout {
-                                        padding: Design.space-md;
+                                    StepLabel {
+                                        step: 2;
+                                        title: "INPUT FOTO";
+                                        hint: "FOLDER FOTO .JPG";
+                                    }
+
+                                    DropBox {
+                                        label: "Seret folder foto JPG sumber ke sini";
+                                        hint: "atau pakai PILIH untuk memilih folder";
+                                        zone-id: "bucin-photo";
+                                        drag-active: root.drag-active;
+                                        drag-x: root.drag-x;
+                                        drag-y: root.drag-y;
+                                        hover-changed(on) => { root.drop-zone = on ? "bucin-photo" : (root.drop-zone == "bucin-photo" ? "" : root.drop-zone); }
+                                        icon-name: "image";
+                                    }
+
+                                    HorizontalLayout {
+                                        height: 36px;
                                         spacing: Design.space-sm;
-
-                                        HorizontalLayout {
-                                            height: 20px;
-                                            spacing: 8px;
-                                            Rectangle {
-                                                cross-axis-self-alignment: center;
-                                                width: 8px;
-                                                height: 8px;
-                                                border-radius: 4px;
-                                                background: root.bucin-running ? Design.status-success : root.bucin-master != "" ? Design.accent : Design.text-muted;
-                                            }
-                                            Text {
-                                                horizontal-stretch: 1;
-                                                text: root.bucin-status;
-                                                font-size: Design.font-body;
-                                                font-weight: 600;
-                                                color: Design.text-secondary;
-                                                vertical-alignment: center;
-                                                overflow: elide;
-                                            }
-                                            if root.bucin-running : Text {
-                                                text: root.bucin-step + " / " + root.bucin-max;
-                                                font-family: "JetBrains Mono";
-                                                font-size: Design.font-caption;
-                                                color: Design.status-success;
-                                                vertical-alignment: center;
-                                            }
+                                        TextField {
+                                            horizontal-stretch: 1;
+                                            text: root.bucin-photo;
+                                            placeholder: "Belum ada folder foto dipilih";
+                                            edited(text) => { root.bucin-photo = text; }
                                         }
+                                        Btn {
+                                            label: "PILIH";
+                                            variant: "secondary";
+                                            width: Design.btn-w-sm;
+                                            clicked => { root.bucin-pick-photo(); }
+                                        }
+                                    }
+                                }
+                            }
+                            if !root.bucin-viewer : Card {
+                                height: 84px;
+                                HorizontalLayout {
+                                    height: 100%;
+                                    padding-left: Design.space-md;
+                                    padding-right: Design.space-md;
+                                    spacing: 6px;
+                                    FlowStep {
+                                        horizontal-stretch: 1;
+                                        n: 1;
+                                        label: "MASTER & OUTPUT";
+                                        done: root.bucin-master != "";
+                                    }
+                                    Rectangle {
+                                        width: 26px;
+                                        height: 1px;
+                                        cross-axis-self-alignment: center;
+                                        background: Design.separator;
+                                    }
+                                    FlowStep {
+                                        horizontal-stretch: 1;
+                                        n: 2;
+                                        label: "INPUT FOTO";
+                                        done: root.bucin-photo != "";
+                                    }
+                                    Rectangle {
+                                        width: 26px;
+                                        height: 1px;
+                                        cross-axis-self-alignment: center;
+                                        background: Design.separator;
+                                    }
+                                    FlowStep {
+                                        horizontal-stretch: 1;
+                                        n: 3;
+                                        label: "PROSES";
+                                        active: root.bucin-running;
+                                    }
+                                }
+                            }
+                            if !root.bucin-viewer : Card {
+                                VerticalLayout {
+                                    padding: Design.space-md;
+                                    spacing: Design.space-sm;
 
-                                        if root.bucin-running : Rectangle {
-                                            height: 4px;
-                                            background: Design.bg-input;
+                                    HorizontalLayout {
+                                        height: 20px;
+                                        spacing: 8px;
+                                        Rectangle {
+                                            cross-axis-self-alignment: center;
+                                            width: 8px;
+                                            height: 8px;
+                                            border-radius: 4px;
+                                            background: root.bucin-running ? Design.status-success : root.bucin-master != "" ? Design.accent : Design.text-muted;
+                                        }
+                                        Text {
+                                            horizontal-stretch: 1;
+                                            text: root.bucin-status;
+                                            font-size: Design.font-body;
+                                            font-weight: 600;
+                                            color: Design.text-secondary;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                        }
+                                        if root.bucin-running : Text {
+                                            text: root.bucin-step + " / " + root.bucin-max;
+                                            font-family: "JetBrains Mono";
+                                            font-size: Design.font-caption;
+                                            color: Design.status-success;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+
+                                    if root.bucin-running : Rectangle {
+                                        height: 4px;
+                                        background: Design.bg-input;
+                                        border-radius: 2px;
+                                        Rectangle {
+                                            width: parent.width * root.bucin-progress < 6px ? 6px : parent.width * root.bucin-progress;
+                                            height: 100%;
+                                            background: Design.status-success;
                                             border-radius: 2px;
-                                            Rectangle {
-                                                width: parent.width * root.bucin-progress < 6px ? 6px : parent.width * root.bucin-progress;
-                                                height: 100%;
-                                                background: Design.status-success;
-                                                border-radius: 2px;
-                                                animate width { duration: 220ms; easing: ease-out; }
-                                            }
+                                            animate width { duration: 220ms; easing: ease-out; }
                                         }
+                                    }
 
-                                        HorizontalLayout {
-                                            height: 36px;
-                                            spacing: Design.space-sm;
-                                            Rectangle { horizontal-stretch: 1; }
-                                            Btn {
-                                                label: "CLEAR";
-                                                variant: "ghost";
-                                                width: Design.btn-w-sm;
-                                                enabled: !root.bucin-running && (root.bucin-master != "" || root.bucin-photo != "");
-                                                clicked => { root.bucin-clear(); }
-                                            }
-                                            Btn {
-                                                label: "PROSES FILE FOTO";
-                                                variant: "secondary";
-                                                width: 212px;
-                                                enabled: !root.bucin-running && root.bucin-master != "";
-                                                clicked => { root.bucin-process-file(); }
-                                            }
-                                            Btn {
-                                                label: "MULAI";
-                                                variant: "primary";
-                                                width: Design.btn-w-md;
-                                                enabled: !root.bucin-running && root.bucin-master != "";
-                                                clicked => { root.bucin-start-manual(); }
-                                            }
+                                    HorizontalLayout {
+                                        height: 36px;
+                                        spacing: Design.space-sm;
+                                        Rectangle { horizontal-stretch: 1; }
+                                        Btn {
+                                            label: "CLEAR";
+                                            variant: "ghost";
+                                            width: Design.btn-w-sm;
+                                            enabled: !root.bucin-running && (root.bucin-master != "" || root.bucin-photo != "");
+                                            clicked => { root.bucin-clear(); }
+                                        }
+                                        Btn {
+                                            label: "PROSES FILE FOTO";
+                                            variant: "secondary";
+                                            width: 212px;
+                                            enabled: !root.bucin-running && root.bucin-master != "";
+                                            clicked => { root.bucin-process-file(); }
+                                        }
+                                        Btn {
+                                            label: "MULAI";
+                                            variant: "primary";
+                                            width: Design.btn-w-md;
+                                            enabled: !root.bucin-running && root.bucin-master != "";
+                                            clicked => { root.bucin-start-manual(); }
                                         }
                                     }
                                 }
