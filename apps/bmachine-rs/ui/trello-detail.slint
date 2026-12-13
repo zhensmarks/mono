@@ -1834,12 +1834,6 @@ export component TrelloDetailPanel inherits Rectangle {
                     font-weight: 600;
                     color: Design.text-primary;
                 }
-                Text {
-                    text: "Salin salah satu checklist di atas sebagai " + root.duplicate-name + " — kartu jadi DONE.";
-                    font-size: 11px;
-                    color: Design.text-secondary;
-                    wrap: word-wrap;
-                }
                 if root.checklist-rows.length == 0 && root.checklist-note == "" : Btn {
                     label: "BUAT CHECKLIST " + root.duplicate-name;
                     variant: "primary";
