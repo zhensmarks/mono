@@ -168,6 +168,10 @@ component ModuleCard inherits Rectangle {
     in property <string> icon-name;
     in property <color> tint;
     in property <string> badge: "";
+    // Dua baris isi modul (mono, redup) — mengisi ruang kartu yang tinggi
+    // supaya tidak terlihat kosong, sekaligus menjelaskan cakupannya.
+    in property <string> meta-1: "";
+    in property <string> meta-2: "";
     in property <bool> enabled: true;
     in property <bool> running: false;
     in property <int> step: 0;
@@ -200,18 +204,29 @@ component ModuleCard inherits Rectangle {
         clicked => { root.clicked(); }
     }
 
-    // Bilah aksen kiri: pendek saat idle, memanjang penuh saat hover/aktif.
+    // Bilah aksen kiri: selalu setinggi kartu (menempel tepi), makin
+    // terang saat kartu disorot — versi pendek-menggantung terlihat
+    // seperti artefak render, bukan bagian desain.
     Rectangle {
         x: 0px;
         width: 3px;
-        y: root.lit ? 0px : parent.height * 0.18;
-        height: root.lit ? 100% : 64%;
-        background: root.tint.with-alpha(root.lit ? 1.0 : 0.45);
+        y: 0px;
+        height: 100%;
+        background: root.tint.with-alpha(root.lit ? 1.00 : 0.38);
         border-top-right-radius: 2px;
         border-bottom-right-radius: 2px;
-        animate y { duration: Design.anim-slow; easing: ease-out; }
-        animate height { duration: Design.anim-slow; easing: ease-out; }
         animate background { duration: Design.anim-slow; easing: ease-out; }
+    }
+
+    // Ikon besar samar di kanan-tengah: mengisi ruang kartu yang tinggi
+    // tanpa menambah teks, sekaligus penanda identitas modul.
+    SvgIcon {
+        x: root.width - self.width - 16px;
+        y: (root.height - self.height) / 2;
+        size: 112px;
+        name: root.icon-name;
+        icon-color: root.tint.with-alpha(root.hot ? 0.16 : 0.07);
+        animate icon-color { duration: Design.anim-slow; easing: ease-out; }
     }
 
     VerticalLayout {
@@ -251,14 +266,16 @@ component ModuleCard inherits Rectangle {
                         vertical-alignment: center;
                     }
                     Chip {
-                        width: 56px;
+                        width: 64px;
                         label: root.pill;
-                        accent: !root.enabled ? Design.status-warning : root.running ? Design.status-success : Design.accent;
+                        accent: !root.enabled ? Design.status-warning : root.running ? Design.status-success : root.tint;
                     }
+                    // MAINTENANCE = status operasional (sekunder) → redup,
+                    // supaya LOCKED (akses) tetap jadi sinyal utama.
                     if root.badge != "" : Chip {
                         width: 96px;
                         label: root.badge;
-                        accent: Design.status-warning;
+                        accent: Design.text-muted;
                     }
                     Rectangle { horizontal-stretch: 1; }
                 }
@@ -273,6 +290,35 @@ component ModuleCard inherits Rectangle {
         }
 
         Rectangle { vertical-stretch: 1; }
+
+        // Isi modul: dua baris redup berisi cakupan kerjanya.
+        if root.meta-1 != "" || root.meta-2 != "" : VerticalLayout {
+            spacing: 4px;
+            if root.meta-1 != "" : Text {
+                text: root.meta-1;
+                font-family: "JetBrains Mono";
+                font-size: 10px;
+                letter-spacing: 0.4px;
+                color: Design.text-muted;
+                wrap: word-wrap;
+            }
+            if root.meta-2 != "" : Text {
+                text: root.meta-2;
+                font-family: "JetBrains Mono";
+                font-size: 10px;
+                letter-spacing: 0.4px;
+                color: Design.text-muted;
+                wrap: word-wrap;
+            }
+        }
+
+        Rectangle { vertical-stretch: 1; }
+
+        // Garis pemisah tipis: menambatkan baris status ke dasar kartu.
+        Rectangle {
+            height: 1px;
+            background: Design.separator;
+        }
 
         // Progres berjalan — lebar dianimasikan supaya tidak "patah-patah"
         // walau nilai dari Rust datang tiap 200ms.
@@ -550,6 +596,9 @@ export component ToolboxView inherits Rectangle {
 
             Rectangle {
                 height: 30px;
+                // Lebar mengikuti isi — sebelumnya melebar memenuhi sisa
+                // baris sehingga terlihat seperti palung kosong.
+                width: status-label.preferred-width + 46px;
                 background: Design.surface-elevated;
                 border-color: root.any-running ? Design.status-success.with-alpha(0.45) : Design.separator;
                 border-width: 1px;
@@ -569,7 +618,7 @@ export component ToolboxView inherits Rectangle {
                         opacity: root.any-running ? (root.pulse ? 1.00 : 0.35) : 1.00;
                         animate opacity { duration: 450ms; easing: ease-in-out; }
                     }
-                    Text {
+                    status-label := Text {
                         text: root.running-count == 0 ? "SIAP" : root.running-count + " AKTIF";
                         font-size: Design.font-caption;
                         font-weight: 700;
@@ -588,6 +637,8 @@ export component ToolboxView inherits Rectangle {
                 horizontal-stretch: 1;
                 mod-name: "MANTRA BUCIN";
                 mod-desc: "Otomatis generate master PSD dari folder foto.";
+                meta-1: "MASTER & OUTPUT · INPUT FOTO";
+                meta-2: "VIEWER MANUAL · PROSES FILE FOTO";
                 icon-name: "layers";
                 tint: #3b82f6;
                 running: root.bucin-running;
@@ -603,6 +654,8 @@ export component ToolboxView inherits Rectangle {
                 horizontal-stretch: 1;
                 mod-name: "MANTRA NAMA";
                 mod-desc: "Cocokkan & ganti nama antar panel master PSD.";
+                meta-1: "CARI & GANTI · ADVANCED MODE";
+                meta-2: "LIST / THUMBNAIL · USULAN PASANGAN";
                 icon-name: "edit-3";
                 tint: #14b8a6;
                 running: root.nama-running;
@@ -620,6 +673,8 @@ export component ToolboxView inherits Rectangle {
                 horizontal-stretch: 1;
                 mod-name: "MANTRA GANDA";
                 mod-desc: "Gandakan master PSD ke banyak file / folder.";
+                meta-1: "JUMLAH DUPLIKAT · NOMOR AWAL";
+                meta-2: "PEMISAH · PREVIEW HASIL";
                 icon-name: "copy";
                 tint: #9333ea;
                 running: root.ganda-running;
@@ -635,6 +690,7 @@ export component ToolboxView inherits Rectangle {
                 horizontal-stretch: 1;
                 mod-name: "MANTRA DATA";
                 mod-desc: "Kelola data & manifest batch.";
+                meta-1: "BELUM TERSEDIA DI PORT INI";
                 icon-name: "hard-drive";
                 tint: #71717a;
                 badge: "MAINTENANCE";
@@ -712,8 +768,8 @@ export component ToolboxView inherits Rectangle {
             border-radius: Design.radius-xl;
             // Panel popup mengambang: tepi membulat + bayangan halus
             // supaya terpisah jelas dari grid launcher di belakang.
-            drop-shadow-color: #55000000;
-            drop-shadow-blur: 26px;
+            drop-shadow-color: #88000000;
+            drop-shadow-blur: 28px;
             drop-shadow-offset-y: 10px;
             clip: true;
 
