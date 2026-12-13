@@ -116,6 +116,9 @@ component MiniProgress inherits Rectangle {
 component DropBox inherits Rectangle {
     in property <string> label;
     in property <string> icon-name: "folder-open";
+    // Id zona drop: dipakai Rust untuk tahu file dijatuhkan ke kotak mana.
+    in property <string> zone-id: "";
+    callback hover-changed(bool);
     height: 68px;
     background: db-touch.has-hover ? Design.bg-hover : Design.bg-input;
     border-color: db-touch.has-hover ? Design.accent : Design.separator;
@@ -124,6 +127,10 @@ component DropBox inherits Rectangle {
 
     db-touch := TouchArea {
         width: 100%; height: 100%;
+    }
+    property <bool> hover: db-touch.has-hover;
+    changed hover => {
+        root.hover-changed(self.hover);
     }
 
     VerticalLayout {
@@ -300,6 +307,8 @@ export component ToolboxView inherits Rectangle {
     in-out property <bool> nama-options-open: true;
     // Jumlah kolom grid thumbnail (C# ColumnOptions: 2/3/4).
     in-out property <int> adv-cols: 3;
+    // Zona drop yang sedang di-hover (diisi DropBox; dibaca Rust).
+    in-out property <string> drop-zone: "";
     in-out property <bool> nama-advanced: false;
     in-out property <[string]> nama-row-original;
     in-out property <[string]> nama-row-new;
@@ -945,6 +954,23 @@ export component ToolboxView inherits Rectangle {
                                         spacing: Design.space-md;
                                         SectionLabel { text: "FOLDER REFERENSI & TARGET"; }
                                         HorizontalLayout {
+                                            spacing: Design.space-sm;
+                                            DropBox {
+                                                horizontal-stretch: 1;
+                                                label: "Seret folder/file referensi (kiri) ke sini";
+                                                icon-name: "folder";
+                                                zone-id: "adv-ref";
+                                                hover-changed(on) => { root.drop-zone = on ? "adv-ref" : (root.drop-zone == "adv-ref" ? "" : root.drop-zone); }
+                                            }
+                                            DropBox {
+                                                horizontal-stretch: 1;
+                                                label: "Seret folder/file target (kanan) ke sini";
+                                                icon-name: "folder";
+                                                zone-id: "adv-tgt";
+                                                hover-changed(on) => { root.drop-zone = on ? "adv-tgt" : (root.drop-zone == "adv-tgt" ? "" : root.drop-zone); }
+                                            }
+                                        }
+                                        HorizontalLayout {
                                             height: 36px;
                                             spacing: Design.space-sm;
                                             TextField {
@@ -1328,6 +1354,8 @@ export component ToolboxView inherits Rectangle {
                                     SectionLabel { text: "MASTER & OUTPUT"; }
                                     DropBox {
                                         label: "Seret (Drag & Drop) file master template ke sini";
+                                        zone-id: "ganda-master";
+                                        hover-changed(on) => { root.drop-zone = on ? "ganda-master" : (root.drop-zone == "ganda-master" ? "" : root.drop-zone); }
                                         icon-name: "layers";
                                     }
                                     HorizontalLayout {
@@ -1348,6 +1376,8 @@ export component ToolboxView inherits Rectangle {
                                     SectionLabel { text: "FOLDER DATA (OPSIONAL)"; }
                                     DropBox {
                                         label: "Seret (Drag & Drop) folder sumber data bila diperlukan";
+                                        zone-id: "ganda-data";
+                                        hover-changed(on) => { root.drop-zone = on ? "ganda-data" : (root.drop-zone == "ganda-data" ? "" : root.drop-zone); }
                                         icon-name: "folder";
                                     }
                                     HorizontalLayout {
@@ -1531,6 +1561,8 @@ export component ToolboxView inherits Rectangle {
                                         SectionLabel { text: "MASTER & OUTPUT"; }
                                         DropBox {
                                             label: "Seret (Drag & Drop) folder template master PSD ke sini";
+                                        zone-id: "bucin-master";
+                                        hover-changed(on) => { root.drop-zone = on ? "bucin-master" : (root.drop-zone == "bucin-master" ? "" : root.drop-zone); }
                                             icon-name: "layers";
                                         }
                                         HorizontalLayout {
@@ -1558,6 +1590,8 @@ export component ToolboxView inherits Rectangle {
                                         SectionLabel { text: "INPUT FOTO"; }
                                         DropBox {
                                             label: "Seret (Drag & Drop) folder foto JPG sumber ke sini";
+                                        zone-id: "bucin-photo";
+                                        hover-changed(on) => { root.drop-zone = on ? "bucin-photo" : (root.drop-zone == "bucin-photo" ? "" : root.drop-zone); }
                                             icon-name: "image";
                                         }
                                         HorizontalLayout {

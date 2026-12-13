@@ -42,6 +42,7 @@ mod sheet_model;
 mod spreadsheet_guard;
 mod theme;
 mod toolbox;
+mod win_drop;
 mod trello_api;
 mod voice;
 mod win_blur;
@@ -3965,6 +3966,177 @@ fn toolbox_push_adv_lists(w: &ToolboxWindow, st: &mut ToolboxState) {
     ));
 }
 
+/// Tangani file/folder yang dijatuhkan ke Toolbox (paritas `AllowDrop` C#).
+/// Zona ditentukan `drop-zone` (di-set DropBox saat hover); bila kosong
+/// (drop di area lain), dipakai tebakan aman berbasis isi folder.
+fn toolbox_handle_drop(w: &ToolboxWindow, st: &mut ToolboxState, paths: Vec<PathBuf>) {
+    if paths.is_empty() || st.bucin_running || st.ganda_running || st.adv_running {
+        return;
+    }
+    let zone = w.get_drop_zone().to_string();
+    let tab = w.get_tool_tab().to_string();
+    let first_dir = paths.iter().find(|p| p.is_dir()).cloned();
+
+    let has_ext = |p: &Path, exts: &[&str]| toolbox::has_extension(p, exts);
+    let dir_has = |d: &Path, exts: &[&str]| -> bool {
+        toolbox::enumerate_recursive_sorted(d)
+            .iter()
+            .any(|f| has_ext(f, exts))
+    };
+
+    match tab.as_str() {
+        "PsdBucin" => {
+            let set_master = |st: &mut ToolboxState, dir: String| {
+                st.bucin_master = dir.clone();
+                w.set_bucin_master(slint::SharedString::from(dir));
+            };
+            let set_photo = |st: &mut ToolboxState, dir: String| {
+                st.bucin_photo = dir.clone();
+                w.set_bucin_photo(slint::SharedString::from(dir));
+            };
+            match zone.as_str() {
+                "bucin-master" => {
+                    if let Some(d) = first_dir {
+                        set_master(st, d.to_string_lossy().to_string());
+                    } else if let Some(f) = paths.first() {
+                        if let Some(p) = f.parent() {
+                            set_master(st, p.to_string_lossy().to_string());
+                        }
+                    }
+                }
+                "bucin-photo" => {
+                    if let Some(d) = first_dir {
+                        set_photo(st, d.to_string_lossy().to_string());
+                    } else if let Some(f) = paths.first() {
+                        if let Some(p) = f.parent() {
+                            set_photo(st, p.to_string_lossy().to_string());
+                        }
+                    }
+                }
+                _ => {
+                    // Drop tanpa zona: file gambar → proses manual (C#
+                    // ProcessManualFilesAsync), folder → tebak per isi.
+                    let images: Vec<PathBuf> = paths
+                        .iter()
+                        .filter(|p| p.is_file() && has_ext(p, &["jpg", "jpeg", "png"]))
+                        .cloned()
+                        .collect();
+                    if !images.is_empty() {
+                        if st.bucin_master.trim().is_empty() {
+                            w.set_bucin_status(slint::SharedString::from(
+                                "Pilih Folder Master PSD terlebih dahulu!",
+                            ));
+                            return;
+                        }
+                        let master = st.bucin_master.clone();
+                        let tx = st.tx.clone();
+                        let cancel = toolbox::new_cancel_flag();
+                        w.set_bucin_running(true);
+                        std::thread::spawn(move || {
+                            toolbox::bucin_process_manual_files(&master, images, cancel, tx);
+                        });
+                        return;
+                    }
+                    if let Some(d) = first_dir {
+                        let target = d.to_string_lossy().to_string();
+                        if dir_has(&d, &["psd", "psb"]) {
+                            set_master(st, target);
+                        } else {
+                            set_photo(st, target);
+                        }
+                    }
+                }
+            }
+            let v = toolbox::bucin_validate(&st.bucin_master, &st.bucin_photo);
+            w.set_bucin_status(slint::SharedString::from(v.status_text));
+        }
+        "MantraGanda" => {
+            match zone.as_str() {
+                "ganda-data" => {
+                    if let Some(d) = first_dir.or_else(|| paths.first().cloned()) {
+                        st.ganda_config.data_folder = d.to_string_lossy().to_string();
+                        w.set_ganda_data(slint::SharedString::from(
+                            st.ganda_config.data_folder.clone(),
+                        ));
+                    }
+                }
+                _ => {
+                    // ganda-master atau tanpa zona: file = master,
+                    // folder yang berisi PSD juga master; folder lain = data.
+                    let file = paths.iter().find(|p| p.is_file()).cloned();
+                    if let Some(f) = file {
+                        st.ganda_config.master_path = f.to_string_lossy().to_string();
+                        w.set_ganda_master(slint::SharedString::from(
+                            st.ganda_config.master_path.clone(),
+                        ));
+                    } else if let Some(d) = first_dir.clone() {
+                        let s = d.to_string_lossy().to_string();
+                        if zone == "ganda-master" || dir_has(&d, &["psd", "psb"]) {
+                            st.ganda_config.master_path = s.clone();
+                            w.set_ganda_master(slint::SharedString::from(s));
+                        } else {
+                            st.ganda_config.data_folder = s.clone();
+                            w.set_ganda_data(slint::SharedString::from(s));
+                        }
+                    }
+                }
+            }
+            toolbox_push_ganda_state(w, st);
+            toolbox::save_nama_settings(&st.nama_settings);
+        }
+        "MantraNama" => {
+            if !st.adv_thumb_mode && st.nama_items.is_empty() {
+                // Mode simple: drop file/folder = tambah ke daftar.
+                let files: Vec<PathBuf> = paths
+                    .iter()
+                    .flat_map(|p| {
+                        if p.is_dir() {
+                            toolbox::enumerate_recursive_sorted(p)
+                        } else {
+                            vec![p.clone()]
+                        }
+                    })
+                    .filter(|p| toolbox::is_supported_image(p))
+                    .collect();
+                if !files.is_empty() {
+                    toolbox::nama_add_files(&mut st.nama_items, &files);
+                    toolbox_push_nama_preview(w, st);
+                }
+                return;
+            }
+            let target_zone = match zone.as_str() {
+                "adv-ref" => 0,
+                "adv-tgt" => 1,
+                _ => {
+                    if st.adv_ref_folder.trim().is_empty() {
+                        0
+                    } else {
+                        1
+                    }
+                }
+            };
+            let dir = first_dir
+                .clone()
+                .or_else(|| paths.first().and_then(|p| p.parent().map(|d| d.to_path_buf())));
+            let Some(dir) = dir else { return };
+            let dir_s = dir.to_string_lossy().to_string();
+            if target_zone == 0 {
+                st.adv_ref_folder = dir_s.clone();
+                w.set_adv_ref_folder(slint::SharedString::from(dir_s));
+            } else {
+                st.adv_target_folder = dir_s.clone();
+                w.set_adv_target_folder(slint::SharedString::from(dir_s));
+            }
+            toolbox_reload_adv(st);
+            toolbox_push_adv_lists(w, st);
+            if st.adv_thumb_mode {
+                w.invoke_adv_mode_changed(true);
+            }
+        }
+        _ => {}
+    }
+}
+
 /// Dorong status Ganda (CheckState) ke window.
 fn toolbox_push_ganda_state(w: &ToolboxWindow, st: &ToolboxState) {
     let c = toolbox::ganda_check_state(&st.ganda_config);
@@ -5092,6 +5264,35 @@ fn open_toolbox_window(
             // di-resize — ukuran awal di-set di sini, pola AppWindow
             // (Slint melarang width + min-width pada satu Window).
             w.window().set_size(slint::PhysicalSize::new(1024, 730));
+            // Drag & drop file dari Explorer (paritas AllowDrop C#).
+            // Slint tak punya API drop → hook WM_DROPFILES (win_drop).
+            {
+                if let Some(hwnd) = win_drop::hwnd_of(&w.window()) {
+                    win_drop::install(hwnd);
+                }
+                let w_drop = w.as_weak();
+                let st_drop = state.clone();
+                let drop_timer = std::rc::Rc::new(slint::Timer::default());
+                let drop_timer_c = drop_timer.clone();
+                drop_timer.start(
+                    slint::TimerMode::Repeated,
+                    std::time::Duration::from_millis(250),
+                    move || {
+                        let drops = win_drop::poll();
+                        if drops.is_empty() {
+                            return;
+                        }
+                        let Some(w) = w_drop.upgrade() else {
+                            drop_timer_c.stop();
+                            return;
+                        };
+                        let mut st = st_drop.borrow_mut();
+                        for paths in drops {
+                            toolbox_handle_drop(&w, &mut st, paths);
+                        }
+                    },
+                );
+            }
             // Drag titlebar lewat OS (1 Des 2026, snap/FancyZones).
             let w_weak_drag = w.as_weak();
             w.on_drag_start(move || {
