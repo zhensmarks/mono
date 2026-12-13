@@ -384,8 +384,7 @@ function runAdvancedMode(c){
        savePngBahan(d,base,pngTarget,c.processAction);
       }else{
        dup=d.duplicate(base+"_advanced_png");app.activeDocument=dup;
-       try{dup.artLayers.add();}catch(exAdd){}
-       try{executeAction(stringIDToTypeID("mergeVisible"),undefined,DialogModes.NO);}catch(exMerge){}
+       try{executeAction(stringIDToTypeID("mergeVisible"),undefined,DialogModes.NO);}catch(exM){try{dup.flatten();}catch(exF){}}
        if(!requested&&c.processAction)try{app.doAction("anti ramijud","starter pack");}catch(ex){}
        if(!requested)savePNG(dup,docPath+"/"+base+".png");
        dup.close(SaveOptions.DONOTSAVECHANGES);dup=null;app.activeDocument=d;
@@ -966,8 +965,7 @@ function main() {
                     } else if (selChoice == 2) {
                         var dupDoc = doc.duplicate(baseName + "_forPNG");
                         app.activeDocument = dupDoc;
-                        dupDoc.artLayers.add();
-                        executeAction(stringIDToTypeID("mergeVisible"), undefined, DialogModes.NO);
+                        try{executeAction(stringIDToTypeID("mergeVisible"), undefined, DialogModes.NO);}catch(exM){dupDoc.flatten();}
                         if (stepOn("antiRamijud")) try { app.doAction("anti ramijud", "starter pack"); } catch (e) { }
                         savePNG(dupDoc, docPath + "/" + baseName + ".png");
                         dupDoc.close(SaveOptions.DONOTSAVECHANGES);
@@ -1308,8 +1306,7 @@ function main() {
 
                 var dupDoc = doc.duplicate(baseName + "_forPNG");
                 app.activeDocument = dupDoc;
-                dupDoc.artLayers.add();
-                executeAction(stringIDToTypeID("mergeVisible"), undefined, DialogModes.NO);
+                try{executeAction(stringIDToTypeID("mergeVisible"), undefined, DialogModes.NO);}catch(exM){dupDoc.flatten();}
 
                 if (!MODE_PNG_FOLDER) {
                     if (stepOn("antiRamijud")) try { app.doAction("anti ramijud", "starter pack"); } catch (e) { }
