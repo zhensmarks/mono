@@ -2243,14 +2243,17 @@ export component ToolboxView inherits Rectangle {
                     }
 
                     // ---------- PSD BUCIN ----------
-                    Flickable {
-                        // Desktop: jangan geser konten dengan drag mouse
-                        mouse-drag-pan-enabled: false;
+                    // PsdBucin: TANPA Flickable. Di dalam Flickable, anak layout
+                    // tidak bisa melar (height max(preferred, parent) memicu
+                    // binding loop), jadi sisa ruang menumpuk sebagai pita
+                    // kosong di bawah action bar. Rectangle + layout height:100%
+                    // membuat stretch bekerja seperti seharusnya.
+                    Rectangle {
                         x: 0; y: 0; width: 100%; height: 100%;
                         visible: root.tool-tab == "PsdBucin";
                         VerticalLayout {
-                            x: 0; width: 100%;
-                            height: max(parent.height, self.preferred-height);
+                            width: 100%;
+                            height: 100%;
                             spacing: Design.space-md;
 
                             // --- Setup (bukan viewer) ---
