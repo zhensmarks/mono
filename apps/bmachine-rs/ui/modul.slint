@@ -221,9 +221,9 @@ component ModuleCard inherits Rectangle {
     // Ikon besar samar di kanan-tengah: mengisi ruang kartu yang tinggi
     // tanpa menambah teks, sekaligus penanda identitas modul.
     SvgIcon {
-        x: root.width - self.width - 16px;
-        y: (root.height - self.height) / 2;
-        size: 112px;
+        x: root.width - self.width - 18px;
+        y: root.height - self.height - 44px;
+        size: 104px;
         name: root.icon-name;
         icon-color: root.tint.with-alpha(root.hot ? 0.16 : 0.07);
         animate icon-color { duration: Design.anim-slow; easing: ease-out; }
@@ -289,8 +289,6 @@ component ModuleCard inherits Rectangle {
             }
         }
 
-        Rectangle { vertical-stretch: 1; }
-
         // Isi modul: dua baris redup berisi cakupan kerjanya.
         if root.meta-1 != "" || root.meta-2 != "" : VerticalLayout {
             spacing: 4px;
@@ -350,7 +348,7 @@ component ModuleCard inherits Rectangle {
             }
 
             Text {
-                text: root.running ? (root.has-numeric-progress ? root.step + " / " + root.max : "BERJALAN…") : root.enabled ? "SIAP DIPAKAI" : "NONAKTIF";
+                text: root.running ? (root.has-numeric-progress ? root.step + " / " + root.max : "BERJALAN…") : root.enabled ? "SIAP DIPAKAI" : "MAINTENANCE";
                 font-size: Design.font-caption;
                 font-weight: 600;
                 color: root.running ? Design.status-success : Design.text-muted;
@@ -596,6 +594,7 @@ export component ToolboxView inherits Rectangle {
 
             Rectangle {
                 height: 30px;
+                cross-axis-self-alignment: center;
                 // Lebar mengikuti isi — sebelumnya melebar memenuhi sisa
                 // baris sehingga terlihat seperti palung kosong.
                 width: status-label.preferred-width + 46px;
@@ -655,7 +654,7 @@ export component ToolboxView inherits Rectangle {
                 mod-name: "MANTRA NAMA";
                 mod-desc: "Cocokkan & ganti nama antar panel master PSD.";
                 meta-1: "CARI & GANTI · ADVANCED MODE";
-                meta-2: "LIST / THUMBNAIL · USULAN PASANGAN";
+                meta-2: "LIST · THUMBNAIL · USULAN PASANGAN";
                 icon-name: "edit-3";
                 tint: #14b8a6;
                 running: root.nama-running;
@@ -693,7 +692,6 @@ export component ToolboxView inherits Rectangle {
                 meta-1: "BELUM TERSEDIA DI PORT INI";
                 icon-name: "hard-drive";
                 tint: #71717a;
-                badge: "MAINTENANCE";
                 enabled: false;
                 clicked => { }
             }
