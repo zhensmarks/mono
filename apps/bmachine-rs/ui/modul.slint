@@ -1416,8 +1416,15 @@ export component ToolboxView inherits Rectangle {
                                                     width: 100%;
                                                     height: 24px;
                                                     background: Design.bg-hover;
-                                                    border-bottom-width: 1px;
-                                                    border-bottom-color: Design.separator;
+                                                    // Garis bawah: Rectangle tidak punya
+                                                    // border per-sisi di Slint.
+                                                    Rectangle {
+                                                        x: 0px;
+                                                        y: parent.height - 1px;
+                                                        width: 100%;
+                                                        height: 1px;
+                                                        background: Design.separator;
+                                                    }
                                                     HorizontalLayout {
                                                         padding-left: 10px;
                                                         padding-right: 10px;
