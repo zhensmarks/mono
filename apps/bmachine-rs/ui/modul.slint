@@ -2262,7 +2262,10 @@ export component ToolboxView inherits Rectangle {
                                 visible: !root.bucin-viewer;
                                 spacing: 10px;
                             Card {
-                                vertical-stretch: 1;
+                                // Tinggi EKSPLISIT (stretch tidak dijalankan pada
+                                // Card di layout ini): dua kartu berbagi sisa
+                                // ruang setelah strip (84) + 2 jarak (20).
+                                height: (parent.height - 104px) / 2;
                                 min-height: 168px;
                                 VerticalLayout {
                                     padding: Design.space-md;
@@ -2304,7 +2307,7 @@ export component ToolboxView inherits Rectangle {
                                 }
                             }
                             Card {
-                                vertical-stretch: 1;
+                                height: (parent.height - 104px) / 2;
                                 min-height: 168px;
                                 VerticalLayout {
                                     padding: Design.space-md;
