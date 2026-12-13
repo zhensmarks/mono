@@ -15,9 +15,11 @@ component OptionChip inherits Rectangle {
 
     height: 32px;
     background: selected ? Design.accent-subtle : (chip-touch.has-hover ? Design.bg-hover : transparent);
-    border-color: selected ? Design.accent : Design.separator;
+    border-color: selected ? Design.accent : (chip-touch.has-hover ? Design.border-hover : Design.separator);
     border-width: 1px;
     border-radius: Design.radius-sm;
+    animate background { duration: Design.anim-fast; easing: ease-out; }
+    animate border-color { duration: Design.anim-fast; easing: ease-out; }
     chip-touch := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
@@ -121,7 +123,7 @@ component DropBox inherits Rectangle {
     in property <string> zone-id: "";
     callback hover-changed(bool);
 
-    height: 78px;
+    height: 70px;
     background: db-touch.has-hover ? Design.accent-subtle : Design.bg-input;
     border-color: db-touch.has-hover ? Design.accent : Design.accent.with-alpha(0.35);
     border-width: 1px;
@@ -728,11 +730,11 @@ export component ToolboxView inherits Rectangle {
         VerticalLayout {
         width: 100%;
         height: max(parent.height, self.preferred-height);
-        padding-left: Design.space-xl;
-        padding-right: Design.space-xl;
-        padding-top: Design.space-xl;
-        padding-bottom: Design.space-xl;
-        spacing: 18px;
+        padding-left: Design.space-lg;
+        padding-right: Design.space-lg;
+        padding-top: 12px;
+        padding-bottom: 10px;
+        spacing: 14px;
 
         // Header launcher: judul + pill status langsung, supaya user tahu
         // ada proses jalan tanpa membuka modulnya (C# BackgroundSummary).
@@ -1062,8 +1064,8 @@ export component ToolboxView inherits Rectangle {
             VerticalLayout {
                 width: 100%;
                 height: 100%;
-                padding: 20px;
-                spacing: Design.space-md;
+                padding: 14px;
+                spacing: 10px;
 
                 // Header popup: breadcrumb "← TOOLBOX" + judul modul + X.
                 HorizontalLayout {
@@ -1217,7 +1219,7 @@ export component ToolboxView inherits Rectangle {
                                     VerticalLayout {
                                         padding: Design.space-md;
                                         spacing: Design.space-md;
-                                        SectionLabel { text: "SUMBER — RAPIKAN NAMA FILE"; }
+                                        StepLabel { step: 1; title: "SUMBER"; hint: "RAPIKAN NAMA FILE"; }
                                         HorizontalLayout {
                                             height: 36px;
                                             spacing: Design.space-sm;
@@ -1335,7 +1337,7 @@ export component ToolboxView inherits Rectangle {
                                     VerticalLayout {
                                         padding: Design.space-md;
                                         spacing: Design.space-md;
-                                        SectionLabel { text: "CARI & GANTI"; }
+                                        StepLabel { step: 2; title: "CARI & GANTI"; hint: "ATURAN GANTI NAMA"; }
                                         HorizontalLayout {
                                             height: 36px;
                                             spacing: Design.space-sm;
@@ -1448,7 +1450,7 @@ export component ToolboxView inherits Rectangle {
                                     VerticalLayout {
                                         padding: Design.space-md;
                                         spacing: Design.space-md;
-                                        SectionLabel { text: "FOLDER REFERENSI & TARGET"; }
+                                        StepLabel { step: 3; title: "REFERENSI & TARGET"; hint: "PASANGKAN PANEL"; }
                                         HorizontalLayout {
                                             spacing: Design.space-sm;
                                             DropBox {
@@ -1902,7 +1904,7 @@ export component ToolboxView inherits Rectangle {
                                 VerticalLayout {
                                     padding: Design.space-md;
                                     spacing: Design.space-md;
-                                    SectionLabel { text: "KONFIGURASI"; }
+                                    StepLabel { step: 3; title: "KONFIGURASI & JALANKAN"; hint: "FORMAT · JUMLAH · NOMOR"; }
                                     HorizontalLayout {
                                         height: 32px;
                                         spacing: 4px;
@@ -2020,11 +2022,66 @@ export component ToolboxView inherits Rectangle {
                                         }
                                     }
                                     if root.ganda-running : MiniProgress { frac: root.ganda-progress; }
-                                    Text {
-                                        text: root.ganda-status;
-                                        font-size: Design.font-body;
-                                        color: Design.text-secondary;
-                                        wrap: word-wrap;
+
+                                    // Baris status + strip alur (status nyata per tahap).
+                                    HorizontalLayout {
+                                        height: 18px;
+                                        spacing: 7px;
+                                        Rectangle {
+                                            cross-axis-self-alignment: center;
+                                            width: 7px;
+                                            height: 7px;
+                                            border-radius: 4px;
+                                            background: root.ganda-running ? Design.status-success : root.ganda-master != "" ? Design.accent : Design.text-muted;
+                                        }
+                                        Text {
+                                            horizontal-stretch: 1;
+                                            text: root.ganda-status;
+                                            font-size: Design.font-body;
+                                            font-weight: 600;
+                                            color: Design.text-secondary;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        height: 1px;
+                                        background: Design.separator;
+                                    }
+
+                                    HorizontalLayout {
+                                        height: 46px;
+                                        spacing: 6px;
+                                        FlowStep {
+                                            horizontal-stretch: 1;
+                                            n: 1;
+                                            label: "MASTER";
+                                            done: root.ganda-master != "";
+                                        }
+                                        Rectangle {
+                                            width: 22px;
+                                            height: 1px;
+                                            cross-axis-self-alignment: center;
+                                            background: Design.separator;
+                                        }
+                                        FlowStep {
+                                            horizontal-stretch: 1;
+                                            n: 2;
+                                            label: "DATA";
+                                            done: root.ganda-data != "";
+                                        }
+                                        Rectangle {
+                                            width: 22px;
+                                            height: 1px;
+                                            cross-axis-self-alignment: center;
+                                            background: Design.separator;
+                                        }
+                                        FlowStep {
+                                            horizontal-stretch: 1;
+                                            n: 3;
+                                            label: "GANDAKAN";
+                                            active: root.ganda-running;
+                                        }
                                     }
                                 }
                             }
@@ -2048,7 +2105,7 @@ export component ToolboxView inherits Rectangle {
                             // "INPUT FOTO", masing-masing punya DropZoneBox
                             // + baris path + tombol "Pilih" (18 Des 2026).
                             if !root.bucin-viewer : VerticalLayout {
-                                spacing: Design.space-md;
+                                spacing: 10px;
 
                                 Card {
                                     VerticalLayout {
