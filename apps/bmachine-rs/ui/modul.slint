@@ -1221,7 +1221,7 @@ export component ToolboxView inherits Rectangle {
                                     width: 336px;
                                     VerticalLayout {
                                         padding: 12px;
-                                        spacing: 9px;
+                                        spacing: 7px;
 
                                         StepLabel { step: 1; title: "SUMBER"; hint: root.nama-row-original.length + " FILE"; }
 
@@ -1241,18 +1241,24 @@ export component ToolboxView inherits Rectangle {
                                                 clicked => { root.nama-add-folder(); }
                                             }
                                         }
-                                        TextField {
-                                            text: root.nama-filter;
-                                            placeholder: "Filter file…";
-                                            edited(text) => {
-                                                root.nama-filter = text;
-                                                root.nama-refresh(root.nama-find, root.nama-replace, root.nama-use-regex, root.nama-case-sensitive, root.nama-match-all, root.nama-exclude-ext, text);
+                                        HorizontalLayout {
+                                            height: 36px;
+                                            spacing: 6px;
+                                            TextField {
+                                                horizontal-stretch: 1;
+                                                text: root.nama-filter;
+                                                placeholder: "Filter file…";
+                                                edited(text) => {
+                                                    root.nama-filter = text;
+                                                    root.nama-refresh(root.nama-find, root.nama-replace, root.nama-use-regex, root.nama-case-sensitive, root.nama-match-all, root.nama-exclude-ext, text);
+                                                }
                                             }
-                                        }
-                                        Btn {
-                                            label: "BERSIHKAN DAFTAR";
-                                            variant: "ghost";
-                                            clicked => { root.nama-clear(); }
+                                            Btn {
+                                                label: "BERSIHKAN";
+                                                variant: "ghost";
+                                                width: 96px;
+                                                clicked => { root.nama-clear(); }
+                                            }
                                         }
 
                                         Rectangle { height: 1px; background: Design.separator; }
@@ -1476,10 +1482,15 @@ export component ToolboxView inherits Rectangle {
                                                 height: parent.height - 24px;
                                                 alignment: center;
                                                 spacing: 6px;
-                                                SvgIcon {
-                                                    name: "edit-3";
-                                                    size: 26px;
-                                                    icon-color: Design.text-muted;
+                                                Rectangle {
+                                                    width: 100%;
+                                                    height: 26px;
+                                                    SvgIcon {
+                                                        x: (parent.width - self.width) / 2;
+                                                        name: "edit-3";
+                                                        size: 26px;
+                                                        icon-color: Design.text-muted;
+                                                    }
                                                 }
                                                 Text {
                                                     text: "Belum ada file";
