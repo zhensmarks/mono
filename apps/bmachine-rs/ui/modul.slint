@@ -2259,6 +2259,10 @@ export component ToolboxView inherits Rectangle {
                             // "INPUT FOTO", masing-masing punya DropZoneBox
                             // + baris path + tombol "Pilih" (18 Des 2026).
                             if !root.bucin-viewer : VerticalLayout {
+                                // Mengisi tinggi panel: tanpa ini sisa ruang
+                                // menumpuk sebagai pita kosong DI BAWAH
+                                // action bar (keluhan "space bawah aneh").
+                                height: 100%;
                                 spacing: 10px;
 
                                 Card {
