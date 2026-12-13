@@ -205,6 +205,62 @@ component DropBox inherits Rectangle {
     }
 }
 
+// Satu tahap pada strip alur (1 master → 2 foto → 3 proses).
+component FlowStep inherits Rectangle {
+    in property <int> n: 1;
+    in property <string> label;
+    in property <bool> done: false;
+    in property <bool> active: false;
+    height: 46px;
+    property <color> tone: root.active ? Design.status-success : root.done ? Design.accent : Design.text-muted;
+    background: transparent;
+
+    HorizontalLayout {
+        height: 100%;
+        spacing: 9px;
+        Rectangle {
+            cross-axis-self-alignment: center;
+            width: 22px;
+            height: 22px;
+            background: root.tone.with-alpha(root.done || root.active ? 0.20 : 0.10);
+            border-color: root.tone.with-alpha(root.done || root.active ? 0.65 : 0.30);
+            border-width: 1px;
+            border-radius: 11px;
+            animate background { duration: Design.anim-fast; easing: ease-out; }
+            Text {
+                text: root.done ? "✓" : root.n;
+                width: 100%;
+                height: 100%;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                font-size: 11px;
+                font-weight: 800;
+                color: root.tone;
+            }
+        }
+        VerticalLayout {
+            cross-axis-self-alignment: center;
+            spacing: 1px;
+            Text {
+                text: root.label;
+                font-size: 11px;
+                font-weight: 700;
+                letter-spacing: 0.4px;
+                color: root.done || root.active ? Design.text-primary : Design.text-muted;
+                vertical-alignment: center;
+            }
+            Text {
+                text: root.active ? "BERJALAN" : root.done ? "SIAP" : "BELUM";
+                font-family: "JetBrains Mono";
+                font-size: 9px;
+                letter-spacing: 0.8px;
+                color: root.tone;
+                vertical-alignment: center;
+            }
+        }
+    }
+}
+
 // Label seksi bergaya langkah (1/2) — memperjelas urutan alur Bucin/Ganda.
 component StepLabel inherits Rectangle {
     in property <int> step: 1;
@@ -2074,6 +2130,48 @@ export component ToolboxView inherits Rectangle {
                                 // menempel dasar panel, bukan menggantung di tengah.
                                 Rectangle { vertical-stretch: 1; }
 
+                                // Strip alur: mengisi ruang kosong panel dengan
+                                // status nyata tiap tahap (bukan dekorasi).
+                                Card {
+                                    height: 76px;
+                                    HorizontalLayout {
+                                        height: 100%;
+                                        padding-left: Design.space-md;
+                                        padding-right: Design.space-md;
+                                        spacing: 6px;
+                                        FlowStep {
+                                            horizontal-stretch: 1;
+                                            n: 1;
+                                            label: "MASTER & OUTPUT";
+                                            done: root.bucin-master != "";
+                                        }
+                                        Rectangle {
+                                            width: 26px;
+                                            height: 1px;
+                                            cross-axis-self-alignment: center;
+                                            background: Design.separator;
+                                        }
+                                        FlowStep {
+                                            horizontal-stretch: 1;
+                                            n: 2;
+                                            label: "INPUT FOTO";
+                                            done: root.bucin-photo != "";
+                                        }
+                                        Rectangle {
+                                            width: 26px;
+                                            height: 1px;
+                                            cross-axis-self-alignment: center;
+                                            background: Design.separator;
+                                        }
+                                        FlowStep {
+                                            horizontal-stretch: 1;
+                                            n: 3;
+                                            label: "PROSES";
+                                            active: root.bucin-running;
+                                        }
+                                    }
+                                }
+
                                 // Action bar: status + progres + aksi (urutan
                                 // sekunder → utama ke kanan, satu tinggi 36px).
                                 Card {
@@ -2089,7 +2187,7 @@ export component ToolboxView inherits Rectangle {
                                                 width: 8px;
                                                 height: 8px;
                                                 border-radius: 4px;
-                                                background: root.bucin-running ? Design.status-success : Design.text-muted;
+                                                background: root.bucin-running ? Design.status-success : root.bucin-master != "" ? Design.accent : Design.text-muted;
                                             }
                                             Text {
                                                 horizontal-stretch: 1;
@@ -2136,7 +2234,7 @@ export component ToolboxView inherits Rectangle {
                                             Btn {
                                                 label: "PROSES FILE FOTO…";
                                                 variant: "secondary";
-                                                width: 184px;
+                                                width: 212px;
                                                 enabled: !root.bucin-running && root.bucin-master != "";
                                                 clicked => { root.bucin-process-file(); }
                                             }
