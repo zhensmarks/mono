@@ -222,8 +222,8 @@ component ModuleCard inherits Rectangle {
     // tanpa menambah teks, sekaligus penanda identitas modul.
     SvgIcon {
         x: root.width - self.width - 18px;
-        y: root.height - self.height - 44px;
-        size: 104px;
+        y: root.height - self.height - 16px;
+        size: 88px;
         name: root.icon-name;
         icon-color: root.tint.with-alpha(root.hot ? 0.16 : 0.07);
         animate icon-color { duration: Design.anim-slow; easing: ease-out; }
@@ -629,8 +629,10 @@ export component ToolboxView inherits Rectangle {
             }
         }
 
+        // Tinggi kartu DITETAPKAN (bukan stretch): tinggi window 730px
+        // membuat kartu 290px dan isinya menggantung di 40% atas.
         HorizontalLayout {
-            vertical-stretch: 1;
+            height: 212px;
             spacing: 14px;
             ModuleCard {
                 horizontal-stretch: 1;
@@ -666,7 +668,7 @@ export component ToolboxView inherits Rectangle {
             }
         }
         HorizontalLayout {
-            vertical-stretch: 1;
+            height: 212px;
             spacing: 14px;
             ModuleCard {
                 horizontal-stretch: 1;
@@ -694,6 +696,42 @@ export component ToolboxView inherits Rectangle {
                 tint: #71717a;
                 enabled: false;
                 clicked => { }
+            }
+        }
+
+        // Penyerap sisa tinggi: grid tetap di atas, strip petunjuk di dasar.
+        Rectangle { vertical-stretch: 1; }
+
+        // Petunjuk tetap (selalu tampil saat tidak ada proses jalan).
+        if !root.any-running : HorizontalLayout {
+            height: 26px;
+            spacing: 8px;
+            Text {
+                text: "Klik kartu untuk membuka modul";
+                font-size: Design.font-caption;
+                color: Design.text-muted;
+                vertical-alignment: center;
+            }
+            Text {
+                text: "·";
+                font-size: Design.font-caption;
+                color: Design.text-muted;
+                vertical-alignment: center;
+            }
+            Text {
+                text: "Klik kanan untuk kembali ke dashboard";
+                font-size: Design.font-caption;
+                color: Design.text-muted;
+                vertical-alignment: center;
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Text {
+                text: "PROSES BERJALAN TETAP TERLIHAT DI KARTU";
+                font-family: "JetBrains Mono";
+                font-size: 9px;
+                letter-spacing: 0.8px;
+                color: Design.text-muted.with-alpha(0.7);
+                vertical-alignment: center;
             }
         }
 
