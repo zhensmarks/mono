@@ -920,12 +920,16 @@ export component BatchView inherits Rectangle {
                 if root.src-empty : Rectangle {
                     vertical-stretch: 1;
                     background: transparent;
-                    border-color: #ff00ff;
-                    border-width: 1px;
+                    // Tanpa border debug (dulu #ff00ff). Isi dipusatkan dengan
+                    // dua spacer stretch di dalam layout height:100% — cara ini
+                    // terbukti; `alignment: center` pada layout tidak memusatkan.
                     VerticalLayout {
-                        alignment: center;
-                        spacing: 10px * root.ui-scale;
-                        Text {
+                        height: 100%;
+                        spacing: 0px;
+                        Rectangle { vertical-stretch: 1; }
+                        VerticalLayout {
+                            spacing: 10px * root.ui-scale;
+                            Text {
                             text: "Belum ada sekolah dibuka";
                             font-size: Design.font-h3;
                             font-weight: 700;
@@ -950,7 +954,9 @@ export component BatchView inherits Rectangle {
                             }
                             Rectangle { horizontal-stretch: 1; }
                         }
-                    }
+                        }               // tutup VerticalLayout isi (tengah)
+                        Rectangle { vertical-stretch: 1; }
+                    }                   // tutup VerticalLayout height:100%
                 }
                 panels-row := HorizontalLayout {
                     // Stretch HANYA saat tree tampil. `visible: false` TIDAK
