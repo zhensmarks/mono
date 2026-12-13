@@ -317,11 +317,15 @@
                 
                 <!-- DASHBOARD TAB CONTENT -->
                 <Grid IsVisible="{Binding IsDashboardTabSelected}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Margin="20,0,20,30">
+                    <!-- Skala, bukan potong: kotak desain tetap 600x400; code-behind mengecilkan
+                         Part_Stats (RenderTransform) sampai muat, jadi keempat widget selalu utuh. -->
+                    <Panel x:Name="Part_StatsHost" ClipToBounds="False">
                     <!-- StatsPanel - 2x2 Grid that stretches -->
                     <Grid x:Name="Part_Stats" 
+                          Width="600" Height="400"
+                          RenderTransformOrigin="50%,50%"
                           RowDefinitions="*,*" ColumnDefinitions="*,*" 
-                          HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                          MaxWidth="600" MaxHeight="400">
+                          HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <controls:StatWidget Grid.Row="0" Grid.Column="0" Margin="6" MinWidth="140" MinHeight="80" DisplayMode="Bar" Label="{Binding Language[Stats.Editing]}" Value="{Binding StatEditing}" Suffix="CARD" Percentage="{Binding StatEditingPercentage}" 
                                                      Color="{DynamicResource AccentEditingBrush}" ShowIcon="False" AnimationDuration="{Binding StatAnimationDuration}" 
                                                      Command="{Binding OpenEditingListCommand}" WindowCommand="{Binding OpenEditingWindowCommand}"/>
@@ -335,6 +339,7 @@
                                 Color="{DynamicResource AccentPointsBrush}" ShowIcon="False" AnimationDuration="{Binding StatAnimationDuration}"
                                                      Command="{Binding OpenLeaderboardWindowCommand}" WindowCommand="{Binding OpenSpreadsheetWindowCommand}"/>
                         </Grid>
+                    </Panel>
                 </Grid>
 
                 <!-- BATCH TAB CONTENT (REDESIGNED) -->

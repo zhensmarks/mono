@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.VisualTree;
 using BMachine.UI.ViewModels;
 using System;
@@ -152,6 +153,7 @@ public partial class DashboardView : UserControl
     private void OnDashboardSizeChanged(object? sender, SizeChangedEventArgs e)
     {
         // Keep the Log Panel available during compact resizes; only fit its visual width.
+        UpdateStatWidgetScale();
         if (_isTogglingTerminal || _isRestoringState) return;
         if (e.PreviousSize.Width <= 0) return; // Skip initial layout pass
 
@@ -159,6 +161,38 @@ public partial class DashboardView : UserControl
             UpdateLogPanelMaxWidth(e.NewSize.Width);
 
         UpdateNavDensityClasses(e.NewSize.Width);
+    }
+
+    // Kotak desain widget statistik (2x2) selalu 600x400. Kalau ruang lebih kecil,
+    // seluruh blok diskalakan turun supaya keempat kartu tetap tampil utuh (tidak terpotong).
+    private const double StatPanelDesignWidth = 600;
+    private const double StatPanelDesignHeight = 400;
+
+    private void UpdateStatWidgetScale()
+    {
+        var host = this.FindControl<Panel>("Part_StatsHost");
+        var stats = this.FindControl<Grid>("Part_Stats");
+        if (host is null || stats is null) return;
+
+        var width = host.Bounds.Width;
+        var height = host.Bounds.Height;
+        if (double.IsNaN(width) || double.IsInfinity(width) || width <= 0) return;
+        if (double.IsNaN(height) || double.IsInfinity(height) || height <= 0) return;
+
+        var scale = Math.Min(1.0, Math.Min(width / StatPanelDesignWidth, height / StatPanelDesignHeight));
+        if (double.IsNaN(scale) || scale <= 0) return;
+
+        if (stats.RenderTransform is not ScaleTransform transform)
+        {
+            transform = new ScaleTransform(1, 1);
+            stats.RenderTransform = transform;
+        }
+
+        if (Math.Abs(transform.ScaleX - scale) < 0.001 && Math.Abs(transform.ScaleY - scale) < 0.001)
+            return;
+
+        transform.ScaleX = scale;
+        transform.ScaleY = scale;
     }
 
     // Subset nav tab height/padding/font to the available width so buttons
