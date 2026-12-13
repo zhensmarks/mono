@@ -799,10 +799,10 @@ export component ToolboxView inherits Rectangle {
 
         // Baris 1 — modul utama selebar panel (alur yang paling sering dipakai).
         ModuleCard {
-            // Mengisi tinggi sisa: baris kartu yang melar lebih baik
-            // daripada pita kosong di dasar launcher.
-            vertical-stretch: 1;
-            min-height: 174px;
+            // Tinggi tetap: kartu yang DIMELAR memindahkan ruang kosong
+            // ke dalam kartu. Angka ini menghabiskan tinggi window
+            // (46 header + 200 + 200 + 84 + gaps + hint ≈ 670).
+            height: 200px;
             mod-name: "MANTRA BUCIN";
             mod-desc: "Otomatis generate master PSD dari folder foto.";
             meta-1: "MASTER & OUTPUT · INPUT FOTO";
@@ -821,8 +821,7 @@ export component ToolboxView inherits Rectangle {
 
         // Baris 2 — dua modul pendamping.
         HorizontalLayout {
-            vertical-stretch: 1;
-            min-height: 184px;
+            height: 200px;
             spacing: 14px;
             ModuleCard {
                 horizontal-stretch: 1;
@@ -2106,6 +2105,8 @@ export component ToolboxView inherits Rectangle {
                                 spacing: 10px;
 
                                 Card {
+                                    vertical-stretch: 1;
+                                    min-height: 168px;
                                     VerticalLayout {
                                         padding: Design.space-md;
                                         spacing: Design.space-md;
@@ -2144,6 +2145,8 @@ export component ToolboxView inherits Rectangle {
                                 }
 
                                 Card {
+                                    vertical-stretch: 1;
+                                    min-height: 168px;
                                     VerticalLayout {
                                         padding: Design.space-md;
                                         spacing: Design.space-md;
@@ -2181,14 +2184,10 @@ export component ToolboxView inherits Rectangle {
                                     }
                                 }
 
-                                // Sisa tinggi diserap di sini supaya action bar
-                                // menempel dasar panel, bukan menggantung di tengah.
-                                Rectangle { vertical-stretch: 1; }
-
                                 // Strip alur: mengisi ruang kosong panel dengan
                                 // status nyata tiap tahap (bukan dekorasi).
                                 Card {
-                                    height: 76px;
+                                    height: 84px;
                                     HorizontalLayout {
                                         height: 100%;
                                         padding-left: Design.space-md;
@@ -2287,7 +2286,7 @@ export component ToolboxView inherits Rectangle {
                                                 clicked => { root.bucin-clear(); }
                                             }
                                             Btn {
-                                                label: "PROSES FILE FOTO…";
+                                                label: "PROSES FILE FOTO";
                                                 variant: "secondary";
                                                 width: 212px;
                                                 enabled: !root.bucin-running && root.bucin-master != "";
