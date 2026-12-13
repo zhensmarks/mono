@@ -244,6 +244,11 @@
     var stateChecks = [];  // { label, value } = centangan terakhir (biar tidak hilang saat daftar di-render ulang)
     var boxes = [];        // { label, cb }
 
+    var COL_ITEM = 178;    // lebar checkbox item -> 2 kolom rata
+    var COL_BTN = 150;     // lebar tombol custom -> 2 kolom rata
+    var W_SMALL = 22;      // lebar tombol kecil E / X
+    var H_ROW = 24;
+
     function readChecks() {
         for (var i = 0; i < boxes.length; i++) {
             var found = false;
@@ -273,88 +278,131 @@
         return out;
     }
 
+    function clearKids(g) { while (g.children.length) g.remove(g.children[0]); }
+
+    function newColumn(parent) {
+        var c = parent.add("group");
+        c.orientation = "column";
+        c.alignChildren = ["left", "top"];
+        c.spacing = 3;
+        return c;
+    }
+
+    function hint(parent, text) {
+        var t = parent.add("statictext", undefined, text);
+        t.enabled = false;
+        return t;
+    }
+
     var w = new Window("dialog", "Seleksi Alam");
     w.orientation = "column";
     w.alignChildren = ["fill", "top"];
-    w.spacing = 8;
+    w.spacing = 10;
     w.margins = 14;
 
-    var panelCb = w.add("panel", undefined, "Daftar Layer (Ceklis = Hide)");
+    // --- Panel 1: daftar layer ---
+    var panelCb = w.add("panel", undefined, "Daftar Layer  (ceklis = hide)");
     panelCb.orientation = "column";
     panelCb.alignChildren = ["fill", "top"];
-    panelCb.spacing = 5;
+    panelCb.spacing = 8;
     panelCb.margins = 12;
 
-    var headRow = panelCb.add("group");
-    headRow.orientation = "row";
-    headRow.spacing = 8;
-    var lblHint = headRow.add("statictext", undefined, "X = hapus dari daftar");
-    lblHint.enabled = false;
-    var btnAdd = headRow.add("button", undefined, "TAMBAH LAYER/GROUP");
+    var headItems = panelCb.add("group");
+    headItems.orientation = "row";
+    headItems.alignment = ["right", "center"];
+    headItems.spacing = 8;
+    hint(headItems, "X = hapus item dari daftar");
+    var btnAdd = headItems.add("button", undefined, "TAMBAH LAYER/GROUP");
+    btnAdd.preferredSize = [172, 26];
     btnAdd.helpTip = "Tambah layer/group sendiri: pilih dari daftar layer dokumen atau ketik nama manual. Alias dipisah koma (mis. karpet).";
-    var btnReset = headRow.add("button", undefined, "BAWAAN");
+    var btnReset = headItems.add("button", undefined, "BAWAAN");
+    btnReset.preferredSize = [84, 26];
     btnReset.helpTip = "Kembalikan item + tombol bawaan yang sudah dihapus (punya sendiri tetap ada).";
 
-    var areaItems = panelCb.add("group");
-    areaItems.orientation = "column";
-    areaItems.alignChildren = ["left", "top"];
-    areaItems.spacing = 2;
+    var rowItems = panelCb.add("group");
+    rowItems.orientation = "row";
+    rowItems.alignChildren = ["left", "top"];
+    rowItems.spacing = 24;
+    var colItemsA = newColumn(rowItems);
+    var colItemsB = newColumn(rowItems);
 
-    var panelBtn = w.add("panel", undefined, "Tombol Custom (klik = pakai | E = ubah | X = hapus)");
+    // --- Panel 2: tombol custom ---
+    var panelBtn = w.add("panel", undefined, "Tombol Custom  (klik = pakai)");
     panelBtn.orientation = "column";
     panelBtn.alignChildren = ["fill", "top"];
-    panelBtn.spacing = 5;
+    panelBtn.spacing = 8;
     panelBtn.margins = 12;
 
-    var areaBtns = panelBtn.add("group");
-    areaBtns.orientation = "column";
-    areaBtns.alignChildren = ["left", "top"];
-    areaBtns.spacing = 2;
+    var headBtns = panelBtn.add("group");
+    headBtns.orientation = "row";
+    headBtns.alignment = ["right", "center"];
+    headBtns.spacing = 8;
+    hint(headBtns, "E = ubah,  X = hapus");
+    var btnSaveNew = headBtns.add("button", undefined, "SIMPAN DARI CENTANGAN");
+    btnSaveNew.preferredSize = [172, 26];
+    btnSaveNew.helpTip = "Simpan centangan yang sedang aktif sekarang sebagai tombol baru.";
 
-    var rowSaveNew = panelBtn.add("group");
-    var btnSaveNew = rowSaveNew.add("button", undefined, "SIMPAN TOMBOL DARI CENTANGAN SEKARANG");
+    var rowBtns = panelBtn.add("group");
+    rowBtns.orientation = "row";
+    rowBtns.alignChildren = ["left", "top"];
+    rowBtns.spacing = 24;
+    var colBtnsA = newColumn(rowBtns);
+    var colBtnsB = newColumn(rowBtns);
 
-    var rowFlags = w.add("group");
-    rowFlags.orientation = "row";
-    rowFlags.spacing = 18;
-    var cbOrtuLogic = rowFlags.add("checkbox", undefined, "Logika Ortu (Layer Anak)");
+    // --- Panel 3: opsi proses ---
+    var panelOpt = w.add("panel", undefined, "Opsi Proses");
+    panelOpt.orientation = "row";
+    panelOpt.alignChildren = ["left", "center"];
+    panelOpt.spacing = 24;
+    panelOpt.margins = 12;
+    var cbOrtuLogic = panelOpt.add("checkbox", undefined, "Logika Ortu (Layer Anak)");
     cbOrtuLogic.helpTip = "Hide X(1)/X (1), plus X(2)/X (2) kalau X(3) ada (X = nama file PSD). Lepas clipping 'BG copy' kalau BG KOLASE tidak diceklis.";
-    var cbBatch = rowFlags.add("checkbox", undefined, "Batch (Semua File Terbuka)");
+    var cbBatch = panelOpt.add("checkbox", undefined, "Batch (semua file terbuka)");
+    var lblOptHint = hint(panelOpt, "berlaku saat PROSES HIDE");
+    lblOptHint.alignment = ["right", "center"];
 
+    // --- Footer ---
     var grpAction = w.add("group");
-    grpAction.alignment = "center";
+    grpAction.alignment = ["right", "center"];
+    grpAction.spacing = 8;
     var btnProses = grpAction.add("button", undefined, "PROSES HIDE", { name: "ok" });
+    btnProses.preferredSize = [124, 28];
+    btnProses.helpTip = "Terapkan centangan ke dokumen yang aktif (atau semua dokumen kalau Batch).";
     var btnCancel = grpAction.add("button", undefined, "Cancel");
+    btnCancel.preferredSize = [92, 28];
 
     function layoutAll() {
-        areaItems.layout.layout(true);
-        areaBtns.layout.layout(true);
-        panelBtn.layout.layout(true);
+        colItemsA.layout.layout(true);
+        colItemsB.layout.layout(true);
+        colBtnsA.layout.layout(true);
+        colBtnsB.layout.layout(true);
+        rowItems.layout.layout(true);
+        rowBtns.layout.layout(true);
         panelCb.layout.layout(true);
+        panelBtn.layout.layout(true);
+        panelOpt.layout.layout(true);
+        grpAction.layout.layout(true);
         w.layout.layout(true);
         w.update();
     }
 
+    // Baris item: [ceklis lebar tetap] [X] -> 2 kolom sejajar.
     function renderItems() {
         readChecks();
-        while (areaItems.children.length) areaItems.remove(areaItems.children[0]);
+        clearKids(colItemsA);
+        clearKids(colItemsB);
         boxes = [];
-        var row = null;
         for (var i = 0; i < cfg.items.length; i++) {
-            if (i % 2 === 0) {
-                row = areaItems.add("group");
-                row.orientation = "row";
-                row.spacing = 14;
-            }
-            var cell = row.add("group");
+            var cell = (i % 2 === 0 ? colItemsA : colItemsB).add("group");
             cell.orientation = "row";
-            cell.spacing = 1;
+            cell.alignChildren = ["left", "center"];
+            cell.spacing = 2;
             var cb = cell.add("checkbox", undefined, cfg.items[i].label);
-            cb.preferredSize.width = 168;
+            cb.preferredSize = [COL_ITEM, H_ROW];
             cb.helpTip = "Ceklis = hide: " + cfg.items[i].hide.join(", ");
             boxes.push({ label: cfg.items[i].label, cb: cb });
             var x = cell.add("button", undefined, "X");
-            x.preferredSize = [18, 20];
+            x.preferredSize = [W_SMALL, H_ROW];
             x.idx = i;
             x.helpTip = "Hapus '" + cfg.items[i].label + "' dari daftar (layer di dokumen tidak diubah).";
             x.onClick = function () {
@@ -366,7 +414,10 @@
                 layoutAll();
             };
         }
-        if (!cfg.items.length) areaItems.add("statictext", undefined, "Belum ada layer di daftar. Klik TAMBAH LAYER/GROUP.");
+        if (!cfg.items.length) {
+            colItemsA.add("statictext", undefined, "Belum ada layer di daftar.");
+            hint(colItemsB, "Klik TAMBAH LAYER/GROUP.");
+        }
         restoreChecks();
     }
 
@@ -381,30 +432,27 @@
         w.update();
     }
 
+    // Baris tombol: [nama lebar tetap] [E] [X] -> 2 kolom sejajar.
     function renderButtons() {
-        while (areaBtns.children.length) areaBtns.remove(areaBtns.children[0]);
-        var row = null;
+        clearKids(colBtnsA);
+        clearKids(colBtnsB);
         for (var i = 0; i < cfg.buttons.length; i++) {
-            if (i % 3 === 0) {
-                row = areaBtns.add("group");
-                row.orientation = "row";
-                row.spacing = 6;
-            }
-            var cell = row.add("group");
+            var cell = (i % 2 === 0 ? colBtnsA : colBtnsB).add("group");
             cell.orientation = "row";
-            cell.spacing = 1;
+            cell.alignChildren = ["left", "center"];
+            cell.spacing = 2;
             var b = cell.add("button", undefined, cfg.buttons[i].name);
-            b.preferredSize = [96, 25];
+            b.preferredSize = [COL_BTN, 26];
             b.idx = i;
             b.helpTip = btnTip(cfg.buttons[i]);
             b.onClick = function () { applyButton(cfg.buttons[this.idx]); };
             var e = cell.add("button", undefined, "E");
-            e.preferredSize = [18, 25];
+            e.preferredSize = [W_SMALL, 26];
             e.idx = i;
             e.helpTip = "Ubah tombol ini: nama, isi centangan, logika Ortu.";
             e.onClick = function () { editButton(this.idx); };
             var x = cell.add("button", undefined, "X");
-            x.preferredSize = [18, 25];
+            x.preferredSize = [W_SMALL, 26];
             x.idx = i;
             x.helpTip = "Hapus tombol ini.";
             x.onClick = function () {
@@ -416,7 +464,10 @@
                 layoutAll();
             };
         }
-        if (!cfg.buttons.length) areaBtns.add("statictext", undefined, "Belum ada tombol custom.");
+        if (!cfg.buttons.length) {
+            colBtnsA.add("statictext", undefined, "Belum ada tombol custom.");
+            hint(colBtnsB, "Centang layer lalu SIMPAN DARI CENTANGAN.");
+        }
     }
 
     // Dialog nama/isi tombol. isNew -> default ambil centangan yang aktif sekarang.
@@ -424,16 +475,18 @@
         var d = new Window("dialog", title);
         d.orientation = "column";
         d.alignChildren = ["fill", "top"];
-        d.spacing = 8;
+        d.spacing = 9;
         d.margins = 14;
 
         var r1 = d.add("group");
-        r1.add("statictext", undefined, "Nama tombol:").preferredSize = [100, 20];
+        r1.alignChildren = ["left", "center"];
+        r1.add("statictext", undefined, "Nama tombol:").preferredSize = [104, H_ROW];
         var nameEt = r1.add("edittext", undefined, initial.name);
-        nameEt.preferredSize = [250, 22];
+        nameEt.preferredSize = [250, 24];
 
         var r2 = d.add("group");
-        r2.spacing = 12;
+        r2.alignChildren = ["left", "center"];
+        r2.spacing = 18;
         var takeNow = r2.add("checkbox", undefined, "Ambil centangan di jendela utama");
         takeNow.value = !!isNew;
         takeNow.helpTip = "Dicatat: isi tombol = centangan yang sedang aktif sekarang.";
@@ -454,9 +507,12 @@
         refreshInfo();
 
         var btns = d.add("group");
-        btns.alignment = "center";
+        btns.alignment = ["right", "center"];
+        btns.spacing = 8;
         var ok = btns.add("button", undefined, "Simpan", { name: "ok" });
+        ok.preferredSize = [92, 26];
         var cancel = btns.add("button", undefined, "Batal");
+        cancel.preferredSize = [80, 26];
         var result = null;
         ok.onClick = function () {
             var nm = trimStr(nameEt.text);
@@ -493,41 +549,46 @@
         var d = new Window("dialog", "Tambah Layer / Group");
         d.orientation = "column";
         d.alignChildren = ["fill", "top"];
-        d.spacing = 8;
+        d.spacing = 9;
         d.margins = 14;
 
         var r1 = d.add("group");
-        r1.add("statictext", undefined, "Nama layer/group:").preferredSize = [130, 20];
+        r1.alignChildren = ["left", "center"];
+        r1.add("statictext", undefined, "Nama layer/group:").preferredSize = [130, H_ROW];
         var nameEt = r1.add("edittext", undefined, "");
-        nameEt.preferredSize = [250, 22];
+        nameEt.preferredSize = [252, 24];
         try { if (app.activeDocument.activeLayer) nameEt.text = app.activeDocument.activeLayer.name; } catch (e) { }
 
         var r2 = d.add("group");
-        r2.add("statictext", undefined, "Alias (opsional, koma):").preferredSize = [130, 20];
+        r2.alignChildren = ["left", "center"];
+        r2.add("statictext", undefined, "Alias (opsional, koma):").preferredSize = [130, H_ROW];
         var aliasEt = r2.add("edittext", undefined, "");
-        aliasEt.preferredSize = [250, 22];
+        aliasEt.preferredSize = [252, 24];
         aliasEt.helpTip = "Nama lain yang ikut di-hide, mis. versi huruf kecil: karpet, KARPET baru";
 
         var pnl = d.add("panel", undefined, "Ambil dari dokumen (klik untuk isi nama)");
         pnl.orientation = "column";
         pnl.alignChildren = ["fill", "top"];
+        pnl.spacing = 4;
         pnl.margins = 10;
         if (names.length) {
             var items = [];
             for (var i = 0; i < names.length; i++) items.push(names[i].label);
             var dd = pnl.add("dropdownlist", undefined, items);
-            dd.preferredSize.width = 380;
+            dd.preferredSize.width = 382;
             dd.onChange = function () { if (this.selection) nameEt.text = names[this.selection.index].name; };
         } else {
-            pnl.add("statictext", undefined, "(tidak ada layer yang terbaca)");
+            hint(pnl, "(tidak ada layer yang terbaca)");
         }
-        var note = pnl.add("statictext", undefined, "Group ditandai [G]. Hide group = semua isinya ikut tersembunyi.");
-        note.enabled = false;
+        hint(pnl, "Group ditandai [G]. Hide group = semua isinya ikut tersembunyi.");
 
         var btns = d.add("group");
-        btns.alignment = "center";
+        btns.alignment = ["right", "center"];
+        btns.spacing = 8;
         var ok = btns.add("button", undefined, "Simpan", { name: "ok" });
+        ok.preferredSize = [92, 26];
         var cancel = btns.add("button", undefined, "Batal");
+        cancel.preferredSize = [80, 26];
         var result = null;
         ok.onClick = function () {
             var n = trimStr(nameEt.text);
