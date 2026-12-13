@@ -121,11 +121,25 @@ component DropBox inherits Rectangle {
     in property <string> icon-name: "folder-open";
     // Id zona drop: dipakai Rust untuk tahu file dijatuhkan ke kotak mana.
     in property <string> zone-id: "";
+    // Posisi kursor drag (px logis, koordinat client) dari IDropTarget OLE.
+    // Slint tidak menerima event mouse selama drag OS berjalan, jadi
+    // highlight dihitung sendiri dari titik ini + absolute-position.
+    in property <bool> drag-active: false;
+    in property <length> drag-x: 0px;
+    in property <length> drag-y: 0px;
     callback hover-changed(bool);
 
+    // Sorot zona: hover mouse ATAU kursor drag OS sedang di atas kotak ini.
+    property <bool> drag-hover: root.drag-active
+        && root.drag-x >= root.absolute-position.x
+        && root.drag-x <= root.absolute-position.x + root.width
+        && root.drag-y >= root.absolute-position.y
+        && root.drag-y <= root.absolute-position.y + root.height;
+    property <bool> hot: db-touch.has-hover || root.drag-hover;
+
     height: 70px;
-    background: db-touch.has-hover ? Design.accent-subtle : Design.bg-input;
-    border-color: db-touch.has-hover ? Design.accent : Design.accent.with-alpha(0.35);
+    background: root.hot ? Design.accent-subtle : Design.bg-input;
+    border-color: root.hot ? Design.accent : Design.accent.with-alpha(0.35);
     border-width: 1px;
     border-radius: Design.radius-md;
     animate background { duration: Design.anim-fast; easing: ease-out; }
@@ -135,9 +149,8 @@ component DropBox inherits Rectangle {
         width: 100%; height: 100%;
         mouse-cursor: pointer;
     }
-    property <bool> hover: db-touch.has-hover;
-    changed hover => {
-        root.hover-changed(self.hover);
+    changed hot => {
+        root.hover-changed(self.hot);
     }
 
     HorizontalLayout {
@@ -151,7 +164,7 @@ component DropBox inherits Rectangle {
             cross-axis-self-alignment: center;
             width: 34px;
             height: 34px;
-            background: Design.accent.with-alpha(db-touch.has-hover ? 0.22 : 0.14);
+            background: Design.accent.with-alpha(root.hot ? 0.22 : 0.14);
             border-radius: Design.radius-sm;
             animate background { duration: Design.anim-fast; easing: ease-out; }
             SvgIcon {
@@ -187,11 +200,13 @@ component DropBox inherits Rectangle {
             cross-axis-self-alignment: center;
             height: 22px;
             width: 62px;
-            background: Design.accent.with-alpha(db-touch.has-hover ? 0.85 : 0.14);
+            background: Design.accent.with-alpha(root.hot ? 0.85 : 0.14);
             border-width: 0px;
             border-radius: Design.radius-xs;
             animate background { duration: Design.anim-fast; easing: ease-out; }
             Text {
+                // Teks tetap "DROP": teks dinamis membuat lebar layout
+                // bergantung pada absolute-position DropBox → binding loop.
                 text: "DROP";
                 width: 100%;
                 height: 100%;
@@ -201,7 +216,7 @@ component DropBox inherits Rectangle {
                 font-size: 9px;
                 font-weight: 700;
                 letter-spacing: 1.2px;
-                color: db-touch.has-hover ? Design.app-bg : Design.accent;
+                color: root.hot ? Design.app-bg : Design.accent;
             }
         }
     }
@@ -584,6 +599,10 @@ export component ToolboxView inherits Rectangle {
     in-out property <int> adv-cols: 3;
     // Zona drop yang sedang di-hover (diisi DropBox; dibaca Rust).
     in-out property <string> drop-zone: "";
+    // Posisi kursor drag dari IDropTarget (px logis, koordinat client).
+    in-out property <bool> drag-active: false;
+    in-out property <length> drag-x: 0px;
+    in-out property <length> drag-y: 0px;
     in-out property <bool> nama-advanced: false;
     in-out property <[string]> nama-row-original;
     in-out property <[string]> nama-row-new;
@@ -1579,6 +1598,9 @@ export component ToolboxView inherits Rectangle {
                                                 label: "Seret folder/file referensi (kiri) ke sini";
                                                 icon-name: "folder";
                                                 zone-id: "adv-ref";
+                                                drag-active: root.drag-active;
+                                                drag-x: root.drag-x;
+                                                drag-y: root.drag-y;
                                                 hover-changed(on) => { root.drop-zone = on ? "adv-ref" : (root.drop-zone == "adv-ref" ? "" : root.drop-zone); }
                                             }
                                             DropBox {
@@ -1586,6 +1608,9 @@ export component ToolboxView inherits Rectangle {
                                                 label: "Seret folder/file target (kanan) ke sini";
                                                 icon-name: "folder";
                                                 zone-id: "adv-tgt";
+                                                drag-active: root.drag-active;
+                                                drag-x: root.drag-x;
+                                                drag-y: root.drag-y;
                                                 hover-changed(on) => { root.drop-zone = on ? "adv-tgt" : (root.drop-zone == "adv-tgt" ? "" : root.drop-zone); }
                                             }
                                         }
@@ -2015,6 +2040,9 @@ export component ToolboxView inherits Rectangle {
                                     DropBox {
                                         label: "Seret (Drag & Drop) file master template ke sini";
                                         zone-id: "ganda-master";
+                                        drag-active: root.drag-active;
+                                        drag-x: root.drag-x;
+                                        drag-y: root.drag-y;
                                         hover-changed(on) => { root.drop-zone = on ? "ganda-master" : (root.drop-zone == "ganda-master" ? "" : root.drop-zone); }
                                         icon-name: "layers";
                                     }
@@ -2037,6 +2065,9 @@ export component ToolboxView inherits Rectangle {
                                     DropBox {
                                         label: "Seret (Drag & Drop) folder sumber data bila diperlukan";
                                         zone-id: "ganda-data";
+                                        drag-active: root.drag-active;
+                                        drag-x: root.drag-x;
+                                        drag-y: root.drag-y;
                                         hover-changed(on) => { root.drop-zone = on ? "ganda-data" : (root.drop-zone == "ganda-data" ? "" : root.drop-zone); }
                                         icon-name: "folder";
                                     }
@@ -2247,6 +2278,9 @@ export component ToolboxView inherits Rectangle {
                                             label: "Seret folder template master PSD ke sini";
                                             hint: "atau pakai PILIH untuk memilih folder";
                                             zone-id: "bucin-master";
+                                            drag-active: root.drag-active;
+                                            drag-x: root.drag-x;
+                                            drag-y: root.drag-y;
                                             hover-changed(on) => { root.drop-zone = on ? "bucin-master" : (root.drop-zone == "bucin-master" ? "" : root.drop-zone); }
                                             icon-name: "layers";
                                         }
@@ -2287,6 +2321,9 @@ export component ToolboxView inherits Rectangle {
                                             label: "Seret folder foto JPG sumber ke sini";
                                             hint: "atau pakai PILIH untuk memilih folder";
                                             zone-id: "bucin-photo";
+                                            drag-active: root.drag-active;
+                                            drag-x: root.drag-x;
+                                            drag-y: root.drag-y;
                                             hover-changed(on) => { root.drop-zone = on ? "bucin-photo" : (root.drop-zone == "bucin-photo" ? "" : root.drop-zone); }
                                             icon-name: "image";
                                         }

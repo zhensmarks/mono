@@ -43,6 +43,7 @@ mod spreadsheet_guard;
 mod theme;
 mod toolbox;
 mod win_drop;
+mod win_drop_ole;
 mod trello_api;
 mod voice;
 mod win_blur;
@@ -5268,6 +5269,13 @@ fn open_toolbox_window(
             // Slint tak punya API drop → hook WM_DROPFILES (win_drop).
             {
                 if let Some(hwnd) = win_drop::hwnd_of(&w.window()) {
+                    // IDropTarget OLE: memberi koordinat kursor SEBELUM
+                    // drop → drop zone bisa menyala saat file melayang.
+                    win_drop_ole::install(hwnd, w.window().scale_factor());
+                    // Cadangan WM_DROPFILES: kalau RegisterDragDrop gagal
+                    // (OLE tak siap), drop tetap diterima lewat jalur lama.
+                    // Saat OLE aktif, WM_DROPFILES tidak dikirim — jadi
+                    // tidak ada drop ganda.
                     win_drop::install(hwnd);
                 }
                 let w_drop = w.as_weak();
@@ -5278,14 +5286,34 @@ fn open_toolbox_window(
                     slint::TimerMode::Repeated,
                     std::time::Duration::from_millis(250),
                     move || {
-                        let drops = win_drop::poll();
-                        if drops.is_empty() {
+                        let events = win_drop_ole::poll();
+                        if events.is_empty() {
                             return;
                         }
                         let Some(w) = w_drop.upgrade() else {
                             drop_timer_c.stop();
                             return;
                         };
+                        let mut drops: Vec<Vec<std::path::PathBuf>> = win_drop::poll();
+                        for ev in events {
+                            match ev {
+                                win_drop_ole::DragEvent::Over { x, y } => {
+                                    w.set_drag_active(true);
+                                    w.set_drag_x(x);
+                                    w.set_drag_y(y);
+                                }
+                                win_drop_ole::DragEvent::Leave => {
+                                    w.set_drag_active(false);
+                                }
+                                win_drop_ole::DragEvent::Drop(paths) => {
+                                    w.set_drag_active(false);
+                                    drops.push(paths);
+                                }
+                            }
+                        }
+                        if drops.is_empty() {
+                            return;
+                        }
                         let mut st = st_drop.borrow_mut();
                         for paths in drops {
                             toolbox_handle_drop(&w, &mut st, paths);
@@ -16513,6 +16541,8 @@ fn main() -> Result<(), slint::PlatformError> {
     let mut no_splash = true;
     let mut radial_test = false;
     let mut toolbox_test = false;
+    // QA: --qa-drag=x,y memaksa state highlight drag (bukti visual tanpa drag fisik).
+    let mut qa_drag: Option<(f32, f32)> = None;
     let mut simulate_hotkey = false;
     let mut log_arg = false;
     // --view=EXPLORER (dipakai Ctrl+N / proses kedua, item 3a):
@@ -16575,6 +16605,13 @@ fn main() -> Result<(), slint::PlatformError> {
             radial_test = true;
         } else if arg == "--toolbox" {
             toolbox_test = true;
+        } else if let Some(v) = arg.strip_prefix("--qa-drag=") {
+            let mut it = v.split(',');
+            if let (Some(x), Some(y)) = (it.next(), it.next()) {
+                if let (Ok(x), Ok(y)) = (x.trim().parse::<f32>(), y.trim().parse::<f32>()) {
+                    qa_drag = Some((x, y));
+                }
+            }
         } else if arg == "--simulate-hotkey" {
             simulate_hotkey = true;
         } else if let Some(v) = arg.strip_prefix("--dialog=") {
@@ -33260,6 +33297,16 @@ fn main() -> Result<(), slint::PlatformError> {
             &toolbox_state,
             "MantraNama".to_string(),
         );
+        if let Some((x, y)) = qa_drag {
+            if let Some(w) = toolbox_win_cell.borrow().as_ref() {
+                // Popup Bucin dibuka supaya drop zone kelihatan.
+                w.set_tool_tab(slint::SharedString::from("PsdBucin"));
+                w.set_overlay_open(true);
+                w.set_drag_active(true);
+                w.set_drag_x(x);
+                w.set_drag_y(y);
+            }
+        }
     }
 
     // BATCH executor: kuras channel log run tiap 200ms (pola sama

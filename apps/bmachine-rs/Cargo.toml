@@ -1,6 +1,6 @@
 [package]
 name = "bmachine"
-version = "0.3.131"
+version = "0.3.132"
 edition = "2024"
 
 [dependencies]
@@ -48,11 +48,14 @@ x11rb = "0.13"
 # blur DWM dialog logout (DwmEnableBlurBehindWindow + struct
 # DWM_BLURBEHIND/HRGN — lihat `src/win_blur.rs`).
 [target.'cfg(target_os = "windows")'.dependencies]
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_Storage_FileSystem", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging", "Win32_UI_Controls", "Media_Control"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_Storage_FileSystem", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging", "Win32_UI_Controls", "Media_Control", "Win32_System_Ole", "Win32_System_SystemServices", "Win32_System_Memory", "Win32_System_Com_StructuredStorage"] }
 # HWND window Slint untuk drag OS (src/os_drag.rs): trait
 # HasWindowHandle dari raw-window-handle 0.6 — versi ini SUDAH
 # transitif di Cargo.lock (via winit) jadi build offline tetap jalan.
 raw-window-handle = "0.6"
+# Path `windows_core::` dipakai kode yang dihasilkan makro #[implement]
+# (IDropTarget OLE di src/win_drop_ole.rs).
+windows-core = "0.62"
 
 [profile.release]
 # Optimasi biner (9 Des 2026): LTO + codegen tunggal memangkas

@@ -196,6 +196,10 @@ export component ToolboxWindow inherits Window {
     in-out property <int> adv-cols: 3;
     // Zona drop yang di-hover di dalam ToolboxView (dibaca Rust).
     in-out property <string> drop-zone: "";
+    // Posisi kursor drag dari IDropTarget OLE (px logis, koordinat client).
+    in-out property <bool> drag-active: false;
+    in-out property <length> drag-x: 0px;
+    in-out property <length> drag-y: 0px;
 
     // --- MantraNama advanced (list mode) ---
     in-out property <string> adv-ref-folder: "";
@@ -439,6 +443,9 @@ export component ToolboxWindow inherits Window {
                     nama-options-open <=> root.nama-options-open;
                     adv-cols <=> root.adv-cols;
                     drop-zone <=> root.drop-zone;
+                    drag-active <=> root.drag-active;
+                    drag-x <=> root.drag-x;
+                    drag-y <=> root.drag-y;
                     adv-ref-folder <=> root.adv-ref-folder;
                     adv-target-folder <=> root.adv-target-folder;
                     adv-filter-index <=> root.adv-filter-index;
