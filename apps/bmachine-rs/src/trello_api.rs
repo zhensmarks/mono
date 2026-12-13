@@ -732,8 +732,76 @@ impl TrelloApiService {
         if !res.status().is_success() {
             return Err(format!("Gagal duplikat checklist: {}", res.status()));
         }
-        res.json::<TrelloChecklist>()
-            .map_err(|e| format!("JSON parse error: {}", e))
+        let mut dup = res
+            .json::<TrelloChecklist>()
+            .map_err(|e| format!("JSON parse error: {}", e))?;
+
+        // Paritas C# `DuplicateChecklist`: Trello menyalin SEMUA item dalam
+        // state `incomplete`; item yang DICENTANG di checklist sumber harus
+        // ikut dicentang di salinan (C# PUT state=complete per item yang
+        // lengkap di sumber). Tanpa ini tombol duplikat "kehilangan" centang.
+        if let Some(src) = source_id.filter(|s| !s.trim().is_empty()) {
+            let mut completed: Vec<String> = Vec::new();
+            if let Ok(src_items) = Self::fetch_checklist_items(
+                &client, base_url, api_key, token, src.trim(),
+            ) {
+                completed = src_items
+                    .into_iter()
+                    .filter(|i| i.state.eq_ignore_ascii_case("complete"))
+                    .map(|i| i.name)
+                    .collect();
+            }
+            if !completed.is_empty() {
+                for item in dup.check_items.iter_mut() {
+                    if !completed.iter().any(|n| n == &item.name) {
+                        continue;
+                    }
+                    let url = endpoint(
+                        base_url,
+                        &format!("/cards/{}/checkItem/{}", card_id.trim(), item.id.trim()),
+                    );
+                    let _ = client
+                        .put(&url)
+                        .query(&[
+                            ("state", "complete"),
+                            ("key", api_key.trim()),
+                            ("token", token.trim()),
+                        ])
+                        .send();
+                    item.state = "complete".to_string();
+                }
+            }
+        }
+        Ok(dup)
+    }
+
+    /// Isi satu checklist (`GET /checklists/{id}`) — dipakai duplikat untuk
+    /// tahu item mana yang sudah dicentang di sumber.
+    fn fetch_checklist_items(
+        client: &reqwest::blocking::Client,
+        base_url: &str,
+        api_key: &str,
+        token: &str,
+        checklist_id: &str,
+    ) -> Result<Vec<TrelloChecklistItem>, String> {
+        let url = endpoint(base_url, &format!("/checklists/{}", checklist_id.trim()));
+        let res = client
+            .get(&url)
+            .query(&[
+                ("key", api_key.trim()),
+                ("token", token.trim()),
+                ("fields", "id,name"),
+                ("checkItem_fields", "id,name,state"),
+            ])
+            .send()
+            .map_err(|e| format!("HTTP request gagal: {}", e))?;
+        if !res.status().is_success() {
+            return Err(format!("Gagal muat checklist sumber: {}", res.status()));
+        }
+        let cl = res
+            .json::<TrelloChecklist>()
+            .map_err(|e| format!("JSON parse error: {}", e))?;
+        Ok(cl.check_items)
     }
 
     /// Hapus checklist (`DELETE /checklists/{id}`, C#
@@ -1771,41 +1839,59 @@ mod tests {
     }
 
     #[test]
-    fn duplicate_checklist_posts_with_source_and_name() {
-        // POST /checklists?idCard=..&idChecklistSource=..&name=.. (+key/token).
+    fn duplicate_checklist_copies_completed_items_from_source() {
+        // Paritas C#: POST /checklists (salin semua item, state incomplete)
+        // lalu PUT state=complete untuk item yang DICENTANG di sumber.
         use std::io::{Read, Write};
         use std::net::TcpListener;
+        use std::sync::{Arc, Mutex};
 
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let base = format!("http://127.0.0.1:{}/api", port);
-        let body = r##"{"id":"cl-baru","name":"#EDITING ABENG","idCard":"card-9","checkItems":[{"id":"ci-9","name":"Crop foto","state":"complete","pos":10000}]}"##;
 
+        let src_body = r#"{"id":"cl-1","name":"Harian","idCard":"card-9","checkItems":[{"id":"s-1","name":"Crop foto","state":"complete"},{"id":"s-2","name":"Susun teks","state":"incomplete"}]}"#;
+        let dup_body = r##"{"id":"cl-baru","name":"#EDITING ABENG","idCard":"card-9","checkItems":[{"id":"ci-9","name":"Crop foto","state":"incomplete"},{"id":"ci-10","name":"Susun teks","state":"incomplete"}]}"##;
+
+        let seen: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+        let seen_srv = seen.clone();
         let handle = std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            stream
-                .set_read_timeout(Some(std::time::Duration::from_secs(5)))
-                .unwrap();
-            let mut buf = Vec::new();
-            let mut chunk = [0u8; 1024];
-            loop {
-                let n = stream.read(&mut chunk).unwrap();
-                if n == 0 {
-                    break;
+            for _ in 0..3 {
+                let (mut stream, _) = listener.accept().unwrap();
+                stream
+                    .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+                    .unwrap();
+                let mut buf = Vec::new();
+                let mut chunk = [0u8; 1024];
+                loop {
+                    let n = stream.read(&mut chunk).unwrap();
+                    if n == 0 {
+                        break;
+                    }
+                    buf.extend_from_slice(&chunk[..n]);
+                    if buf.windows(4).position(|w| w == b"\r\n\r\n").is_some() {
+                        break;
+                    }
                 }
-                buf.extend_from_slice(&chunk[..n]);
-                if buf.windows(4).position(|w| w == b"\r\n\r\n").is_some() {
-                    break;
+                let req = String::from_utf8_lossy(&buf).to_string();
+                let first = req.lines().next().unwrap_or("").to_string();
+                let body = if first.starts_with("GET ") {
+                    src_body
+                } else if first.starts_with("POST ") {
+                    dup_body
+                } else {
+                    "{}"
+                };
+                if let Ok(mut v) = seen_srv.lock() {
+                    v.push(first);
                 }
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = stream.write_all(resp.as_bytes());
             }
-            let req = String::from_utf8_lossy(&buf).to_string();
-            let resp = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
-                body.len(),
-                body
-            );
-            let _ = stream.write_all(resp.as_bytes());
-            req
         });
 
         let r = TrelloApiService::duplicate_checklist(
@@ -1816,27 +1902,39 @@ mod tests {
             Some("cl-1"),
             "#EDITING ABENG",
         );
-        assert!(r.is_ok(), "duplicate_checklist gagal: {:?}", r.err());
-        let created = r.unwrap();
+        handle.join().unwrap();
+        let created = r.expect("duplicate_checklist harus sukses");
         assert_eq!(created.id, "cl-baru");
         assert_eq!(created.name, "#EDITING ABENG");
-        assert_eq!(created.check_items.len(), 1);
-        let req = handle.join().unwrap();
-        let first = req.lines().next().unwrap_or("").to_string();
-        assert!(
-            first.starts_with("POST /api/checklists?"),
-            "request line salah: {}",
-            first
-        );
-        for part in [
-            "key=kunci",
-            "token=token",
-            "idCard=card-9",
-            "idChecklistSource=cl-1",
-            "name=%23EDITING+ABENG",
-        ] {
-            assert!(first.contains(part), "query kurang {}: {}", part, first);
+        assert_eq!(created.check_items.len(), 2);
+        // Item yang lengkap di sumber ikut lengkap; yang belum tetap belum.
+        let crop = created
+            .check_items
+            .iter()
+            .find(|i| i.name == "Crop foto")
+            .expect("item Crop foto hilang");
+        assert_eq!(crop.state, "complete");
+        let teks = created
+            .check_items
+            .iter()
+            .find(|i| i.name == "Susun teks")
+            .expect("item Susun teks hilang");
+        assert_eq!(teks.state, "incomplete");
+
+        let reqs = seen.lock().unwrap().clone();
+        // Urutan nyata: POST duplikat → GET checklist sumber (status item)
+        // → PUT state=complete untuk item yang lengkap.
+        assert!(reqs[0].starts_with("POST /api/checklists?"), "urutan salah: {:?}", reqs);
+        for part in ["key=kunci", "token=token", "idCard=card-9", "idChecklistSource=cl-1"] {
+            assert!(reqs[0].contains(part), "query kurang {}: {}", part, reqs[0]);
         }
+        assert!(reqs[1].starts_with("GET /api/checklists/cl-1?"), "urutan salah: {:?}", reqs);
+        assert!(
+            reqs[2].starts_with("PUT /api/cards/card-9/checkItem/ci-9?"),
+            "PUT state kurang: {:?}",
+            reqs
+        );
+        assert!(reqs[2].contains("state=complete"), "state kurang: {:?}", reqs[2]);
     }
 
     #[test]
