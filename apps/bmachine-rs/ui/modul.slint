@@ -2255,7 +2255,10 @@ export component ToolboxView inherits Rectangle {
                             // mewarisi vertical-stretch (sebab pita kosong tetap ada di 0.3.135-137),
                             // jadi action bar & viewer diposisikan absolut terhadap Rectangle ini.
                             VerticalLayout {
-                                x: 0; y: 0; width: 100%; height: parent.height - 66px;
+                                x: 0; y: 0; width: 100%;
+                                // Ruang untuk action bar (92px normal / 104px saat
+                                // progres tampil) + jarak 12px.
+                                height: parent.height - (root.bucin-running ? 116px : 104px);
                                 visible: !root.bucin-viewer;
                                 spacing: 10px;
                             Card {
@@ -2383,7 +2386,13 @@ export component ToolboxView inherits Rectangle {
                             }
                             }
                             Card {
-                                x: 0; y: parent.height - 54px; width: 100%; height: 54px;
+                                x: 0;
+                                // Tinggi mengikuti ISI kartu (padding 24 + status 20
+                                // + jarak 8 + baris tombol 36 = 88, dibulatkan 92);
+                                // dulu 54px sehingga baris tombol terpotong.
+                                y: parent.height - (root.bucin-running ? 104px : 92px);
+                                width: 100%;
+                                height: root.bucin-running ? 104px : 92px;
                                 visible: !root.bucin-viewer;
                                 VerticalLayout {
                                     padding: Design.space-md;
