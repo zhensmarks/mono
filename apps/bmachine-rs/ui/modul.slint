@@ -177,13 +177,21 @@ component ModuleCard inherits Rectangle {
     callback clicked();
 
     property <string> pill: !enabled ? "LOCKED" : running ? "LIHAT" : "OPEN";
+    // Status interaktif (hover / tekan) — dipakai untuk warna, bilah aksen,
+    // dan panah "BUKA →" yang menyala saat kartu disorot.
+    property <bool> hot: card-touch.has-hover && enabled;
+    property <bool> down: card-touch.pressed && enabled;
+    property <bool> lit: hot || running;
 
-    background: Design.card-bg;
-    border-color: card-touch.has-hover && enabled ? Design.border-hover : Design.separator;
+    background: !enabled ? Design.card-bg : down ? Design.bg-hover : hot ? Design.surface-elevated : Design.card-bg;
+    border-color: !enabled ? Design.separator : hot ? tint.with-alpha(0.60) : running ? tint.with-alpha(0.32) : Design.separator;
     border-width: 1px;
     border-radius: Design.radius-lg;
     opacity: enabled ? 1 : 0.55;
     clip: true;
+
+    animate background { duration: Design.anim-normal; easing: ease-out; }
+    animate border-color { duration: Design.anim-normal; easing: ease-out; }
 
     card-touch := TouchArea {
         width: 100%; height: 100%;
@@ -192,24 +200,45 @@ component ModuleCard inherits Rectangle {
         clicked => { root.clicked(); }
     }
 
+    // Bilah aksen kiri: pendek saat idle, memanjang penuh saat hover/aktif.
+    Rectangle {
+        x: 0px;
+        width: 3px;
+        y: root.lit ? 0px : parent.height * 0.18;
+        height: root.lit ? 100% : 64%;
+        background: root.tint.with-alpha(root.lit ? 1.0 : 0.45);
+        border-top-right-radius: 2px;
+        border-bottom-right-radius: 2px;
+        animate y { duration: Design.anim-slow; easing: ease-out; }
+        animate height { duration: Design.anim-slow; easing: ease-out; }
+        animate background { duration: Design.anim-slow; easing: ease-out; }
+    }
+
     VerticalLayout {
         padding: 16px;
-        spacing: 10px;
+        spacing: 12px;
 
         HorizontalLayout {
             spacing: 12px;
+
+            // Kotak ikon: latar tint + garis tint menyala saat hover.
             Rectangle {
-                width: 48px;
-                height: 48px;
-                background: root.tint.with-alpha(0.16);
+                width: 52px;
+                height: 52px;
+                background: root.tint.with-alpha(root.lit ? 0.24 : 0.12);
+                border-color: root.tint.with-alpha(root.lit ? 0.55 : 0.00);
+                border-width: 1px;
                 border-radius: Design.radius-md;
+                animate background { duration: Design.anim-normal; easing: ease-out; }
+                animate border-color { duration: Design.anim-normal; easing: ease-out; }
                 SvgIcon {
-                    x: 12px; y: 12px;
+                    x: 14px; y: 14px;
                     name: root.icon-name;
                     size: 24px;
                     icon-color: root.tint;
                 }
             }
+
             VerticalLayout {
                 spacing: 4px;
                 HorizontalLayout {
@@ -231,6 +260,7 @@ component ModuleCard inherits Rectangle {
                         label: root.badge;
                         accent: Design.status-warning;
                     }
+                    Rectangle { horizontal-stretch: 1; }
                 }
                 Text {
                     text: root.mod-desc;
@@ -244,22 +274,57 @@ component ModuleCard inherits Rectangle {
 
         Rectangle { vertical-stretch: 1; }
 
+        // Progres berjalan — lebar dianimasikan supaya tidak "patah-patah"
+        // walau nilai dari Rust datang tiap 200ms.
         if root.running : Rectangle {
             height: 4px;
             background: Design.bg-input;
             border-radius: 2px;
             Rectangle {
-                width: parent.width * (root.has-numeric-progress ? root.progress : 0.5);
+                // Lebar minimum supaya progres 0% tetap terlihat sebagai titik.
+                width: parent.width * (root.has-numeric-progress ? root.progress : 0.45) < 6px ? 6px : parent.width * (root.has-numeric-progress ? root.progress : 0.45);
                 height: 100%;
                 background: root.tint;
                 border-radius: 2px;
+                animate width { duration: 220ms; easing: ease-out; }
             }
         }
-        if root.running : Text {
-            text: root.has-numeric-progress ? root.step + " / " + root.max : "BERJALAN…";
-            font-size: Design.font-caption;
-            font-weight: 600;
-            color: Design.text-muted;
+
+        HorizontalLayout {
+            height: 18px;
+            spacing: 7px;
+
+            Rectangle {
+                cross-axis-self-alignment: center;
+                width: 7px;
+                height: 7px;
+                border-radius: 4px;
+                background: !root.enabled ? Design.text-muted : root.running ? Design.status-success : root.tint.with-alpha(root.hot ? 1.00 : 0.55);
+                animate background { duration: Design.anim-normal; easing: ease-out; }
+            }
+
+            Text {
+                text: root.running ? (root.has-numeric-progress ? root.step + " / " + root.max : "BERJALAN…") : root.enabled ? "SIAP DIPAKAI" : "NONAKTIF";
+                font-size: Design.font-caption;
+                font-weight: 600;
+                color: root.running ? Design.status-success : Design.text-muted;
+                vertical-alignment: center;
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            // Panah ajakan: memudar masuk saat kartu disorot (warna
+            // transparan, bukan opacity — Text tidak punya opacity).
+            Text {
+                text: "BUKA  →";
+                font-size: Design.font-caption;
+                font-weight: 700;
+                letter-spacing: 0.6px;
+                color: root.hot && !root.running ? root.tint : root.tint.with-alpha(0.00);
+                visible: root.enabled && !root.running;
+                vertical-alignment: center;
+                animate color { duration: Design.anim-normal; easing: ease-out; }
+            }
         }
     }
 }
@@ -290,6 +355,10 @@ export component ToolboxView inherits Rectangle {
     in-out property <string> background-summary: "SIAP";
 
     property <bool> any-running: root.bucin-running || root.ganda-running || root.nama-running;
+    // Jumlah modul yang sedang berjalan (pill status di header launcher).
+    property <int> running-count: (root.bucin-running ? 1 : 0) + (root.nama-running ? 1 : 0) + (root.ganda-running ? 1 : 0);
+    // Fase denyut titik status — Timer kecil HANYA aktif saat ada proses.
+    property <bool> pulse: false;
     property <string> module-title: root.tool-tab == "PsdBucin" ? "MANTRA BUCIN" : root.tool-tab == "MantraNama" ? "MANTRA NAMA" : root.tool-tab == "MantraGanda" ? "MANTRA GANDA" : "MANTRA DATA";
     // Breadcrumb disembunyikan saat viewer manual Bucin (C#).
     property <bool> show-breadcrumb: !(root.tool-tab == "PsdBucin" && root.bucin-viewer);
@@ -427,6 +496,13 @@ export component ToolboxView inherits Rectangle {
         triggered => { root.toolbox-tick(); }
     }
 
+    // Denyut titik status (header + footer) — berhenti sendiri saat idle.
+    pulse-timer := Timer {
+        interval: 700ms;
+        running: root.any-running;
+        triggered => { root.pulse = !root.pulse; }
+    }
+
     // Klik kanan di launcher = kembali ke dashboard (C# OnEmbeddedViewPointerPressed).
     toolbox-back-touch := TouchArea {
         width: 100%; height: 100%;
@@ -448,15 +524,18 @@ export component ToolboxView inherits Rectangle {
         padding-bottom: Design.space-xl;
         spacing: Design.space-md;
 
+        // Header launcher: judul + pill status langsung, supaya user tahu
+        // ada proses jalan tanpa membuka modulnya (C# BackgroundSummary).
         HorizontalLayout {
-            height: 44px;
-            spacing: Design.space-sm;
+            height: 46px;
+            spacing: Design.space-md;
             VerticalLayout {
-                spacing: 2px;
+                spacing: 3px;
                 Text {
                     text: "BMASLINT TOOLBOX";
-                    font-size: 18px;
+                    font-size: 20px;
                     font-weight: 800;
+                    letter-spacing: 0.4px;
                     color: Design.text-primary;
                     vertical-alignment: center;
                 }
@@ -465,6 +544,39 @@ export component ToolboxView inherits Rectangle {
                     font-size: Design.font-caption;
                     color: Design.text-muted;
                     vertical-alignment: center;
+                }
+            }
+            Rectangle { horizontal-stretch: 1; }
+
+            Rectangle {
+                height: 30px;
+                background: Design.surface-elevated;
+                border-color: root.any-running ? Design.status-success.with-alpha(0.45) : Design.separator;
+                border-width: 1px;
+                border-radius: Design.radius-pill;
+                animate border-color { duration: Design.anim-slow; easing: ease-out; }
+                HorizontalLayout {
+                    height: 100%;
+                    padding-left: 12px;
+                    padding-right: 14px;
+                    spacing: 8px;
+                    Rectangle {
+                        cross-axis-self-alignment: center;
+                        width: 8px;
+                        height: 8px;
+                        border-radius: 4px;
+                        background: root.any-running ? Design.status-success : Design.text-muted;
+                        opacity: root.any-running ? (root.pulse ? 1.00 : 0.35) : 1.00;
+                        animate opacity { duration: 450ms; easing: ease-in-out; }
+                    }
+                    Text {
+                        text: root.running-count == 0 ? "SIAP" : root.running-count + " AKTIF";
+                        font-size: Design.font-caption;
+                        font-weight: 700;
+                        letter-spacing: 0.6px;
+                        color: root.any-running ? Design.status-success : Design.text-secondary;
+                        vertical-alignment: center;
+                    }
                 }
             }
         }
@@ -531,27 +643,45 @@ export component ToolboxView inherits Rectangle {
             }
         }
 
-        // Footer: hanya saat ada proses jalan (C# IsAnyRunning).
-        if root.any-running : HorizontalLayout {
-            height: 36px;
-            spacing: Design.space-sm;
-            Rectangle {
-                width: 20px;
-                height: 36px;
+        // Footer: hanya saat ada proses jalan (C# IsAnyRunning) — strip
+        // ringkas dengan titik berdenyut, menegaskan proses tetap jalan
+        // walau popup ditutup.
+        if root.any-running : Rectangle {
+            height: 40px;
+            background: Design.surface-elevated;
+            border-color: Design.separator;
+            border-width: 1px;
+            border-radius: Design.radius-md;
+            HorizontalLayout {
+                height: 100%;
+                padding-left: 14px;
+                padding-right: 14px;
+                spacing: 9px;
                 Rectangle {
-                    x: 6px; y: 14px;
-                    width: 8px; height: 8px;
+                    cross-axis-self-alignment: center;
+                    width: 9px;
+                    height: 9px;
+                    border-radius: 5px;
                     background: Design.status-success;
-                    border-radius: 4px;
+                    opacity: root.pulse ? 1.00 : 0.40;
+                    animate opacity { duration: 450ms; easing: ease-in-out; }
                 }
-            }
-            Text {
-                text: root.background-summary + " — proses tetap jalan walau popup ditutup";
-                font-size: Design.font-body;
-                color: Design.text-secondary;
-                vertical-alignment: center;
-                horizontal-stretch: 1;
-                overflow: elide;
+                Text {
+                    text: root.background-summary;
+                    font-size: Design.font-body;
+                    font-weight: 700;
+                    color: Design.text-primary;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                Text {
+                    text: "— proses tetap jalan walau popup ditutup";
+                    font-size: Design.font-caption;
+                    color: Design.text-muted;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
             }
         }
     }
@@ -579,7 +709,12 @@ export component ToolboxView inherits Rectangle {
             background: Design.card-bg;
             border-color: Design.separator;
             border-width: 1px;
-            border-radius: Design.radius-lg;
+            border-radius: Design.radius-xl;
+            // Panel popup mengambang: tepi membulat + bayangan halus
+            // supaya terpisah jelas dari grid launcher di belakang.
+            drop-shadow-color: #55000000;
+            drop-shadow-blur: 26px;
+            drop-shadow-offset-y: 10px;
             clip: true;
 
             // Menelan klik di ruang kosong DALAM popup: tanpa ini klik
@@ -623,22 +758,52 @@ export component ToolboxView inherits Rectangle {
                     }
                     Text {
                         text: root.module-title;
-                        font-size: 16px;
+                        font-size: 17px;
                         font-weight: 800;
+                        letter-spacing: 0.3px;
                         color: Design.text-primary;
                         vertical-alignment: center;
                     }
                     Rectangle { horizontal-stretch: 1; }
-                    TouchArea {
+
+                    // Pemilih modul cepat: pindah tab tanpa kembali ke
+                    // grid launcher. `tool-tab` juga dibaca Rust saat aksi
+                    // dijalankan, jadi tetap sinkron dengan handler C#.
+                    HorizontalLayout {
+                        spacing: 6px;
+                        cross-axis-self-alignment: center;
+                        OptionChip {
+                            label: "BUCIN";
+                            selected: root.tool-tab == "PsdBucin";
+                            clicked => { root.tool-tab = "PsdBucin"; }
+                        }
+                        OptionChip {
+                            label: "NAMA";
+                            selected: root.tool-tab == "MantraNama";
+                            clicked => { root.tool-tab = "MantraNama"; }
+                        }
+                        OptionChip {
+                            label: "GANDA";
+                            selected: root.tool-tab == "MantraGanda";
+                            clicked => { root.tool-tab = "MantraGanda"; }
+                        }
+                    }
+                    Rectangle {
                         width: 32px;
                         height: 32px;
-                        mouse-cursor: pointer;
-                        clicked => { root.overlay-open = false; }
+                        background: close-touch.has-hover ? Design.bg-hover : transparent;
+                        border-radius: Design.radius-sm;
+                        animate background { duration: Design.anim-fast; easing: ease-out; }
+                        close-touch := TouchArea {
+                            width: 100%; height: 100%;
+                            mouse-cursor: pointer;
+                            clicked => { root.overlay-open = false; }
+                        }
                         // PR #12: "✕" tidak ada di Inter → tofu; vektor.
                         SvgIcon {
                             name: "x";
                             size: 16px;
-                            icon-color: Design.text-secondary;
+                            icon-color: close-touch.has-hover ? Design.text-primary : Design.text-secondary;
                             x: (parent.width - self.width) / 2;
                             y: (parent.height - self.height) / 2;
                         }
