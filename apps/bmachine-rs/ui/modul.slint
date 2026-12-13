@@ -291,6 +291,7 @@ component ModuleCard inherits Rectangle {
 
         // Isi modul: dua baris redup berisi cakupan kerjanya.
         if root.meta-1 != "" || root.meta-2 != "" : VerticalLayout {
+            padding-left: 64px;
             spacing: 4px;
             if root.meta-1 != "" : Text {
                 text: root.meta-1;
@@ -572,7 +573,7 @@ export component ToolboxView inherits Rectangle {
         padding-right: Design.space-xl;
         padding-top: Design.space-xl;
         padding-bottom: Design.space-xl;
-        spacing: Design.space-md;
+        spacing: 18px;
 
         // Header launcher: judul + pill status langsung, supaya user tahu
         // ada proses jalan tanpa membuka modulnya (C# BackgroundSummary).
@@ -640,7 +641,7 @@ export component ToolboxView inherits Rectangle {
 
         // Baris 1 — modul utama selebar panel (alur yang paling sering dipakai).
         ModuleCard {
-            height: 196px;
+            height: 180px;
             mod-name: "MANTRA BUCIN";
             mod-desc: "Otomatis generate master PSD dari folder foto.";
             meta-1: "MASTER & OUTPUT · INPUT FOTO";
@@ -659,7 +660,7 @@ export component ToolboxView inherits Rectangle {
 
         // Baris 2 — dua modul pendamping.
         HorizontalLayout {
-            height: 200px;
+            height: 190px;
             spacing: 14px;
             ModuleCard {
                 horizontal-stretch: 1;
@@ -698,7 +699,7 @@ export component ToolboxView inherits Rectangle {
         // Baris 3 — modul nonaktif sebagai strip ringkas (bukan kartu besar
         // yang isinya cuma satu baris).
         Rectangle {
-            height: 76px;
+            height: 84px;
             background: Design.card-bg;
             border-color: Design.separator;
             border-width: 1px;
@@ -740,21 +741,38 @@ export component ToolboxView inherits Rectangle {
                         }
                     }
                     Text {
-                        text: "Kelola data & manifest batch — belum tersedia di port ini.";
+                        text: "Kelola data & manifest batch.";
                         font-size: Design.font-caption;
+                        color: Design.text-muted;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: "BATCH · MANIFEST · EXPORT";
+                        font-family: "JetBrains Mono";
+                        font-size: 10px;
+                        letter-spacing: 0.4px;
                         color: Design.text-muted;
                         vertical-alignment: center;
                     }
                 }
                 Rectangle { horizontal-stretch: 1; }
-                Text {
+                HorizontalLayout {
                     cross-axis-self-alignment: center;
-                    text: "MAINTENANCE";
-                    font-family: "JetBrains Mono";
-                    font-size: 10px;
-                    letter-spacing: 0.8px;
-                    color: Design.text-muted;
-                    vertical-alignment: center;
+                    spacing: 7px;
+                    Rectangle {
+                        width: 7px;
+                        height: 7px;
+                        border-radius: 4px;
+                        background: Design.status-warning;
+                    }
+                    Text {
+                        text: "MAINTENANCE";
+                        font-size: Design.font-caption;
+                        font-weight: 700;
+                        letter-spacing: 0.6px;
+                        color: Design.status-warning;
+                        vertical-alignment: center;
+                    }
                 }
             }
         }
@@ -790,7 +808,7 @@ export component ToolboxView inherits Rectangle {
                 font-family: "JetBrains Mono";
                 font-size: 9px;
                 letter-spacing: 0.8px;
-                color: Design.text-muted.with-alpha(0.7);
+                color: Design.text-muted;
                 vertical-alignment: center;
             }
         }
