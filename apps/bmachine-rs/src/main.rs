@@ -32692,10 +32692,16 @@ fn main() -> Result<(), slint::PlatformError> {
                         }
                     }
                 }
+                // Receiver diambil KELUAR dari RefCell: pemrosesan pesan
+                // menyentuh properti UI (bisa memicu callback) dan
+                // memegang borrow selama itu membuat re-entry timer panic
+                // "RefCell already borrowed" (repro: Sheets sync jalan
+                // sambil Toolbox dibuka / drop zone di-hover).
                 let mut rx_guard = inbox_inbox.borrow_mut();
-                let Some(rx) = rx_guard.as_mut() else {
+                let Some(mut rx) = rx_guard.take() else {
                     return;
                 };
+                drop(rx_guard);
                 while let Ok(msg) = rx.try_recv() {
                     match msg {
                         SheetsInboxMsg::SyncLive(fetch) => {
@@ -32980,6 +32986,7 @@ fn main() -> Result<(), slint::PlatformError> {
                         }
                     }
                 }
+                *inbox_inbox.borrow_mut() = Some(rx);
             }
         },
     );
