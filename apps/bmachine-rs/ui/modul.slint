@@ -2251,17 +2251,14 @@ export component ToolboxView inherits Rectangle {
                     Rectangle {
                         x: 0; y: 0; width: 100%; height: 100%;
                         visible: root.tool-tab == "PsdBucin";
-                        VerticalLayout {
-                            width: 100%;
-                            height: 100%;
-                            spacing: Design.space-md;
-
-                            // --- Setup (bukan viewer) ---
-                            // --- Setup (bukan viewer) — paritas C#:
-                            // dua kartu terpisah "MASTER & OUTPUT" dan
-                            // "INPUT FOTO", masing-masing punya DropZoneBox
-                            // + baris path + tombol "Pilih" (18 Des 2026).
-                            if !root.bucin-viewer : Card {
+                            // Isi setup pakai tinggi EKSPLISIT: elemen di dalam `if` tidak
+                            // mewarisi vertical-stretch (sebab pita kosong tetap ada di 0.3.135-137),
+                            // jadi action bar & viewer diposisikan absolut terhadap Rectangle ini.
+                            VerticalLayout {
+                                x: 0; y: 0; width: 100%; height: parent.height - 66px;
+                                visible: !root.bucin-viewer;
+                                spacing: 10px;
+                            Card {
                                 vertical-stretch: 1;
                                 min-height: 168px;
                                 VerticalLayout {
@@ -2303,7 +2300,7 @@ export component ToolboxView inherits Rectangle {
                                     }
                                 }
                             }
-                            if !root.bucin-viewer : Card {
+                            Card {
                                 vertical-stretch: 1;
                                 min-height: 168px;
                                 VerticalLayout {
@@ -2345,7 +2342,7 @@ export component ToolboxView inherits Rectangle {
                                     }
                                 }
                             }
-                            if !root.bucin-viewer : Card {
+                            Card {
                                 height: 84px;
                                 HorizontalLayout {
                                     height: 100%;
@@ -2384,7 +2381,10 @@ export component ToolboxView inherits Rectangle {
                                     }
                                 }
                             }
-                            if !root.bucin-viewer : Card {
+                            }
+                            Card {
+                                x: 0; y: parent.height - 54px; width: 100%; height: 54px;
+                                visible: !root.bucin-viewer;
                                 VerticalLayout {
                                     padding: Design.space-md;
                                     spacing: Design.space-sm;
@@ -2458,9 +2458,9 @@ export component ToolboxView inherits Rectangle {
                                     }
                                 }
                             }
-
-                            // --- Viewer manual ---
-                            if root.bucin-viewer : Card {
+                            Card {
+                                x: 0; y: 0; width: 100%; height: 100%;
+                                visible: root.bucin-viewer;
                                 VerticalLayout {
                                     padding: Design.space-md;
                                     spacing: Design.space-md;
@@ -2574,7 +2574,6 @@ export component ToolboxView inherits Rectangle {
                                     }
                                 }
                             }
-                        }
                     }
                 }
             }
