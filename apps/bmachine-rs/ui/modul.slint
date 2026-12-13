@@ -2265,8 +2265,9 @@ export component ToolboxView inherits Rectangle {
                                 // Tinggi EKSPLISIT (stretch tidak dijalankan pada
                                 // Card di layout ini): dua kartu berbagi sisa
                                 // ruang setelah strip (84) + 2 jarak (20).
+                                // min-height tidak boleh bersama height (Slint):
+                                // tinggi dibagi rata saja.
                                 height: (parent.height - 104px) / 2;
-                                min-height: 168px;
                                 VerticalLayout {
                                     padding: Design.space-md;
                                     spacing: Design.space-md;
@@ -2307,8 +2308,9 @@ export component ToolboxView inherits Rectangle {
                                 }
                             }
                             Card {
+                                // min-height tidak boleh bersama height (Slint):
+                                // tinggi dibagi rata saja.
                                 height: (parent.height - 104px) / 2;
-                                min-height: 168px;
                                 VerticalLayout {
                                     padding: Design.space-md;
                                     spacing: Design.space-md;
