@@ -185,12 +185,10 @@ component DropBox inherits Rectangle {
             cross-axis-self-alignment: center;
             height: 22px;
             width: 62px;
-            background: db-touch.has-hover ? Design.accent : transparent;
-            border-color: Design.accent.with-alpha(db-touch.has-hover ? 1.0 : 0.45);
-            border-width: 1px;
+            background: Design.accent.with-alpha(db-touch.has-hover ? 0.85 : 0.14);
+            border-width: 0px;
             border-radius: Design.radius-xs;
             animate background { duration: Design.anim-fast; easing: ease-out; }
-            animate border-color { duration: Design.anim-fast; easing: ease-out; }
             Text {
                 text: "DROP";
                 width: 100%;
@@ -1793,7 +1791,7 @@ export component ToolboxView inherits Rectangle {
                                 VerticalLayout {
                                     padding: Design.space-md;
                                     spacing: Design.space-md;
-                                    StepLabel { step: 1; title: "MASTER & OUTPUT"; hint: "file master .psd"; }
+                                    StepLabel { step: 1; title: "MASTER & OUTPUT"; hint: "FILE MASTER .PSD"; }
                                     DropBox {
                                         label: "Seret (Drag & Drop) file master template ke sini";
                                         zone-id: "ganda-master";
@@ -1815,7 +1813,7 @@ export component ToolboxView inherits Rectangle {
                                             clicked => { root.ganda-pick-master(); }
                                         }
                                     }
-                                    StepLabel { step: 2; title: "FOLDER DATA (OPSIONAL)"; hint: "sumber data tambahan"; }
+                                    StepLabel { step: 2; title: "FOLDER DATA (OPSIONAL)"; hint: "SUMBER DATA TAMBAHAN"; }
                                     DropBox {
                                         label: "Seret (Drag & Drop) folder sumber data bila diperlukan";
                                         zone-id: "ganda-data";
@@ -2004,7 +2002,7 @@ export component ToolboxView inherits Rectangle {
                                         StepLabel {
                                             step: 1;
                                             title: "MASTER & OUTPUT";
-                                            hint: "folder template .psd";
+                                            hint: "FOLDER TEMPLATE .PSD";
                                         }
 
                                         DropBox {
@@ -2042,7 +2040,7 @@ export component ToolboxView inherits Rectangle {
                                         StepLabel {
                                             step: 2;
                                             title: "INPUT FOTO";
-                                            hint: "folder foto .jpg";
+                                            hint: "FOLDER FOTO .JPG";
                                         }
 
                                         DropBox {
@@ -2071,6 +2069,10 @@ export component ToolboxView inherits Rectangle {
                                         }
                                     }
                                 }
+
+                                // Sisa tinggi diserap di sini supaya action bar
+                                // menempel dasar panel, bukan menggantung di tengah.
+                                Rectangle { vertical-stretch: 1; }
 
                                 // Action bar: status + progres + aksi (urutan
                                 // sekunder → utama ke kanan, satu tinggi 36px).
@@ -2128,21 +2130,21 @@ export component ToolboxView inherits Rectangle {
                                                 label: "CLEAR";
                                                 variant: "ghost";
                                                 width: Design.btn-w-sm;
-                                                enabled: !root.bucin-running;
+                                                enabled: !root.bucin-running && (root.bucin-master != "" || root.bucin-photo != "");
                                                 clicked => { root.bucin-clear(); }
                                             }
                                             Btn {
                                                 label: "PROSES FILE FOTO…";
                                                 variant: "secondary";
                                                 width: 184px;
-                                                enabled: !root.bucin-running;
+                                                enabled: !root.bucin-running && root.bucin-master != "";
                                                 clicked => { root.bucin-process-file(); }
                                             }
                                             Btn {
                                                 label: "MULAI";
                                                 variant: "primary";
                                                 width: Design.btn-w-md;
-                                                enabled: !root.bucin-running;
+                                                enabled: !root.bucin-running && root.bucin-master != "";
                                                 clicked => { root.bucin-start-manual(); }
                                             }
                                         }
