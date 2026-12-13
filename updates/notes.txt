@@ -1,0 +1,80 @@
+[15.22.1]
+- Fix PNG Advanced/PNG biasa/TERPILIH: hapus artLayers.add (layer kosong)
+- Hasil PNG dulu putih karena layer kosong ikut mergeVisible
+- Fallback flatten kalau mergeVisible gagal
+
+[15.20.0]
+- Replace Sesi: tentukan JUMLAH SESI, file dibagi rata (101 file / 2 = 50 + 51)
+- Tidak ada lagi sesi terakhir isi 1 file yang bikin error
+- Setelah sesi 1 selesai, sesi berikutnya jalan otomatis tanpa popup tanya
+- Daftar SESI TERSIMPAN: tombol Hapus SEMUA untuk mengosongkan antrian
+- Hapus Terpilih sekarang bisa banyak sekaligus (Ctrl+klik)
+
+[15.19.1]
+- Sesi aman: sesi diblok kalau isi folder Master/Input berubah
+- Riwayat catatan rilis dibersihkan (sebelumnya membengkak 1,8 GB)
+- Memuat juga skrip Master satuan mode dari 15.19.0
+
+[15.18.2]
+- Sesi aman: kalau isi folder Master/Input berubah setelah sesi dibuat, sesi diblok
+- Contoh: PNG/JPG baru ditambah, jumlah pasangan berubah => nomor sesi tidak dipakai
+- Ada di semua jalur: REPLACE SESI dan lanjutan dari SESI TERSIMPAN
+- Pesan jelas: hapus entri lama, jalankan ulang REPLACE SESI
+- Replace/Replace Revisi biasa tetap pakai isi folder terbaru
+
+[15.19.0]
+- Tombol MANASIK/PAS FOTO/WISUDA/PROFESI kini fase 1: salin ke #MASTER
+- Tiap skrip jenis bisa jalan sendiri: fase 1, fase 2, atau otomatis
+- Lalu edit PSD, tekan DUPLIKAT PSD seperti biasa
+- buat_master.py --only=jenis untuk proses satu jenis lewat orkestrator
+- Mode lama tetap: --mode=direct (langsung gandakan)
+
+[15.18.1]
+- Fix sesi antrian: semua job digabung dulu, baru dipotong per sesi
+- Contoh 7 antrian total 303, sesi 101 => sisa 2 sesi 101 (bukan per job)
+- 1 entri SESI TERSIMPAN = 1 sesi siap jalan (bisa lintas job)
+- Klik 2x = jalankan sesi itu; Ctrl+klik = pilih beberapa sekaligus
+- Lanjutkan Sebagian tetap bisa pecah ulang sesi antrian
+
+[15.18.0]
+- Replace Sesi sekarang bisa dipakai untuk isi Antrian
+- Kuota file dibagi berurutan lintas job antrian (1 sesi boleh pindah job)
+- Sisa tiap job tercatat sendiri di SESI TERSIMPAN (antrian #n)
+- Lanjut sesi antrian: satu tombol, sisa lintas job tetap urut
+- Job dobel (antrian + field) otomatis dibuang supaya history tidak tabrakan
+
+[15.17.1]
+- PROSES ART (TERPILIH): artboard kini diexport JPG, bukan PNG lagi
+- Advanced BATCH: semua PSD tersimpan walau namanya sama (1.psd)
+- Advanced BATCH: tiap dokumen diexport ke folder sumbernya sendiri
+
+[15.17.0]
+- Replace Sesi: hanya file yang punya pasangan Input yang dihitung
+- Master tanpa pasangan di folder Input dilewati, tidak makan kuota sesi
+- Sisa sesi dipecah otomatis: 150 file / 30 = 5 sesi (Sesi 2/5 ... 5/5)
+- Tiap sesi sisa tampil sendiri di daftar SESI TERSIMPAN
+- Lanjut dari sesi mana saja, antrian sesi lain tetap utuh
+
+[15.15.4]
+- Save Original (AUTO): mirror isi base — ada <base>.jpg + 2x3/4x6 => 3x4 + crop dibuat
+- Tanpa base.jpg di folder crop => hanya crop dibuat (tanpa 3x4)
+- Aturan "crop saja tanpa 3x4" kini hanya di Advanced
+
+[15.15.3]
+- Open PSD: tombol Buka Terpilih membuka hanya file yang dipilih di list
+- Open PSD: tombol kembali Buka Semua saat tidak ada pilihan
+- Open PSD: path Root panjang turun ke bawah, dialog tidak melebar
+
+[15.15.2]
+- Mantra Ganda: salinan ikut struktur subfolder folder data
+- Dropdown tipe file auto-detect dari isi folder (Semua/JPG/PNG/PSD)
+- Dropdown dipindah ke baris FOLDER DATA, di samping tombol Pilih
+- Panel KONFIGURASI sembunyi saat folder data terisi (path lebih lega)
+- Guard: mode folder data tidak perlu jumlah duplikat manual > 0
+[15.15.0]
+- Fix: BAHAN folder tidak dibuat di Advanced mode
+- BAHAN ON + format OFF: folder BAHAN tetap dibuat (PSD ikut ke sana)
+- saveJPGBahan/savePngBahan: createFolderIfNotExist sebelum saveAs
+- Advanced: cancel → kembali ke dialog Save Master
+- Layout checkbox 2 kolom per baris
+- Tooltip semua kontrol + keterangan preset
