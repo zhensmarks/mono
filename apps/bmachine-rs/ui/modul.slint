@@ -629,10 +629,14 @@ export component ToolboxView inherits Rectangle {
             }
         }
 
+        // Sisa tinggi dibagi rata atas-bawah: grid tampak seimbang, tidak
+        // menempel header dan tidak menyisakan pita kosong di dasar.
+        Rectangle { vertical-stretch: 1; }
+
         // Tinggi kartu DITETAPKAN (bukan stretch): tinggi window 730px
         // membuat kartu 290px dan isinya menggantung di 40% atas.
         HorizontalLayout {
-            height: 212px;
+            height: 236px;
             spacing: 14px;
             ModuleCard {
                 horizontal-stretch: 1;
@@ -668,7 +672,7 @@ export component ToolboxView inherits Rectangle {
             }
         }
         HorizontalLayout {
-            height: 212px;
+            height: 236px;
             spacing: 14px;
             ModuleCard {
                 horizontal-stretch: 1;
