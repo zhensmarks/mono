@@ -718,6 +718,15 @@ component SwatchDot inherits Rectangle {
 }
 
 // Kartu preview color mode (terang / gelap / ikut sistem).
+// Label sub-bagian halaman Appearance (abeng, 14 Des: daftar 20 baris
+// di bawah satu judul terlalu padat — dipecah jadi grup).
+component SectionLabel inherits Text {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1.2px;
+    color: Design.text-muted;
+}
+
 component ColorModeCard inherits Rectangle {
     in property <string> mode;
     in property <bool> selected;
@@ -2220,24 +2229,50 @@ export component SettingsView inherits Rectangle {
                         padding-left: 16px;
                         padding-right: 16px;
                         padding-top: 12px;
-                        padding-bottom: 12px;
+                        padding-bottom: 20px;
 
-                        Text {
-                            text: "VISUAL STYLE";
-                            font-size: Design.font-h3;
-                            font-weight: 800;
-                            color: Design.text-primary;
+                        HorizontalLayout {
+                            spacing: Design.space-sm;
+                            Text {
+                                text: "VISUAL STYLE";
+                                font-size: Design.font-h3;
+                                font-weight: 800;
+                                color: Design.text-primary;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                            }
+                            Btn {
+                                label: "RESET TAMPILAN";
+                                small: true;
+                                variant: "outline";
+                                height-override: 28px;
+                                clicked => {
+                                    root.color-mode = "dark";
+                                    root.apply-theme-preset("bmachine-dark");
+                                    root.accent-hex = "#3B82F6";
+                                    root.bg-hex = "#121212";
+                                    root.fg-hex = "#FFFFFF";
+                                    root.ui-density = "normal";
+                                    root.corner-style = "default";
+                                    root.nav-style = "capsule";
+                                    root.chrome = "custom";
+                                    root.appearance-changed();
+                                    root.toast("Tampilan dikembalikan ke default");
+                                }
+                            }
                         }
+
+                        SectionLabel { text: "PENAMPILAN"; }
 
                         // Color mode.
                         VerticalLayout {
                             spacing: 6px;
                             FieldLabel {
                                 title: "Color mode";
-                                desc: "Use light or dark colors, or follow your system setting";
+                                desc: "Pilih terang atau gelap, atau ikuti pengaturan sistem";
                             }
                             HorizontalLayout {
-                                height: 118px;
+                                height: root.stacked ? 96px : 118px;
                                 spacing: Design.space-sm;
                                 ColorModeCard {
                                     mode: "light";
@@ -2311,7 +2346,7 @@ export component SettingsView inherits Rectangle {
                         // konten di bawah TIDAK bergeser.
                         SettingRow {
                             title: "Theme";
-                            desc: "Start with a preset, then adjust its colors and fonts";
+                            desc: "Mulai dari preset, lalu sesuaikan warna dan fontnya";
                             // Baris ini memakai label di atas dan kontrol
                             // lebar penuh di semua ukuran: kolom kanan sebelumnya
                             // tetap memotong chevron/tombol saat window lebar.
@@ -2399,6 +2434,8 @@ export component SettingsView inherits Rectangle {
                         //    khusus ID itu, pembeli masukkan di sini.
                         // Kode admin abeng (tanpa machine ID) juga
                         // bisa dipakai di field yang sama.
+                        SectionLabel { text: "SAKUGA"; }
+
                         SettingRow {
                             title: "Aktivasi Sakuga";
                             desc: root.sakuga-licensed ? "Sakuga aktif — tema Dark + Light sudah terbuka" : "Tema Premium — salin ID komputermu, kirim ke abeng, lalu masukkan kode lisensi yang kamu terima";
@@ -2493,6 +2530,8 @@ export component SettingsView inherits Rectangle {
                         // preset bawaan; ubah warna manual saat tema
                         // user aktif → jadi Custom (tema yang tersimpan
                         // tidak berubah sampai disimpan ulang).
+                        SectionLabel { text: "TEMA SAYA"; }
+
                         SettingRow {
                             title: "Tema saya";
                             desc: "Simpan tampilan saat ini sebagai tema buatan sendiri";
@@ -2548,9 +2587,11 @@ export component SettingsView inherits Rectangle {
                         }
 
                         // Accent.
+                        SectionLabel { text: "WARNA"; }
+
                         SettingRow {
                             title: "Accent";
-                            desc: "Set the color for highlights and selected controls (ketik #RRGGBB + Enter)";
+                            desc: "Warna sorotan dan kontrol terpilih (ketik #RRGGBB + Enter)";
                             stacked: root.stacked;
                             HorizontalLayout {
                                 spacing: root.stacked ? 2px : root.hex-compact ? 2px : 8px;
@@ -2609,7 +2650,7 @@ export component SettingsView inherits Rectangle {
                         // Background.
                         SettingRow {
                             title: "Background";
-                            desc: "Set the color behind app content (ketik #RRGGBB + Enter)";
+                            desc: "Warna latar di belakang konten aplikasi (ketik #RRGGBB + Enter)";
                             stacked: root.stacked;
                             HorizontalLayout {
                                 spacing: root.stacked ? 2px : root.hex-compact ? 2px : 8px;
@@ -2668,7 +2709,7 @@ export component SettingsView inherits Rectangle {
                         // Foreground.
                         SettingRow {
                             title: "Foreground";
-                            desc: "Choose the main text color (ketik #RRGGBB + Enter)";
+                            desc: "Warna teks utama (ketik #RRGGBB + Enter)";
                             stacked: root.stacked;
                             HorizontalLayout {
                                 spacing: root.stacked ? 2px : root.hex-compact ? 2px : 8px;
@@ -2781,11 +2822,13 @@ export component SettingsView inherits Rectangle {
                         }
 
                         // Font — hanya font ber-weight lengkap (§17.3).
+                        SectionLabel { text: "WIDGET"; }
+
                         VerticalLayout {
                             spacing: 6px;
                             FieldLabel {
                                 title: "Font";
-                                desc: "Set the font for menus and controls — hanya font dengan keluarga weight lengkap";
+                                desc: "Font untuk menu dan kontrol — hanya font dengan keluarga weight lengkap";
                             }
                             // Dropdown pilih font (1 Des 2026, permintaan
                             // abeng — dulu ditunda "NANTI" 30 Nov). Daftar
@@ -3050,6 +3093,8 @@ export component SettingsView inherits Rectangle {
 
 
                         // Corner Radius & Nav Pill Style
+                        SectionLabel { text: "LAYOUT & WINDOW"; }
+
                         SettingRow {
                             title: "Corner radius";
                             desc: "Kelengkungan sudut kartu, tombol, dan panel";
@@ -3394,6 +3439,29 @@ export component SettingsView inherits Rectangle {
                                 }
                             }
                         }
+                    }
+                }
+
+                // Indikator scroll tipis untuk halaman Appearance (20 baris
+                // > tinggi panel): tanpa ini isi terasa "terpotong" karena
+                // tidak ada petunjuk halaman masih bisa digeser.
+                track := Rectangle {
+                    visible: root.group == "Appearance"
+                        && sv-appearance-layout.preferred-height > sv-appearance.height + 2px;
+                    x: parent.width - 10px;
+                    y: 8px;
+                    width: 4px;
+                    height: parent.height - 16px;
+                    background: transparent;
+                    property <float> range: max(1.0, (sv-appearance-layout.preferred-height - sv-appearance.height) / 1px);
+                    property <float> off: max(0.0, min(self.range, (-sv-appearance.viewport-y) / 1px));
+                    property <length> thumb-h: max(28px, self.height * (sv-appearance.height / sv-appearance-layout.preferred-height));
+                    Rectangle {
+                        width: 4px;
+                        height: track.thumb-h;
+                        border-radius: 2px;
+                        background: Design.border-hover;
+                        y: track.range <= 1.0 ? 0px : (track.off / track.range) * (track.height - self.height);
                     }
                 }
 
