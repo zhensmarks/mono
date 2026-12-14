@@ -238,6 +238,10 @@ component SettingRow inherits VerticalLayout {
     spacing: 3px;
     if root.wrap : FieldLabel { title: title; desc: desc; }
     HorizontalLayout {
+        // WAJIB batasi row ke lebar SettingRow. Tanpa width eksplisit,
+        // preferred-width gabungan label + kolom kontrol dapat membuat
+        // isi melewati tepi kanan (terutama Theme dan Aktivasi Sakuga).
+        width: 100%;
         spacing: 16px;
         if !root.wrap : FieldLabel { title: title; desc: desc; horizontal-stretch: 1; min-width: 120px; }
         VerticalLayout {
@@ -2303,7 +2307,10 @@ export component SettingsView inherits Rectangle {
                         SettingRow {
                             title: "Theme";
                             desc: "Start with a preset, then adjust its colors and fonts";
-                            stacked: root.stacked;
+                            // Baris ini memakai label di atas dan kontrol
+                            // lebar penuh di semua ukuran: kolom kanan sebelumnya
+                            // tetap memotong chevron/tombol saat window lebar.
+                            stacked: true;
                             theme-dd := VerticalLayout {
                                 spacing: 4px;
                                 // Lebar: 360px saat lebar, penuh saat
@@ -2314,6 +2321,7 @@ export component SettingsView inherits Rectangle {
                                 preferred-height: 36px;
                                 // Field tertutup.
                                 Rectangle {
+                                    width: 100%;
                                     height: 36px;
                                     background: Design.bg-input;
                                     border-color: root.theme-dropdown-open ? Design.border-focus : Design.border-default;
@@ -2389,12 +2397,15 @@ export component SettingsView inherits Rectangle {
                         SettingRow {
                             title: "Aktivasi Sakuga";
                             desc: root.sakuga-licensed ? "Sakuga aktif — tema Dark + Light sudah terbuka" : "Tema Premium — salin ID komputermu, kirim ke abeng, lalu masukkan kode lisensi yang kamu terima";
-                            stacked: root.stacked;
+                            // Pakai label di atas, lalu kontrol penuh lebar agar
+                            // kolom kanan tidak menekan field/tombol ke tepi.
+                            stacked: true;
                             VerticalLayout {
                                 spacing: 8px;
                                 width: parent.width;
                                 // ID komputer + tombol salin.
                                 HorizontalLayout {
+                                    width: 100%;
                                     spacing: Design.space-sm;
                                     height: 36px;
                                     Rectangle {
@@ -2416,12 +2427,14 @@ export component SettingsView inherits Rectangle {
                                     }
                                     Btn {
                                         label: "SALIN ID";
+                                        width: 100px;
                                         clicked => { root.copy-machine-id(); }
                                     }
                                 }
                                 // Field kode + tombol aktifkan (hanya
                                 // bila belum aktif).
                                 if !root.sakuga-licensed : HorizontalLayout {
+                                    width: 100%;
                                     spacing: Design.space-sm;
                                     height: 36px;
                                     TextField {
