@@ -24,9 +24,12 @@ component RadialMenuButton inherits Rectangle {
     in property <bool> sakuga: false;
     callback clicked();
 
-    width: 36px;
-    height: 36px;
-    border-radius: 18px;
+    // Ukuran TETAP (34px) — dulu 32→36 saat hover, membuat tombol
+    // "meloncat" dan tepinya keluar dari wedge (abeng, 14 Des:
+    // tampilan radial tidak meyakinkan). Hover cukup warna + border.
+    width: 34px;
+    height: 34px;
+    border-radius: 17px;
     background: root.hovered ? (root.sakuga ? Design.cat-revision : Design.accent-subtle) : Design.card-bg;
     border-color: root.hovered ? Design.accent : Design.separator;
     border-width: root.hovered ? 2px : 1px;
@@ -35,26 +38,28 @@ component RadialMenuButton inherits Rectangle {
     animate background { duration: Design.anim-fast; }
     animate border-color { duration: Design.anim-fast; }
 
-    // Efek scale 1.15x saat hovered
+    // Isi tombol: ikon 18px SERAGAM (dulu 18→20 saat hover, Optical
+    // weight jadi tidak konsisten antar-wedge), atau kode singkat bila
+    // slot tidak punya ikon; slot benar-benar kosong = "+" redup.
     Rectangle {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
-        width: root.hovered ? 36px : 32px;
-        height: root.hovered ? 36px : 32px;
+        width: 100%;
+        height: 100%;
 
         if root.icon-name != "" : SvgIcon {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             name: root.icon-name;
-            size: root.hovered ? 20px : 18px;
+            size: 18px;
             icon-color: root.hovered ? (root.sakuga ? Design.app-bg : Design.accent) : Design.text-primary;
         }
 
         if root.icon-name == "" : Text {
-            text: root.short-name;
-            font-size: 11px;
+            text: root.short-name == "" ? "+" : root.short-name;
+            font-size: root.short-name == "" ? 14px : 10px;
             font-weight: 800;
-            color: root.hovered ? (root.sakuga ? Design.app-bg : Design.accent) : Design.text-primary;
+            color: root.short-name == "" ? Design.text-muted : (root.hovered ? (root.sakuga ? Design.app-bg : Design.accent) : Design.text-primary);
             horizontal-alignment: center;
             vertical-alignment: center;
             width: 100%;
@@ -238,24 +243,12 @@ export component RadialMenuView inherits Rectangle {
         interval: 300ms;
         running: root.hovered-kind == "nav" && root.nav-dwell-armed;
         triggered => {
-            // Pindah halaman (logika sama seperti cabang nav di
-            // execute-current, tapi roda TETAP terbuka — tanpa
-            // reset/back). Halaman tujuan kosong = toast saja.
-            let target: int = root.current-page == 0 ? 1 : 0;
-            let target-count: int = target == 0 ? root.p1-count : root.p2-count;
-            if (target-count == 0) {
-                root.toast("Halaman " + (target + 1) + " kosong — tambah slot di Settings");
-                root.nav-dwell-armed = false;
-                return;
-            }
-            root.current-page = target;
-            root.hovered-sector = -1;
-            root.hovered-id = "";
-            root.hovered-kind = "";
-            root.center-title = target == 0 ? "PAGE 1" : "PAGE 2";
-            root.center-subtitle = "SELECT";
-            root.page-changed(target);
+            // Satu ring saja (abeng, 14 Des): slot nav (MORE) tidak lagi
+            // pindah halaman — roda ditutup. Layer berikutnya nanti jadi
+            // ring terpisah, bukan halaman.
             root.nav-dwell-armed = false;
+            root.reset();
+            root.back();
         }
     }
 
@@ -351,24 +344,10 @@ export component RadialMenuView inherits Rectangle {
             return;
         }
 
-        // Handle navigation: slot kind "nav" (MORE/BACK) pindah
-        // halaman; halaman tujuan yang kosong tidak dibuka.
+        // Slot kind "nav" (MORE/BACK): satu ring → tutup roda.
         if (root.hovered-kind == "nav") {
-            let target: int = root.current-page == 0 ? 1 : 0;
-            let target-count: int = target == 0 ? root.p1-count : root.p2-count;
-            if (target-count == 0) {
-                root.toast("Halaman " + (target + 1) + " kosong — tambah slot di Settings");
-                root.reset();
-                root.back();
-                return;
-            }
-            root.current-page = target;
-            root.hovered-sector = -1;
-            root.hovered-id = "";
-            root.hovered-kind = "";
-            root.center-title = target == 0 ? "PAGE 1" : "PAGE 2";
-            root.center-subtitle = "SELECT";
-            root.page-changed(target);
+            root.reset();
+            root.back();
             return;
         }
 
@@ -555,6 +534,15 @@ export component RadialMenuView inherits Rectangle {
         //    radial: Kaca = kaca gelap transparan; HUD = transparan
         //    dengan outline aksen; Flat = datar warna kartu;
         //    Sakuga = tinta solid + border pink 2px.
+        // Bayangan tipis di belakang pelat (kedalaman) — sebelumnya
+        // roda terlihat datar/tempel (abeng, 14 Des).
+        Rectangle {
+            x: 63px; y: 66px;
+            width: 200px; height: 200px;
+            border-radius: 100px;
+            background: #000000;
+            opacity: 0.35;
+        }
         main-plate := Rectangle {
             x: 60px; y: 60px;
             width: 200px; height: 200px;
@@ -575,7 +563,7 @@ export component RadialMenuView inherits Rectangle {
                 width: 100%; height: 100%;
                 viewbox-x: 0; viewbox-y: 0; viewbox-width: 200; viewbox-height: 200;
                 fill: root.radial-style == "flat" ? Design.accent-subtle : Design.accent;
-                opacity: root.hovered-sector == i ? (root.radial-style == "flat" ? 1.0 : (root.radial-style == "sakuga" ? 1.0 : (root.radial-style == "hud" ? 0.15 : 0.35))) : 0.0;
+                opacity: root.hovered-sector == i ? (root.radial-style == "flat" ? 0.9 : (root.radial-style == "sakuga" ? 1.0 : (root.radial-style == "hud" ? 0.18 : 0.26))) : 0.0;
                 commands: root.wedge-cmds[i];
             }
             // 3b. Busur glow di tepi luar segmen aktif (Kaca/HUD —
@@ -682,9 +670,9 @@ export component RadialMenuView inherits Rectangle {
 
                 Text {
                     text: root.center-title;
-                    font-size: 10px;
-                    font-weight: 800;
-                    letter-spacing: 1.5px;
+                    font-size: 11px;
+                    font-weight: 900;
+                    letter-spacing: 1.2px;
                     color: root.radial-style == "sakuga" ? Design.app-bg : Design.text-primary;
                     horizontal-alignment: center;
                     overflow: elide;
@@ -693,7 +681,8 @@ export component RadialMenuView inherits Rectangle {
                 Text {
                     text: root.center-subtitle;
                     font-size: 8px;
-                    font-weight: 600;
+                    font-weight: 700;
+                    letter-spacing: 0.8px;
                     color: root.radial-style == "sakuga" ? (root.hovered-has-sub ? Design.cat-revision : Design.app-bg) : (root.hovered-has-sub ? Design.accent : Design.text-secondary);
                     horizontal-alignment: center;
                     overflow: elide;

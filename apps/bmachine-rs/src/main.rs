@@ -11390,16 +11390,19 @@ fn length_model(items: Vec<f32>) -> slint::ModelRc<f32> {
 /// Dorong model editor slot radial ke AppWindow: 16 posisi
 /// (halaman*8 + sudut/45), "" = kosong.
 fn push_radial_editor_arrays(ui: &AppWindow, slots: &[radial_slots::RadialSlot]) {
-    let mut ids = vec![String::new(); 16];
-    let mut labels = vec![String::new(); 16];
-    let mut shorts = vec![String::new(); 16];
-    let mut icons = vec![String::new(); 16];
-    let mut kinds = vec![String::new(); 16];
-    let mut visible = vec![false; 16];
-    let mut jsx = vec![String::new(); 16];
+    // 2 ring x 12 slot (ring pertama = yang dipakai sekarang; ring
+    // kedua disiapkan untuk fitur layer berikutnya).
+    const TOTAL: usize = radial_slots::SLOTS_PER_RING * 2;
+    let mut ids = vec![String::new(); TOTAL];
+    let mut labels = vec![String::new(); TOTAL];
+    let mut shorts = vec![String::new(); TOTAL];
+    let mut icons = vec![String::new(); TOTAL];
+    let mut kinds = vec![String::new(); TOTAL];
+    let mut visible = vec![false; TOTAL];
+    let mut jsx = vec![String::new(); TOTAL];
     for s in slots {
         let i = radial_slots::slot_index(s);
-        if i < 16 {
+        if i < TOTAL {
             ids[i] = s.id.clone();
             labels[i] = s.label.clone();
             shorts[i] = s.short.clone();

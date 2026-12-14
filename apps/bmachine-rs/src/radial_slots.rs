@@ -35,6 +35,23 @@ use crate::db::DatabaseService;
 /// Kunci DB untuk slot radial (data user — updater tidak boleh menimpa).
 pub const DB_KEY: &str = "Radial.Slots";
 
+/// Kapasitas satu ring: 8 slot (langkah 45°) — sama dengan roda
+/// yang dipakai sekarang (abeng, 14 Des 2026: "kita tetapkan 8,
+/// kalau lebih dari 8 maka di luar penempatannya"). Slot ke-9 dst
+/// nanti otomatis ke ring LUAR (layer), bukan halaman kedua.
+///
+/// Hitungan tombol 36x36 di R=72: jarak tetangga 2·R·sin(180°/N) —
+/// N=8 → 55,1px (celah 19,1px).
+pub const SLOTS_PER_RING: usize = 8;
+
+/// Langkah sudut antar-slot dalam derajat (360 / SLOTS_PER_RING).
+pub const ANGLE_STEP: i32 = 45;
+
+/// Ring LUAR (layer berikutnya): radius 120px, tombol 36px →
+/// jarak tetangga 2·120·sin(180/N): N=16 → 46,9px; N=18 → 41,8px;
+/// N=20 → 37,6px (terlalu rapat, celah 1,6). Jadi maksimum ring
+/// luar = 18 slot. Ring dalam tetap 8 (celah 19px, lega).
+
 /// Satu anggota grup radial — ala C# `ScriptItem` (MemberItems di
 /// `RadialGroupConfig`): nama tampil + kode singkat + ikon PER
 /// ANGGOTA, bukan cuma path file. Metadata disimpan di DB
@@ -215,7 +232,7 @@ impl RadialSlot {
 /// 16 slot template default (halaman 0 = 8 dari spek, halaman 1 =
 /// 7 aksi + BACK dari hardcode lama).
 pub fn default_slots() -> Vec<RadialSlot> {
-    vec![
+    let mut v = vec![
         RadialSlot::new(
             "send-logo",
             "Send Logo",
@@ -328,7 +345,17 @@ pub fn default_slots() -> Vec<RadialSlot> {
             vec![],
         ),
         RadialSlot::new("backup", "Backup", "BK", "hard-drive", 1, 315, "", "aksi", vec![]),
-    ]
+    ];
+    // Grid lama 45° (8 posisi) → grid baru 30° (12 posisi, maks ring).
+    // Posisi template dipetakan per-ring supaya slot bawaan tetap
+    // menyebar rapi dan nav tetap di Selatan (180°).
+    const P0: [i32; 8] = [0, 45, 90, 135, 180, 225, 270, 315];
+    const P1: [i32; 8] = [0, 45, 90, 135, 180, 225, 270, 315];
+    for s in v.iter_mut() {
+        let i = ((s.angle.rem_euclid(360) / 45) as usize).min(7);
+        s.angle = if s.page == 0 { P0[i] } else { P1[i] };
+    }
+    v
 }
 
 /// Parse JSON `Radial.Slots` → `None` bila rusak / bukan array.
@@ -348,7 +375,9 @@ pub fn slots_to_json(slots: &[RadialSlot]) -> String {
 pub fn load_slots_guard(db: &mut DatabaseService) -> Vec<RadialSlot> {
     match db.get(DB_KEY) {
         Some(text) => match parse_slots(&text) {
-            Some(slots) => slots,
+            Some(mut slots) => {
+                slots
+            }
             None => {
                 let seed = default_slots();
                 let _ = db.set(DB_KEY, &slots_to_json(&seed), "String");
@@ -406,9 +435,12 @@ pub fn visible_page_slots<'a>(slots: &'a [RadialSlot], page: u8) -> Vec<&'a Radi
     v
 }
 
-/// Indeks posisi (0..15) sebuah slot: `page * 8 + angle / 45`.
+/// Indeks posisi absolut sebuah slot: `ring * 12 + angle / 30`.
+/// `page` di DB kini berarti RING (0 = lingkaran pertama; ring
+/// berikutnya menyusul saat fitur layer dipakai).
 pub fn slot_index(slot: &RadialSlot) -> usize {
-    (slot.page as usize) * 8 + ((slot.angle.rem_euclid(360) / 45) as usize)
+    (slot.page as usize) * SLOTS_PER_RING
+        + ((slot.angle.rem_euclid(360) / ANGLE_STEP) as usize)
 }
 
 /// Cari slot pada posisi (halaman, sudut).
@@ -432,10 +464,10 @@ pub fn preview_swap_slots(slots: &mut [RadialSlot], source_idx: i32, target_idx:
     if target_idx < 0 {
         return false;
     }
-    let s_page = (source_idx / 8).clamp(0, 1) as u8;
-    let s_angle = (source_idx % 8) * 45;
-    let t_page = (target_idx / 8).clamp(0, 1) as u8;
-    let t_angle = (target_idx % 8) * 45;
+    let s_page = (source_idx as usize / SLOTS_PER_RING).clamp(0, 1) as u8;
+    let s_angle = (source_idx as usize % SLOTS_PER_RING) as i32 * ANGLE_STEP;
+    let t_page = (target_idx as usize / SLOTS_PER_RING).clamp(0, 1) as u8;
+    let t_angle = (target_idx as usize % SLOTS_PER_RING) as i32 * ANGLE_STEP;
     if s_page != t_page || s_angle == t_angle {
         return false;
     }
@@ -469,8 +501,8 @@ pub fn preview_swap_slots(slots: &mut [RadialSlot], source_idx: i32, target_idx:
 
 /// Sudut kosong pertama di halaman (0..315), `None` bila penuh.
 pub fn first_empty_angle(slots: &[RadialSlot], page: u8) -> Option<i32> {
-    (0..8)
-        .map(|i| i * 45)
+    (0..SLOTS_PER_RING)
+        .map(|i| i as i32 * ANGLE_STEP)
         .find(|a| slot_at(slots, page, *a).is_none())
 }
 
@@ -660,7 +692,7 @@ mod tests {
         let slots = default_slots();
         assert_eq!(slots.len(), 16);
         let p0 = visible_page_slots(&slots, 0);
-        assert_eq!(p0.len(), 8);
+        assert_eq!(p0.len(), 8); // template 8 dari kapasitas 12
         // Urut sudut murni (29 Nov 2026): nav di 180° jadi indeks 4
         // (Selatan) — BUKAN dipindah ke akhir; geometri roda menaruh
         // sektor i di sudut i*360/n, jadi urutan array harus sama

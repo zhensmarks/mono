@@ -469,7 +469,7 @@ component BoardPickerRow inherits Rectangle {
 // Pratinjau roda radial 200x200 (RadialSlotsControl C#) — komponen
 // supaya bisa dipakai di layout lebar (roda + rincian di kanan) maupun
 // menumpuk (roda di atas, rincian di bawah) tanpa menduplikasi ~90 baris.
-// Pratinjau roda live (editor radial): 8 posisi sudut, ikon dari
+// Pratinjau roda live (editor radial): 8 posisi sudut (satu ring), ikon dari
 // DB `Radial.Slots` untuk halaman yang dipilih; slot kosong =
 // lingkaran "+" redup, slot tersembunyi = redup, nav = latar aksen.
 component RadialWheelPreview inherits Rectangle {
@@ -508,9 +508,7 @@ component RadialWheelPreview inherits Rectangle {
     property <int> tmp-hit: -1;
     property <float> tmp-dx: 0;
     property <float> tmp-dy: 0;
-    // Posisi 8 tombol 32x32 pada R=72 (pusat 100,100):
-    // 0°(84,12) 45°(135,33) 90°(156,84) 135°(135,135)
-    // 180°(84,156) 225°(33,135) 270°(12,84) 315°(33,33).
+    // Posisi 8 tombol 32x32 pada R=72 (pusat 100,100), langkah 45°.
     property <[length]> px: [84px, 135px, 156px, 135px, 84px, 33px, 12px, 33px];
     property <[length]> py: [12px, 33px, 84px, 135px, 156px, 135px, 84px, 33px];
     width: 200px;
@@ -525,7 +523,7 @@ component RadialWheelPreview inherits Rectangle {
     border-width: root.radial-style == "sakuga" ? 2px : 1px;
     clip: true;
 
-    // 8 Pembatas sektor
+    // 8 pembatas sektor (ring tunggal)
     Path {
         width: 100%; height: 100%;
         viewbox-x: 0; viewbox-y: 0; viewbox-width: 200; viewbox-height: 200;
@@ -547,7 +545,7 @@ component RadialWheelPreview inherits Rectangle {
             alignment: center;
             spacing: 2px;
             Text { text: "RADIAL"; font-size: 10px; font-weight: 800; letter-spacing: 1px; color: root.radial-style == "sakuga" ? Design.app-bg : Design.text-primary; horizontal-alignment: center; }
-            Text { text: root.page == 0 ? "HAL. 1" : "HAL. 2"; font-size: 8px; font-weight: 600; color: root.radial-style == "sakuga" ? Design.app-bg : Design.accent; horizontal-alignment: center; }
+            Text { text: "RING 1"; font-size: 8px; font-weight: 600; color: root.radial-style == "sakuga" ? Design.app-bg : Design.accent; horizontal-alignment: center; }
         }
     }
 
@@ -556,15 +554,15 @@ component RadialWheelPreview inherits Rectangle {
         y: root.py[pos];
         width: 32px; height: 32px; border-radius: 16px;
         background: Design.card-bg;
-        border-color: root.icons[root.page * 8 + pos] == "" ? Design.separator : (root.kinds[root.page * 8 + pos] == "submenu" || root.kinds[root.page * 8 + pos] == "grup" || root.kinds[root.page * 8 + pos] == "nav" ? Design.accent : Design.separator);
-        border-width: root.kinds[root.page * 8 + pos] == "submenu" || root.kinds[root.page * 8 + pos] == "grup" ? 1.5px : 1px;
-        opacity: (root.drag-active && pos == root.drag-source) ? 0.35 : (root.icons[root.page * 8 + pos] == "" ? 0.45 : (root.slot-visible[root.page * 8 + pos] ? 1.0 : 0.35));
-        if root.icons[root.page * 8 + pos] != "" : SvgIcon {
+        border-color: root.icons[pos] == "" ? Design.separator : (root.kinds[pos] == "submenu" || root.kinds[pos] == "grup" || root.kinds[pos] == "nav" ? Design.accent : Design.separator);
+        border-width: root.kinds[pos] == "submenu" || root.kinds[pos] == "grup" ? 1.5px : 1px;
+        opacity: (root.drag-active && pos == root.drag-source) ? 0.35 : (root.icons[pos] == "" ? 0.45 : (root.slot-visible[pos] ? 1.0 : 0.35));
+        if root.icons[pos] != "" : SvgIcon {
             x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
-            name: root.icons[root.page * 8 + pos]; size: 16px;
-            icon-color: root.kinds[root.page * 8 + pos] == "submenu" || root.kinds[root.page * 8 + pos] == "grup" || root.kinds[root.page * 8 + pos] == "nav" ? Design.accent : Design.text-primary;
+            name: root.icons[pos]; size: 16px;
+            icon-color: root.kinds[pos] == "submenu" || root.kinds[pos] == "grup" || root.kinds[pos] == "nav" ? Design.accent : Design.text-primary;
         }
-        if root.icons[root.page * 8 + pos] == "" : Text {
+        if root.icons[pos] == "" : Text {
             text: "+";
             font-size: 14px; font-weight: 800;
             color: Design.text-muted;
@@ -591,7 +589,7 @@ component RadialWheelPreview inherits Rectangle {
         background: Design.accent;
         opacity: 0.8;
         Text {
-            text: root.shorts[root.page * 8 + root.drag-source];
+            text: root.shorts[root.drag-source];
             font-size: 10px; font-weight: 800;
             color: white;
             horizontal-alignment: center; vertical-alignment: center;
@@ -617,7 +615,7 @@ component RadialWheelPreview inherits Rectangle {
                 else if (self.mouse-x >= root.px[5] - 12px && self.mouse-x < root.px[5] + 44px && self.mouse-y >= root.py[5] - 12px && self.mouse-y < root.py[5] + 44px) { root.tmp-hit = 5; }
                 else if (self.mouse-x >= root.px[6] - 12px && self.mouse-x < root.px[6] + 44px && self.mouse-y >= root.py[6] - 12px && self.mouse-y < root.py[6] + 44px) { root.tmp-hit = 6; }
                 else if (self.mouse-x >= root.px[7] - 12px && self.mouse-x < root.px[7] + 44px && self.mouse-y >= root.py[7] - 12px && self.mouse-y < root.py[7] + 44px) { root.tmp-hit = 7; }
-                if (root.tmp-hit >= 0 && root.icons[root.page * 8 + root.tmp-hit] != "" && root.kinds[root.page * 8 + root.tmp-hit] != "nav") {
+                if (root.tmp-hit >= 0 && root.icons[root.tmp-hit] != "" && root.kinds[root.tmp-hit] != "nav") {
                     root.drag-press-idx = root.tmp-hit;
                     root.drag-press-x = self.mouse-x;
                     root.drag-press-y = self.mouse-y;
@@ -638,7 +636,7 @@ component RadialWheelPreview inherits Rectangle {
                     root.drag-target = -1;
                     root.drag-x = self.mouse-x;
                     root.drag-y = self.mouse-y;
-                    root.drag-begin(root.page * 8 + root.drag-source);
+                    root.drag-begin(root.drag-source);
                 } else {
                     root.drag-x = self.mouse-x;
                     root.drag-y = self.mouse-y;
@@ -653,16 +651,16 @@ component RadialWheelPreview inherits Rectangle {
                     else if (self.mouse-x >= root.px[5] - 12px && self.mouse-x < root.px[5] + 44px && self.mouse-y >= root.py[5] - 12px && self.mouse-y < root.py[5] + 44px) { root.tmp-hit = 5; }
                     else if (self.mouse-x >= root.px[6] - 12px && self.mouse-x < root.px[6] + 44px && self.mouse-y >= root.py[6] - 12px && self.mouse-y < root.py[6] + 44px) { root.tmp-hit = 6; }
                     else if (self.mouse-x >= root.px[7] - 12px && self.mouse-x < root.px[7] + 44px && self.mouse-y >= root.py[7] - 12px && self.mouse-y < root.py[7] + 44px) { root.tmp-hit = 7; }
-                    if (root.tmp-hit >= 0 && (root.icons[root.page * 8 + root.tmp-hit] == "" || root.kinds[root.page * 8 + root.tmp-hit] == "nav")) { root.tmp-hit = -1; }
+                    if (root.tmp-hit >= 0 && (root.icons[root.tmp-hit] == "" || root.kinds[root.tmp-hit] == "nav")) { root.tmp-hit = -1; }
                     if (root.tmp-hit != root.drag-target) {
                         root.drag-target = root.tmp-hit;
-                        root.drag-preview(root.page * 8 + root.drag-source, root.tmp-hit >= 0 ? root.page * 8 + root.tmp-hit : -1);
+                        root.drag-preview(root.drag-source, root.tmp-hit >= 0 ? root.tmp-hit : -1);
                     }
                 }
             } else if (ev.kind == PointerEventKind.up && root.drag-press-idx >= 0) {
                 if (root.drag-active) {
                     if (root.drag-target >= 0) {
-                        root.drag-commit(root.page * 8 + root.drag-target);
+                        root.drag-commit(root.drag-target);
                     } else {
                         root.drag-cancel();
                     }
@@ -1399,6 +1397,8 @@ export component SettingsView inherits Rectangle {
     property <string> radial-icon-picker-target: "slot";
     property <bool> radial-confirm-clear: false;
     property <bool> radial-confirm-restore: false;
+    // 8 posisi (langkah 45°) = kapasitas ring dalam. Slot ke-9 dst
+    // nanti otomatis ke ring luar (layer), bukan halaman kedua.
     property <[string]> radial-angle-labels: ["0° (Utara)", "45° (NE)", "90° (Timur)", "135° (SE)", "180° (Selatan)", "225° (SW)", "270° (Barat)", "315° (NW)"];
     property <[string]> radial-kind-labels: ["AKSI", "SUBMENU", "GRUP", "NAV"];
     // Tag jenis untuk daftar slot.
@@ -1415,14 +1415,14 @@ export component SettingsView inherits Rectangle {
     }
     // Posisi kosong pertama di halaman editor (0..7), -1 bila penuh.
     function radial-first-empty-pos() -> int {
-        if (root.radial-slot-ids[root.radial-editor-page * 8 + 0] == "") { return 0; }
-        if (root.radial-slot-ids[root.radial-editor-page * 8 + 1] == "") { return 1; }
-        if (root.radial-slot-ids[root.radial-editor-page * 8 + 2] == "") { return 2; }
-        if (root.radial-slot-ids[root.radial-editor-page * 8 + 3] == "") { return 3; }
-        if (root.radial-slot-ids[root.radial-editor-page * 8 + 4] == "") { return 4; }
-        if (root.radial-slot-ids[root.radial-editor-page * 8 + 5] == "") { return 5; }
-        if (root.radial-slot-ids[root.radial-editor-page * 8 + 6] == "") { return 6; }
-        if (root.radial-slot-ids[root.radial-editor-page * 8 + 7] == "") { return 7; }
+        if (root.radial-slot-ids[0] == "") { return 0; }
+        if (root.radial-slot-ids[1] == "") { return 1; }
+        if (root.radial-slot-ids[2] == "") { return 2; }
+        if (root.radial-slot-ids[3] == "") { return 3; }
+        if (root.radial-slot-ids[4] == "") { return 4; }
+        if (root.radial-slot-ids[5] == "") { return 5; }
+        if (root.radial-slot-ids[6] == "") { return 6; }
+        if (root.radial-slot-ids[7] == "") { return 7; }
         return -1;
     }
     // File .jsx / anggota berubah dari Rust SESUDAH dialog pilih
@@ -4059,7 +4059,7 @@ export component SettingsView inherits Rectangle {
                                 }
 
                                 Text {
-                                    text: "Folder: plugins/<nama>/plugin.json";
+                                    text: "Folder: plugins/*.dll";
                                     font-size: Design.font-caption;
                                     color: Design.text-muted;
                                 }
@@ -6040,22 +6040,9 @@ for i in root.shortcut-ids.length : ShortcutRow {
                                     wrap: word-wrap;
                                 }
 
-                                // Pilih halaman yang diedit.
-                                HorizontalLayout {
-                                    spacing: 6px;
-                                    OptionChip {
-                                        label: "HALAMAN 1";
-                                        horizontal-stretch: 1;
-                                        selected: root.radial-editor-page == 0;
-                                        clicked => { root.radial-editor-page = 0; root.radial-sel-idx = -1; root.radial-load-selected(); }
-                                    }
-                                    OptionChip {
-                                        label: "HALAMAN 2";
-                                        horizontal-stretch: 1;
-                                        selected: root.radial-editor-page == 1;
-                                        clicked => { root.radial-editor-page = 1; root.radial-sel-idx = -1; root.radial-load-selected(); }
-                                    }
-                                }
+                                // Satu ring saja (8 slot). Pemilih
+                                // halaman dihapus — nanti ring berikutnya
+                                // jadi layer terpisah, bukan halaman.
 
                                 // Pratinjau roda live (tengah).
                                 HorizontalLayout {
@@ -6087,15 +6074,15 @@ for i in root.shortcut-ids.length : ShortcutRow {
                                 // baris = pilih slot (rincian di bawah).
                                 for pos in 8 : Rectangle {
                                     height: 36px;
-                                    background: root.radial-sel-idx == root.radial-editor-page * 8 + pos ? Design.accent-subtle : (row-touch.has-hover ? Design.bg-hover : transparent);
-                                    border-color: root.radial-sel-idx == root.radial-editor-page * 8 + pos ? Design.accent : transparent;
+                                    background: root.radial-sel-idx == pos ? Design.accent-subtle : (row-touch.has-hover ? Design.bg-hover : transparent);
+                                    border-color: root.radial-sel-idx == pos ? Design.accent : transparent;
                                     border-width: 1px;
                                     border-radius: 4px;
                                     row-touch := TouchArea {
                                         mouse-cursor: pointer;
                                         clicked => {
-                                            root.radial-sel-idx = root.radial-editor-page * 8 + pos;
-                                            root.radial-slot-select(root.radial-editor-page * 8 + pos);
+                                            root.radial-sel-idx = pos;
+                                            root.radial-slot-select(pos);
                                             root.radial-load-selected();
                                         }
                                     }
@@ -6113,30 +6100,30 @@ for i in root.shortcut-ids.length : ShortcutRow {
                                             color: Design.text-primary;
                                             vertical-alignment: center;
                                         }
-                                        if root.radial-slot-icons[root.radial-editor-page * 8 + pos] != "" : VerticalLayout {
+                                        if root.radial-slot-icons[pos] != "" : VerticalLayout {
                                             alignment: center;
                                             SvgIcon {
-                                                name: root.radial-slot-icons[root.radial-editor-page * 8 + pos];
+                                                name: root.radial-slot-icons[pos];
                                                 size: 16px;
                                                 icon-color: Design.text-primary;
                                             }
                                         }
                                         Text {
-                                            text: root.radial-slot-ids[root.radial-editor-page * 8 + pos] == "" ? "— kosong —" : root.radial-slot-labels[root.radial-editor-page * 8 + pos];
+                                            text: root.radial-slot-ids[pos] == "" ? "— kosong —" : root.radial-slot-labels[pos];
                                             font-size: 12px;
-                                            color: root.radial-slot-ids[root.radial-editor-page * 8 + pos] == "" ? Design.text-muted : Design.text-primary;
+                                            color: root.radial-slot-ids[pos] == "" ? Design.text-muted : Design.text-primary;
                                             horizontal-stretch: 1;
                                             vertical-alignment: center;
                                             overflow: elide;
                                         }
                                         Text {
-                                            text: root.radial-kind-tag(root.radial-slot-kinds[root.radial-editor-page * 8 + pos]);
+                                            text: root.radial-kind-tag(root.radial-slot-kinds[pos]);
                                             font-size: 10px;
                                             font-weight: 700;
                                             color: Design.accent;
                                             vertical-alignment: center;
                                         }
-                                        if root.radial-slot-ids[root.radial-editor-page * 8 + pos] != "" && !root.radial-slot-visible[root.radial-editor-page * 8 + pos] : Text {
+                                        if root.radial-slot-ids[pos] != "" && !root.radial-slot-visible[pos] : Text {
                                             text: "TERSEMBUNYI";
                                             font-size: 10px;
                                             color: Design.text-muted;
@@ -6155,7 +6142,7 @@ for i in root.shortcut-ids.length : ShortcutRow {
                                         padding: 12px;
                                         spacing: 8px;
                                         Text {
-                                            text: "RINCIAN SLOT — " + root.radial-angle-labels[root.radial-sel-idx - root.radial-editor-page * 8];
+                                            text: "RINCIAN SLOT — " + root.radial-angle-labels[root.radial-sel-idx - 0];
                                             font-size: Design.font-body;
                                             font-weight: 800;
                                             letter-spacing: 1px;
@@ -6626,7 +6613,7 @@ for i in root.shortcut-ids.length : ShortcutRow {
                                         padding: 12px;
                                         spacing: 8px;
                                         Text {
-                                            text: "Slot kosong di " + root.radial-angle-labels[root.radial-sel-idx - root.radial-editor-page * 8] + " — belum ada slot di posisi ini.";
+                                            text: "Slot kosong di " + root.radial-angle-labels[root.radial-sel-idx - 0] + " — belum ada slot di posisi ini.";
                                             font-size: Design.font-caption;
                                             color: Design.text-muted;
                                             wrap: word-wrap;
@@ -6662,27 +6649,15 @@ for i in root.shortcut-ids.length : ShortcutRow {
                                         }
                                         HorizontalLayout {
                                             spacing: 6px;
-                                            OptionChip {
-                                                label: "HALAMAN 1";
-                                                horizontal-stretch: 1;
-                                                selected: root.radial-editor-page == 0;
-                                                clicked => { root.radial-editor-page = 0; root.radial-sel-idx = -1; root.radial-load-selected(); }
-                                            }
-                                            OptionChip {
-                                                label: "HALAMAN 2";
-                                                horizontal-stretch: 1;
-                                                selected: root.radial-editor-page == 1;
-                                                clicked => { root.radial-editor-page = 1; root.radial-sel-idx = -1; root.radial-load-selected(); }
-                                            }
                                         }
                                         HorizontalLayout {
                                             spacing: 6px;
                                             for pos in 4 : OptionChip {
-                                                label: root.radial-angle-labels[pos] + (root.radial-slot-ids[root.radial-editor-page * 8 + pos] == "" ? "" : " •");
+                                                label: root.radial-angle-labels[pos] + (root.radial-slot-ids[pos] == "" ? "" : " •");
                                                 horizontal-stretch: 1;
                                                 selected: false;
                                                                                                 clicked => {
-                                                    root.radial-slot-add(root.radial-editor-page * 8 + pos);
+                                                    root.radial-slot-add(pos);
                                                     root.radial-add-chooser-open = false;
                                                     root.radial-load-selected();
                                                 }
@@ -6691,11 +6666,11 @@ for i in root.shortcut-ids.length : ShortcutRow {
                                         HorizontalLayout {
                                             spacing: 6px;
                                             for pos2 in 4 : OptionChip {
-                                                label: root.radial-angle-labels[pos2 + 4] + (root.radial-slot-ids[root.radial-editor-page * 8 + pos2 + 4] == "" ? "" : " •");
+                                                label: root.radial-angle-labels[pos2 + 4] + (root.radial-slot-ids[pos2 + 4] == "" ? "" : " •");
                                                 horizontal-stretch: 1;
                                                 selected: false;
                                                                                                 clicked => {
-                                                    root.radial-slot-add(root.radial-editor-page * 8 + pos2 + 4);
+                                                    root.radial-slot-add(pos2 + 4);
                                                     root.radial-add-chooser-open = false;
                                                     root.radial-load-selected();
                                                 }
