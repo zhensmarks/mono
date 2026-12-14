@@ -118,10 +118,25 @@ pub fn pick_default_voice(voices: &[VoiceInfo]) -> Option<String> {
         .or_else(|| voices.first().map(|v| v.name.clone()))
 }
 
+/// Gerbang modul: suara ini FITUR DYNAMIC ISLAND. Saat island
+/// dimatikan/dipisah jadi plugin (`ISLAND_ENABLED=false` di main.rs),
+/// semua ucapan event (kartu baru EDITING/REVISION/LATE, batch gagal,
+/// focus selesai) HARUS berhenti — dulu tetap berbunyi walau window
+/// island tidak pernah dibuat (laporan abeng 14 Des: "kadang masih
+/// ada suara di BmaSlint"). main.rs memanggil `set_island_active`.
+static ISLAND_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_island_active(active: bool) {
+    ISLAND_ACTIVE.store(active, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// Ucapkan `text` bila voice aktif (baca konfigurasi global).
 /// Fire-and-forget di thread sendiri — tidak pernah memblokir
 /// UI atau timer sinkronisasi. Di OS non-Windows: no-op.
 pub fn speak_event(text: &str) {
+    if !ISLAND_ACTIVE.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let cfg = get_config();
     if !cfg.enabled {
         return;

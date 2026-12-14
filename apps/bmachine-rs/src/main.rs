@@ -45,6 +45,7 @@ mod panel_extra;
 mod petdex;
 mod photoshop;
 mod platform;
+mod plugins;
 mod popup;
 mod process_log;
 mod startup_splash;
@@ -16543,6 +16544,9 @@ fn main() -> Result<(), slint::PlatformError> {
     // Island dimatikan (lihat ISLAND_ENABLED): sembunyikan entri DYNAMIC BAR
     // di flyout + grup DYNAMIC ISLAND di Settings.
     ui.set_island_enabled(ISLAND_ENABLED);
+    // Suara (TTS) adalah fitur island — matikan total saat island mati,
+    // supaya event Trello/batch tidak lagi berbunyi di app utama.
+    voice::set_island_active(ISLAND_ENABLED);
     start_drag_autoscroll(&ui);
 
     // Ukuran awal window utama 960x640 (keputusan abeng 27 Nov 2026
@@ -33974,8 +33978,84 @@ fn main() -> Result<(), slint::PlatformError> {
         std::mem::forget(timer);
     }
 
+    // ---- Plugins eksternal (folder plugins/<nama>/plugin.json) ----
+    let plugin_db_path: Option<PathBuf> = db
+        .as_ref()
+        .and_then(|m| m.lock().ok().map(|g| g.database_path.clone()));
+    let plugin_mgr = Arc::new(Mutex::new(plugins::PluginManager::new()));
+    let sync_plugins = |ui: &AppWindow, pm: &mut plugins::PluginManager| {
+        let items: Vec<PluginEntry> = pm
+            .scan()
+            .into_iter()
+            .map(|p| PluginEntry {
+                id: slint::SharedString::from(p.manifest.id.as_str()),
+                name: slint::SharedString::from(p.manifest.name.as_str()),
+                version: slint::SharedString::from(p.manifest.version.as_str()),
+                description: slint::SharedString::from(p.manifest.description.as_str()),
+                enabled: p.enabled,
+                running: p.running,
+            })
+            .collect();
+        ui.set_plugins(slint::ModelRc::new(slint::VecModel::from(items)));
+    };
+    if let Ok(mut pm) = plugin_mgr.lock() {
+        pm.start_enabled(plugin_db_path.as_deref());
+        sync_plugins(&ui, &mut pm);
+    }
+    {
+        let pm_arc = plugin_mgr.clone();
+        let dbp = plugin_db_path.clone();
+        let ui_w = ui.as_weak();
+        ui.on_toggle_plugin(move |id| {
+            if let (Ok(mut pm), Some(ui)) = (pm_arc.lock(), ui_w.upgrade()) {
+                match pm.toggle(id.as_str(), dbp.as_deref()) {
+                    Ok(true) => ui.set_toast(slint::SharedString::from("Plugin diaktifkan & dijalankan.")),
+                    Ok(false) => ui.set_toast(slint::SharedString::from("Plugin dinonaktifkan.")),
+                    Err(e) => ui.set_toast(slint::SharedString::from(format!("Gagal toggle plugin: {e}").as_str())),
+                }
+                sync_plugins(&ui, &mut pm);
+            }
+        });
+    }
+    {
+        let pm_arc = plugin_mgr.clone();
+        let ui_w = ui.as_weak();
+        ui.on_delete_plugin(move |id| {
+            if let (Ok(mut pm), Some(ui)) = (pm_arc.lock(), ui_w.upgrade()) {
+                match pm.delete(id.as_str()) {
+                    Ok(()) => ui.set_toast(slint::SharedString::from("Plugin dihapus.")),
+                    Err(e) => ui.set_toast(slint::SharedString::from(format!("Gagal hapus plugin: {e}").as_str())),
+                }
+                sync_plugins(&ui, &mut pm);
+            }
+        });
+    }
+    {
+        let pm_arc = plugin_mgr.clone();
+        let ui_w = ui.as_weak();
+        ui.on_refresh_plugins(move || {
+            if let (Ok(mut pm), Some(ui)) = (pm_arc.lock(), ui_w.upgrade()) {
+                sync_plugins(&ui, &mut pm);
+                ui.set_toast(slint::SharedString::from("Daftar plugin diperbarui."));
+            }
+        });
+    }
+    {
+        let pm_arc = plugin_mgr.clone();
+        ui.on_open_plugins_folder(move || {
+            if let Ok(pm) = pm_arc.lock() {
+                let dir = pm.plugins_dir();
+                let _ = std::fs::create_dir_all(dir);
+                let _ = platform::open_path(&dir.to_string_lossy());
+            }
+        });
+    }
+
     // ui.run() mengambil alih event loop; show() sudah dipanggil di atas.
     ui.run()?;
+    if let Ok(mut pm) = plugin_mgr.lock() {
+        pm.stop_all();
+    }
     Ok(())
 }
 

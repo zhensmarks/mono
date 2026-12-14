@@ -233,7 +233,9 @@ component SettingRow inherits VerticalLayout {
     // Baris menumpuk bila barisnya sendiri sempit (bukan hanya halaman):
     // label butuh >=120px + jarak 16px + kolom kontrol >=200px.
     property <bool> wrap: stacked || root.width < 480px;
-    spacing: 6px;
+    // Dirapatkan (abeng 14 Des: "harusnya tidak melewati batas, diakali"):
+    // 6px -> 3px antar baris label/kontrol.
+    spacing: 3px;
     if root.wrap : FieldLabel { title: title; desc: desc; }
     HorizontalLayout {
         spacing: 16px;
@@ -247,7 +249,7 @@ component SettingRow inherits VerticalLayout {
             alignment: center;
             // Jarak antar anak bila kontrol terdiri dari beberapa
             // baris (mis. chip + pratinjau di "Gaya toggle").
-            spacing: 8px;
+            spacing: 6px;
             // Lebar kontrol SERAGAM (Design.control-width) supaya tepi
             // kiri tiap kontrol lurus dari atas ke bawah; mode stacked
             // melebar penuh. Slint melarang 'width' bersama min/max,
@@ -1774,7 +1776,7 @@ export component SettingsView inherits Rectangle {
     // konten jatuh ke preferred-height dan isi terdorong ke bawah (26 Nov).
     // 30px = padding-bottom (header "SETTINGS" di atas konten
     // dihapus 26 Nov — duplikat judul panel).
-    property <length> body-h: root.height - 30px;
+    property <length> body-h: root.height - 16px;
 
     // Lebar sidebar: 180px terbuka, 56px saat ciut (rail ikon —
     // ref settings-collapse-ref.jpg). Dipakai sidebar + lebar
@@ -1797,7 +1799,7 @@ export component SettingsView inherits Rectangle {
         height: 100%;
         padding-left: Design.space-xl;
         padding-right: Design.space-xl;
-        padding-bottom: 30px;
+        padding-bottom: 16px;
         spacing: Design.space-md;
 
         HorizontalLayout {
