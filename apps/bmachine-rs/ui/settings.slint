@@ -6061,6 +6061,51 @@ for i in root.shortcut-ids.length : ShortcutRow {
                                         wheel-press(pressed) => { root.radial-wheel-pressed = pressed; }
                                     }
                                 }
+
+                                // Ring LUAR (layer 2) — slot yang tidak
+                                // muat di 8 posisi dalam tampil di sini
+                                // (abeng, 14 Des: "kalau lebih dari 8,
+                                // di luar penempatannya").
+                                Rectangle {
+                                    height: 1px;
+                                    background: Design.separator;
+                                }
+                                Text {
+                                    text: "RING LUAR (LAYER 2) — slot ke-9 dan seterusnya";
+                                    font-size: Design.font-caption;
+                                    font-weight: 700;
+                                    color: Design.text-muted;
+                                }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    for i in 8 : Rectangle {
+                                        visible: root.radial-slot-ids[8 + i] != "";
+                                        horizontal-stretch: 1;
+                                        height: 34px;
+                                        border-radius: 8px;
+                                        background: Design.card-bg;
+                                        border-color: Design.separator;
+                                        border-width: 1px;
+                                        HorizontalLayout {
+                                            padding-left: 8px;
+                                            padding-right: 8px;
+                                            spacing: 6px;
+                                            SvgIcon {
+                                                name: root.radial-slot-icons[8 + i] == "" ? "circle" : root.radial-slot-icons[8 + i];
+                                                size: 14px;
+                                                icon-color: Design.text-secondary;
+                                            }
+                                            Text {
+                                                text: root.radial-slot-shorts[8 + i];
+                                                font-size: Design.font-caption;
+                                                font-weight: 700;
+                                                color: Design.text-primary;
+                                                vertical-alignment: center;
+                                                overflow: elide;
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
 

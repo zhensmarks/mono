@@ -297,54 +297,6 @@ pub fn default_slots() -> Vec<RadialSlot> {
             "aksi",
             vec![],
         ),
-        RadialSlot::new(
-            "batch-conv",
-            "Batch Conv",
-            "BC",
-            "layers",
-            1,
-            0,
-            "",
-            "aksi",
-            vec![],
-        ),
-        RadialSlot::new(
-            "watermark",
-            "Watermark",
-            "WM",
-            "droplet",
-            1,
-            45,
-            "",
-            "aksi",
-            vec![],
-        ),
-        RadialSlot::new("metadata", "Metadata", "MD", "info", 1, 90, "", "aksi", vec![]),
-        RadialSlot::new(
-            "rename-all",
-            "Rename All",
-            "RN",
-            "edit-3",
-            1,
-            135,
-            "",
-            "aksi",
-            vec![],
-        ),
-        RadialSlot::new("back", "Back", "←", "arrow-left", 1, 180, "", "nav", vec![]),
-        RadialSlot::new("compress", "Compress", "CP", "minimize", 1, 225, "", "aksi", vec![]),
-        RadialSlot::new(
-            "smart-crop",
-            "Smart Crop",
-            "SC",
-            "maximize",
-            1,
-            270,
-            "",
-            "aksi",
-            vec![],
-        ),
-        RadialSlot::new("backup", "Backup", "BK", "hard-drive", 1, 315, "", "aksi", vec![]),
     ];
     // Grid lama 45° (8 posisi) → grid baru 30° (12 posisi, maks ring).
     // Posisi template dipetakan per-ring supaya slot bawaan tetap
@@ -373,6 +325,19 @@ pub fn slots_to_json(slots: &[RadialSlot]) -> String {
 /// default + simpan (fresh install langsung punya 8 slot).
 /// Versi guard (dipakai startup yang sudah memegang lock DB).
 pub fn load_slots_guard(db: &mut DatabaseService) -> Vec<RadialSlot> {
+    // Migrasi ring (14 Des 2026): halaman 2 lama = ring LUAR. Slot
+    // bawaan halaman 2 dibuang SEKALI supaya layer luar mulai kosong
+    // (diisi manual / overflow); marker mencegah pengulangan.
+    {
+        let g = &mut *db;
+        if g.get("Radial.Ring1Cleared").is_none() {
+            let mut slots = parse_slots(&g.get(DB_KEY).unwrap_or_default()).unwrap_or_default();
+            slots.retain(|s| s.page == 0);
+            let _ = g.set(DB_KEY, &slots_to_json(&slots), "String");
+            let _ = g.set("Radial.Ring1Cleared", "1", "String");
+        }
+    }
+
     match db.get(DB_KEY) {
         Some(text) => match parse_slots(&text) {
             Some(mut slots) => {
@@ -690,7 +655,7 @@ mod tests {
     #[test]
     fn seed_has_16_slots_with_spec_page0() {
         let slots = default_slots();
-        assert_eq!(slots.len(), 16);
+        assert_eq!(slots.len(), 8);
         let p0 = visible_page_slots(&slots, 0);
         assert_eq!(p0.len(), 8); // template 8 dari kapasitas 12
         // Urut sudut murni (29 Nov 2026): nav di 180° jadi indeks 4
@@ -707,10 +672,8 @@ mod tests {
         assert_eq!(p0[2].members.len(), 5);
         assert_eq!(p0[4].id, "more");
         assert!(p0[4].is_nav());
-        let p1 = visible_page_slots(&slots, 1);
-        assert_eq!(p1.len(), 8);
-        assert_eq!(p1[4].id, "back");
-        assert!(p1[4].is_nav());
+        // Ring luar (page 1) mulai KOSONG — diisi manual/overflow.
+        assert!(visible_page_slots(&slots, 1).is_empty());
     }
 
     #[test]
@@ -743,7 +706,7 @@ mod tests {
         slots.clear();
         assert!(visible_page_slots(&slots, 0).is_empty());
         slots = default_slots();
-        assert_eq!(slots.len(), 16);
+        assert_eq!(slots.len(), 8);
         assert_eq!(visible_page_slots(&slots, 0).len(), 8);
     }
 
@@ -964,8 +927,9 @@ mod tests {
         // 16 slot (8+8), bukan vec kosong. Tes ini mengunci perilaku
         // itu supaya regresi ketahuan langsung.
         let slots = load_slots(&None);
-        assert_eq!(slots.len(), 16);
+        assert_eq!(slots.len(), 8);
         assert_eq!(visible_page_slots(&slots, 0).len(), 8);
-        assert_eq!(visible_page_slots(&slots, 1).len(), 8);
+        // Ring luar (layer 2) mulai kosong — diisi manual saat >8 slot.
+        assert_eq!(visible_page_slots(&slots, 1).len(), 0);
     }
 }

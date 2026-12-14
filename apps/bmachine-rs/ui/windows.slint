@@ -76,6 +76,12 @@ export component RadialMenuWindow inherits Window {
     in-out property <string> divider-cmds;
     in-out property <[length]> btn-x;
     in-out property <[length]> btn-y;
+    // Ring LUAR (layer 2) — slot halaman 2 lama, tombol di R=128.
+    in-out property <int> outer-slot-count: 0;
+    in-out property <[length]> outer-slot-x: [];
+    in-out property <[length]> outer-slot-y: [];
+    in-out property <[float]> outer-slot-angle: [];
+    in-out property <[int]> outer-sector-map: [-1, -1, -1, -1, -1, -1, -1, -1];
 
     wheel := RadialMenuView {
         x: 0; y: 0; width: 320px; height: 320px;
@@ -108,6 +114,11 @@ export component RadialMenuWindow inherits Window {
         divider-cmds: root.divider-cmds;
         btn-x: root.btn-x;
         btn-y: root.btn-y;
+        outer-slot-count: root.outer-slot-count;
+        outer-slot-x: root.outer-slot-x;
+        outer-slot-y: root.outer-slot-y;
+        outer-slot-angle: root.outer-slot-angle;
+        outer-sector-map: root.outer-sector-map;
         back() => { root.close-window(); }
         toast(message) => { root.toast(message); }
         execute-script(name) => { root.execute-script(name); }

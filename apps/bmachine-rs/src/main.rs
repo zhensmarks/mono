@@ -11553,6 +11553,43 @@ fn push_radial_page(
     }
     let n = counts[page as usize].max(1) as usize;
     push_radial_geometry(w, style, n);
+    // Ring LUAR (layer): slot halaman 1 (ring index 1) tampil sebagai
+    // tombol tambahan di R=128 saat submenu tidak aktif (abeng, 14 Des:
+    // "kalau lebih dari 8, di luar penempatannya").
+    w.set_outer_slot_count(counts[1]);
+    let ring1: Vec<radial_slots::RadialSlot> =
+        radial_slots::visible_page_slots(slots, 1).into_iter().cloned().collect();
+    push_radial_outer(w, &ring1);
+}
+
+/// Dorong posisi tombol ring luar (R=128, tombol 30px). Posisi memakai
+/// SUDUT slot apa adanya (bukan dibagi rata) supaya tombol layer 2
+/// tidak melompat saat jumlahnya berubah.
+fn push_radial_outer(w: &RadialMenuWindow, ring1: &[radial_slots::RadialSlot]) {
+    let n = ring1.len();
+    let mut xs: Vec<f32> = Vec::with_capacity(n);
+    let mut ys: Vec<f32> = Vec::with_capacity(n);
+    let mut angles: Vec<f32> = Vec::with_capacity(n);
+    for slot in ring1 {
+        let deg = slot.angle.rem_euclid(360) as f64;
+        let (x, y) = radial_geom::point_on_circle(160.0, 160.0, 128.0, deg);
+        xs.push((x - 15.0).round() as f32);
+        ys.push((y - 15.0).round() as f32);
+        angles.push(deg as f32);
+    }
+    // Peta sektor 45° → indeks slot layer 2 (atau -1). Dipakai
+    // hit-test Slint (tidak ada loop di dalam fungsi Slint).
+    let mut map = vec![-1i32; 8];
+    for (i, slot) in ring1.iter().enumerate() {
+        let sector = ((slot.angle.rem_euclid(360) + 22) / 45).rem_euclid(8) as usize;
+        if map[sector] < 0 {
+            map[sector] = i as i32;
+        }
+    }
+    w.set_outer_slot_x(slint::ModelRc::new(slint::VecModel::from(xs)));
+    w.set_outer_slot_y(slint::ModelRc::new(slint::VecModel::from(ys)));
+    w.set_outer_slot_angle(slint::ModelRc::new(slint::VecModel::from(angles)));
+    w.set_outer_sector_map(slint::ModelRc::new(slint::VecModel::from(map)));
 }
 
 /// Sesudah slot berubah (editor): simpan ke DB + dorong ke editor +

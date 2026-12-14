@@ -43,6 +43,15 @@ pub fn button_top_left(i: usize, n: usize) -> (f64, f64) {
     (x - 18.0, y - 18.0)
 }
 
+/// Posisi kiri-atas tombol `size` px pada ring radius `r` untuk
+/// sektor `i` dari `n` (koordinat kanvas 320x320, pusat 160,160).
+/// Dipakai ring LUAR (layer): R=128, tombol 30px.
+pub fn ring_button_top_left(i: usize, n: usize, r: f64, size: f64) -> (f64, f64) {
+    let step = sector_angle_deg(n);
+    let (x, y) = point_on_circle(160.0, 160.0, r, i as f64 * step);
+    (x - size / 2.0, y - size / 2.0)
+}
+
 fn fmt(v: f64) -> String {
     // Samakan format dengan perintah Path yang sudah ada ("61.73").
     // Hindari "-0.00" (sin 180° ≈ 1.2e-16 → -0.00 setelah pembulatan).
