@@ -921,10 +921,13 @@ export component BatchView inherits Rectangle {
                 // sekolah dibuka" bertumpuk elemen lain di ukuran kecil.
                 // Saat kosong area cukup kosong — pintu masuknya dropdown
                 // di atas + tombol DAFTAR.
-                if root.src-empty : Rectangle {
-                    vertical-stretch: 1;
-                    background: transparent;
-                }
+                // Area kosong: kartu ringkas di tengah (abeng 14 Des). Teks panjang,
+                // hint, dan border penanda DIHAPUS — dulu bertumpuk di window kecil.
+                // Tinggi LEBAR kartu dibatasi + clamp, jadi tidak mungkin menabrak
+                // elemen di atas/bawahnya walau window dipersempit.
+                // Area kosong dibiarkan BENAR-BENAR kosong (abeng 14 Des:
+                // kartu pengganti pun mengganggu tampilan). Pintu masuk
+                // tetap dropdown sekolah di atas + tombol DAFTAR.
                 panels-row := HorizontalLayout {
                     // Stretch HANYA saat tree tampil. `visible: false` TIDAK
                     // menghapus jatah ruang di layout Slint — terbukti:

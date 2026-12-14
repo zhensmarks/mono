@@ -200,6 +200,7 @@ component FlyoutMenu inherits Rectangle {
     in property <string> update-latest-version;
     in property <string> app-version;
     in-out property <bool> logpanel-visible;
+    in property <bool> island-enabled: false;
     in-out property <bool> dynamic-bar-visible;
     in property <string> toggle-style;
     // Hanya gaya nav-expand yang menutup lewat klik-kanan di baris:
@@ -1570,7 +1571,7 @@ export component AppWindow inherits Window {
     in-out property <string> app-notch-mode: "pill";
     // Gerbang Dynamic Island (plugin terpisah) — diisi Rust dari
     // `ISLAND_ENABLED`. false = entri DYNAMIC BAR di flyout disembunyikan.
-    out property <bool> island-enabled: false;
+    in property <bool> island-enabled: false;
     // Kurangi gerakan (ReduceMotion, Aksara §6/§12): semua durasi
     // animasi island Notch → 1ms. DB Settings.Notch.ReduceMotion,
     // default false. Hanya berlaku di mode Notch.

@@ -464,17 +464,18 @@ export component LogPanelView inherits Rectangle {
     // (BatchVM.IsDocFloating di C#). MASTER selalu tampil.
     in property <bool> show-explorer-tab: true;
     in property <bool> show-doc-tab: true;
-    // Tab fallback (12 Des 2026): kalau tab FILES dimatikan di Settings
-    // dan tab aktif masih EXPLORER, panel jadi kosong sampai diklik.
-    // Pindah otomatis ke tab yang tersedia (DOC dulu, lalu MASTER).
+    // Tab fallback (14 Des 2026, abeng): default panel = tab PALING KIRI
+    // yang tersedia. Kalau tab FILES dimatikan (atau tidak ada file),
+    // langsung ke MASTER — BUKAN DOC. Dulu jatuh ke DOC sehingga panel
+    // samping terbuka di DOC padahal belum ada dokumen apa pun.
     init => {
         if (!root.show-explorer-tab && root.panel-tab == "EXPLORER") {
-            root.panel-tab = root.show-doc-tab ? "DOC" : "MASTER";
+            root.panel-tab = "MASTER";
         }
     }
     changed show-explorer-tab => {
         if (!root.show-explorer-tab && root.panel-tab == "EXPLORER") {
-            root.panel-tab = root.show-doc-tab ? "DOC" : "MASTER";
+            root.panel-tab = "MASTER";
         }
     }
     // Folder terpilih di daftar compact (untuk Kirim ke BATCH).
@@ -819,6 +820,17 @@ export component LogPanelView inherits Rectangle {
             // sidebar (bukan hanya selebar kolom file) — header
             // "QUICK ACCESS" dihapus, sidebar mulai sejajar dengan
             // daftar file (ikon QA = baris file, pitch 28px).
+            // Wadah isi tab — Rectangle vertical-stretch supaya tinggi
+            // = SISA RUANG panel. Dulu ketiga isi tab (FILES/MASTER/DOC)
+            // jadi anak langsung VerticalLayout dengan height: 100%,
+            // sehingga tingginya = tinggi panel penuh (bukan sisa) dan
+            // bagian bawah (strip chip DOC, baris akhir MASTER) terpotong
+            // tepi panel (temuan abeng 14 Des: pagination DOC kepotong).
+            Rectangle {
+                vertical-stretch: 1;
+                clip: true;
+                background: transparent;
+
             ex-tab := VerticalLayout {
                 x: 0; y: 0; width: 100%; height: 100%;
                 // Tab FILES dimatikan di Settings → konten explorer tidak
@@ -1590,6 +1602,8 @@ export component LogPanelView inherits Rectangle {
                 doc-send-logo(n) => { root.doc-send-logo(n); }
                 doc-paste-logo(n) => { root.doc-paste-logo(n); }
             }
+            }
+
 
             // Tooltip SATU per view (1 Des 2026): overlay bersama
             // untuk semua kontrol ikon-saja panel (lihat komponen

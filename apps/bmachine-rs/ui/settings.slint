@@ -2292,7 +2292,7 @@ export component SettingsView inherits Rectangle {
                                 // Lebar: 360px saat lebar, penuh saat
                                 // menumpuk. Tinggi TETAP 36px (field
                                 // saja) — daftar hidup di ThemePopupWindow.
-                                width: root.stacked ? parent.width : Design.control-width;
+                                width: parent.width;
                                 height: 36px;
                                 preferred-height: 36px;
                                 // Field tertutup.
@@ -2375,7 +2375,7 @@ export component SettingsView inherits Rectangle {
                             stacked: root.stacked;
                             VerticalLayout {
                                 spacing: 8px;
-                                width: root.stacked ? parent.width : Design.control-width;
+                                width: parent.width;
                                 // ID komputer + tombol salin.
                                 HorizontalLayout {
                                     spacing: Design.space-sm;
@@ -2761,7 +2761,7 @@ export component SettingsView inherits Rectangle {
                             // mendorong konten. Kartu di bawah tetap ada
                             // sebagai pratinjau weight.
                             ComboBox {
-                                width: root.stacked ? parent.width : Design.control-width;
+                                width: parent.width;
                                 model: ["Inter", "JetBrains Mono", "Sakuga Manga"];
                                 current-index: root.font-choice == "JetBrains Mono" ? 1 : root.font-choice == "Sakuga Manga" ? 2 : 0;
                                 popup: true;
@@ -5701,7 +5701,7 @@ for i in root.shortcut-ids.length : ShortcutRow {
                             desc: "Suara Windows yang terpasang — Otomatis memakai Bahasa Indonesia bila ada";
                             stacked: root.stacked;
                             ComboBox {
-                                width: root.stacked ? parent.width : Design.control-width;
+                                width: parent.width;
                                 model: root.notch-voices;
                                 current-index: root.notch-voice-index;
                                 // Mode popup (PR #3): overlay, tidak
@@ -6014,7 +6014,7 @@ for i in root.shortcut-ids.length : ShortcutRow {
                                             desc: "Aksi = satu JSX; Submenu = tab DOC; Grup = beberapa JSX; Nav = pindah halaman";
                                             stacked: root.stacked;
                                             ComboBox {
-                                                width: root.stacked ? parent.width : Design.control-width;
+                                                width: parent.width;
                                                 model: root.radial-kind-labels;
                                                 current-index <=> root.radial-edit-kind-idx;
                                                 // Mode popup (PR #3): overlay, tidak
@@ -6035,7 +6035,7 @@ for i in root.shortcut-ids.length : ShortcutRow {
                                             desc: root.radial-edit-kind-idx == 2 ? "Nama grup yang tampil di roda" : "Tampil di tengah roda saat di-hover";
                                             stacked: root.stacked;
                                             TextField {
-                                                width: root.stacked ? parent.width : Design.control-width;
+                                                width: parent.width;
                                                 text <=> root.radial-edit-label;
                                             }
                                         }
@@ -6044,7 +6044,7 @@ for i in root.shortcut-ids.length : ShortcutRow {
                                             desc: "Tampil di tombol roda (max 4 huruf)";
                                             stacked: root.stacked;
                                             TextField {
-                                                width: root.stacked ? parent.width : Design.control-width;
+                                                width: parent.width;
                                                 text <=> root.radial-edit-short;
                                             }
                                         }
@@ -6053,7 +6053,7 @@ for i in root.shortcut-ids.length : ShortcutRow {
                                             desc: "Ikon tombol roda — klik untuk memilih dari grid";
                                             stacked: root.stacked;
                                             Rectangle {
-                                                width: root.stacked ? parent.width : Design.control-width;
+                                                width: parent.width;
                                                 height: 36px;
                                                 background: Design.bg-input;
                                                 border-color: root.radial-icon-picker-open ? Design.accent : Design.separator;

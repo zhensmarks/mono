@@ -4053,8 +4053,14 @@ export component ExplorerView inherits Rectangle {
         // diterima di sini; bila tidak cocok, lanjut type-ahead /
         // KeyBinding statis seperti biasa.
         key-pressed(event) => {
-            if (event.text.character-count == 1 && (event.modifiers.control || event.modifiers.shift || event.modifiers.alt) && !event.modifiers.meta && root.dispatch-shortcut((event.modifiers.control ? "ctrl+" : "") + (event.modifiers.shift ? "shift+" : "") + (event.modifiers.alt ? "alt+" : "") + event.text)) {
-                return accept;
+            // Token tombol: huruf/angka apa adanya, tombol khusus → nama
+            // ("f13", "home", …). Tanpa ini F13–F24 dari makro mouse
+            // (kode PUA \u{F71x}) tidak pernah cocok dengan hasil rekam.
+            if (event.text.character-count == 1 && !event.modifiers.meta) {
+                let tok = root.key-token(event.text);
+                if (root.dispatch-shortcut((event.modifiers.control ? "ctrl+" : "") + (event.modifiers.shift ? "shift+" : "") + (event.modifiers.alt ? "alt+" : "") + tok)) {
+                    return accept;
+                }
             }
             if (event.text.character-count == 1 && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta && !root.text-editing && root.is-typeahead-char(event.text)) {
                 root.typeahead-char(event.text);
@@ -4120,6 +4126,16 @@ export component ExplorerView inherits Rectangle {
         else if (idx == 31) { if (!root.text-editing) { root.do-copy-path(); } }
         else if (idx == 32) { if (!root.text-editing) { root.do-paste-path(); } }
         else if (idx == 33) { if (!root.text-editing) { root.refresh(); } }
+    }
+
+    // Token nama tombol: huruf/angka diteruskan apa adanya (case ikut
+    // Shift, sama seperti perilaku lama), sedangkan tombol khusus Slint
+    // (kode PUA \u{F7xx}?) dipetakan ke nama stabil. WAJIB sama persis
+    // dengan salinan di explorer.slint — rekam & dispatcher memakai
+    // token yang identik, supaya tombol dari makro mouse (F13–F24,
+    // Insert/Home/PgUp, dll.) bisa direkam DAN dijalankan.
+    pure function key-token(t: string) -> string {
+        return t == "\u{F704}" ? "f1" : t == "\u{F705}" ? "f2" : t == "\u{F706}" ? "f3" : t == "\u{F707}" ? "f4" : t == "\u{F708}" ? "f5" : t == "\u{F709}" ? "f6" : t == "\u{F70A}" ? "f7" : t == "\u{F70B}" ? "f8" : t == "\u{F70C}" ? "f9" : t == "\u{F70D}" ? "f10" : t == "\u{F70E}" ? "f11" : t == "\u{F70F}" ? "f12" : t == "\u{F710}" ? "f13" : t == "\u{F711}" ? "f14" : t == "\u{F712}" ? "f15" : t == "\u{F713}" ? "f16" : t == "\u{F714}" ? "f17" : t == "\u{F715}" ? "f18" : t == "\u{F716}" ? "f19" : t == "\u{F717}" ? "f20" : t == "\u{F718}" ? "f21" : t == "\u{F719}" ? "f22" : t == "\u{F71A}" ? "f23" : t == "\u{F71B}" ? "f24" : t == "\u{F700}" ? "up" : t == "\u{F701}" ? "down" : t == "\u{F702}" ? "left" : t == "\u{F703}" ? "right" : t == "\u{F727}" ? "insert" : t == "\u{F729}" ? "home" : t == "\u{F72B}" ? "end" : t == "\u{F72C}" ? "pgup" : t == "\u{F72D}" ? "pgdn" : t == "\u{F72F}" ? "scrolllock" : t == "\u{F730}" ? "pause" : t == "\u{F731}" ? "printscreen" : t == "\u{F735}" ? "menu" : t;
     }
 
     callback dispatch-shortcut(string) -> bool;

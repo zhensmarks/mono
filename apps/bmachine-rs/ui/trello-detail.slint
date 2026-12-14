@@ -1680,21 +1680,35 @@ export component TrelloDetailPanel inherits Rectangle {
                 viewport-height: cl-rows.preferred-height;
                 cl-rows := VerticalLayout {
                     width: 100%;
-                    spacing: 4px;
+                    spacing: 6px;
                     if root.checklist-rows.length == 0 && root.checklist-note == "" : Text {
                         text: "No checklists found.";
                         font-size: 12px;
                         color: Design.text-secondary;
                     }
-                    for row in root.checklist-rows : Rectangle {
+                    // Indeks baris dipakai untuk garis pemisah antar grup
+                    // dan indentasi item (tree view) — abeng 14 Des:
+                    // "per title bisa dibuat ada pisah garis separator
+                    // atau jarak, dan itemnya seperti tree view".
+                    for row[i] in root.checklist-rows : Rectangle {
                         // Header grup dapat baris tambahan "+ item"
                         // (permintaan abeng 4 Des 2026): input nama item
                         // + tombol + → POST /checklists/{id}/checkItems.
-                        height: row.is-header ? 56px : 28px;
+                        // Header grup pertama tanpa jarak atas; grup
+                        // berikutnya dapat ruang + garis pemisah.
+                        height: row.is-header ? (i > 0 ? 74px : 58px) : 30px;
+                        // Garis pemisah antar checklist (bukan di atas
+                        // grup pertama).
+                        if row.is-header && i > 0 : Rectangle {
+                            x: 0; y: 0;
+                            width: 100%; height: 1px;
+                            background: Design.separator;
+                        }
                         property <string> add-draft: "";
                         // Header grup: nama + progres + duplikat + hapus
                         // + baris tambah item.
                         if row.is-header : VerticalLayout {
+                            y: i > 0 ? 13px : 0px;
                             spacing: 2px;
                             HorizontalLayout {
                             width: 100%; height: 28px;
@@ -1785,8 +1799,16 @@ export component TrelloDetailPanel inherits Rectangle {
                                 mouse-cursor: pointer;
                                 clicked => { root.toggle-check-item(row.item-id, !row.done); }
                             }
+                            // Garis penghubung tree (vertikal) + indentasi
+                            // supaya item jelas anak dari judul checklist.
+                            Rectangle {
+                                x: 7px; y: 0;
+                                width: 1px; height: 100%;
+                                background: Design.separator;
+                            }
                             HorizontalLayout {
-                                x: 0; y: 0; width: 100%; height: 100%;
+                                x: 18px; y: 0;
+                                width: parent.width - 18px; height: 100%;
                                 spacing: 10px;
                                 Rectangle {
                                     width: 18px;
@@ -1818,29 +1840,9 @@ export component TrelloDetailPanel inherits Rectangle {
                     }
                 }
             }
-            // Duplikat (C# ToggleDuplicateMode + DuplicateChecklist):
-            // nama target readonly "#EDITING <user>" — salin salah
-            // satu checklist di atas (tombol copy di header grup)
-            // dengan nama itu, kartu jadi DONE. Bila kartu belum
-            // punya checklist sama sekali, tombol di bawah membuat
-            // checklist kosong bernama itu (perpanjangan dari C# —
-            // C# tidak punya jalur buat-kosong).
-            if root.card-id != "" : VerticalLayout {
-                spacing: 6px;
-                HSeparator { }
-                Text {
-                    text: "DUPLIKAT CHECKLIST";
-                    font-size: 12px;
-                    font-weight: 600;
-                    color: Design.text-primary;
-                }
-                if root.checklist-rows.length == 0 && root.checklist-note == "" : Btn {
-                    label: "BUAT CHECKLIST " + root.duplicate-name;
-                    variant: "primary";
-                    width: 100%;
-                    clicked => { root.duplicate-checklist("", root.duplicate-name); }
-                }
-            }
+            // (Bagian "DUPLIKAT CHECKLIST" dihapus atas permintaan abeng
+            // 14 Des: judul + tombol BUAT CHECKLIST tidak dipakai lagi.
+            // Duplikat tetap bisa lewat ikon copy di header tiap grup.)
         }
     }
 
