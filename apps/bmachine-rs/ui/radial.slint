@@ -650,6 +650,29 @@ export component RadialMenuView inherits Rectangle {
         //    tinggal "GE SIZE".
         if root.active-submenu != "" : Rectangle {
             width: 100%; height: 100%;
+            // Background pita submenu — sama seperti ring luar supaya
+            // petal tidak mengambang di kanvas kosong (abeng, 14 Des).
+            Rectangle {
+                x: 8px; y: 8px; width: 304px; height: 304px;
+                border-radius: 152px;
+                background: transparent;
+                border-color: root.radial-style == "sakuga" ? Design.accent.with-alpha(0.14) : Design.card-bg.with-alpha(0.95);
+                border-width: 48px;
+            }
+            Rectangle {
+                x: 8px; y: 8px; width: 304px; height: 304px;
+                border-radius: 152px;
+                border-color: Design.separator;
+                border-width: 1px;
+                opacity: 0.9;
+            }
+            Rectangle {
+                x: 56px; y: 56px; width: 208px; height: 208px;
+                border-radius: 104px;
+                border-color: Design.separator;
+                border-width: 1px;
+                opacity: 0.9;
+            }
             for i in root.outer-labels.length : OuterWedge {
                 wedge-cmd: root.outer-wedge-cmds[i];
                 label: root.outer-labels[i];
@@ -702,13 +725,31 @@ export component RadialMenuView inherits Rectangle {
         //     "menyingkir" lalu kembali saat submenu lepas.
         if root.active-submenu == "" && root.outer-slot-count > 0 : Rectangle {
             x: 0px; y: 0px; width: 100%; height: 100%;
-            // Cincin panduan tipis supaya ring luar terbaca sebagai layer.
+            // Pita background ring LUAR (anulus R 104..152) — dulu
+            // transparan sehingga tombol layer "mengambang kosong"
+            // (abeng, 14 Des). Border 48px pada lingkaran R=152 =
+            // cincin 104..152.
             Rectangle {
-                x: 60px; y: 60px; width: 200px; height: 200px;
-                border-radius: 100px;
-                border-color: Design.accent;
+                x: 8px; y: 8px; width: 304px; height: 304px;
+                border-radius: 152px;
+                background: transparent;
+                border-color: root.radial-style == "sakuga" ? Design.accent.with-alpha(0.12) : Design.card-bg.with-alpha(0.92);
+                border-width: 48px;
+            }
+            // Garis tepi dalam & luar pita (definisi tepi).
+            Rectangle {
+                x: 8px; y: 8px; width: 304px; height: 304px;
+                border-radius: 152px;
+                border-color: Design.separator;
                 border-width: 1px;
-                opacity: 0.18;
+                opacity: 0.9;
+            }
+            Rectangle {
+                x: 56px; y: 56px; width: 208px; height: 208px;
+                border-radius: 104px;
+                border-color: Design.separator;
+                border-width: 1px;
+                opacity: 0.9;
             }
             for i in root.outer-slot-count : RadialMenuButton {
                 x: root.outer-slot-x[i];
