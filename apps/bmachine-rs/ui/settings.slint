@@ -2191,7 +2191,10 @@ export component SettingsView inherits Rectangle {
                 // Wrapped: tambahkan hairline panel isi; jarak semua sisi
                 // disamakan 8px dengan inset atas outer frame.
                 border-width: 1px;
-                border-radius: root.chrome == "headless" || root.chrome == "wrapped" ? 0px : Design.radius-lg;
+                // Semua chrome pakai sudut rounded panel (abeng, 14 Des:
+                // "kenapa yang headless isinya ga rounded juga") — yang
+                // dibuat lurus hanya tepi window, bukan kartu konten.
+                border-radius: Design.radius-lg;
                 clip: true;
 
                 // ===== APPEARANCE =====

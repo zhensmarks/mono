@@ -2824,7 +2824,7 @@ export component AppWindow inherits Window {
     win-bg := Rectangle {
         x: 0; y: 0; width: 100%; height: 100%;
         background: Design.app-bg;
-        border-radius: root.app-chrome == "native" ? 0px : Design.radius-xl;
+        border-radius: root.app-chrome == "native" || root.app-chrome == "headless" ? 0px : Design.radius-xl;
     }
 
     // Drag headbar mode headless, pita BAWAH (item 16, 3 Des 2026):
@@ -5541,6 +5541,23 @@ export component AppWindow inherits Window {
         burst-text: root.sakuga-burst-text;
         burst-x: root.sakuga-burst-x;
         burst-y: root.sakuga-burst-y;
+    }
+
+    // Headless: garis tepi window 1px lurus (bukan corner rounded),
+    // digambar paling akhir supaya konten tidak menimpanya.
+    if root.app-chrome == "headless" : Rectangle {
+        x: root.width - 1px;
+        y: 0px;
+        width: 1px;
+        height: root.height;
+        background: Design.separator;
+    }
+    if root.app-chrome == "headless" : Rectangle {
+        x: 0px;
+        y: root.height - 1px;
+        width: root.width;
+        height: 1px;
+        background: Design.separator;
     }
 
     } // tutup keys-scope FocusScope
