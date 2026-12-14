@@ -384,7 +384,7 @@ function runAdvancedMode(c){
        savePngBahan(d,base,pngTarget,c.processAction);
       }else{
        dup=d.duplicate(base+"_advanced_png");app.activeDocument=dup;
-       try{executeAction(stringIDToTypeID("mergeVisible"),undefined,DialogModes.NO);}catch(exM){try{dup.flatten();}catch(exF){}}
+       try{dup.selection.selectAll();executeAction(stringIDToTypeID("mergeVisible"),undefined,DialogModes.NO);dup.selection.deselect();}catch(exM){try{dup.flatten();}catch(exF){}}
        if(!requested&&c.processAction)try{app.doAction("anti ramijud","starter pack");}catch(ex){}
        if(!requested)savePNG(dup,docPath+"/"+base+".png");
        dup.close(SaveOptions.DONOTSAVECHANGES);dup=null;app.activeDocument=d;
@@ -965,7 +965,7 @@ function main() {
                     } else if (selChoice == 2) {
                         var dupDoc = doc.duplicate(baseName + "_forPNG");
                         app.activeDocument = dupDoc;
-                        try{executeAction(stringIDToTypeID("mergeVisible"), undefined, DialogModes.NO);}catch(exM){dupDoc.flatten();}
+                        try{dupDoc.selection.selectAll();executeAction(stringIDToTypeID("mergeVisible"), undefined, DialogModes.NO);dupDoc.selection.deselect();}catch(exM){dupDoc.flatten();}
                         if (stepOn("antiRamijud")) try { app.doAction("anti ramijud", "starter pack"); } catch (e) { }
                         savePNG(dupDoc, docPath + "/" + baseName + ".png");
                         dupDoc.close(SaveOptions.DONOTSAVECHANGES);
@@ -1306,7 +1306,7 @@ function main() {
 
                 var dupDoc = doc.duplicate(baseName + "_forPNG");
                 app.activeDocument = dupDoc;
-                try{executeAction(stringIDToTypeID("mergeVisible"), undefined, DialogModes.NO);}catch(exM){dupDoc.flatten();}
+                try{dupDoc.selection.selectAll();executeAction(stringIDToTypeID("mergeVisible"), undefined, DialogModes.NO);dupDoc.selection.deselect();}catch(exM){dupDoc.flatten();}
 
                 if (!MODE_PNG_FOLDER) {
                     if (stepOn("antiRamijud")) try { app.doAction("anti ramijud", "starter pack"); } catch (e) { }
@@ -1477,7 +1477,9 @@ function savePngBahan(doc, baseName, targetFolder, runAction) {
     createFolderIfNotExist(targetFolder);
     var tempDoc = doc.duplicate();
     app.activeDocument = tempDoc;
-    try { executeAction(stringIDToTypeID("mergeVisible"), undefined, DialogModes.NO); } catch (eMerge) { }
+    try { tempDoc.selection.selectAll(); } catch (eSel) { }
+    try { executeAction(stringIDToTypeID("mergeVisible"), undefined, DialogModes.NO); } catch (eMerge) { try { tempDoc.flatten(); } catch (eFl) { } }
+    try { tempDoc.selection.deselect(); } catch (eDesel) { }
     if (runAction) {
         try { app.doAction("anti ramijud", "starter pack"); } catch (eAct) { }
     }
