@@ -6,6 +6,19 @@
 
 slint::include_modules!();
 
+// ============================================================
+// GERBANG DYNAMIC ISLAND
+// ------------------------------------------------------------
+// Island (DynamicBarWindow: pill/notch/pet + air/todo/shelf/kalender/
+// media/focus) DIJALANKAN TERPISAH sebagai plugin di masa depan
+// (permintaan abeng: "hapus dynamic island, buat plugin terpisah saja
+// untuk meminimalisir aplikasi"). Selama masih false:
+//   - window island tidak dibuat (open_dynamic_bar_window no-op),
+//   - timer notch 1 s + SMTC polling + wander pet tidak dijalankan,
+//   - setelan/entri UI-nya disembunyikan.
+// Balikkan ke true untuk menghidupkan kembali tanpa mengubah kode lain.
+const ISLAND_ENABLED: bool = false;
+
 mod avatar;
 mod batch;
 mod batch_exec;
@@ -5900,6 +5913,9 @@ fn open_dynamic_bar_window(
     pet_last_drag: &Arc<Mutex<Instant>>,
     pet_runtime: &std::rc::Rc<std::cell::RefCell<PetRuntime>>,
 ) {
+    if !ISLAND_ENABLED {
+        return;
+    }
     let mut opt = cell.borrow_mut();
     // Buka-ulang setelah tutup selalu buat window baru (alasan sama
     // seperti SpreadsheetWindow/ToolboxWindow).
@@ -16524,6 +16540,9 @@ fn main() -> Result<(), slint::PlatformError> {
         return w.run();
     }
     let ui = AppWindow::new()?;
+    // Island dimatikan (lihat ISLAND_ENABLED): sembunyikan entri DYNAMIC BAR
+    // di flyout + grup DYNAMIC ISLAND di Settings.
+    ui.set_island_enabled(ISLAND_ENABLED);
     start_drag_autoscroll(&ui);
 
     // Ukuran awal window utama 960x640 (keputusan abeng 27 Nov 2026
@@ -32401,6 +32420,8 @@ fn main() -> Result<(), slint::PlatformError> {
     // — `send` gagal → `break`.
     let (media_tx, media_rx) = mpsc::channel::<MediaUpdate>();
     let media_rx = Arc::new(Mutex::new(media_rx));
+    // Island mati → tidak ada polling SMTC/lirik sama sekali.
+    if ISLAND_ENABLED {
     std::thread::spawn(move || {
         let mut last_identity: Option<(String, String, u64)> = None;
         let mut last_lyrics: Option<notch_state::notch_lrc::LrcResult> = None;
@@ -32451,6 +32472,7 @@ fn main() -> Result<(), slint::PlatformError> {
             std::thread::sleep(std::time::Duration::from_secs(1));
         }
     });
+    }
 
     // ---- Island Notch (Aksara): UI tick 250ms (spek §6) ----
     // Jam + tanggal + baterai + countdown Fokus didorong ke window
@@ -32458,7 +32480,8 @@ fn main() -> Result<(), slint::PlatformError> {
     // selesai → toast + bunyi (Windows: SystemSounds.Asterisk
     // via voice; Linux: toast saja).
     let _notch_tick_timer = slint::Timer::default();
-    {
+    // Island mati → timer 1 dtk (jam/air/todo/kalender/media) tidak perlu.
+    if ISLAND_ENABLED {
         let bar_cell_tick = bar_win_cell.clone();
         let bar_store_tick = bar_store.clone();
         let db_tick = db.clone();
@@ -33047,6 +33070,8 @@ fn main() -> Result<(), slint::PlatformError> {
     let pet_wander_bounds: std::rc::Rc<std::cell::RefCell<Option<(i32, i32, i32, i32)>>> =
         std::rc::Rc::new(std::cell::RefCell::new(None));
     let _pet_wander_timer = slint::Timer::default();
+    // Island mati → wander pet (timer 120 ms) tidak dijalankan.
+    if ISLAND_ENABLED {
     _pet_wander_timer.start(
         slint::TimerMode::Repeated,
         std::time::Duration::from_millis(120),
@@ -33164,6 +33189,7 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         },
     );
+    }
 
     // ---- Mode pet PetDex: animasi frame sprite (50 ms) ----
     // Timer 50 ms memajukan mesin animasi PetDex (durasi tiap frame

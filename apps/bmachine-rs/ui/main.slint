@@ -299,7 +299,7 @@ component FlyoutMenu inherits Rectangle {
         // (angka widget + notifikasi tanpa buka window utama).
         // Klik kanan di bar juga menutupnya; toggle ini yang
         // membukanya lagi.
-        FlyoutItem {
+        if root.island-enabled : FlyoutItem {
             icon-name: "layers";
             label: "DYNAMIC BAR";
             show-toggle: true;
@@ -1568,6 +1568,9 @@ export component AppWindow inherits Window {
     // 29 Nov 2026: 3 tampilan — "pill" (pill lama, default),
     // "notch" (Notch ala Aksara), "pet" (Avatar Pet).
     in-out property <string> app-notch-mode: "pill";
+    // Gerbang Dynamic Island (plugin terpisah) — diisi Rust dari
+    // `ISLAND_ENABLED`. false = entri DYNAMIC BAR di flyout disembunyikan.
+    out property <bool> island-enabled: false;
     // Kurangi gerakan (ReduceMotion, Aksara §6/§12): semua durasi
     // animasi island Notch → 1ms. DB Settings.Notch.ReduceMotion,
     // default false. Hanya berlaku di mode Notch.
@@ -4297,6 +4300,7 @@ export component AppWindow inherits Window {
     // dibuka dari radial / C# ToolboxWindow). Explorer overlay
     // ("EXPLORER") = Build B. =====
     SettingsView {
+        island-enabled: root.island-enabled;
         x: 0; y: root.chrome-overlay-y;
         width: 100%; height: root.height - root.chrome-overlay-y - root.chrome-content-bottom;
         visible: root.overlay-view == "SETTINGS";
