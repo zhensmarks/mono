@@ -1,3 +1,8 @@
+[15.22.2]
+- Fix PNG/BAHAN masih kosong: mergeVisible tanpa selection = merge layer aktif saja
+- Tambah selectAll sebelum mergeVisible di semua jalur PNG (Advanced, biasa, TERPILIH, BAHAN)
+- Deselect setelah merge; fallback flatten kalau mergeVisible gagal
+
 [15.22.1]
 - Fix PNG Advanced/PNG biasa/TERPILIH: hapus artLayers.add (layer kosong)
 - Hasil PNG dulu putih karena layer kosong ikut mergeVisible
