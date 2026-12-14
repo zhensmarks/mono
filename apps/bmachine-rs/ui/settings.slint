@@ -1791,6 +1791,32 @@ export component SettingsView inherits Rectangle {
     // dihapus 26 Nov — duplikat judul panel).
     property <length> body-h: root.height - (root.chrome == "wrapped" ? 8px : 16px);
 
+    // Scroll thumb Appearance hanya muncul SAAAT di-scroll, lalu hilang
+    // sendiri (abeng, 14 Des: "bisa di hide ga? maksudnya ga selalu
+    // tampil"). Timer mematikan lagi 1,4 detik setelah geseran terakhir.
+    // (Slint tidak menerima `changed <elemen>.<prop>` di level komponen,
+    // jadi dipantau lewat Timer 150ms: geseran apa pun memunculkan thumb,
+    // 8 poll tanpa perubahan (=1,2 dtk) menyembunyikannya lagi.)
+    property <bool> scroll-hint: false;
+    property <length> scroll-last-vp: 0px;
+    property <int> scroll-idle-ticks: 0;
+    scroll-hint-poll := Timer {
+        interval: 150ms;
+        running: true;
+        triggered => {
+            if (sv-appearance.viewport-y != root.scroll-last-vp) {
+                root.scroll-last-vp = sv-appearance.viewport-y;
+                root.scroll-hint = true;
+                root.scroll-idle-ticks = 0;
+            } else if (root.scroll-hint) {
+                root.scroll-idle-ticks += 1;
+                if (root.scroll-idle-ticks >= 8) {
+                    root.scroll-hint = false;
+                }
+            }
+        }
+    }
+
     // Lebar sidebar: 180px terbuka, 56px saat ciut (rail ikon —
     // ref settings-collapse-ref.jpg). Dipakai sidebar + lebar
     // konten (root.width − sidebar-w − spacing 12 − padding 40).
@@ -3446,7 +3472,7 @@ export component SettingsView inherits Rectangle {
                 // > tinggi panel): tanpa ini isi terasa "terpotong" karena
                 // tidak ada petunjuk halaman masih bisa digeser.
                 track := Rectangle {
-                    visible: root.group == "Appearance"
+                    visible: root.scroll-hint && root.group == "Appearance"
                         && sv-appearance-layout.preferred-height > sv-appearance.height + 2px;
                     x: parent.width - 10px;
                     y: 8px;
