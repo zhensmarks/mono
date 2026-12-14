@@ -917,42 +917,13 @@ export component BatchView inherits Rectangle {
                 // supaya saat tree tampil elemen ini TIDAK memakan ruang.
                 // Border berwarna = penanda sementara untuk verifikasi visual;
                 // dihapus setelah terukur.
+                // Empty state DIHAPUS (abeng 14 Des): teks "Belum ada
+                // sekolah dibuka" bertumpuk elemen lain di ukuran kecil.
+                // Saat kosong area cukup kosong — pintu masuknya dropdown
+                // di atas + tombol DAFTAR.
                 if root.src-empty : Rectangle {
                     vertical-stretch: 1;
                     background: transparent;
-                    // Diposisikan absolut di tengah: layout bersarang di Slint tidak
-                    // menerima stretch, jadi dua-spacer gagal (teks nempel ~1/3 atas).
-                    VerticalLayout {
-                        x: 0;
-                        y: (parent.height - 132px) / 2;
-                        width: 100%;
-                        spacing: 10px * root.ui-scale;
-                        Text {
-                            text: "Belum ada sekolah dibuka";
-                            font-size: Design.font-h3;
-                            font-weight: 700;
-                            color: Design.text-primary;
-                            horizontal-alignment: center;
-                        }
-                        Text {
-                            text: "Pilih dari dropdown di atas, atau cari di DAFTAR.";
-                            font-size: Design.font-body;
-                            color: Design.text-muted;
-                            horizontal-alignment: center;
-                            wrap: word-wrap;
-                        }
-                        HorizontalLayout {
-                            spacing: 0px;
-                            Rectangle { horizontal-stretch: 1; }
-                            Btn {
-                                label: "‹ CARI SEKOLAH (DAFTAR)";
-                                variant: "outline";
-                                min-width: 230px * root.ui-scale;
-                                clicked => { root.forja-view-tree = false; root.batch-back-to-list(); }
-                            }
-                            Rectangle { horizontal-stretch: 1; }
-                        }
-                    }
                 }
                 panels-row := HorizontalLayout {
                     // Stretch HANYA saat tree tampil. `visible: false` TIDAK
