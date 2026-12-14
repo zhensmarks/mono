@@ -22,6 +22,15 @@
 import { Design, Card, HSeparator, Btn, IconBtn, TextField, Toggle, StatWidget, SvgIcon, ComboBox, AutoCompleteBox } from "design.slint";
 import { MasterExtraRow } from "master_extra.slint";
 
+export struct PluginEntry {
+    id: string,
+    name: string,
+    version: string,
+    description: string,
+    enabled: bool,
+    running: bool,
+}
+
 // Baris grup di side panel (ikon + label, gaya NavTab list).
 // Pola gambar referensi (26 Nov 16:54): ikon + label, item terpilih
 // highlight accent-subtle. `shown` = hasil filter search (tinggi 0 +
@@ -1587,6 +1596,12 @@ export component SettingsView inherits Rectangle {
     in-out property <bool> sakuga-licensed: false;
     in-out property <string> machine-id: "";
     in-out property <string> license-code: "";
+    // --- Extensions / Plugins ---
+    in property <[PluginEntry]> plugins: [];
+    callback toggle-plugin(string);
+    callback delete-plugin(string);
+    callback refresh-plugins();
+    callback open-plugins-folder();
     in-out property <color> accent-color: #3b82f6;
     in-out property <string> accent-hex: "#3b82f6";
     in-out property <string> accent-hex-good: "#3b82f6";
@@ -2190,11 +2205,11 @@ export component SettingsView inherits Rectangle {
                         // direnggangkan ke tinggi penuh (ruang ekstra
                         // dibagi ke anak-anak) — lih. DESIGN_SYSTEM §17.4.
                         alignment: start;
-                        spacing: Design.space-lg;
+                        spacing: Design.space-md;
                         padding-left: 16px;
                         padding-right: 16px;
-                        padding-top: 16px;
-                        padding-bottom: Design.space-lg;
+                        padding-top: 12px;
+                        padding-bottom: 12px;
 
                         Text {
                             text: "VISUAL STYLE";
@@ -3113,7 +3128,7 @@ export component SettingsView inherits Rectangle {
                         // Gaya + posisi tombol kontrol (hanya saat
                         // titlebar kustom tampil: chrome custom/wrapped).
                         VerticalLayout {
-                            spacing: Design.space-lg;
+                            spacing: Design.space-md;
                             visible: root.chrome == "custom" || root.chrome == "wrapped";
                             SettingRow {
                                 title: "Tombol kontrol";
@@ -3381,11 +3396,11 @@ export component SettingsView inherits Rectangle {
                         // direnggangkan ke tinggi penuh (ruang ekstra
                         // dibagi ke anak-anak) — lih. DESIGN_SYSTEM §17.4.
                         alignment: start;
-                        spacing: Design.space-lg;
+                        spacing: Design.space-md;
                         padding-left: 16px;
                         padding-right: 16px;
-                        padding-top: 16px;
-                        padding-bottom: Design.space-lg;
+                        padding-top: 12px;
+                        padding-bottom: 12px;
 
                         // 1. Trello Integration
                         Card {
@@ -3870,11 +3885,11 @@ export component SettingsView inherits Rectangle {
                         // direnggangkan ke tinggi penuh (ruang ekstra
                         // dibagi ke anak-anak) — lih. DESIGN_SYSTEM §17.4.
                         alignment: start;
-                        spacing: Design.space-lg;
+                        spacing: Design.space-md;
                         padding-left: 16px;
                         padding-right: 16px;
-                        padding-top: 16px;
-                        padding-bottom: Design.space-lg;
+                        padding-top: 12px;
+                        padding-bottom: 12px;
 
                         Card {
                             VerticalLayout {
@@ -3890,10 +3905,18 @@ export component SettingsView inherits Rectangle {
                                         vertical-alignment: center;
                                     }
                                     Rectangle { horizontal-stretch: 1; }
-                                    Btn {
-                                        label: "ADD PLUGIN (.DLL)";
-                                        variant: "primary";
-                                        clicked => { root.toast("Pilih file DLL ekstensi…"); }
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        Btn {
+                                            label: "REFRESH";
+                                            variant: "secondary";
+                                            clicked => { root.refresh-plugins(); }
+                                        }
+                                        Btn {
+                                            label: "BUKA FOLDER";
+                                            variant: "primary";
+                                            clicked => { root.open-plugins-folder(); }
+                                        }
                                     }
                                 }
                                 if root.stacked : VerticalLayout {
@@ -3906,24 +3929,44 @@ export component SettingsView inherits Rectangle {
                                         color: Design.text-primary;
                                         wrap: word-wrap;
                                     }
-                                    Btn {
-                                        label: "ADD PLUGIN (.DLL)";
-                                        variant: "primary";
-                                        clicked => { root.toast("Pilih file DLL ekstensi…"); }
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        Btn {
+                                            label: "REFRESH";
+                                            variant: "secondary";
+                                            clicked => { root.refresh-plugins(); }
+                                        }
+                                        Btn {
+                                            label: "BUKA FOLDER";
+                                            variant: "primary";
+                                            clicked => { root.open-plugins-folder(); }
+                                        }
                                     }
                                 }
 
                                 Text {
-                                    text: "Folder: BMachine/plugins/";
+                                    text: "Folder: plugins/<nama>/plugin.json";
                                     font-size: Design.font-caption;
                                     color: Design.text-muted;
                                 }
 
-                                // Mock Item Plugin — menumpuk saat
-                                // sempit (nama + tombol di bawah) karena
-                                // baris horizontal butuh ~410px.
-                                Rectangle {
-                                    height: root.stacked ? 100px : 52px;
+                                if root.plugins.length == 0 : Rectangle {
+                                    height: 52px;
+                                    background: Design.bg-hover;
+                                    border-radius: Design.radius-sm;
+                                    border-width: 1px;
+                                    border-color: Design.border-default;
+                                    Text {
+                                        text: "Belum ada plugin terpasang di folder plugins/";
+                                        font-size: Design.font-caption;
+                                        color: Design.text-muted;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                for p in root.plugins : Rectangle {
+                                    height: root.stacked ? 100px : 58px;
                                     background: Design.bg-hover;
                                     border-radius: Design.radius-sm;
                                     border-width: 1px;
@@ -3935,8 +3978,6 @@ export component SettingsView inherits Rectangle {
                                         spacing: 12px;
                                         VerticalLayout {
                                             alignment: center;
-                                            // PR #12: "🧩" emoji tidak dirender Slint
-                                            // di Windows → tofu; kini ikon vektor.
                                             SvgIcon {
                                                 name: "puzzle";
                                                 size: 18px;
@@ -3946,27 +3987,29 @@ export component SettingsView inherits Rectangle {
                                             alignment: center;
                                             spacing: 2px;
                                             Text {
-                                                text: "SampleExtension.dll";
+                                                text: p.name + " v" + p.version + (p.running ? " · Berjalan" : (p.enabled ? " · Aktif" : " · Nonaktif"));
                                                 font-size: Design.font-body;
                                                 font-weight: 600;
                                                 color: Design.text-primary;
+                                                overflow: elide;
                                             }
                                             Text {
-                                                text: "Contoh tampilan · plugin eksternal";
+                                                text: p.description;
                                                 font-size: Design.font-caption;
                                                 color: Design.text-muted;
+                                                overflow: elide;
                                             }
                                         }
                                         Rectangle { horizontal-stretch: 1; }
                                         Btn {
-                                            label: "DISABLE";
-                                            variant: "secondary";
-                                            clicked => { root.toast("Plugin dinonaktifkan (.disabled)"); }
+                                            label: p.enabled ? "DISABLE" : "ENABLE";
+                                            variant: p.enabled ? "secondary" : "primary";
+                                            clicked => { root.toggle-plugin(p.id); }
                                         }
                                         Btn {
                                             label: "HAPUS";
                                             variant: "danger";
-                                            clicked => { root.toast("Plugin dihapus."); }
+                                            clicked => { root.delete-plugin(p.id); }
                                         }
                                     }
                                     if root.stacked : VerticalLayout {
@@ -3979,8 +4022,6 @@ export component SettingsView inherits Rectangle {
                                             spacing: 12px;
                                             VerticalLayout {
                                                 alignment: center;
-                                                // PR #12: "🧩" emoji tidak dirender Slint
-                                                // di Windows → tofu; kini ikon vektor.
                                                 SvgIcon {
                                                     name: "puzzle";
                                                     size: 18px;
@@ -3989,29 +4030,31 @@ export component SettingsView inherits Rectangle {
                                             VerticalLayout {
                                                 spacing: 2px;
                                                 Text {
-                                                    text: "SampleExtension.dll";
+                                                    text: p.name + " v" + p.version + (p.running ? " · Berjalan" : (p.enabled ? " · Aktif" : " · Nonaktif"));
                                                     font-size: Design.font-body;
                                                     font-weight: 600;
                                                     color: Design.text-primary;
+                                                    overflow: elide;
                                                 }
                                                 Text {
-                                                    text: "Contoh tampilan · plugin eksternal";
+                                                    text: p.description;
                                                     font-size: Design.font-caption;
                                                     color: Design.text-muted;
+                                                    overflow: elide;
                                                 }
                                             }
                                         }
                                         HorizontalLayout {
                                             spacing: 8px;
                                             Btn {
-                                                label: "DISABLE";
-                                                variant: "secondary";
-                                                clicked => { root.toast("Plugin dinonaktifkan (.disabled)"); }
+                                                label: p.enabled ? "DISABLE" : "ENABLE";
+                                                variant: p.enabled ? "secondary" : "primary";
+                                                clicked => { root.toggle-plugin(p.id); }
                                             }
                                             Btn {
                                                 label: "HAPUS";
                                                 variant: "danger";
-                                                clicked => { root.toast("Plugin dihapus."); }
+                                                clicked => { root.delete-plugin(p.id); }
                                             }
                                         }
                                     }
@@ -4040,11 +4083,11 @@ export component SettingsView inherits Rectangle {
                         // direnggangkan ke tinggi penuh (ruang ekstra
                         // dibagi ke anak-anak) — lih. DESIGN_SYSTEM §17.4.
                         alignment: start;
-                        spacing: Design.space-lg;
+                        spacing: Design.space-md;
                         padding-left: 16px;
                         padding-right: 16px;
-                        padding-top: 16px;
-                        padding-bottom: Design.space-lg;
+                        padding-top: 12px;
+                        padding-bottom: 12px;
 
                         Card {
                             VerticalLayout {
@@ -4376,11 +4419,11 @@ export component SettingsView inherits Rectangle {
                         // direnggangkan ke tinggi penuh (ruang ekstra
                         // dibagi ke anak-anak) — lih. DESIGN_SYSTEM §17.4.
                         alignment: start;
-                        spacing: Design.space-lg;
+                        spacing: Design.space-md;
                         padding-left: 16px;
                         padding-right: 16px;
-                        padding-top: 16px;
-                        padding-bottom: Design.space-lg;
+                        padding-top: 12px;
+                        padding-bottom: 12px;
 
                         // Judul grup (nama grup tetap terlihat saat
                         // sidebar ciut — rail ikon tidak menampilkan
@@ -4672,9 +4715,9 @@ export component SettingsView inherits Rectangle {
                     shortcuts-layout := VerticalLayout {
                         x: 0; width: content-rect.width;
                         alignment: start;
-                        spacing: Design.space-lg;
+                        spacing: Design.space-md;
                         padding-left: 16px; padding-right: 16px;
-                        padding-top: 16px; padding-bottom: Design.space-lg;
+                        padding-top: 12px; padding-bottom: 12px;
                         Text { text: "SHORTCUTS"; font-size: Design.font-h3; font-weight: 800; color: Design.text-primary; }
                         SettingRow {
                             title: "Shortcut Radial Menu";
@@ -4811,11 +4854,11 @@ for i in root.shortcut-ids.length : ShortcutRow {
                         // direnggangkan ke tinggi penuh (ruang ekstra
                         // dibagi ke anak-anak) — lih. DESIGN_SYSTEM §17.4.
                         alignment: start;
-                        spacing: Design.space-lg;
+                        spacing: Design.space-md;
                         padding-left: 16px;
                         padding-right: 16px;
-                        padding-top: 16px;
-                        padding-bottom: Design.space-lg;
+                        padding-top: 12px;
+                        padding-bottom: 12px;
 
                         // Judul grup (nama grup tetap terlihat saat
                         // sidebar ciut — lihat komentar di grup General).
@@ -5302,11 +5345,11 @@ for i in root.shortcut-ids.length : ShortcutRow {
                         // konten yang lebih pendek dari viewport
                         // direnggangkan ke tinggi penuh — lih. DESIGN_SYSTEM §17.4.
                         alignment: start;
-                        spacing: Design.space-lg;
+                        spacing: Design.space-md;
                         padding-left: 16px;
                         padding-right: 16px;
-                        padding-top: 16px;
-                        padding-bottom: Design.space-lg;
+                        padding-top: 12px;
+                        padding-bottom: 12px;
 
                         Text {
                             text: "DYNAMIC ISLAND";
@@ -5851,11 +5894,11 @@ for i in root.shortcut-ids.length : ShortcutRow {
                         radial-page-layout := VerticalLayout {
                             x: 0; width: content-rect.width;
                             alignment: start;
-                            spacing: Design.space-lg;
+                            spacing: Design.space-md;
                             padding-left: 16px;
                             padding-right: 16px;
-                            padding-top: 16px;
-                            padding-bottom: Design.space-lg;
+                            padding-top: 12px;
+                            padding-bottom: 12px;
 
                             Text {
                             text: "RADIAL MENU";
@@ -6780,11 +6823,11 @@ for i in root.shortcut-ids.length : ShortcutRow {
                         // konten yang lebih pendek dari viewport
                         // direnggangkan ke tinggi penuh — lih. DESIGN_SYSTEM §17.4.
                         alignment: start;
-                        spacing: Design.space-lg;
+                        spacing: Design.space-md;
                         padding-left: 16px;
                         padding-right: 16px;
-                        padding-top: 16px;
-                        padding-bottom: Design.space-lg;
+                        padding-top: 12px;
+                        padding-bottom: 12px;
 
                         Text {
                             text: "PROFILE";
@@ -6935,11 +6978,11 @@ for i in root.shortcut-ids.length : ShortcutRow {
                         // direnggangkan ke tinggi penuh (ruang ekstra
                         // dibagi ke anak-anak) — lih. DESIGN_SYSTEM §17.4.
                         alignment: start;
-                        spacing: Design.space-lg;
+                        spacing: Design.space-md;
                         padding-left: 16px;
                         padding-right: 16px;
-                        padding-top: 16px;
-                        padding-bottom: Design.space-lg;
+                        padding-top: 12px;
+                        padding-bottom: 12px;
                         Card {
                             VerticalLayout {
                                 padding: Design.space-xl;

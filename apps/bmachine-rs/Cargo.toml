@@ -1,6 +1,6 @@
 [package]
 name = "bmachine"
-version = "0.3.155"
+version = "0.3.156"
 edition = "2024"
 
 [dependencies]
