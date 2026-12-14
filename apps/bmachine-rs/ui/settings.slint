@@ -1780,7 +1780,7 @@ export component SettingsView inherits Rectangle {
     // konten jatuh ke preferred-height dan isi terdorong ke bawah (26 Nov).
     // 30px = padding-bottom (header "SETTINGS" di atas konten
     // dihapus 26 Nov — duplikat judul panel).
-    property <length> body-h: root.height - 16px;
+    property <length> body-h: root.height - (root.chrome == "wrapped" ? 8px : 16px);
 
     // Lebar sidebar: 180px terbuka, 56px saat ciut (rail ikon —
     // ref settings-collapse-ref.jpg). Dipakai sidebar + lebar
@@ -1802,9 +1802,9 @@ export component SettingsView inherits Rectangle {
         width: 100%;
         height: 100%;
         padding-left: Design.space-xl;
-        padding-right: Design.space-xl;
-        padding-bottom: 16px;
-        spacing: Design.space-md;
+        padding-right: root.chrome == "wrapped" ? 16px : Design.space-xl;
+        padding-bottom: root.chrome == "wrapped" ? 8px : 16px;
+        spacing: root.chrome == "wrapped" ? 16px : Design.space-md;
 
         HorizontalLayout {
             height: root.body-h;
@@ -2188,8 +2188,10 @@ export component SettingsView inherits Rectangle {
                 height: root.body-h;
                 background: root.chrome == "wrapped" ? transparent : Design.card-bg;
                 border-color: Design.separator;
-                border-width: root.chrome == "wrapped" ? 0px : 1px;
-                border-radius: Design.radius-lg;
+                // Wrapped: tambahkan hairline panel isi; jarak semua sisi
+                // disamakan 8px dengan inset atas outer frame.
+                border-width: 1px;
+                border-radius: root.chrome == "headless" || root.chrome == "wrapped" ? 0px : Design.radius-lg;
                 clip: true;
 
                 // ===== APPEARANCE =====
