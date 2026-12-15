@@ -102,11 +102,17 @@
     var doc = app.activeDocument;
     app.activeDocument = doc;
 
-    // Kalau user memilih LEBIH DARI SATU layer di panel Layers, hanya layer
-    // itu yang direkam (doc.activeLayers tidak bisa diandalkan: sering balik
-    // semua layer). Sumber utama = "targetLayers" dari descriptor dokumen,
-    // fallback ke doc.activeLayers. Satu layer terpilih = keadaan default
-    // (layer aktif), jadi dianggap tidak memilih -> rekam semua.
+    // Membaca layer yang dipilih user di panel Layers.
+    //
+    // targetLayers dari descriptor dokumen menyimpan referensi ke layer yang
+    // sedang dipilih. Satu referensi = hanya layer aktif (keadaan default).
+    // Dua atau lebih = user multi-select via Ctrl+click.
+    //
+    // Setiap referensi bisa berbentuk IDENTIFIER (id layer) atau INDEX
+    // (posisi). INDEX tidak selalu memetakan langsung ke doc.layers --
+    // urutannya bisa berbeda. Solusi: cocokkan nama layer dari INDEX ke
+    // activeLayer/activeLayers DOM (yang selalu akurat), atau fallback ke
+    // doc.layers[index-1] kalau DOM tidak tersedia.
     var selectedIds = {};
     var selectionCount = 0;
 
@@ -119,9 +125,33 @@
             if (!ddesc.hasKey(kTargets)) return 0;
             var tlist = ddesc.getList(kTargets);
             var got = 0;
+
+            // Kumpulkan nama layer yang terpilih lewat DOM (source of truth).
+            var domSelected = [];
+            try {
+                var al = doc.activeLayers;
+                if (al && al.length > 1) {
+                    for (var a = 0; a < al.length; a++) domSelected.push(al[a].name);
+                }
+            } catch (e) { }
+
+            // Kalau hanya 1 referensi, cek apakah itu multi-select via DOM.
+            if (tlist.count === 1 && domSelected.length > 1) {
+                for (var d = 0; d < domSelected.length; d++) {
+                    // Cari layer dengan nama ini di doc.layers
+                    for (var li = 0; li < doc.layers.length; li++) {
+                        if (doc.layers[li].name === domSelected[d]) {
+                            selectedIds[doc.layers[li].id] = true;
+                            got++;
+                            break;
+                        }
+                    }
+                }
+                return got;
+            }
+
+            // Proses tiap referensi
             for (var t = 0; t < tlist.count; t++) {
-                // Isi targetLayers = REFERENCE, bukan descriptor. Bentuknya
-                // identifier (id layer) atau index/enumerated -> diterjemahkan.
                 var layerId = -1;
                 try {
                     var ref = tlist.getReference(t);
@@ -129,10 +159,17 @@
                     if (form === ReferenceFormType.IDENTIFIER) {
                         layerId = ref.getIdentifier();
                     } else if (form === ReferenceFormType.INDEX) {
-                        var idx = ref.getIndex(); // 1 = paling atas
-                        if (idx >= 1 && idx <= doc.layers.length) layerId = doc.layers[idx - 1].id;
+                        var idx = ref.getIndex();
+                        // INDEX 0 = background, 1 = layer pertama di atas BG, dst.
+                        // doc.layers: 0=teratas, N-1=background.
+                        // Jadi INDEX i -> doc.layers[doc.layers.length - 1 - i]
+                        // (untuk i > 0). INDEX 0 -> background = doc.layers[last].
+                        if (idx === 0) {
+                            layerId = doc.layers[doc.layers.length - 1].id;
+                        } else if (idx >= 1 && idx < doc.layers.length) {
+                            layerId = doc.layers[doc.layers.length - idx].id;
+                        }
                     } else {
-                        // enumerated (mis. target aktif) -> pakai layer aktif
                         layerId = doc.activeLayer ? doc.activeLayer.id : -1;
                     }
                 } catch (e1) {
@@ -151,21 +188,8 @@
 
     selectionCount = readSelectionFromDescriptor();
 
-    if (selectionCount === 0) {
-        try {
-            var sel = doc.activeLayers;
-            if (sel && sel.length > 0) {
-                for (var s = 0; s < sel.length; s++) {
-                    selectedIds[sel[s].id] = true;
-                    selectionCount++;
-                }
-            }
-        } catch (e) {
-            selectionCount = 0;
-        }
-    }
-
-    // Hanya satu layer = keadaan default, rekam semua supaya perilaku lama utuh.
+    // Satu referensi = hanya layer aktif (keadaan default, bukan multi-select).
+    // Rekam semua layer supaya perilaku lama utuh.
     if (selectionCount <= 1) {
         selectedIds = {};
         selectionCount = 0;
