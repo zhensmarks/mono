@@ -3,10 +3,10 @@
     /*
         C-REDAKSI.jsx
         Fitur: Otomatisasi Redaksi & Seleksi Warna
-        ALUR BARU: script dibuka -> langsung tampil daftar dokumen (dokumen aktif sudah terpilih)
-                   -> klik PROSES (yang dipilih) atau PROSES SEMUA (semua dokumen aktif).
-                   Tidak ada lagi window awal berisi tombol
-                   REDAKSI / REDAKSI TERPILIH / HIDE REDAKSI.
+        ALUR BARU: script dibuka -> daftar dokumen digroup per folder (gaya OPEN PSD.jsx).
+                   Dokumen aktif sudah terpilih; KLIK NAMA FOLDER = semua file di folder itu ikut terpilih.
+                   Tombol: PROSES (yang terpilih) atau PROSES SEMUA (semua dokumen terbuka).
+                   Tidak ada checkbox folder/urut, tidak ada window awal REDAKSI/HIDE.
 
         Options:
         - MODE: REDAKSI (ganti layer REDAKSI SEKOLAH) | HIDE REDAKSI (sembunyikan layer)
@@ -166,7 +166,7 @@
             } catch (err) { alert("Main Error: " + err); }
         }
 
-        // === UI: satu window, langsung daftar dokumen ===
+        // === UI: satu window, daftar dokumen digroup per folder (gaya OPEN PSD.jsx) ===
         var w = new Window("dialog", "REDAKSI");
         w.orientation = "column";
         w.alignChildren = ["fill", "top"];
@@ -186,85 +186,192 @@
         var cbColorRange = pnlOptions.add("checkbox", undefined, "COLORRANGE");
         var cbManasik = pnlOptions.add("checkbox", undefined, "MANASIK");
 
-        w.add("statictext", undefined, "Pilih dokumen (Ctrl/Shift untuk multi pilih):");
+        var stInfo = w.add("statictext", undefined, "Dokumen terbuka:");
+        var listbox = w.add("listbox", [0, 0, 430, 260], [], { multiselect: true });
 
-        var listbox = w.add("listbox", [0, 0, 400, 220], [], { multiselect: true });
+        // === GROUPING: dokumen dikelompokkan per folder (sama seperti OPEN PSD.jsx) ===
+        // Nama folder dari Photoshop masih URL-encoded (spasi jadi %20), jadi di-decode.
+        function amanDecode(s) {
+            try { return decodeURI(String(s)); } catch (e) { return String(s); }
+        }
 
-        var grpOptions = w.add("group");
-        grpOptions.orientation = "row";
-        grpOptions.alignChildren = ["left", "center"];
-        grpOptions.spacing = 15;
-        var cbShowFolder = grpOptions.add("checkbox", undefined, "Tampilkan Nama Folder");
-        var cbSortFolder = grpOptions.add("checkbox", undefined, "Urutkan berdasarkan Folder");
+        function folderInfoOf(doc) {
+            try {
+                if (doc.path) return { key: doc.path.fsName, label: amanDecode(doc.path.name) };
+            } catch (e) { }
+            return { key: "(BELUM DISIMPAN)", label: "(Belum Disimpan)" };
+        }
 
-        function populateList() {
+        function bandingAbjad(a, b) {
+            var x = a.toLowerCase(), y = b.toLowerCase();
+            if (x < y) return -1;
+            if (x > y) return 1;
+            return 0;
+        }
+
+        function collectGroups() {
+            var groups = [];
+            var posisi = {};
             var i;
-            var selectedIndices = {};
-            for (i = 0; i < listbox.items.length; i++) {
-                if (listbox.items[i].selected && listbox.items[i].originalIndex !== undefined) {
-                    selectedIndices[listbox.items[i].originalIndex] = true;
+            for (i = 0; i < app.documents.length; i++) {
+                var doc = app.documents[i];
+                var fi = folderInfoOf(doc);
+                if (!(fi.key in posisi)) {
+                    posisi[fi.key] = groups.length;
+                    groups.push({ key: fi.key, label: fi.label, docs: [] });
+                }
+                groups[posisi[fi.key]].docs.push({ index: i, doc: doc, name: doc.name });
+            }
+
+            // Folder urut abjad, file di dalam folder urut abjad
+            groups.sort(function (a, b) { return bandingAbjad(a.label, b.label); });
+            for (i = 0; i < groups.length; i++) {
+                groups[i].docs.sort(function (a, b) { return bandingAbjad(a.name, b.name); });
+            }
+
+            // Nama folder kembar (beda path) -> kasih nomor biar jelas
+            var hitung = {};
+            var j;
+            for (j = 0; j < groups.length; j++) {
+                var lbl = groups[j].label.toLowerCase();
+                hitung[lbl] = (hitung[lbl] || 0) + 1;
+            }
+            var urut = {};
+            for (j = 0; j < groups.length; j++) {
+                var kunci = groups[j].label.toLowerCase();
+                if (hitung[kunci] > 1) {
+                    urut[kunci] = (urut[kunci] || 0) + 1;
+                    groups[j].tampil = groups[j].label + " (" + urut[kunci] + ")";
+                } else {
+                    groups[j].tampil = groups[j].label;
                 }
             }
-            if (listbox.items.length === 0) {
-                // Default: dokumen aktif sudah terpilih
-                for (i = 0; i < app.documents.length; i++) {
-                    if (app.documents[i] === app.activeDocument) {
-                        selectedIndices[i] = true;
+            return groups;
+        }
+
+        var treeItems = [];
+        var sedangSusun = false;
+
+        function buildList() {
+            sedangSusun = true;
+            listbox.removeAll();
+            treeItems = [];
+
+            var groups = collectGroups();
+            var g, f;
+            for (g = 0; g < groups.length; g++) {
+                var grp = groups[g];
+                var judul = "[ " + grp.tampil + " ]   " + grp.docs.length + " file";
+                var header = listbox.add("item", judul);
+                header.helpTip = grp.key + "  (klik folder = pilih semua file di dalamnya)";
+                header.isFolderHeader = true;
+
+                var anak = [];
+                for (f = 0; f < grp.docs.length; f++) {
+                    var d = grp.docs[f];
+                    var item = listbox.add("item", "     " + d.name);
+                    item.originalIndex = d.index;
+                    item.helpTip = d.doc.fullName;
+                    anak.push(item);
+                }
+                header.childrenRefs = anak;
+                treeItems.push({ header: header, children: anak, group: grp });
+            }
+
+            // Dokumen aktif otomatis terpilih (seperti sebelumnya)
+            pilihDokumenAktif();
+            sedangSusun = false;
+            updateInfo();
+        }
+
+        function pilihDokumenAktif() {
+            var target = null;
+            var g, f;
+            for (g = 0; g < treeItems.length; g++) {
+                for (f = 0; f < treeItems[g].children.length; f++) {
+                    var it = treeItems[g].children[f];
+                    if (it.originalIndex !== undefined && app.documents[it.originalIndex] === app.activeDocument) {
+                        target = it;
                         break;
                     }
                 }
+                if (target) break;
             }
-
-            // Gather documents data
-            var itemsData = [];
-            for (i = 0; i < app.documents.length; i++) {
-                var doc = app.documents[i];
-                var folderName = "";
-                try {
-                    if (doc.path) folderName = doc.path.name;
-                } catch (e) {
-                    folderName = "Belum Disimpan";
-                }
-                itemsData.push({ index: i, name: doc.name, folderName: folderName });
+            if (!target && treeItems.length > 0 && treeItems[0].children.length > 0) {
+                target = treeItems[0].children[0];
             }
-
-            // Sort by folder name if checked
-            if (cbSortFolder.value) {
-                itemsData.sort(function (a, b) {
-                    var fA = a.folderName.toLowerCase();
-                    var fB = b.folderName.toLowerCase();
-                    if (fA < fB) return -1;
-                    if (fA > fB) return 1;
-
-                    var nA = a.name.toLowerCase();
-                    var nB = b.name.toLowerCase();
-                    if (nA < nB) return -1;
-                    if (nA > nB) return 1;
-                    return 0;
-                });
-            }
-
-            listbox.removeAll();
-            for (i = 0; i < itemsData.length; i++) {
-                var itemData = itemsData[i];
-                var displayName = itemData.name;
-                if (cbShowFolder.value) {
-                    if (itemData.folderName === "Belum Disimpan") {
-                        displayName = itemData.name + " (Belum Disimpan)";
-                    } else {
-                        displayName = itemData.name + " (" + itemData.folderName + ")";
-                    }
-                }
-
-                var item = listbox.add("item", displayName);
-                item.originalIndex = itemData.index;
-                if (selectedIndices[itemData.index]) item.selected = true;
-            }
+            if (target) listbox.selection = [target];
         }
 
-        cbShowFolder.onClick = populateList;
-        cbSortFolder.onClick = populateList;
-        populateList();
+        function daftarTerpilih() {
+            var sel = [];
+            var i;
+            for (i = 0; i < listbox.items.length; i++) {
+                if (listbox.items[i].selected) sel.push(listbox.items[i]);
+            }
+            return sel;
+        }
+
+        function totalFile() {
+            var n = 0, g;
+            for (g = 0; g < treeItems.length; g++) n += treeItems[g].children.length;
+            return n;
+        }
+
+        function jumlahDipilih() {
+            var sel = daftarTerpilih();
+            var n = 0, i;
+            for (i = 0; i < sel.length; i++) {
+                if (sel[i].originalIndex !== undefined) n++;
+            }
+            return n;
+        }
+
+        function updateInfo() {
+            var nDipilih = jumlahDipilih();
+            stInfo.text = "Dokumen terbuka: " + totalFile() + " file di " + treeItems.length + " folder" +
+                (nDipilih > 0 ? "  -  " + nDipilih + " dipilih" : "");
+        }
+
+        // Klik folder header = otomatis pilih SEMUA file di folder itu
+        var sedangPilih = false;
+        listbox.onChange = function () {
+            if (sedangSusun || sedangPilih) return;
+            sedangPilih = true;
+            try {
+                var sel = daftarTerpilih();
+                var tambahan = [];
+                var i, k;
+                for (i = 0; i < sel.length; i++) {
+                    if (!sel[i].isFolderHeader) continue;
+                    var anak = sel[i].childrenRefs || [];
+                    for (k = 0; k < anak.length; k++) {
+                        if (!anak[k].selected) tambahan.push(anak[k]);
+                    }
+                }
+                if (tambahan.length > 0) {
+                    var baru = [];
+                    for (i = 0; i < sel.length; i++) baru.push(sel[i]);
+                    for (k = 0; k < tambahan.length; k++) baru.push(tambahan[k]);
+                    listbox.selection = baru;
+                }
+            } catch (eSel) { }
+            sedangPilih = false;
+            updateInfo();
+        };
+
+        function indeksTerpilih() {
+            var sel = daftarTerpilih();
+            var out = [];
+            var i;
+            for (i = 0; i < sel.length; i++) {
+                if (sel[i].originalIndex !== undefined) out.push(sel[i].originalIndex);
+            }
+            out.sort(function (a, b) { return a - b; });
+            return out;
+        }
+
+        buildList();
 
         var grpBtns = w.add("group");
         grpBtns.orientation = "row";
@@ -273,41 +380,34 @@
         var btnRunAll = grpBtns.add("button", undefined, "PROSES SEMUA");
         var btnCancel = grpBtns.add("button", undefined, "Batal");
 
-        btnRun.onClick = function () {
-            var mode = (ddMode.selection && ddMode.selection.index === 1) ? 2 : 3;
-            var useColorRange = (cbColorRange.value === true);
-            var useManasik = (cbManasik.value === true);
+        function ambilOpsi() {
+            return {
+                mode: (ddMode.selection && ddMode.selection.index === 1) ? 2 : 3,
+                colorRange: (cbColorRange.value === true),
+                manasik: (cbManasik.value === true)
+            };
+        }
 
-            var selectedDocs = [];
-            for (var i = 0; i < listbox.items.length; i++) {
-                if (listbox.items[i].selected && listbox.items[i].originalIndex !== undefined) {
-                    selectedDocs.push(listbox.items[i].originalIndex);
-                }
-            }
-            if (selectedDocs.length === 0) {
-                alert("Pilih minimal satu dokumen, atau pakai PROSES SEMUA.");
+        btnRun.onClick = function () {
+            var o = ambilOpsi();
+            var pilih = indeksTerpilih();
+            if (pilih.length === 0) {
+                alert("Pilih folder atau file dulu, atau pakai PROSES SEMUA.");
                 return;
             }
-            // Urut sesuai tab dokumen
-            selectedDocs.sort(function (a, b) { return a - b; });
-
             w.close();
-            processAction(mode, false, useColorRange, useManasik, selectedDocs);
+            processAction(o.mode, false, o.colorRange, o.manasik, pilih);
         };
 
         // PROSES SEMUA = BATCH: semua dokumen yang terbuka, tanpa perlu pilih di daftar
         btnRunAll.onClick = function () {
-            var mode = (ddMode.selection && ddMode.selection.index === 1) ? 2 : 3;
-            var useColorRange = (cbColorRange.value === true);
-            var useManasik = (cbManasik.value === true);
-
+            var o = ambilOpsi();
             var jumlah = app.documents.length;
             if (jumlah > 1) {
                 if (!confirm("Proses SEMUA " + jumlah + " dokumen yang terbuka?")) return;
             }
-
             w.close();
-            processAction(mode, true, useColorRange, useManasik, []);
+            processAction(o.mode, true, o.colorRange, o.manasik, []);
         };
 
         btnCancel.onClick = function () { w.close(); };
