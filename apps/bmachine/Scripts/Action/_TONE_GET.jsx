@@ -7,8 +7,17 @@
  *
  * Fleksibel: bukan hanya adjustment layer. Semua jenis layer bisa direkam
  * (layer gambar biasa, teks, shape, smart object, fill layer, adjustment).
- * Yang direkam = layer yang sedang DIPILIH user di panel Layers; kalau tidak
- * ada yang dipilih, semua layer di dokumen aktif.
+ *
+ * Prinsip sama dengan "copy logo ke DOC": yang disalin PERSIS aset yang
+ * sedang dipilih user di panel Layers - satu layer terpilih berarti satu
+ * layer itu saja, tiga layer terpilih berarti tiga layer itu.
+ *
+ * Cara kerja:
+ *   1. Photoshop sendiri yang menyalin SELEKSI (executeAction "Dplc" dengan
+ *      referensi Lyr/Ordn/Trgt). Tidak ada penerjemahan nomor index, jadi
+ *      tidak ada kemungkinan salah pilih atau cuma dapat satu layer.
+ *   2. Daftar layer untuk tab TONE dibaca dari ISI DOKUMEN CACHE, sehingga
+ *      yang tampil di UI selalu identik dengan yang dikirim SEND.
  *
  * Kenapa cache PSD, bukan JSON parameter:
  *   - Layer adjustment legacy (Curves/Levels/Hue-Sat/Color Balance/Selective
@@ -16,12 +25,12 @@
  *     "legacyContentData" (raw), bukan descriptor objek.
  *   - Rebuild dari data itu via "Mk  " (AdjL) gagal: "program error".
  *   - Satu-satunya cara mempertahankan isi layer 100% sama adalah membiarkan
- *     Photoshop sendiri yang menyalinnya (executeAction "Dplc").
+ *     Photoshop sendiri yang menyalinnya.
  *
  * Catatan ExtendScript:
  *   - executeActionGet hanya bekerja untuk dokumen AKTIF.
- *   - "Dplc" menaruh layer hasil salin di posisi paling atas dokumen tujuan,
- *     jadi salin dari layer paling bawah ke paling atas agar urutan sama.
+ *   - saveAs menyimpan dokumen AKTIF, jadi dokumen cache harus diaktifkan
+ *     sebelum menyimpan.
  */
 
 (function () {
@@ -52,7 +61,7 @@
 
     function writeResult(errorText, sourceName, layerParts, cachePath, mode) {
         var json = "{\n";
-        json += "  \"version\": 3,\n";
+        json += "  \"version\": 4,\n";
         json += "  \"error\": \"" + escapeJson(errorText) + "\",\n";
         json += "  \"source\": \"" + escapeJson(sourceName) + "\",\n";
         json += "  \"mode\": \"" + escapeJson(mode == null ? "" : mode) + "\",\n";
@@ -100,31 +109,60 @@
     }
 
     var doc = app.activeDocument;
-    app.activeDocument = doc;
 
-    // Membaca layer yang dipilih user di panel Layers.
-    //
-    // PASTE TONE meniru cara "copy logo ke DOC": yang disalin PERSIS aset yang
-    // sedang dipilih, tidak pernah "semua layer". Jadi satu layer terpilih
-    // pun tetap hanya layer itu yang direkam (bukan seluruh dokumen).
-    //
-    // Sumber: "targetLayers" dari descriptor dokumen. Setiap item berupa
-    // REFERENCE, bentuknya IDENTIFIER (id layer) atau INDEX (posisi 1-based
-    // dihitung dari paling bawah, 0 = background).
-    var selectedIds = {};
-    var selectionCount = 0;
+    // --- 1. Siapkan dokumen cache (timpa yang lama) ---
+    for (var c = app.documents.length - 1; c >= 0; c--) {
+        if (app.documents[c].name === "TONE_CACHE") {
+            try { app.documents[c].close(SaveOptions.DONOTSAVECHANGES); } catch (e) { }
+        }
+    }
 
-    function readSelectionFromDescriptor() {
+    var cacheDoc = null;
+    try {
+        cacheDoc = app.documents.add(200, 200, 72, "TONE_CACHE", NewDocumentMode.RGB, DocumentFill.TRANSPARENT);
+    } catch (e) {
+        writeResult("cache-create-failed: " + e.message, doc.name, [], "", "");
+        return;
+    }
+
+    // layer default bawaan dokumen baru; dibuang setelah salinan masuk
+    var defaultLayerId = -1;
+    try { defaultLayerId = cacheDoc.layers[0].id; } catch (e) { defaultLayerId = -1; }
+
+
+    // Salin satu layer berdasarkan id ke dokumen cache.
+    function copyLayerById(layerId) {
+        try {
+            app.activeDocument = doc;
+            var dsc = new ActionDescriptor();
+            var rNull = new ActionReference();
+            rNull.putIdentifier(charIDToTypeID("Lyr "), layerId);
+            dsc.putReference(charIDToTypeID("null"), rNull);
+            var rTo = new ActionReference();
+            rTo.putName(charIDToTypeID("Dcmn"), cacheDoc.name);
+            dsc.putReference(charIDToTypeID("T   "), rTo);
+            dsc.putBoolean(charIDToTypeID("Mrgd"), false);
+            executeAction(charIDToTypeID("Dplc"), dsc, DialogModes.NO);
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    // Terjemahkan "targetLayers" jadi daftar id layer (urutan atas -> bawah).
+    // INDEX dihitung 1-based dari paling bawah, 0 = background:
+    //   posisi = (doc.layers.length - 1) - idx
+    // Terbukti di PS 2020: CC(0)->3, BB(1)->2, AA(2)->1, BG(3)->0.
+    function resolveSelectedIds() {
+        var ids = [];
         try {
             var dref = new ActionReference();
             dref.putEnumerated(charIDToTypeID("Dcmn"), charIDToTypeID("Ordn"), charIDToTypeID("Trgt"));
             var ddesc = executeActionGet(dref);
             var kTargets = stringIDToTypeID("targetLayers");
-            if (!ddesc.hasKey(kTargets)) return 0;
+            if (!ddesc.hasKey(kTargets)) return ids;
             var tlist = ddesc.getList(kTargets);
-            var got = 0;
-
-            // Proses tiap referensi
+            var seen = {};
             for (var t = 0; t < tlist.count; t++) {
                 var layerId = -1;
                 try {
@@ -133,104 +171,102 @@
                     if (form === ReferenceFormType.IDENTIFIER) {
                         layerId = ref.getIdentifier();
                     } else if (form === ReferenceFormType.INDEX) {
-                        // INDEX dihitung 1-based dari paling bawah, 0 = background.
-                        // doc.layers urut atas->bawah, jadi:
-                        //   posisi = (doc.layers.length - 1) - idx
-                        // Terbukti: CC(0)->3, BB(1)->2, AA(2)->1, BG(3)->0.
                         var idx = ref.getIndex();
                         if (idx >= 0 && idx <= doc.layers.length - 1) {
                             layerId = doc.layers[doc.layers.length - 1 - idx].id;
                         }
-                    } else {
-                        // Bentuk referensi lain tidak dikenal: jangan menebak,
-                        // biarkan fallback layer aktif yang menangani.
-                        layerId = -1;
                     }
-                } catch (e1) {
-                    layerId = -1;
+                } catch (e1) { layerId = -1; }
+                if (layerId > 0 && !seen[layerId]) {
+                    seen[layerId] = true;
+                    ids.push(layerId);
                 }
-                if (layerId > 0) {
-                    selectedIds[layerId] = true;
-                    got++;
-                }
-            }
-            return got;
-        } catch (e) {
-            return 0;
-        }
-    }
-
-    selectionCount = readSelectionFromDescriptor();
-
-    // Descriptor tidak memberi referensi apa pun: pakai layer aktif sebagai
-    // satu-satunya pilihan. Photoshop selalu punya layer aktif, jadi hasilnya
-    // tetap "yang dipilih", bukan seluruh dokumen.
-    if (selectionCount === 0) {
-        try {
-            if (doc.activeLayer) {
-                selectedIds[doc.activeLayer.id] = true;
-                selectionCount = 1;
             }
         } catch (e) { }
+        return ids;
     }
 
-    // --- 1. Kumpulkan layer (urutan visual: atas -> bawah) ---
-    var found = [];
-
-    function record(lyr, depth) {
-        var rawOpct = 100;
-        var visible = true;
-        var desc = null;
-        try {
-            var ref = new ActionReference();
-            ref.putIdentifier(charIDToTypeID("Lyr "), lyr.id);
-            desc = executeActionGet(ref);
-        } catch (e) { desc = null; }
-        if (desc) {
-            try { rawOpct = desc.getUnitDoubleValue(charIDToTypeID("Opct")); } catch (e) { rawOpct = 100; }
-            try { visible = desc.getBoolean(charIDToTypeID("Vsbl")); } catch (e) { visible = true; }
-        }
-
-        var kindText = "";
-        try { kindText = String(lyr.kind); } catch (e) { kindText = ""; }
-
-        var name = "";
-        try { name = String(lyr.name); } catch (e) { name = ""; }
-
-        found.push({
-            id: lyr.id,
-            name: name,
-            kindText: kindText,
-            rawOpacity: rawOpct,
-            visible: visible,
-            depth: depth
-        });
-    }
-
-    function walk(container, depth, onlySelected) {
-        for (var i = 0; i < container.length; i++) {
-            var lyr = container[i];
-            if (onlySelected && !selectedIds[lyr.id]) {
-                // grup yang dipilih: turun ke isinya
-                if (lyr.typename === "LayerSet" && onlySelected) {
-                    walk(lyr.layers, depth + 1, onlySelected);
-                }
-                continue;
-            }
-            if (lyr.typename === "LayerSet") {
-                // Grup yang dipilih: semua isinya ikut direkam (jangan difilter
-                // lagi, karena targetLayers hanya menyebut id grupnya).
-                walk(lyr.layers, depth + 1, false);
-                continue;
-            }
-            record(lyr, depth);
-        }
-    }
-
+    // --- 2. Minta Photoshop menyalin SELEKSI (bukan seluruh dokumen) ---
+    // Referensi "Lyr " + ordinal "Trgt" = semua layer yang sedang dipilih.
+    // Kalau user hanya memilih satu layer, hanya layer itu yang tersalin.
+    var copiedOk = false;
     try {
-        walk(doc.layers, 0, selectionCount > 0);
-    } catch (e) {
-        writeResult("walk-failed: " + e.message, doc.name, [], "", "");
+        app.activeDocument = doc;
+        var dsc = new ActionDescriptor();
+        var rNull = new ActionReference();
+        rNull.putEnumerated(charIDToTypeID("Lyr "), charIDToTypeID("Ordn"), charIDToTypeID("Trgt"));
+        dsc.putReference(charIDToTypeID("null"), rNull);
+        var rTo = new ActionReference();
+        rTo.putName(charIDToTypeID("Dcmn"), cacheDoc.name);
+        dsc.putReference(charIDToTypeID("T   "), rTo);
+        dsc.putBoolean(charIDToTypeID("Mrgd"), false);
+        executeAction(charIDToTypeID("Dplc"), dsc, DialogModes.NO);
+        copiedOk = true;
+    } catch (e1) {
+        copiedOk = false;
+    }
+
+    // --- 3. Buang layer default kalau sudah ada salinan ---
+    app.activeDocument = cacheDoc;
+    if (cacheDoc.layers.length > 1 && defaultLayerId > 0) {
+        try {
+            var rDel = new ActionReference();
+            rDel.putIdentifier(charIDToTypeID("Lyr "), defaultLayerId);
+            var dDel = new ActionDescriptor();
+            dDel.putReference(charIDToTypeID("null"), rDel);
+            executeAction(charIDToTypeID("Dlt "), dDel, DialogModes.NO);
+        } catch (e2) { }
+    }
+
+    // --- 3b. Cadangan: kalau "Dplc" seleksi hanya menyalin satu layer,
+    // salin satu per satu berdasarkan id dari targetLayers. ---
+    var inCache = 0;
+    for (var cc = 0; cc < cacheDoc.layers.length; cc++) {
+        if (cacheDoc.layers[cc].id !== defaultLayerId) inCache++;
+    }
+    if (copiedOk && inCache <= 1) {
+        var ids = resolveSelectedIds();
+        if (ids.length > 1) {
+            // kosongkan cache dulu supaya isinya persis = id terpilih
+            app.activeDocument = cacheDoc;
+            while (cacheDoc.layers.length > 0) {
+                try { cacheDoc.layers[0].remove(); } catch (e3) { break; }
+            }
+            // doc.layers urut atas->bawah; salin dari bawah ke atas supaya
+            // urutan di cache sama dengan urutan di dokumen sumber.
+            for (var od = doc.layers.length - 1; od >= 0; od--) {
+                for (var ii = 0; ii < ids.length; ii++) {
+                    if (doc.layers[od].id === ids[ii]) copyLayerById(ids[ii]);
+                }
+            }
+        }
+    }
+
+    // --- 4. Daftar layer = isi dokumen cache (urutan atas -> bawah) ---
+    var found = [];
+    try {
+        for (var i = 0; i < cacheDoc.layers.length; i++) {
+            var lyr = cacheDoc.layers[i];
+            var item = { name: "", kindText: "", rawOpacity: 100, visible: true, depth: 0 };
+
+            try { item.name = String(lyr.name); } catch (e) { item.name = ""; }
+            try {
+                if (lyr.typename === "LayerSet") item.kindText = "LayerKind.LAYERGROUP";
+                else item.kindText = String(lyr.kind);
+            } catch (e) { item.kindText = ""; }
+
+            try {
+                var ref = new ActionReference();
+                ref.putIdentifier(charIDToTypeID("Lyr "), lyr.id);
+                var desc = executeActionGet(ref);
+                try { item.rawOpacity = desc.getUnitDoubleValue(charIDToTypeID("Opct")); } catch (e) { item.rawOpacity = 100; }
+                try { item.visible = desc.getBoolean(charIDToTypeID("Vsbl")); } catch (e) { item.visible = true; }
+            } catch (e) { }
+
+            found.push(item);
+        }
+    } catch (eWalk) {
+        writeResult("walk-failed: " + eWalk.message, doc.name, [], "", "");
         return;
     }
 
@@ -245,9 +281,11 @@
         found[ms].opacity = Math.round(pct * 100) / 100;
     }
 
-    var mode = selectionCount > 0 ? "selection" : "all";
+    var mode = "selection";
 
-    if (found.length === 0) {
+    if (found.length === 0 || !copiedOk) {
+        try { cacheDoc.close(SaveOptions.DONOTSAVECHANGES); } catch (e) { }
+        try { app.activeDocument = doc; } catch (e) { }
         try { if (cacheFile.exists) cacheFile.remove(); } catch (e) { }
         // pakai kode lama "no-adjustment" supaya exe versi sebelumnya tetap
         // menampilkan pesan yang benar
@@ -255,51 +293,14 @@
         return;
     }
 
-    // --- 2. Siapkan dokumen cache (timpa yang lama) ---
-    for (var c = app.documents.length - 1; c >= 0; c--) {
-        if (app.documents[c].name === "TONE_CACHE") {
-            try { app.documents[c].close(SaveOptions.DONOTSAVECHANGES); } catch (e) { }
-        }
-    }
-
-    var cacheDoc = null;
-    try {
-        cacheDoc = app.documents.add(200, 200, 72, "TONE_CACHE", NewDocumentMode.RGB, DocumentFill.TRANSPARENT);
-    } catch (e) {
-        writeResult("cache-create-failed: " + e.message, doc.name, [], "", mode);
-        return;
-    }
-
-    // --- 3. Salin layer dari bawah ke atas supaya urutan akhir sama ---
-    var copied = 0;
-    for (var k = found.length - 1; k >= 0; k--) {
-        try {
-            app.activeDocument = doc;
-            var dsc = new ActionDescriptor();
-            var rNull = new ActionReference();
-            rNull.putIdentifier(charIDToTypeID("Lyr "), found[k].id);
-            dsc.putReference(charIDToTypeID("null"), rNull);
-            var rTo = new ActionReference();
-            rTo.putName(charIDToTypeID("Dcmn"), cacheDoc.name);
-            dsc.putReference(charIDToTypeID("T   "), rTo);
-            dsc.putBoolean(charIDToTypeID("Mrgd"), false);
-            executeAction(charIDToTypeID("Dplc"), dsc, DialogModes.NO);
-            copied++;
-        } catch (e) {
-            // satu layer gagal tidak membatalkan sisanya
-        }
-    }
-
-    // --- 4. Simpan cache PSD (timpa) lalu tutup dokumen cache ---
+    // --- 5. Simpan cache PSD (timpa) lalu tutup dokumen cache ---
     var saveError = "";
     try {
         var psd = new PhotoshopSaveOptions();
         psd.layers = true;
         psd.alphaChannels = true;
         psd.embedColorProfile = false;
-        // WAJIB: saveAs menyimpan dokumen AKTIF. Setelah loop salin,
-        // dokumen aktif = dokumen sumber, jadi tanpa baris ini yang tersimpan
-        // adalah dokumen sumber utuh (semua layer), bukan cache pilihan user.
+        // WAJIB: saveAs menyimpan dokumen AKTIF, yaitu dokumen cache.
         app.activeDocument = cacheDoc;
         cacheDoc.saveAs(cacheFile, psd, true, Extension.LOWERCASE);
     } catch (e) {
@@ -314,7 +315,7 @@
         return;
     }
 
-    // --- 5. Tulis metadata untuk daftar di UI ---
+    // --- 6. Tulis metadata untuk daftar di UI ---
     var parts = [];
     for (var p = 0; p < found.length; p++) {
         var f = found[p];

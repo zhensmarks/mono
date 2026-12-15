@@ -449,16 +449,17 @@ public class TonePanelRegressionTests
         Assert.Contains("nameHex", get);
         Assert.Contains("kind", get);
         Assert.Contains("Dplc", get);
-        // Disalin dari layer paling bawah ke atas supaya urutan akhir sama.
-        Assert.Contains("k--", get);
+        // Yang disalin = SELEKSI di panel Layers (referensi Lyr/Ordn/Trgt),
+        // bukan seluruh dokumen dan bukan hasil terjemahan nomor index.
+        Assert.Contains("putEnumerated(charIDToTypeID(\"Lyr \"), charIDToTypeID(\"Ordn\"), charIDToTypeID(\"Trgt\"))", get);
         Assert.DoesNotContain("toStream()", get);
         // Fleksibel: layer biasa/teks/shape/smart object ikut direkam, bukan
         // hanya adjustment layer, dan user boleh memilih layer mana saja.
         // doc.activeLayers tidak dipakai: di PS 2020 properti itu undefined.
         Assert.DoesNotContain("doc.activeLayers", get);
-        // Pilihan layer dibaca dari descriptor dokumen (targetLayers):
-        // doc.activeLayers sering balik semua layer walau user memilih sebagian.
-        Assert.Contains("targetLayers", get);
+        // Daftar layer di UI dibaca dari isi dokumen cache supaya selalu sama
+        // dengan yang dikirim SEND.
+        Assert.Contains("cacheDoc.layers", get);
         Assert.Contains("cacheIndex", get);
         // saveAs menyimpan dokumen AKTIF: tanpa baris ini yang tersimpan
         // adalah dokumen sumber utuh (semua layer), bukan cache pilihan user.
