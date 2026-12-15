@@ -15,6 +15,7 @@ public class DocPanelStatePolicyTests
     [InlineData(2, false, false)]
     [InlineData(3, false, true)]
     [InlineData(3, true, false)]
+    [InlineData(4, false, false)]
     public void DocTabIsVisibleOnlyWhenSelectedAndDocked(
         int selectedMode,
         bool isFloating,
@@ -66,10 +67,10 @@ public class DocPanelStatePolicyTests
 public class PanelNavigationLayoutTests
 {
     [Theory]
-    [InlineData(true, true, 3)]
-    [InlineData(true, false, 2)]
-    [InlineData(false, true, 3)]
-    [InlineData(false, false, 2)]
+    [InlineData(true, true, 4)]
+    [InlineData(true, false, 3)]
+    [InlineData(false, true, 4)]
+    [InlineData(false, false, 3)]
     public void HiddenTabsCollapseAndRemainingSlotsKeepEqualStarWidths(
         bool explorerVisible,
         bool docVisible,
@@ -126,7 +127,7 @@ public class NavigationVisualRegressionTests
         var view = ReadRepoFile("apps/bmachine/src/BMachine.UI/Views/LogPanelSidebar.axaml");
 
         Assert.Contains("BorderBrush=\"{DynamicResource NavigationDividerBrush}\"", view);
-        Assert.Contains("ColumnDefinitions=\"Auto,Auto,*,*,*\"", view);
+        Assert.Contains("ColumnDefinitions=\"Auto,Auto,*,*,*,*\"", view);
         Assert.DoesNotContain("MinWidth=\"336\"", view);
         Assert.DoesNotContain("ScrollViewer HorizontalScrollBarVisibility=\"Auto\"", view);
         Assert.Contains("x:Name=\"ExplorerLogSeparator\"", view);
@@ -134,6 +135,9 @@ public class NavigationVisualRegressionTests
         Assert.Contains("IsVisible=\"{Binding IsOutputExplorerVisible}\"", view);
         Assert.Contains("x:Name=\"DocPanelTab\"", view);
         Assert.Contains("Text=\"DOC\" Classes=\"navLabel\"", view);
+        // TONE duduk tepat di sebelah DOC.
+        Assert.Contains("x:Name=\"TonePanelTab\"", view);
+        Assert.Contains("Text=\"TONE\" Classes=\"navLabel\"", view);
         Assert.Contains("IsVisible=\"{Binding !BatchVM.IsDocFloating}\"", view);
     }
 
@@ -375,5 +379,62 @@ public class NavigationVisualRegressionTests
 
         // Baris tombol tab BATCH menghormati status itu.
         Assert.Contains("if (hasAlias && !config!.Enabled) continue;", batch);
+    }
+}
+
+public class TonePanelRegressionTests
+{
+    private static string ReadRepoFile(string relativePath)
+    {
+        var current = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
+        while (current is not null)
+        {
+            if (System.IO.File.Exists(System.IO.Path.Combine(current.FullName, "WORKSPACES.md")))
+                return System.IO.File.ReadAllText(System.IO.Path.Combine(current.FullName, relativePath));
+            current = current.Parent;
+        }
+
+        throw new System.IO.DirectoryNotFoundException("Could not locate the mono repository root from the test output directory.");
+    }
+
+    [Fact]
+    public void ToneModeIsDedicatedAndDoesNotShowTheDocPanel()
+    {
+        Assert.Equal(4, DocPanelStatePolicy.ToneActivityMode);
+        Assert.NotEqual(DocPanelStatePolicy.DocActivityMode, DocPanelStatePolicy.ToneActivityMode);
+        Assert.False(DocPanelStatePolicy.IsVisibleInPanel(DocPanelStatePolicy.ToneActivityMode, isFloating: false));
+        Assert.False(DocPanelStatePolicy.IsVisibleInPanel(DocPanelStatePolicy.ToneActivityMode, isFloating: true));
+    }
+
+    [Fact]
+    public void TonePanelExposesPasteSendAndPerTabLayers()
+    {
+        var view = ReadRepoFile("apps/bmachine/src/BMachine.UI/Views/TonePanelView.axaml");
+
+        Assert.Contains("{Binding BatchVM.PasteToneCommand}", view);
+        Assert.Contains("{Binding BatchVM.SendToneCommand}", view);
+        Assert.Contains("{Binding BatchVM.ActiveToneTab.Layers}", view);
+        Assert.Contains("{Binding BatchVM.ToneTabs}", view);
+        Assert.Contains("Text=\"PASTE TONE\"", view);
+        Assert.Contains("Text=\"SEND TONE\"", view);
+        Assert.Contains("{Binding !BatchVM.HasToneLayers}", view);
+    }
+
+    [Fact]
+    public void ToneScriptsKeepTheRoundTripFieldContract()
+    {
+        var get = ReadRepoFile("apps/bmachine/Scripts/Action/_TONE_GET.jsx");
+        Assert.Contains("/BMachine.v2/tone_capture.json", get);
+        Assert.Contains("nameHex", get);
+        Assert.Contains("typeChar", get);
+        Assert.Contains("kind", get);
+        Assert.Contains("toStream()", get);
+
+        var send = ReadRepoFile("apps/bmachine/Scripts/Action/_TONE_SEND.jsx");
+        Assert.Contains("/BMachine.v2/tone_info.json", send);
+        Assert.Contains("nameHex", send);
+        Assert.Contains("fromStream", send);
+        // Dipasang dari belakang supaya urutan akhir sama dengan aslinya.
+        Assert.Contains("k--", send);
     }
 }

@@ -491,6 +491,15 @@ public partial class LogPanelSidebar : UserControl
         }
     }
 
+    private void OnToneTabClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (DataContext is DashboardViewModel vm && vm.BatchVM != null)
+        {
+            vm.IsExplorerPanelSelected = false;
+            vm.BatchVM.SelectedActivityMode = BMachine.UI.ViewModels.DocPanelStatePolicy.ToneActivityMode;
+        }
+    }
+
     private void OnBringDocToFrontClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
         WeakReferenceMessenger.Default.Send(new DocFloatingChangedMessage(true));

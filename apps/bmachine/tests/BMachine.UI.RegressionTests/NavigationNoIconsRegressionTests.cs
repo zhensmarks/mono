@@ -55,7 +55,7 @@ public class NavigationNoIconsRegressionTests
             .Where(tab => Attribute(tab, "GroupName") == "LogPanelTabs" && Attribute(tab, "IsVisible") != "False")
             .ToArray();
 
-        Assert.Equal(new[] { "LOG", "MASTER", "DOC" }, tabs.Where(tab => TextLabels(tab).Any()).Select(tab => Assert.Single(TextLabels(tab))));
+        Assert.Equal(new[] { "LOG", "MASTER", "DOC", "TONE" }, tabs.Where(tab => TextLabels(tab).Any()).Select(tab => Assert.Single(TextLabels(tab))));
         Assert.Single(tabs.Where(tab => !TextLabels(tab).Any()));
         foreach (var tab in tabs)
         {
@@ -67,8 +67,8 @@ public class NavigationNoIconsRegressionTests
             }
         }
 
-        Assert.Equal("Auto,Auto,*,*,*", Attribute(FindNamed(document, "PanelTabsGrid"), "ColumnDefinitions"));
-        Assert.Equal(3, PanelNavigationLayout.GetColumnWidths(explorerVisible: true, docVisible: true).Count(width => width.IsStar));
+        Assert.Equal("Auto,Auto,*,*,*,*", Attribute(FindNamed(document, "PanelTabsGrid"), "ColumnDefinitions"));
+        Assert.Equal(4, PanelNavigationLayout.GetColumnWidths(explorerVisible: true, docVisible: true).Count(width => width.IsStar));
 
         var styles = ReadRepoFile("apps/bmachine/src/BMachine.UI/Styles/TrelloNavigation.axaml");
         Assert.Contains("<Setter Property=\"MinHeight\" Value=\"26\" />", styles);

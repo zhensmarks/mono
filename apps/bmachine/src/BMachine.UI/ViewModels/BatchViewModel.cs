@@ -49,6 +49,12 @@ namespace BMachine.UI.ViewModels;
             DocTabs.Add(new DocTabItem { Title = "Redaksi" });
             DocTabs.CollectionChanged += (s, e) => OnDocTabsCollectionChanged(e);
 
+            // Tab TONE (adjustment layer Photoshop) - simpan > kirim ulang.
+            ToneTabs.Add(new ToneTabItem { Title = "Tone" });
+            ActiveToneTab = ToneTabs[0];
+            ToneTabs.CollectionChanged += (s, e) => OnToneTabsCollectionChanged();
+            _ = LoadToneDataAsync();
+
             // Register for Stop Message
             WeakReferenceMessenger.Default.Register<StopProcessMessage>(this, (r, m) =>
             {
@@ -516,15 +522,18 @@ namespace BMachine.UI.ViewModels;
     [NotifyPropertyChangedFor(nameof(IsPhotoshopVisible))]
     [NotifyPropertyChangedFor(nameof(IsDocVisible))]
     [NotifyPropertyChangedFor(nameof(IsDocVisibleInline))]
+    [NotifyPropertyChangedFor(nameof(IsToneVisible))]
     [NotifyPropertyChangedFor(nameof(IsSearchVisible))]
     [NotifyPropertyChangedFor(nameof(IsStatusVisible))]
-    private int _selectedActivityMode = 0; // 0=Console, 1=Master, 2=Photoshop, 3=Doc
+    private int _selectedActivityMode = 0; // 0=Console, 1=Master, 2=Photoshop, 3=Doc, 4=Tone
 
     public bool IsConsoleVisible => SelectedActivityMode == 0;
     public bool IsMasterVisible => SelectedActivityMode == 1;
     public bool IsPhotoshopVisible => SelectedActivityMode == 2;
     public bool IsDocVisible => DocPanelStatePolicy.IsVisibleInPanel(SelectedActivityMode, IsDocFloating);
     public bool IsDocVisibleInline => IsDocVisible;
+    /// <summary>Mode 4 = tab TONE (adjustment layer Photoshop).</summary>
+    public bool IsToneVisible => SelectedActivityMode == DocPanelStatePolicy.ToneActivityMode;
 
     private int _lastNonDocActivityMode;
     private int? _activityModeToRestoreAfterFloatingDoc;
@@ -876,6 +885,591 @@ namespace BMachine.UI.ViewModels;
     {
         if (parameter is DocTabItem t)
             LoadDocTab(t);
+    }
+
+    // --- TONE TABS ----------------------------------------------------
+    // Tab TONE menyimpan ADJUSTMENT LAYER dari dokumen Photoshop (jumlah &
+    // urutan dipertahankan) lalu mengirimnya kembali:
+    //   PASTE TONE -> _TONE_GET.jsx  (layer aktif -> tone_capture.json)
+    //   SEND TONE  -> _TONE_SEND.jsx (tone_info.json -> buat ulang layer)
+    // Disimpan di DB key "Tone.Tabs" (per tab: id, judul, daftar layer).
+    public partial class ToneLayerItem : ObservableObject
+    {
+        [ObservableProperty] private string _name = "Adjustment";
+        [ObservableProperty] private string _kindLabel = "Adjustment";
+        [ObservableProperty] private string _typeChar = "";
+        [ObservableProperty] private string _typeStr = "";
+        [ObservableProperty] private bool _visible = true;
+        [ObservableProperty] private double _opacity = 100;
+        [ObservableProperty] private string _modeChar = "Nrml";
+        [ObservableProperty] private string _modeStr = "normal";
+        [ObservableProperty] private bool _grouped;
+        [ObservableProperty] private int _depth;
+        [ObservableProperty] private string _settingsHex = "";
+        [ObservableProperty] private int _index = 1;
+
+        public string IndexText => Index.ToString(CultureInfo.InvariantCulture);
+
+        /// <summary>Baris kedua di daftar: jenis adjustment + opacity.</summary>
+        public string MetaText =>
+            $"{KindLabel} · {Math.Round(Opacity).ToString(CultureInfo.InvariantCulture)}%";
+
+        partial void OnIndexChanged(int value) => OnPropertyChanged(nameof(IndexText));
+        partial void OnKindLabelChanged(string value) => OnPropertyChanged(nameof(MetaText));
+        partial void OnOpacityChanged(double value) => OnPropertyChanged(nameof(MetaText));
+    }
+
+    public partial class ToneTabItem : ObservableObject
+    {
+        public ToneTabItem()
+        {
+            Layers.CollectionChanged += (_, _) => RefreshCounters();
+        }
+
+        public string Id { get; set; } = Guid.NewGuid().ToString("N");
+
+        [ObservableProperty] private string _title = "Tone";
+        [ObservableProperty] private int _number = 1;
+        [ObservableProperty] private int _layerCount;
+        [ObservableProperty] private string _summaryText = "kosong";
+
+        public ObservableCollection<ToneLayerItem> Layers { get; } = new();
+
+        public string NumberText => Number.ToString(CultureInfo.InvariantCulture);
+
+        public string TabTooltip
+        {
+            get
+            {
+                var head = $"{Title} (tone {Number})";
+                if (Layers.Count == 0) return $"{head}\n(masih kosong)";
+                var names = Layers.Take(6).Select(l => l.Name);
+                var more = Layers.Count > 6 ? $"\n+{Layers.Count - 6} lagi" : "";
+                return $"{head}\n{Layers.Count} adjustment layer\n" + string.Join("\n", names) + more;
+            }
+        }
+
+        private void RefreshCounters()
+        {
+            LayerCount = Layers.Count;
+            SummaryText = LayerCount == 0 ? "kosong" : $"{LayerCount} layer";
+            for (var i = 0; i < Layers.Count; i++)
+            {
+                if (Layers[i].Index != i + 1) Layers[i].Index = i + 1;
+            }
+            OnPropertyChanged(nameof(TabTooltip));
+        }
+
+        partial void OnNumberChanged(int value) => OnPropertyChanged(nameof(NumberText));
+        partial void OnTitleChanged(string value) => OnPropertyChanged(nameof(TabTooltip));
+        partial void OnLayerCountChanged(int value) => OnPropertyChanged(nameof(TabTooltip));
+    }
+
+    [ObservableProperty] private ObservableCollection<ToneTabItem> _toneTabs = new();
+    [ObservableProperty] private ToneTabItem? _activeToneTab;
+    [ObservableProperty] private string _toneStatusText = "Belum ada data tone.";
+
+    public bool HasToneLayers => ActiveToneTab is { Layers.Count: > 0 };
+
+    private bool _isLoadingTone;
+
+    partial void OnActiveToneTabChanged(ToneTabItem? oldValue, ToneTabItem? newValue)
+    {
+        if (oldValue != null) oldValue.Layers.CollectionChanged -= OnActiveToneLayersChanged;
+        if (newValue != null) newValue.Layers.CollectionChanged += OnActiveToneLayersChanged;
+        RefreshToneState();
+    }
+
+    private void OnActiveToneLayersChanged(object? sender, NotifyCollectionChangedEventArgs e) => RefreshToneState();
+
+    private void RefreshToneState()
+    {
+        OnPropertyChanged(nameof(HasToneLayers));
+        ToneStatusText = ActiveToneTab switch
+        {
+            null => "Belum ada data tone.",
+            { Layers.Count: 0 } => "Kosong. Tekan PASTE TONE untuk mengambil adjustment layer.",
+            var t => $"{t.Layers.Count} adjustment layer siap dikirim."
+        };
+    }
+
+    private void OnToneTabsCollectionChanged()
+    {
+        for (var i = 0; i < ToneTabs.Count; i++)
+        {
+            if (ToneTabs[i].Number != i + 1) ToneTabs[i].Number = i + 1;
+        }
+
+        if (ActiveToneTab == null || !ToneTabs.Contains(ActiveToneTab))
+            ActiveToneTab = ToneTabs.Count > 0 ? ToneTabs[0] : null;
+
+        RefreshToneState();
+    }
+
+    [RelayCommand]
+    private void AddToneTab()
+    {
+        var tab = new ToneTabItem { Title = $"Tone {ToneTabs.Count + 1}" };
+        ToneTabs.Add(tab);
+        ActiveToneTab = tab;
+        SaveToneDataAsync();
+    }
+
+    [RelayCommand]
+    private void SetActiveToneTab(object? parameter)
+    {
+        if (parameter is ToneTabItem t) ActiveToneTab = t;
+    }
+
+    [RelayCommand]
+    private void CloseToneTab(object? parameter)
+    {
+        var target = parameter as ToneTabItem ?? ActiveToneTab;
+        if (target == null || ToneTabs.Count <= 1) return;
+
+        var index = ToneTabs.IndexOf(target);
+        ToneTabs.Remove(target);
+        if (ReferenceEquals(target, ActiveToneTab))
+            ActiveToneTab = ToneTabs.Count > 0 ? ToneTabs[Math.Min(Math.Max(index, 0), ToneTabs.Count - 1)] : null;
+        SaveToneDataAsync();
+    }
+
+    [RelayCommand]
+    private void ClearTone()
+    {
+        ActiveToneTab?.Layers.Clear();
+        RefreshToneState();
+        SaveToneDataAsync();
+    }
+
+    [RelayCommand]
+    private void RemoveToneLayer(object? parameter)
+    {
+        if (ActiveToneTab == null || parameter is not ToneLayerItem layer) return;
+        ActiveToneTab.Layers.Remove(layer);
+        SaveToneDataAsync();
+    }
+
+    /// <summary>Path skrip .jsx di folder Scripts/Action (output build atau cwd).</summary>
+    private static string? ResolveActionScript(string fileName)
+    {
+        var candidates = new[]
+        {
+            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Scripts", "Action", fileName),
+            Path.Combine(Directory.GetCurrentDirectory(), "Scripts", "Action", fileName)
+        };
+        return candidates.FirstOrDefault(File.Exists);
+    }
+
+    private async Task<string> ResolvePhotoshopExeAsync()
+    {
+        var exe = "photoshop";
+        if (_database != null)
+        {
+            var dbPath = await _database.GetAsync<string>("Configs.Master.PhotoshopPath");
+            if (!string.IsNullOrEmpty(dbPath)) exe = dbPath;
+        }
+        return exe;
+    }
+
+    private static string ToneFolder()
+    {
+        var folder = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BMachine.v2");
+        Directory.CreateDirectory(folder);
+        return folder;
+    }
+
+    /// <summary>
+    /// PASTE TONE: jalankan _TONE_GET.jsx lalu baca tone_capture.json dan isi
+    /// tab tone aktif (menggantikan isi lama; urutan atas->bawah dipertahankan).
+    /// </summary>
+    [RelayCommand]
+    private async Task PasteTone()
+    {
+        var tab = ActiveToneTab;
+        if (tab == null) return;
+
+        if (!Process.GetProcessesByName("Photoshop").Any())
+        {
+            _logService?.AddLog("[WARNING] Photoshop tidak berjalan. Tidak bisa mengambil tone.");
+            ToneStatusText = "Photoshop tidak berjalan.";
+            return;
+        }
+
+        var scriptPath = ResolveActionScript("_TONE_GET.jsx");
+        if (scriptPath == null)
+        {
+            _logService?.AddLog("[ERROR] Script _TONE_GET.jsx tidak ditemukan.");
+            ToneStatusText = "Script _TONE_GET.jsx tidak ditemukan.";
+            return;
+        }
+
+        var capturePath = Path.Combine(ToneFolder(), "tone_capture.json");
+        try { if (File.Exists(capturePath)) File.Delete(capturePath); } catch { }
+
+        ToneStatusText = "Mengambil tone dari Photoshop...";
+        _platformService.RunJsxInPhotoshop(scriptPath, await ResolvePhotoshopExeAsync());
+
+        string? json = null;
+        var layers = new List<ToneLayerItem>();
+        var error = "";
+        var source = "";
+
+        // Photoshop butuh waktu menulis file: coba parse berulang (maks ~8 detik).
+        for (var attempt = 0; attempt < 40; attempt++)
+        {
+            await Task.Delay(200);
+            if (!File.Exists(capturePath)) continue;
+
+            string text;
+            try { text = await File.ReadAllTextAsync(capturePath); }
+            catch { continue; }
+            if (string.IsNullOrWhiteSpace(text)) continue;
+
+            try
+            {
+                (layers, error, source) = ParseToneCapture(text);
+                json = text;
+                break; // JSON valid -> selesai (walau tidak ada layer)
+            }
+            catch
+            {
+                json = null; // file masih setengah tertulis
+            }
+        }
+
+        if (json == null)
+        {
+            _logService?.AddLog("[WARNING] Tone tidak terbaca. Pastikan dokumen aktif di Photoshop terbuka.");
+            ToneStatusText = "Gagal membaca tone dari Photoshop.";
+            return;
+        }
+
+        try { File.Delete(capturePath); } catch { }
+
+        if (!string.IsNullOrEmpty(error))
+        {
+            var msg = error == "no-document"
+                ? "Tidak ada dokumen terbuka di Photoshop."
+                : $"Photoshop gagal membaca layer: {error}";
+            _logService?.AddLog($"[WARNING] {msg}");
+            ToneStatusText = msg;
+            return;
+        }
+
+        tab.Layers.Clear();
+        foreach (var l in layers) tab.Layers.Add(l);
+        RefreshToneState();
+
+        if (layers.Count == 0)
+        {
+            _logService?.AddLog("[WARNING] Dokumen aktif tidak punya adjustment layer.");
+            ToneStatusText = "Dokumen aktif tidak punya adjustment layer.";
+        }
+        else
+        {
+            var label = string.IsNullOrWhiteSpace(source) ? "dokumen aktif" : source;
+            _logService?.AddLog($"[INFO] Tone di-paste dari {label}: {layers.Count} adjustment layer.");
+            ToneStatusText = $"{layers.Count} layer diambil dari {label}.";
+        }
+
+        SaveToneDataAsync();
+    }
+
+    /// <summary>
+    /// SEND TONE: tulis tone_info.json dari tab tone aktif lalu jalankan
+    /// _TONE_SEND.jsx (jumlah & urutan adjustment layer dibuat sama).
+    /// </summary>
+    [RelayCommand]
+    private async Task SendTone()
+    {
+        var tab = ActiveToneTab;
+        if (tab == null || tab.Layers.Count == 0)
+        {
+            _logService?.AddLog("[WARNING] Tab TONE masih kosong. Tekan PASTE TONE dulu.");
+            ToneStatusText = "Tab tone kosong.";
+            return;
+        }
+
+        if (!Process.GetProcessesByName("Photoshop").Any())
+        {
+            _logService?.AddLog("[WARNING] Photoshop tidak berjalan. Tidak bisa mengirim tone.");
+            ToneStatusText = "Photoshop tidak berjalan.";
+            return;
+        }
+
+        var scriptPath = ResolveActionScript("_TONE_SEND.jsx");
+        if (scriptPath == null)
+        {
+            _logService?.AddLog("[ERROR] Script _TONE_SEND.jsx tidak ditemukan.");
+            ToneStatusText = "Script _TONE_SEND.jsx tidak ditemukan.";
+            return;
+        }
+
+        try
+        {
+            WriteToneInfoJson(tab);
+        }
+        catch (Exception ex)
+        {
+            _logService?.AddLog($"[ERROR] Gagal menulis tone_info.json: {ex.Message}");
+            ToneStatusText = "Gagal menulis data tone.";
+            return;
+        }
+
+        _platformService.RunJsxInPhotoshop(scriptPath, await ResolvePhotoshopExeAsync());
+        _logService?.AddLog($"[INFO] Tone dikirim ke Photoshop: {tab.Layers.Count} adjustment layer.");
+        ToneStatusText = $"{tab.Layers.Count} layer dikirim ke Photoshop.";
+    }
+
+    /// <summary>
+    /// Penulis tunggal tone_info.json. Nama layer ditulis sebagai hex supaya
+    /// parser ExtendScript (tanpa JSON bawaan) tidak perlu urusan escape.
+    /// </summary>
+    private static void WriteToneInfoJson(ToneTabItem tab)
+    {
+        var jsonPath = Path.Combine(ToneFolder(), "tone_info.json");
+
+        var sb = new System.Text.StringBuilder();
+        sb.Append("{\n");
+        sb.Append("  \"version\": 1,\n");
+        sb.Append("  \"tab\": \"").Append(JsonEscape(tab.Title)).Append("\",\n");
+        sb.Append("  \"count\": ").Append(tab.Layers.Count.ToString(CultureInfo.InvariantCulture)).Append(",\n");
+        sb.Append("  \"layers\": [\n");
+
+        for (var i = 0; i < tab.Layers.Count; i++)
+        {
+            var l = tab.Layers[i];
+            sb.Append("    {");
+            sb.Append("\"nameHex\": \"").Append(HexEncode(l.Name)).Append('"');
+            sb.Append(", \"typeChar\": \"").Append(JsonEscape(l.TypeChar)).Append('"');
+            sb.Append(", \"typeStr\": \"").Append(JsonEscape(l.TypeStr)).Append('"');
+            sb.Append(", \"visible\": ").Append(l.Visible ? "true" : "false");
+            sb.Append(", \"opacity\": ").Append(l.Opacity.ToString("0.##", CultureInfo.InvariantCulture));
+            sb.Append(", \"modeChar\": \"").Append(JsonEscape(l.ModeChar)).Append('"');
+            sb.Append(", \"modeStr\": \"").Append(JsonEscape(l.ModeStr)).Append('"');
+            sb.Append(", \"grouped\": ").Append(l.Grouped ? "true" : "false");
+            sb.Append(", \"settings\": \"").Append(l.SettingsHex).Append('"');
+            sb.Append('}');
+            sb.Append(i < tab.Layers.Count - 1 ? ",\n" : "\n");
+        }
+
+        sb.Append("  ]\n}\n");
+        File.WriteAllText(jsonPath, sb.ToString());
+    }
+
+    private static string JsonEscape(string? value)
+    {
+        return (value ?? "")
+            .Replace("\\", "\\\\")
+            .Replace("\"", "\\\"")
+            .Replace("\r", " ")
+            .Replace("\n", " ");
+    }
+
+    private static string HexEncode(string? value)
+    {
+        var s = value ?? "";
+        var sb = new System.Text.StringBuilder(s.Length * 2);
+        foreach (var ch in s) sb.Append(((int)ch).ToString("x2", CultureInfo.InvariantCulture));
+        return sb.ToString();
+    }
+
+    private static string HexDecode(string? hex)
+    {
+        if (string.IsNullOrEmpty(hex)) return "";
+        var sb = new System.Text.StringBuilder(hex.Length / 2);
+        for (var i = 0; i + 1 < hex.Length; i += 2)
+        {
+            if (int.TryParse(hex.Substring(i, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var code))
+                sb.Append((char)code);
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>Baca tone_capture.json (format sama dengan tone_info.json).</summary>
+    private static (List<ToneLayerItem> Layers, string Error, string Source) ParseToneCapture(string json)
+    {
+        var result = new List<ToneLayerItem>();
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        var root = doc.RootElement;
+
+        var error = root.TryGetProperty("error", out var errEl) && errEl.ValueKind == System.Text.Json.JsonValueKind.String
+            ? errEl.GetString() ?? ""
+            : "";
+        var source = root.TryGetProperty("source", out var srcEl) && srcEl.ValueKind == System.Text.Json.JsonValueKind.String
+            ? srcEl.GetString() ?? ""
+            : "";
+
+        if (root.TryGetProperty("layers", out var layersEl) && layersEl.ValueKind == System.Text.Json.JsonValueKind.Array)
+        {
+            foreach (var el in layersEl.EnumerateArray())
+            {
+                var layer = new ToneLayerItem
+                {
+                    Name = HexDecode(GetString(el, "nameHex")),
+                    KindLabel = GetString(el, "kind") is { Length: > 0 } kind ? kind : "Adjustment",
+                    TypeChar = GetString(el, "typeChar"),
+                    TypeStr = GetString(el, "typeStr"),
+                    Visible = GetBool(el, "visible", true),
+                    Opacity = GetDouble(el, "opacity", 100),
+                    ModeChar = GetString(el, "modeChar") is { Length: > 0 } mc ? mc : "Nrml",
+                    ModeStr = GetString(el, "modeStr") is { Length: > 0 } ms ? ms : "normal",
+                    Grouped = GetBool(el, "grouped", false),
+                    Depth = (int)GetDouble(el, "depth", 0),
+                    SettingsHex = GetString(el, "settings")
+                };
+                if (string.IsNullOrWhiteSpace(layer.Name)) layer.Name = layer.KindLabel;
+                result.Add(layer);
+            }
+        }
+
+        return (result, error, source);
+    }
+
+    private static string GetString(System.Text.Json.JsonElement el, string name) =>
+        el.TryGetProperty(name, out var p) && p.ValueKind == System.Text.Json.JsonValueKind.String
+            ? p.GetString() ?? ""
+            : "";
+
+    private static bool GetBool(System.Text.Json.JsonElement el, string name, bool fallback) =>
+        el.TryGetProperty(name, out var p) && p.ValueKind is System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False
+            ? p.GetBoolean()
+            : fallback;
+
+    private static double GetDouble(System.Text.Json.JsonElement el, string name, double fallback) =>
+        el.TryGetProperty(name, out var p) && p.ValueKind == System.Text.Json.JsonValueKind.Number
+            ? p.GetDouble()
+            : fallback;
+
+    // --- TONE PERSISTENCE ---------------------------------------------
+    public sealed class ToneLayerDto
+    {
+        public string? Name { get; set; }
+        public string? Kind { get; set; }
+        public string? TypeChar { get; set; }
+        public string? TypeStr { get; set; }
+        public bool Visible { get; set; } = true;
+        public double Opacity { get; set; } = 100;
+        public string? ModeChar { get; set; }
+        public string? ModeStr { get; set; }
+        public bool Grouped { get; set; }
+        public int Depth { get; set; }
+        public string? Settings { get; set; }
+    }
+
+    public sealed class ToneTabDto
+    {
+        public string? Id { get; set; }
+        public string? Title { get; set; }
+        public List<ToneLayerDto>? Layers { get; set; }
+    }
+
+    private string ToneTabsToJson()
+    {
+        var dto = ToneTabs.Select(t => new ToneTabDto
+        {
+            Id = t.Id,
+            Title = t.Title,
+            Layers = t.Layers.Select(l => new ToneLayerDto
+            {
+                Name = l.Name,
+                Kind = l.KindLabel,
+                TypeChar = l.TypeChar,
+                TypeStr = l.TypeStr,
+                Visible = l.Visible,
+                Opacity = l.Opacity,
+                ModeChar = l.ModeChar,
+                ModeStr = l.ModeStr,
+                Grouped = l.Grouped,
+                Depth = l.Depth,
+                Settings = l.SettingsHex
+            }).ToList()
+        }).ToList();
+
+        return System.Text.Json.JsonSerializer.Serialize(dto);
+    }
+
+    private static List<ToneTabItem> LoadToneTabsFromJson(string? json)
+    {
+        var result = new List<ToneTabItem>();
+        if (string.IsNullOrWhiteSpace(json)) return result;
+
+        try
+        {
+            var dto = System.Text.Json.JsonSerializer.Deserialize<List<ToneTabDto>>(json);
+            if (dto == null) return result;
+
+            foreach (var t in dto)
+            {
+                var tab = new ToneTabItem
+                {
+                    Id = string.IsNullOrWhiteSpace(t.Id) ? Guid.NewGuid().ToString("N") : t.Id!,
+                    Title = string.IsNullOrWhiteSpace(t.Title) ? "Tone" : t.Title!
+                };
+
+                foreach (var l in t.Layers ?? new List<ToneLayerDto>())
+                {
+                    tab.Layers.Add(new ToneLayerItem
+                    {
+                        Name = string.IsNullOrWhiteSpace(l.Name) ? (l.Kind ?? "Adjustment") : l.Name!,
+                        KindLabel = string.IsNullOrWhiteSpace(l.Kind) ? "Adjustment" : l.Kind!,
+                        TypeChar = l.TypeChar ?? "",
+                        TypeStr = l.TypeStr ?? "",
+                        Visible = l.Visible,
+                        Opacity = l.Opacity,
+                        ModeChar = string.IsNullOrWhiteSpace(l.ModeChar) ? "Nrml" : l.ModeChar!,
+                        ModeStr = string.IsNullOrWhiteSpace(l.ModeStr) ? "normal" : l.ModeStr!,
+                        Grouped = l.Grouped,
+                        Depth = l.Depth,
+                        SettingsHex = l.Settings ?? ""
+                    });
+                }
+
+                result.Add(tab);
+            }
+        }
+        catch { /* JSON rusak -> mulai dari tab kosong */ }
+
+        return result;
+    }
+
+    public async Task LoadToneDataAsync()
+    {
+        if (_database == null) return;
+
+        _isLoadingTone = true;
+        try
+        {
+            var json = await _database.GetAsync<string>("Tone.Tabs");
+            var restored = LoadToneTabsFromJson(json);
+
+            ToneTabs.Clear();
+            foreach (var t in restored) ToneTabs.Add(t);
+            if (ToneTabs.Count == 0) ToneTabs.Add(new ToneTabItem { Title = "Tone" });
+
+            ActiveToneTab = ToneTabs[0];
+        }
+        finally
+        {
+            _isLoadingTone = false;
+        }
+
+        RefreshToneState();
+    }
+
+    private async void SaveToneDataAsync()
+    {
+        if (_database == null || _isLoadingTone) return;
+        try
+        {
+            await _database.SetAsync("Tone.Tabs", ToneTabsToJson());
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"Error SaveToneDataAsync: {ex.Message}");
+        }
     }
 
     partial void OnSchoolNameChanged(string value)

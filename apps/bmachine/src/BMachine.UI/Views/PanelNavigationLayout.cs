@@ -8,7 +8,7 @@ namespace BMachine.UI.Views;
 /// </summary>
 public static class PanelNavigationLayout
 {
-    public const int ColumnCount = 5;
+    public const int ColumnCount = 6;
 
     public static GridLength[] GetColumnWidths(bool explorerVisible, bool docVisible)
     {
@@ -21,7 +21,8 @@ public static class PanelNavigationLayout
             explorerVisible ? GridLength.Auto : collapsed,
             tab,
             tab,
-            docVisible ? tab : collapsed
+            docVisible ? tab : collapsed,
+            tab // TONE selalu tampil
         ];
     }
 }

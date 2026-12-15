@@ -170,7 +170,7 @@
                             Classes="navBand"
                             BorderBrush="{DynamicResource NavigationDividerBrush}" BorderThickness="1">
                         <Panel>
-                            <Grid x:Name="PanelTabsGrid" HorizontalAlignment="Stretch" ColumnDefinitions="Auto,Auto,*,*,*">
+                            <Grid x:Name="PanelTabsGrid" HorizontalAlignment="Stretch" ColumnDefinitions="Auto,Auto,*,*,*,*">
                                     <RadioButton x:Name="ExplorerPanelTab" Grid.Column="0" Classes="TrelloBoardTab navIconTab LogPanelTab" GroupName="LogPanelTabs" Margin="0"
                                                  IsChecked="{Binding IsExplorerPanelSelected}" IsVisible="{Binding IsOutputExplorerVisible}"
                                                  Click="OnExplorerTabClick" ToolTip.Tip="Explorer">
@@ -210,6 +210,12 @@
                                         </RadioButton.IsChecked>
                                         <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center">
                                             <TextBlock Text="DOC" Classes="navLabel" TextWrapping="NoWrap" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </RadioButton>
+                                    <RadioButton x:Name="TonePanelTab" Grid.Column="5" Classes="TrelloBoardTab LogPanelTab" GroupName="LogPanelTabs" Margin="0"
+                                                 IsChecked="{Binding BatchVM.IsToneVisible, Mode=OneWay}" Click="OnToneTabClick" ToolTip.Tip="TONE (adjustment layer Photoshop)">
+                                        <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <TextBlock Text="TONE" Classes="navLabel" TextWrapping="NoWrap" VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </RadioButton>
                             </Grid>
@@ -321,6 +327,11 @@
                 <!-- 4. DOC VIEW -->
                 <Grid IsVisible="{Binding BatchVM.IsDocVisibleInline}" Margin="0,0,0,10">
                     <views:DocPanelView />
+                </Grid>
+
+                <!-- 5. TONE VIEW: simpan & kirim ulang adjustment layer Photoshop -->
+                <Grid IsVisible="{Binding BatchVM.IsToneVisible}" Margin="0,0,0,10">
+                    <views:TonePanelView />
                 </Grid>
               </Grid>
               <views:OutputExplorerView DataContext="{Binding OutputExplorerVM}"

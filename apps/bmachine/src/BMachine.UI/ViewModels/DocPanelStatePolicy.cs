@@ -8,11 +8,14 @@ public readonly record struct FloatingDocToggleState(
 
 /// <summary>
 /// Pure state rules shared by BatchViewModel and regression tests. Activity
-/// mode 3 is Doc; modes 0-2 are the Log Panel's non-Doc views.
+/// mode 3 is Doc, mode 4 is Tone; modes 0-2 are the other Log Panel views.
 /// </summary>
 public static class DocPanelStatePolicy
 {
     public const int DocActivityMode = 3;
+
+    /// <summary>Tab TONE (adjustment layer Photoshop) - bukan bagian grup Doc.</summary>
+    public const int ToneActivityMode = 4;
 
     public static bool IsVisibleInPanel(int selectedActivityMode, bool isFloating) =>
         selectedActivityMode == DocActivityMode && !isFloating;

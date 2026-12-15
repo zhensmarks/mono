@@ -1,0 +1,221 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:BMachine.UI.ViewModels"
+             mc:Ignorable="d" d:DesignWidth="300" d:DesignHeight="600"
+             x:Class="BMachine.UI.Views.TonePanelView"
+             x:DataType="vm:DashboardViewModel">
+
+    <UserControl.Styles>
+        <!-- Tombol aksi besar: PASTE TONE / SEND TONE -->
+        <Style Selector="Button.toneAction">
+            <Setter Property="Background" Value="{DynamicResource ButtonSecondaryBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderDefaultBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}"/>
+            <Setter Property="MinHeight" Value="30"/>
+            <Setter Property="Padding" Value="6,4"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style Selector="Button.toneAction:pointerover">
+            <Setter Property="Background" Value="{DynamicResource ButtonSecondaryHoverBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderHoverBrush}"/>
+        </Style>
+        <Style Selector="Button.toneAction:pressed">
+            <Setter Property="Background" Value="{DynamicResource ButtonSecondaryPressedBrush}"/>
+        </Style>
+        <Style Selector="Button.toneAction:disabled">
+            <Setter Property="Opacity" Value="0.45"/>
+        </Style>
+        <Style Selector="Button.toneAction TextBlock">
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="LetterSpacing" Value="0.6"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+
+        <!-- Tombol kecil di header / baris layer -->
+        <Style Selector="Button.toneTool">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="4"/>
+            <Setter Property="MinWidth" Value="0"/>
+            <Setter Property="CornerRadius" Value="{DynamicResource RadiusXs}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style Selector="Button.toneTool:pointerover">
+            <Setter Property="Background" Value="{DynamicResource MenuHoverBrush}"/>
+        </Style>
+
+        <!-- Chip nomor tab tone (mirror chip DOC) -->
+        <Style Selector="Border.toneChip">
+            <Setter Property="Width" Value="24"/>
+            <Setter Property="Height" Value="24"/>
+            <Setter Property="CornerRadius" Value="{DynamicResource RadiusXs}"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderDefaultBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style Selector="Border.toneChip TextBlock">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Border.toneChip:pointerover">
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderHoverBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource HoverOverlayBrush}"/>
+        </Style>
+        <Style Selector="Border.toneChip.toneTabActive">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBlueBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource ButtonSecondaryHoverBrush}"/>
+        </Style>
+        <Style Selector="Border.toneChip.toneTabActive TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        </Style>
+        <Style Selector="Border.toneChip.toneAddChip:pointerover">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBlueBrush}"/>
+        </Style>
+
+        <!-- Baris layer tone -->
+        <Style Selector="Border.toneRow">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="CornerRadius" Value="{DynamicResource RadiusXs}"/>
+            <Setter Property="Margin" Value="0,1"/>
+            <Setter Property="Padding" Value="4,3"/>
+        </Style>
+        <Style Selector="Border.toneRow:pointerover">
+            <Setter Property="Background" Value="{DynamicResource MenuHoverBrush}"/>
+        </Style>
+    </UserControl.Styles>
+
+    <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="10,0,10,0">
+
+        <!-- HEADER -->
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,10,0,6">
+            <StackPanel Grid.Column="0" Spacing="1">
+                <TextBlock Text="TONE ADJUSTMENT" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11"/>
+                <TextBlock Text="{Binding BatchVM.ToneStatusText}" FontSize="9"
+                           Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"
+                           ToolTip.Tip="{Binding BatchVM.ToneStatusText}"/>
+            </StackPanel>
+            <Button Grid.Column="1" Classes="toneTool" VerticalAlignment="Top"
+                    Command="{Binding BatchVM.ClearToneCommand}"
+                    ToolTip.Tip="Kosongkan tab tone aktif">
+                <PathIcon Data="{StaticResource IconTrash}" Width="14" Height="14"
+                          Foreground="{DynamicResource ButtonDangerForegroundBrush}"/>
+            </Button>
+        </Grid>
+
+        <!-- AKSI: PASTE TONE / SEND TONE -->
+        <Grid Grid.Row="1" ColumnDefinitions="*,6,*" Margin="0,0,0,8">
+            <Button Grid.Column="0" Classes="toneAction" Command="{Binding BatchVM.PasteToneCommand}"
+                    ToolTip.Tip="Ambil semua adjustment layer dari dokumen aktif Photoshop (jumlah &amp; urutan disimpan)">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                    <PathIcon Data="{StaticResource IconClipboard}" Width="14" Height="14"
+                              Foreground="{DynamicResource TextSecondaryBrush}"/>
+                    <TextBlock Text="PASTE TONE"/>
+                </StackPanel>
+            </Button>
+            <Button Grid.Column="2" Classes="toneAction" Command="{Binding BatchVM.SendToneCommand}"
+                    IsEnabled="{Binding BatchVM.HasToneLayers}"
+                    ToolTip.Tip="Buat ulang adjustment layer di dokumen aktif Photoshop (jumlah &amp; urutan sama)">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                    <PathIcon Data="{StaticResource IconSend}" Width="14" Height="14"
+                              Foreground="{DynamicResource AccentBlueBrush}"/>
+                    <TextBlock Text="SEND TONE"/>
+                </StackPanel>
+            </Button>
+        </Grid>
+
+        <!-- DAFTAR LAYER -->
+        <Border Grid.Row="2" Background="{DynamicResource CardBackgroundBrush}"
+                BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1"
+                CornerRadius="{DynamicResource RadiusSm}" Padding="2">
+            <Panel>
+                <TextBlock Text="Belum ada layer. Buka dokumen di Photoshop lalu tekan PASTE TONE."
+                           FontSize="10" TextWrapping="Wrap" TextAlignment="Center" Margin="12"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                           IsVisible="{Binding !BatchVM.HasToneLayers}"/>
+
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                              IsVisible="{Binding BatchVM.HasToneLayers}">
+                    <ItemsControl ItemsSource="{Binding BatchVM.ActiveToneTab.Layers}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Classes="toneRow">
+                                    <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                                        <Border Grid.Column="0" Width="16" Height="16" VerticalAlignment="Center"
+                                                CornerRadius="3" Background="{DynamicResource MenuHoverBrush}">
+                                            <TextBlock Text="{Binding IndexText}" FontSize="9" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Margin="6,0,4,0" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}" FontSize="11"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                                       TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+                                            <TextBlock Text="{Binding MetaText}" FontSize="9"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+                                        </StackPanel>
+                                        <PathIcon Grid.Column="2" Data="{StaticResource IconEye}" Width="12" Height="12"
+                                                  VerticalAlignment="Center" Margin="0,0,2,0"
+                                                  Foreground="{DynamicResource TextSecondaryBrush}"
+                                                  IsVisible="{Binding Visible}"
+                                                  ToolTip.Tip="Layer terlihat"/>
+                                        <PathIcon Grid.Column="2" Data="{StaticResource IconEyeOff}" Width="12" Height="12"
+                                                  VerticalAlignment="Center" Margin="0,0,2,0"
+                                                  Foreground="{DynamicResource TextSecondaryBrush}" Opacity="0.55"
+                                                  IsVisible="{Binding !Visible}"
+                                                  ToolTip.Tip="Layer disembunyikan"/>
+                                        <Button Grid.Column="3" Classes="toneTool" Click="OnRemoveLayerClick"
+                                                ToolTip.Tip="Hapus layer ini dari tab">
+                                            <PathIcon Data="{StaticResource IconX}" Width="11" Height="11"
+                                                      Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                        </Button>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Panel>
+        </Border>
+
+        <!-- CHIP TAB TONE -->
+        <Border Grid.Row="3" HorizontalAlignment="Center" VerticalAlignment="Center"
+                Margin="0,6,0,4" Padding="2" Background="Transparent" BorderThickness="0">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+                <ItemsControl ItemsSource="{Binding BatchVM.ToneTabs}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" Spacing="4"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Classes="toneChip" PointerPressed="OnToneChipPressed"
+                                    ToolTip.Tip="{Binding TabTooltip}">
+                                <TextBlock Text="{Binding NumberText}"/>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Border Classes="toneChip toneAddChip" PointerPressed="OnToneAddChipPressed"
+                        ToolTip.Tip="Tambah tab tone baru (kosong)">
+                    <PathIcon Data="{StaticResource IconPlus}" Width="11" Height="11"
+                              Foreground="{DynamicResource AccentBlueBrush}"
+                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>
