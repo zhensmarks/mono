@@ -3,12 +3,15 @@
     /*
         C-REDAKSI.jsx
         Fitur: Otomatisasi Redaksi & Seleksi Warna
-        1. HIDE REDAKSI: Sembunyi Redaksi
-        2. REDAKSI: Ganti Redaksi
-        
+        ALUR BARU: script dibuka -> langsung tampil daftar dokumen (dokumen aktif sudah terpilih)
+                   -> klik PROSES. Tidak ada lagi window awal berisi tombol
+                   REDAKSI / REDAKSI TERPILIH / HIDE REDAKSI.
+
         Options:
-        - MANASIK: Tampilkan ONTA + Transform
-        - COLOR RANGE: Action "COLORRANGE" set "ABENG"
+        - MODE: REDAKSI (ganti layer REDAKSI SEKOLAH) | HIDE REDAKSI (sembunyikan layer)
+        - COLORRANGE: jalankan action "COLORRANGE" set "ABENG"
+        - MANASIK: tampilkan ONTA + Transform
+        - BATCH: proses semua dokumen terbuka (daftar dokumen diabaikan)
     */
 
     (function () {
@@ -74,7 +77,7 @@
                 desc.putReference(charIDToTypeID("null"), ref);
                 executeAction(idPly, desc, DialogModes.NO);
             } catch (e) {
-                // Silently fail or alert if needed. 
+                // Silently fail or alert if needed.
             }
         }
 
@@ -105,15 +108,17 @@
 
         // === PROCESS LOGIC ===
         function processAction(mode, isBatch, useColorRange, useManasik, selectedDocsIndex) {
+            var i;
             if (selectedDocsIndex && selectedDocsIndex.length > 0) {
-                // REDAKSI TERPILIH dengan dokumen spesifik yang dipilih via dialog
-                for (var i = 0; i < selectedDocsIndex.length; i++) {
-                    var idx = selectedDocsIndex[i];
-                    app.activeDocument = app.documents[idx];
+                // Proses hanya dokumen yang dipilih di daftar
+                for (i = 0; i < selectedDocsIndex.length; i++) {
+                    try {
+                        app.activeDocument = app.documents[selectedDocsIndex[i]];
+                    } catch (e) { continue; }
                     doRedaksiAction(app.activeDocument, mode, useColorRange, useManasik);
                 }
             } else if (isBatch) {
-                for (var i = 0; i < app.documents.length; i++) {
+                for (i = 0; i < app.documents.length; i++) {
                     app.activeDocument = app.documents[i];
                     doRedaksiAction(app.activeDocument, mode, useColorRange, useManasik);
                 }
@@ -160,216 +165,140 @@
             } catch (err) { alert("Main Error: " + err); }
         }
 
-        // === DOCUMENT SELECTION DIALOG ===
-        function showDocumentSelectionDialog() {
-            var docDialog = new Window("dialog", "Pilih Dokumen untuk REDAKSI TERPILIH");
-            docDialog.orientation = "column";
-            docDialog.alignChildren = ["fill", "top"];
-            docDialog.spacing = 10;
-            docDialog.margins = 16;
-            
-            docDialog.add("statictext", undefined, "Pilih dokumen (Klik+Shift/Ctrl untuk multi-select):");
-            
-            var listbox = docDialog.add("listbox", [0, 0, 380, 220], [], {multiselect: true});
-            
-            var grpOptions = docDialog.add("group");
-            grpOptions.orientation = "row";
-            grpOptions.alignChildren = ["left", "center"];
-            grpOptions.spacing = 15;
-            var cbShowFolder = grpOptions.add("checkbox", undefined, "Tampilkan Nama Folder");
-            var cbSortFolder = grpOptions.add("checkbox", undefined, "Urutkan berdasarkan Folder");
-            
-            function populateList() {
-                var selectedIndices = {};
-                if (listbox.items.length > 0) {
-                    for (var i = 0; i < listbox.items.length; i++) {
-                        if (listbox.items[i].selected && listbox.items[i].originalIndex !== undefined) {
-                            selectedIndices[listbox.items[i].originalIndex] = true;
-                        }
-                    }
-                } else {
-                    // Default select active doc
-                    for (var i = 0; i < app.documents.length; i++) {
-                        if (app.documents[i] === app.activeDocument) {
-                            selectedIndices[i] = true;
-                            break;
-                        }
-                    }
-                }
-                
-                // Gather documents data
-                var itemsData = [];
-                for (var i = 0; i < app.documents.length; i++) {
-                    var doc = app.documents[i];
-                    var folderName = "";
-                    try {
-                        if (doc.path) {
-                            folderName = doc.path.name;
-                        }
-                    } catch (e) {
-                        folderName = "Belum Disimpan";
-                    }
-                    itemsData.push({
-                        index: i,
-                        name: doc.name,
-                        folderName: folderName
-                    });
-                }
-                
-                // Sort by folder name if checked
-                if (cbSortFolder.value) {
-                    itemsData.sort(function(a, b) {
-                        var fA = a.folderName.toLowerCase();
-                        var fB = b.folderName.toLowerCase();
-                        if (fA < fB) return -1;
-                        if (fA > fB) return 1;
-                        
-                        // Secondary sort by file name
-                        var nA = a.name.toLowerCase();
-                        var nB = b.name.toLowerCase();
-                        if (nA < nB) return -1;
-                        if (nA > nB) return 1;
-                        return 0;
-                    });
-                }
-                
-                listbox.removeAll();
-                for (var i = 0; i < itemsData.length; i++) {
-                    var itemData = itemsData[i];
-                    var displayName = itemData.name;
-                    if (cbShowFolder.value) {
-                        if (itemData.folderName === "Belum Disimpan") {
-                            displayName = itemData.name + " (Belum Disimpan)";
-                        } else {
-                            displayName = itemData.name + " (" + itemData.folderName + ")";
-                        }
-                    }
-                    
-                    var item = listbox.add("item", displayName);
-                    item.originalIndex = itemData.index;
-                    if (selectedIndices[itemData.index]) {
-                        item.selected = true;
-                    }
-                }
-            }
-            
-            cbShowFolder.onClick = populateList;
-            cbSortFolder.onClick = populateList;
-            populateList();
-            
-            var grpSelectBtns = docDialog.add("group");
-            grpSelectBtns.orientation = "row";
-            grpSelectBtns.alignChildren = ["center", "top"];
-            var btnSelectAll = grpSelectBtns.add("button", undefined, "Pilih Semua");
-            var btnDesellecAll = grpSelectBtns.add("button", undefined, "Batal Pilih");
-            
-            btnSelectAll.onClick = function() {
-                for (var i = 0; i < listbox.items.length; i++) {
-                    listbox.items[i].selected = true;
-                }
-            };
-            btnDesellecAll.onClick = function() {
-                for (var i = 0; i < listbox.items.length; i++) {
-                    listbox.items[i].selected = false;
-                }
-            };
-            
-            var grpBtns = docDialog.add("group");
-            grpBtns.orientation = "row";
-            grpBtns.alignChildren = ["center", "top"];
-            var btnOk = grpBtns.add("button", undefined, "OK");
-            var btnCancel = grpBtns.add("button", undefined, "Batal");
-            
-            var selectedIndicesResult = [];
-            
-            btnOk.onClick = function() {
-                for (var i = 0; i < listbox.items.length; i++) {
-                    if (listbox.items[i].selected && listbox.items[i].originalIndex !== undefined) {
-                        selectedIndicesResult.push(listbox.items[i].originalIndex);
-                    }
-                }
-                
-                if (selectedIndicesResult.length === 0) {
-                    alert("Pilih minimal satu dokumen!");
-                    return;
-                }
-                
-                // Sort selected indices numerically so Photoshop processes in tab order (left-to-right)
-                selectedIndicesResult.sort(function(a, b) { return a - b; });
-                
-                docDialog.close(1);
-            };
-            
-            btnCancel.onClick = function() {
-                docDialog.close(0);
-            };
-            
-            var result = docDialog.show();
-            if (result === 1) {
-                return selectedIndicesResult;
-            }
-            return null;
-        }
-
-        // === UI ===
-        var w = new Window("dialog", "Redaksi & Color");
+        // === UI: satu window, langsung daftar dokumen ===
+        var w = new Window("dialog", "REDAKSI");
         w.orientation = "column";
         w.alignChildren = ["fill", "top"];
         w.spacing = 10;
         w.margins = 16;
 
-        var grp = w.add("group");
-        grp.orientation = "row";
-        grp.alignChildren = ["fill", "top"];
-        grp.spacing = 10;
+        var pnlOptions = w.add("panel", undefined, "Options");
+        pnlOptions.orientation = "row";
+        pnlOptions.alignChildren = ["left", "center"];
+        pnlOptions.spacing = 15;
+        pnlOptions.margins = 15;
 
-        // Kolom 1
-        var col1 = grp.add("group");
-        col1.orientation = "column";
-        var btnRedaksi = col1.add("button", [0, 0, 140, 40], "REDAKSI");
-        var btnRedaksiTerpilih = col1.add("button", [0, 0, 140, 40], "REDAKSI TERPILIH");
+        pnlOptions.add("statictext", undefined, "Mode:");
+        var ddMode = pnlOptions.add("dropdownlist", undefined, ["REDAKSI", "HIDE REDAKSI"]);
+        ddMode.selection = 0;
 
-        // Kolom 2
-        var col2 = grp.add("group");
-        col2.orientation = "column";
-        var btnHideRedaksi = col2.add("button", [0, 0, 140, 40], "HIDE REDAKSI");
+        var cbColorRange = pnlOptions.add("checkbox", undefined, "COLORRANGE");
+        var cbManasik = pnlOptions.add("checkbox", undefined, "MANASIK");
+        var cbBatch = pnlOptions.add("checkbox", undefined, "BATCH");
 
-        // Checkboxes Group
-        var grpCheckboxes = w.add("panel", undefined, "Options");
-        grpCheckboxes.orientation = "row";
-        grpCheckboxes.alignChildren = ["left", "center"];
-        grpCheckboxes.spacing = 15;
-        grpCheckboxes.margins = 15;
+        w.add("statictext", undefined, "Pilih dokumen (Ctrl/Shift untuk multi pilih):");
 
-        var cbColorRange = grpCheckboxes.add("checkbox", undefined, "COLORRANGE");
-		var cbBatch = grpCheckboxes.add("checkbox", undefined, "BATCH");
-        var cbManasik = grpCheckboxes.add("checkbox", undefined, "MANASIK");
+        var listbox = w.add("listbox", [0, 0, 400, 220], [], { multiselect: true });
 
-        var btnCancel = w.add("button", undefined, "Cancel");
+        var grpOptions = w.add("group");
+        grpOptions.orientation = "row";
+        grpOptions.alignChildren = ["left", "center"];
+        grpOptions.spacing = 15;
+        var cbShowFolder = grpOptions.add("checkbox", undefined, "Tampilkan Nama Folder");
+        var cbSortFolder = grpOptions.add("checkbox", undefined, "Urutkan berdasarkan Folder");
 
-        // Handlers
-        // Mode 3: REDAKSI (Replace)
-        btnRedaksi.onClick = function () {
-            processAction(3, cbBatch.value, cbColorRange.value, cbManasik.value);
-            w.close();
-        };
-
-        // REDAKSI TERPILIH (Replace in Selected Documents)
-        btnRedaksiTerpilih.onClick = function () {
-            w.hide(); // Sembunyikan main window sementara
-            var selectedDocs = showDocumentSelectionDialog();
-            if (selectedDocs) {
-                processAction(3, false, cbColorRange.value, cbManasik.value, selectedDocs);
-                w.close();
-            } else {
-                w.show(); // Tampilkan kembali jika batal
+        function populateList() {
+            var i;
+            var selectedIndices = {};
+            for (i = 0; i < listbox.items.length; i++) {
+                if (listbox.items[i].selected && listbox.items[i].originalIndex !== undefined) {
+                    selectedIndices[listbox.items[i].originalIndex] = true;
+                }
             }
-        };
+            if (listbox.items.length === 0) {
+                // Default: dokumen aktif sudah terpilih
+                for (i = 0; i < app.documents.length; i++) {
+                    if (app.documents[i] === app.activeDocument) {
+                        selectedIndices[i] = true;
+                        break;
+                    }
+                }
+            }
 
-        // Mode 2: HIDE REDAKSI
-        btnHideRedaksi.onClick = function () {
-            processAction(2, cbBatch.value, cbColorRange.value, cbManasik.value);
+            // Gather documents data
+            var itemsData = [];
+            for (i = 0; i < app.documents.length; i++) {
+                var doc = app.documents[i];
+                var folderName = "";
+                try {
+                    if (doc.path) folderName = doc.path.name;
+                } catch (e) {
+                    folderName = "Belum Disimpan";
+                }
+                itemsData.push({ index: i, name: doc.name, folderName: folderName });
+            }
+
+            // Sort by folder name if checked
+            if (cbSortFolder.value) {
+                itemsData.sort(function (a, b) {
+                    var fA = a.folderName.toLowerCase();
+                    var fB = b.folderName.toLowerCase();
+                    if (fA < fB) return -1;
+                    if (fA > fB) return 1;
+
+                    var nA = a.name.toLowerCase();
+                    var nB = b.name.toLowerCase();
+                    if (nA < nB) return -1;
+                    if (nA > nB) return 1;
+                    return 0;
+                });
+            }
+
+            listbox.removeAll();
+            for (i = 0; i < itemsData.length; i++) {
+                var itemData = itemsData[i];
+                var displayName = itemData.name;
+                if (cbShowFolder.value) {
+                    if (itemData.folderName === "Belum Disimpan") {
+                        displayName = itemData.name + " (Belum Disimpan)";
+                    } else {
+                        displayName = itemData.name + " (" + itemData.folderName + ")";
+                    }
+                }
+
+                var item = listbox.add("item", displayName);
+                item.originalIndex = itemData.index;
+                if (selectedIndices[itemData.index]) item.selected = true;
+            }
+
+            // BATCH = semua dokumen, daftar tidak dipakai
+            listbox.enabled = !cbBatch.value;
+        }
+
+        cbShowFolder.onClick = populateList;
+        cbSortFolder.onClick = populateList;
+        cbBatch.onClick = populateList;
+        populateList();
+
+        var grpBtns = w.add("group");
+        grpBtns.orientation = "row";
+        grpBtns.alignChildren = ["fill", "center"];
+        var btnRun = grpBtns.add("button", undefined, "PROSES");
+        var btnCancel = grpBtns.add("button", undefined, "Batal");
+
+        btnRun.onClick = function () {
+            var mode = (ddMode.selection && ddMode.selection.index === 1) ? 2 : 3;
+            var isBatch = (cbBatch.value === true);
+            var useColorRange = (cbColorRange.value === true);
+            var useManasik = (cbManasik.value === true);
+
+            var selectedDocs = [];
+            if (!isBatch) {
+                for (var i = 0; i < listbox.items.length; i++) {
+                    if (listbox.items[i].selected && listbox.items[i].originalIndex !== undefined) {
+                        selectedDocs.push(listbox.items[i].originalIndex);
+                    }
+                }
+                if (selectedDocs.length === 0) {
+                    alert("Pilih minimal satu dokumen!");
+                    return;
+                }
+                // Urut sesuai tab dokumen
+                selectedDocs.sort(function (a, b) { return a - b; });
+            }
+
             w.close();
+            processAction(mode, isBatch, useColorRange, useManasik, selectedDocs);
         };
 
         btnCancel.onClick = function () { w.close(); };
