@@ -421,20 +421,49 @@ public class TonePanelRegressionTests
     }
 
     [Fact]
+    public void ToneCommandsNeverLetPhotoshopLaunchErrorsEscape()
+    {
+        // Regresi: Process.Start("photoshop") melempar Win32Exception; kalau bocor
+        // ke dispatcher lewat AsyncRelayCommand, seluruh aplikasi ikut mati.
+        var vm = ReadRepoFile("apps/bmachine/src/BMachine.UI/ViewModels/BatchViewModel.cs");
+        var start = vm.IndexOf("private async Task PasteTone()", System.StringComparison.Ordinal);
+        Assert.True(start >= 0, "PasteTone() tidak ditemukan");
+        var end = vm.IndexOf("private static (List<ToneLayerItem> Layers", start, System.StringComparison.Ordinal);
+        Assert.True(end > start, "batas akhir blok TONE tidak ditemukan");
+
+        var toneRegion = vm[start..end];
+        Assert.Contains("catch (Exception ex)", toneRegion);
+        Assert.Contains("Exe Photoshop tidak ditemukan", toneRegion);
+        Assert.DoesNotContain("RunJsxInPhotoshop(scriptPath, await ResolvePhotoshopExeAsync())", toneRegion);
+    }
+
+    [Fact]
     public void ToneScriptsKeepTheRoundTripFieldContract()
     {
+        // Rekam = salin layer ke cache PSD internal lewat executeAction "Dplc".
+        // Rebuild dari descriptor JSON tidak bisa dipakai: layer adjustment
+        // legacy (legacyContentData) gagal di "Mk  " (program error).
         var get = ReadRepoFile("apps/bmachine/Scripts/Action/_TONE_GET.jsx");
         Assert.Contains("/BMachine.v2/tone_capture.json", get);
+        Assert.Contains("/BMachine.v2/tone_cache.psd", get);
         Assert.Contains("nameHex", get);
-        Assert.Contains("typeChar", get);
         Assert.Contains("kind", get);
-        Assert.Contains("toStream()", get);
+        Assert.Contains("Dplc", get);
+        // Disalin dari layer paling bawah ke atas supaya urutan akhir sama.
+        Assert.Contains("k--", get);
+        Assert.DoesNotContain("toStream()", get);
+        // Fleksibel: layer biasa/teks/shape/smart object ikut direkam, bukan
+        // hanya adjustment layer, dan user boleh memilih layer mana saja.
+        Assert.Contains("activeLayers", get);
+        Assert.Contains("LayerKind.NORMAL", get);
+        Assert.Contains("LayerKind.TEXT", get);
+        Assert.Contains("LayerKind.SMARTOBJECT", get);
 
         var send = ReadRepoFile("apps/bmachine/Scripts/Action/_TONE_SEND.jsx");
-        Assert.Contains("/BMachine.v2/tone_info.json", send);
-        Assert.Contains("nameHex", send);
-        Assert.Contains("fromStream", send);
-        // Dipasang dari belakang supaya urutan akhir sama dengan aslinya.
+        Assert.Contains("/BMachine.v2/tone_cache.psd", send);
+        Assert.Contains("tone_send.json", send);
+        Assert.Contains("Dplc", send);
         Assert.Contains("k--", send);
+        Assert.DoesNotContain("fromStream", send);
     }
 }

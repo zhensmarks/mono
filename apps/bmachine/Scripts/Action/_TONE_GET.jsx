@@ -1,42 +1,36 @@
 #target photoshop
-
 /*
-    _TONE_GET.jsx
-    Menangkap SEMUA adjustment layer dari dokumen aktif Photoshop
-    (urutan atas -> bawah, berapa pun jumlahnya) lalu menuliskannya ke
-    %APPDATA%\BMachine.v2\tone_capture.json untuk dibaca tab TONE di BMachine.
-
-    Tiap layer disimpan:
-      - nameHex   : nama layer, hex UTF-8 (aman dari karakter aneh)
-      - typeChar  : charID jenis adjustment (Crvs, Lvls, HStr, ...)
-      - typeStr   : stringID jenis adjustment (curves, levels, ...)
-      - visible / opacity / modeChar / modeStr / grouped (clipping)
-      - settings  : hex dari ActionDescriptor.toStream() = parameter LENGKAP
-                    (kurva, level, hue/sat, color balance, dst) sehingga
-                    bisa dibuat ulang persis oleh _TONE_SEND.jsx
-
-    File selalu ditulis (juga saat gagal) supaya BMachine tidak menunggu
-    timeout: field "error" berisi alasan.
-*/
+ * _TONE_GET.jsx - PASTE TONE
+ *
+ * Merekam layer dari dokumen AKTIF lalu menyimpannya sebagai cache PSD
+ * internal: %APPDATA%\BMachine.v2\tone_cache.psd
+ *
+ * Fleksibel: bukan hanya adjustment layer. Semua jenis layer bisa direkam
+ * (layer gambar biasa, teks, shape, smart object, fill layer, adjustment).
+ * Yang direkam = layer yang sedang DIPILIH user di panel Layers; kalau tidak
+ * ada yang dipilih, semua layer di dokumen aktif.
+ *
+ * Kenapa cache PSD, bukan JSON parameter:
+ *   - Layer adjustment legacy (Curves/Levels/Hue-Sat/Color Balance/Selective
+ *     Color/Vibrance buatan Photoshop versi lama) menyimpan setingannya sebagai
+ *     "legacyContentData" (raw), bukan descriptor objek.
+ *   - Rebuild dari data itu via "Mk  " (AdjL) gagal: "program error".
+ *   - Satu-satunya cara mempertahankan isi layer 100% sama adalah membiarkan
+ *     Photoshop sendiri yang menyalinnya (executeAction "Dplc").
+ *
+ * Catatan ExtendScript:
+ *   - executeActionGet hanya bekerja untuk dokumen AKTIF.
+ *   - "Dplc" menaruh layer hasil salin di posisi paling atas dokumen tujuan,
+ *     jadi salin dari layer paling bawah ke paling atas agar urutan sama.
+ */
 
 (function () {
     var appData = Folder.userData;
     var outFolder = new File(appData + "/BMachine.v2");
     if (!outFolder.exists) outFolder.create();
-    var outFile = new File(appData + "/BMachine.v2/tone_capture.json");
 
-    function writeResult(errorText, sourceName, layerJsonParts) {
-        var json = "{\n";
-        json += "  \"version\": 1,\n";
-        json += "  \"error\": \"" + escapeJson(errorText) + "\",\n";
-        json += "  \"source\": \"" + escapeJson(sourceName) + "\",\n";
-        json += "  \"layers\": [\n" + layerJsonParts.join(",\n") + "\n  ]\n";
-        json += "}\n";
-        outFile.encoding = "UTF-8";
-        outFile.open("w");
-        outFile.write(json);
-        outFile.close();
-    }
+    var captureFile = new File(appData + "/BMachine.v2/tone_capture.json");
+    var cacheFile = new File(appData + "/BMachine.v2/tone_cache.psd");
 
     function escapeJson(s) {
         s = String(s == null ? "" : s);
@@ -56,116 +50,225 @@
         return out;
     }
 
-    function typeToChar(t) {
-        try { return typeIDToCharID(t); } catch (e) { return ""; }
+    function writeResult(errorText, sourceName, layerParts, cachePath, mode) {
+        var json = "{\n";
+        json += "  \"version\": 3,\n";
+        json += "  \"error\": \"" + escapeJson(errorText) + "\",\n";
+        json += "  \"source\": \"" + escapeJson(sourceName) + "\",\n";
+        json += "  \"mode\": \"" + escapeJson(mode == null ? "" : mode) + "\",\n";
+        json += "  \"cache\": \"" + escapeJson(cachePath == null ? "" : cachePath) + "\",\n";
+        json += "  \"layers\": [\n" + layerParts.join(",\n") + "\n  ]\n";
+        json += "}\n";
+        captureFile.encoding = "UTF-8";
+        captureFile.open("w");
+        captureFile.write(json);
+        captureFile.close();
     }
 
-    function typeToStr(t) {
-        try { return typeIDToStringID(t); } catch (e) { return ""; }
-    }
-
-    // Label ramah untuk daftar di tab TONE.
-    function kindLabel(charId, strId) {
+    function labelFor(kindText) {
         var map = {
-            "Crvs": "Curves", "Lvls": "Levels", "HStr": "Hue/Saturation",
-            "ClrB": "Color Balance", "BrgC": "Brightness/Contrast",
-            "SlcC": "Selective Color", "ChnM": "Channel Mixer",
-            "GdMp": "Gradient Map", "PhFl": "Photo Filter", "Exps": "Exposure",
-            "Vbrc": "Vibrance", "Inv ": "Invert", "Thrs": "Threshold",
-            "Pstr": "Posterize", "B&W ": "Black & White", "ClrL": "Color Lookup",
-            "Crv2": "Curves"
+            "LayerKind.NORMAL": "Layer",
+            "LayerKind.TEXT": "Text",
+            "LayerKind.SMARTOBJECT": "Smart Object",
+            "LayerKind.SOLIDFILL": "Solid Color",
+            "LayerKind.GRADIENTFILL": "Gradient Fill",
+            "LayerKind.PATTERNFILL": "Pattern Fill",
+            "LayerKind.CURVES": "Curves",
+            "LayerKind.LEVELS": "Levels",
+            "LayerKind.HUESATURATION": "Hue/Saturation",
+            "LayerKind.COLORBALANCE": "Color Balance",
+            "LayerKind.BRIGHTNESSCONTRAST": "Brightness/Contrast",
+            "LayerKind.SELECTIVECOLOR": "Selective Color",
+            "LayerKind.CHANNELMIXER": "Channel Mixer",
+            "LayerKind.GRADIENTMAP": "Gradient Map",
+            "LayerKind.PHOTOFILTER": "Photo Filter",
+            "LayerKind.EXPOSURE": "Exposure",
+            "LayerKind.VIBRANCE": "Vibrance",
+            "LayerKind.INVERSION": "Invert",
+            "LayerKind.THRESHOLD": "Threshold",
+            "LayerKind.POSTERIZE": "Posterize",
+            "LayerKind.BLACKANDWHITE": "Black & White",
+            "LayerKind.COLORLOOKUP": "Color Lookup",
+            "LayerKind.LAYERGROUP": "Group"
         };
-        if (charId && map[charId]) return map[charId];
-        if (strId) return strId;
-        if (charId) return charId;
-        return "Adjustment";
+        return map[kindText] || "Layer";
     }
 
     if (app.documents.length === 0) {
-        writeResult("no-document", "", []);
+        writeResult("no-document", "", [], "", "");
         return;
     }
 
     var doc = app.activeDocument;
-    var parts = [];
-    var skippedGroups = 0;
+    app.activeDocument = doc;
 
-    function walk(container, depth) {
+    // Kalau user memilih beberapa layer, hanya layer itu yang direkam.
+    var selectedIds = {};
+    var selectionCount = 0;
+    try {
+        var sel = doc.activeLayers;
+        if (sel && sel.length > 0) {
+            for (var s = 0; s < sel.length; s++) {
+                selectedIds[sel[s].id] = true;
+                selectionCount++;
+            }
+        }
+    } catch (e) {
+        selectionCount = 0;
+    }
+
+    // --- 1. Kumpulkan layer (urutan visual: atas -> bawah) ---
+    var found = [];
+
+    function record(lyr, depth) {
+        var rawOpct = 100;
+        var visible = true;
+        var desc = null;
+        try {
+            var ref = new ActionReference();
+            ref.putIdentifier(charIDToTypeID("Lyr "), lyr.id);
+            desc = executeActionGet(ref);
+        } catch (e) { desc = null; }
+        if (desc) {
+            try { rawOpct = desc.getUnitDoubleValue(charIDToTypeID("Opct")); } catch (e) { rawOpct = 100; }
+            try { visible = desc.getBoolean(charIDToTypeID("Vsbl")); } catch (e) { visible = true; }
+        }
+
+        var kindText = "";
+        try { kindText = String(lyr.kind); } catch (e) { kindText = ""; }
+
+        var name = "";
+        try { name = String(lyr.name); } catch (e) { name = ""; }
+
+        found.push({
+            id: lyr.id,
+            name: name,
+            kindText: kindText,
+            rawOpacity: rawOpct,
+            visible: visible,
+            depth: depth
+        });
+    }
+
+    function walk(container, depth, onlySelected) {
         for (var i = 0; i < container.length; i++) {
             var lyr = container[i];
-
-            if (lyr.typename === "LayerSet") {
-                // Adjustment layer di dalam grup ikut diambil (depth dicatat),
-                // tapi saat dikirim ulang semua dibuat di level atas.
-                walk(lyr.layers, depth + 1);
+            if (onlySelected && !selectedIds[lyr.id]) {
+                // grup yang dipilih: turun ke isinya
+                if (lyr.typename === "LayerSet" && onlySelected) {
+                    walk(lyr.layers, depth + 1, onlySelected);
+                }
                 continue;
             }
-
-            var desc = null;
-            try {
-                var ref = new ActionReference();
-                ref.putIdentifier(charIDToTypeID("Lyr "), lyr.id);
-                desc = executeActionGet(ref);
-            } catch (e) {
-                desc = null;
+            if (lyr.typename === "LayerSet") {
+                walk(lyr.layers, depth + 1, onlySelected);
+                continue;
             }
-            if (!desc) continue;
-
-            var hasAdj = false;
-            try { hasAdj = desc.hasKey(charIDToTypeID("Adj ")); } catch (e) { hasAdj = false; }
-            if (!hasAdj) continue;
-
-            var typeChar = "", typeStr = "", settingsHex = "";
-            try {
-                var adjType = desc.getObjectType(charIDToTypeID("Adj "));
-                typeChar = typeToChar(adjType);
-                typeStr = typeToStr(adjType);
-            } catch (e) { }
-            try {
-                var settings = desc.getObjectValue(charIDToTypeID("Adj "));
-                settingsHex = hexEncode(settings.toStream());
-            } catch (e) { settingsHex = ""; }
-
-            var opacity = 100, visible = true, modeChar = "Nrml", modeStr = "normal";
-            try { opacity = desc.getUnitDoubleValue(charIDToTypeID("Opct")); } catch (e) { }
-            try { visible = desc.getBoolean(charIDToTypeID("Vsbl")); } catch (e) { }
-            try {
-                var modeId = desc.getEnumerationValue(charIDToTypeID("Md  "));
-                modeChar = typeToChar(modeId);
-                modeStr = typeToStr(modeId);
-            } catch (e) { }
-
-            var grouped = false;
-            try { grouped = lyr.grouped; } catch (e) { grouped = false; }
-
-            var name = "";
-            try { name = lyr.name; } catch (e) { name = ""; }
-
-            if (depth > 0) skippedGroups++;
-
-            var o = "    {";
-            o += "\"nameHex\": \"" + hexEncode(String(name)) + "\"";
-            o += ", \"typeChar\": \"" + escapeJson(typeChar) + "\"";
-            o += ", \"typeStr\": \"" + escapeJson(typeStr) + "\"";
-            o += ", \"kind\": \"" + escapeJson(kindLabel(typeChar, typeStr)) + "\"";
-            o += ", \"visible\": " + (visible ? "true" : "false");
-            o += ", \"opacity\": " + Math.round(opacity * 100) / 100;
-            o += ", \"modeChar\": \"" + escapeJson(modeChar) + "\"";
-            o += ", \"modeStr\": \"" + escapeJson(modeStr) + "\"";
-            o += ", \"grouped\": " + (grouped ? "true" : "false");
-            o += ", \"depth\": " + depth;
-            o += ", \"settings\": \"" + settingsHex + "\"";
-            o += "}";
-            parts.push(o);
+            record(lyr, depth);
         }
     }
 
     try {
-        walk(doc.layers, 0);
+        walk(doc.layers, 0, selectionCount > 0);
     } catch (e) {
-        writeResult("walk-failed: " + e.message, doc.name, parts);
+        writeResult("walk-failed: " + e.message, doc.name, [], "", "");
         return;
     }
 
-    writeResult("", doc.name, parts);
+    // Opct kadang berskala 0-255 (255 = 100%). Kalau ada nilai > 100 berarti
+    // seluruh dokumen memakai skala itu; kalau tidak, nilainya sudah persen.
+    var maxRaw = 0;
+    for (var mr = 0; mr < found.length; mr++) {
+        if (found[mr].rawOpacity > maxRaw) maxRaw = found[mr].rawOpacity;
+    }
+    for (var ms = 0; ms < found.length; ms++) {
+        var pct = maxRaw > 100 ? (found[ms].rawOpacity * 100 / 255) : found[ms].rawOpacity;
+        found[ms].opacity = Math.round(pct * 100) / 100;
+    }
+
+    var mode = selectionCount > 0 ? "selection" : "all";
+
+    if (found.length === 0) {
+        try { if (cacheFile.exists) cacheFile.remove(); } catch (e) { }
+        // pakai kode lama "no-adjustment" supaya exe versi sebelumnya tetap
+        // menampilkan pesan yang benar
+        writeResult("no-adjustment", doc.name, [], "", mode);
+        return;
+    }
+
+    // --- 2. Siapkan dokumen cache (timpa yang lama) ---
+    for (var c = app.documents.length - 1; c >= 0; c--) {
+        if (app.documents[c].name === "TONE_CACHE") {
+            try { app.documents[c].close(SaveOptions.DONOTSAVECHANGES); } catch (e) { }
+        }
+    }
+
+    var cacheDoc = null;
+    try {
+        cacheDoc = app.documents.add(200, 200, 72, "TONE_CACHE", NewDocumentMode.RGB, DocumentFill.TRANSPARENT);
+    } catch (e) {
+        writeResult("cache-create-failed: " + e.message, doc.name, [], "", mode);
+        return;
+    }
+
+    // --- 3. Salin layer dari bawah ke atas supaya urutan akhir sama ---
+    var copied = 0;
+    for (var k = found.length - 1; k >= 0; k--) {
+        try {
+            app.activeDocument = doc;
+            var dsc = new ActionDescriptor();
+            var rNull = new ActionReference();
+            rNull.putIdentifier(charIDToTypeID("Lyr "), found[k].id);
+            dsc.putReference(charIDToTypeID("null"), rNull);
+            var rTo = new ActionReference();
+            rTo.putName(charIDToTypeID("Dcmn"), cacheDoc.name);
+            dsc.putReference(charIDToTypeID("T   "), rTo);
+            dsc.putBoolean(charIDToTypeID("Mrgd"), false);
+            executeAction(charIDToTypeID("Dplc"), dsc, DialogModes.NO);
+            copied++;
+        } catch (e) {
+            // satu layer gagal tidak membatalkan sisanya
+        }
+    }
+
+    // --- 4. Simpan cache PSD (timpa) lalu tutup dokumen cache ---
+    var saveError = "";
+    try {
+        var psd = new PhotoshopSaveOptions();
+        psd.layers = true;
+        psd.alphaChannels = true;
+        psd.embedColorProfile = false;
+        cacheDoc.saveAs(cacheFile, psd, true, Extension.LOWERCASE);
+    } catch (e) {
+        saveError = "cache-save-failed: " + e.message;
+    }
+
+    try { cacheDoc.close(SaveOptions.DONOTSAVECHANGES); } catch (e) { }
+    try { app.activeDocument = doc; } catch (e) { }
+
+    if (saveError) {
+        writeResult(saveError, doc.name, [], "", mode);
+        return;
+    }
+
+    // --- 5. Tulis metadata untuk daftar di UI ---
+    var parts = [];
+    for (var p = 0; p < found.length; p++) {
+        var f = found[p];
+        var o = "    {";
+        o += "\"nameHex\": \"" + hexEncode(f.name) + "\"";
+        o += ", \"kind\": \"" + escapeJson(labelFor(f.kindText)) + "\"";
+        o += ", \"typeChar\": \"\"";
+        o += ", \"typeStr\": \"" + escapeJson(f.kindText) + "\"";
+        o += ", \"visible\": " + (f.visible ? "true" : "false");
+        o += ", \"opacity\": " + f.opacity;
+        o += ", \"modeChar\": \"Nrml\"";
+        o += ", \"modeStr\": \"normal\"";
+        o += ", \"grouped\": false";
+        o += ", \"depth\": " + f.depth;
+        o += "}";
+        parts.push(o);
+    }
+
+    writeResult("", doc.name, parts, cacheFile.fsName, mode);
 })();

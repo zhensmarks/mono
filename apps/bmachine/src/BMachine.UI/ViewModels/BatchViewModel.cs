@@ -890,8 +890,8 @@ namespace BMachine.UI.ViewModels;
     // --- TONE TABS ----------------------------------------------------
     // Tab TONE menyimpan ADJUSTMENT LAYER dari dokumen Photoshop (jumlah &
     // urutan dipertahankan) lalu mengirimnya kembali:
-    //   PASTE TONE -> _TONE_GET.jsx  (layer aktif -> tone_capture.json)
-    //   SEND TONE  -> _TONE_SEND.jsx (tone_info.json -> buat ulang layer)
+    //   PASTE TONE -> _TONE_GET.jsx  (layer aktif -> tone_cache.psd + tone_capture.json)
+    //   SEND TONE  -> _TONE_SEND.jsx (cache PSD -> salin layer ke dokumen aktif)
     // Disimpan di DB key "Tone.Tabs" (per tab: id, judul, daftar layer).
     public partial class ToneLayerItem : ObservableObject
     {
@@ -1061,15 +1061,42 @@ namespace BMachine.UI.ViewModels;
         return candidates.FirstOrDefault(File.Exists);
     }
 
-    private async Task<string> ResolvePhotoshopExeAsync()
+    /// <summary>
+    /// Path exe Photoshop: setting di DB dulu, lalu deteksi folder instalasi
+    /// Adobe. null = tidak ditemukan, dan pemanggil TIDAK boleh memanggil
+    /// RunJsxInPhotoshop: Process.Start("photoshop") melempar Win32Exception
+    /// yang bocor ke dispatcher dan mematikan aplikasi.
+    /// </summary>
+    private async Task<string?> ResolvePhotoshopExeAsync()
     {
-        var exe = "photoshop";
         if (_database != null)
         {
             var dbPath = await _database.GetAsync<string>("Configs.Master.PhotoshopPath");
-            if (!string.IsNullOrEmpty(dbPath)) exe = dbPath;
+            if (!string.IsNullOrWhiteSpace(dbPath) && File.Exists(dbPath)) return dbPath;
         }
-        return exe;
+
+        var roots = new[]
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Adobe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Adobe")
+        };
+
+        foreach (var root in roots)
+        {
+            try
+            {
+                if (!Directory.Exists(root)) continue;
+                var found = Directory.GetDirectories(root, "Adobe Photoshop*")
+                    .Select(dir => Path.Combine(dir, "Photoshop.exe"))
+                    .Where(File.Exists)
+                    .OrderByDescending(p => p, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                if (found.Count > 0) return found[0];
+            }
+            catch { }
+        }
+
+        return null;
     }
 
     private static string ToneFolder()
@@ -1087,6 +1114,21 @@ namespace BMachine.UI.ViewModels;
     [RelayCommand]
     private async Task PasteTone()
     {
+        // AsyncRelayCommand meneruskan exception ke dispatcher = aplikasi mati.
+        // Semua kegagalan TONE harus berhenti di sini sebagai pesan status.
+        try
+        {
+            await PasteToneCoreAsync();
+        }
+        catch (Exception ex)
+        {
+            _logService?.AddLog($"[ERROR] PASTE TONE gagal: {ex.Message}");
+            ToneStatusText = $"PASTE TONE gagal: {ex.Message}";
+        }
+    }
+
+    private async Task PasteToneCoreAsync()
+    {
         var tab = ActiveToneTab;
         if (tab == null) return;
 
@@ -1094,6 +1136,14 @@ namespace BMachine.UI.ViewModels;
         {
             _logService?.AddLog("[WARNING] Photoshop tidak berjalan. Tidak bisa mengambil tone.");
             ToneStatusText = "Photoshop tidak berjalan.";
+            return;
+        }
+
+        var photoshopExe = await ResolvePhotoshopExeAsync();
+        if (photoshopExe == null)
+        {
+            _logService?.AddLog("[ERROR] Exe Photoshop tidak ditemukan. Atur di Settings > Paths.");
+            ToneStatusText = "Exe Photoshop tidak ditemukan (atur di Settings > Paths).";
             return;
         }
 
@@ -1109,7 +1159,16 @@ namespace BMachine.UI.ViewModels;
         try { if (File.Exists(capturePath)) File.Delete(capturePath); } catch { }
 
         ToneStatusText = "Mengambil tone dari Photoshop...";
-        _platformService.RunJsxInPhotoshop(scriptPath, await ResolvePhotoshopExeAsync());
+        try
+        {
+            _platformService.RunJsxInPhotoshop(scriptPath, photoshopExe);
+        }
+        catch (Exception ex)
+        {
+            _logService?.AddLog($"[ERROR] Gagal menjalankan Photoshop: {ex.Message}");
+            ToneStatusText = $"Gagal menjalankan Photoshop: {ex.Message}";
+            return;
+        }
 
         string? json = null;
         var layers = new List<ToneLayerItem>();
@@ -1150,9 +1209,14 @@ namespace BMachine.UI.ViewModels;
 
         if (!string.IsNullOrEmpty(error))
         {
-            var msg = error == "no-document"
-                ? "Tidak ada dokumen terbuka di Photoshop."
-                : $"Photoshop gagal membaca layer: {error}";
+            var msg = error switch
+            {
+                "no-document" => "Tidak ada dokumen terbuka di Photoshop.",
+                "no-layer" or "no-adjustment" or "no-adjustment-key" => "Tidak ada layer di dokumen aktif yang bisa direkam.",
+                _ when error.StartsWith("cache-create-failed", StringComparison.Ordinal) => $"Gagal membuat cache TONE: {error}",
+                _ when error.StartsWith("cache-save-failed", StringComparison.Ordinal) => $"Gagal menyimpan cache TONE: {error}",
+                _ => $"Photoshop gagal membaca layer: {error}"
+            };
             _logService?.AddLog($"[WARNING] {msg}");
             ToneStatusText = msg;
             return;
@@ -1164,13 +1228,13 @@ namespace BMachine.UI.ViewModels;
 
         if (layers.Count == 0)
         {
-            _logService?.AddLog("[WARNING] Dokumen aktif tidak punya adjustment layer.");
-            ToneStatusText = "Dokumen aktif tidak punya adjustment layer.";
+            _logService?.AddLog("[WARNING] Tidak ada layer yang direkam.");
+            ToneStatusText = "Tidak ada layer yang direkam.";
         }
         else
         {
             var label = string.IsNullOrWhiteSpace(source) ? "dokumen aktif" : source;
-            _logService?.AddLog($"[INFO] Tone di-paste dari {label}: {layers.Count} adjustment layer.");
+            _logService?.AddLog($"[INFO] Tone di-paste dari {label}: {layers.Count} layer.");
             ToneStatusText = $"{layers.Count} layer diambil dari {label}.";
         }
 
@@ -1178,11 +1242,25 @@ namespace BMachine.UI.ViewModels;
     }
 
     /// <summary>
-    /// SEND TONE: tulis tone_info.json dari tab tone aktif lalu jalankan
-    /// _TONE_SEND.jsx (jumlah & urutan adjustment layer dibuat sama).
+    /// SEND TONE: jalankan _TONE_SEND.jsx yang menyalin adjustment layer dari
+    /// cache PSD internal ke dokumen aktif (jumlah, urutan & setingan sama).
     /// </summary>
     [RelayCommand]
     private async Task SendTone()
+    {
+        // Lihat PasteTone: jangan biarkan exception sampai ke dispatcher.
+        try
+        {
+            await SendToneCoreAsync();
+        }
+        catch (Exception ex)
+        {
+            _logService?.AddLog($"[ERROR] SEND TONE gagal: {ex.Message}");
+            ToneStatusText = $"SEND TONE gagal: {ex.Message}";
+        }
+    }
+
+    private async Task SendToneCoreAsync()
     {
         var tab = ActiveToneTab;
         if (tab == null || tab.Layers.Count == 0)
@@ -1199,6 +1277,14 @@ namespace BMachine.UI.ViewModels;
             return;
         }
 
+        var photoshopExe = await ResolvePhotoshopExeAsync();
+        if (photoshopExe == null)
+        {
+            _logService?.AddLog("[ERROR] Exe Photoshop tidak ditemukan. Atur di Settings > Paths.");
+            ToneStatusText = "Exe Photoshop tidak ditemukan (atur di Settings > Paths).";
+            return;
+        }
+
         var scriptPath = ResolveActionScript("_TONE_SEND.jsx");
         if (scriptPath == null)
         {
@@ -1207,56 +1293,88 @@ namespace BMachine.UI.ViewModels;
             return;
         }
 
+        // _TONE_SEND.jsx menyalin layer dari cache PSD internal
+        // (%APPDATA%\BMachine.v2\tone_cache.psd) ke dokumen aktif, jadi
+        // tone_info.json tidak dipakai lagi.
+        var resultPath = Path.Combine(ToneFolder(), "tone_send.json");
+        try { if (File.Exists(resultPath)) File.Delete(resultPath); } catch { }
+
+        ToneStatusText = "Mengirim tone ke Photoshop...";
         try
         {
-            WriteToneInfoJson(tab);
+            _platformService.RunJsxInPhotoshop(scriptPath, photoshopExe);
         }
         catch (Exception ex)
         {
-            _logService?.AddLog($"[ERROR] Gagal menulis tone_info.json: {ex.Message}");
-            ToneStatusText = "Gagal menulis data tone.";
+            _logService?.AddLog($"[ERROR] Gagal menjalankan Photoshop: {ex.Message}");
+            ToneStatusText = $"Gagal menjalankan Photoshop: {ex.Message}";
             return;
         }
 
-        _platformService.RunJsxInPhotoshop(scriptPath, await ResolvePhotoshopExeAsync());
-        _logService?.AddLog($"[INFO] Tone dikirim ke Photoshop: {tab.Layers.Count} adjustment layer.");
-        ToneStatusText = $"{tab.Layers.Count} layer dikirim ke Photoshop.";
-    }
-
-    /// <summary>
-    /// Penulis tunggal tone_info.json. Nama layer ditulis sebagai hex supaya
-    /// parser ExtendScript (tanpa JSON bawaan) tidak perlu urusan escape.
-    /// </summary>
-    private static void WriteToneInfoJson(ToneTabItem tab)
-    {
-        var jsonPath = Path.Combine(ToneFolder(), "tone_info.json");
-
-        var sb = new System.Text.StringBuilder();
-        sb.Append("{\n");
-        sb.Append("  \"version\": 1,\n");
-        sb.Append("  \"tab\": \"").Append(JsonEscape(tab.Title)).Append("\",\n");
-        sb.Append("  \"count\": ").Append(tab.Layers.Count.ToString(CultureInfo.InvariantCulture)).Append(",\n");
-        sb.Append("  \"layers\": [\n");
-
-        for (var i = 0; i < tab.Layers.Count; i++)
+        string? sendJson = null;
+        for (var attempt = 0; attempt < 40; attempt++)
         {
-            var l = tab.Layers[i];
-            sb.Append("    {");
-            sb.Append("\"nameHex\": \"").Append(HexEncode(l.Name)).Append('"');
-            sb.Append(", \"typeChar\": \"").Append(JsonEscape(l.TypeChar)).Append('"');
-            sb.Append(", \"typeStr\": \"").Append(JsonEscape(l.TypeStr)).Append('"');
-            sb.Append(", \"visible\": ").Append(l.Visible ? "true" : "false");
-            sb.Append(", \"opacity\": ").Append(l.Opacity.ToString("0.##", CultureInfo.InvariantCulture));
-            sb.Append(", \"modeChar\": \"").Append(JsonEscape(l.ModeChar)).Append('"');
-            sb.Append(", \"modeStr\": \"").Append(JsonEscape(l.ModeStr)).Append('"');
-            sb.Append(", \"grouped\": ").Append(l.Grouped ? "true" : "false");
-            sb.Append(", \"settings\": \"").Append(l.SettingsHex).Append('"');
-            sb.Append('}');
-            sb.Append(i < tab.Layers.Count - 1 ? ",\n" : "\n");
+            await Task.Delay(200);
+            if (!File.Exists(resultPath)) continue;
+            try
+            {
+                var text = await File.ReadAllTextAsync(resultPath);
+                if (!string.IsNullOrWhiteSpace(text))
+                {
+                    sendJson = text;
+                    break;
+                }
+            }
+            catch { }
         }
 
-        sb.Append("  ]\n}\n");
-        File.WriteAllText(jsonPath, sb.ToString());
+        try { File.Delete(resultPath); } catch { }
+
+        if (sendJson == null)
+        {
+            _logService?.AddLog("[WARNING] SEND TONE: hasil dari Photoshop tidak terbaca.");
+            ToneStatusText = "Hasil SEND TONE tidak terbaca. Cek dokumen aktif di Photoshop.";
+            return;
+        }
+
+        string sendError = "", sendTarget = "";
+        int applied = 0, total = 0;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(sendJson);
+            var root = doc.RootElement;
+            sendError = GetString(root, "error");
+            sendTarget = GetString(root, "target");
+            applied = (int)GetDouble(root, "applied", 0);
+            total = (int)GetDouble(root, "total", 0);
+        }
+        catch (Exception ex)
+        {
+            _logService?.AddLog($"[WARNING] SEND TONE: JSON tidak valid ({ex.Message}).");
+            ToneStatusText = "Hasil SEND TONE tidak valid.";
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(sendError))
+        {
+            var msg = sendError switch
+            {
+                "no-document" => "Tidak ada dokumen aktif di Photoshop.",
+                "no-cache" => "Cache TONE belum ada. Tekan PASTE TONE dulu.",
+                "cache-empty" => "Cache TONE tidak berisi adjustment layer.",
+                _ when sendError.StartsWith("cache-open-failed", StringComparison.Ordinal) => $"Gagal membuka cache TONE: {sendError}",
+                _ => $"SEND TONE gagal: {sendError}"
+            };
+            _logService?.AddLog($"[WARNING] {msg}");
+            ToneStatusText = msg;
+            return;
+        }
+
+        var targetLabel = string.IsNullOrWhiteSpace(sendTarget) ? "dokumen aktif" : sendTarget;
+        _logService?.AddLog($"[INFO] Tone dikirim ke {targetLabel}: {applied}/{total} layer.");
+        ToneStatusText = applied == total
+            ? $"{applied} layer dikirim ke {targetLabel}."
+            : $"{applied} dari {total} layer terkirim ke {targetLabel}.";
     }
 
     private static string JsonEscape(string? value)
@@ -1288,7 +1406,7 @@ namespace BMachine.UI.ViewModels;
         return sb.ToString();
     }
 
-    /// <summary>Baca tone_capture.json (format sama dengan tone_info.json).</summary>
+    /// <summary>Baca tone_capture.json (metadata layer hasil PASTE TONE).</summary>
     private static (List<ToneLayerItem> Layers, string Error, string Source) ParseToneCapture(string json)
     {
         var result = new List<ToneLayerItem>();
