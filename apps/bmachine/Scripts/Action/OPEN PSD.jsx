@@ -362,7 +362,7 @@ function main() {
     pnlLeft.preferredSize = [300, 355];
     pnlLeft.maximumSize = [300, 355];
 
-    var listInfo = pnlLeft.add("statictext", undefined, "Folder dipisah di daftar. Ctrl+klik untuk pilih beberapa file.");
+    var listInfo = pnlLeft.add("statictext", undefined, "Klik nama folder = pilih semua file di folder itu. Ctrl/Shift tetap bisa nambah file lain.");
     styleLabel(listInfo, "Segoe UI", 8, false, [100, 100, 100]);
 
     var fileList = pnlLeft.add("listbox", undefined, [], { multiselect: true });
@@ -411,8 +411,9 @@ function main() {
             if (note) headerFullText += " - " + note;
             var header = fileList.add("item", compactListText(headerFullText, 39));
             header.helpTip = headerFullText;
+            // Header folder TIDAK di-disable: klik header = pilih semua file di folder itu
+            // (ditangani fileList.onChange di bawah).
             header.isFolderHeader = true;
-            header.enabled = false;
 
             var fileItems = [];
             for (var fv = 0; fv < visibleFiles.length; fv++) {
@@ -424,6 +425,7 @@ function main() {
                 item.helpTip = decodeURI(getRelPath(visibleFiles[fv], folder));
                 fileItems.push(item);
             }
+            header.childrenRefs = fileItems;
             treeItems.push({ header: header, children: fileItems, files: visibleFiles, grp: grp });
         }
         updateSelectionCount();
@@ -471,7 +473,37 @@ function main() {
         }
     }
 
-    fileList.onChange = updateSelectionCount;
+    // Klik folder header = otomatis pilih SEMUA file di folder itu.
+    // Ctrl/Shift tetap bisa menambah/memilih file lain sesudahnya.
+    var sedangPilihFolder = false;
+    function onListChange() {
+        if (sedangPilihFolder) return;
+        sedangPilihFolder = true;
+        try {
+            var sel = fileList.selection;
+            if (sel && !(sel instanceof Array)) sel = [sel];
+            if (sel) {
+                var tambahan = [];
+                var i, k;
+                for (i = 0; i < sel.length; i++) {
+                    if (!sel[i].isFolderHeader) continue;
+                    var anak = sel[i].childrenRefs || [];
+                    for (k = 0; k < anak.length; k++) {
+                        if (!anak[k].selected) tambahan.push(anak[k]);
+                    }
+                }
+                if (tambahan.length > 0) {
+                    var baru = [];
+                    for (i = 0; i < sel.length; i++) baru.push(sel[i]);
+                    for (k = 0; k < tambahan.length; k++) baru.push(tambahan[k]);
+                    fileList.selection = baru;
+                }
+            }
+        } catch (eSel) { }
+        sedangPilihFolder = false;
+        updateSelectionCount();
+    }
+    fileList.onChange = onListChange;
 
     // ===== KANAN: FILTER =====
     var pnlRight = grpCols.add("panel", undefined, "Filter Revisi (Tempel dari Chat/Trello)");
