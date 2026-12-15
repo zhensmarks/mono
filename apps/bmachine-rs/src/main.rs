@@ -21328,31 +21328,44 @@ fn main() -> Result<(), slint::PlatformError> {
         let db_c = db.clone();
         let scripts = batch_scripts.clone();
         ui.on_batch_refresh(move || {
-            // Daftar script ikut di-scan ulang: folder Scripts bisa
-            // muncul/diperbaiki setelah startup — daftar yang dipindai
-            // sekali di startup akan basi (28 Nov 2026: Scripts
-            // disalin ke <exe>/Scripts setelah app jalan, chip tetap
-            // label default).
-            {
-                let dir = batch_scripts_dir(&db_c);
-                let fresh = batch_exec::scan_master_scripts(&dir);
-                let fresh_for_ui = fresh.clone();
-                *scripts.lock().unwrap() = fresh;
-                if let Some(ui) = ui_weak.upgrade() {
-                    push_batch_scripts(&ui, &fresh_for_ui);
-                    push_master_scripts_ui(&ui, &fresh_for_ui);
-                }
-            }
-            {
-                let mut s = st.lock().unwrap();
-                batch::rescan_all(&mut s.roots);
-                // PR #9: refresh = hitungan diminta ulang ke worker.
-                s.invalidate_counts();
-            }
+            // JALANKAN DI THREAD (14 Des 2026, "app agar smooth"):
+            // dulu scan Scripts + `rescan_all` = read_dir rekursif
+            // berjalan di UI thread, jadi jendela membeku beberapa
+            // detik saat folder besar (apalagi UNC/NAS). Sekarang
+            // pekerjaan disk pindah ke thread; UI hanya menerima
+            // hasil yang sudah jadi. Batch window (Rc) tidak bisa
+            // dibawa ke thread — ia membaca state saat dibuka.
             if let Some(ui) = ui_weak.upgrade() {
-                push_batch_to_ui(&ui, &st.lock().unwrap(), &batch_c);
                 ui.set_toast(slint::SharedString::from("Memuat ulang SOURCE & OUTPUT…"));
             }
+            let ui_weak = ui_weak.clone();
+            let db_c = db_c.clone();
+            let st = st.clone();
+            let scripts = scripts.clone();
+            std::thread::spawn(move || {
+                {
+                    let dir = batch_scripts_dir(&db_c);
+                    let fresh = batch_exec::scan_master_scripts(&dir);
+                    let fresh_for_ui = fresh.clone();
+                    *scripts.lock().unwrap() = fresh;
+                    if let Some(ui) = ui_weak.upgrade() {
+                        push_batch_scripts(&ui, &fresh_for_ui);
+                        push_master_scripts_ui(&ui, &fresh_for_ui);
+                    }
+                }
+                {
+                    let mut s = st.lock().unwrap();
+                    batch::rescan_all(&mut s.roots);
+                    s.invalidate_counts();
+                }
+                if let Some(ui) = ui_weak.upgrade() {
+                    {
+                        let s = st.lock().unwrap();
+                        push_batch_to_ui_inner(&ui, &s);
+                    }
+                    ui.set_toast(slint::SharedString::from("SOURCE & OUTPUT dimuat ulang"));
+                }
+            });
         });
     }
     {
