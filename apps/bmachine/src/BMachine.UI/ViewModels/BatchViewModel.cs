@@ -908,6 +908,10 @@ namespace BMachine.UI.ViewModels;
         [ObservableProperty] private string _settingsHex = "";
         [ObservableProperty] private int _index = 1;
 
+        /// <summary>Posisi layer di cache PSD (0 = paling bawah). Dipakai SEND
+        /// supaya layer yang sudah di-X tidak ikut terkirim.</summary>
+        [ObservableProperty] private int _cacheIndex = -1;
+
         public string IndexText => Index.ToString(CultureInfo.InvariantCulture);
 
         /// <summary>Baris kedua di daftar: jenis adjustment + opacity.</summary>
@@ -1038,6 +1042,15 @@ namespace BMachine.UI.ViewModels;
     private void ClearTone()
     {
         ActiveToneTab?.Layers.Clear();
+        // Hapus juga cache PSD + daftar simpan: tab TONE kosong berarti tidak
+        // ada tone yang tersimpan.
+        try
+        {
+            var cachePsd = Path.Combine(ToneFolder(), "tone_cache.psd");
+            if (File.Exists(cachePsd)) File.Delete(cachePsd);
+        }
+        catch (Exception ex) { Debug.WriteLine($"Error ClearTone cache: {ex.Message}"); }
+        WriteToneKeepFile();
         RefreshToneState();
         SaveToneDataAsync();
     }
@@ -1047,7 +1060,41 @@ namespace BMachine.UI.ViewModels;
     {
         if (ActiveToneTab == null || parameter is not ToneLayerItem layer) return;
         ActiveToneTab.Layers.Remove(layer);
+        // Daftar di tab TONE adalah sumber kebenaran SEND: layer yang di-X
+        // tidak boleh ikut terkirim lagi.
+        WriteToneKeepFile();
         SaveToneDataAsync();
+    }
+
+    /// <summary>
+    /// Tulis tone_keep.json = indeks layer di cache PSD yang masih ada di tab
+    /// TONE. _TONE_SEND.jsx hanya menyalin layer dengan indeks tersebut.
+    /// Daftar kosong berarti tidak ada yang dikirim.
+    /// </summary>
+    private void WriteToneKeepFile()
+    {
+        try
+        {
+            var tab = ActiveToneTab;
+            var indices = new List<int>();
+            if (tab != null)
+            {
+                foreach (var l in tab.Layers)
+                    if (l.CacheIndex >= 0) indices.Add(l.CacheIndex);
+
+                // Data lama (sebelum cacheIndex ada): pakai urutan tampil,
+                // atas->bawah dibalik jadi bawah->atas.
+                if (indices.Count == 0 && tab.Layers.Count > 0)
+                    for (var i = 0; i < tab.Layers.Count; i++) indices.Add(tab.Layers.Count - 1 - i);
+            }
+
+            var json = "{\"indices\":[" + string.Join(",", indices) + "]}";
+            File.WriteAllText(Path.Combine(ToneFolder(), "tone_keep.json"), json, new System.Text.UTF8Encoding(false));
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"Error WriteToneKeepFile: {ex.Message}");
+        }
     }
 
     /// <summary>Path skrip .jsx di folder Scripts/Action (output build atau cwd).</summary>
@@ -1174,6 +1221,7 @@ namespace BMachine.UI.ViewModels;
         var layers = new List<ToneLayerItem>();
         var error = "";
         var source = "";
+        var mode = "";
 
         // Photoshop butuh waktu menulis file: coba parse berulang (maks ~8 detik).
         for (var attempt = 0; attempt < 40; attempt++)
@@ -1188,7 +1236,7 @@ namespace BMachine.UI.ViewModels;
 
             try
             {
-                (layers, error, source) = ParseToneCapture(text);
+                (layers, error, source, mode) = ParseToneCapture(text);
                 json = text;
                 break; // JSON valid -> selesai (walau tidak ada layer)
             }
@@ -1224,6 +1272,7 @@ namespace BMachine.UI.ViewModels;
 
         tab.Layers.Clear();
         foreach (var l in layers) tab.Layers.Add(l);
+        WriteToneKeepFile();
         RefreshToneState();
 
         if (layers.Count == 0)
@@ -1234,8 +1283,9 @@ namespace BMachine.UI.ViewModels;
         else
         {
             var label = string.IsNullOrWhiteSpace(source) ? "dokumen aktif" : source;
-            _logService?.AddLog($"[INFO] Tone di-paste dari {label}: {layers.Count} layer.");
-            ToneStatusText = $"{layers.Count} layer diambil dari {label}.";
+            var scope = mode == "selection" ? "layer pilihan" : "semua layer";
+            _logService?.AddLog($"[INFO] Tone di-paste dari {label}: {layers.Count} layer ({scope}).");
+            ToneStatusText = $"{layers.Count} layer {scope} diambil dari {label}.";
         }
 
         SaveToneDataAsync();
@@ -1294,8 +1344,9 @@ namespace BMachine.UI.ViewModels;
         }
 
         // _TONE_SEND.jsx menyalin layer dari cache PSD internal
-        // (%APPDATA%\BMachine.v2\tone_cache.psd) ke dokumen aktif, jadi
-        // tone_info.json tidak dipakai lagi.
+        // (%APPDATA%\BMachine.v2\tone_cache.psd) ke dokumen aktif, dibatasi
+        // tone_keep.json (layer yang masih ada di tab TONE).
+        WriteToneKeepFile();
         var resultPath = Path.Combine(ToneFolder(), "tone_send.json");
         try { if (File.Exists(resultPath)) File.Delete(resultPath); } catch { }
 
@@ -1361,7 +1412,8 @@ namespace BMachine.UI.ViewModels;
             {
                 "no-document" => "Tidak ada dokumen aktif di Photoshop.",
                 "no-cache" => "Cache TONE belum ada. Tekan PASTE TONE dulu.",
-                "cache-empty" => "Cache TONE tidak berisi adjustment layer.",
+                "cache-empty" => "Cache TONE tidak berisi layer.",
+                "keep-empty" => "Semua layer sudah dihapus dari tab TONE.",
                 _ when sendError.StartsWith("cache-open-failed", StringComparison.Ordinal) => $"Gagal membuka cache TONE: {sendError}",
                 _ => $"SEND TONE gagal: {sendError}"
             };
@@ -1407,7 +1459,7 @@ namespace BMachine.UI.ViewModels;
     }
 
     /// <summary>Baca tone_capture.json (metadata layer hasil PASTE TONE).</summary>
-    private static (List<ToneLayerItem> Layers, string Error, string Source) ParseToneCapture(string json)
+    private static (List<ToneLayerItem> Layers, string Error, string Source, string Mode) ParseToneCapture(string json)
     {
         var result = new List<ToneLayerItem>();
         using var doc = System.Text.Json.JsonDocument.Parse(json);
@@ -1418,6 +1470,9 @@ namespace BMachine.UI.ViewModels;
             : "";
         var source = root.TryGetProperty("source", out var srcEl) && srcEl.ValueKind == System.Text.Json.JsonValueKind.String
             ? srcEl.GetString() ?? ""
+            : "";
+        var mode = root.TryGetProperty("mode", out var modeEl) && modeEl.ValueKind == System.Text.Json.JsonValueKind.String
+            ? modeEl.GetString() ?? ""
             : "";
 
         if (root.TryGetProperty("layers", out var layersEl) && layersEl.ValueKind == System.Text.Json.JsonValueKind.Array)
@@ -1436,14 +1491,15 @@ namespace BMachine.UI.ViewModels;
                     ModeStr = GetString(el, "modeStr") is { Length: > 0 } ms ? ms : "normal",
                     Grouped = GetBool(el, "grouped", false),
                     Depth = (int)GetDouble(el, "depth", 0),
-                    SettingsHex = GetString(el, "settings")
+                    SettingsHex = GetString(el, "settings"),
+                    CacheIndex = (int)GetDouble(el, "cacheIndex", result.Count)
                 };
                 if (string.IsNullOrWhiteSpace(layer.Name)) layer.Name = layer.KindLabel;
                 result.Add(layer);
             }
         }
 
-        return (result, error, source);
+        return (result, error, source, mode);
     }
 
     private static string GetString(System.Text.Json.JsonElement el, string name) =>
@@ -1475,6 +1531,7 @@ namespace BMachine.UI.ViewModels;
         public bool Grouped { get; set; }
         public int Depth { get; set; }
         public string? Settings { get; set; }
+        public int CacheIndex { get; set; } = -1;
     }
 
     public sealed class ToneTabDto
@@ -1502,7 +1559,8 @@ namespace BMachine.UI.ViewModels;
                 ModeStr = l.ModeStr,
                 Grouped = l.Grouped,
                 Depth = l.Depth,
-                Settings = l.SettingsHex
+                Settings = l.SettingsHex,
+                CacheIndex = l.CacheIndex
             }).ToList()
         }).ToList();
 
@@ -1541,7 +1599,8 @@ namespace BMachine.UI.ViewModels;
                         ModeStr = string.IsNullOrWhiteSpace(l.ModeStr) ? "normal" : l.ModeStr!,
                         Grouped = l.Grouped,
                         Depth = l.Depth,
-                        SettingsHex = l.Settings ?? ""
+                        SettingsHex = l.Settings ?? "",
+                        CacheIndex = l.CacheIndex
                     });
                 }
 

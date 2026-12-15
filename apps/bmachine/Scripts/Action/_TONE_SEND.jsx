@@ -56,15 +56,42 @@
         return;
     }
 
-    // --- Kumpulkan semua layer isi cache (urutan visual: atas -> bawah) ---
-    var ids = [];
+    // --- Daftar layer yang masih dipilih user di tab TONE ---
+    // tone_keep.json berisi {"indices":[...]} : posisi layer di cache PSD
+    // (0 = paling bawah). Layer yang di-X di tab TONE tidak ada di daftar ini,
+    // jadi tidak ikut dikirim. Kalau file tidak ada -> kirim semua.
+    var keepPath = appData + "/BMachine.v2/tone_keep.json";
+    var keepFile = new File(keepPath);
+    var keepSet = null;
+    if (keepFile.exists) {
+        try {
+            keepFile.encoding = "UTF-8";
+            keepFile.open("r");
+            var keepText = keepFile.read();
+            keepFile.close();
+            var nums = keepText.match(/\d+/g);
+            if (nums && nums.length > 0) {
+                keepSet = {};
+                for (var n = 0; n < nums.length; n++) keepSet[parseInt(nums[n], 10)] = true;
+            } else if (keepText.indexOf("indices") >= 0) {
+                keepSet = {}; // daftar kosong = tidak ada layer dikirim
+            }
+        } catch (eKeep) { keepSet = null; }
+    }
+
+    // --- Kumpulkan layer isi cache, urut dari bawah ke atas ---
+    var picked = [];
     try {
         app.activeDocument = cacheDoc;
-        for (var i = 0; i < cacheDoc.layers.length; i++) {
+        var stackCount = cacheDoc.layers.length;
+        for (var i = 0; i < stackCount; i++) {
             var lyr = cacheDoc.layers[i];
             if (lyr.typename === "LayerSet") continue;
-            ids.push(lyr.id);
+            var cacheIndex = stackCount - 1 - i; // 0 = paling bawah
+            if (keepSet && !keepSet[cacheIndex]) continue;
+            picked.push({ index: cacheIndex, id: lyr.id });
         }
+        picked.sort(function (a, b) { return a.index - b.index; });
     } catch (e) {
         try { cacheDoc.close(SaveOptions.DONOTSAVECHANGES); } catch (e2) { }
         try { app.activeDocument = target; } catch (e2) { }
@@ -72,22 +99,22 @@
         return;
     }
 
-    if (ids.length === 0) {
+    if (picked.length === 0) {
         try { cacheDoc.close(SaveOptions.DONOTSAVECHANGES); } catch (e) { }
         try { app.activeDocument = target; } catch (e) { }
-        writeResult("cache-empty", target.name, 0, 0);
+        writeResult(keepSet ? "keep-empty" : "cache-empty", target.name, 0, 0);
         return;
     }
 
     // --- Salin dari bawah ke atas ke dokumen target ---
     var applied = 0;
     var lastError = "";
-    for (var k = ids.length - 1; k >= 0; k--) {
+    for (var k = 0; k < picked.length; k++) {
         try {
             app.activeDocument = cacheDoc;
             var dsc = new ActionDescriptor();
             var rNull = new ActionReference();
-            rNull.putIdentifier(charIDToTypeID("Lyr "), ids[k]);
+            rNull.putIdentifier(charIDToTypeID("Lyr "), picked[k].id);
             dsc.putReference(charIDToTypeID("null"), rNull);
             var rTo = new ActionReference();
             rTo.putName(charIDToTypeID("Dcmn"), target.name);
@@ -104,9 +131,9 @@
     try { app.activeDocument = target; } catch (e) { }
 
     if (applied === 0 && lastError !== "") {
-        writeResult("apply-failed: " + lastError, target.name, 0, ids.length);
+        writeResult("apply-failed: " + lastError, target.name, 0, picked.length);
         return;
     }
 
-    writeResult("", target.name, applied, ids.length);
+    writeResult("", target.name, applied, picked.length);
 })();

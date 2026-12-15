@@ -102,18 +102,72 @@
     var doc = app.activeDocument;
     app.activeDocument = doc;
 
-    // Kalau user memilih beberapa layer, hanya layer itu yang direkam.
+    // Kalau user memilih LEBIH DARI SATU layer di panel Layers, hanya layer
+    // itu yang direkam (doc.activeLayers tidak bisa diandalkan: sering balik
+    // semua layer). Sumber utama = "targetLayers" dari descriptor dokumen,
+    // fallback ke doc.activeLayers. Satu layer terpilih = keadaan default
+    // (layer aktif), jadi dianggap tidak memilih -> rekam semua.
     var selectedIds = {};
     var selectionCount = 0;
-    try {
-        var sel = doc.activeLayers;
-        if (sel && sel.length > 0) {
-            for (var s = 0; s < sel.length; s++) {
-                selectedIds[sel[s].id] = true;
-                selectionCount++;
+
+    function readSelectionFromDescriptor() {
+        try {
+            var dref = new ActionReference();
+            dref.putEnumerated(charIDToTypeID("Dcmn"), charIDToTypeID("Ordn"), charIDToTypeID("Trgt"));
+            var ddesc = executeActionGet(dref);
+            var kTargets = stringIDToTypeID("targetLayers");
+            if (!ddesc.hasKey(kTargets)) return 0;
+            var tlist = ddesc.getList(kTargets);
+            var got = 0;
+            for (var t = 0; t < tlist.count; t++) {
+                // Isi targetLayers = REFERENCE, bukan descriptor. Bentuknya
+                // identifier (id layer) atau index/enumerated -> diterjemahkan.
+                var layerId = -1;
+                try {
+                    var ref = tlist.getReference(t);
+                    var form = ref.getForm();
+                    if (form === ReferenceFormType.IDENTIFIER) {
+                        layerId = ref.getIdentifier();
+                    } else if (form === ReferenceFormType.INDEX) {
+                        var idx = ref.getIndex(); // 1 = paling atas
+                        if (idx >= 1 && idx <= doc.layers.length) layerId = doc.layers[idx - 1].id;
+                    } else {
+                        // enumerated (mis. target aktif) -> pakai layer aktif
+                        layerId = doc.activeLayer ? doc.activeLayer.id : -1;
+                    }
+                } catch (e1) {
+                    layerId = -1;
+                }
+                if (layerId > 0) {
+                    selectedIds[layerId] = true;
+                    got++;
+                }
             }
+            return got;
+        } catch (e) {
+            return 0;
         }
-    } catch (e) {
+    }
+
+    selectionCount = readSelectionFromDescriptor();
+
+    if (selectionCount === 0) {
+        try {
+            var sel = doc.activeLayers;
+            if (sel && sel.length > 0) {
+                for (var s = 0; s < sel.length; s++) {
+                    selectedIds[sel[s].id] = true;
+                    selectionCount++;
+                }
+            }
+        } catch (e) {
+            selectionCount = 0;
+        }
+    }
+
+    // Hanya satu layer = keadaan default, rekam semua supaya perilaku lama utuh.
+    if (selectionCount <= 1) {
+        selectedIds = {};
         selectionCount = 0;
     }
 
@@ -161,7 +215,9 @@
                 continue;
             }
             if (lyr.typename === "LayerSet") {
-                walk(lyr.layers, depth + 1, onlySelected);
+                // Grup yang dipilih: semua isinya ikut direkam (jangan difilter
+                // lagi, karena targetLayers hanya menyebut id grupnya).
+                walk(lyr.layers, depth + 1, false);
                 continue;
             }
             record(lyr, depth);
@@ -266,6 +322,9 @@
         o += ", \"modeStr\": \"normal\"";
         o += ", \"grouped\": false";
         o += ", \"depth\": " + f.depth;
+        // posisi layer di dalam cache PSD (0 = paling bawah) supaya SEND bisa
+        // mengirim hanya layer yang masih ada di daftar tab TONE
+        o += ", \"cacheIndex\": " + (found.length - 1 - p);
         o += "}";
         parts.push(o);
     }

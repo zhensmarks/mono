@@ -455,15 +455,23 @@ public class TonePanelRegressionTests
         // Fleksibel: layer biasa/teks/shape/smart object ikut direkam, bukan
         // hanya adjustment layer, dan user boleh memilih layer mana saja.
         Assert.Contains("activeLayers", get);
+        // Pilihan layer dibaca dari descriptor dokumen (targetLayers): 
+        // doc.activeLayers sering balik semua layer walau user memilih sebagian.
+        Assert.Contains("targetLayers", get);
+        Assert.Contains("cacheIndex", get);
         Assert.Contains("LayerKind.NORMAL", get);
         Assert.Contains("LayerKind.TEXT", get);
         Assert.Contains("LayerKind.SMARTOBJECT", get);
 
         var send = ReadRepoFile("apps/bmachine/Scripts/Action/_TONE_SEND.jsx");
+        // Layer yang di-X di tab TONE tidak boleh ikut terkirim.
+        Assert.Contains("tone_keep.json", send);
+        Assert.Contains("keepSet", send);
         Assert.Contains("/BMachine.v2/tone_cache.psd", send);
         Assert.Contains("tone_send.json", send);
         Assert.Contains("Dplc", send);
-        Assert.Contains("k--", send);
+        // Salinan dikirim naik (bawah -> atas) setelah difilter tone_keep.json.
+        Assert.Contains("picked.length", send);
         Assert.DoesNotContain("fromStream", send);
     }
 }
