@@ -11566,6 +11566,10 @@ fn push_radial_page(
 /// SUDUT slot apa adanya (bukan dibagi rata) supaya tombol layer 2
 /// tidak melompat saat jumlahnya berubah.
 fn push_radial_outer(w: &RadialMenuWindow, ring1: &[radial_slots::RadialSlot]) {
+    // Aturan referensi (radial-menu study): maksimum 10 sektor per
+    // ring supaya wedge masih memuat ikon yang terbaca.
+    const MAX_OUTER: usize = 10;
+    let ring1 = &ring1[..ring1.len().min(MAX_OUTER)];
     let n = ring1.len();
     let mut xs: Vec<f32> = Vec::with_capacity(n);
     let mut ys: Vec<f32> = Vec::with_capacity(n);
@@ -17483,14 +17487,21 @@ fn main() -> Result<(), slint::PlatformError> {
             // lagi menyimpan banyak root.
             if !st.reguler_dirs.is_empty() {
                 let active = st.reguler_active.clone();
+                // JANGAN probe folder jaringan di startup: dulu
+                // `reguler_has_months` = read_dir sinkron ke UNC, jadi
+                // aplikasi menggantung sebelum window tampil saat NAS
+                // mati (ditemukan 14 Des 2026: window 6x6,
+                // Responding=False). Folder UNC dipercaya apa adanya;
+                // validasi bulan terjadi di thread scan (async).
+                let is_unc = |p: &str| p.starts_with("\\") || p.starts_with("//");
                 let pick = st
                     .reguler_dirs
                     .iter()
                     .find(|d| d.path == active)
-                    .filter(|d| batch::reguler_has_months(std::path::Path::new(&d.path)))
+                    .filter(|d| is_unc(&d.path) || batch::reguler_has_months(std::path::Path::new(&d.path)))
                     .or_else(|| {
                         st.reguler_dirs.iter().find(|d| {
-                            batch::reguler_has_months(std::path::Path::new(&d.path))
+                            is_unc(&d.path) || batch::reguler_has_months(std::path::Path::new(&d.path))
                         })
                     })
                     .or_else(|| st.reguler_dirs.first())

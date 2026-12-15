@@ -21,12 +21,15 @@ pub fn sector_angle_deg(n: usize) -> f64 {
 /// Nomor sektor (0..n-1) untuk sudut pointer `deg` (0° = Utara,
 /// searah jarum jam, `deg` dalam [0, 360)).
 pub fn sector_index(deg: f64, n: usize) -> usize {
+    // Aturan referensi (pin radial-menu study): SATU garis pembagi
+    // berlabuh tepat di 12 o'clock → batas sektor di kelipatan step,
+    // pusat sektor di (i + 0.5)*step.
     let step = sector_angle_deg(n);
-    let mut shifted = deg + step / 2.0;
-    if shifted >= 360.0 {
-        shifted -= 360.0;
-    }
-    ((shifted / step).floor() as usize).min(n - 1)
+    let d = deg.rem_euclid(360.0);
+    // +1e-9: boundary i*step bisa jatuh sedikit di bawah akibat
+    // pembulatan float (mis. 3*113.333 = 339.9999) dan tanpa epsilon
+    // poin tepat di garis masuk sektor sebelumnya.
+    (((d / step) + 1e-9).floor() as usize).min(n - 1)
 }
 
 /// Titik pada lingkaran: `deg` diukur dari Utara, searah jarum jam.
@@ -39,7 +42,7 @@ pub fn point_on_circle(cx: f64, cy: f64, r: f64, deg_from_north: f64) -> (f64, f
 /// (koordinat kanvas 320×320, pusat 160,160, R = 72).
 pub fn button_top_left(i: usize, n: usize) -> (f64, f64) {
     let step = sector_angle_deg(n);
-    let (x, y) = point_on_circle(160.0, 160.0, 72.0, i as f64 * step);
+    let (x, y) = point_on_circle(160.0, 160.0, 72.0, (i as f64 + 0.5) * step);
     (x - 18.0, y - 18.0)
 }
 
@@ -48,7 +51,7 @@ pub fn button_top_left(i: usize, n: usize) -> (f64, f64) {
 /// Dipakai ring LUAR (layer): R=128, tombol 30px.
 pub fn ring_button_top_left(i: usize, n: usize, r: f64, size: f64) -> (f64, f64) {
     let step = sector_angle_deg(n);
-    let (x, y) = point_on_circle(160.0, 160.0, r, i as f64 * step);
+    let (x, y) = point_on_circle(160.0, 160.0, r, (i as f64 + 0.5) * step);
     (x - size / 2.0, y - size / 2.0)
 }
 
@@ -193,8 +196,8 @@ pub fn wedge_path(i: usize, n: usize) -> String {
             .to_string();
     }
     let step = sector_angle_deg(n);
-    let a0 = i as f64 * step - step / 2.0;
-    let a1 = i as f64 * step + step / 2.0;
+    let a0 = i as f64 * step;
+    let a1 = (i as f64 + 1.0) * step;
     let (ox0, oy0) = point_on_circle(100.0, 100.0, 100.0, a0);
     let (ox1, oy1) = point_on_circle(100.0, 100.0, 100.0, a1);
     let (ix1, iy1) = point_on_circle(100.0, 100.0, 44.0, a1);
@@ -223,8 +226,8 @@ pub fn wedge_arc_path(i: usize, n: usize) -> String {
         return "M 100 0 A 100 100 0 1 1 100 200 A 100 100 0 1 1 100 0".to_string();
     }
     let step = sector_angle_deg(n);
-    let a0 = i as f64 * step - step / 2.0;
-    let a1 = i as f64 * step + step / 2.0;
+    let a0 = i as f64 * step;
+    let a1 = (i as f64 + 1.0) * step;
     let (ox0, oy0) = point_on_circle(100.0, 100.0, 100.0, a0);
     let (ox1, oy1) = point_on_circle(100.0, 100.0, 100.0, a1);
     let large = if step > 180.0 { 1 } else { 0 };
@@ -248,7 +251,7 @@ pub fn divider_commands(n: usize) -> String {
     let step = sector_angle_deg(n);
     (0..n)
         .map(|i| {
-            let b = (i as f64 + 0.5) * step;
+            let b = i as f64 * step;
             let (ix, iy) = point_on_circle(100.0, 100.0, 44.0, b);
             let (ox, oy) = point_on_circle(100.0, 100.0, 100.0, b);
             format!("M {} {} L {} {}", fmt(ix), fmt(iy), fmt(ox), fmt(oy))
@@ -304,19 +307,21 @@ mod tests {
     #[test]
     fn sector_index_covers_full_circle_without_gaps() {
         for &n in &NS {
-            // Titik tengah tiap sektor harus memetakan ke sektor itu.
+            // Titik tengah sektor = (i + 0.5)·step (batas di kelipatan
+            // step — garis pembagi berlabuh di 12 o'clock).
             let step = sector_angle_deg(n);
             for i in 0..n {
-                assert_eq!(sector_index(i as f64 * step, n), i, "n={n} i={i}");
+                let center = (i as f64 + 0.5) * step;
+                assert_eq!(sector_index(center, n), i, "n={n} i={i}");
             }
-            // Batas antar-sektor: tepat di batas, masuk sektor berikutnya.
+            // Tepat di batas (i·step) masuk sektor i (garis = awal sektor).
             for i in 0..n {
-                let boundary = (i as f64 + 0.5) * step;
-                let expected = (i + 1) % n;
-                assert_eq!(sector_index(boundary, n), expected, "n={n} i={i}");
+                let boundary = i as f64 * step;
+                assert_eq!(sector_index(boundary, n), i, "n={n} i={i}");
             }
             assert_eq!(sector_index(0.0, n), 0);
-            assert_eq!(sector_index(359.9, n), 0);
+            // 359,9° ada di sektor TERAKHIR (batas 0° = awal sektor 0).
+            assert_eq!(sector_index(359.9, n), n - 1);
         }
     }
 
@@ -335,37 +340,19 @@ mod tests {
     }
 
     #[test]
-    fn n8_matches_the_hardcoded_layout_pixel_for_pixel() {
-        // Regresi: geometri n=8 harus sama persis dengan btn-x/btn-y dan
-        // wedge Path hardcode di ui/radial.slint (sebelum refactor).
-        // Tombol dicek lewat radial_geometry (membulatkan ke piksel
-        // utuh seperti hardcode lama); button_top_left mentah dicek
-        // presisinya di buttons_sit_on_the_ring_circle.
-        let expected_btns = [
-            (142.0, 70.0),
-            (193.0, 91.0),
-            (214.0, 142.0),
-            (193.0, 193.0),
-            (142.0, 214.0),
-            (91.0, 193.0),
-            (70.0, 142.0),
-            (91.0, 91.0),
-        ];
+    fn n8_buttons_follow_sector_centers() {
+        // Aturan referensi: pusat sektor = (i + 0.5)·45°, tombol
+        // dibulatkan ke piksel utuh. Nilai dihitung dari rumus yang
+        // sama supaya tidak rapuh terhadap pembulatan manual.
         let g = radial_geometry(8);
-        for (i, &(ex, ey)) in expected_btns.iter().enumerate() {
-            assert!(
-                (g.btn_x[i] - ex).abs() < 0.01 && (g.btn_y[i] - ey).abs() < 0.01,
-                "btn {i}"
-            );
+        for i in 0..8 {
+            let a = (i as f64 + 0.5) * 45.0;
+            let rad = a.to_radians();
+            let ex = (160.0 + 72.0 * rad.sin() - 18.0).round();
+            let ey = (160.0 - 72.0 * rad.cos() - 18.0).round();
+            assert!((g.btn_x[i] - ex).abs() < 0.01, "btn {i} x");
+            assert!((g.btn_y[i] - ey).abs() < 0.01, "btn {i} y");
         }
-        assert_eq!(
-            wedge_path(0, 8),
-            "M 61.73 7.61 A 100 100 0 0 1 138.27 7.61 L 116.84 59.35 A 44 44 0 0 0 83.16 59.35 Z"
-        );
-        assert_eq!(
-            divider_commands(8),
-            "M 116.84 59.35 L 138.27 7.61 M 140.65 83.16 L 192.39 61.73 M 140.65 116.84 L 192.39 138.27 M 116.84 140.65 L 138.27 192.39 M 83.16 140.65 L 61.73 192.39 M 59.35 116.84 L 7.61 138.27 M 59.35 83.16 L 7.61 61.73 M 83.16 59.35 L 61.73 7.61"
-        );
     }
 
     #[test]
@@ -398,7 +385,7 @@ mod tests {
         assert!(g.wedge_cmds[0].ends_with(" Z"));
         assert_eq!(g.wedge_cmds[0].matches('A').count(), 4);
         assert_eq!(g.divider_cmds, "");
-        assert!((g.btn_x[0] - 142.0).abs() < 0.01 && (g.btn_y[0] - 70.0).abs() < 0.01);
+        assert!((g.btn_x[0] - 142.0).abs() < 0.01 && (g.btn_y[0] - 214.0).abs() < 0.01);
     }
 
     #[test]
@@ -410,14 +397,15 @@ mod tests {
         let (x1, y1) = (g.btn_x[1], g.btn_y[1]);
         let (x2, y2) = (g.btn_x[2], g.btn_y[2]);
         let (x3, y3) = (g.btn_x[3], g.btn_y[3]);
-        assert!((x0 - 142.0).abs() < 0.01 && (y0 - 70.0).abs() < 0.01);
-        assert!((x1 - 214.0).abs() < 0.01 && (y1 - 142.0).abs() < 0.01);
-        assert!((x2 - 142.0).abs() < 0.01 && (y2 - 214.0).abs() < 0.01);
-        assert!((x3 - 70.0).abs() < 0.01 && (y3 - 142.0).abs() < 0.01);
-        assert_eq!(sector_index(45.0, 4), 1);
-        assert_eq!(sector_index(135.0, 4), 2);
-        assert_eq!(sector_index(225.0, 4), 3);
-        assert_eq!(sector_index(315.0, 4), 0);
+        // Pusat sektor 45°/135°/225°/315° (garis pembagi di 0°=Utara).
+        assert!((x0 - 193.0).abs() < 0.01 && (y0 - 91.0).abs() < 0.01);
+        assert!((x1 - 193.0).abs() < 0.01 && (y1 - 193.0).abs() < 0.01);
+        assert!((x2 - 91.0).abs() < 0.01 && (y2 - 193.0).abs() < 0.01);
+        assert!((x3 - 91.0).abs() < 0.01 && (y3 - 91.0).abs() < 0.01);
+        assert_eq!(sector_index(45.0, 4), 0);
+        assert_eq!(sector_index(135.0, 4), 1);
+        assert_eq!(sector_index(225.0, 4), 2);
+        assert_eq!(sector_index(315.0, 4), 3);
     }
 
     #[test]

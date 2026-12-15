@@ -509,8 +509,10 @@ component RadialWheelPreview inherits Rectangle {
     property <float> tmp-dx: 0;
     property <float> tmp-dy: 0;
     // Posisi 8 tombol 32x32 pada R=72 (pusat 100,100), langkah 45°.
-    property <[length]> px: [84px, 135px, 156px, 135px, 84px, 33px, 12px, 33px];
-    property <[length]> py: [12px, 33px, 84px, 135px, 156px, 135px, 84px, 33px];
+    // Posisi 8 tombol di pusat sektor (offset 22,5°) — garis pembagi
+    // berlabuh di 12 o'clock (aturan referensi radial-menu study).
+    property <[length]> px: [111.6px, 150.5px, 150.5px, 111.6px, 56.4px, 17.5px, 17.5px, 56.4px];
+    property <[length]> py: [17.5px, 56.4px, 111.6px, 150.5px, 150.5px, 111.6px, 56.4px, 17.5px];
     width: 200px;
     height: 200px;
     border-radius: 100px;
@@ -531,7 +533,7 @@ component RadialWheelPreview inherits Rectangle {
         stroke: root.radial-style == "sakuga" ? Design.accent : (root.radial-style == "hud" ? Design.accent : Design.text-primary);
         stroke-width: 1px;
         opacity: root.radial-style == "sakuga" ? 0.5 : (root.radial-style == "hud" ? 0.3 : 0.18);
-        commands: "M 116.84 59.35 L 138.27 7.61 M 140.65 83.16 L 192.39 61.73 M 140.65 116.84 L 192.39 138.27 M 116.84 140.65 L 138.27 192.39 M 83.16 140.65 L 61.73 192.39 M 59.35 116.84 L 7.61 138.27 M 59.35 83.16 L 7.61 61.73 M 83.16 59.35 L 61.73 7.61";
+        commands: "M 100.00 56.00 L 100.00 0.00 M 131.11 68.89 L 170.71 29.29 M 144.00 100.00 L 200.00 100.00 M 131.11 131.11 L 170.71 170.71 M 100.00 144.00 L 100.00 200.00 M 68.89 131.11 L 29.29 170.71 M 56.00 100.00 L 0.00 100.00 M 68.89 68.89 L 29.29 29.29";
     }
 
     // Hub tengah 88px
@@ -1802,7 +1804,9 @@ export component SettingsView inherits Rectangle {
     property <int> scroll-idle-ticks: 0;
     scroll-hint-poll := Timer {
         interval: 150ms;
-        running: true;
+        // Jalan HANYA saat halaman Appearance terlihat — dulu
+        // `running: true` selalu, jadi 6-7 wakeup/detik seumur app.
+        running: root.visible && root.group == "Appearance";
         triggered => {
             if (sv-appearance.viewport-y != root.scroll-last-vp) {
                 root.scroll-last-vp = sv-appearance.viewport-y;
