@@ -4,14 +4,15 @@
         C-REDAKSI.jsx
         Fitur: Otomatisasi Redaksi & Seleksi Warna
         ALUR BARU: script dibuka -> langsung tampil daftar dokumen (dokumen aktif sudah terpilih)
-                   -> klik PROSES. Tidak ada lagi window awal berisi tombol
+                   -> klik PROSES (yang dipilih) atau PROSES SEMUA (semua dokumen aktif).
+                   Tidak ada lagi window awal berisi tombol
                    REDAKSI / REDAKSI TERPILIH / HIDE REDAKSI.
 
         Options:
         - MODE: REDAKSI (ganti layer REDAKSI SEKOLAH) | HIDE REDAKSI (sembunyikan layer)
         - COLORRANGE: jalankan action "COLORRANGE" set "ABENG"
         - MANASIK: tampilkan ONTA + Transform
-        - BATCH: proses semua dokumen terbuka (daftar dokumen diabaikan)
+        - PROSES SEMUA = batch: semua dokumen yang terbuka diproses, daftar diabaikan
     */
 
     (function () {
@@ -184,7 +185,6 @@
 
         var cbColorRange = pnlOptions.add("checkbox", undefined, "COLORRANGE");
         var cbManasik = pnlOptions.add("checkbox", undefined, "MANASIK");
-        var cbBatch = pnlOptions.add("checkbox", undefined, "BATCH");
 
         w.add("statictext", undefined, "Pilih dokumen (Ctrl/Shift untuk multi pilih):");
 
@@ -260,45 +260,54 @@
                 item.originalIndex = itemData.index;
                 if (selectedIndices[itemData.index]) item.selected = true;
             }
-
-            // BATCH = semua dokumen, daftar tidak dipakai
-            listbox.enabled = !cbBatch.value;
         }
 
         cbShowFolder.onClick = populateList;
         cbSortFolder.onClick = populateList;
-        cbBatch.onClick = populateList;
         populateList();
 
         var grpBtns = w.add("group");
         grpBtns.orientation = "row";
         grpBtns.alignChildren = ["fill", "center"];
         var btnRun = grpBtns.add("button", undefined, "PROSES");
+        var btnRunAll = grpBtns.add("button", undefined, "PROSES SEMUA");
         var btnCancel = grpBtns.add("button", undefined, "Batal");
 
         btnRun.onClick = function () {
             var mode = (ddMode.selection && ddMode.selection.index === 1) ? 2 : 3;
-            var isBatch = (cbBatch.value === true);
             var useColorRange = (cbColorRange.value === true);
             var useManasik = (cbManasik.value === true);
 
             var selectedDocs = [];
-            if (!isBatch) {
-                for (var i = 0; i < listbox.items.length; i++) {
-                    if (listbox.items[i].selected && listbox.items[i].originalIndex !== undefined) {
-                        selectedDocs.push(listbox.items[i].originalIndex);
-                    }
+            for (var i = 0; i < listbox.items.length; i++) {
+                if (listbox.items[i].selected && listbox.items[i].originalIndex !== undefined) {
+                    selectedDocs.push(listbox.items[i].originalIndex);
                 }
-                if (selectedDocs.length === 0) {
-                    alert("Pilih minimal satu dokumen!");
-                    return;
-                }
-                // Urut sesuai tab dokumen
-                selectedDocs.sort(function (a, b) { return a - b; });
+            }
+            if (selectedDocs.length === 0) {
+                alert("Pilih minimal satu dokumen, atau pakai PROSES SEMUA.");
+                return;
+            }
+            // Urut sesuai tab dokumen
+            selectedDocs.sort(function (a, b) { return a - b; });
+
+            w.close();
+            processAction(mode, false, useColorRange, useManasik, selectedDocs);
+        };
+
+        // PROSES SEMUA = BATCH: semua dokumen yang terbuka, tanpa perlu pilih di daftar
+        btnRunAll.onClick = function () {
+            var mode = (ddMode.selection && ddMode.selection.index === 1) ? 2 : 3;
+            var useColorRange = (cbColorRange.value === true);
+            var useManasik = (cbManasik.value === true);
+
+            var jumlah = app.documents.length;
+            if (jumlah > 1) {
+                if (!confirm("Proses SEMUA " + jumlah + " dokumen yang terbuka?")) return;
             }
 
             w.close();
-            processAction(mode, isBatch, useColorRange, useManasik, selectedDocs);
+            processAction(mode, true, useColorRange, useManasik, []);
         };
 
         btnCancel.onClick = function () { w.close(); };
