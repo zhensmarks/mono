@@ -61,11 +61,41 @@ windows-core = "0.62"
 # Optimasi biner (9 Des 2026): LTO + codegen tunggal memangkas
 # ukuran exe + RAM runtime (inlining lintas crate, dead code elimination).
 # Trade-off: build ~2 menit lebih lama, tapi binary 15-25% lebih kecil.
-lto = true
-codegen-units = 1
+#
+# 16 Des 2026 (abeng: "build cepat + storage aman") — HASIL UKUR, bukan tebakan:
+#   fat-LTO  + GNU ld    : rebuild 1 file 11m42s (cold 19m44s)
+#   thin-LTO + GNU ld    : rebuild 1 file 11m42s, exe 40,2 MB (+14%)
+#   no LTO   + GNU ld    : rebuild 1 file  8m45s, exe 49,4 MB
+#   fat-LTO  + rust-lld  : cold 34m41s, rebuild 1 file >13 menit (dibuang)
+#   no LTO   + rust-lld  : rebuild 1 file 7m16s, TAPI exe-nya RUSAK —
+#                          crash "has overflowed its stack" (0xC00000FD)
+#                          karena rustc tidak mengirim --stack di jalur lld.
+#   -> FINAL: no LTO + GNU ld (bawaan). Rebuild 1 file 8m45s (dari 11m42s),
+#      cold 10m42s (dari 19m44s), exe 49,4 MB (dari 35,3 MB).
+#      Linker lld DITOLAK: keuntungan cuma ~1,5 menit, risikonya exe mati.
+lto = false
+codegen-units = 16
 strip = "symbols"
 panic = "abort"
 opt-level = "s"
+
+# Profil dev dipangkas keras (16 Des 2026).
+# Penyebab storage habis: target/debug/incremental sempat 100 GB karena
+# setiap `cargo build` / `cargo test` menyimpan snapshot inkremental dan
+# direktori debug tidak pernah dibersihkan. Incremental dimatikan dan
+# debuginfo dibuang — artefak dev jadi kecil (ratusan MB, bukan puluhan GB)
+# dan tidak ada lagi folder incremental yang tumbuh tanpa batas.
+[profile.dev]
+incremental = false
+debug = 0
+
+# Profil `quick`: iterasi UI, tanpa LTO (link detik, exe lebih besar).
+# Pakai: cargo build --profile quick   (exe: target/quick/bmachine.exe)
+[profile.quick]
+inherits = "release"
+lto = false
+codegen-units = 16
+debug = 0
 
 [build-dependencies]
 slint-build = "1"

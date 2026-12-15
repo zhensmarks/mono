@@ -1,3 +1,35 @@
+## 0.3.178 — 16 Des 2026 (abeng): build & publish tidak lagi menelan storage
+
+- **Diubah:**
+  - `Cargo.toml`: `[profile.dev] incremental = false, debug = 0`;
+    `[profile.release] lto = false, codegen-units = 16` (dari fat-LTO + 1);
+    profil `quick` untuk iterasi.
+  - `installer/build-release.ps1`: kunci `CARGO_INCREMENTAL=0` /
+    `CARGO_PROFILE_DEV_DEBUG=0`, catat durasi build, prune otomatis
+    setelah rilis (`-SkipPrune` untuk melewati).
+  - `tools/prune-target.ps1` (baru): pembersih `target/` — `-DryRun`,
+    `-Aggressive`, `-KeepExe`, `-BuildDirDays`.
+  - `STORAGE.md` (baru): angka penyebab + cara pakai.
+- **Alasan:** `target/` sempat 177 GB (`debug/incremental` 100 GB,
+  `release/build` 30 GB dari 851 dir build.rs, 182 exe sisa rebuild
+  @120 MB). Storage `D:` penuh. Permintaan abeng: build/publish lebih
+  cepat dan tidak menghabiskan storage.
+- **Terverifikasi (bukan klaim, hasil ukur):**
+  - `target/` 177,1 GB → **10,0 GB**; `D:` 298 GB → 146 GB terpakai.
+  - `dist/` 3,9 GB → 121 MB (89 portable + 89 setup → 2 versi terakhir).
+  - Rebuild 1 file: 11m42s (fat/thin LTO) → **8m45s** tanpa LTO;
+    cold 19m44s → **10m42s**. Exe 35,3 MB → 49,4 MB.
+  - Exe hasil config baru **dijalankan**: window `BmaSlint` hidup,
+    RAM 342 MB, ditutup bersih (bukan cuma "build exit 0").
+  - rust-lld DITOLAK: `-fuse-ld=lld` gagal karena path ber-spasi;
+    `linker = "rust-lld"` menghasilkan exe yang **crash saat start**
+    (`has overflowed its stack`, 0xC00000FD — rustc tak kirim `--stack`).
+- **Masih terbuka:** sisa 8m45s itu murni kompilasi crate `bmachine`
+  (satu crate besar, kode generate Slint). Turun lebih jauh = pecah crate
+  jadi beberapa bagian (refactor), bukan setelan profil.
+- **Tanpa** naik versi rilis: perubahan ini tooling, exe tidak berubah
+  perilaku. Rilis berikutnya otomatis memakai config baru.
+
 ## 0.3.83 — 11 Des 2026: nav berganti label (bukan gaya) saat ada seleksi
 
 - **Klarifikasi abeng:** "saat checkbox aktif navigation button EDITING/REVISI/
@@ -5266,5 +5298,38 @@ atau orang lain — langsung tahu apa saja yang diubah tanpa menebak.
   fetch gagal). Ronde 12 akan cek kunci Google.* + Leaderboard.Range
   di DB TES + pulihkan dari DB C# bila hilang.
 - cargo check VM exit 0 (73 warning pra-ada). Verifikasi di PC BELUM
-  (butuh build rilis baru + RDP: ubah satu field path, pastikan field
-  lain tidak kehapus).
+  - Verifikasi × di PC BELUM (butuh build rilis baru + RDP: ubah satu field path, pastikan field
+    lain tidak kehapus).
+
+  ## 2026-12-14 — Bmachine — Plugin terpisah Dynamic Island (`apps/bmachine-island`) + Plugin Host (`plugins.rs`)
+  - Diubah:
+    - Baru `apps/bmachine-island/` (`Cargo.toml`, `build.rs`, `rust-toolchain.toml`, `plugin.json`, `ui/island.slint`, `src/main.rs`): binary plugin standalone `bmachine-island.exe` (~13 MB) yang me-reuse `ui/notch.slint`, `ui/design.slint`, `src/db.rs`, `src/notch_state.rs`, `src/notch_smtc.rs`, `src/notch_lrc.rs`, `src/fullscreen.rs`, `src/petdex.rs`, `src/platform.rs`, dan `src/voice.rs` dari `apps/bmachine-rs/`. Mendukung `--db <path>`, `--parent-pid <pid>` (auto-exit saat host mati), dan `--self-test`.
+    - `apps/bmachine-rs/src/plugins.rs`, `src/main.rs`, `src/db.rs` (`open_at`), `ui/settings.slint`, `ui/main.slint`: Plugin Manager memindai `plugins/<nama>/plugin.json`, menjalankan plugin aktif saat startup, menghentikan semua child saat keluar, dan menghubungkan tab `Settings → Extensions` (`PluginEntry`, `ENABLE`/`DISABLE`, `HAPUS`, `REFRESH`, `BUKA FOLDER`).
+    - Paket plugin terpasang di `apps/bmachine-rs/plugins/dynamic-island/` (+ salinan di `target/debug/plugins/dynamic-island/` dan `target/release/plugins/dynamic-island/`).
+  - Alasan: Permintaan abeng memisahkan Dynamic Island menjadi plugin terpisah untuk BmaSlint.
+  - Terverifikasi:
+    - `apps/bmachine-island`: `cargo build --release` exit 0 + `bmachine-island.exe --self-test` exit 0.
+    - `apps/bmachine-rs`: `cargo check` exit 0.
+  - Masih terbuka: Build release `bmachine-rs` + uji GUI live (launch `bmachine.exe` → verifikasi `bmachine-island.exe` ikut muncul & toggle di `Settings → Extensions`).
+
+## 2026-12-14 — Bmachine — Polish tampilan Dynamic Island (gaya SelaBar) + tab BMachine
+- Diubah:
+  - `apps/bmachine-island/ui/island.slint` ditulis ulang (tidak lagi memakai `NotchIsland` dari `bmachine-rs`): pill hitam compact (idle jam+LED, media thumb+wave+lirik+jam, fokus) dan expanded 780×420 dengan header, kartu, dan dock 8 tab (Beranda, Musik & Lirik, Shelf, Clipboard, Fokus, Air, Kalender, BMachine).
+  - Anti-terpotong: window mengikuti `island-w`/`island-h` yang dibatasi `screen-w`/`screen-h` (diisi Rust), lebar compact mengikuti `compact-w-hint` (estimasi panjang lirik), semua list dibungkus `Rectangle { clip: true; }` + `Flickable`, expanded-h dinaikkan 372→420.
+  - Anti-teks-keluar-tombol: komponen `IslandBtn` punya `min-width` dari `label.character-count` + `overflow: elide`; `SafeText` selalu elide; lirik memakai `wrap: word-wrap`.
+  - Integrasi BMachine: `apply_bm_to_bar` membaca `BBar.Stat.Editing/Revision/Late/Points`, `Batch.FolderReguler.Active`, `Configs.Explorer.QuickAccess` dari DB host (refresh 5 dtk) + callback `bm-open-app` (spawn `bmachine.exe` dua tingkat di atas folder plugin) dan `bm-open-path`.
+  - Flag CLI verifikasi: `--expand` (pin terbuka, auto-hide dimatikan) dan `--tab <nama>`; `--self-test` tetap ada.
+- Alasan: Permintaan abeng — polish tampilan island, jangan terpotong, teks tidak keluar tombol, fitur terhubung ke BMachine, gaya SelaBar.
+- Terverifikasi: `cargo build --release` exit 0; `--self-test` exit 0; capture host (sebelum abeng minta pindah ke background) untuk tab home, musik, kalender, fokus, air, BMachine, dan compact idle — tidak ada teks terpotong/keluar tombol setelah perbaikan list BMachine (temuan awal: baris Quick Access kedua tertutup tombol, diperbaiki dengan `Rectangle { clip: true; }` + expanded-h 420 + batas 4 item).
+- Masih terbuka: verifikasi visual akhir WAJIB di VM headless (`Win10LTSC-Dev`) — saat ini `VBoxManage list vms` membalas `<inaccessible>` dan `D:/VMs` tidak ada, jadi jalur guest belum tersedia; jangan verifikasi di layar host.
+
+## 2026-12-14 — Bmachine — Redesain island: minimalist compact (v3)
+- Diubah:
+  - `apps/bmachine-island/ui/island.slint` ditulis ulang lagi (backup v2 di `ui/island-v2-backup.slint`): compact 34px (idle 150px jam+LED 6px; media thumb gradien 18px + wave 2px + lirik + jam; fokus), expanded 520×264 dengan SATU `IslandPane` tipis per tab (tanpa kartu tebal), header `MicroLabel` 9px, dock 38px dengan indikator titik (bukan kotak).
+  - Detail visual: `drop-shadow` glow mengikuti aksen saat media main/expanded, aurora rim 2px di dasar expanded, gradien thumb/album `@linear-gradient(135deg, #c026d3, #6d28d9)`, progress bar 2px gradien, tombol pil 26px radius 13 font 11px.
+  - Helper tab memakai `pure function tab-id(d: int)` / `tab-icon(d: int)` (property ber-parameter ditolak kompiler Slint).
+  - `src/main.rs`: `compact_width_hint` disesuaikan (idle 150, media 180–460, 6.6px/char).
+  - Exe baru disalin ke `apps/bmachine-rs/plugins/dynamic-island/` (+ target/debug, target/release).
+- Alasan: abeng — "tampilannya masih terlalu biasa, terlalu basic; buat 1000x lebih bagus dan minimalist compact".
+- Terverifikasi: `cargo build --release` exit 0, `--self-test` exit 0.
+- Masih terbuka: verifikasi visual di VM headless (VM tidak tersedia — `<inaccessible>` + `D:/VMs` hilang); jangan jalankan di layar host.

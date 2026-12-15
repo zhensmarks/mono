@@ -37,7 +37,8 @@ param(
     [switch]$SkipBuild,
     [switch]$SkipInstaller,
     [string]$NasUpdateDir = "",
-    [switch]$SkipNasPush
+    [switch]$SkipNasPush,
+    [switch]$SkipPrune
 )
 
 $ErrorActionPreference = "Stop"
@@ -81,9 +82,16 @@ Write-Host "== BMachine v$Version - build release ==" -ForegroundColor Cyan
 
 # --- 2. cargo build --release ----------------------------------------------
 $exeName = "bmachine.exe"
-$releaseExe = Join-Path $AppDir "target\release\$exeName"
+$releaseExe = Join-Path $AppDir "target/release/$exeName"
 if (-not $SkipBuild) {
     Write-Host "[1/6] cargo build --release ..." -ForegroundColor Yellow
+    # Jaring storage (16 Des 2026): tanpa ini cargo menulis snapshot
+    # inkremental + debuginfo, dan target/debug/incremental sempat 100 GB.
+    # Keduanya sudah dimatikan di Cargo.toml, env ini mengunci walau ada
+    # config/env luar yang menyalakannya lagi.
+    $env:CARGO_INCREMENTAL = "0"
+    $env:CARGO_PROFILE_DEV_DEBUG = "0"
+    $buildStart = Get-Date
     Push-Location $AppDir
     try {
         cargo build --release
@@ -91,6 +99,8 @@ if (-not $SkipBuild) {
     } finally {
         Pop-Location
     }
+    $buildSec = [int]((Get-Date) - $buildStart).TotalSeconds
+    Write-Host "    selesai dalam $buildSec detik" -ForegroundColor DarkGray
 }
 if (-not (Test-Path $releaseExe)) {
     Write-Error "Exe release tidak ada: $releaseExe (jalankan tanpa -SkipBuild dulu)"
@@ -218,6 +228,21 @@ if (-not $SkipNasPush) {
     } catch {
         Write-Host "  PERINGATAN: payload LAN TIDAK terkirim ke NAS ($NasUpdateDir): $($_.Exception.Message)" -ForegroundColor Yellow
         Write-Host "  Build tetap berhasil - salin manual: dist\lan\ -> $NasUpdateDir"
+    }
+}
+
+# --- 9. Prune artefak cargo (storage guard) -------------------------------
+# Setelah exe + payload aman di dist/, artefak menua dibuang supaya target/
+# tidak lagi menumpuk puluhan GB (lihat tools/prune-target.ps1).
+if (-not $SkipPrune) {
+    $pruneScript = Join-Path $AppDir "tools/prune-target.ps1"
+    if (Test-Path $pruneScript) {
+        Write-Host "[prune] Bersihkan artefak cargo menua ..." -ForegroundColor Yellow
+        try {
+            & powershell -ExecutionPolicy Bypass -File $pruneScript -TargetDir (Join-Path $AppDir "target")
+        } catch {
+            Write-Host "  PERINGATAN: prune gagal ($($_.Exception.Message)) - build tetap sukses." -ForegroundColor Yellow
+        }
     }
 }
 
