@@ -454,11 +454,15 @@ public class TonePanelRegressionTests
         Assert.DoesNotContain("toStream()", get);
         // Fleksibel: layer biasa/teks/shape/smart object ikut direkam, bukan
         // hanya adjustment layer, dan user boleh memilih layer mana saja.
-        Assert.Contains("activeLayers", get);
-        // Pilihan layer dibaca dari descriptor dokumen (targetLayers): 
+        // doc.activeLayers tidak dipakai: di PS 2020 properti itu undefined.
+        Assert.DoesNotContain("doc.activeLayers", get);
+        // Pilihan layer dibaca dari descriptor dokumen (targetLayers):
         // doc.activeLayers sering balik semua layer walau user memilih sebagian.
         Assert.Contains("targetLayers", get);
         Assert.Contains("cacheIndex", get);
+        // saveAs menyimpan dokumen AKTIF: tanpa baris ini yang tersimpan
+        // adalah dokumen sumber utuh (semua layer), bukan cache pilihan user.
+        Assert.Contains("app.activeDocument = cacheDoc", get);
         Assert.Contains("LayerKind.NORMAL", get);
         Assert.Contains("LayerKind.TEXT", get);
         Assert.Contains("LayerKind.SMARTOBJECT", get);

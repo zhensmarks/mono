@@ -104,15 +104,13 @@
 
     // Membaca layer yang dipilih user di panel Layers.
     //
-    // targetLayers dari descriptor dokumen menyimpan referensi ke layer yang
-    // sedang dipilih. Satu referensi = hanya layer aktif (keadaan default).
-    // Dua atau lebih = user multi-select via Ctrl+click.
+    // PASTE TONE meniru cara "copy logo ke DOC": yang disalin PERSIS aset yang
+    // sedang dipilih, tidak pernah "semua layer". Jadi satu layer terpilih
+    // pun tetap hanya layer itu yang direkam (bukan seluruh dokumen).
     //
-    // Setiap referensi bisa berbentuk IDENTIFIER (id layer) atau INDEX
-    // (posisi). INDEX tidak selalu memetakan langsung ke doc.layers --
-    // urutannya bisa berbeda. Solusi: cocokkan nama layer dari INDEX ke
-    // activeLayer/activeLayers DOM (yang selalu akurat), atau fallback ke
-    // doc.layers[index-1] kalau DOM tidak tersedia.
+    // Sumber: "targetLayers" dari descriptor dokumen. Setiap item berupa
+    // REFERENCE, bentuknya IDENTIFIER (id layer) atau INDEX (posisi 1-based
+    // dihitung dari paling bawah, 0 = background).
     var selectedIds = {};
     var selectionCount = 0;
 
@@ -126,30 +124,6 @@
             var tlist = ddesc.getList(kTargets);
             var got = 0;
 
-            // Kumpulkan nama layer yang terpilih lewat DOM (source of truth).
-            var domSelected = [];
-            try {
-                var al = doc.activeLayers;
-                if (al && al.length > 1) {
-                    for (var a = 0; a < al.length; a++) domSelected.push(al[a].name);
-                }
-            } catch (e) { }
-
-            // Kalau hanya 1 referensi, cek apakah itu multi-select via DOM.
-            if (tlist.count === 1 && domSelected.length > 1) {
-                for (var d = 0; d < domSelected.length; d++) {
-                    // Cari layer dengan nama ini di doc.layers
-                    for (var li = 0; li < doc.layers.length; li++) {
-                        if (doc.layers[li].name === domSelected[d]) {
-                            selectedIds[doc.layers[li].id] = true;
-                            got++;
-                            break;
-                        }
-                    }
-                }
-                return got;
-            }
-
             // Proses tiap referensi
             for (var t = 0; t < tlist.count; t++) {
                 var layerId = -1;
@@ -159,18 +133,18 @@
                     if (form === ReferenceFormType.IDENTIFIER) {
                         layerId = ref.getIdentifier();
                     } else if (form === ReferenceFormType.INDEX) {
+                        // INDEX dihitung 1-based dari paling bawah, 0 = background.
+                        // doc.layers urut atas->bawah, jadi:
+                        //   posisi = (doc.layers.length - 1) - idx
+                        // Terbukti: CC(0)->3, BB(1)->2, AA(2)->1, BG(3)->0.
                         var idx = ref.getIndex();
-                        // INDEX 0 = background, 1 = layer pertama di atas BG, dst.
-                        // doc.layers: 0=teratas, N-1=background.
-                        // Jadi INDEX i -> doc.layers[doc.layers.length - 1 - i]
-                        // (untuk i > 0). INDEX 0 -> background = doc.layers[last].
-                        if (idx === 0) {
-                            layerId = doc.layers[doc.layers.length - 1].id;
-                        } else if (idx >= 1 && idx < doc.layers.length) {
-                            layerId = doc.layers[doc.layers.length - idx].id;
+                        if (idx >= 0 && idx <= doc.layers.length - 1) {
+                            layerId = doc.layers[doc.layers.length - 1 - idx].id;
                         }
                     } else {
-                        layerId = doc.activeLayer ? doc.activeLayer.id : -1;
+                        // Bentuk referensi lain tidak dikenal: jangan menebak,
+                        // biarkan fallback layer aktif yang menangani.
+                        layerId = -1;
                     }
                 } catch (e1) {
                     layerId = -1;
@@ -188,11 +162,16 @@
 
     selectionCount = readSelectionFromDescriptor();
 
-    // Satu referensi = hanya layer aktif (keadaan default, bukan multi-select).
-    // Rekam semua layer supaya perilaku lama utuh.
-    if (selectionCount <= 1) {
-        selectedIds = {};
-        selectionCount = 0;
+    // Descriptor tidak memberi referensi apa pun: pakai layer aktif sebagai
+    // satu-satunya pilihan. Photoshop selalu punya layer aktif, jadi hasilnya
+    // tetap "yang dipilih", bukan seluruh dokumen.
+    if (selectionCount === 0) {
+        try {
+            if (doc.activeLayer) {
+                selectedIds[doc.activeLayer.id] = true;
+                selectionCount = 1;
+            }
+        } catch (e) { }
     }
 
     // --- 1. Kumpulkan layer (urutan visual: atas -> bawah) ---
@@ -318,6 +297,10 @@
         psd.layers = true;
         psd.alphaChannels = true;
         psd.embedColorProfile = false;
+        // WAJIB: saveAs menyimpan dokumen AKTIF. Setelah loop salin,
+        // dokumen aktif = dokumen sumber, jadi tanpa baris ini yang tersimpan
+        // adalah dokumen sumber utuh (semua layer), bukan cache pilihan user.
+        app.activeDocument = cacheDoc;
         cacheDoc.saveAs(cacheFile, psd, true, Extension.LOWERCASE);
     } catch (e) {
         saveError = "cache-save-failed: " + e.message;
