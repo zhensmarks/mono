@@ -1,3 +1,9 @@
+[15.23.0]
+- C-REDAKSI: buka script langsung ke daftar dokumen, klik PROSES
+- Tombol REDAKSI / REDAKSI TERPILIH / HIDE REDAKSI dihapus
+- Mode REDAKSI atau HIDE sekarang lewat dropdown di panel Options
+- Dokumen aktif otomatis terpilih; Ctrl/Shift untuk pilih banyak
+
 [15.22.2]
 - Fix PNG/BAHAN masih kosong: mergeVisible tanpa selection = merge layer aktif saja
 - Tambah selectAll sebelum mergeVisible di semua jalur PNG (Advanced, biasa, TERPILIH, BAHAN)
