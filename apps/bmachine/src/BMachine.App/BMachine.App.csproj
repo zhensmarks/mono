@@ -29,7 +29,43 @@
     <ProjectReference Include="..\BMachine.Core\BMachine.Core.csproj" />
     <ProjectReference Include="..\BMachine.SDK\BMachine.SDK.csproj" />
     <ProjectReference Include="..\BMachine.UI\BMachine.UI.csproj" />
+    <!-- Plugin bawaan: dibangun, tapi tidak di-link ke app. Hasil build-nya
+         disalin ke extensions\ oleh target DeployBuleenExtension. -->
+    <ProjectReference Include="..\Plugins\BMachine.Plugin.Buleen\BMachine.Plugin.Buleen.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <Private>false</Private>
+    </ProjectReference>
   </ItemGroup>
+
+  <!-- ===== Ekstensi bawaan: Buleen (island Rust) ===== -->
+  <PropertyGroup>
+    <BuleenRustDir>$(MSBuildThisFileDirectory)..\..\..\bmachine-plugin-buleen\</BuleenRustDir>
+    <BuleenNativeDll>$(BuleenRustDir)target\release\buleen_plugin.dll</BuleenNativeDll>
+    <BuleenAdapterDll>$(MSBuildThisFileDirectory)..\Plugins\BMachine.Plugin.Buleen\bin\$(Configuration)\net8.0\BMachine.Plugin.Buleen.dll</BuleenAdapterDll>
+  </PropertyGroup>
+
+  <Target Name="BuildBuleenNative" BeforeTargets="Build"
+          Condition="'$(SkipBuleenNative)' != 'true' And Exists('$(BuleenRustDir)Cargo.toml')">
+    <Exec Command="cargo build --release"
+          WorkingDirectory="$(BuleenRustDir)"
+          ContinueOnError="WarnAndContinue"
+          StandardOutputImportance="low" />
+  </Target>
+
+  <Target Name="DeployBuleenExtension" AfterTargets="Build" DependsOnTargets="BuildBuleenNative">
+    <Copy SourceFiles="$(BuleenAdapterDll)" DestinationFolder="$(OutDir)extensions"
+          SkipUnchangedFiles="true" Condition="Exists('$(BuleenAdapterDll)')" />
+    <Copy SourceFiles="$(BuleenNativeDll)" DestinationFolder="$(OutDir)extensions\Buleen"
+          SkipUnchangedFiles="true" Condition="Exists('$(BuleenNativeDll)')" />
+  </Target>
+
+  <Target Name="DeployBuleenExtensionPublish" AfterTargets="Publish">
+    <Copy SourceFiles="$(BuleenAdapterDll)" DestinationFolder="$(PublishDir)extensions"
+          SkipUnchangedFiles="true" Condition="Exists('$(BuleenAdapterDll)')" />
+    <Copy SourceFiles="$(BuleenNativeDll)" DestinationFolder="$(PublishDir)extensions\Buleen"
+          SkipUnchangedFiles="true" Condition="Exists('$(BuleenNativeDll)')" />
+  </Target>
+
 
   <!-- Copy Python Scripts to Output Directory -->
   <ItemGroup>
@@ -40,7 +76,7 @@
   </ItemGroup>
 
   <PropertyGroup>
-    <Version>15.25.0</Version>
+    <Version>15.25.16</Version>
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
