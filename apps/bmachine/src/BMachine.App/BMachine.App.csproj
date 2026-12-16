@@ -76,7 +76,7 @@
   </ItemGroup>
 
   <PropertyGroup>
-    <Version>15.25.18</Version>
+    <Version>15.25.19</Version>
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
@@ -91,6 +91,8 @@
 
 
 </Project>
+
+
 
 
 

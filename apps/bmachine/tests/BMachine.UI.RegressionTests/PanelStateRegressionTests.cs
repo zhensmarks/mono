@@ -441,7 +441,10 @@ public class TonePanelRegressionTests
     [Fact]
     public void ToneScriptsKeepTheRoundTripFieldContract()
     {
-        // Rekam = salin layer ke cache PSD internal lewat executeAction "Dplc".
+        // PASTE TONE = SIMPAN TONE ala jendela INSTAN TONE (master_creator):
+        // Photoshop menyalin layer yang diblok (copy native) lalu paste ke slot
+        // PSD internal, kanvas slot sama dengan dokumen sumber supaya Paste In
+        // Place nanti mendarat di posisi yang sama.
         // Rebuild dari descriptor JSON tidak bisa dipakai: layer adjustment
         // legacy (legacyContentData) gagal di "Mk  " (program error).
         var get = ReadRepoFile("apps/bmachine/Scripts/Action/_TONE_GET.jsx");
@@ -449,15 +452,15 @@ public class TonePanelRegressionTests
         Assert.Contains("/BMachine.v2/tone_cache.psd", get);
         Assert.Contains("nameHex", get);
         Assert.Contains("kind", get);
-        Assert.Contains("Dplc", get);
-        // Yang disalin = SELEKSI di panel Layers (referensi Lyr/Ordn/Trgt),
-        // bukan seluruh dokumen dan bukan hasil terjemahan nomor index.
-        Assert.Contains("putEnumerated(charIDToTypeID(\"Lyr \"), charIDToTypeID(\"Ordn\"), charIDToTypeID(\"Trgt\"))", get);
+        // Copy native (Ctrl+C) + paste ke slot, bukan Dplc / terjemahan index.
+        Assert.Contains("charIDToTypeID(\"copy\")", get);
+        Assert.Contains("charIDToTypeID(\"past\")", get);
+        Assert.DoesNotContain("targetLayers", get);
         Assert.DoesNotContain("toStream()", get);
-        // Fleksibel: layer biasa/teks/shape/smart object ikut direkam, bukan
-        // hanya adjustment layer, dan user boleh memilih layer mana saja.
         // doc.activeLayers tidak dipakai: di PS 2020 properti itu undefined.
         Assert.DoesNotContain("doc.activeLayers", get);
+        // Kanvas slot = ukuran dokumen sumber (Paste In Place butuh ini).
+        Assert.Contains("app.documents.add(doc.width, doc.height, doc.resolution", get);
         // Daftar layer di UI dibaca dari isi dokumen cache supaya selalu sama
         // dengan yang dikirim SEND.
         Assert.Contains("cacheDoc.layers", get);
@@ -475,14 +478,13 @@ public class TonePanelRegressionTests
         Assert.Contains("keepSet", send);
         Assert.Contains("/BMachine.v2/tone_cache.psd", send);
         Assert.Contains("tone_send.json", send);
-        Assert.Contains("Dplc", send);
-        // Salinan dikirim naik (bawah -> atas) setelah difilter tone_keep.json.
-        Assert.Contains("picked.length", send);
         Assert.DoesNotContain("fromStream", send);
-        // SEND mengganti tone lama: layer yang diblok dihapus, salinan ditaruh
-        // di posisi tumpukan yang sama, lalu dijadikan clipping mask.
-        Assert.Contains(".remove()", send);
-        Assert.Contains("ElementPlacement.PLACEBEFORE", send);
-        Assert.Contains("fresh.grouped = true", send);
+        // TEMPEL TONE = Delete + Paste In Place + Create Clipping Mask,
+        // persis seperti action Shift+F4 di INSTAN TONE.
+        Assert.Contains("stringIDToTypeID(\"selectAllLayers\")", send);
+        Assert.Contains("charIDToTypeID(\"copy\")", send);
+        Assert.Contains("charIDToTypeID(\"Dlt \")", send);
+        Assert.Contains("pasteInPlace", send);
+        Assert.Contains("fresh[f].grouped = true", send);
     }
 }
