@@ -97,15 +97,14 @@
 
     <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="10,0,10,0">
 
-        <!-- HEADER -->
-        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,10,0,6">
-            <StackPanel Grid.Column="0" Spacing="1">
-                <TextBlock Text="TONE ADJUSTMENT" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11"/>
-                <TextBlock Text="{Binding BatchVM.ToneStatusText}" FontSize="9"
-                           Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"
-                           ToolTip.Tip="{Binding BatchVM.ToneStatusText}"/>
-            </StackPanel>
-            <Button Grid.Column="1" Classes="toneTool" VerticalAlignment="Top"
+        <!-- HEADER (satu baris supaya hemat tinggi saat panel dikecilkan) -->
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,6,0,4">
+            <TextBlock Grid.Column="0" Text="TONE ADJUSTMENT" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="1" Text="{Binding BatchVM.ToneStatusText}" FontSize="9" Margin="6,0,4,0"
+                       Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"
+                       TextWrapping="NoWrap" VerticalAlignment="Center"
+                       ToolTip.Tip="{Binding BatchVM.ToneStatusText}"/>
+            <Button Grid.Column="2" Classes="toneTool" VerticalAlignment="Center"
                     Command="{Binding BatchVM.ClearToneCommand}"
                     ToolTip.Tip="Kosongkan tab tone aktif">
                 <PathIcon Data="{StaticResource IconTrash}" Width="14" Height="14"
@@ -114,23 +113,27 @@
         </Grid>
 
         <!-- AKSI: PASTE TONE / SEND TONE -->
-        <Grid Grid.Row="1" ColumnDefinitions="*,6,*" Margin="0,0,0,8">
+        <Grid Grid.Row="1" ColumnDefinitions="*,6,*" Margin="0,0,0,6">
             <Button Grid.Column="0" Classes="toneAction" Command="{Binding BatchVM.PasteToneCommand}"
-                    ToolTip.Tip="Ambil semua adjustment layer dari dokumen aktif Photoshop (jumlah &amp; urutan disimpan)">
+                    ToolTip.Tip="Rekam layer yang dipilih di dokumen aktif Photoshop (urutan &amp; setingan disimpan)">
+                <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
                 <StackPanel Orientation="Horizontal" Spacing="5">
                     <PathIcon Data="{StaticResource IconClipboard}" Width="14" Height="14"
                               Foreground="{DynamicResource TextSecondaryBrush}"/>
                     <TextBlock Text="PASTE TONE"/>
                 </StackPanel>
+                </Viewbox>
             </Button>
             <Button Grid.Column="2" Classes="toneAction" Command="{Binding BatchVM.SendToneCommand}"
                     IsEnabled="{Binding BatchVM.HasToneLayers}"
-                    ToolTip.Tip="Buat ulang adjustment layer di dokumen aktif Photoshop (jumlah &amp; urutan sama)">
+                    ToolTip.Tip="Ganti layer tone yang dipilih dengan isi cache (posisi &amp; clipping sama)">
+                <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
                 <StackPanel Orientation="Horizontal" Spacing="5">
                     <PathIcon Data="{StaticResource IconSend}" Width="14" Height="14"
                               Foreground="{DynamicResource AccentBlueBrush}"/>
                     <TextBlock Text="SEND TONE"/>
                 </StackPanel>
+                </Viewbox>
             </Button>
         </Grid>
 
@@ -140,7 +143,7 @@
                 CornerRadius="{DynamicResource RadiusSm}" Padding="2">
             <Panel>
                 <TextBlock Text="Belum ada layer. Buka dokumen di Photoshop lalu tekan PASTE TONE."
-                           FontSize="10" TextWrapping="Wrap" TextAlignment="Center" Margin="12"
+                           FontSize="10" TextWrapping="Wrap" TextAlignment="Center" Margin="8"
                            Foreground="{DynamicResource TextSecondaryBrush}"
                            HorizontalAlignment="Center" VerticalAlignment="Center"
                            IsVisible="{Binding !BatchVM.HasToneLayers}"/>
@@ -191,8 +194,10 @@
         </Border>
 
         <!-- CHIP TAB TONE -->
-        <Border Grid.Row="3" HorizontalAlignment="Center" VerticalAlignment="Center"
-                Margin="0,6,0,4" Padding="2" Background="Transparent" BorderThickness="0">
+        <Border Grid.Row="3" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                Margin="0,4,0,2" Padding="2" Background="Transparent" BorderThickness="0">
+            <ScrollViewer x:Name="TabStripScroll" HorizontalScrollBarVisibility="Auto"
+                          VerticalScrollBarVisibility="Disabled" HorizontalAlignment="Stretch">
             <StackPanel Orientation="Horizontal" Spacing="4">
                 <ItemsControl ItemsSource="{Binding BatchVM.ToneTabs}">
                     <ItemsControl.ItemsPanel>
@@ -216,6 +221,7 @@
                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
             </StackPanel>
+            </ScrollViewer>
         </Border>
     </Grid>
 </UserControl>

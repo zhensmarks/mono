@@ -18,13 +18,41 @@ namespace BMachine.UI.Views;
 
 public partial class LogPanelSidebar : UserControl
 {
+    private FloatingPanelHost? _toneFloatingHost;
+    private TopLevel? _keyTopLevel;
+    private Window? _lifetimeOwner;
+    public PanelFloatingWindow? ToneFloatingWindow => _toneFloatingHost?.Window;
+
+    public void DetachTone()
+    {
+        if (DataContext is not DashboardViewModel vm || TopLevel.GetTopLevel(this) is not Window owner) return;
+        var workspace = this.FindControl<TonePanelView>("ToneWorkspace")!;
+        // TONE panel ikut bisa dikecilkan seperti Instan Redaksi:
+        // lebar min 220, tinggi min 185 (cukup untuk header + 2 tombol +
+        // chip tab + daftar layer yang bisa di-scroll).
+        _toneFloatingHost ??= new FloatingPanelHost((Panel)workspace.Parent!, workspace, "TONE",
+            floating => { vm.BatchVM.IsToneFloating = floating; if (floating && vm.BatchVM.SelectedActivityMode == 4) vm.BatchVM.SelectedActivityMode = 0; },
+            () => { vm.IsExplorerPanelSelected = false; vm.BatchVM.SelectedActivityMode = vm.IsToneTabEnabled ? 4 : 0; },
+            minWidth: 220, minHeight: 185, initialWidth: 320, initialHeight: 460);
+        _toneFloatingHost.Detach(owner, vm);
+    }
+
+    private void OnDetachToneClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => DetachTone();
+
     private DocFloatingWindow? _docFloatingWindow;
+    public DocFloatingWindow? DocFloatingWindow => _docFloatingWindow;
     private DashboardViewModel? _navigationDashboardViewModel;
     private BatchViewModel? _navigationBatchViewModel;
 
     public LogPanelSidebar()
     {
         InitializeComponent();
+        TabDetachGesture.Attach(TonePanelTab, DetachTone);
+        TabDetachGesture.Attach(DocPanelTab, () =>
+        {
+            if (DataContext is DashboardViewModel vm && !vm.BatchVM.IsDocFloating)
+                vm.BatchVM.ToggleDocFloatingCommand.Execute(null);
+        });
         DataContextChanged += (_, _) => RebindPanelNavigationSources();
         RebindPanelNavigationSources();
         
@@ -64,6 +92,14 @@ public partial class LogPanelSidebar : UserControl
 
     private void RebindPanelNavigationSources()
     {
+        if (_navigationDashboardViewModel != DataContext)
+        {
+            _toneFloatingHost?.Dispose(); _toneFloatingHost = null;
+            _docFloatingWindow?.Close();
+            _progressWatcher?.Dispose(); _progressWatcher = null;
+            _resultWatcher?.Dispose(); _resultWatcher = null;
+            if (_navigationDashboardViewModel != null) _navigationDashboardViewModel.LogItems.CollectionChanged -= LogItems_CollectionChanged;
+        }
         if (_navigationDashboardViewModel != null)
             _navigationDashboardViewModel.PropertyChanged -= OnPanelNavigationPropertyChanged;
         if (_navigationBatchViewModel != null)
@@ -83,7 +119,12 @@ public partial class LogPanelSidebar : UserControl
     private void OnPanelNavigationPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(DashboardViewModel.IsOutputExplorerVisible)
-            or nameof(BatchViewModel.IsDocFloating))
+            or nameof(DashboardViewModel.IsMasterTabEnabled)
+            or nameof(DashboardViewModel.IsDocTabEnabled)
+            or nameof(DashboardViewModel.IsToneTabEnabled)
+            or nameof(BatchViewModel.IsDocFloating)
+            or nameof(BatchViewModel.IsToneFloating)
+            or nameof(BatchViewModel.SelectedActivityMode))
             UpdatePanelNavigationColumns();
     }
 
@@ -101,7 +142,15 @@ public partial class LogPanelSidebar : UserControl
 
         var widths = PanelNavigationLayout.GetColumnWidths(
             _navigationDashboardViewModel?.IsOutputExplorerVisible ?? true,
-            _navigationBatchViewModel?.IsDocFloating != true);
+            _navigationBatchViewModel?.IsDocFloating != true && _navigationDashboardViewModel?.IsDocTabEnabled != false,
+            _navigationDashboardViewModel?.IsMasterTabEnabled != false,
+            _navigationBatchViewModel?.IsToneFloating != true && _navigationDashboardViewModel?.IsToneTabEnabled != false);
+
+        if (_navigationDashboardViewModel is { } dashboard && _navigationBatchViewModel is { } batch &&
+            ((batch.IsToneVisible && !dashboard.IsToneTabEnabled) ||
+             (batch.IsMasterVisible && !dashboard.IsMasterTabEnabled) ||
+             (batch.IsDocVisible && !dashboard.IsDocTabEnabled)))
+            batch.SelectedActivityMode = 0;
 
         for (var i = 0; i < widths.Length; i++)
             tabsGrid.ColumnDefinitions[i].Width = widths[i];
@@ -120,22 +169,45 @@ public partial class LogPanelSidebar : UserControl
     protected override void OnAttachedToVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
-        if (TopLevel.GetTopLevel(this) is { } topLevel)
+        RebindPanelNavigationSources();
+        BindScriptWatchers();
+        _keyTopLevel = TopLevel.GetTopLevel(this);
+        if (_keyTopLevel != null) _keyTopLevel.KeyDown += TopLevel_KeyDown;
+        if (_keyTopLevel is Window owner && _lifetimeOwner != owner)
         {
-            topLevel.KeyDown += TopLevel_KeyDown;
+            if (_lifetimeOwner != null) _lifetimeOwner.Closed -= OnOwnerClosed;
+            _lifetimeOwner = owner;
+            owner.Closed += OnOwnerClosed;
         }
     }
 
     protected override void OnDetachedFromVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
-        if (TopLevel.GetTopLevel(this) is { } topLevel)
-        {
-            topLevel.KeyDown -= TopLevel_KeyDown;
-        }
+        if (_keyTopLevel != null) _keyTopLevel.KeyDown -= TopLevel_KeyDown;
+        _keyTopLevel = null;
+        _toneFloatingHost?.Dispose();
+        _toneFloatingHost = null;
+        _docFloatingWindow?.Close();
+        if (_navigationDashboardViewModel != null) _navigationDashboardViewModel.PropertyChanged -= OnPanelNavigationPropertyChanged;
+        if (_navigationBatchViewModel != null) _navigationBatchViewModel.PropertyChanged -= OnPanelNavigationPropertyChanged;
+        _progressWatcher?.Dispose(); _progressWatcher = null;
+        _resultWatcher?.Dispose(); _resultWatcher = null;
+        if (_navigationDashboardViewModel != null) _navigationDashboardViewModel.LogItems.CollectionChanged -= LogItems_CollectionChanged;
     }
 
-    private void TopLevel_KeyDown(object? sender, KeyEventArgs e)
+    private void OnOwnerClosed(object? sender, EventArgs e)
+    {
+        _toneFloatingHost?.Dispose();
+        _toneFloatingHost = null;
+        _docFloatingWindow?.Close();
+        if (_lifetimeOwner != null) _lifetimeOwner.Closed -= OnOwnerClosed;
+        _lifetimeOwner = null;
+    }
+
+    private void TopLevel_KeyDown(object? sender, KeyEventArgs e) => HandleTopLevelKeyDown(sender, e);
+
+    private void HandleTopLevelKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.KeyModifiers.HasFlag(KeyModifiers.Control) && e.Key == Key.V)
         {
@@ -230,11 +302,17 @@ public partial class LogPanelSidebar : UserControl
     protected override void OnDataContextChanged(EventArgs e)
     {
          base.OnDataContextChanged(e);
+         BindScriptWatchers();
+    }
+
+    private void BindScriptWatchers()
+    {
          if (DataContext is DashboardViewModel vm)
          {
              // Subscribe to collection changes
             if (vm.LogItems != null)
             {
+                vm.LogItems.CollectionChanged -= LogItems_CollectionChanged;
                 vm.LogItems.CollectionChanged += LogItems_CollectionChanged;
             }
 

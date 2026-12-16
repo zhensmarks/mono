@@ -138,7 +138,8 @@ public class NavigationVisualRegressionTests
         // TONE duduk tepat di sebelah DOC.
         Assert.Contains("x:Name=\"TonePanelTab\"", view);
         Assert.Contains("Text=\"TONE\" Classes=\"navLabel\"", view);
-        Assert.Contains("IsVisible=\"{Binding !BatchVM.IsDocFloating}\"", view);
+        Assert.Contains("<Binding Path=\"!BatchVM.IsDocFloating\"/>", view);
+        Assert.Contains("<Binding Path=\"IsDocTabEnabled\"/>", view);
     }
 
     [Fact]
@@ -310,7 +311,7 @@ public class NavigationVisualRegressionTests
     public void TablerDictionaryRetainsLegacyIconKeysAndNewPickerIcons()
     {
         var icons = ReadRepoFile("apps/bmachine/src/BMachine.UI/Styles/TablerIcons.axaml");
-        var picker = ReadRepoFile("apps/bmachine/src/BMachine.UI/Views/IconPickerWindow.axaml.cs");
+        var picker = ReadRepoFile("apps/bmachine/src/BMachine.UI/Assets/Icons/LegacyIconKeys.json"); // Picker catalog, no longer a hardcoded list in the window.
 
         foreach (var key in new[]
         {
@@ -478,5 +479,10 @@ public class TonePanelRegressionTests
         // Salinan dikirim naik (bawah -> atas) setelah difilter tone_keep.json.
         Assert.Contains("picked.length", send);
         Assert.DoesNotContain("fromStream", send);
+        // SEND mengganti tone lama: layer yang diblok dihapus, salinan ditaruh
+        // di posisi tumpukan yang sama, lalu dijadikan clipping mask.
+        Assert.Contains(".remove()", send);
+        Assert.Contains("ElementPlacement.PLACEBEFORE", send);
+        Assert.Contains("fresh.grouped = true", send);
     }
 }
