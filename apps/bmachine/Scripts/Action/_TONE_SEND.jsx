@@ -163,9 +163,11 @@
     }
 
     // --- 3. Clipping mask ke grup di bawahnya ---
+    // WAJIB urut BAWAH -> ATAS. Kalau dari atas, Photoshop melepas lagi
+    // clipped layer di bawahnya (hasil: semua grouped=false).
     var fresh = [];
     try { collectNew(target, beforeIds, fresh); } catch (e) { }
-    for (var f = 0; f < fresh.length; f++) {
+    for (var f = fresh.length - 1; f >= 0; f--) {
         try { fresh[f].grouped = true; applied++; } catch (eClip) { }
     }
     if (fresh.length === 0) applied = deleted;
