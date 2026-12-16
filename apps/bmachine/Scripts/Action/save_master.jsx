@@ -1,4 +1,4 @@
-﻿// @target photoshop
+// @target photoshop
 
 // Map to track unchecked artboards already exported per class folder (must be
 // declared before main() is invoked below, otherwise it is undefined at runtime).
@@ -384,7 +384,7 @@ function runAdvancedMode(c){
        savePngBahan(d,base,pngTarget,c.processAction);
       }else{
        dup=d.duplicate(base+"_advanced_png");app.activeDocument=dup;
-       try{dup.selection.selectAll();executeAction(stringIDToTypeID("mergeVisible"),undefined,DialogModes.NO);dup.selection.deselect();}catch(exM){try{dup.flatten();}catch(exF){}}
+       preparePngComposite(dup);
        if(!requested&&c.processAction)try{app.doAction("anti ramijud","starter pack");}catch(ex){}
        if(!requested)savePNG(dup,docPath+"/"+base+".png");
        dup.close(SaveOptions.DONOTSAVECHANGES);dup=null;app.activeDocument=d;
@@ -965,7 +965,7 @@ function main() {
                     } else if (selChoice == 2) {
                         var dupDoc = doc.duplicate(baseName + "_forPNG");
                         app.activeDocument = dupDoc;
-                        try{dupDoc.selection.selectAll();executeAction(stringIDToTypeID("mergeVisible"), undefined, DialogModes.NO);dupDoc.selection.deselect();}catch(exM){dupDoc.flatten();}
+                        preparePngComposite(dupDoc);
                         if (stepOn("antiRamijud")) try { app.doAction("anti ramijud", "starter pack"); } catch (e) { }
                         savePNG(dupDoc, docPath + "/" + baseName + ".png");
                         dupDoc.close(SaveOptions.DONOTSAVECHANGES);
@@ -1306,7 +1306,7 @@ function main() {
 
                 var dupDoc = doc.duplicate(baseName + "_forPNG");
                 app.activeDocument = dupDoc;
-                try{dupDoc.selection.selectAll();executeAction(stringIDToTypeID("mergeVisible"), undefined, DialogModes.NO);dupDoc.selection.deselect();}catch(exM){dupDoc.flatten();}
+                preparePngComposite(dupDoc);
 
                 if (!MODE_PNG_FOLDER) {
                     if (stepOn("antiRamijud")) try { app.doAction("anti ramijud", "starter pack"); } catch (e) { }
@@ -1403,6 +1403,35 @@ function saveJPG(doc, filePath, quality) {
     doc.saveAs(new File(filePath), jpgOptions, true, Extension.LOWERCASE);
 }
 
+// Siapkan salinan dokumen untuk export PNG transparan.
+// PENTING: mergeVisible di Photoshop bergantung pada layer AKTIF.
+// - Kalau layer aktif sedang di-hide, mergeVisible gagal / hanya merge area kosong
+//   (gejala: PNG putih atau transparan kosong total).
+// - JANGAN fallback ke flatten(): flatten mengisi latar dengan warna background (putih)
+//   sehingga PNG yang seharusnya transparan jadi putih, padahal background layer di-hide.
+// Simpan PNG pada dokumen ber-layer TANPA merge pun sudah mengkomposit semua layer yang
+// visible (dengan alpha), jadi kalau merge gagal kita biarkan layer tetap ada.
+function preparePngComposite(doc) {
+    try { doc.selection.deselect(); } catch (eDesel) { }
+    var visible = [];
+    try {
+        for (var i = 0; i < doc.layers.length; i++) {
+            var ly = doc.layers[i];
+            if (ly.visible) visible.push(ly);
+        }
+    } catch (eLayers) { }
+    if (visible.length === 0) return; // semua layer hidden -> PNG transparan (bukan putih)
+    // Buat layer aktif = layer terlihat teratas, supaya mergeVisible tidak tergantung
+    // pada layer mana yang kebetulan terpilih di panel Layers.
+    try { doc.activeLayer = visible[0]; } catch (eActive) { }
+    if (visible.length < 2) return; // 1 layer visible: tak perlu merge
+    try {
+        executeAction(stringIDToTypeID("mergeVisible"), undefined, DialogModes.NO);
+    } catch (eMerge) {
+        // Biarkan ber-layer: saveAs PNG tetap mengkomposit layer visible + alpha.
+    }
+}
+
 function savePNG(doc, filePath) {
     var pngOptions = new PNGSaveOptions();
     doc.saveAs(new File(filePath), pngOptions, true, Extension.LOWERCASE);
@@ -1477,9 +1506,7 @@ function savePngBahan(doc, baseName, targetFolder, runAction) {
     createFolderIfNotExist(targetFolder);
     var tempDoc = doc.duplicate();
     app.activeDocument = tempDoc;
-    try { tempDoc.selection.selectAll(); } catch (eSel) { }
-    try { executeAction(stringIDToTypeID("mergeVisible"), undefined, DialogModes.NO); } catch (eMerge) { try { tempDoc.flatten(); } catch (eFl) { } }
-    try { tempDoc.selection.deselect(); } catch (eDesel) { }
+    preparePngComposite(tempDoc);
     if (runAction) {
         try { app.doAction("anti ramijud", "starter pack"); } catch (eAct) { }
     }
