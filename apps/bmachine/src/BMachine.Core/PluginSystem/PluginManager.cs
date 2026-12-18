@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using BMachine.SDK;
 
 namespace BMachine.Core.PluginSystem;
@@ -49,38 +49,55 @@ public class PluginManager
     }
     
     /// <summary>
-    /// Load semua plugin dari folder plugins
+    /// Load semua plugin dari folder plugins dan extensions.
+    /// `extensions` dipakai plugin bawaan (mis. Buleen) supaya tidak
+    /// tertimpa data user di folder `plugins` saat publish.
     /// </summary>
     public async Task LoadAllPluginsAsync()
     {
-        var pluginDirs = Directory.GetDirectories(_pluginsPath);
-        
-        foreach (var dir in pluginDirs)
+        foreach (var root in PluginRoots())
         {
-            try
+            if (!Directory.Exists(root)) continue;
+
+            foreach (var dir in Directory.GetDirectories(root))
             {
-                await LoadPluginFromDirectoryAsync(dir);
+                try
+                {
+                    await LoadPluginFromDirectoryAsync(dir);
+                }
+                catch (Exception ex)
+                {
+                    _logger.Error($"Failed to load plugin from {dir}", ex);
+                }
             }
-            catch (Exception ex)
+
+            // Also load DLLs directly in the root folder
+            foreach (var dll in Directory.GetFiles(root, "*.dll"))
             {
-                _logger.Error($"Failed to load plugin from {dir}", ex);
-            }
-        }
-        
-        // Also load DLLs directly in plugins folder
-        var dllFiles = Directory.GetFiles(_pluginsPath, "*.dll");
-        foreach (var dll in dllFiles)
-        {
-            try
-            {
-                await LoadPluginFromDllAsync(dll);
-            }
-            catch (Exception ex)
-            {
-                _logger.Error($"Failed to load plugin from {dll}", ex);
+                try
+                {
+                    if (File.Exists(dll + ".off")) continue;
+                    await LoadPluginFromDllAsync(dll);
+                }
+                catch (Exception ex)
+                {
+                    _logger.Error($"Failed to load plugin from {dll}", ex);
+                }
             }
         }
     }
+
+    /// <summary>
+    /// Folder pencarian plugin: `plugins` (pihak ketiga, dipertahankan saat
+    /// publish) lalu `extensions` (bawaan aplikasi).
+    /// </summary>
+    public static IEnumerable<string> PluginRoots()
+    {
+        var baseDir = AppDomain.CurrentDomain.BaseDirectory;
+        yield return Path.Combine(baseDir, "plugins");
+        yield return Path.Combine(baseDir, "extensions");
+    }
+
     
     /// <summary>
     /// Load plugin dari direktori (dengan plugin.json)
@@ -138,6 +155,7 @@ public class PluginManager
                 Plugin = plugin,
                 Assembly = assembly,
                 Manifest = manifest,
+                SourcePath = Path.GetFullPath(dllPath),
                 LoadedAt = DateTime.Now
             };
             
@@ -169,6 +187,28 @@ public class PluginManager
         _logger.Info($"Unloaded plugin: {loaded.Plugin.Name}");
     }
     
+    /// <summary>
+    /// Cari plugin yang sudah dimuat dari path DLL tertentu.
+    /// </summary>
+    public IPlugin? FindPluginBySource(string dllPath)
+    {
+        var full = Path.GetFullPath(dllPath);
+        return _plugins.Values
+            .FirstOrDefault(p => string.Equals(p.SourcePath, full, StringComparison.OrdinalIgnoreCase))
+            ?.Plugin;
+    }
+
+    /// <summary>
+    /// Unload plugin yang berasal dari path DLL tertentu (dipakai toggle extension live).
+    /// </summary>
+    public bool UnloadPluginBySource(string dllPath)
+    {
+        var plugin = FindPluginBySource(dllPath);
+        if (plugin == null) return false;
+        UnloadPlugin(plugin.Id);
+        return true;
+    }
+
     /// <summary>
     /// Get semua widgets dari semua plugins
     /// </summary>
@@ -224,6 +264,7 @@ public class LoadedPlugin
 {
     public required IPlugin Plugin { get; init; }
     public required Assembly Assembly { get; init; }
+    public string SourcePath { get; init; } = string.Empty;
     public PluginManifest? Manifest { get; init; }
     public DateTime LoadedAt { get; init; }
 }

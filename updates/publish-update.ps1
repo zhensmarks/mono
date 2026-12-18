@@ -108,6 +108,12 @@ if (Test-Path $assetsDir) {
     Copy-Item -LiteralPath $assetsDir -Destination (Join-Path $PayloadDir "Assets") -Recurse -Force
 }
 
+# Native extensions and their managed adapters are required runtime artifacts.
+$extensionsDir = Join-Path $PublishDir "extensions"
+if (Test-Path -LiteralPath $extensionsDir) {
+    Copy-Item -LiteralPath $extensionsDir -Destination (Join-Path $PayloadDir "extensions") -Recurse -Force
+}
+
 # Scripts: ikut semua kecuali data user
 $scriptsSrc = Join-Path $PublishDir "Scripts"
 if (Test-Path $scriptsSrc) {
@@ -183,7 +189,7 @@ if (-not $baseExists) {
     $actionChanged = $true
 } else {
     # Komponen APLIKASI: exe + Assets
-    $appPaths = @("BMachine.App.exe", "Assets")
+    $appPaths = @("BMachine.App.exe", "Assets", "extensions")
     $baseExe = Join-Path $baseDir "BMachine.App.exe"
     if (Test-Path $baseExe) {
         $h1 = Get-SimpleFileHash $baseExe
@@ -226,8 +232,8 @@ $appComponents = @{
     changed  = $appChanged
     included = $true
     atomic   = $false
-    paths    = @("BMachine.App.exe", "Assets")
-    files    = (Get-PayloadFileMap @("BMachine.App.exe", "Assets"))
+    paths    = @("BMachine.App.exe", "Assets", "extensions")
+    files    = (Get-PayloadFileMap @("BMachine.App.exe", "Assets", "extensions"))
 }
 [void]$componentsArray.Add([pscustomobject]$appComponents)
 

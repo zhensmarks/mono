@@ -18,6 +18,21 @@ public class SettingsPreloadService
         _database = database;
     }
 
+    public async Task LoadWidgetAppearanceAsync()
+    {
+        var pattern = await _database.GetAsync<string>("Settings.Widget.Pattern");
+        var surface = await _database.GetAsync<string>("Settings.Widget.Surface");
+        if (Avalonia.Application.Current is { } app)
+        {
+            app.Resources["WidgetPattern"] = NormalizeWidgetPattern(pattern);
+            app.Resources["WidgetSurface"] = NormalizeWidgetSurface(surface);
+        }
+    }
+    public static string NormalizeWidgetPattern(string? value) =>
+        value is "Doodle" or "Rust Doodle" or "Dots" or "Impulse" or "Seigaiha" or "None" ? value : "Doodle";
+    public static string NormalizeWidgetSurface(string? value) =>
+        value is "Solid" or "Gradient" or "Glass" or "Outline" or "Gauge" ? value : "Outline";
+
     public async Task PreloadAllSettingsAsync()
     {
         // All settings keys that are loaded by SettingsViewModel and DashboardViewModel
@@ -54,6 +69,7 @@ public class SettingsPreloadService
             
             // Theme & Appearance (already loaded by ThemeService, but included for completeness)
             "Settings.Theme",
+            "Settings.Appearance.ApplicationStyle",
             "Settings.Accent",
             "Settings.Font",
             "Settings.BorderLight",

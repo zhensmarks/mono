@@ -37,6 +37,43 @@ public partial class PathSettingsViewModel : ObservableObject
         _notificationService = null!;
     }
 
+    [ObservableProperty] private string _pathFolderReguler = "";
+    [ObservableProperty] private string _folderRegulerNotice = "";
+
+    [RelayCommand]
+    private async Task SaveFolderReguler()
+    {
+        var previous = await _database.GetAsync<string>("Batch.FolderReguler.Active") ?? "";
+        var path = PathFolderReguler;
+        if (string.IsNullOrWhiteSpace(path) || !await Task.Run(() => Services.ForjaRegulerInventory.IsRoot(path)))
+        {
+            PathFolderReguler = previous;
+            FolderRegulerNotice = "Bukan root Folder Reguler: harus berisi folder Bulan — root lama tetap dipakai";
+            return;
+        }
+        try
+        {
+            await _database.SetAsync("Batch.FolderReguler", JsonSerializer.Serialize(new[] { new { path, locked = false } }));
+            await _database.SetAsync("Batch.FolderReguler.Month", "");
+            await _database.SetAsync("Batch.FolderReguler.Active", path);
+            if (await _database.GetAsync<string>("Batch.FolderReguler.Active") != path) throw new System.IO.IOException("Root read-back mismatch");
+            WeakReferenceMessenger.Default.Send(new ForjaRootChangedMessage(path));
+            FolderRegulerNotice = "Root Folder Reguler diterapkan";
+        }
+        catch (Exception e) { PathFolderReguler = previous; FolderRegulerNotice = "Gagal menyimpan; pengaturan mungkin tersimpan sebagian: " + e.Message; }
+    }
+
+    [RelayCommand]
+    private async Task BrowseFolderReguler()
+    {
+        var storage = (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow?.StorageProvider;
+        if (storage == null) return;
+        var folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Root Folder Reguler", AllowMultiple = false });
+        if (folders.Count == 0) return;
+        PathFolderReguler = folders[0].Path.LocalPath;
+        await SaveFolderReguler();
+    }
+
     [ObservableProperty] private string _pathProfesi = "";
     [ObservableProperty] private string _pathProfesi8R = "";
     [ObservableProperty] private string _pathSporty = "";
@@ -80,6 +117,7 @@ public partial class PathSettingsViewModel : ObservableObject
     private async void LoadPaths()
     {
         if (_database == null) return;
+        PathFolderReguler = await _database.GetAsync<string>("Batch.FolderReguler.Active") ?? "";
         PathProfesi = await _database.GetAsync<string>("Configs.Master.Profesi") ?? "";
         PathProfesi8R = await _database.GetAsync<string>("Configs.Master.Profesi8R") ?? "";
         PathSporty = await _database.GetAsync<string>("Configs.Master.Sporty") ?? "";

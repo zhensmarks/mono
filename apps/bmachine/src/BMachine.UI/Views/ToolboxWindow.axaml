@@ -13,9 +13,14 @@
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource AppBackgroundBrush}"
         Foreground="{DynamicResource TextPrimaryBrush}"
+        SystemDecorations="BorderOnly"
         ExtendClientAreaToDecorationsHint="True"
         ExtendClientAreaChromeHints="NoChrome"
         ExtendClientAreaTitleBarHeightHint="-1">
+
+    <Window.Resources>
+        <StreamGeometry x:Key="IconRenameLabels">M1,2 H10 L14,6 L10,10 H1 Z M4,5 H6 V7 H4 Z M10,14 H19 L23,18 L19,22 H10 Z M13,17 H15 V19 H13 Z M3,12 H5 V16 H7 V14 L10,17 L7,20 V18 H3 Z</StreamGeometry>
+    </Window.Resources>
 
     <Window.Styles>
 
@@ -354,13 +359,20 @@
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="{DynamicResource RadiusLg}"/>
             <Setter Property="Padding" Value="20,18"/>
-            <Setter Property="MinHeight" Value="104"/>
+            <Setter Property="MinHeight" Value="100"/>
             <Setter Property="HorizontalAlignment" Value="Stretch"/>
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="Cursor" Value="Hand"/>
         </Style>
+        <Style Selector="Button.moduleCard.activeTile">
+            <Setter Property="MinHeight" Value="156"/>
+            <Setter Property="Padding" Value="16"/>
+        </Style>
         <Style Selector="Button.moduleCard /template/ ContentPresenter">
+            <Setter Property="VerticalAlignment" Value="Stretch"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="Margin" Value="0"/>
             <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
@@ -388,8 +400,8 @@
 
         <!-- KOTAK IKON MODUL: 44x44, tint per modul -->
         <Style Selector="Border.moduleIcon">
-            <Setter Property="Width" Value="44"/>
-            <Setter Property="Height" Value="44"/>
+            <Setter Property="Width" Value="52"/>
+            <Setter Property="Height" Value="52"/>
             <Setter Property="CornerRadius" Value="{DynamicResource RadiusLg}"/>
             <Setter Property="Background" Value="{DynamicResource SurfaceElevatedBrush}"/>
         </Style>
@@ -554,61 +566,40 @@
 
     </Window.Styles>
 
-    <Grid RowDefinitions="Auto,*">
-        
-        <!-- ═══ WINDOW CHROME / TITLE BAR ═══ -->
-        <Grid Grid.Row="0" Height="40" Background="Transparent" PointerPressed="OnTitleBarPointerPressed">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            
-            <!-- Judul window sengaja kosong: header sudah tampil di konten (BMACHINE TOOLBOX), hindari header dobel -->
-            
-            <Button Grid.Column="1" Classes="WindowClose" Click="OnCloseButtonClick" ToolTip.Tip="Close Toolbox">
-                <PathIcon Data="{StaticResource IconX}"/>
-            </Button>
-            
-            <!-- Separator -->
-            <Rectangle Grid.ColumnSpan="3" Height="1" Fill="{DynamicResource SeparatorBrush}" VerticalAlignment="Bottom" />
-        </Grid>
-
-        <Grid Grid.Row="1">
-
-
+    <Grid>
+        <Grid>
         <!-- ═══ LAUNCHER (layar depan: pilih modul) ═══ -->
-        <Grid Grid.Row="1" Margin="20,22,20,20">
+        <Grid Margin="20,14,20,20">
             <Grid RowDefinitions="Auto,*,Auto">
 
                 <!-- Brand: tanpa ikon, dua teks berbagi satu baseline -->
-                <TextBlock Grid.Row="0" Margin="-1,0,0,20" LetterSpacing="1.2">
-                    <Run Text="BMACHINE" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                    <Run Text="   TOOLBOX" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextMutedBrush}"/>
-                </TextBlock>
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" Margin="0,0,0,14">
+                    <StackPanel Spacing="3" Background="Transparent" PointerPressed="OnTitleBarPointerPressed">
+                        <TextBlock Text="BMACHINE TOOLBOX" FontSize="19" FontWeight="Bold"/>
+                        <TextBlock Text="Pilih modul untuk memulai — proses tetap jalan di background." Foreground="{DynamicResource TextMutedBrush}"/>
+                    </StackPanel>
+                    <Border Grid.Column="1" Padding="12,4" CornerRadius="15" VerticalAlignment="Center" Background="{DynamicResource BgInputBrush}">
+                        <Panel><TextBlock Text="SIAP" IsVisible="{Binding !IsAnyRunning}"/><TextBlock Text="AKTIF" IsVisible="{Binding IsAnyRunning}"/></Panel>
+                    </Border>
+                    <Button Grid.Column="2" Classes="WindowClose" Click="OnCloseButtonClick" ToolTip.Tip="Tutup Toolbox"><PathIcon Data="{StaticResource IconX}"/></Button>
+                </Grid>
 
                 <!-- Kartu modul: data-driven dari ToolboxViewModel.Modules -->
-                <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                    <ItemsControl ItemsSource="{Binding Modules}" Margin="0,0,-14,-14" VerticalAlignment="Top">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <UniformGrid Columns="2" VerticalAlignment="Top"/>
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:ToolboxModule" x:CompileBindings="False">
-                                <Button Classes="moduleCard" Margin="0,0,14,14"
+                <ScrollViewer x:Name="LauncherScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                    <Grid ColumnDefinitions="*,*" MinHeight="{Binding #LauncherScroll.Viewport.Height}" RowDefinitions="*,*,100" RowSpacing="8" ColumnSpacing="8">
+                        <Grid.Resources><DataTemplate x:Key="ToolCard" x:DataType="vm:ToolboxModule" x:CompileBindings="False">
+                                <Button Height="{Binding $parent[ContentControl].Bounds.Height}" MaxHeight="Infinity" Margin="0" VerticalContentAlignment="Stretch" Classes="moduleCard" Classes.activeTile="{Binding IsEnabled}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                                         IsEnabled="{Binding IsEnabled}"
                                         Command="{Binding $parent[Window].DataContext.OpenModuleCommand}"
                                         CommandParameter="{Binding}">
-                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                                    <Grid><Panel IsHitTestVisible="False" Width="88" Height="88" HorizontalAlignment="Right" VerticalAlignment="Bottom" Opacity="0.14" IsVisible="{Binding IsEnabled}"><PathIcon Width="88" Height="88" Data="{StaticResource IconLayers}" Foreground="#3b82f6" IsVisible="{Binding IsIconLayers}"/><PathIcon Width="88" Height="88" Data="{StaticResource IconRenameLabels}" Foreground="#14b8a6" IsVisible="{Binding IsIconType}"/><PathIcon Width="88" Height="88" Data="{StaticResource IconCopy}" Foreground="#9333ea" IsVisible="{Binding IsIconCopy}"/></Panel><Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" VerticalAlignment="Top">
 
                                         <Border Grid.Column="0" Classes="moduleIcon" VerticalAlignment="Center"
                                                 Classes.blue="{Binding IsBlue}" Classes.teal="{Binding IsTeal}"
                                                 Classes.violet="{Binding IsViolet}" Classes.gray="{Binding IsGray}">
                                             <Panel>
                                                 <PathIcon Classes="moduleGlyph" Data="{StaticResource IconLayers}" IsVisible="{Binding IsIconLayers}"/>
-                                                <PathIcon Classes="moduleGlyph" Data="{StaticResource IconType}" IsVisible="{Binding IsIconType}"/>
+                                                <PathIcon Classes="moduleGlyph" Data="{StaticResource IconRenameLabels}" IsVisible="{Binding IsIconType}"/>
                                                 <PathIcon Classes="moduleGlyph" Data="{StaticResource IconCopy}" IsVisible="{Binding IsIconCopy}"/>
                                                 <PathIcon Classes="moduleGlyph" Data="{StaticResource IconDatabase}" IsVisible="{Binding IsIconDatabase}"/>
                                             </Panel>
@@ -632,6 +623,7 @@
                                             </StackPanel>
 
                                             <TextBlock Classes="body" Text="{Binding Description}" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding Details}" FontSize="10" FontFamily="Consolas" TextWrapping="Wrap" Foreground="{DynamicResource TextMutedBrush}"/>
 
                                             <!-- Progress bar tipis: hanya saat proses modul ini berjalan -->
                                             <Panel IsVisible="{Binding IsRunning}">
@@ -672,10 +664,13 @@
                                         </Panel>
 
                                     </Grid>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                                </Grid></Button>
+                            </DataTemplate></Grid.Resources>
+                        <ContentControl Grid.ColumnSpan="2" Content="{Binding Modules[0]}" ContentTemplate="{StaticResource ToolCard}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+                        <ContentControl Grid.Row="1" Content="{Binding Modules[1]}" ContentTemplate="{StaticResource ToolCard}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+                        <ContentControl Grid.Row="1" Grid.Column="1" Content="{Binding Modules[2]}" ContentTemplate="{StaticResource ToolCard}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+                        <ContentControl Grid.Row="2" Grid.ColumnSpan="2" Content="{Binding Modules[3]}" ContentTemplate="{StaticResource ToolCard}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+                    </Grid>
                 </ScrollViewer>
                 <!-- ═══ FOOTER STATUS: proses yang jalan di background ═══ -->
                 <Border Grid.Row="2" Margin="0,16,0,0" Padding="0,10,0,0"
@@ -710,7 +705,7 @@
                 <Grid RowDefinitions="Auto,*">
 
                     <!-- Header popup: kembali + judul modul + tombol tutup -->
-                    <Grid Grid.Row="0" Margin="14,10,12,6" ColumnDefinitions="Auto,Auto,*,Auto">
+                    <Grid Grid.Row="0" Margin="14,10,12,6" ColumnDefinitions="Auto,Auto,*,Auto,Auto">
                         <Button Grid.Column="0" Classes="breadcrumb"
                                 Command="{Binding CloseOverlayCommand}"
                                 VerticalAlignment="Center"
@@ -725,7 +720,8 @@
                         <TextBlock Grid.Column="2" Classes="Section"
                                    Text="{Binding CurrentModuleTitle}"
                                    VerticalAlignment="Center"/>
-                        <Button Grid.Column="3" Classes="popupClose"
+                        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" Margin="4,0,10,0"><Button Content="BUCIN" Command="{Binding SwitchTabCommand}" CommandParameter="{x:Static vm:ToolboxTab.PsdBucin}" /><Button Content="NAMA" Command="{Binding SwitchTabCommand}" CommandParameter="{x:Static vm:ToolboxTab.MantraNama}" /><Button Content="GANDA" Command="{Binding SwitchTabCommand}" CommandParameter="{x:Static vm:ToolboxTab.MantraGanda}" /></StackPanel>
+                        <Button Grid.Column="4" Classes="popupClose"
                                 Command="{Binding CloseOverlayCommand}"
                                 VerticalAlignment="Center"
                                 ToolTip.Tip="Tutup popup - proses tetap jalan di background">

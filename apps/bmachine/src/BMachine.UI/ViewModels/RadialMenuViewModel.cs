@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
@@ -15,7 +15,7 @@ using CommunityToolkit.Mvvm.Messaging;
 
 namespace BMachine.UI.ViewModels;
 
-public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mvvm.Messaging.IRecipient<BMachine.UI.Messages.ScriptOrderChangedMessage>
+public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mvvm.Messaging.IRecipient<BMachine.UI.Messages.ScriptOrderChangedMessage>, CommunityToolkit.Mvvm.Messaging.IRecipient<BMachine.UI.Messages.RadialSubmenuDisplayChangedMessage>
 {
     private readonly IDatabase? _database;
     private readonly Services.IProcessLogService? _logService;
@@ -154,6 +154,17 @@ public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mv
     [ObservableProperty] private string _centerTextTitle = "";
     [ObservableProperty] private string _centerTextSubtitle = "";
 
+    /// <summary>Mode tampilan cincin luar aktif; disebarkan ke tiap item submenu.</summary>
+    [ObservableProperty] private string _submenuDisplayMode = RadialSubmenuDisplay.Auto;
+    partial void OnSubmenuDisplayModeChanged(string value)
+    {
+        var mode = RadialSubmenuDisplay.Normalize(value);
+        foreach (var item in SubmenuItems) item.SubmenuDisplayMode = mode;
+    }
+
+    public void Receive(BMachine.UI.Messages.RadialSubmenuDisplayChangedMessage message)
+        => SubmenuDisplayMode = RadialSubmenuDisplay.Normalize(message.Value);
+
     public RadialMenuViewModel(IDatabase? database, Services.IProcessLogService? logService = null, BMachine.Core.Platform.IPlatformService? platformService = null)
     {
         _database = database;
@@ -162,7 +173,14 @@ public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mv
         
         CommunityToolkit.Mvvm.Messaging.WeakReferenceMessenger.Default.RegisterAll(this);
 
-        SubmenuItems.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasOuterRing));
+        SubmenuItems.CollectionChanged += (_, e) =>
+        {
+            OnPropertyChanged(nameof(HasOuterRing));
+            if (e.NewItems != null)
+                foreach (var item in e.NewItems.OfType<RadialMenuItem>())
+                    item.SubmenuDisplayMode = SubmenuDisplayMode;
+        };
+        SubmenuDisplayMode = RadialSubmenuDisplay.Current;
 
         LoadScripts();
     }
@@ -1093,8 +1111,18 @@ public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mv
                      _logService?.AddLog("[INFO] Launching Native Toolbox Window");
                      Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                      {
-                         var window = new Views.ToolboxWindow();
-                         window.Show();
+                         var desktop = Avalonia.Application.Current?.ApplicationLifetime as
+                             Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime;
+                         var window = desktop?.Windows.OfType<Views.ToolboxWindow>().FirstOrDefault()
+                             ?? new Views.ToolboxWindow();
+                         if (window.WindowState == Avalonia.Controls.WindowState.Minimized)
+                             window.WindowState = Avalonia.Controls.WindowState.Normal;
+                         var wasTopmost = window.Topmost;
+                         window.Topmost = true;
+                         if (!window.IsVisible) window.Show();
+                         window.Activate();
+                         Avalonia.Threading.Dispatcher.UIThread.Post(() => window.Topmost = wasTopmost,
+                             Avalonia.Threading.DispatcherPriority.Background);
                      });
                  }
                  else

@@ -23,6 +23,15 @@
             <Border Classes="Card">
                 <StackPanel Spacing="10">
                     <TextBlock Text="Explorer Defaults" FontWeight="SemiBold" FontSize="16"/>
+                    <TextBlock Text="Root Folder Reguler · Bulan → Marketing → Sekolah" TextWrapping="Wrap"/>
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBox x:Name="RegularRootPath" Text="{Binding PathFolderReguler, Mode=TwoWay}" Watermark="Root Folder Reguler" Margin="0,0,8,0">
+                            <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding SaveFolderRegulerCommand}"/></TextBox.KeyBindings>
+                        </TextBox>
+                        <Button Grid.Column="1" Content="Browse" Command="{Binding BrowseFolderRegulerCommand}" Classes="secondary"/>
+                    </Grid>
+                    <Button Content="Simpan Root" Command="{Binding SaveFolderRegulerCommand}" Classes="secondary"/>
+                    <TextBlock Text="{Binding FolderRegulerNotice}" FontSize="11" TextWrapping="Wrap"/>
                     
                     <Grid ColumnDefinitions="*, Auto" RowDefinitions="Auto, Auto">
                         <StackPanel Grid.Row="0" Grid.Column="0" Spacing="2" Margin="0,0,0,6">

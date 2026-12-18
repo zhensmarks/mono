@@ -42,10 +42,12 @@
         </Grid>
 
         <!-- Comments List -->
-        <views:CommentListView Grid.Row="1"/>
+        <Grid x:Name="CommentsViewport" Grid.Row="1" Grid.RowSpan="2" RowDefinitions="*,Auto,Auto">
+            <views:CommentListView/>
 
         <!-- Input Area -->
-        <Grid Grid.Row="2" Margin="0,20,0,0">
+        <ScrollViewer x:Name="ComposerArea" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <Grid Margin="0,20,0,0">
             <StackPanel VerticalAlignment="Bottom" Spacing="8">
 
              <!-- Pending Attachments Preview Panel -->
@@ -196,6 +198,9 @@
             </TextBox>
             </Grid>
             </StackPanel>
+        </Grid>
+        </ScrollViewer>
+        <Button x:Name="ComposerToggle" Grid.Row="2" Classes="secondary" HorizontalAlignment="Stretch" IsVisible="False" Content="Write a comment"/>
         </Grid>
     </Grid>
     </Border>

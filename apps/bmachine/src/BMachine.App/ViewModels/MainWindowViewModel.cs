@@ -23,6 +23,7 @@ public partial class MainWindowViewModel : ObservableObject, IRecipient<ThemeSet
     private readonly BMachine.Core.Database.DatabaseService _database;
     private readonly BMachine.UI.Services.LanguageService _languageService;
     private readonly BMachine.UI.Services.ProcessLogService _logService;
+    private readonly BMachine.UI.Services.ThemeService _themeService;
 
     [ObservableProperty]
     private IBrush _windowBackground = Brushes.Transparent; // Default
@@ -51,6 +52,8 @@ public partial class MainWindowViewModel : ObservableObject, IRecipient<ThemeSet
         var appPath = System.Environment.ProcessPath;
         if (appPath != null)
         {
+            // Persist before the replacement process can read the settings.
+            SaveLogPanelStateAsync(CurrentLogPanelOpen).GetAwaiter().GetResult();
             System.Diagnostics.Process.Start(appPath);
             if (Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop)
             {
@@ -70,18 +73,20 @@ public partial class MainWindowViewModel : ObservableObject, IRecipient<ThemeSet
 
     public MainWindowViewModel(
         BMachine.Core.Database.DatabaseService? db = null, 
-        BMachine.UI.Services.ProcessLogService? logService = null)
+        BMachine.UI.Services.ProcessLogService? logService = null,
+        BMachine.UI.Services.ThemeService? themeService = null)
     {
         // Init services (Use passed or create default)
         _database = db ?? new BMachine.Core.Database.DatabaseService();
         _languageService = new BMachine.UI.Services.LanguageService(_database);
         _logService = logService ?? new BMachine.UI.Services.ProcessLogService();
+        _themeService = themeService ?? new BMachine.UI.Services.ThemeService(_database);
         
         // Initialize Language (async fire and forget)
         _ = _languageService.InitializeAsync();
         
         // Load Configs
-        _ = LoadBackgroundConfig();
+        
         _ = LoadShortcutConfig();
 
         // Remove deferred dashboard load, it will be controlled externally by splash screen
@@ -96,23 +101,7 @@ public partial class MainWindowViewModel : ObservableObject, IRecipient<ThemeSet
         // Check for updates
         CheckForUpdatesBackground();
         
-        // Eager-load SettingsViewModel in background after 1s delay (to ensure Dashboard is ready)
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                await Task.Delay(1000); // Wait for Dashboard to fully initialize
-                await Dispatcher.UIThread.InvokeAsync(() =>
-                {
-                    _cachedSettingsVM = new SettingsViewModel(_database, NavigateToDashboard, _languageService, null);
-                    Console.WriteLine("[MainWindow] SettingsViewModel pre-loaded successfully");
-                });
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"[MainWindow] SettingsViewModel preload failed ({ex.GetType().Name}).");
-            }
-        });
+
     }
 
     private async System.Threading.Tasks.Task LoadBackgroundConfig()
@@ -191,12 +180,14 @@ public partial class MainWindowViewModel : ObservableObject, IRecipient<ThemeSet
     }
 
     private DashboardViewModel? _cachedDashboardVM;
+    public bool CurrentLogPanelOpen => _cachedDashboardVM?.IsLogPanelOpen ?? InitialLogPanelOpen;
 
     [ObservableProperty]
     private bool _isLoadingDashboard = true;
 
     public async Task InitializeDashboardAsync()
     {
+        await LoadBackgroundConfig();
         IsLoadingDashboard = true;
 
         if (_cachedDashboardVM == null)
@@ -206,6 +197,8 @@ public partial class MainWindowViewModel : ObservableObject, IRecipient<ThemeSet
             _cachedDashboardVM.OpenEditingListRequested += () => NavigateToEditingList();
             _cachedDashboardVM.OpenRevisionListRequested += () => NavigateToRevisionList();
             _cachedDashboardVM.OpenLateListRequested += () => NavigateToLateList();
+            _cachedDashboardVM.IsLogPanelOpen = InitialLogPanelOpen;
+            _cachedDashboardVM.MarkInitialLoadComplete();
         }
 
         if (_cachedDashboardVM.InitializationTask != null)
@@ -495,7 +488,7 @@ public partial class MainWindowViewModel : ObservableObject, IRecipient<ThemeSet
         // Fallback to lazy loading if eager-loading hasn't completed yet
         if (_cachedSettingsVM == null)
         {
-            _cachedSettingsVM = new SettingsViewModel(_database, NavigateToDashboard, _languageService, null);
+            _cachedSettingsVM = new SettingsViewModel(_database, NavigateToDashboard, _languageService, null, themeService: _themeService);
         }
         CurrentView = _cachedSettingsVM;
     }
@@ -523,6 +516,9 @@ public partial class MainWindowViewModel : ObservableObject, IRecipient<ThemeSet
         vm.StartAutoRefresh();
         CurrentView = vm;
     }
+
+    public Task SaveLogPanelStateAsync(bool isLogPanelOpen) =>
+        BMachine.UI.Services.LogPanelPreference.SaveAsync(_database, isLogPanelOpen);
 
     public async System.Threading.Tasks.Task SaveWindowState(double width, double height, Avalonia.Controls.WindowState state, int x, int y, bool isLogPanelOpen)
     {

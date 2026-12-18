@@ -83,15 +83,15 @@ public class NavigationNoIconsRegressionTests
     public void SettingsSectionNavigationKeepsTextOrderSeparatorsAndInteractionStatesWithoutIcons()
     {
         var document = ReadAxaml("apps/bmachine/src/BMachine.UI/Views/SettingsView.axaml");
-        var expected = new (string Name, string Label, string? Classes)[]
+        var expected = new (string Name, string Label, string? Classes, string Icon)[]
         {
-            ("SettingsItemGeneral", "{Binding Language[Nav.General]}", null),
-            ("SettingsItemAppearance", "{Binding Language[Nav.Appearance]}", null),
-            ("SettingsItemAccount", "{Binding Language[Nav.Account]}", "sep"),
-            ("SettingsItemExtensions", "{Binding Language[Nav.Extensions]}", null),
-            ("SettingsItemScriptManager", "Script Manager", "sep"),
-            ("SettingsItemPaths", "Paths", null),
-            ("SettingsItemAbout", "About", "sep")
+            ("SettingsItemGeneral", "{Binding Language[Nav.General]}", "category", "SidebarIconGeneral"),
+            ("SettingsItemAppearance", "{Binding Language[Nav.Appearance]}", null, "SidebarIconAppearance"),
+            ("SettingsItemAccount", "{Binding Language[Nav.Account]}", "sep category", "SidebarIconAccount"),
+            ("SettingsItemExtensions", "{Binding Language[Nav.Extensions]}", null, "SidebarIconExtensions"),
+            ("SettingsItemScriptManager", "Script Manager", "sep category", "SidebarIconScriptManager"),
+            ("SettingsItemPaths", "Paths", null, "SidebarIconPaths"),
+            ("SettingsItemAbout", "About", "sep category", "SidebarIconAbout")
         };
 
         var items = document.Descendants(Avalonia + "ListBoxItem")
@@ -103,12 +103,16 @@ public class NavigationNoIconsRegressionTests
         {
             Assert.Equal(entry.Name, Attribute(item, "Name"));
             Assert.Equal(entry.Classes, Attribute(item, "Classes"));
-            Assert.False(ContainsVisualIcon(item));
+            Assert.True(ContainsVisualIcon(item));
+            var icon = Assert.Single(item.Descendants(Avalonia + "PathIcon"));
+            Assert.Equal($"{{Binding {entry.Icon}}}", Attribute(icon, "Data"));
+            Assert.Equal("16", Attribute(icon, "Width"));
+            Assert.Equal("16", Attribute(icon, "Height"));
             Assert.False(ContainsNavigationGlyph(item));
             var text = Assert.Single(item.Descendants(Avalonia + "TextBlock"));
             Assert.Equal(entry.Label, Attribute(text, "Text"));
             Assert.Equal("12", Attribute(text, "FontSize"));
-            Assert.Equal("9", Attribute(item.Descendants(Avalonia + "StackPanel").Single(), "Spacing"));
+            Assert.Equal("10", Attribute(item.Descendants(Avalonia + "StackPanel").Single(), "Spacing"));
         }
 
         var source = ReadRepoFile("apps/bmachine/src/BMachine.UI/Views/SettingsView.axaml");
@@ -127,6 +131,29 @@ public class NavigationNoIconsRegressionTests
         var language = ReadRepoFile("apps/bmachine/src/BMachine.UI/Services/LanguageService.cs");
         Assert.Contains("[\"Nav.Back\"] = \"Back\"", language);
         Assert.Contains("[\"Nav.Back\"] = \"Kembali\"", language);
+    }
+
+    [Fact]
+    public void SettingsShellPortsRustSidebarSearchAndRoundedContentPanel()
+    {
+        var document = ReadAxaml("apps/bmachine/src/BMachine.UI/Views/SettingsView.axaml");
+        var sidebar = document.Descendants().Single(e => Attribute(e, "Name") == "Part_Sidebar");
+        var title = sidebar.Descendants(Avalonia + "TextBlock").First(t => Attribute(t, "Text") == "SETTINGS");
+        Assert.Equal("20", Attribute(title, "FontSize"));
+
+        var search = sidebar.Descendants(Avalonia + "TextBox")
+            .Single(t => (Attribute(t, "Text") ?? "").Contains("SettingsSearchQuery"));
+        Assert.Contains("TwoWay", Attribute(search, "Text"));
+        Assert.Equal("Search", Attribute(search, "Watermark"));
+
+        var panel = document.Descendants(Avalonia + "Border")
+            .First(b => (Attribute(b, "CornerRadius") ?? "").Contains("RadiusLg")
+                        && (Attribute(b, "Background") ?? "").Contains("CardBackgroundBrush"));
+        Assert.Contains("ClipToBounds", panel.Attributes().Select(a => a.Name.LocalName));
+        Assert.Contains("IconPackOptions", document.ToString());
+        Assert.Contains("SelectedIconPackOption", document.ToString());
+        Assert.Contains("PreviewIconHome", document.ToString());
+        Assert.Contains("TextWrapping", ReadRepoFile("apps/bmachine/src/BMachine.UI/Views/SettingsView.axaml"));
     }
 
     [Fact]
@@ -167,10 +194,14 @@ public class NavigationNoIconsRegressionTests
         // Profil sengaja ikon saja (user minta ikon user, bukan teks nama).
         var profile = FindNamed(dashboard, "Part_ProfileNavButton");
         Assert.True(ContainsVisualIcon(profile));
-        Assert.Equal("IconUserCircle", Attribute(profile.Descendants(Avalonia + "PathIcon").Single(), "Data")?.Trim('{', '}', ' ').Replace("StaticResource ", string.Empty));
+        // Only inspect the trigger, not the richer flyout's action/header icons.
+        var triggerIcons = profile.Descendants(Avalonia + "PathIcon")
+            .Where(icon => !icon.Ancestors(Avalonia + "Flyout").Any()).ToArray();
+        Assert.Equal("IconUserCircle", Attribute(Assert.Single(triggerIcons), "Data")?.Trim('{', '}', ' ').Replace("StaticResource ", string.Empty));
         var settingsEntry = dashboard.Descendants(Avalonia + "Button").Single(button => Attribute(button, "Click") == "OnSettingsClick");
         Assert.Contains("Settings", TextLabels(settingsEntry));
-        Assert.False(ContainsVisualIcon(settingsEntry));
+        Assert.True(ContainsVisualIcon(settingsEntry));
+        Assert.Single(settingsEntry.Descendants(Avalonia + "PathIcon"));
 
         var toolbox = ReadAxaml("apps/bmachine/src/BMachine.UI/Views/ToolboxWindow.axaml");
         var back = toolbox.Descendants(Avalonia + "Button")

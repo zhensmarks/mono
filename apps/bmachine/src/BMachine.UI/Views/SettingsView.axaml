@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+﻿<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -6,7 +6,9 @@
              xmlns:views="using:BMachine.UI.Views"
              xmlns:converters="using:BMachine.UI.Converters"
              xmlns:models="using:BMachine.UI.Models"
+             xmlns:services="using:BMachine.UI.Services"
              xmlns:shapes="using:Avalonia.Controls.Shapes"
+             xmlns:controls="using:BMachine.UI.Controls"
              mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="600"
              x:Class="BMachine.UI.Views.SettingsView">
     
@@ -122,6 +124,10 @@
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
 
+        <Style Selector="Grid#Part_ContentWrapper TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+
         <!-- RD = Row description — muted secondary text -->
         <Style Selector="TextBlock.RD">
             <Setter Property="FontSize" Value="11"/>
@@ -130,69 +136,70 @@
         </Style>
     </UserControl.Styles>
     
-    <Grid x:Name="Part_RootGrid" RowDefinitions="Auto, *" ColumnDefinitions="300, *" Background="{DynamicResource AppBackgroundBrush}" Margin="20" SizeChanged="OnRootGridSizeChanged">
-        <!-- HEADER -->
-        <Grid Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,0,0,16">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-            <!-- Back button removed: klik kanan sudah back ke daftar menu (OnRootPointerPressed). -->
-            <!-- Accent dot -->
-            <Border Grid.Column="0" Width="4" Height="4" CornerRadius="{DynamicResource RadiusXxs}"
-                    Background="{DynamicResource AccentBlueBrush}"
-                    VerticalAlignment="Center" Margin="0,0,8,0"/>
-            <!-- Title -->
-            <TextBlock Grid.Column="1" Text="CONTROL CENTER"
-                       FontSize="10" FontWeight="Bold"
-                       LetterSpacing="2.5"
-                       Foreground="{DynamicResource TextSecondaryBrush}"
-                       VerticalAlignment="Center"/>
-        </Grid>
-
+    <Grid x:Name="Part_RootGrid" RowDefinitions="*" ColumnDefinitions="300,8,*" Background="{DynamicResource AppBackgroundBrush}" Margin="20" SizeChanged="OnRootGridSizeChanged">
         <!-- SIDEBAR -->
-        <Border x:Name="Part_Sidebar" Grid.Row="1" Grid.Column="0" ZIndex="2" Margin="0,0,18,0" IsVisible="{Binding IsSidebarVisible}"
-                Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusLg}" Padding="10,12">
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <StackPanel>
-                <!-- Profile card anchors settings like a mobile account screen. -->
-                <Border Background="{DynamicResource AppBackgroundBrush}" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="12" Margin="0,0,0,18">
-                    <StackPanel Spacing="10">
-                        <Grid ColumnDefinitions="48,*,Auto" ColumnSpacing="10">
-                            <Border Width="44" Height="44" CornerRadius="{DynamicResource RadiusPill}" Background="{DynamicResource AccentBlueBrush}" VerticalAlignment="Center" ClipToBounds="True">
-                                <Panel>
-                                    <PathIcon Data="{StaticResource IconUser}" Width="18" Height="18" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding AvatarImage, Converter={x:Static ObjectConverters.IsNull}}"/>
-                                    <Image Source="{Binding AvatarImage}" Stretch="UniformToFill" IsVisible="{Binding AvatarImage, Converter={x:Static ObjectConverters.IsNotNull}}"/>
-                                </Panel>
-                            </Border>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center" MinWidth="0">
-                                <TextBlock Text="{Binding UserName}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
-                                <TextBlock Text="Profile" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0"/>
-                            </StackPanel>
-                            <Border Grid.Column="2" Width="8" Height="8" CornerRadius="{DynamicResource RadiusXs}" Background="#45C982" VerticalAlignment="Center" ToolTip.Tip="Online"/>
-                        </Grid>
-                        <Separator/>
-                        <TextBlock Text="Manage your account and app preferences" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
-                    </StackPanel>
+        <!-- Fixed-size heading/search and category footprints retain expanded icon coordinates. -->
+        <Border x:Name="Part_Sidebar" Grid.Column="0" ZIndex="2" Margin="0,0,18,0" IsVisible="{Binding IsSidebarVisible}"
+                Background="Transparent" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="0" CornerRadius="{DynamicResource RadiusLg}" Padding="10,12">
+            <Grid RowDefinitions="Auto,Auto,*">
+                <!-- Headers live in item chrome: no extra ListBox items or shifted navigation indices. -->
+                <TextBlock x:Name="SettingsSidebarHeading" Grid.Row="0" Text="SETTINGS" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="6,2,6,12"/>
+                <Border x:Name="SettingsSidebarGear" Grid.Row="0" Width="16" Height="16"
+                        HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0,0,10" IsVisible="False"
+                        Background="Transparent" ClipToBounds="False"
+                        ToolTip.Tip="Profile" AutomationProperties.Name="Profile"
+                        IsHitTestVisible="False">
+                    <!-- Same 16px layout footprint as the old gear; the 30px avatar overflows without shifting rows. -->
+                    <Border Width="30" Height="30" CornerRadius="15" Margin="-7,0,0,0"
+                            HorizontalAlignment="Left" VerticalAlignment="Center"
+                            Background="{DynamicResource AppBackgroundBrush}" ClipToBounds="True">
+                        <Panel>
+                            <PathIcon Data="{StaticResource IconSettings}" Width="16" Height="16"
+                                      Foreground="{DynamicResource TextSecondaryBrush}"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                                      IsVisible="{Binding AvatarImage, Converter={x:Static ObjectConverters.IsNull}}"/>
+                            <Image Source="{Binding AvatarImage}" Stretch="UniformToFill"
+                                   IsVisible="{Binding AvatarImage, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+                        </Panel>
+                    </Border>
                 </Border>
-                <TextBlock Text="PREFERENCES" FontSize="9" FontWeight="SemiBold" LetterSpacing="1.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="8,0,8,8"/>
+                <Button x:Name="SettingsSidebarSearchButton" Grid.Row="1" Width="36" Height="36" Margin="2,0,2,10"
+                        HorizontalAlignment="Left" Padding="10" Classes="ghost" IsVisible="False" ToolTip.Tip="Search settings"
+                        AutomationProperties.Name="Search settings" Click="OnCompactSearchClick">
+                    <PathIcon Data="{StaticResource search}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                </Button>
+                <Border x:Name="SettingsSidebarSearch" Grid.Row="1" Background="{DynamicResource BgInputBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Height="36" Margin="2,0,2,10">
+                    <Grid ColumnDefinitions="Auto,*">
+                        <PathIcon Data="{StaticResource search}" Width="14" Height="14" Margin="10,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        <TextBox x:Name="SettingsSidebarSearchInput" Grid.Column="1" Text="{Binding SettingsSearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                 Watermark="Search" Background="Transparent" BorderThickness="0" Padding="8,3" FontSize="12" VerticalContentAlignment="Center"/>
+                    </Grid>
+                </Border>
+                <controls:ScrollShadow Grid.Row="2">
+  <controls:ScrollShadow.Child>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <ListBox x:Name="SettingsSectionList" Background="Transparent"
                          SelectedIndex="{Binding SelectedMenuIndex}"
                          PointerPressed="OnSettingsMenuPointerPressed"
                          IsHitTestVisible="{Binding !IsMobileContentOpen}">
                     <ListBox.Styles>
                         <Style Selector="ListBoxItem">
-                            <Setter Property="Padding" Value="12,10"/>
-                            <Setter Property="Margin" Value="0,3,0,3"/>
-                            <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
+                            <Setter Property="MinHeight" Value="0"/>
+                            <Setter Property="Padding" Value="0"/>
+                            <Setter Property="Margin" Value="0,2,0,2"/>
+                            <Setter Property="Background" Value="Transparent"/>
                             <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}"/>
-                            <Setter Property="BorderThickness" Value="1"/>
+                            <Setter Property="BorderThickness" Value="0"/>
                             <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}"/>
                             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
                             <Setter Property="Cursor" Value="Hand"/>
                             <Setter Property="Template">
                                 <ControlTemplate>
+                                    <StackPanel>
+                                        <StackPanel x:Name="CategoryHeader" IsVisible="False" IsHitTestVisible="False" Margin="0,8,0,6" Spacing="8">
+                                            <Separator Margin="8,0"/>
+                                            <TextBlock Classes="SettingsCategory" Text="{TemplateBinding Tag}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="12,0"/>
+                                        </StackPanel>
                                     <Border x:Name="PART_Root"
                                             Background="{TemplateBinding Background}"
                                             BorderBrush="{TemplateBinding BorderBrush}"
@@ -224,9 +231,12 @@
                                                               Content="{TemplateBinding Content}"
                                                               ContentTemplate="{TemplateBinding ContentTemplate}"
                                                               Padding="{TemplateBinding Padding}"
-                                                              Margin="4,0,0,0"/>
+                                                              Margin="12,0,0,0"
+                                                              VerticalAlignment="Center"
+                                                              HorizontalAlignment="Stretch"/>
                                         </Grid>
                                     </Border>
+                                    </StackPanel>
                                 </ControlTemplate>
                             </Setter>
                             <Setter Property="Transitions">
@@ -238,14 +248,21 @@
                             </Setter>
                         </Style>
 
+                        <Style Selector="ListBoxItem /template/ Border#PART_Root">
+                            <Setter Property="Height" Value="36"/>
+                        </Style>
+
                         <!-- Grouped items keep same card dimensions as every sidebar item. -->
                         <Style Selector="ListBoxItem.sep">
-                            <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}"/>
-                            <Setter Property="BorderThickness" Value="1"/>
-                            <Setter Property="Padding" Value="12,10"/>
-                            <Setter Property="Margin" Value="0,3,0,3"/>
+                            <Setter Property="BorderBrush" Value="Transparent"/>
+                            <Setter Property="BorderThickness" Value="0"/>
+                            <Setter Property="Padding" Value="0"/>
+                            <Setter Property="Margin" Value="0,2,0,2"/>
                         </Style>
                         <Style Selector="ListBoxItem.sep /template/ Border#GroupDivider">
+                            <Setter Property="IsVisible" Value="False"/>
+                        </Style>
+                        <Style Selector="ListBoxItem.category /template/ StackPanel#CategoryHeader">
                             <Setter Property="IsVisible" Value="True"/>
                         </Style>
 
@@ -259,6 +276,7 @@
                         </Style>
                         
                         <Style Selector="ListBoxItem PathIcon">
+                            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
                             <Setter Property="Transitions">
                                 <Transitions>
                                     <BrushTransition Property="Foreground" Duration="0:0:0.2"/>
@@ -279,81 +297,133 @@
                             <Setter Property="Background" Value="Transparent"/>
                         </Style>
                         <Style Selector="ListBoxItem:selected /template/ Border#PART_Root">
-                            <Setter Property="BorderThickness" Value="1"/>
+                            <Setter Property="BorderThickness" Value="0"/>
                         </Style>
                         <Style Selector="ListBoxItem:selected /template/ Border#Indicator">
                             <Setter Property="Height" Value="14"/>
                         </Style>
                         <Style Selector="ListBoxItem:selected">
                             <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
-                            <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
-                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                            <Setter Property="BorderBrush" Value="Transparent"/>
+                            <Setter Property="Foreground" Value="{DynamicResource AccentColorBrush}"/>
                         </Style>
                         <Style Selector="ListBoxItem:selected TextBlock">
-                            <Setter Property="FontWeight" Value="SemiBold"/>
-                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                            <Setter Property="FontWeight" Value="Bold"/>
+                            <Setter Property="Foreground" Value="{DynamicResource AccentColorBrush}"/>
                             <Setter Property="LetterSpacing" Value="0.5"/>
                         </Style>
                         <Style Selector="ListBoxItem:selected PathIcon">
-                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource AccentColorBrush}"/>
                         </Style>
                         <Style Selector="ListBoxItem:focus">
                             <Setter Property="BorderBrush" Value="{DynamicResource BorderFocusBrush}"/>
                             <Setter Property="BorderThickness" Value="1"/>
                         </Style>
+                        <Style Selector="ListBoxItem.compact TextBlock">
+                            <Setter Property="Opacity" Value="0"/>
+                        </Style>
+                        <Style Selector="ListBoxItem.compact /template/ TextBlock.SettingsCategory">
+                            <!-- Keep category height/margins: hiding chrome must not move rows. -->
+                            <Setter Property="Opacity" Value="0"/>
+                        </Style>
                     </ListBox.Styles>
 
                     <!-- 7 nav items — index must stay 0–6 to match ViewModel.SelectedMenuIndex -->
                     <!-- 0: General -->
-                    <ListBoxItem x:Name="SettingsItemGeneral">
-                        <StackPanel Orientation="Horizontal" Spacing="9">
+                    <ListBoxItem x:Name="SettingsItemGeneral" ToolTip.Tip="{Binding Language[Nav.General], FallbackValue=General, TargetNullValue=General}" AutomationProperties.Name="{Binding Language[Nav.General]}" IsVisible="{Binding IsGeneralVisible}" Classes="category" Tag="APLIKASI">
+                        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                            <PathIcon Data="{Binding SidebarIconGeneral}" Width="16" Height="16" VerticalAlignment="Center"/>
                             <TextBlock Text="{Binding Language[Nav.General]}" FontSize="12" VerticalAlignment="Center"/>
                         </StackPanel>
                     </ListBoxItem>
                     <!-- 1: Appearance -->
-                    <ListBoxItem x:Name="SettingsItemAppearance">
-                        <StackPanel Orientation="Horizontal" Spacing="9">
+                    <ListBoxItem x:Name="SettingsItemAppearance" ToolTip.Tip="{Binding Language[Nav.Appearance], FallbackValue=Appearance, TargetNullValue=Appearance}" AutomationProperties.Name="{Binding Language[Nav.Appearance]}" IsVisible="{Binding IsAppearanceVisible}">
+                        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                            <PathIcon Data="{Binding SidebarIconAppearance}" Width="16" Height="16" VerticalAlignment="Center"/>
                             <TextBlock Text="{Binding Language[Nav.Appearance]}" FontSize="12" VerticalAlignment="Center"/>
                         </StackPanel>
                     </ListBoxItem>
                     <!-- 2: Account -->
-                    <ListBoxItem x:Name="SettingsItemAccount" Classes="sep">
-                        <StackPanel Orientation="Horizontal" Spacing="9">
+                    <ListBoxItem x:Name="SettingsItemAccount" ToolTip.Tip="{Binding Language[Nav.Account], FallbackValue=Account, TargetNullValue=Account}" AutomationProperties.Name="{Binding Language[Nav.Account]}" IsVisible="{Binding IsAccountVisible}" Classes="sep category" Tag="AKUN">
+                        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                            <PathIcon Data="{Binding SidebarIconAccount}" Width="16" Height="16" VerticalAlignment="Center"/>
                             <TextBlock Text="{Binding Language[Nav.Account]}" FontSize="12" VerticalAlignment="Center"/>
                         </StackPanel>
                     </ListBoxItem>
                     <!-- 3: Extensions -->
-                    <ListBoxItem x:Name="SettingsItemExtensions">
-                        <StackPanel Orientation="Horizontal" Spacing="9">
+                    <ListBoxItem x:Name="SettingsItemExtensions" ToolTip.Tip="{Binding Language[Nav.Extensions], FallbackValue=Extensions, TargetNullValue=Extensions}" AutomationProperties.Name="{Binding Language[Nav.Extensions]}" IsVisible="{Binding IsExtensionsVisible}">
+                        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                            <PathIcon Data="{Binding SidebarIconExtensions}" Width="16" Height="16" VerticalAlignment="Center"/>
                             <TextBlock Text="{Binding Language[Nav.Extensions]}" FontSize="12" VerticalAlignment="Center"/>
                         </StackPanel>
                     </ListBoxItem>
                     <!-- 4: Script Manager -->
-                    <ListBoxItem x:Name="SettingsItemScriptManager" Classes="sep">
-                        <StackPanel Orientation="Horizontal" Spacing="9">
+                    <ListBoxItem x:Name="SettingsItemScriptManager" ToolTip.Tip="Script Manager" AutomationProperties.Name="Script Manager" IsVisible="{Binding IsScriptsManagerVisible}" Classes="sep category" Tag="SKRIP &amp; FILE">
+                        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                            <PathIcon Data="{Binding SidebarIconScriptManager}" Width="16" Height="16" VerticalAlignment="Center"/>
                              <TextBlock Text="Script Manager" FontSize="12" VerticalAlignment="Center"/>
                         </StackPanel>
                     </ListBoxItem>
                     <!-- 5: Paths -->
-                    <ListBoxItem x:Name="SettingsItemPaths">
-                        <StackPanel Orientation="Horizontal" Spacing="9">
+                    <ListBoxItem x:Name="SettingsItemPaths" ToolTip.Tip="Paths" AutomationProperties.Name="Paths" IsVisible="{Binding IsPathsVisible}">
+                        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                            <PathIcon Data="{Binding SidebarIconPaths}" Width="16" Height="16" VerticalAlignment="Center"/>
                              <TextBlock Text="Paths" FontSize="12" VerticalAlignment="Center"/>
                         </StackPanel>
                     </ListBoxItem>
-                    <ListBoxItem x:Name="SettingsItemAbout" Classes="sep">
-                        <StackPanel Orientation="Horizontal" Spacing="9">
+                    <ListBoxItem x:Name="SettingsItemAbout" ToolTip.Tip="About" AutomationProperties.Name="About" IsVisible="{Binding IsAboutVisible}" Classes="sep category" Tag="INFO">
+                        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                            <PathIcon Data="{Binding SidebarIconAbout}" Width="16" Height="16" VerticalAlignment="Center"/>
                             <TextBlock Text="About" FontSize="12" VerticalAlignment="Center"/>
                         </StackPanel>
                     </ListBoxItem>
                 </ListBox>
-            </StackPanel>
-            </ScrollViewer>
-        </Border>
+                </ScrollViewer>
+                </controls:ScrollShadow.Child>
+</controls:ScrollShadow>
+            </Grid>
+            </Border>
         
+        <Border x:Name="SettingsSidebarDivider" Grid.Column="1" Background="Transparent" Cursor="SizeWestEast"
+                AutomationProperties.Name="Resize settings sidebar" ToolTip.Tip="Drag to resize sidebar"
+                PointerPressed="OnSidebarDividerPressed" PointerMoved="OnSidebarDividerMoved"
+                PointerReleased="OnSidebarDividerReleased" PointerCaptureLost="OnSidebarDividerCaptureLost">
+
+        </Border>
         <!-- CONTENT WRAPPER (Appearance) -->
-        <Grid x:Name="Part_ContentWrapper" Grid.Row="1" Grid.Column="1" ZIndex="1" IsVisible="{Binding IsContentVisible}">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" IsVisible="{Binding IsAppearanceSelected}">
-                <StackPanel Spacing="0" Margin="0,0,14,0">
+        <Border x:Name="SettingsContentSurface" Grid.Column="2" ZIndex="0" IsVisible="{Binding IsContentVisible}"
+                Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource SeparatorBrush}"
+                BorderThickness="1" CornerRadius="{DynamicResource RadiusLg}" ClipToBounds="True"/>
+        <Grid x:Name="Part_ContentWrapper" Grid.Column="2" ZIndex="1" Margin="1" IsVisible="{Binding IsContentVisible}">
+            <controls:ScrollShadow IsVisible="{Binding IsAppearanceSelected}">
+                <controls:ScrollShadow.Child>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Spacing="0" Margin="13,9,27,13">
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,2,0,6">
+                        <TextBlock Text="VISUAL STYLE" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                        <Button Grid.Column="1" Content="RESET TAMPILAN" Command="{Binding ResetDefaultAppearanceCommand}" Classes="Muted" Height="28" Padding="10,0" FontSize="11"/>
+                    </Grid>
+                    <TextBlock Classes="SL" Text="APPLICATION STYLE" Margin="0,24,0,6"/>
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel>
+                            <TextBlock Text="Gaya aplikasi"/>
+                            <TextBlock Text="Default, Ink atau Sakuga premium. Warna dan aksen terpisah." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        </StackPanel>
+                        <ComboBox x:Name="ApplicationStyleComboBox" Grid.Column="1" AutomationProperties.Name="Gaya aplikasi" ItemsSource="{Binding ApplicationStyles}" SelectedItem="{Binding ApplicationStyle, Mode=TwoWay}" MinWidth="150"/>
+                    </Grid>
+                    <StackPanel Spacing="8" Margin="0,12,0,16">
+                        <TextBlock Text="SAKUGA PREMIUM" FontWeight="Bold"/>
+                        <TextBlock Text="{Binding SakugaLicenseStatus}" FontSize="12"/>
+                        <TextBlock Text="ID Komputer Saya" FontSize="11"/>
+                        <TextBox Text="{Binding SakugaMachineId}" IsReadOnly="True" AutomationProperties.Name="ID Komputer Saya"/>
+                        <TextBox x:Name="SakugaActivationInput" Text="{Binding SakugaActivationCode, Mode=TwoWay}" PasswordChar="●" Watermark="SAKUGA-XXXX-XXXX-XXXX" AutomationProperties.Name="Kode aktivasi Sakuga"/>
+                        <Button x:Name="SakugaActivateButton" Content="Aktifkan Sakuga" Command="{Binding ActivateSakugaCommand}" Classes="secondary" HorizontalAlignment="Left"/>
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="Efek native" VerticalAlignment="Center"/>
+                            <ComboBox x:Name="SakugaMotionComboBox" Grid.Column="1" ItemsSource="{Binding SakugaMotionModes}" SelectedItem="{Binding SakugaMotion, Mode=TwoWay}" MinWidth="120"/>
+                        </Grid>
+                        <CheckBox Content="Reduced motion (tanpa animasi)" IsChecked="{Binding SakugaReducedMotion, Mode=TwoWay}"/>
+                    </StackPanel>
                     <TextBlock Classes="SL" Text="THEME"/>
                     <Border Classes="SR" Margin="0,0,0,8">
                         <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
@@ -432,7 +502,32 @@
                                 </Grid>
                             </Border>
                         </Grid>
-                    </Border>                    <TextBlock Classes="SL" Text="BACKGROUNDS" Margin="0,24,0,6"/>
+                    </Border>
+                    <TextBlock Classes="SL" Text="PAKET IKON" Margin="0,24,0,6"/>
+                    <Border Classes="SR">
+                        <StackPanel Spacing="10">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel Spacing="2" Margin="0,0,10,0" VerticalAlignment="Center">
+                                    <TextBlock Text="Paket ikon" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                    <TextBlock Text="Gaya gambar ikon — Hairline (bawaan), Lucide, Tabler, Phosphor, Heroicons, Feather, atau Material Symbols." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                </StackPanel>
+                                <ComboBox Grid.Column="1" ItemsSource="{Binding IconPackOptions}" SelectedItem="{Binding SelectedIconPackOption, Mode=TwoWay}" Width="170" VerticalAlignment="Center">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="services:IconPack">
+                                            <TextBlock Text="{Binding DisplayName}"/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </Grid>
+                            <StackPanel Orientation="Horizontal" Spacing="22" Margin="2,2,0,0">
+                                <PathIcon Data="{Binding PreviewIconHome}" Width="18" Height="18" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                <PathIcon Data="{Binding PreviewIconSettings}" Width="18" Height="18" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                <PathIcon Data="{Binding PreviewIconSearch}" Width="18" Height="18" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                <PathIcon Data="{Binding PreviewIconBell}" Width="18" Height="18" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Classes="SL" Text="BACKGROUNDS" Margin="0,24,0,6"/>
                     <Border Classes="SR">
                         <StackPanel Spacing="8">
                             <StackPanel Spacing="2">
@@ -487,6 +582,33 @@
                             </ComboBox>
                         </Grid>
                     </Border>
+                    <TextBlock Classes="SL" Text="MENU" Margin="0,24,0,6"/>
+                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="6">
+                        <TextBlock Grid.Row="0" Text="Flyout profil" VerticalAlignment="Center"/>
+                        <ComboBox Grid.Row="0" Grid.Column="1" AutomationProperties.Name="Flyout profil" ItemsSource="{Binding MenuStyles}" SelectedItem="{Binding ProfileFlyoutStyle}" MinWidth="150"/>
+                        <TextBlock Grid.Row="1" Text="Menu radial" VerticalAlignment="Center"/>
+                        <ComboBox Grid.Row="1" Grid.Column="1" AutomationProperties.Name="Menu radial" ItemsSource="{Binding MenuStyles}" SelectedItem="{Binding RadialMenuStyle}" MinWidth="150"/>
+                        <TextBlock Grid.Row="2" Text="Cincin luar menu radial" VerticalAlignment="Center"/>
+                        <ComboBox x:Name="RadialSubmenuDisplayComboBox" Grid.Row="2" Grid.Column="1"
+                                  AutomationProperties.Name="Tampilan cincin luar menu radial"
+                                  ItemsSource="{Binding RadialSubmenuDisplayOptions}"
+                                  SelectedItem="{Binding SelectedRadialSubmenuDisplayOption, Mode=TwoWay}"
+                                  MinWidth="150">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="models:RadialSubmenuDisplayOption">
+                                    <TextBlock Text="{Binding Label}" VerticalAlignment="Center"/>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </Grid>
+                    <TextBlock Classes="SL" Text="TEMA WIDGET" Margin="0,24,0,6"/>
+                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="6">
+                        <TextBlock Text="Motif" VerticalAlignment="Center"/>
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding WidgetPatterns}" SelectedItem="{Binding WidgetPattern, Mode=TwoWay}" MinWidth="150"/>
+                        <TextBlock Grid.Row="1" Text="Permukaan" VerticalAlignment="Center"/>
+                        <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding WidgetSurfaces}" SelectedItem="{Binding WidgetSurface, Mode=TwoWay}" MinWidth="150"/>
+                    </Grid>
+                    <TextBlock Text="Outline: transparan, tanpa bayangan. Solid/Gradient/Glass hanya saat dipilih; Gauge mengikuti nilai terbesar dari empat widget." TextWrapping="Wrap" Margin="0,6,0,0"/>
                     <TextBlock Classes="SL" Text="WIDGET COLORS" Margin="0,24,0,6"/>
                     <Border Classes="SR">
                         <Grid ColumnDefinitions="*, Auto" RowDefinitions="Auto, Auto">
@@ -567,11 +689,14 @@
                     <Button HorizontalAlignment="Right" Content="{Binding Language[General.Save]}" Command="{Binding SaveProfileCommand}" Classes="Action" Height="34" Padding="16,0" Margin="0,16,0,0"/>
                 </StackPanel>
             </ScrollViewer>
-        </Grid>
+            </controls:ScrollShadow.Child>
+</controls:ScrollShadow>
 
         <!-- GENERAL -->
-        <ScrollViewer Grid.Row="1" Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding IsGeneralSelected}">
-            <StackPanel Spacing="0" Margin="0,0,14,0">
+        <controls:ScrollShadow IsVisible="{Binding IsGeneralSelected}">
+                <controls:ScrollShadow.Child>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="0" Margin="13,9,27,13">
                 <TextBlock Classes="SL" Text="LANGUAGE"/>
                 <Border Classes="SR">
                     <Grid ColumnDefinitions="*, Auto">
@@ -618,6 +743,28 @@
                     </Grid>
                 </Border>
                 <TextBlock Classes="SL" Text="DASHBOARD VISIBILITY" Margin="0,24,0,6"/>
+                <Border Classes="SR">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Workspace preset · Default" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <TextBlock Text="Save or restore only these seven visibility switches. Reset shows all sections and keeps the saved preset. No paths or credentials."
+                                   FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        <WrapPanel Orientation="Horizontal">
+                            <Button Content="Save preset" Classes="Action" Height="32" Padding="12,0" Margin="0,0,6,6"
+                                    Command="{Binding SaveWorkspacePresetCommand}"/>
+                            <Button Content="Restore preset" Classes="Muted" Height="32" Padding="12,0" Margin="0,0,6,6"
+                                    Command="{Binding RestoreWorkspacePresetCommand}"/>
+                            <Button Content="Reset workspace" Classes="Muted" Height="32" Padding="12,0" Margin="0,0,0,6"
+                                    Command="{Binding ResetWorkspaceCommand}"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+                <Border Classes="SR">
+                    <Grid ColumnDefinitions="*, Auto">
+                        <TextBlock Text="Show Point" FontSize="13" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        <ToggleButton Grid.Column="1" Classes="Switch" IsChecked="{Binding IsPointVisible}"/>
+                    </Grid>
+                </Border>
+
 
                 <Border Classes="SR">
                     <Grid ColumnDefinitions="*, Auto">
@@ -635,6 +782,24 @@
                     <Grid ColumnDefinitions="*, Auto">
                         <TextBlock Text="Show Output Explorer" FontSize="13" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"/>
                         <ToggleButton Grid.Column="1" Classes="Switch" IsChecked="{Binding IsOutputExplorerVisible}"/>
+                    </Grid>
+                </Border>
+                <Border Classes="SR">
+                    <Grid ColumnDefinitions="*, Auto">
+                        <TextBlock Text="Show MASTER tab" FontSize="13" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        <ToggleButton Grid.Column="1" Classes="Switch" IsChecked="{Binding IsMasterTabEnabled}"/>
+                    </Grid>
+                </Border>
+                <Border Classes="SR">
+                    <Grid ColumnDefinitions="*, Auto">
+                        <TextBlock Text="Show DOC tab" FontSize="13" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        <ToggleButton Grid.Column="1" Classes="Switch" IsChecked="{Binding IsDocTabEnabled}"/>
+                    </Grid>
+                </Border>
+                <Border Classes="SR">
+                    <Grid ColumnDefinitions="*, Auto">
+                        <TextBlock Text="Show TONE tab" FontSize="13" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        <ToggleButton Grid.Column="1" Classes="Switch" IsChecked="{Binding IsToneTabEnabled}"/>
                     </Grid>
                 </Border>
                 <TextBlock Classes="SL" Text="SHORTCUT" Margin="0,24,0,6"/>
@@ -688,10 +853,14 @@
                 <Button HorizontalAlignment="Right" Content="{Binding Language[General.Save]}" Command="{Binding SaveProfileCommand}" Classes="Action" Height="34" Padding="16,0" Margin="0,16,0,0"/>
             </StackPanel>
         </ScrollViewer>
+        </controls:ScrollShadow.Child>
+</controls:ScrollShadow>
 
         <!-- ACCOUNT -->
-        <ScrollViewer Grid.Row="1" Grid.Column="1" VerticalScrollBarVisibility="Auto" IsVisible="{Binding IsAccountSelected}">
-            <StackPanel Spacing="0" Margin="0,0,14,0">
+        <controls:ScrollShadow IsVisible="{Binding IsAccountSelected}">
+                <controls:ScrollShadow.Child>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="0" Margin="13,9,27,13">
                 <TextBlock Classes="SL" Text="TRELLO INTEGRATION"/>
                 <Border Classes="SR">
                     <Grid ColumnDefinitions="110, *" RowDefinitions="Auto, Auto">
@@ -803,14 +972,18 @@
                 <Button HorizontalAlignment="Right" Content="{Binding Language[General.Save]}" Command="{Binding SaveProfileCommand}" Classes="Action" Height="34" Padding="16,0" Margin="0,16,0,0"/>
             </StackPanel>
         </ScrollViewer>
+        </controls:ScrollShadow.Child>
+</controls:ScrollShadow>
 
         <!-- EXTENSIONS -->
-        <Grid Grid.Row="1" Grid.Column="1" IsVisible="{Binding IsNotificationsSelected}" Margin="0,0,14,0">
+        <Grid IsVisible="{Binding IsNotificationsSelected}" Margin="0,0,14,0">
              <Border Classes="Card">
                  <Grid Margin="{StaticResource SpaceLg}">
                  <TextBlock Text="{Binding Language[Extensions.NoExtensions]}" Classes="body" HorizontalAlignment="Center" VerticalAlignment="Center"
                             IsVisible="{Binding IsExtensionsEmpty}"/>
-                 <ScrollViewer VerticalScrollBarVisibility="Auto">
+                 <controls:ScrollShadow>
+  <controls:ScrollShadow.Child>
+                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                      <ItemsControl ItemsSource="{Binding Extensions}" Margin="0,0,0,60">
                          <ItemsControl.ItemTemplate>
                              <DataTemplate>
@@ -828,21 +1001,23 @@
                                              <TextBlock Text="|" Classes="caption"/>
                                              <TextBlock Text="{Binding Author}" Classes="caption"/>
                                          </StackPanel>
-                                         <ToggleButton Grid.Column="2" Classes="Switch" IsChecked="{Binding IsEnabled}" Command="{Binding ToggleCommand}" VerticalAlignment="Center" Margin="10,0"/>
-                                         <Button Grid.Column="3" Classes="danger" Command="{Binding DeleteCommand}" VerticalAlignment="Center" Content="Delete"/>
+                                         <ToggleButton Grid.Column="2" Classes="Switch" IsChecked="{Binding IsEnabled, Mode=TwoWay}" Command="{Binding ToggleCommand}" VerticalAlignment="Center" Margin="10,0"/>
+                                         <Button Grid.Column="3" IsVisible="{Binding !IsBuiltIn}" Classes="danger" Command="{Binding DeleteCommand}" VerticalAlignment="Center" Content="Delete"/>
                                      </Grid>
                                  </Border>
                              </DataTemplate>
                          </ItemsControl.ItemTemplate>
                      </ItemsControl>
                  </ScrollViewer>
+                 </controls:ScrollShadow.Child>
+</controls:ScrollShadow>
                  <Button Command="{Binding AddExtensionCommand}" Classes="primary" HorizontalAlignment="Right" VerticalAlignment="Bottom" Content="{Binding Language[Extensions.Add]}"/>
              </Grid>
              </Border>
         </Grid>
 
         <!-- SCRIPT MANAGER -->
-        <Grid Grid.Row="1" Grid.Column="1" IsVisible="{Binding IsScriptsManagerSelected}" Margin="0,0,14,0">
+        <Grid IsVisible="{Binding IsScriptsManagerSelected}" Margin="0,0,14,0" VerticalAlignment="Stretch">
             <Border Background="{DynamicResource CardBackgroundBrush}" CornerRadius="{DynamicResource RadiusSm}" ClipToBounds="True">
                 <Grid RowDefinitions="Auto, *">
                     <Border Grid.Row="0" HorizontalAlignment="Center" 
@@ -859,7 +1034,9 @@
                             </RadioButton>
                         </StackPanel>
                     </Border>
-                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <controls:ScrollShadow Grid.Row="1">
+  <controls:ScrollShadow.Child>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <Grid Margin="16,0,16,16">
                             <!-- MASTER SCRIPTS -->
                             <Grid IsVisible="{Binding IsScriptMasterSelected}" RowDefinitions="Auto, *" Margin="0,0,0,20">
@@ -1242,20 +1419,24 @@
                             </StackPanel>
                         </Grid>
                     </ScrollViewer>
+                    </controls:ScrollShadow.Child>
+</controls:ScrollShadow>
                 </Grid>
             </Border>
         </Grid>
 
         <!-- PATHS -->
-        <Grid Grid.Row="1" Grid.Column="1" IsVisible="{Binding IsPathsSelected}" Margin="0,0,14,0">
+        <Grid IsVisible="{Binding IsPathsSelected}" Margin="0,0,14,0">
              <Border Background="{DynamicResource CardBackgroundBrush}" CornerRadius="{DynamicResource RadiusSm}" ClipToBounds="True">
                  <views:PathSettingsView DataContext="{Binding PathSettingsVM}"/>
              </Border>
         </Grid>
 
         <!-- ABOUT -->
-        <Grid Grid.Row="1" Grid.Column="1" IsVisible="{Binding IsAboutSelected}" Margin="0,0,14,0">
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <Grid IsVisible="{Binding IsAboutSelected}" Margin="0,0,14,0">
+            <controls:ScrollShadow>
+  <controls:ScrollShadow.Child>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel MaxWidth="760" Margin="0,0,0,20" HorizontalAlignment="Stretch" Spacing="14">
                     <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Padding="24">
                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="18">
@@ -1372,6 +1553,10 @@
                     <TextBlock Text="Copyright © 2024-2026 Antigravity. All rights reserved." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" Margin="2,2,0,0"/>
                 </StackPanel>
             </ScrollViewer>
+            </controls:ScrollShadow.Child>
+</controls:ScrollShadow>
+        </Grid>
+
         </Grid>
 
         <!-- STATUS TOAST -->

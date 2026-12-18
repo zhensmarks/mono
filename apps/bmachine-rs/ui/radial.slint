@@ -519,10 +519,10 @@ export component RadialMenuView inherits Rectangle {
 
         // Band dalam roda utama (44px .. 102px): N segmen sama rata
         // (split rule — sudut segmen = 360 / sector-count).
+        // Batas sektor di kelipatan step (garis pembagi berlabuh di
+        // 12 o'clock) — aturan referensi radial-menu study.
         let step: float = 360.0 / root.sector-count;
-        let shifted-raw: float = deg + step / 2.0;
-        let shifted: float = shifted-raw >= 360.0 ? shifted-raw - 360.0 : shifted-raw;
-        let sec: int = min(root.sector-count - 1, max(0, floor(shifted / step)));
+        let sec: int = min(root.sector-count - 1, max(0, floor(deg / step)));
 
         root.resolve-sector(sec);
         root.hovered-outer-idx = -1;

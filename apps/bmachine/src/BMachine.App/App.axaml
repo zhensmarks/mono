@@ -1,4 +1,4 @@
-<Application xmlns="https://github.com/avaloniaui"
+﻿<Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:BMachine.UI"
              xmlns:converters="using:BMachine.UI.Converters"
@@ -67,7 +67,7 @@
             <Setter Property="IsVisible" Value="True"/>
         </Style>
 
-        <Style Selector="MenuItem:pointerover /template/ Border#PART_LayoutRoot">
+        <Style Selector="MenuItem /template/ Border#PART_LayoutRoot:pointerover">
              <Setter Property="Background" Value="{DynamicResource MenuHoverBrush}"/>
         </Style>
         <Style Selector="MenuItem:pressed /template/ Border#PART_LayoutRoot">
@@ -77,6 +77,31 @@
              <Setter Property="Opacity" Value="0.4"/>
         </Style>
         
+        <!-- Custom card context menu (Popup + Button): hover hanya satu baris -->
+        <Style Selector="Button.cardContextItem">
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Padding" Value="12,7"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        </Style>
+        <Style Selector="Button.cardContextItem /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="CornerRadius" Value="6"/>
+        </Style>
+        <Style Selector="Button.cardContextItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource MenuHoverBrush}"/>
+        </Style>
+        <Style Selector="Button.cardContextItem:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource MenuSelectedBrush}"/>
+        </Style>
+
         <!-- Separator -->
         <Style Selector="Separator">
             <Setter Property="Background" Value="{DynamicResource SeparatorBrush}"/>
@@ -234,6 +259,7 @@
         <!-- PopupRoot: Standard transparency for popups (Fixes macOS solid white box) -->
         <Style Selector="PopupRoot">
             <Setter Property="TransparencyLevelHint" Value="Transparent" />
+            <Setter Property="Background" Value="Transparent" />
         </Style>
 
     </Application.Styles>
@@ -242,6 +268,7 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceInclude Source="avares://BMachine.UI/Styles/TablerIcons.axaml" />
+                <ResourceInclude Source="avares://BMachine.UI/Styles/MenuItemTheme.axaml" />
             </ResourceDictionary.MergedDictionaries>
 
             <!-- Converters -->
@@ -251,6 +278,7 @@
             <!-- CONTEXT MENU ControlTheme Override (overrides Semi.Avalonia default)     -->
             <!-- ======================================================================== -->
             <ControlTheme x:Key="{x:Type ContextMenu}" TargetType="ContextMenu">
+                <Setter Property="ItemContainerTheme" Value="{StaticResource BMachineMenuItemTheme}"/>
                 <Setter Property="Background" Value="{DynamicResource AppBackgroundBrush}"/>
                 <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}"/>
                 <Setter Property="BorderThickness" Value="1"/>
@@ -278,96 +306,7 @@
             <!-- ======================================================================== -->
             <!-- MENUITEM ControlTheme Override (overrides Semi.Avalonia default)          -->
             <!-- ======================================================================== -->
-            <ControlTheme x:Key="{x:Type MenuItem}" TargetType="MenuItem">
-                <Setter Property="Background" Value="Transparent"/>
-                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-                <Setter Property="Padding" Value="12,7"/>
-                <Setter Property="FontSize" Value="12"/>
-                <Setter Property="CornerRadius" Value="6"/>
-                <Setter Property="BorderThickness" Value="0"/>
-                <Setter Property="FontWeight" Value="Regular"/>
-                <Setter Property="Margin" Value="0,1"/>
-                <Setter Property="Template">
-                    <ControlTemplate>
-                        <Panel>
-                            <Border Name="PART_LayoutRoot"
-                                    Background="{TemplateBinding Background}"
-                                    BorderBrush="{TemplateBinding BorderBrush}"
-                                    BorderThickness="{TemplateBinding BorderThickness}"
-                                    CornerRadius="{TemplateBinding CornerRadius}">
-                                <Grid ColumnDefinitions="Auto,*,Auto">
-                                    <!-- Icon / Check -->
-                                    <Panel Width="20" Height="20" Margin="0,0,10,0" Grid.Column="0" VerticalAlignment="Center">
-                                        <ContentPresenter Name="PART_IconPresenter"
-                                                          Content="{TemplateBinding Icon}"
-                                                          Width="16" Height="16"
-                                                          HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                        <PathIcon Name="PART_CheckPath"
-                                                  Data="{StaticResource IconCheck2}"
-                                                  Width="14" Height="14"
-                                                  Foreground="{TemplateBinding Foreground}"
-                                                  IsVisible="False"/>
-                                    </Panel>
-                                    <!-- Header -->
-                                    <ContentPresenter Name="PART_HeaderPresenter"
-                                                      Content="{TemplateBinding Header}"
-                                                      VerticalAlignment="Center"
-                                                      HorizontalAlignment="Left"
-                                                      Grid.Column="1"/>
-                                    <!-- Input Gesture (Shortcut) -->
-                                    <TextBlock Name="PART_InputGestureText"
-                                               Grid.Column="2"
-                                               Classes="InputGestureText"
-                                               Text="{TemplateBinding InputGesture, Converter={StaticResource KeyGestureConverter}}"
-                                               VerticalAlignment="Center"
-                                               HorizontalAlignment="Right"
-                                               Margin="20,0,6,0"
-                                               FontSize="10"
-                                               Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                    <!-- Submenu Chevron -->
-                                    <PathIcon Name="PART_ChevronPath"
-                                              Grid.Column="2"
-                                              Data="{StaticResource IconChevronRight}"
-                                              Width="14" Height="14"
-                                              Margin="10,0,6,0"
-                                              VerticalAlignment="Center"
-                                              IsVisible="False"/>
-                                </Grid>
-                            </Border>
-                            <!-- SubMenu Popup -->
-                            <Popup Name="PART_Popup"
-                                   Placement="Right"
-                                   HorizontalOffset="-4"
-                                   IsOpen="{TemplateBinding IsSubMenuOpen, Mode=TwoWay}">
-                                <Border Background="{DynamicResource AppBackgroundBrush}"
-                                        BorderBrush="{DynamicResource SeparatorBrush}"
-                                        BorderThickness="1"
-                                        CornerRadius="10"
-                                        Padding="5"
-                                        Margin="4,0,0,0"
-                                        BoxShadow="0 4 12 0 #66000000">
-                                    <ScrollViewer>
-                                        <ItemsPresenter Name="PART_ItemsPresenter"
-                                                        ItemsPanel="{TemplateBinding ItemsPanel}"
-                                                        Grid.IsSharedSizeScope="True"/>
-                                    </ScrollViewer>
-                                </Border>
-                            </Popup>
-                        </Panel>
-                    </ControlTemplate>
-                </Setter>
-                <!-- Hover state -->
-                <Style Selector="^ /template/ Border#PART_LayoutRoot:pointerover">
-                    <Setter Property="Background" Value="{DynamicResource MenuHoverBrush}"/>
-                </Style>
-                <!-- MenuItem with children: show chevron -->
-                <Style Selector="^:empty /template/ PathIcon#PART_ChevronPath">
-                    <Setter Property="IsVisible" Value="False"/>
-                </Style>
-                <Style Selector="^:not(:empty) /template/ PathIcon#PART_ChevronPath">
-                    <Setter Property="IsVisible" Value="True"/>
-                </Style>
-            </ControlTheme>
+
 
             <!-- Fix for DataGrid Fluent Theme Crash: Missing SystemControlTransparentBrush -->
             <SolidColorBrush x:Key="SystemControlTransparentBrush" Color="Transparent" />

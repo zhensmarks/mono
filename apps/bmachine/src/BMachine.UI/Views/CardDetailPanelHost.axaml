@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:views="using:BMachine.UI.Views"
+﻿<UserControl xmlns="https://github.com/avaloniaui" xmlns:views="using:BMachine.UI.Views"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:BMachine.UI.ViewModels"
              xmlns:models="using:BMachine.UI.Models"
@@ -7,13 +7,13 @@
              x:DataType="vm:BaseTrelloListViewModel">
     <Grid>
         <!-- Side Panel: Card Details -->
-        <Border x:Name="Part_DetailPanel" HorizontalAlignment="Stretch"  Background="{DynamicResource AppBackgroundBrush}"
-                BorderBrush="{DynamicResource PanelDividerBrush}" BorderThickness="1,0,0,0"
+        <Border x:Name="Part_DetailPanel" HorizontalAlignment="Stretch" Background="Transparent"
+                BorderBrush="Transparent" BorderThickness="0"
                 IsVisible="{Binding IsDetailPanelOpen}"
                 PointerPressed="OnDetailPanelPointerPressed">
-            <Grid RowDefinitions="Auto, *, Auto" Margin="20">
-                <ScrollViewer x:Name="Part_DetailScrollViewer" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                    <StackPanel Spacing="12" Margin="0">
+                        <Grid RowDefinitions="Auto, Auto, *, Auto" Margin="20">
+                <ScrollViewer x:Name="Part_DetailHeaderScroll" Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MaxHeight="280">
+                <StackPanel Grid.Row="0" Spacing="12" Margin="0,0,0,8">
                         <Grid ColumnDefinitions="*, Auto">
                             <StackPanel Spacing="4">
                                 <WrapPanel Orientation="Horizontal" Margin="0,0,0,4">
@@ -27,6 +27,10 @@
                                 <TextBlock Text="{Binding SelectedCard.Name}" FontWeight="Bold" FontSize="24" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}" LineHeight="32"/>
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Top">
+                                <Button Command="{Binding $parent[UserControl].DataContext.ToggleCardSearchCommand}"
+                                        Classes="PanelClose" VerticalAlignment="Top" ToolTip.Tip="Cari di kartu (Ctrl+F)">
+                                    <PathIcon Data="{StaticResource IconSearch}"/>
+                                </Button>
                                 <Button Command="{Binding $parent[UserControl].DataContext.CloseDetailPanelCommand}"
                                         Classes="PanelClose" VerticalAlignment="Top">
                                     <PathIcon Data="{StaticResource IconX}"/>
@@ -95,8 +99,37 @@
                             </WrapPanel>
 
                                                     <!-- ACTION BUTTONS -->
-                        <Separator Margin="0,4,0,10"/>
-                        <WrapPanel Orientation="Horizontal" Margin="0,0,0,6">
+
+
+                        <Border IsVisible="{Binding IsCardSearchOpen}" Background="{DynamicResource AppBackgroundBrush}"
+                                BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="1"
+                                CornerRadius="{DynamicResource RadiusSm}" Padding="8,5">
+                            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" VerticalAlignment="Center">
+                                <PathIcon Data="{StaticResource IconSearch}" Width="13" Height="13" Margin="0,0,6,0"
+                                          Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                <TextBox x:Name="Part_CardSearchBox" Grid.Column="1"
+                                         Text="{Binding CardSearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                         Watermark="Cari di kartu..." Background="Transparent" BorderThickness="0"
+                                         Padding="0" MinHeight="22" Height="24" FontSize="12"
+                                         KeyDown="OnCardSearchBoxKeyDown"/>
+                                <TextBlock Grid.Column="2" Text="{Binding CardSearchStatus}" FontSize="11"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" Margin="8,0"
+                                           VerticalAlignment="Center" MaxWidth="220" TextTrimming="CharacterEllipsis"/>
+                                <Button Grid.Column="3" Command="{Binding $parent[UserControl].DataContext.NextCardSearchResultCommand}"
+                                        Content="Next" FontSize="11" Height="24" Padding="8,0" Margin="0,0,4,0"
+                                        Classes="Muted" ToolTip.Tip="Hasil berikutnya (Enter)"/>
+                                <Button Grid.Column="4" Command="{Binding $parent[UserControl].DataContext.CloseCardSearchCommand}"
+                                        Classes="PanelClose" Width="24" Height="24" Padding="0" ToolTip.Tip="Tutup pencarian (Esc)">
+                                    <PathIcon Data="{StaticResource IconX}" Width="11" Height="11"/>
+                                </Button>
+                            </Grid>
+                        </Border>
+                </StackPanel>
+                </ScrollViewer>
+                <StackPanel Grid.Row="1" Spacing="0" Margin="0,0,0,2">
+                    <Separator Margin="0,0,0,10"/>
+                    <WrapPanel Orientation="Horizontal" Margin="0,0,0,6">
+
                             <!-- Comment Button (dengan tombol kecil: buka di jendela baru) -->
                             <!-- Split button: satu border luar, satu garis pemisah; segmen kanan = buka di jendela baru -->
                             <Border Margin="0,0,8,6" Height="32" CornerRadius="{DynamicResource RadiusSm}"
@@ -160,29 +193,32 @@
                                 </StackPanel>
                             </Button>
                         </WrapPanel>
-
-                        <Separator Margin="0,6,0,0"/>
-
+                    <Separator Margin="0,4,0,0"/>
+                </StackPanel>
+                <controls:ScrollShadow Grid.Row="2" MinHeight="96">
+  <controls:ScrollShadow.Child>
+                    <ScrollViewer x:Name="Part_DetailScrollViewer" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" BringIntoViewOnFocusChange="False">
+                    <StackPanel Spacing="12" Margin="0">
                         <StackPanel Spacing="8">
                             <TextBlock Text="Description" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="13"/>
-                            <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" BringIntoViewOnFocusChange="False">
-                                <controls:FormattedTextBlock Text="{Binding SelectedCard.Description}"
-                                                             Foreground="{DynamicResource TextSecondaryBrush}"
-                                                             FontSize="12"/>
-                            </ScrollViewer>
+                            <controls:FormattedTextBlock Text="{Binding SelectedCard.Description}"
+                                                         Foreground="{DynamicResource TextSecondaryBrush}"
+                                                         FontSize="12"/>
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
+                </controls:ScrollShadow.Child>
+</controls:ScrollShadow>
             </Grid>
         </Border>
 
         <!-- Side Panel: Comments -->
-        <Border x:Name="Part_CommentPanel" HorizontalAlignment="Stretch"  Background="{DynamicResource AppBackgroundBrush}"
-                BorderBrush="{DynamicResource TextSecondaryBrush}" BorderThickness="0"
+        <Border x:Name="Part_CommentPanel" HorizontalAlignment="Stretch" Background="Transparent"
+                BorderBrush="Transparent" BorderThickness="0"
                 IsVisible="{Binding IsCommentPanelOpen}"
                 PointerPressed="OnSubPanelPointerPressed">
-            <Grid RowDefinitions="Auto, *, Auto" Margin="20">
-                <Grid Grid.Row="0" ColumnDefinitions="*, Auto" Margin="0,0,0,20">
+            <Grid RowDefinitions="Auto, Auto, *, Auto" Margin="20">
+                <Grid Grid.Row="0" ColumnDefinitions="*, Auto" Margin="0,0,0,12">
                     <StackPanel Spacing="4">
                         <TextBlock Text="Comments" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextAlignment="Left" HorizontalAlignment="Left"/>
                         <TextBlock Text="{Binding SelectedCard.Name}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="300" TextAlignment="Left" HorizontalAlignment="Left"/>
@@ -208,9 +244,12 @@
                     </StackPanel>
                 </Grid>
 
-                <views:CommentListView Grid.Row="1"/>
+                <Border Grid.Row="1" Height="1" Background="{DynamicResource SeparatorBrush}" Margin="0,0,0,12"/>
+                <Grid x:Name="CommentsViewport" Grid.Row="2" Grid.RowSpan="2" RowDefinitions="*,Auto,Auto">
+                    <views:CommentListView/>
 
-                <Grid Grid.Row="2" Margin="0,20,0,0">
+                <ScrollViewer x:Name="ComposerArea" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                    <Grid Margin="0,20,0,0">
                     <StackPanel VerticalAlignment="Bottom" Spacing="8">
                         <Border Background="{DynamicResource AppBackgroundBrush}" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="1"
                                 CornerRadius="{DynamicResource RadiusSm}" Padding="8" Margin="0,0,0,8"
@@ -292,7 +331,9 @@
                         <Border Background="{DynamicResource AppBackgroundBrush}" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="1"
                                 CornerRadius="{DynamicResource RadiusSm}" Padding="6" Margin="0,0,0,4" MaxHeight="140"
                                 IsVisible="{Binding IsMentionPopupOpen}">
-                            <ScrollViewer>
+                            <controls:ScrollShadow>
+  <controls:ScrollShadow.Child>
+                                <ScrollViewer>
                                 <ItemsControl ItemsSource="{Binding FilteredMembers}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="models:TrelloMember">
@@ -312,6 +353,8 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </ScrollViewer>
+                            </controls:ScrollShadow.Child>
+</controls:ScrollShadow>
                         </Border>
 
                         <Grid Margin="0,10,0,0">
@@ -353,142 +396,122 @@
                         </Grid>
                     </StackPanel>
                 </Grid>
+                </ScrollViewer>
+                <Button x:Name="ComposerToggle" Grid.Row="2" Classes="secondary" HorizontalAlignment="Stretch" IsVisible="False" Content="Write a comment"/>
+                </Grid>
             </Grid>
         </Border>
 
         <!-- Side Panel: Checklist -->
-        <Border x:Name="Part_ChecklistPanel" HorizontalAlignment="Stretch"  Background="{DynamicResource AppBackgroundBrush}"
-                BorderBrush="{DynamicResource TextSecondaryBrush}" BorderThickness="0"
+        <Border x:Name="Part_ChecklistPanel" HorizontalAlignment="Stretch" Background="Transparent"
+                BorderBrush="Transparent" BorderThickness="0"
                 IsVisible="{Binding IsChecklistPanelOpen}"
                 PointerPressed="OnSubPanelPointerPressed">
-            <Grid RowDefinitions="Auto, *, Auto" Margin="20">
-                <Grid ColumnDefinitions="*, Auto, Auto" Margin="0,0,0,20">
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="Checklists" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextAlignment="Left" HorizontalAlignment="Left"/>
-                        <TextBlock Text="{Binding SelectedCard.Name}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="300" TextAlignment="Left" HorizontalAlignment="Left"/>
-                    </StackPanel>
-                    <Button Grid.Column="1" Classes="ghostIcon" Margin="0,0,4,0" VerticalAlignment="Center"
-                            Command="{Binding $parent[UserControl].DataContext.RefreshChecklistsCommand}"
-                            Background="Transparent" BorderThickness="0" Padding="8" Cursor="Hand"
-                            ToolTip.Tip="Refresh checklist dari Trello">
-                        <PathIcon Data="{StaticResource IconRefresh}" Width="16" Height="16" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                    </Button>
-                    <Button Grid.Column="2" Command="{Binding $parent[UserControl].DataContext.CloseChecklistPanelCommand}"
-                            Classes="PanelClose" VerticalAlignment="Center">
-                        <PathIcon Data="{StaticResource IconX}"/>
-                    </Button>
-                </Grid>
+            <Grid RowDefinitions="Auto,*" Margin="20">
+                <StackPanel Spacing="12">
+                    <Grid ColumnDefinitions="*,Auto,Auto">
+                        <TextBlock Text="CHECKLISTS" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                        <Button Grid.Column="1" Classes="ghostIcon" Margin="0,0,4,0" VerticalAlignment="Center"
+                                Command="{Binding $parent[UserControl].DataContext.RefreshChecklistsCommand}"
+                                Background="Transparent" BorderThickness="0" Padding="8" Cursor="Hand"
+                                ToolTip.Tip="Refresh checklist dari Trello">
+                            <PathIcon Data="{StaticResource IconRefresh}" Width="16" Height="16" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        </Button>
+                        <Button Grid.Column="2" Command="{Binding $parent[UserControl].DataContext.CloseChecklistPanelCommand}"
+                                Classes="PanelClose" VerticalAlignment="Center">
+                            <PathIcon Data="{StaticResource IconX}"/>
+                        </Button>
+                    </Grid>
+                    <Rectangle Height="1" Fill="{DynamicResource SeparatorBrush}"/>
+                </StackPanel>
 
-                <ScrollViewer Grid.Row="1">
-                    <StackPanel Spacing="20">
-                        <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoadingChecklists}" Height="4" Margin="0,20" Foreground="{DynamicResource AccentColorBrush}" CornerRadius="{DynamicResource RadiusXxs}"/>
+                <controls:ScrollShadow Grid.Row="1" Margin="0,12,0,0">
+  <controls:ScrollShadow.Child>
+                    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="12">
+                        <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoadingChecklists}" Height="4" Margin="0,4"
+                                     Foreground="{DynamicResource AccentColorBrush}" CornerRadius="{DynamicResource RadiusXxs}"/>
                         <TextBlock Text="No checklists found." IsVisible="{Binding !Checklists.Count}" FontSize="12"
                                    Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center"/>
 
-                        <ListBox ItemsSource="{Binding Checklists}"
-                                 Background="Transparent"
-                                 BorderThickness="0"
-                                 Padding="0"
-                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                            <ListBox.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <StackPanel Orientation="Vertical"/>
-                                </ItemsPanelTemplate>
-                            </ListBox.ItemsPanel>
-                            <ListBox.ItemContainerTheme>
-                                <ControlTheme TargetType="ListBoxItem">
-                                    <Setter Property="Padding" Value="0"/>
-                                    <Setter Property="Margin" Value="0"/>
-                                    <Setter Property="Background" Value="Transparent"/>
-                                    <Setter Property="BorderThickness" Value="0"/>
-                                </ControlTheme>
-                            </ListBox.ItemContainerTheme>
-                            <ListBox.ItemTemplate>
+                        <ItemsControl ItemsSource="{Binding Checklists}">
+                            <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <StackPanel Spacing="10" Margin="0,0,0,24">
-                                        <Grid ColumnDefinitions="Auto, *, Auto" Margin="0,0,0,4">
-                                            <PathIcon Data="{StaticResource IconCheckSquare}"
-                                                      Foreground="{DynamicResource TextPrimaryBrush}" Width="18" Height="18" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock Text="{Binding ProgressText}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                    <StackPanel Spacing="6" Margin="0,0,0,14">
+                                        <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,2">
+                                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding ProgressText}" FontSize="11"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
                                             </StackPanel>
-
-                                            <Button Classes="ghostIcon" Grid.Column="2"
+                                            <Button Grid.Column="1" Classes="ghostIcon"
+                                                    Command="{Binding $parent[UserControl].DataContext.DuplicateChecklistQuickCommand}"
+                                                    CommandParameter="{Binding}"
+                                                    Background="Transparent" BorderThickness="0" Padding="6,4" Cursor="Hand"
+                                                    ToolTip.Tip="Duplicate Checklist">
+                                                <PathIcon Data="{StaticResource IconCopy}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                            </Button>
+                                            <Button Grid.Column="2" Classes="ghostIcon"
                                                     Command="{Binding $parent[UserControl].DataContext.DeleteChecklistCommand}"
                                                     CommandParameter="{Binding}"
-                                                    Background="Transparent" BorderThickness="0" Padding="8,4" Cursor="Hand" ToolTip.Tip="Delete Checklist">
+                                                    Background="Transparent" BorderThickness="0" Padding="6,4" Cursor="Hand"
+                                                    ToolTip.Tip="Delete Checklist">
                                                 <PathIcon Data="{StaticResource IconTrash}" Width="14" Height="14" Foreground="{DynamicResource StatusDangerBrush}"/>
                                             </Button>
+                                        </Grid>
+
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <Border Background="{DynamicResource BgInputBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}"
+                                                    BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Height="28" ClipToBounds="True">
+                                                <TextBox Text="{Binding NewItemText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                         Watermark="Tambah item…" KeyDown="OnChecklistItemTextBoxKeyDown"
+                                                         Background="Transparent" BorderThickness="0" Padding="8,3"
+                                                         FontSize="12" VerticalContentAlignment="Center"/>
+                                            </Border>
+                                            <Button Grid.Column="1" Classes="secondary" Content="+" Margin="6,0,0,0"
+                                                    Width="28" Height="28" MinWidth="0" Padding="0" HorizontalContentAlignment="Center"
+                                                    VerticalContentAlignment="Center" FontWeight="SemiBold"
+                                                    Command="{Binding $parent[UserControl].DataContext.AddCheckItemCommand}"
+                                                    CommandParameter="{Binding}"
+                                                    IsEnabled="{Binding NewItemText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                                    ToolTip.Tip="Tambah item checklist"/>
                                         </Grid>
 
                                         <ItemsControl ItemsSource="{Binding Items}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
-                                                    <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay}"
-                                                              Content="{Binding Name}" Margin="5,2"
-                                                              Command="{Binding $parent[UserControl].DataContext.ToggleCheckItemCommand}"
-                                                              CommandParameter="{Binding}"/>
+                                                    <Grid ColumnDefinitions="15,*">
+                                                        <Border Width="1" Background="{DynamicResource SeparatorBrush}" HorizontalAlignment="Center"
+                                                                Margin="0,0,0,0" Opacity="0.7"/>
+                                                        <CheckBox Grid.Column="1" IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                                                                  Content="{Binding Name}" Margin="8,1,0,1" Padding="6,0,0,0"
+                                                                  FontSize="12.5"
+                                                                  Command="{Binding $parent[UserControl].DataContext.ToggleCheckItemCommand}"
+                                                                  CommandParameter="{Binding}"/>
+                                                    </Grid>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
                                     </StackPanel>
                                 </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </StackPanel>
                 </ScrollViewer>
-
-                <StackPanel Grid.Row="2" Margin="0,10,0,0">
-                    <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusXl}" Padding="16" IsVisible="{Binding IsDuplicateMode}" Margin="0,0,0,10" BoxShadow="0 4 12 0 #10000000">
-                        <StackPanel Spacing="12">
-                            <TextBlock Text="Duplicate Checklist" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                            <StackPanel Spacing="5">
-                                <TextBlock Text="New Name:" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                <TextBox Text="{Binding DuplicateChecklistName}" Watermark="#EDITING USER_PROFILE" IsReadOnly="True"/>
-                            </StackPanel>
-                            <StackPanel Spacing="6">
-                                <TextBlock Text="Source:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                <Grid ColumnDefinitions="*, Auto">
-                                    <Border Background="{DynamicResource AppBackgroundBrush}" BorderThickness="1" BorderBrush="{DynamicResource SeparatorBrush}" CornerRadius="{DynamicResource RadiusMd}">
-                                        <AutoCompleteBox x:Name="Part_ChecklistSourceBox" Grid.Column="0" ItemsSource="{Binding Checklists}"
-                                                         SelectedItem="{Binding SelectedSourceChecklist}"
-                                                         ValueMemberBinding="{Binding Name}"
-                                                         Watermark="Select source..."
-                                                         HorizontalAlignment="Stretch"
-                                                         FilterMode="Contains"
-                                                         MinimumPrefixLength="0" Background="Transparent" BorderThickness="0" Padding="10,8" FontSize="13"/>
-                                    </Border>
-                                    <Button Classes="ghost" Grid.Column="1" Content="X" ToolTip.Tip="Clear"
-                                             BorderThickness="0" Padding="6,4" Cursor="Hand"
-                                            Foreground="{DynamicResource TextSecondaryBrush}" FontSize="14"
-                                            Command="{Binding $parent[UserControl].DataContext.ClearSourceChecklistCommand}"
-                                            IsVisible="{Binding SelectedSourceChecklist, Converter={x:Static ObjectConverters.IsNotNull}}"/>
-                                </Grid>
-                            </StackPanel>
-                            <Grid ColumnDefinitions="*, *" Margin="0,5,0,0">
-                                <Button Grid.Column="0" Content="Cancel" Command="{Binding $parent[UserControl].DataContext.ToggleDuplicateModeCommand}"
-                                        Classes="secondary" HorizontalAlignment="Stretch" Height="36" Padding="16,0"/>
-                                <Button Grid.Column="1" Content="Create Copy" Command="{Binding $parent[UserControl].DataContext.DuplicateChecklistCommand}"
-                                        Classes="primary" HorizontalAlignment="Stretch" Height="36" Padding="16,0"/>
-                            </Grid>
-                        </StackPanel>
-                    </Border>
-                    <Button Command="{Binding $parent[UserControl].DataContext.ToggleDuplicateModeCommand}"
-                            IsVisible="{Binding !IsDuplicateMode}"
-                            Classes="primary" HorizontalAlignment="Center" Height="36" Padding="16,0" Cursor="Hand"
-                            Content="Duplicate Checklist"/>
-                </StackPanel>
+                </controls:ScrollShadow.Child>
+</controls:ScrollShadow>
             </Grid>
         </Border>
 
         <!-- Side Panel: Move Card -->
-        <Border x:Name="Part_MovePanel" HorizontalAlignment="Stretch"  Background="{DynamicResource AppBackgroundBrush}"
-                BorderBrush="{DynamicResource TextSecondaryBrush}" BorderThickness="0"
+        <Border x:Name="Part_MovePanel" HorizontalAlignment="Stretch" Background="Transparent"
+                BorderBrush="Transparent" BorderThickness="0"
                 IsVisible="{Binding IsMovePanelOpen}"
                 PointerPressed="OnSubPanelPointerPressed">
-            <Grid RowDefinitions="Auto, *, Auto" Margin="20">
-                <Grid ColumnDefinitions="*, Auto" Margin="0,0,0,20">
+            <Grid RowDefinitions="Auto, Auto, *" Margin="20">
+                <Grid ColumnDefinitions="*, Auto" Margin="0,0,0,12">
                     <StackPanel Spacing="4">
                         <TextBlock Text="Move Card" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextAlignment="Left" HorizontalAlignment="Left"/>
                         <TextBlock Text="{Binding SelectedCard.Name}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="300" TextAlignment="Left" HorizontalAlignment="Left"/>
@@ -499,7 +522,8 @@
                     </Button>
                 </Grid>
 
-                <StackPanel Grid.Row="1" Spacing="20">
+                <Border Grid.Row="1" Height="1" Background="{DynamicResource SeparatorBrush}" Margin="0,0,0,12"/>
+                <StackPanel Grid.Row="2" Spacing="20">
                     <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoadingMoveData}" Height="4" Margin="0,0,0,10" Foreground="{DynamicResource AccentColorBrush}" CornerRadius="{DynamicResource RadiusXxs}"/>
 
                     <StackPanel Spacing="8">
@@ -510,6 +534,8 @@
                                              Text="{Binding MoveBoardSearchText, Mode=TwoWay}"
                                              ValueMemberBinding="{Binding Name}"
                                              Watermark="Search board..."
+                                             GotFocus="OnMoveBoardBoxGotFocus"
+                                             LostFocus="OnMoveBoardBoxLostFocus"
                                              HorizontalAlignment="Stretch"
                                              FilterMode="Contains"
                                              MinimumPrefixLength="0"
@@ -545,12 +571,12 @@
         </Border>
 
         <!-- Side Panel: Attachments -->
-        <Border x:Name="Part_AttachmentPanel" HorizontalAlignment="Stretch"  Background="{DynamicResource AppBackgroundBrush}"
-                BorderBrush="{DynamicResource TextSecondaryBrush}" BorderThickness="0"
+        <Border x:Name="Part_AttachmentPanel" HorizontalAlignment="Stretch" Background="Transparent"
+                BorderBrush="Transparent" BorderThickness="0"
                 IsVisible="{Binding IsAttachmentPanelOpen}"
                 PointerPressed="OnSubPanelPointerPressed">
-            <Grid RowDefinitions="Auto, *, Auto" Margin="20">
-                <Grid ColumnDefinitions="*, Auto" Margin="0,0,0,20">
+            <Grid RowDefinitions="Auto, Auto, *" Margin="20">
+                <Grid ColumnDefinitions="*, Auto" Margin="0,0,0,12">
                     <StackPanel Spacing="4">
                         <TextBlock Text="Attachments" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextAlignment="Left" HorizontalAlignment="Left"/>
                         <TextBlock Text="{Binding SelectedCard.Name}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="300" TextAlignment="Left" HorizontalAlignment="Left"/>
@@ -561,7 +587,10 @@
                     </Button>
                 </Grid>
 
-                <ScrollViewer Grid.Row="1">
+                <Border Grid.Row="1" Height="1" Background="{DynamicResource SeparatorBrush}" Margin="0,0,0,12"/>
+                <controls:ScrollShadow Grid.Row="2">
+  <controls:ScrollShadow.Child>
+                    <ScrollViewer>
                     <StackPanel Spacing="20">
                         <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoadingAttachments}" Height="4" Margin="0,20" Foreground="{DynamicResource AccentColorBrush}" CornerRadius="{DynamicResource RadiusXxs}"/>
                         <TextBlock Text="No attachments." IsVisible="{Binding !Attachments.Count}" FontSize="12"
@@ -621,6 +650,8 @@
                         </ListBox>
                     </StackPanel>
                 </ScrollViewer>
+                </controls:ScrollShadow.Child>
+</controls:ScrollShadow>
             </Grid>
         </Border>
     </Grid>

@@ -8,11 +8,14 @@ namespace BMachine.UI.ViewModels;
 
 public partial class AvatarSelectionViewModel : ObservableObject
 {
-    public class AvatarItem
+    public class AvatarItem : ObservableObject
     {
         public string Source { get; set; } = ""; // "preset:file.png"
         public Bitmap? Image { get; set; }
-        public bool IsSelected { get; set; }
+        private bool _isSelected;
+        public bool IsSelected { get => _isSelected; set => SetProperty(ref _isSelected, value); }
+        public string DisplayName => Source == "preset:avatar_ink.png" ? "Inkfolk · Default" :
+            $"Inkfolk · {Path.GetFileNameWithoutExtension(Source.Replace("preset:", "")).Replace("avatar_", "Portrait ")}";
     }
 
     [ObservableProperty]
@@ -33,6 +36,19 @@ public partial class AvatarSelectionViewModel : ObservableObject
     public AvatarSelectionViewModel()
     {
         LoadPresets();
+        // Show a real portrait immediately without committing a choice until Save.
+        PreviewImage = Presets.FirstOrDefault()?.Image;
+    }
+
+    public string PreviewTitle => SelectedAvatar?.DisplayName.Replace("Inkfolk · ", "") ??
+        (SelectedSource.StartsWith("custom:") ? "Your photo" : "Preview");
+    public string PreviewCaption => SelectedAvatar != null ? "Selected portrait" :
+        (SelectedSource.StartsWith("custom:") ? "Custom image selected." : "Choose a portrait from the gallery.");
+
+    partial void OnPreviewImageChanged(Bitmap? value)
+    {
+        OnPropertyChanged(nameof(PreviewTitle));
+        OnPropertyChanged(nameof(PreviewCaption));
     }
 
     [ObservableProperty] private string _debugStatus = "Initializing...";
@@ -42,91 +58,39 @@ public partial class AvatarSelectionViewModel : ObservableObject
         DebugStatus = "";
         Presets.Clear();
 
-        var filesFound = 0;
-        
-        // 1. Try AssetLoader with multiple URI variations
-        // Sometimes assembly name is different or defaults
-        var assemblyNames = new[] { "BMachine.UI", "BMachine.App", "BMachine" };
-        
-        for (int i = 1; i <= 20; i++)
+        // Explicit Inkfolk-only catalog: legacy filenames now hold NEW Ink portraits.
+        // Never enumerate arbitrary output folders (they may contain stale presets).
+        var filenames = new[] { "avatar_ink.png" }
+            .Concat(Enumerable.Range(1, 32).Select(i => $"avatar_{i:D2}.png"));
+        var sources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var filename in filenames)
         {
-             // Fix: Use D2 for C# 2-digit padding
-             var filename = $"avatar_{i:D2}.png";
-             bool loaded = false;
-
-             foreach (var asm in assemblyNames)
-             {
-                 var uri = new Uri($"avares://{asm}/Assets/Avatars/{filename}");
-                 if (Avalonia.Platform.AssetLoader.Exists(uri))
-                 {
-                     try 
-                     {
-                         var bitmap = new Bitmap(Avalonia.Platform.AssetLoader.Open(uri));
-                         Presets.Add(new AvatarItem { Source = $"preset:{filename}", Image = bitmap });
-                         loaded = true;
-                         break;
-                     }
-                     catch(Exception ex) { DebugStatus += $"Err load {uri}: {ex.Message}\n"; }
-                 }
-             }
-             
-             if (loaded) 
-             {
-                 filesFound++;
-                 continue; 
-             }
-             
-             // 2. Fallback to Filesystem with Search
-             // First look in common locations
-             var baseDir = AppDomain.CurrentDomain.BaseDirectory;
-             var candidatePaths = new List<string>
-             {
-                 Path.Combine(baseDir, "Assets", "Avatars", filename),
-                 Path.Combine(baseDir, "src", "BMachine.UI", "Assets", "Avatars", filename)
-             };
-             
-             // If this is the FIRST file, perform a search if not found
-             if (i == 1 && !candidatePaths.Any(File.Exists))
-             {
-                 // Heavy search only once
-                 try 
-                 {
-                     var foundFiles = Directory.GetFiles(baseDir, "avatar_01.png", SearchOption.AllDirectories);
-                     if (foundFiles.Length > 0)
-                     {
-                         var dir = Path.GetDirectoryName(foundFiles[0]);
-                         if (dir != null) DebugStatus += $"Found avatars in: {dir}\n";
-                     }
-                 }
-                 catch {}
-             }
-             
-             foreach(var p in candidatePaths)
-             {
-                 if (File.Exists(p))
-                 {
-                     try
-                     {
-                         using var stream = File.OpenRead(p);
-                         var bitmap = new Bitmap(stream);
-                         Presets.Add(new AvatarItem { Source = $"preset:{filename}", Image = bitmap });
-                         loaded = true;
-                         filesFound++;
-                         break;
-                     }
-                     catch(Exception ex) { DebugStatus += $"Err file {p}: {ex.Message}\n"; }
-                 }
-             }
-
-             if (!loaded) DebugStatus += $"Missing: {filename}\n";
+            var source = $"preset:{filename}";
+            if (!sources.Add(source)) continue;
+            var uri = new Uri($"avares://BMachine.UI/Assets/Avatars/{filename}");
+            try
+            {
+                if (Avalonia.Platform.AssetLoader.Exists(uri))
+                {
+                    using var stream = Avalonia.Platform.AssetLoader.Open(uri);
+                    Presets.Add(new AvatarItem { Source = source, Image = new Bitmap(stream) });
+                }
+                else
+                {
+                    DebugStatus += $"Missing bundled Inkfolk portrait: {filename}\n";
+                }
+            }
+            catch (Exception ex)
+            {
+                DebugStatus += $"Error loading Inkfolk portrait {filename}: {ex.Message}\n";
+            }
         }
-        
-        if (filesFound == 0)
-        {
-            DebugStatus += $"Checked BaseDir: {AppDomain.CurrentDomain.BaseDirectory}\n";
-            DebugStatus += "No avatars found in Assets/Avatars or via avares://.\n";
-            // Show Debug log
-        }
+    }
+
+    partial void OnSelectedAvatarChanged(AvatarItem? oldValue, AvatarItem? newValue)
+    {
+        if (oldValue != null) oldValue.IsSelected = false;
+        if (newValue != null) newValue.IsSelected = true;
     }
 
     [RelayCommand]
@@ -135,6 +99,8 @@ public partial class AvatarSelectionViewModel : ObservableObject
         SelectedAvatar = item;
         PreviewImage = item.Image;
         SelectedSource = item.Source;
+        OnPropertyChanged(nameof(PreviewTitle));
+        OnPropertyChanged(nameof(PreviewCaption));
     }
 
     [RelayCommand]
@@ -151,6 +117,8 @@ public partial class AvatarSelectionViewModel : ObservableObject
                 PreviewImage = bitmap;
                 SelectedSource = $"custom:{path}";
                 SelectedAvatar = null; // Clear preset selection
+                OnPropertyChanged(nameof(PreviewTitle));
+                OnPropertyChanged(nameof(PreviewCaption));
             }
             catch {}
         }

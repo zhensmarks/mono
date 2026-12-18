@@ -34,9 +34,10 @@
 
             <!-- Header: rata tengah. Judul + chip versi + ukuran + versi lama satu baris
                  di tengah; garis aksen selebar konten (bukan penuh dialog) di bawahnya. -->
-            <StackPanel Grid.Row="0" HorizontalAlignment="Center" Spacing="8" Margin="0,0,0,4">
+            <Grid Grid.Row="0" ColumnDefinitions="32,*,32" Margin="0,0,0,8">
+            <StackPanel Grid.Column="1" HorizontalAlignment="Stretch" Spacing="8" Margin="4,0">
                 <StackPanel Spacing="3">
-                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                    <WrapPanel HorizontalAlignment="Center">
                         <TextBlock Text="PEMBARUAN TERSEDIA" FontSize="11" FontWeight="Bold" LetterSpacing="1.2"
                                    Foreground="{DynamicResource AccentColorBrush}" VerticalAlignment="Center"/>
                         <Border Background="{DynamicResource AccentColorBrush}" CornerRadius="{DynamicResource RadiusPill}" Padding="8,2">
@@ -47,7 +48,7 @@
                             <TextBlock Text="{Binding UpdateSizeText}" FontSize="10.5" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextSecondaryBrush}"/>
                         </Border>
-                    </StackPanel>
+                    </WrapPanel>
                     <TextBlock Text="{Binding CurrentVersion, StringFormat='Versi saat ini: {0}'}"
                                HorizontalAlignment="Center" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 </StackPanel>
@@ -56,18 +57,19 @@
                         HorizontalAlignment="Stretch"/>
             </StackPanel>
 
-            <!-- Tutup: pojok kanan atas, terpisah dari header center supaya tidak geser -->
-            <Button Grid.Row="0" Click="OnCloseClick" Width="28" Height="28"
-                    ToolTip.Tip="Tutup" Cursor="Hand" Background="Transparent" BorderThickness="0"
-                    HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-24,0,0">
-                <PathIcon Data="{StaticResource IconX}" Width="13" Height="13" Foreground="{DynamicResource TextSecondaryBrush}"/>
+            <!-- Target X berada di kolom sendiri, seluruhnya di dalam border dialog. -->
+            <Button x:Name="CloseButton" Grid.Column="2" Classes="WindowClose" Click="OnCloseClick"
+                    ToolTip.Tip="Tutup" AutomationProperties.Name="Tutup pembaruan"
+                    HorizontalAlignment="Right" VerticalAlignment="Top">
+                <PathIcon Data="{StaticResource IconX}"/>
             </Button>
+            </Grid>
 
             <!-- Badan: catatan rilis. MaxHeight + scroll supaya dialog tetap pendek walau
                  changelog gabungan beberapa versi (SizeToContent=Height hanya setinggi isi). -->
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" MaxHeight="200" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Spacing="6">
-                    <TextBlock Text="Aplikasi menutup dan membuka ulang sendiri saat update dipasang. Pekerjaanmu tetap aman."
+                    <TextBlock Text="Aplikasi dapat menutup dan membuka ulang saat pembaruan dipasang. Simpan pekerjaan sebelum memperbarui."
                                FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"/>
                     <ItemsControl ItemsSource="{Binding UpdateNoteItems}">
                         <ItemsControl.ItemTemplate>
@@ -93,18 +95,17 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,4,0,0">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Margin="0,4,0,0">
                         <ProgressBar IsIndeterminate="True" Width="140" Height="3" VerticalAlignment="Center"
                                      IsVisible="{Binding IsApplyingUpdate}"/>
-                        <TextBlock Text="{Binding UpdateActionStatus}" FontSize="11.5" VerticalAlignment="Center"
+                        <TextBlock Grid.Column="1" Text="{Binding UpdateActionStatus}" FontSize="11.5" VerticalAlignment="Center"
                                    TextWrapping="Wrap" Foreground="{DynamicResource AccentColorBrush}"
                                    IsVisible="{Binding UpdateActionStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
-                    </StackPanel>
+                    </Grid>
                 </StackPanel>
             </ScrollViewer>
 
-            <!-- Aksi: kedua tombol dipaksa Height/Padding sama supaya sejajar.
-                 Tanpa ini tombol "Nanti" (tanpa ikon) lebih pendek dari "Perbarui sekarang". -->
+            <!-- Aksi mengikuti density; WrapPanel menjaga target pada lebar minimum. -->
             <!-- Panel pemilih komponen (hanya tampil kalau manifest punya field "components"):
                  user bisa centang mana yang mau di-update (Aplikasi / Master / Action / Opsi). -->
             <Border Grid.Row="2" IsVisible="{Binding SelectComponentsVisible}" Margin="0,0,0,10"
@@ -139,21 +140,21 @@
                 </StackPanel>
             </Border>
 
-            <Grid Grid.Row="3" ColumnDefinitions="Auto,Auto" Margin="0,12,0,0">
-                <Button Grid.Column="0" Command="{Binding ApplyUpdateCommand}" IsEnabled="{Binding !IsApplyingUpdate}"
-                        Classes="Action" Cursor="Hand" HorizontalAlignment="Left"
-                        MinHeight="36" Padding="16,8" MinWidth="150"
+            <WrapPanel Grid.Row="3" Margin="0,12,0,0">
+                <Button Command="{Binding ApplyUpdateCommand}" IsEnabled="{Binding !IsApplyingUpdate}"
+                        Classes="Action updateAction" HorizontalAlignment="Left"
+                        MinHeight="{DynamicResource DensityBtnHeight}" Padding="{DynamicResource DensityBtnPadding}"
                         BorderThickness="1" BorderBrush="{DynamicResource ButtonPrimaryBackgroundBrush}">
                     <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                        <PathIcon Data="{StaticResource IconDownload}" Width="15" Height="15"/>
-                        <TextBlock Text="Perbarui sekarang" FontSize="12.5"/>
+                        <PathIcon Data="{StaticResource IconDownload}"/>
+                        <TextBlock Text="Perbarui sekarang"/>
                     </StackPanel>
                 </Button>
-                <Button Grid.Column="1" Command="{Binding DismissUpdateCommand}" Classes="Muted" Cursor="Hand"
-                        Margin="10,0,0,0" MinHeight="36" Padding="16,8" MinWidth="90" VerticalAlignment="Center">
-                    <TextBlock Text="Nanti" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <Button Command="{Binding DismissUpdateCommand}" Classes="Muted updateAction"
+                        Margin="10,0,0,0" MinHeight="{DynamicResource DensityBtnHeight}" Padding="{DynamicResource DensityBtnPadding}" VerticalAlignment="Center">
+                    <TextBlock Text="Nanti" VerticalAlignment="Center"/>
                 </Button>
-            </Grid>
+            </WrapPanel>
         </Grid>
     </Border>
 </Window>

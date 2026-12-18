@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -11,6 +11,9 @@ namespace BMachine.UI.Models
 
         [ObservableProperty]
         private string _name = "";
+
+        [ObservableProperty]
+        private string _newItemText = "";
 
         [ObservableProperty]
         private bool isChecked;
@@ -32,6 +35,9 @@ namespace BMachine.UI.Models
 
         [ObservableProperty]
         private string _name = "";
+
+        [ObservableProperty]
+        private string _newItemText = "";
 
         public string IdCard { get; set; } = "";
 

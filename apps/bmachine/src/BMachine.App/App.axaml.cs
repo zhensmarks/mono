@@ -252,6 +252,11 @@ public partial class App : Application,
             // Run initialization
             Log("Running Bootstrapper.InitializeAsync...");
             await bootstrapper.InitializeAsync(progress, status);
+            Resources["ProfileFlyoutStyle"] = await _db.GetAsync<string>("Settings.Appearance.ProfileFlyoutStyle") ?? "Default";
+            Resources["RadialMenuStyle"] = await _db.GetAsync<string>("Settings.Appearance.RadialMenuStyle") ?? "Default";
+            Resources[BMachine.UI.Models.RadialSubmenuDisplay.ResourceKey] = BMachine.UI.Models.RadialSubmenuDisplay.Normalize(
+                await _db.GetAsync<string>(BMachine.UI.Models.RadialSubmenuDisplay.SettingKey));
+            await new BMachine.UI.Services.SettingsPreloadService(_db).LoadWidgetAppearanceAsync();
             Log("Bootstrapper Completed.");
             await Task.Delay(80);
 
@@ -259,12 +264,13 @@ public partial class App : Application,
             Log("Creating MainWindow...");
             var mainWindow = new BMachine.App.Views.MainWindow(); 
             Log("Creating MainWindowViewModel...");
-            var mainVm = new BMachine.App.ViewModels.MainWindowViewModel(_db, _logService);
+            var mainVm = new BMachine.App.ViewModels.MainWindowViewModel(_db, _logService, bootstrapper.ThemeService);
             mainWindow.DataContext = mainVm;
             Log("MainWindowViewModel Created.");
             
             // MACOS STARTUP BUG FIX: Pre-load dimensions BEFORE the window is SHOWN!
             // This prevents the OS from clipping the Avalonia layout due to programmatic resizing.
+            mainVm.InitialLogPanelOpen = await BMachine.UI.Services.LogPanelPreference.LoadAsync(_db);
             var saved = await mainVm.GetSavedWindowState();
             if (saved != null)
             {
@@ -297,7 +303,7 @@ public partial class App : Application,
                     mainWindow.WindowState = WindowState.Normal;
                     mainWindow.WindowStartupLocation = WindowStartupLocation.CenterScreen;
                 }
-                mainVm.InitialLogPanelOpen = saved.Value.LogPanel;
+
             }
 
             // Wait for Dashboard to initialize while Splash Screen is visible
@@ -410,6 +416,11 @@ public partial class App : Application,
     
     private void OnShortcutRecorded(BMachine.UI.Models.TriggerConfig config)
     {
+         if (!Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+         {
+             Avalonia.Threading.Dispatcher.UIThread.Post(() => OnShortcutRecorded(config));
+             return;
+         }
          // Forward to UI
          WeakReferenceMessenger.Default.Send(new TriggerRecordedMessage(config));
          
@@ -504,7 +515,7 @@ public partial class App : Application,
                 var winPos = _radialMenuWindow.Position;
                 double scaling = _radialMenuWindow.RenderScaling;
                 Point relPos = new Point((screenPos.X - winPos.X) / scaling, (screenPos.Y - winPos.Y) / scaling);
-                vm.UpdateHighlight(relPos, _radialMenuWindow.Bounds.Size);
+                vm.UpdateHighlight(_radialMenuWindow.ToSurfacePoint(relPos), _radialMenuWindow.Bounds.Size);
             }
         });
     }

@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.Messaging;
 using BMachine.UI.Messages;
 using Avalonia;
@@ -12,12 +14,72 @@ public partial class MainWindow : Window
 {
     private const double LogPanelWidth = 290;
     private bool _windowStateRestored;
+    private readonly Dictionary<object, Control> _viewCache = new();
+    private BMachine.App.ViewModels.MainWindowViewModel? _mainVm;
+    private object? _shownVm;
 
     public MainWindow()
     {
         InitializeComponent();
         InitializeMessenger();
+        DataContextChanged += OnWindowDataContextChanged;
     }
+
+    private void OnWindowDataContextChanged(object? sender, EventArgs e)
+    {
+        if (_mainVm != null) _mainVm.PropertyChanged -= OnMainVmPropertyChanged;
+        _mainVm = DataContext as BMachine.App.ViewModels.MainWindowViewModel;
+        if (_mainVm != null)
+        {
+            _mainVm.PropertyChanged += OnMainVmPropertyChanged;
+            ShowCurrentView(_mainVm.CurrentView);
+        }
+        else
+        {
+            _shownVm = null;
+            ViewHost.Content = null;
+        }
+    }
+
+    private void OnMainVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(BMachine.App.ViewModels.MainWindowViewModel.CurrentView))
+            ShowCurrentView(_mainVm?.CurrentView);
+    }
+
+    // Keep one view instance per cached VM. Recreating DashboardView on every
+    // Settings round-trip used to tear down attached floating windows and leave
+    // duplicate workspaces behind.
+    private void ShowCurrentView(object? vm)
+    {
+        if (vm == null)
+        {
+            _shownVm = null;
+            ViewHost.Content = null;
+            return;
+        }
+        if (ReferenceEquals(_shownVm, vm) && ReferenceEquals(ViewHost.Content, _viewCache.GetValueOrDefault(vm)))
+            return;
+        if (!_viewCache.TryGetValue(vm, out var view))
+        {
+            view = CreateView(vm);
+            if (view == null) return;
+            view.DataContext = vm;
+            _viewCache[vm] = view;
+        }
+        _shownVm = vm;
+        ViewHost.Content = view;
+    }
+
+    private static Control? CreateView(object vm) => vm switch
+    {
+        BMachine.UI.ViewModels.DashboardViewModel => new BMachine.UI.Views.DashboardView(),
+        BMachine.UI.ViewModels.SettingsViewModel => new BMachine.UI.Views.SettingsView(),
+        BMachine.UI.ViewModels.EditingCardListViewModel => new BMachine.UI.Views.EditingCardListView(),
+        BMachine.UI.ViewModels.RevisionCardListViewModel => new BMachine.UI.Views.RevisionCardListView(),
+        BMachine.UI.ViewModels.LateCardListViewModel => new BMachine.UI.Views.LateCardListView(),
+        _ => null,
+    };
 
     private void OnMinimizeClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => WindowState = WindowState.Minimized;
 
@@ -80,11 +142,6 @@ public partial class MainWindow : Window
             WindowState = saved.Value.State == WindowState.Maximized ? WindowState.Maximized : WindowState.Normal;
         }
 
-        if (vm.CurrentView is BMachine.UI.ViewModels.DashboardViewModel dashVm)
-        {
-            dashVm.IsLogPanelOpen = vm.InitialLogPanelOpen;
-            dashVm.MarkInitialLoadComplete();
-        }
 
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
@@ -100,9 +157,10 @@ public partial class MainWindow : Window
         base.OnClosing(e);
         if (DataContext is not BMachine.App.ViewModels.MainWindowViewModel vm) return;
 
-        var isLogPanelOpen = vm.CurrentView is BMachine.UI.ViewModels.DashboardViewModel dashVm && dashVm.IsLogPanelOpen;
+        var isLogPanelOpen = vm.CurrentLogPanelOpen;
         try
         {
+            vm.SaveLogPanelStateAsync(isLogPanelOpen).GetAwaiter().GetResult();
             if (WindowState == WindowState.Normal)
             {
                 var saveW = Bounds.Width > 0 ? Bounds.Width : Width;

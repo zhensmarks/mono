@@ -1,5 +1,6 @@
 using Avalonia.Threading;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia;
 using BMachine.UI.ViewModels;
@@ -13,6 +14,95 @@ namespace BMachine.UI.Views;
 public partial class SettingsView : UserControl
 {
     private bool _hasAppliedResponsiveLayout;
+    private double _sidebarWidth = 282;
+    private Point? _sidebarDragStart;
+    private double _sidebarDragWidth;
+    private SettingsViewModel? _subscribedVm;
+    private Window? _sizeHookWindow;
+    private EventHandler<SizeChangedEventArgs>? _windowSizeChangedHandler;
+
+    private void OnSidebarDividerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is not Control divider || DataContext is not SettingsViewModel { IsMobileView: false }
+            || !e.GetCurrentPoint(divider).Properties.IsLeftButtonPressed) return;
+        _sidebarDragStart = e.GetPosition(this);
+        _sidebarDragWidth = _sidebarWidth;
+        e.Pointer.Capture(divider);
+        e.Handled = true;
+    }
+
+    private void OnSidebarDividerMoved(object? sender, PointerEventArgs e)
+    {
+        if (_sidebarDragStart is not Point start || DataContext is not SettingsViewModel { IsMobileView: false }) return;
+        var grid = this.FindControl<Grid>("Part_RootGrid")!;
+        _sidebarWidth = Math.Clamp(_sidebarDragWidth + e.GetPosition(this).X - start.X, 64,
+            Math.Max(64, Math.Min(420, grid.Bounds.Width - 360)));
+        ((SettingsViewModel)DataContext).SidebarWidth = _sidebarWidth;
+        ApplySidebarWidth(grid);
+        UpdateRadialRowLayout();
+        e.Handled = true;
+    }
+
+    private void OnSidebarDividerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (_sidebarDragStart == null) return;
+        _sidebarDragStart = null;
+        e.Pointer.Capture(null);
+        if (DataContext is SettingsViewModel vm) _ = vm.SaveSidebarWidthAsync();
+        e.Handled = true;
+    }
+
+    private void OnSidebarDividerCaptureLost(object? sender, PointerCaptureLostEventArgs e) => _sidebarDragStart = null;
+
+    private void ApplySidebarWidth(Grid grid)
+    {
+        if (DataContext is SettingsViewModel vm) _sidebarWidth = vm.SidebarWidth;
+        var width = Math.Min(_sidebarWidth, Math.Max(64, grid.Bounds.Width - 360));
+        grid.ColumnDefinitions[0].Width = new GridLength(width);
+        SetSidebarCompact(width < 160);
+        this.FindControl<Border>("Part_Sidebar")!.Margin = width < 160 ? new Thickness(0) : new Thickness(0, 0, 12, 0);
+    }
+
+    private void SetSidebarCompact(bool compact)
+    {
+        this.FindControl<Control>("SettingsSidebarGear")!.IsVisible = compact;
+        this.FindControl<Button>("SettingsSidebarSearchButton")!.IsVisible = compact;
+        // Avalonia IsVisible=false removes layout space (unlike Slint). Hide only
+        // rendering/hit testing so heading, search and categories retain their height.
+        foreach (var chrome in new Control[]
+        {
+            this.FindControl<TextBlock>("SettingsSidebarHeading")!,
+            this.FindControl<Border>("SettingsSidebarSearch")!
+        })
+        {
+            chrome.Opacity = compact ? 0 : 1;
+            chrome.IsHitTestVisible = !compact;
+            chrome.IsEnabled = !compact;
+        }
+        foreach (var item in this.FindControl<ListBox>("SettingsSectionList")!.Items.OfType<ListBoxItem>())
+        {
+            item.Classes.Set("compact", compact);
+            if (item.Content is StackPanel panel)
+            {
+                // Keep the expanded content origin, alignment and spacing on both axes.
+                foreach (var label in panel.Children.OfType<TextBlock>())
+                {
+                    label.Opacity = compact ? 0 : 1;
+                    label.IsHitTestVisible = !compact;
+                }
+            }
+        }
+    }
+
+
+    private void OnCompactSearchClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not SettingsViewModel vm) return;
+        vm.SidebarWidth = SettingsViewModel.DefaultSidebarWidth;
+        ApplySidebarWidth(this.FindControl<Grid>("Part_RootGrid")!);
+        _ = vm.SaveSidebarWidthAsync();
+        Dispatcher.UIThread.Post(() => this.FindControl<TextBox>("SettingsSidebarSearchInput")!.Focus());
+    }
 
     public SettingsView()
     {
@@ -51,10 +141,9 @@ public partial class SettingsView : UserControl
 
     private void OnDataContextChanged(object? sender, EventArgs e)
     {
+        UnsubscribeVm();
         if (DataContext is SettingsViewModel vm)
         {
-
-
             vm.PickScriptFileFunc = async () =>
             {
                 var topLevel = TopLevel.GetTopLevel(this);
@@ -69,14 +158,7 @@ public partial class SettingsView : UserControl
                 return files.Count > 0 ? files[0].Path.LocalPath : null;
             };
 
-            vm.OpenAvatarSelectionRequested += () => OpenAvatarSelection(vm);
-            // Mode edit radial: layout baris (roda + panel detail) dihitung ulang saat panel
-            // dibuka/ditutup, supaya panel tidak pernah keluar dari lebar jendela.
-            vm.PropertyChanged += (_, args) =>
-            {
-                if (args.PropertyName == nameof(SettingsViewModel.IsSlotDetailsOpen))
-                    Avalonia.Threading.Dispatcher.UIThread.Post(UpdateRadialRowLayout);
-            };
+            SubscribeVm(vm);
             // Always start from the menu list on entry. The SettingsViewModel is cached
             // and survives across navigations; a stale IsMobileContentOpen=true from a
             // previous visit would open straight into a page instead of the menu.
@@ -89,6 +171,92 @@ public partial class SettingsView : UserControl
                     ApplyResponsiveLayout(rootGrid, Math.Max(rootGrid.Bounds.Width, Bounds.Width));
             });
         }
+    }
+
+    private void SubscribeVm(SettingsViewModel vm)
+    {
+        if (ReferenceEquals(_subscribedVm, vm)) return;
+        if (_subscribedVm != null) UnsubscribeVm();
+        _subscribedVm = vm;
+        vm.OpenAvatarSelectionRequested += OnOpenAvatarSelectionRequested;
+        vm.PropertyChanged += OnSettingsVmPropertyChanged;
+    }
+
+    private void UnsubscribeVm()
+    {
+        var vm = _subscribedVm;
+        if (vm == null) return;
+        _subscribedVm = null;
+        vm.OpenAvatarSelectionRequested -= OnOpenAvatarSelectionRequested;
+        vm.PropertyChanged -= OnSettingsVmPropertyChanged;
+    }
+
+    private void OnOpenAvatarSelectionRequested()
+    {
+        if (_subscribedVm is { } vm) OpenAvatarSelection(vm);
+    }
+
+    private void OnSettingsVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(() => OnSettingsVmPropertyChanged(sender, args));
+            return;
+        }
+        var vm = _subscribedVm;
+        if (vm == null || !ReferenceEquals(DataContext, vm)) return;
+        if (args.PropertyName == nameof(SettingsViewModel.SidebarWidth))
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (ReferenceEquals(_subscribedVm, vm) && ReferenceEquals(DataContext, vm) && !vm.IsMobileView
+                    && this.FindControl<Grid>("Part_RootGrid") is { } grid)
+                    ApplySidebarWidth(grid);
+            });
+        if (args.PropertyName == nameof(SettingsViewModel.IsSlotDetailsOpen))
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (ReferenceEquals(_subscribedVm, vm)) UpdateRadialRowLayout();
+            });
+    }
+
+    protected override void OnAttachedToVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        if (DataContext is SettingsViewModel vm) SubscribeVm(vm);
+        HookWindowSizeChanged();
+    }
+
+    protected override void OnDetachedFromVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        UnsubscribeVm();
+        UnhookWindowSizeChanged();
+    }
+
+    private void HookWindowSizeChanged()
+    {
+        if (TopLevel.GetTopLevel(this) is not Window win) return;
+        if (ReferenceEquals(_sizeHookWindow, win) && _windowSizeChangedHandler != null) return;
+        UnhookWindowSizeChanged();
+        _sizeHookWindow = win;
+        _windowSizeChangedHandler = OnHostWindowSizeChanged;
+        win.SizeChanged += _windowSizeChangedHandler;
+    }
+
+    private void UnhookWindowSizeChanged()
+    {
+        if (_sizeHookWindow != null && _windowSizeChangedHandler != null)
+            _sizeHookWindow.SizeChanged -= _windowSizeChangedHandler;
+        _sizeHookWindow = null;
+        _windowSizeChangedHandler = null;
+    }
+
+    private void OnHostWindowSizeChanged(object? sender, SizeChangedEventArgs args)
+    {
+        var grid2 = this.FindControl<Grid>("Part_RootGrid");
+        if (grid2 is { } g && g.Bounds.Width > 0)
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                ApplyResponsiveLayout(g, g.Bounds.Width));
     }
 
     private void OnViewLoaded(object? sender, RoutedEventArgs e)
@@ -112,17 +280,7 @@ public partial class SettingsView : UserControl
         // Resize compact -> desktop: reapply layout every time the window is resized.
         // SizeChanged on Part_RootGrid catches most cases; this guards against the
         // view being cached and the grid not receiving a fresh SizeChanged.
-        var topLevel = TopLevel.GetTopLevel(this);
-        if (topLevel is Window win)
-        {
-            win.SizeChanged += (_, args) =>
-            {
-                var grid2 = this.FindControl<Grid>("Part_RootGrid");
-                if (grid2 is { } g && g.Bounds.Width > 0)
-                    Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-                        ApplyResponsiveLayout(g, g.Bounds.Width));
-            };
-        }
+        HookWindowSizeChanged();
     }
 
     private async void OnBrowseCredsClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
@@ -473,6 +631,8 @@ public partial class SettingsView : UserControl
 
         var sidebar = this.FindControl<Control>("Part_Sidebar");
         var contentWrapper = this.FindControl<Control>("Part_ContentWrapper");
+        var surface = this.FindControl<Control>("SettingsContentSurface")!;
+        var divider = this.FindControl<Control>("SettingsSidebarDivider")!;
         if (sidebar == null || contentWrapper == null) return;
 
         if (width <= 0)
@@ -491,10 +651,16 @@ public partial class SettingsView : UserControl
             if (!wasMobile)
                 vm.IsMobileContentOpen = _hasAppliedResponsiveLayout && vm.SelectedMenuIndex >= 0;
 
-            grid.ColumnDefinitions = new ColumnDefinitions("*");
+            grid.ColumnDefinitions = new ColumnDefinitions("*,0,0");
+            divider.IsVisible = false;
+            _sidebarDragStart = null;
+            SetSidebarCompact(false);
+            this.FindControl<TextBlock>("SettingsSidebarHeading")!.IsVisible = true;
+            this.FindControl<Border>("SettingsSidebarSearch")!.IsVisible = true;
             Grid.SetColumn(sidebar, 0);
             sidebar.Margin = new Thickness(0);
             Grid.SetColumn(contentWrapper, 0);
+            Grid.SetColumn(surface, 0);
         }
         else
         {
@@ -502,10 +668,13 @@ public partial class SettingsView : UserControl
             // SelectedMenuIndex tetap = halaman yang terakhir dibuka saat compact,
             // jadi pane kanan langsung menampilkan halaman itu.
             vm.IsMobileContentOpen = false;
-            grid.ColumnDefinitions = new ColumnDefinitions("300, *");
+            if (grid.ColumnDefinitions[1].Width.Value != 8)
+                grid.ColumnDefinitions = new ColumnDefinitions("282,8,*");
+            divider.IsVisible = true;
             Grid.SetColumn(sidebar, 0);
-            sidebar.Margin = new Thickness(0, 0, 30, 0);
-            Grid.SetColumn(contentWrapper, 1);
+            ApplySidebarWidth(grid);
+            Grid.SetColumn(contentWrapper, 2);
+            Grid.SetColumn(surface, 2);
         }
 
         _hasAppliedResponsiveLayout = true;

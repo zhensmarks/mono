@@ -1,0 +1,107 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+            <ControlTheme x:Key="BMachineMenuItemTheme" TargetType="MenuItem">
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                <Setter Property="Padding" Value="12,7"/>
+                <Setter Property="FontSize" Value="12"/>
+                <Setter Property="CornerRadius" Value="6"/>
+                <Setter Property="BorderThickness" Value="0"/>
+                <Setter Property="FontWeight" Value="Regular"/>
+                <Setter Property="Margin" Value="0,1"/>
+                <Setter Property="Template">
+                    <ControlTemplate>
+                        <Panel>
+                            <Border Name="PART_LayoutRoot" Padding="{TemplateBinding Padding}"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="{TemplateBinding CornerRadius}">
+                                <Grid ColumnDefinitions="Auto,*,Auto">
+                                    <Border Name="HoverMarker" Grid.ColumnSpan="3"
+                                            HorizontalAlignment="Left" VerticalAlignment="Center"
+                                            Width="3" Height="16" Margin="-8,0,0,0"
+                                            CornerRadius="2" Background="{DynamicResource AccentColorBrush}"
+                                            IsHitTestVisible="False" IsVisible="False"/>
+                                    <!-- Icon / Check -->
+                                    <Panel Name="PART_IconSlot" Width="20" Height="20" Margin="0,0,10,0" Grid.Column="0" VerticalAlignment="Center">
+                                        <ContentPresenter Name="PART_IconPresenter"
+                                                          Content="{TemplateBinding Icon}"
+                                                          Width="16" Height="16"
+                                                          HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        <PathIcon Name="PART_CheckPath"
+                                                  Data="{StaticResource IconCheck2}"
+                                                  Width="14" Height="14"
+                                                  Foreground="{TemplateBinding Foreground}"
+                                                  IsVisible="False"/>
+                                    </Panel>
+                                    <!-- Header -->
+                                    <ContentPresenter Name="PART_HeaderPresenter"
+                                                      Content="{TemplateBinding Header}"
+                                                      VerticalAlignment="Center"
+                                                      HorizontalAlignment="Left"
+                                                      Grid.Column="1"/>
+                                    <!-- Input Gesture (Shortcut) -->
+                                    <TextBlock Name="PART_InputGestureText"
+                                               Grid.Column="2"
+                                               Classes="InputGestureText"
+                                               Text="{TemplateBinding InputGesture, Converter={StaticResource KeyGestureConverter}}"
+                                               VerticalAlignment="Center"
+                                               HorizontalAlignment="Right"
+                                               Margin="20,0,6,0"
+                                               FontSize="10"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                    <!-- Submenu Chevron -->
+                                    <PathIcon Name="PART_ChevronPath"
+                                              Grid.Column="2"
+                                              Data="{StaticResource IconChevronRight}"
+                                              Width="14" Height="14"
+                                              Margin="10,0,6,0"
+                                              VerticalAlignment="Center"
+                                              IsVisible="False"/>
+                                </Grid>
+                            </Border>
+                            <!-- SubMenu Popup -->
+                            <Popup Name="PART_Popup"
+                                   Placement="Right"
+                                   HorizontalOffset="-4"
+                                   IsOpen="{TemplateBinding IsSubMenuOpen, Mode=TwoWay}">
+                                <Border Background="{DynamicResource AppBackgroundBrush}"
+                                        BorderBrush="{DynamicResource SeparatorBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="10"
+                                        Padding="5"
+                                        Margin="4,0,0,0"
+                                        BoxShadow="0 4 12 0 #66000000">
+                                    <ScrollViewer>
+                                        <ItemsPresenter Name="PART_ItemsPresenter"
+                                                        ItemsPanel="{TemplateBinding ItemsPanel}"
+                                                        Grid.IsSharedSizeScope="True"/>
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Panel>
+                    </ControlTemplate>
+                </Setter>
+                <Style Selector="^[Icon=null][ToggleType=None] /template/ Panel#PART_IconSlot">
+                    <Setter Property="IsVisible" Value="False"/>
+                </Style>
+                <Style Selector="^:not(:disabled):pointerover /template/ Border#HoverMarker">
+                    <Setter Property="IsVisible" Value="True"/>
+                </Style>
+                <!-- Hover state -->
+                <Style Selector="^ /template/ Border#PART_LayoutRoot:pointerover">
+                    <Setter Property="Background" Value="{DynamicResource MenuHoverBrush}"/>
+                </Style>
+                <Style Selector="^:pressed /template/ Border#PART_LayoutRoot">
+                    <Setter Property="Background" Value="{DynamicResource MenuSelectedBrush}"/>
+                </Style>
+                <!-- MenuItem with children: show chevron -->
+                <Style Selector="^:empty /template/ PathIcon#PART_ChevronPath">
+                    <Setter Property="IsVisible" Value="False"/>
+                </Style>
+                <Style Selector="^:not(:empty) /template/ PathIcon#PART_ChevronPath">
+                    <Setter Property="IsVisible" Value="True"/>
+                </Style>
+            </ControlTheme>
+    <ControlTheme x:Key="{x:Type MenuItem}" TargetType="MenuItem" BasedOn="{StaticResource BMachineMenuItemTheme}"/>
+</ResourceDictionary>

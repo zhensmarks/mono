@@ -1,4 +1,4 @@
-<Window xmlns="https://github.com/avaloniaui"
+﻿<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -192,10 +192,40 @@
                 </Transitions>
             </Setter>
         </Style>
+        <Style Selector="Grid.radialSurface Border.centreHub">
+            <Setter Property="Width" Value="88"/>
+            <Setter Property="Height" Value="88"/>
+        </Style>
+        <Style Selector="Grid.radialSurface Ellipse.hubOutline">
+            <Setter Property="Width" Value="88"/>
+            <Setter Property="Height" Value="88"/>
+        </Style>
+        <Style Selector="Grid.radialSurface[Tag=Compact] Border.centreHub">
+            <Setter Property="Width" Value="64"/>
+            <Setter Property="Height" Value="64"/>
+        </Style>
+        <Style Selector="Grid.radialSurface[Tag=Compact] Ellipse.hubOutline">
+            <Setter Property="Width" Value="64"/>
+            <Setter Property="Height" Value="64"/>
+        </Style>
+        <Style Selector="Grid.radialSurface Ellipse.ringOutline">
+            <Setter Property="Opacity" Value="0.18"/>
+            <Setter Property="StrokeThickness" Value="1"/>
+        </Style>
+        <Style Selector="Grid.radialSurface[Tag=Ink] Ellipse.ringOutline">
+            <Setter Property="Opacity" Value="1"/>
+            <Setter Property="StrokeThickness" Value="2.5"/>
+        </Style>
+        <Style Selector="Grid.radialSurface[Tag=Ink] Canvas.radialDividers">
+            <Setter Property="Opacity" Value="0.85"/>
+        </Style>
+        <Style Selector="Canvas.radialDividers">
+            <Setter Property="Opacity" Value="0.18"/>
+        </Style>
     </Window.Styles>
 
     <Border Background="Transparent">
-        <Grid>
+        <Grid x:Name="RadialSurface" Classes="radialSurface" Tag="{DynamicResource RadialMenuStyle}">
              <!-- 1. Main background plate: circular clip (ring + wedges), not a square card -->
              <Border Width="200" Height="200" CornerRadius="{DynamicResource RadiusPill}"
                      HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -204,7 +234,7 @@
              </Border>
 
              <!-- 2. Segmented Divider Lines (Absolute 22.5 Degree Math Offsets to perfectly frame the 45-degree slices) -->
-             <Canvas Width="200" Height="200" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" Opacity="0.18">
+             <Canvas Width="200" Height="200" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" Classes="radialDividers">
                  <!-- 22.5° -->
                  <Line StartPoint="116.84,59.35" EndPoint="138.27,7.61" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1"/>
                  <!-- 67.5° -->
@@ -235,7 +265,7 @@
                                 IsHitTestVisible="False"/>
 
              <!-- 5. Solid central hub (circular to match inner ring) -->
-             <Border Width="88" Height="88" CornerRadius="{DynamicResource RadiusPill}"
+             <Border Classes="centreHub" CornerRadius="{DynamicResource RadiusPill}"
                      Background="{DynamicResource CardBackgroundBrush}"
                      HorizontalAlignment="Center" VerticalAlignment="Center">
                  <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,5,0,0">
@@ -249,7 +279,7 @@
                   Tiap tab digambar sebagai annular wedge (arc petal) mandiri dengan tema gelap,
                   border pembatas, hover glow accent biru, dan tipografi nomor + judul tab yang
                   dirotasi presisi mengikuti lengkungan segmen. -->
-             <Panel IsVisible="{Binding HasOuterRing}">
+             <Panel x:Name="OuterSubmenuPanel" IsVisible="{Binding HasOuterRing}" Tag="{DynamicResource RadialSubmenuDisplayMode}">
                  <!-- Lapisan 1: Annular Wedges untuk tiap tab -->
                  <ItemsControl ItemsSource="{Binding SubmenuItems}">
                      <ItemsControl.ItemsPanel>
@@ -310,25 +340,26 @@
                                  <StackPanel.RenderTransform>
                                      <RotateTransform Angle="{Binding TextRotation}"/>
                                  </StackPanel.RenderTransform>
-                                 <!-- Ikon anggota grup (segmen tab DOC tidak punya ikon, jadi baris ini hilang sendiri) -->
+                                 <!-- Ikon anggota grup (Auto/Icon bila item punya ikon; Text menyembunyikannya) -->
                                  <Viewbox Width="12" Height="12" HorizontalAlignment="Center"
-                                            IsVisible="{Binding Icon, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                            IsVisible="{Binding ShowOuterIcon}">
                                             <Path Data="{Binding Icon}" Fill="Transparent"
                                                   Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.8"
                                                   StrokeLineCap="Round" StrokeJoin="Round" Stretch="Uniform"/>
                                  </Viewbox>
-                                 <TextBlock Text="{Binding ShortName}"
+                                 <TextBlock Text="{Binding OuterShortGlyph}"
                                             FontSize="13" FontWeight="Bold"
                                             Foreground="{DynamicResource TextPrimaryBrush}"
                                             HorizontalAlignment="Center"
                                             TextAlignment="Center"
-                                            IsVisible="{Binding Icon, Converter={x:Static ObjectConverters.IsNull}}"/>
+                                            IsVisible="{Binding ShowOuterShortName}"/>
                                  <TextBlock Text="{Binding FullName}"
                                             FontSize="8.5"
                                             Foreground="{DynamicResource TextSecondaryBrush}"
                                             HorizontalAlignment="Center"
                                             MaxWidth="56" TextTrimming="CharacterEllipsis"
-                                            TextAlignment="Center"/>
+                                            TextAlignment="Center"
+                                            IsVisible="{Binding ShowOuterFullName}"/>
                              </StackPanel>
                          </DataTemplate>
                      </ItemsControl.ItemTemplate>
@@ -336,8 +367,8 @@
              </Panel>
 
              <!-- 6. Foreground Structural Rings (Concentric borders drawn over the hub and wedges) -->
-             <Ellipse Width="200" Height="200" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1" Opacity="0.18" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
-             <Ellipse Width="88" Height="88" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1" Opacity="0.18" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
+             <Ellipse Width="200" Height="200" Stroke="{DynamicResource TextPrimaryBrush}" Classes="ringOutline" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
+             <Ellipse Stroke="{DynamicResource TextPrimaryBrush}" Classes="ringOutline hubOutline" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
 
              <!-- Radial Menu Items overlay... (cincin DALAM — tampilan utama tidak berubah) -->
              <ItemsControl ItemsSource="{Binding VisibleItems}" ClipToBounds="False"

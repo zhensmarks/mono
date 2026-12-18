@@ -92,8 +92,15 @@ public class RadialSingleHighlightTests
         // TIDAK boleh memakai TabId.
         Assert.Contains("TabId = \"\",", src);
         // Cincin luar tetap punya highlight sendiri.
-        Assert.Contains("InnerRadius=\"104\" OuterRadius=\"152\"", radial);
-        Assert.Contains("IsVisible=\"{Binding IsHighlighted}\"", radial);
+        // The redesigned outer ring uses a 320px template surface rather than literal radii.
+        var doc = System.Xml.Linq.XDocument.Parse(radial);
+        var hover = doc.Descendants().Single(e => e.Name.LocalName == "PieWedge"
+            && (string?)e.Attribute("IsVisible") == "{Binding IsHighlighted}");
+        Assert.Equal("320", (string?)hover.Attribute("Width"));
+        Assert.Equal("320", (string?)hover.Attribute("Height"));
+        Assert.Equal("True", (string?)hover.Attribute("ShowHoverIndicators"));
+        Assert.Equal("{Binding WedgeStartAngle}", (string?)hover.Attribute("StartAngle"));
+        Assert.Equal("{Binding WedgeSweepAngle}", (string?)hover.Attribute("SweepAngle"));
     }
 
     private static string ReadRepoFile(string relativePath)

@@ -136,6 +136,46 @@ public partial class RadialMenuItem : ObservableObject
         /// </summary>
         [ObservableProperty] private List<string>? _groupMembers = null;
 
+        /// <summary>
+        /// Mode tampilan cincin luar untuk item ini (Auto/Text/Icon). Diisi oleh
+        /// RadialMenuViewModel dan diperbarui live saat setting berubah.
+        /// </summary>
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(ShowOuterIcon))]
+        [NotifyPropertyChangedFor(nameof(ShowOuterShortName))]
+        [NotifyPropertyChangedFor(nameof(ShowOuterFullName))]
+        private string _submenuDisplayMode = RadialSubmenuDisplay.Auto;
+
+        partial void OnIconChanged(Avalonia.Media.StreamGeometry? value)
+        {
+            OnPropertyChanged(nameof(ShowOuterIcon));
+            OnPropertyChanged(nameof(ShowOuterShortName));
+        }
+
+        partial void OnShortNameChanged(string value)
+        {
+            OnPropertyChanged(nameof(OuterShortGlyph));
+        }
+
+        /// <summary>Auto: ikon jika ada. Text: tanpa ikon. Icon: ikon jika ada.</summary>
+        public bool ShowOuterIcon =>
+            SubmenuDisplayMode != RadialSubmenuDisplay.Text && Icon != null;
+
+        /// <summary>
+        /// Auto: hanya saat tidak ada ikon. Text: selalu (teks saja). Icon: hanya
+        /// sebagai glyph fallback saat item tidak punya ikon.
+        /// </summary>
+        public bool ShowOuterShortName =>
+            SubmenuDisplayMode == RadialSubmenuDisplay.Text || Icon == null;
+
+        /// <summary>Auto/Text menampilkan nama lengkap; Icon tidak menampilkan teks.</summary>
+        public bool ShowOuterFullName =>
+            SubmenuDisplayMode != RadialSubmenuDisplay.Icon;
+
+        /// <summary>Glyph pendek fallback, tidak pernah kosong.</summary>
+        public string OuterShortGlyph =>
+            string.IsNullOrWhiteSpace(ShortName) ? "?" : ShortName;
+
     /// <summary>
     /// Generate short name from full name automatically.
     /// "PROFESI" → "P"

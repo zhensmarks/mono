@@ -1,5 +1,6 @@
 using System;
 using System.Threading.Tasks;
+using BMachine.Core.PluginSystem;
 using BMachine.SDK;
 using BMachine.UI.ViewModels;
 
@@ -8,10 +9,16 @@ namespace BMachine.UI.Services;
 public class Bootstrapper
 {
     private readonly IDatabase _database;
+    public ThemeService ThemeService { get; }
+
+    /// <summary>Manager plugin aktif setelah bootstrap; dipakai UI untuk
+    /// menampilkan menu &amp; widget dari plugin.</summary>
+    public static PluginManager? PluginManager { get; private set; }
 
     public Bootstrapper(IDatabase database)
     {
         _database = database;
+        ThemeService = new ThemeService(database);
     }
 
     public async Task InitializeAsync(IProgress<double>? progress = null, IProgress<string>? status = null)
@@ -28,8 +35,7 @@ public class Bootstrapper
         // Initialize Theme BEFORE verifying scripts or showing UI
         try
         {
-            var themeService = new ThemeService(_database);
-            await themeService.InitializeAsync();
+            await ThemeService.InitializeAsync();
             status?.Report("Tema berhasil diterapkan.");
         }
         catch (Exception ex)
@@ -98,7 +104,8 @@ public class Bootstrapper
             status?.Report("Memuat Plugin BMachine v2...");
             progress?.Report(80);
             await pluginManager.LoadAllPluginsAsync();
-            status?.Report("Semua plugin telah dimuat.");
+            PluginManager = pluginManager;
+            status?.Report($"Semua plugin telah dimuat ({pluginManager.Plugins.Count}).");
         }
         catch (Exception ex)
         {

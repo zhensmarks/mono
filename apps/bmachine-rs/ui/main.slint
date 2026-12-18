@@ -7,7 +7,7 @@
 export { ComponentsTestWindow } from "components-test.slint";
 import { Design, Card, HSeparator, NavTab, StatWidget, Btn, IconBtn, Toggle, TextField, SvgIcon, FlyoutItem, WindowControls, ComboBox, SakugaBurst, SakugaToast } from "design.slint";
 export { Design }
-import { SettingsView, ThemeRow } from "settings.slint";
+import { SettingsView, ThemeRow, PluginEntry } from "settings.slint";
 import { ExplorerSettingsView } from "explorer-settings.slint";
 import { ToolboxView, SheetsView, LeaderboardView } from "modul.slint";
 import { LogPanelView } from "logpanel.slint";
@@ -1572,6 +1572,12 @@ export component AppWindow inherits Window {
     // Gerbang Dynamic Island (plugin terpisah) — diisi Rust dari
     // `ISLAND_ENABLED`. false = entri DYNAMIC BAR di flyout disembunyikan.
     in property <bool> island-enabled: false;
+    // --- Extensions / Plugins ---
+    in property <[PluginEntry]> plugins: [];
+    callback toggle-plugin(string);
+    callback delete-plugin(string);
+    callback refresh-plugins();
+    callback open-plugins-folder();
     // Kurangi gerakan (ReduceMotion, Aksara §6/§12): semua durasi
     // animasi island Notch → 1ms. DB Settings.Notch.ReduceMotion,
     // default false. Hanya berlaku di mode Notch.
@@ -4302,6 +4308,11 @@ export component AppWindow inherits Window {
     // ("EXPLORER") = Build B. =====
     SettingsView {
         island-enabled: root.island-enabled;
+        plugins: root.plugins;
+        toggle-plugin(id) => { root.toggle-plugin(id); }
+        delete-plugin(id) => { root.delete-plugin(id); }
+        refresh-plugins() => { root.refresh-plugins(); }
+        open-plugins-folder() => { root.open-plugins-folder(); }
         x: 0; y: root.chrome-overlay-y;
         width: 100%; height: root.height - root.chrome-overlay-y - root.chrome-content-bottom;
         visible: root.overlay-view == "SETTINGS";

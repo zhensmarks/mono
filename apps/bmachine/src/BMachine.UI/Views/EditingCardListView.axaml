@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+﻿<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:BMachine.UI.ViewModels"
              xmlns:models="using:BMachine.UI.Models"
@@ -6,10 +6,10 @@
              xmlns:views="using:BMachine.UI.Views"
              x:Class="BMachine.UI.Views.EditingCardListView"
              x:DataType="vm:EditingCardListViewModel"
-             Background="{DynamicResource AppBackgroundBrush}">
+             Background="Transparent">
     <UserControl.Resources>
     </UserControl.Resources>
-    <Grid x:Name="Part_RootGrid" Background="{DynamicResource AppBackgroundBrush}" SizeChanged="OnRootGridSizeChanged">
+    <Grid x:Name="Part_RootGrid" Background="Transparent" SizeChanged="OnRootGridSizeChanged">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
             <ColumnDefinition Width="Auto"/>
@@ -67,8 +67,7 @@
                                 </Border>
 
                                 <!-- Normal Card View -->
-                                <Button Classes="ghost" Command="{Binding $parent[UserControl].DataContext.SelectCardCommand}"
-                                        CommandParameter="{Binding}"
+                                <Button Classes="ghost" Click="OnCardButtonClick"
                                         IsVisible="{Binding !IsSeparator}"
                                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                         Padding="0" BorderThickness="0" 
@@ -107,7 +106,7 @@
                                                 <Setter Property="BoxShadow" Value="0 3 8 0 #40000000"/>
                                             </Style>
                                             <Style Selector="Border.dragging">
-                                                <Setter Property="Opacity" Value="0.25"/>
+                                                <Setter Property="Opacity" Value="0"/>
                                             </Style>
                                         </Border.Styles>
 

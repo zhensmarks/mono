@@ -1,3 +1,9 @@
+[15.25.16]
+- Fix PNG transparan: tidak lagi bergantung layer aktif; layer terpilih yang di-hide tidak bikin error
+- Background yang di-hide kini tetap transparan (tidak lagi jadi putih karena fallback flatten)
+- PNG kosong total diperbaiki: merge hanya jalan bila ada >=2 layer terlihat
+- Berlaku di Advanced PNG, PNG biasa, PNG TERPILIH, dan BAHAN PNG
+
 [15.23.0]
 - C-REDAKSI: buka script langsung ke daftar dokumen, klik PROSES
 - Tombol REDAKSI / REDAKSI TERPILIH / HIDE REDAKSI dihapus

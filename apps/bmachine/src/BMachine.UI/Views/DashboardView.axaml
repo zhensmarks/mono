@@ -9,6 +9,7 @@
              mc:Ignorable="d" d:DesignWidth="1200" d:DesignHeight="800"
              x:Class="BMachine.UI.Views.DashboardView"
              xmlns:vm="using:BMachine.UI.ViewModels"
+             xmlns:services="using:BMachine.UI.Services"
              xmlns:models="using:BMachine.UI.Models"
              xmlns:converters="using:BMachine.UI.Converters"
              x:Name="Root">
@@ -185,175 +186,212 @@
             <Setter Property="Width" Value="12"/> 
             <Setter Property="IsVisible" Value="True"/>
         </Style>
+        <Style Selector="Border.profileSurface">
+            <Setter Property="Width" Value="248"/>
+            <Setter Property="CornerRadius" Value="{DynamicResource RadiusXl}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+        <Style Selector="Border.profileSurface[Tag=Ink]">
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="BorderThickness" Value="2"/>
+        </Style>
+        <Style Selector="Border.profileSurface[Tag=Ink] Border.profileIcon">
+            <Setter Property="BorderBrush" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+        <Style Selector="Border.profileSurface[Tag=Compact]">
+            <Setter Property="Width" Value="236"/>
+        </Style>
+        <Style Selector="Border.profileSurface Button.profileAction, Border.profileSurface ToggleButton.profileAction">
+            <Setter Property="Height" Value="40"/>
+        </Style>
+        <Style Selector="Border.profileSurface[Tag=Compact] Button.profileAction, Border.profileSurface[Tag=Compact] ToggleButton.profileAction">
+            <Setter Property="Height" Value="32"/>
+        </Style>
+        <!-- Short viewport (e.g. daily 800x340): compact vertical rhythm so the floating card
+             fits inside the viewport with 12 DIP margins instead of touching top/bottom edges. -->
+        <Style Selector="Border.profileSurface.shortViewport Button.profileAction, Border.profileSurface.shortViewport ToggleButton.profileAction">
+            <Setter Property="Height" Value="34"/>
+        </Style>
+        <Style Selector="Border.profileSurface.shortViewport Button#ProfileFlyoutUpdateButton">
+            <Setter Property="Height" Value="42"/>
+        </Style>
+        <Style Selector="TextBlock.profileSectionLabel">
+            <Setter Property="Margin" Value="20,8,18,4"/>
+        </Style>
+        <Style Selector="Border.profileSurface.shortViewport TextBlock.profileSectionLabel">
+            <Setter Property="Margin" Value="20,4,18,2"/>
+        </Style>
+        <Style Selector="Border.profileFooter">
+            <Setter Property="Padding" Value="14,8"/>
+        </Style>
+        <Style Selector="Border.profileSurface.shortViewport Border.profileFooter">
+            <Setter Property="Padding" Value="14,5"/>
+        </Style>
+        <Style Selector="Button#ProfileFlyoutUpdateButton">
+            <Setter Property="Height" Value="46"/>
+        </Style>
+        <Style Selector="Button.profileHeaderButton">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Height" Value="NaN"/>
+            <Setter Property="MinHeight" Value="NaN"/>
+            <Setter Property="Margin" Value="0"/>
+            <Setter Property="CornerRadius" Value="{DynamicResource RadiusXl}"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style Selector="Button.profileHeaderButton:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent"/>
+        </Style>
+        <Style Selector="Button.profileHeaderButton:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent"/>
+        </Style>
+
+        <!-- Standalone dashboard profile chip: a clean circular avatar, deliberately larger than
+             the HOME/BATCH/LOCKER tabs and without the flyout header's accent ring. -->
+        <Style Selector="Button.navChip.navAvatarChip">
+            <Setter Property="Width" Value="46"/>
+            <Setter Property="MinWidth" Value="46"/>
+            <Setter Property="Height" Value="46"/>
+            <Setter Property="MinHeight" Value="46"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="CornerRadius" Value="{DynamicResource RadiusPill}"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+        </Style>
+        <Style Selector=".NavSm Button.navChip.navAvatarChip">
+            <Setter Property="Width" Value="38"/>
+            <Setter Property="MinWidth" Value="38"/>
+            <Setter Property="Height" Value="38"/>
+            <Setter Property="MinHeight" Value="38"/>
+        </Style>
+        <Style Selector=".NavXs Button.navChip.navAvatarChip">
+            <Setter Property="Width" Value="32"/>
+            <Setter Property="MinWidth" Value="32"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="MinHeight" Value="32"/>
+        </Style>
+        <Style Selector="Button.navAvatarChip PathIcon.navAvatarFallback">
+            <Setter Property="Width" Value="26"/>
+            <Setter Property="Height" Value="26"/>
+        </Style>
+        <Style Selector=".NavSm Button.navAvatarChip PathIcon.navAvatarFallback">
+            <Setter Property="Width" Value="22"/>
+            <Setter Property="Height" Value="22"/>
+        </Style>
+        <Style Selector=".NavXs Button.navAvatarChip PathIcon.navAvatarFallback">
+            <Setter Property="Width" Value="18"/>
+            <Setter Property="Height" Value="18"/>
+        </Style>
+
     </UserControl.Styles>
 
     
         <Grid ColumnDefinitions="*, Auto, Auto">
         <!-- MAIN DASHBOARD AREA (Content) -->
-        <Grid Grid.Column="0" RowDefinitions="Auto, *">
+        <Border Grid.Column="0" Margin="8,8,0,8" Background="{DynamicResource CardBackgroundBrush}"
+                BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="1"
+                CornerRadius="{DynamicResource RadiusLg}" ClipToBounds="True">
+            <Grid RowDefinitions="Auto, *">
             <!-- NAVIGATION BAR - CARD BORDERED, NO ICON (sesuai editing list yang benar) -->
-            <Border Grid.Row="0" Background="{DynamicResource CardBackgroundBrush}"
+            <Grid x:Name="DashboardWindowDragArea" Grid.Row="0" Margin="12,12,12,12"
+                  Background="Transparent" Cursor="SizeAll"
+                  ToolTip.Tip="Drag to move window" AutomationProperties.Name="Drag to move window"
+                  PointerPressed="OnDashboardWindowDragPressed">
+            <Border Background="{DynamicResource CardBackgroundBrush}"
                     BorderBrush="{DynamicResource NavigationDividerBrush}" BorderThickness="1"
                     CornerRadius="{DynamicResource RadiusMd}"
                     Classes="navBand"
-                    HorizontalAlignment="Center" Margin="12,12,12,12">
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-                    <!-- PROFILE (Left End) -->
-                     <Button Classes="ghost navChip navIconChip" x:Name="Part_ProfileNavButton"
-                             BorderBrush="Transparent" BorderThickness="0"
-                             CornerRadius="{DynamicResource RadiusSm}" Cursor="Hand"
-                             ToolTip.Tip="{Binding UserName}">
-                        <Button.Flyout>
-                            <Flyout Placement="BottomEdgeAlignedLeft" ShowMode="Transient"
-                                    HorizontalOffset="-5" VerticalOffset="9">
-                                <Border Width="256" CornerRadius="{DynamicResource RadiusXl}"
-                                        Background="{DynamicResource CardBackgroundBrush}"
-                                        BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="1"
-                                        BoxShadow="0 12 30 -12 #40000000"
-                                        ClipToBounds="True">
-                                    <StackPanel>
-                                        <!-- Header (no avatar) -->
-                                        <StackPanel Margin="16,15,16,13" Spacing="3">
-                                            <TextBlock Text="{Binding UserName}" FontSize="14" FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
-                                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                                <Border Width="6" Height="6" CornerRadius="3" Background="{DynamicResource StatusSuccessBrush}"
-                                                        VerticalAlignment="Center" IsVisible="{Binding IsOnline}"/>
-                                                <TextBlock Text="{Binding Greeting}" FontSize="11"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
-                                            </StackPanel>
-                                        </StackPanel>
-
-                                        <Separator/>
-                                        <!-- Menu (no icons) -->
-                                        <StackPanel Margin="6,6" Spacing="1">
-                                            <!-- Pembaruan: muncul HANYA kalau ada update. Isinya hasil cek
-                                                 sekali saat startup (disimpan di memori), sehingga membuka
-                                                 flyout tidak pernah membaca folder share lagi = tanpa lag. -->
-                                            <Button Classes="profileMenuItem" Margin="0,0,0,3"
-                                                    IsVisible="{Binding HasPendingUpdate}"
-                                                    Command="{Binding OpenPendingUpdateCommand}"
-                                                    ToolTip.Tip="Buka detail pembaruan">
-                                                <Grid ColumnDefinitions="Auto,*" Margin="10,0">
-                                                    <!-- Titik aksen (Border, bukan PathIcon): menu flyout ini
-                                                         by-design tanpa ikon -->
-                                                    <Border Grid.Column="0" Width="6" Height="6" Margin="0,0,9,0"
-                                                            CornerRadius="{DynamicResource RadiusPill}"
-                                                            Background="{DynamicResource AccentBlueBrush}"
-                                                            VerticalAlignment="Center"/>
-                                                    <TextBlock Grid.Column="1" FontSize="12.5"
-                                                               Text="{Binding PendingUpdateVersion, StringFormat='Ada pembaruan v{0}'}"
-                                                               Foreground="{DynamicResource TextPrimaryBrush}"
-                                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                                                </Grid>
-                                            </Button>
-                                            <ToggleButton Classes="profileMenuItem" Click="OnTerminalToggleClick" IsChecked="{Binding IsLogPanelOpen, Mode=OneWay}">
-                                                <Grid ColumnDefinitions="*,Auto" Margin="10,0">
-                                                    <TextBlock Grid.Column="0" Text="Terminal" FontSize="12.5"
-                                                               Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
-                                                    <Border Grid.Column="1" Width="34" Height="18" CornerRadius="9"
-                                                            Background="{DynamicResource SeparatorBrush}" VerticalAlignment="Center">
-                                                        <Panel>
-                                                            <Border CornerRadius="9" Background="{DynamicResource AccentBlueBrush}" IsVisible="{Binding IsLogPanelOpen}"/>
-                                                            <Border Width="12" Height="12" CornerRadius="{DynamicResource RadiusSm}" Background="#FFFFFF"
-                                                                    BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="1"
-                                                                    BoxShadow="0 1 2 0 #30000000"
-                                                                    HorizontalAlignment="Left" VerticalAlignment="Center" Margin="3,0,0,0"
-                                                                    IsVisible="{Binding !IsLogPanelOpen}"/>
-                                                            <Border Width="12" Height="12" CornerRadius="{DynamicResource RadiusSm}" Background="#FFFFFF"
-                                                                    BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="1"
-                                                                    BoxShadow="0 1 2 0 #30000000"
-                                                                    HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,3,0"
-                                                                    IsVisible="{Binding IsLogPanelOpen}"/>
-                                                        </Panel>
-                                                    </Border>
-                                                </Grid>
-                                            </ToggleButton>
-                                            <Button Classes="profileMenuItem" Click="OnReportBugClick">
-                                                <TextBlock Text="Laporkan Bug" FontSize="12.5" Margin="10,0"
-                                                           Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
-                                            </Button>
-                                            <Button Classes="profileMenuItem" Click="OnSettingsClick">
-                                                <TextBlock Text="Settings" FontFamily="{DynamicResource FontPrimary}" FontWeight="Bold" FontSize="12.5" Margin="10,0"
-                                                           Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
-                                            </Button>
-                                            <Button Classes="profileMenuItem" Click="OnLogoutClick">
-                                                <TextBlock Text="Log Out" FontFamily="{DynamicResource FontPrimary}" FontWeight="Bold" FontSize="12.5" Margin="10,0"
-                                                           Foreground="{DynamicResource AccentRedBrush}" VerticalAlignment="Center"/>
-                                            </Button>
-                                        </StackPanel>
-
-                                        <Separator/>
-
-                                        <!-- Footer -->
-                                        <TextBlock Text="{Binding AppVersion, StringFormat='BMACHINE · {0}'}" FontSize="9" LetterSpacing="0.6"
-                                                   Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" Margin="0,9"/>
-                                    </StackPanel>
-                                </Border>
-                            </Flyout>
-                        </Button.Flyout>
-                        <!-- Account icon (replaces the user name label; name stays in the tooltip).
-                             Ikon bulat (IconUserCircle): glyph simetris, tidak perlu geser padding. -->
-                        <PathIcon Classes="navIcon" Data="{StaticResource IconUserCircle}"
-                                  Foreground="{DynamicResource TextPrimaryBrush}"
-                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                     </Button>
-                     <!-- Separator between Profile and Nav -->
-                     <Border Classes="navigationSeparator"/>
-                      <RadioButton Classes="TrelloBoardTab CompactTab" GroupName="NavTabs" IsChecked="{Binding IsDashboardTabSelected, Mode=TwoWay}">
+                    <!-- HOME/BATCH/LOCKER navigation group (profile lives in its own left-anchored button). -->
+                      <RadioButton Classes="TrelloBoardTab CompactTab" GroupName="NavTabs" Click="OnProfileNavTabClick" IsChecked="{Binding IsDashboardTabSelected, Mode=TwoWay}">
                           <TextBlock Text="HOME" Classes="navLabel" VerticalAlignment="Center"/>
                       </RadioButton>
-                     <RadioButton Classes="TrelloBoardTab CompactTab" GroupName="NavTabs" IsChecked="{Binding IsBatchTabSelected}" IsVisible="{Binding IsBatchVisible}">
-                         <TextBlock Text="BATCH" Classes="navLabel" VerticalAlignment="Center"/>
-                     </RadioButton>
-                     <RadioButton Classes="TrelloBoardTab CompactTab" GroupName="NavTabs" IsChecked="{Binding IsLockerTabSelected}" IsVisible="{Binding IsFolderLockerVisible}">
+                     <RadioButton x:Name="BatchNavTab" Classes="TrelloBoardTab CompactTab" GroupName="NavTabs" Click="OnProfileNavTabClick" IsChecked="{Binding IsBatchTabSelected}">
+                         <RadioButton.IsVisible>
+                             <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                 <Binding Path="IsBatchVisible"/>
+                                 <Binding Path="!BatchVM.IsBatchFloating"/>
+                             </MultiBinding>
+                         </RadioButton.IsVisible>
+                                              <RadioButton.ContextMenu>
+                                                  <ContextMenu><MenuItem Header="BATCH — Open in new window" Click="OnDetachBatchClick"/></ContextMenu>
+                                              </RadioButton.ContextMenu>
+                                              <TextBlock Text="BATCH" Classes="navLabel" VerticalAlignment="Center"/>
+                                          </RadioButton>
+                     <RadioButton Classes="TrelloBoardTab CompactTab" GroupName="NavTabs" Click="OnProfileNavTabClick" IsChecked="{Binding IsLockerTabSelected}" IsVisible="{Binding IsFolderLockerVisible}">
                          <TextBlock Text="LOCKER" Classes="navLabel" VerticalAlignment="Center"/>
                      </RadioButton>
                 </StackPanel>
             </Border>
+                    <!-- PROFILE: standalone, far-left, larger than nav tabs; compact avatar has no accent ring. -->
+                     <Button Classes="ghost navChip navAvatarChip" x:Name="Part_ProfileNavButton"
+                             HorizontalAlignment="Left" VerticalAlignment="Center"
+                             Background="Transparent" BorderBrush="Transparent" BorderThickness="0"
+                             CornerRadius="{DynamicResource RadiusPill}" Padding="0" Cursor="Hand"
+                             Click="OnProfileAvatarClick"
+                             ToolTip.Tip="{Binding UserName}" AutomationProperties.Name="Profile">
+                        <Border x:Name="ProfileNavAvatarFrame"
+                                CornerRadius="{DynamicResource RadiusPill}" ClipToBounds="True"
+                                Background="{DynamicResource AppBackgroundBrush}"
+                                HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                            <Panel>
+                                <PathIcon x:Name="ProfileNavAvatarFallback" Classes="navAvatarFallback"
+                                          Data="{StaticResource IconUserCircle}"
+                                          Foreground="{DynamicResource TextSecondaryBrush}"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          IsVisible="{Binding UserAvatar, Converter={x:Static ObjectConverters.IsNull}}"/>
+                                <Image x:Name="ProfileNavAvatarImage" Source="{Binding UserAvatar}"
+                                       Stretch="UniformToFill"
+                                       IsVisible="{Binding UserAvatar, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+                            </Panel>
+                        </Border>
+                     </Button>
+            </Grid>
             
             <!-- MAIN CONTENT AREA -->
             <Grid Grid.Row="1" ClipToBounds="True">
                 
                 <!-- DASHBOARD TAB CONTENT -->
-                <Grid IsVisible="{Binding IsDashboardTabSelected}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Margin="20,0,20,30">
-                    <!-- Skala, bukan potong: kotak desain tetap 600x400; code-behind mengecilkan
-                         Part_Stats (RenderTransform) sampai muat, jadi keempat widget selalu utuh. -->
-                    <Panel x:Name="Part_StatsHost" ClipToBounds="False">
-                    <!-- StatsPanel - 2x2 Grid that stretches -->
-                    <Grid x:Name="Part_Stats" 
-                          Width="600" Height="400"
-                          RenderTransformOrigin="50%,50%"
-                          RowDefinitions="*,*" ColumnDefinitions="*,*" 
-                          HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <controls:StatWidget Grid.Row="0" Grid.Column="0" Margin="6" MinWidth="140" MinHeight="80" DisplayMode="Bar" Label="{Binding Language[Stats.Editing]}" Value="{Binding StatEditing}" Suffix="CARD" Percentage="{Binding StatEditingPercentage}" 
+                <Grid x:Name="Part_Stats" IsVisible="{Binding IsDashboardTabSelected}" Margin="8,0,8,8" RowDefinitions="*,*" ColumnDefinitions="*,*" RowSpacing="8" ColumnSpacing="8">
+                    <controls:StatWidget Grid.Row="0" Grid.Column="0" Margin="0" DisplayMode="Bar" Label="{Binding Language[Stats.Editing]}" Value="{Binding StatEditing}" Suffix="CARD" Percentage="{Binding StatEditingPercentage}" GaugeRatio="{Binding StatEditingGaugeRatio}" 
                                                      Color="{DynamicResource AccentEditingBrush}" ShowIcon="False" AnimationDuration="{Binding StatAnimationDuration}" 
                                                      Command="{Binding OpenEditingListCommand}" WindowCommand="{Binding OpenEditingWindowCommand}"/>
-                                <controls:StatWidget Grid.Row="0" Grid.Column="1" Margin="6" MinWidth="140" MinHeight="80" DisplayMode="Bar" Label="{Binding Language[Stats.Revision]}" Value="{Binding StatRevision}" Suffix="CARD" Percentage="{Binding StatRevisionPercentage}" 
+                                <controls:StatWidget Grid.Row="0" Grid.Column="1" Margin="0" DisplayMode="Bar" Label="{Binding Language[Stats.Revision]}" Value="{Binding StatRevision}" Suffix="CARD" Percentage="{Binding StatRevisionPercentage}" GaugeRatio="{Binding StatRevisionGaugeRatio}" 
                                                      Color="{DynamicResource AccentRevisionBrush}" ShowIcon="False" AnimationDuration="{Binding StatAnimationDuration}" 
                                                      Command="{Binding OpenRevisionListCommand}" WindowCommand="{Binding OpenRevisionWindowCommand}"/>
-                                <controls:StatWidget Grid.Row="1" Grid.Column="0" Margin="6" MinWidth="140" MinHeight="80" DisplayMode="Bar" Label="{Binding Language[Stats.Late]}" Value="{Binding StatLate}" Suffix="CARD" Percentage="{Binding StatLatePercentage}" 
+                                <controls:StatWidget Grid.Row="1" Grid.Column="0" Margin="0" DisplayMode="Bar" Label="{Binding Language[Stats.Late]}" Value="{Binding StatLate}" Suffix="CARD" Percentage="{Binding StatLatePercentage}" GaugeRatio="{Binding StatLateGaugeRatio}" 
                                                      Color="{DynamicResource AccentLateBrush}" ShowIcon="False" AnimationDuration="{Binding StatAnimationDuration}" 
                                                      Command="{Binding OpenLateListCommand}" WindowCommand="{Binding OpenLateWindowCommand}"/>
-                                <controls:StatWidget Grid.Row="1" Grid.Column="1" Margin="6" MinWidth="140" MinHeight="80" DisplayMode="Bar" Label="SPREADSHEET" Value="{Binding StatPoints}" Suffix="POIN" Percentage="{Binding StatPointsPercentage}" 
+                                <controls:StatWidget Grid.Row="1" Grid.Column="1" Margin="0" DisplayMode="Bar" Label="SPREADSHEET" Value="{Binding StatPoints}" Suffix="POIN" Percentage="{Binding StatPointsPercentage}" GaugeRatio="{Binding StatPointsGaugeRatio}" 
                                 Color="{DynamicResource AccentPointsBrush}" ShowIcon="False" AnimationDuration="{Binding StatAnimationDuration}"
                                                      Command="{Binding OpenLeaderboardWindowCommand}" WindowCommand="{Binding OpenSpreadsheetWindowCommand}"/>
-                        </Grid>
-                    </Panel>
                 </Grid>
 
                 <!-- BATCH TAB CONTENT (REDESIGNED) -->
-                <Grid IsVisible="{Binding IsBatchTabSelected}" RowDefinitions="*, Auto" Margin="20,0,20,0"
-                      DragDrop.AllowDrop="True">
+                <Grid x:Name="BatchWorkspace" RowDefinitions="Auto,*, Auto" Margin="20,0,20,0"
+                                      DragDrop.AllowDrop="True">
+                                    <Grid.IsVisible>
+                                        <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                                            <Binding Path="IsBatchTabSelected"/>
+                                            <Binding Path="BatchVM.IsBatchFloating"/>
+                                        </MultiBinding>
+                                    </Grid.IsVisible>
                     
-                    <!-- DROP ZONE (Visible when no folders) -->
-                    <Border Grid.Row="0" x:Name="BatchDropZone"
+                    <!-- BATCH is always the processing workspace; discovery lives only in the sidebar. -->
+                    <Border Grid.Row="1" x:Name="BatchDropZone"
                             IsVisible="{Binding BatchVM.ShowDropZone}"
                             Background="{DynamicResource CardBackgroundBrush}" 
                             CornerRadius="{DynamicResource RadiusSm}" Padding="40"
                             BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="2"
                             HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                            MinHeight="200"
+                            MinHeight="0"
                             DragDrop.AllowDrop="True">
                         <StackPanel Spacing="15" HorizontalAlignment="Center" VerticalAlignment="Center">
                             <shapes:Path Data="M19,13H13V19H11V13H5V11H11V5H13V11H19M12,2A10,10 0 0,1 22,12A10,10 0 0,1 12,22A10,10 0 0,1 2,12A10,10 0 0,1 12,2Z" 
@@ -366,7 +404,7 @@
                     </Border>
                     
                     <!-- EXPLORER VIEW (Visible when folders exist) -->
-                    <Grid Grid.Row="0" ColumnDefinitions="*,*" IsVisible="{Binding BatchVM.HasFolders}"
+                    <Grid x:Name="BatchTrees" Grid.Row="1" ColumnDefinitions="*,*" IsVisible="{Binding BatchVM.HasFolders}"
                           DragDrop.AllowDrop="True">
                          
                         <!-- SOURCE PANEL -->
@@ -384,6 +422,7 @@
                                         <MenuItem Header="Delete Source Folder" Command="{Binding DeleteCommand}" Foreground="{DynamicResource StatusDangerBrush}"/>
                                     </ContextMenu>
                                 </StackPanel.ContextMenu>
+
                                     <TextBlock Text="SOURCE" Classes="Bold" FontSize="9" Foreground="{DynamicResource TextMutedBrush}" LetterSpacing="1" VerticalAlignment="Center"/>
                                     <TextBlock Text="{Binding BatchVM.HeaderSourceName}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" MaxWidth="320" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding BatchVM.SelectedBatchItem.SourcePath}"/>
                                 </StackPanel>
@@ -609,7 +648,7 @@
                                                         <!-- Double Click Behavior -->
                                                         <Interaction.Behaviors>
                                                             <EventTriggerBehavior EventName="DoubleTapped">
-                                                                <InvokeCommandAction Command="{Binding DataContext.BatchVM.CopyMasterFileCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                <InvokeCommandAction Command="{Binding #Root.DataContext.BatchVM.CopyMasterFileCommand}"
                                                                                      CommandParameter="{Binding}"/>
                                                             </EventTriggerBehavior>
                                                         </Interaction.Behaviors>
@@ -918,7 +957,7 @@
                                                     <Grid ColumnDefinitions="Auto,*" Background="Transparent" ToolTip.Tip="{Binding FullPath}">
                                                         <Interaction.Behaviors>
                                                             <EventTriggerBehavior EventName="DoubleTapped">
-                                                                <InvokeCommandAction Command="{Binding DataContext.BatchVM.CopyMasterFileCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                <InvokeCommandAction Command="{Binding #Root.DataContext.BatchVM.CopyMasterFileCommand}"
                                                                                      CommandParameter="{Binding}"/>
                                                             </EventTriggerBehavior>
                                                         </Interaction.Behaviors>
@@ -998,18 +1037,19 @@
                     </Grid>
                     
                     <!-- NEW FOOTER LAYOUT (REDESIGNED) -->
-                    <Border Grid.Row="1" Margin="0,10,0,0" 
+                    <Border x:Name="BatchFooter" Grid.Row="2" Margin="0,10,0,0"
                             Background="{DynamicResource CardBackgroundBrush}" 
-                            CornerRadius="{DynamicResource RadiusSm}" Padding="15,10"
-                            BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="1,1,1,0"
-                            IsVisible="{Binding BatchVM.HasFolders}">
-                            <Grid ColumnDefinitions="*, Auto" VerticalAlignment="Center">
+                            CornerRadius="{DynamicResource RadiusSm}" Padding="12,8"
+                            BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="1,1,1,0">
+                            <Grid x:Name="BatchScriptRow" ColumnDefinitions="*,2*" ColumnSpacing="8" VerticalAlignment="Center">
+                            <!-- Scripts remain scrollable; school picker replaces the old utility slot. -->
                                 <!-- Horizontal Scrollable Master Buttons -->
-                                <ScrollViewer Grid.Column="0" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled" Margin="0,0,10,0" VerticalAlignment="Center">
+                                <Grid Grid.Column="0" Margin="0,0,10,0" ClipToBounds="True">
+                                <ScrollViewer x:Name="BatchScriptsScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" VerticalAlignment="Center">
                                     <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         
                                         <!-- Master ItemsControl -->
-                                        <ItemsControl ItemsSource="{Binding BatchVM.MasterScriptOrderList}">
+                                        <ItemsControl x:Name="BatchScripts" ItemsSource="{Binding BatchVM.MasterScriptOrderList}">
                                             <ItemsControl.ItemsPanel>
                                                 <ItemsPanelTemplate>
                                                     <WrapPanel Orientation="Horizontal" VerticalAlignment="Center" />
@@ -1047,26 +1087,28 @@
                                         </ItemsControl>
                                     </WrapPanel>
                                 </ScrollViewer>
+                                <Border x:Name="BatchScriptsLeftCue" Width="12" HorizontalAlignment="Left" IsVisible="False" IsHitTestVisible="False">
+                                    <Border.Background><LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%"><GradientStop Color="#60000000" Offset="0"/><GradientStop Color="#00000000" Offset="1"/></LinearGradientBrush></Border.Background>
+                                </Border>
+                                <Border x:Name="BatchScriptsRightCue" Width="12" HorizontalAlignment="Right" IsVisible="False" IsHitTestVisible="False">
+                                    <Border.Background><LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%"><GradientStop Color="#00000000" Offset="0"/><GradientStop Color="#60000000" Offset="1"/></LinearGradientBrush></Border.Background>
+                                </Border>
+                                </Grid>
                                 
-                                <!-- Utility Buttons (Right) -->
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                    <!-- Refresh Source & Output -->
-                                    <Button Classes="secondary" Command="{Binding BatchVM.RefreshCommand}"
-                                            Width="32" Height="32" Padding="0"
-                                            VerticalAlignment="Center"
-                                            CornerRadius="{DynamicResource RadiusSm}" ToolTip.Tip="Refresh Source &amp; Output">
-                                        <PathIcon Data="{StaticResource IconRefresh}" Width="16" Height="16"
-                                                  Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                    </Button>
-                                    
-                                    <!-- Clear Button -->
-                                    <Button Classes="secondary" Command="{Binding BatchVM.ClearCommand}" 
-                                            Width="32" Height="32" Padding="0"
-                                            VerticalAlignment="Center"
-                                            CornerRadius="{DynamicResource RadiusSm}" ToolTip.Tip="Clear All">
-                                        <PathIcon Data="{StaticResource IconTrash}" Width="16" Height="16" Foreground="{DynamicResource AccentRedBrush}"/>
-                                    </Button>
-                                </StackPanel>
+                    <Grid x:Name="BatchSchoolRow" Grid.Column="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4" VerticalAlignment="Center">
+                        <ComboBox x:Name="BatchSchoolPicker" ItemsSource="{Binding BatchVM.Regular.WorkingSet}"
+                                  SelectedItem="{Binding BatchVM.Regular.SelectedWorkingSchool, Mode=TwoWay}"
+                                  DropDownOpened="OnBatchSchoolDropDownOpened" SelectionChanged="OnBatchSchoolSelectionChanged"
+                                  HorizontalAlignment="Stretch" MinWidth="80" PlaceholderText="Pilih sekolah output"
+                                  ToolTip.Tip="{Binding BatchVM.Regular.WorkspaceNotice}">
+                            <ComboBox.ItemTemplate><DataTemplate x:DataType="services:ForjaSchoolRow"><TextBlock Text="{Binding Sekolah}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Path}"/></DataTemplate></ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <Button Grid.Column="1" Command="{Binding BatchVM.Regular.RefreshWorkingSetCommand}" x:Name="BatchSchoolRefresh" Classes="docTool" ToolTip.Tip="Refresh sekolah output"><PathIcon Data="{StaticResource IconRefresh}" Classes="sm"/></Button>
+                        <Button Grid.Column="2" Command="{Binding BatchVM.Regular.RemoveWorkingSchoolCommand}" x:Name="BatchSchoolRemove" Classes="docTool" ToolTip.Tip="Hapus dari Kelola saja; file tetap ada">
+                            <PathIcon Data="{StaticResource IconX}" Classes="sm"/>
+                        </Button>
+
+                    </Grid>
                             </Grid>
                     </Border>
                 </Grid>
@@ -1280,30 +1322,196 @@
                 </Grid>
         </Grid>
     </Grid>
+        </Border>
 
     <!-- RESIZE HANDLE (Manual drag) -->
-    <Border Grid.Column="1" Width="6" Background="Transparent" 
+    <Border Grid.Column="1" Width="8" Margin="0,8,0,8" Background="Transparent"
             Cursor="SizeWestEast"
             IsVisible="{Binding IsLogPanelOpen}"
             x:Name="LogPanelResizeHandle"
             PointerPressed="OnResizeHandlePressed"
             PointerMoved="OnResizeHandleMoved"
             PointerReleased="OnResizeHandleReleased">
-        <Border Width="2" HorizontalAlignment="Center" VerticalAlignment="Stretch"
-                Background="{DynamicResource SeparatorBrush}"
-                IsHitTestVisible="False"/>
         <Border.Styles>
             <Style Selector="Border#LogPanelResizeHandle:pointerover">
-                <Setter Property="Background" Value="{DynamicResource AccentColorBrush}"/>
-                <Setter Property="Opacity" Value="0.4"/>
+                <Setter Property="Background" Value="{DynamicResource BgHoverBrush}"/>
             </Style>
         </Border.Styles>
     </Border>
 
-    <!-- LOG PANEL -->
-    <views:LogPanelSidebar Grid.Column="2" x:Name="LogPanel" Width="{Binding LogPanelWidth}" MinWidth="180"
-                           IsVisible="{Binding IsLogPanelOpen}" 
-                           VerticalAlignment="Stretch"/>
+    <!-- LOG PANEL (kartu rounded terpisah dari dashboard; celah 8px = separator) -->
+    <Border Grid.Column="2" Margin="0,8,8,8" Background="{DynamicResource TerminalBackgroundBrush}"
+            BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="1"
+            CornerRadius="{DynamicResource RadiusLg}" ClipToBounds="True"
+            IsVisible="{Binding IsLogPanelOpen}">
+        <views:LogPanelSidebar x:Name="LogPanel" Width="{Binding LogPanelWidth}" MinWidth="180"
+                               VerticalAlignment="Stretch"/>
+    </Border>
+
+    <!-- PROFILE DROPDOWN OVERLAY (in-window, no Flyout/Popup) -->
+    <Grid x:Name="ProfileDropdownOverlay" Grid.ColumnSpan="3"
+          ZIndex="900" IsVisible="False">
+        <!-- Transparent outside-click dismiss layer; only hit-testable while open. -->
+        <Border x:Name="ProfileDropdownDismissLayer" Background="Transparent"
+                PointerPressed="OnProfileOverlayDismissPressed"/>
+            <Border x:Name="ProfileDropdownSurface" Classes="profileSurface" Tag="{DynamicResource ProfileFlyoutStyle}"
+                    Background="{DynamicResource CardBackgroundBrush}"
+                    BoxShadow="{DynamicResource ApplicationSurfaceShadow}"
+                    ClipToBounds="True"
+                    HorizontalAlignment="Left" VerticalAlignment="Top"
+                    Margin="12,13,0,0">
+                <Grid RowDefinitions="Auto,*">
+                    <!-- The original nav avatar is visible through the overlay aperture.
+                         Only identity text lives here; no duplicate avatar control. -->
+                    <Button x:Name="ProfileFlyoutHeaderToggle" Grid.Row="0" Classes="profileHeaderButton"
+                            Padding="0" Margin="0" BorderThickness="0"
+                            Click="OnProfileHeaderClick" ToolTip.Tip="Tutup menu profil">
+                        <Border x:Name="ProfileFlyoutHeader" Padding="64,8,12,12">
+                            <Grid ColumnDefinitions="0,*">
+                                <StackPanel Grid.Column="1" Margin="0" Spacing="3" VerticalAlignment="Center">
+                                    <TextBlock x:Name="ProfileFlyoutWorkspace" Text="PERSONAL WORKSPACE"
+                                               FontSize="9" LetterSpacing="1.3"
+                                               Foreground="{DynamicResource AccentBlueBrush}" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="ProfileFlyoutUserName" Text="{Binding UserName}"
+                                               FontSize="17" FontWeight="Bold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                               TextWrapping="Wrap" TextTrimming="None"/>
+                                    <Grid ColumnDefinitions="Auto,*" Margin="0,1,0,0">
+                                        <Border Width="6" Height="6" CornerRadius="3" Background="{DynamicResource StatusSuccessBrush}"
+                                                VerticalAlignment="Center" IsVisible="{Binding IsOnline}"/>
+                                        <TextBlock x:Name="ProfileFlyoutGreeting" Grid.Column="1" Text="{Binding Greeting}"
+                                                   FontSize="11"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                                    </Grid>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </Button>
+
+                    <!-- Body scrolls only when the viewport is too short for the full menu
+                         (e.g. pending update banner at 800x340); the header avatar stays fixed. -->
+                    <ScrollViewer x:Name="ProfileFlyoutBodyScroll" Grid.Row="1"
+                                  HorizontalScrollBarVisibility="Disabled"
+                                  VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                    <Separator x:Name="ProfileFlyoutHeaderDivider" Margin="14,0,14,2" Opacity="0.7"/>
+
+                    <!-- UPDATE BANNER -->
+                    <Button x:Name="ProfileFlyoutUpdateButton" Classes="profileMenuItem" Margin="8,0,8,2"
+                            IsVisible="{Binding HasPendingUpdate}"
+                            Command="{Binding OpenPendingUpdateCommand}"
+                            ToolTip.Tip="Buka detail pembaruan">
+                        <Border Background="{DynamicResource AccentLowOpacityBrush}" CornerRadius="10" Padding="12,0">
+                            <Grid ColumnDefinitions="Auto,*,Auto">
+                                <Border Width="26" Height="26" CornerRadius="8"
+                                        Background="{DynamicResource AccentBlueBrush}" VerticalAlignment="Center">
+                                    <PathIcon Data="{StaticResource IconDownload}" Width="14" Height="14"
+                                              Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center" Spacing="1">
+                                    <TextBlock Text="Pembaruan tersedia" FontSize="12" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                    <TextBlock Text="{Binding PendingUpdateVersion, StringFormat='Versi {0}'}" FontSize="10"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                </StackPanel>
+                                <PathIcon Grid.Column="2" Data="{StaticResource IconChevronRight}" Width="14" Height="14"
+                                          Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+                    </Button>
+
+                    <!-- WORKSPACE -->
+                    <TextBlock Text="WORKSPACE" Classes="profileSectionLabel" FontSize="9" LetterSpacing="1.2" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+                    <StackPanel Margin="8,0,8,0" Spacing="1">
+                        <ToggleButton x:Name="ProfileFlyoutSidePanelToggle" Classes="profileMenuItem profileAction" Click="OnTerminalToggleClick"
+                                      IsChecked="{Binding IsLogPanelOpen, Mode=OneWay}">
+                            <Grid ColumnDefinitions="Auto,*,Auto" Margin="12,0">
+                                <Border Classes="profileIcon" Width="26" Height="26" CornerRadius="8" Background="{DynamicResource BgInputBrush}" VerticalAlignment="Center">
+                                    <PathIcon Data="{StaticResource IconTerminal}" Width="14" Height="14"
+                                              Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <TextBlock Grid.Column="1" Text="Side Panel" FontSize="12.5" Margin="10,0,0,0"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                                <Border Grid.Column="2" Width="32" Height="18" CornerRadius="9"
+                                        Background="{DynamicResource SeparatorBrush}" VerticalAlignment="Center">
+                                    <Panel>
+                                        <Border CornerRadius="9" Background="{DynamicResource AccentBlueBrush}" IsVisible="{Binding IsLogPanelOpen}"/>
+                                        <Border Width="12" Height="12" CornerRadius="6" Background="#FFFFFF"
+                                                BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="1"
+                                                HorizontalAlignment="Left" VerticalAlignment="Center" Margin="3,0,0,0"
+                                                IsVisible="{Binding !IsLogPanelOpen}"/>
+                                        <Border Width="12" Height="12" CornerRadius="6" Background="#FFFFFF"
+                                                BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="1"
+                                                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,3,0"
+                                                IsVisible="{Binding IsLogPanelOpen}"/>
+                                    </Panel>
+                                </Border>
+                            </Grid>
+                        </ToggleButton>
+                        <Button x:Name="ProfileFlyoutSettingsButton" Classes="profileMenuItem profileAction" Click="OnSettingsClick">
+                            <Grid ColumnDefinitions="Auto,*" Margin="12,0">
+                                <Border Classes="profileIcon" Width="26" Height="26" CornerRadius="8" Background="{DynamicResource BgInputBrush}" VerticalAlignment="Center">
+                                    <PathIcon Data="{StaticResource IconSettings}" Width="14" Height="14"
+                                              Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <TextBlock Grid.Column="1" Text="Settings" FontSize="12.5" Margin="10,0,0,0"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Button>
+                        <Button x:Name="ProfileFlyoutReportBugButton" Classes="profileMenuItem profileAction" Click="OnReportBugClick">
+                            <Grid ColumnDefinitions="Auto,*" Margin="12,0">
+                                <Border Classes="profileIcon" Width="26" Height="26" CornerRadius="8" Background="{DynamicResource BgInputBrush}" VerticalAlignment="Center">
+                                    <PathIcon Data="{StaticResource IconBug}" Width="14" Height="14"
+                                              Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <TextBlock Grid.Column="1" Text="Laporkan Bug" FontSize="12.5" Margin="10,0,0,0"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Button>
+                    </StackPanel>
+
+                    <Separator Margin="14,8,14,4"/>
+
+                    <!-- ACCOUNT -->
+                    <TextBlock Text="ACCOUNT" Classes="profileSectionLabel" FontSize="9" LetterSpacing="1.2" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+                    <Button x:Name="ProfileFlyoutLogoutButton" Classes="profileMenuItem profileAction" Margin="8,0,8,4" Click="OnLogoutClick">
+                        <Grid ColumnDefinitions="Auto,*" Margin="12,0">
+                            <Border Width="26" Height="26" CornerRadius="8" Background="#26EF4444" VerticalAlignment="Center">
+                                <PathIcon Data="{StaticResource IconLogout}" Width="14" Height="14"
+                                          Foreground="{DynamicResource AccentRedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <TextBlock Grid.Column="1" Text="Log Out" FontSize="12.5" FontWeight="SemiBold" Margin="10,0,0,0"
+                                       Foreground="{DynamicResource AccentRedBrush}" VerticalAlignment="Center"/>
+                        </Grid>
+                    </Button>
+
+                    <Button x:Name="ProfileFlyoutCheckUpdateButton" Classes="profileFooter"
+                            Command="{Binding CheckForUpdatesNowCommand}" IsEnabled="{Binding !IsCheckingUpdate}"
+                            Background="{DynamicResource AppBackgroundBrush}" BorderThickness="0"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Cursor="Hand"
+                            Padding="10,7" ToolTip.Tip="Cek pembaruan sekarang"
+                            AutomationProperties.Name="Check for updates">
+                        <Button.Styles>
+                            <Style Selector="Button.profileFooter:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+                                <Setter Property="Background" Value="{DynamicResource MenuHoverBrush}"/>
+                            </Style>
+                        </Button.Styles>
+                        <StackPanel Orientation="Horizontal" Spacing="5" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <PathIcon Data="{StaticResource IconRefresh}" Width="11" Height="11"
+                                      Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"
+                                      IsVisible="{Binding !IsCheckingUpdate}"/>
+                            <TextBlock Text="{Binding ProfileFooterText}" FontSize="9" LetterSpacing="0.8"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"
+                                       TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </Button>
+                    </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Border>    </Grid>
 
     <!-- PROFILE PICTURE VIEWER OVERLAY -->
     <Grid Grid.ColumnSpan="3"

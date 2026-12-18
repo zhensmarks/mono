@@ -1,4 +1,4 @@
-using Microsoft.Data.Sqlite;
+﻿using Microsoft.Data.Sqlite;
 using BMachine.SDK;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -42,6 +42,32 @@ public class ScriptOrderItem
 public partial class SettingsViewModel : ObservableObject
 {
     private readonly IDatabase? _database;
+    public const string SidebarWidthKey = "Settings.Sidebar.Width";
+    public const double DefaultSidebarWidth = 282;
+    [ObservableProperty] private double _sidebarWidth = DefaultSidebarWidth;
+    public Task SidebarWidthSaveTask { get; private set; } = Task.CompletedTask;
+
+    public async Task LoadSidebarWidthAsync()
+    {
+        var stored = _database == null ? null : await _database.GetAsync<string>(SidebarWidthKey);
+        SidebarWidth = double.TryParse(stored, System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out var width)
+            && double.IsFinite(width) && width >= 64 && width <= 420 ? width : DefaultSidebarWidth;
+    }
+
+    public Task SaveSidebarWidthAsync()
+    {
+        var width = double.IsFinite(SidebarWidth) ? Math.Clamp(SidebarWidth, 64, 420) : DefaultSidebarWidth;
+        var previous = SidebarWidthSaveTask;
+        return SidebarWidthSaveTask = SaveAfterAsync(previous, width);
+    }
+
+    private async Task SaveAfterAsync(Task previous, double width)
+    {
+        await previous;
+        if (_database != null) await _database.SetAsync(SidebarWidthKey,
+            width.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
     private readonly Action? _navigateBack;
     private readonly IThemeService? _themeService;
     private readonly ILanguageService? _languageService;
@@ -86,7 +112,7 @@ public partial class SettingsViewModel : ObservableObject
         {
             if (string.IsNullOrEmpty(value) || value == "default")
             {
-                AvatarImage = null;
+                AvatarImage = LoadPresetBitmap("avatar_ink.png");
                 _database?.SetAsync("User.Avatar", "default");
                 WeakReferenceMessenger.Default.Send(new ProfileUpdatedMessage(UserName, "default"));
                 return;
@@ -135,6 +161,18 @@ public partial class SettingsViewModel : ObservableObject
             }
         }
         catch { AvatarImage = null; }
+    }
+
+    private static Avalonia.Media.Imaging.Bitmap? LoadPresetBitmap(string filename)
+    {
+        foreach (var asm in new[] { "BMachine.UI", "BMachine.App", "BMachine" })
+        {
+            var uri = new Uri($"avares://{asm}/Assets/Avatars/{filename}");
+            if (!Avalonia.Platform.AssetLoader.Exists(uri)) continue;
+            try { return new Avalonia.Media.Imaging.Bitmap(Avalonia.Platform.AssetLoader.Open(uri)); }
+            catch { }
+        }
+        return null;
     }
 
     public event Action? OpenAvatarSelectionRequested;
@@ -366,6 +404,33 @@ public partial class SettingsViewModel : ObservableObject
         }
     }
 
+    [ObservableProperty] private string _settingsSearchQuery = "";
+
+    partial void OnSettingsSearchQueryChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsGeneralVisible));
+        OnPropertyChanged(nameof(IsAppearanceVisible));
+        OnPropertyChanged(nameof(IsAccountVisible));
+        OnPropertyChanged(nameof(IsExtensionsVisible));
+        OnPropertyChanged(nameof(IsScriptsManagerVisible));
+        OnPropertyChanged(nameof(IsPathsVisible));
+        OnPropertyChanged(nameof(IsAboutVisible));
+    }
+
+    private bool SettingsMatches(string keywords)
+    {
+        var query = SettingsSearchQuery.Trim();
+        return query.Length == 0 || keywords.Contains(query, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public bool IsGeneralVisible => SettingsMatches("General Umum Language Profile Shortcut Filter Data Dashboard");
+    public bool IsAppearanceVisible => SettingsMatches("Appearance Tampilan Theme Warna Color Widget Density Animation");
+    public bool IsAccountVisible => SettingsMatches("Account Akun Trello Google Board Refresh Integration");
+    public bool IsExtensionsVisible => SettingsMatches("Extensions Plugin Addon Dynamic Island Buleen");
+    public bool IsScriptsManagerVisible => SettingsMatches("Script Manager Skrip Action Master Radial Menu");
+    public bool IsPathsVisible => SettingsMatches("Paths Path Folder Lokasi");
+    public bool IsAboutVisible => SettingsMatches("About Info Update Version GitHub");
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsGeneralSelected))]
     [NotifyPropertyChangedFor(nameof(IsAppearanceSelected))]
@@ -418,6 +483,52 @@ public partial class SettingsViewModel : ObservableObject
     // Sub-ViewModels
     public PathSettingsViewModel? PathSettingsVM { get; private set; }
     public ExplorerSettingsViewModel? ExplorerSettingsVM { get; private set; }
+
+    public IReadOnlyList<IconPack> IconPackOptions => IconService.Catalog.Packs;
+
+    [ObservableProperty] private IconPack? _selectedIconPackOption;
+
+    partial void OnSelectedIconPackOptionChanged(IconPack? value)
+    {
+        if (!_isInitializing && value != null)
+            _database?.SetAsync("Settings.IconPack", value.Id);
+        RaiseIconPackProperties();
+    }
+
+    private StreamGeometry? PackIcon(string name)
+    {
+        var pack = SelectedIconPackOption?.Id ?? "hairline";
+        return IconService.Resolve($"RustIcon:{pack}:{name}")
+            ?? IconService.Resolve($"RustIcon:lucide:{name}")
+            ?? IconService.Resolve($"RustIcon:hairline:{name}");
+    }
+
+    public StreamGeometry? SidebarIconGeneral => PackIcon("settings");
+    public StreamGeometry? SidebarIconAppearance => PackIcon("sun");
+    public StreamGeometry? SidebarIconAccount => PackIcon("grid");
+    public StreamGeometry? SidebarIconExtensions => PackIcon("puzzle");
+    public StreamGeometry? SidebarIconScriptManager => PackIcon("zap");
+    public StreamGeometry? SidebarIconPaths => PackIcon("folder-open");
+    public StreamGeometry? SidebarIconAbout => PackIcon("info");
+    public StreamGeometry? PreviewIconHome => PackIcon("home");
+    public StreamGeometry? PreviewIconSettings => PackIcon("settings");
+    public StreamGeometry? PreviewIconSearch => PackIcon("search");
+    public StreamGeometry? PreviewIconBell => PackIcon("bell");
+
+    private void RaiseIconPackProperties()
+    {
+        OnPropertyChanged(nameof(SidebarIconGeneral));
+        OnPropertyChanged(nameof(SidebarIconAppearance));
+        OnPropertyChanged(nameof(SidebarIconAccount));
+        OnPropertyChanged(nameof(SidebarIconExtensions));
+        OnPropertyChanged(nameof(SidebarIconScriptManager));
+        OnPropertyChanged(nameof(SidebarIconPaths));
+        OnPropertyChanged(nameof(SidebarIconAbout));
+        OnPropertyChanged(nameof(PreviewIconHome));
+        OnPropertyChanged(nameof(PreviewIconSettings));
+        OnPropertyChanged(nameof(PreviewIconSearch));
+        OnPropertyChanged(nameof(PreviewIconBell));
+    }
 
     public IReadOnlyList<AppearancePalette> AppearancePalettes => AppearancePalette.All;
 
@@ -798,6 +909,9 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool _isFolderLockVisible = true;
     [ObservableProperty] private bool _isPointVisible = true; // For Point/GSheet
     [ObservableProperty] private bool _isOutputExplorerVisible = true; // For Output Explorer nav tab
+    [ObservableProperty] private bool _isMasterTabEnabled = true;
+    [ObservableProperty] private bool _isDocTabEnabled = true;
+    [ObservableProperty] private bool _isToneTabEnabled = true;
 
 
 
@@ -805,10 +919,13 @@ public partial class SettingsViewModel : ObservableObject
     partial void OnIsFolderLockVisibleChanged(bool value) => SaveAndNotifyDashboard("Settings.Dash.Lock", value);
     partial void OnIsPointVisibleChanged(bool value) => SaveAndNotifyDashboard("Settings.Dash.Point", value);
     partial void OnIsOutputExplorerVisibleChanged(bool value) => SaveAndNotifyDashboard("Settings.Dash.Explorer", value);
+    partial void OnIsMasterTabEnabledChanged(bool value) => SaveAndNotifyDashboard("Settings.Panel.Master", value);
+    partial void OnIsDocTabEnabledChanged(bool value) => SaveAndNotifyDashboard("Settings.Panel.Doc", value);
+    partial void OnIsToneTabEnabledChanged(bool value) => SaveAndNotifyDashboard("Settings.Panel.Tone", value);
 
     private void SaveAndNotifyDashboard(string key, bool value)
     {
-        if (_isInitializing) return;
+        if (_isInitializing || _isApplyingWorkspace) return;
         _database?.SetAsync(key, value.ToString());
         
         // Notify Dashboard via Messenger
@@ -816,6 +933,82 @@ public partial class SettingsViewModel : ObservableObject
         
         // Also send general update just in case
         CommunityToolkit.Mvvm.Messaging.WeakReferenceMessenger.Default.Send(new Messages.DashboardVisibilityChangedMessage());
+    }
+
+    private WorkspacePreset CaptureWorkspace() => new(IsBatchVisible, IsFolderLockVisible, IsPointVisible,
+        IsOutputExplorerVisible, IsMasterTabEnabled, IsDocTabEnabled, IsToneTabEnabled);
+
+    [RelayCommand]
+    private Task SaveWorkspacePreset() => RunWorkspaceOperation(async database =>
+    {
+        await new WorkspacePresetService(database).SaveAsync(CaptureWorkspace());
+        StatusMessage = "Workspace preset Default saved (visibility only).";
+    });
+
+    [RelayCommand]
+    private Task RestoreWorkspacePreset() => RunWorkspaceOperation(async database =>
+    {
+        var preset = await new WorkspacePresetService(database).RestoreAsync();
+        if (preset == null)
+        {
+            StatusMessage = "Workspace preset Default is missing or invalid; nothing changed.";
+            return;
+        }
+        await ApplyWorkspaceAsync(database, preset);
+        StatusMessage = "Workspace preset Default restored.";
+    });
+
+    [RelayCommand]
+    private Task ResetWorkspace() => RunWorkspaceOperation(async database =>
+    {
+        await ApplyWorkspaceAsync(database, WorkspacePreset.Default);
+        StatusMessage = "Workspace reset: all seven sections visible. Saved preset kept.";
+    });
+
+    private async Task RunWorkspaceOperation(Func<IDatabase, Task> operation)
+    {
+        await _workspaceGate.WaitAsync();
+        try
+        {
+            await InitializationTask;
+            if (_database == null) StatusMessage = "Workspace storage unavailable.";
+            else await operation(_database);
+        }
+        catch (Exception ex) { StatusMessage = $"Workspace operation failed: {ex.Message}"; }
+        finally
+        {
+            IsStatusVisible = true;
+            _workspaceGate.Release();
+        }
+    }
+
+    private async Task ApplyWorkspaceAsync(IDatabase database, WorkspacePreset preset)
+    {
+        // Persist explicitly and await all writes before publishing the new UI state.
+        // Do not trigger the legacy fire-and-forget toggle callbacks during apply.
+        var values = new (string Key, bool Value)[]
+        {
+            ("Settings.Dash.Batch", preset.Batch), ("Settings.Dash.Lock", preset.Locker),
+            ("Settings.Dash.Point", preset.Point), ("Settings.Dash.Explorer", preset.Explorer),
+            ("Settings.Panel.Master", preset.Master), ("Settings.Panel.Doc", preset.Doc),
+            ("Settings.Panel.Tone", preset.Tone)
+        };
+        foreach (var (key, value) in values) await database.SetAsync(key, value.ToString());
+        _isApplyingWorkspace = true;
+        try
+        {
+            IsBatchVisible = preset.Batch;
+            IsFolderLockVisible = preset.Locker;
+            IsPointVisible = preset.Point;
+            IsOutputExplorerVisible = preset.Explorer;
+            IsMasterTabEnabled = preset.Master;
+            IsDocTabEnabled = preset.Doc;
+            IsToneTabEnabled = preset.Tone;
+        }
+        finally { _isApplyingWorkspace = false; }
+        foreach (var (key, value) in values)
+            WeakReferenceMessenger.Default.Send(new SettingsChangedMessage(key, value.ToString()));
+        WeakReferenceMessenger.Default.Send(new DashboardVisibilityChangedMessage());
     }
 
     // Google Sheet Dropdown Options
@@ -884,11 +1077,12 @@ public partial class SettingsViewModel : ObservableObject
         Action navigateBack, 
         ILanguageService? languageService = null, 
         INotificationService? notificationService = null,
-        BMachine.Core.Platform.IPlatformService? platformService = null)
+        BMachine.Core.Platform.IPlatformService? platformService = null,
+        ThemeService? themeService = null)
     {
         _database = database;
         _navigateBack = navigateBack;
-        _themeService = new ThemeService(database); 
+        _themeService = themeService ?? new ThemeService(database); 
         _languageService = languageService; // Fixed duplication
         _platformService = platformService ?? BMachine.Core.Platform.PlatformServiceFactory.Get();
 
@@ -913,8 +1107,7 @@ public partial class SettingsViewModel : ObservableObject
         
         // _isInitializing = true; // Implicitly true from field init
         
-        LoadSettings();
-        _ = LoadNavSettings();
+        InitializationTask = LoadSettings();
         _ = LoadNavSettings();
         _ = LoadUserProfileAsync();
         _ = LoadAllScriptsAsync();
@@ -945,7 +1138,10 @@ public partial class SettingsViewModel : ObservableObject
         }
     }
     
+    public Task InitializationTask { get; private set; } = Task.CompletedTask;
     private bool _isInitializing = true;
+    private bool _isApplyingWorkspace;
+    private readonly System.Threading.SemaphoreSlim _workspaceGate = new(1, 1);
     
     // --- Widget Colors (Advanced) ---
     [ObservableProperty] 
@@ -998,6 +1194,62 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] 
     [NotifyPropertyChangedFor(nameof(CustomAccentHex))]
     private Color _customAccentColor = Color.Parse("#3b82f6");
+
+    public string[] ApplicationStyles { get; } = { "Default", "Ink", "Sakuga" }; 
+    [ObservableProperty] private string _applicationStyle = "Default";
+    public Task ApplicationStyleChangeTask { get; private set; } = Task.CompletedTask;
+    partial void OnApplicationStyleChanged(string value)
+    {
+        if (_isInitializing) return;
+        if (_themeService is ThemeService service)
+            ApplicationStyleChangeTask = ApplyApplicationStyleAsync(service, value);
+    }
+
+    public string[] MenuStyles { get; } = { "Default", "Ink", "Compact" };
+    [ObservableProperty] private string _profileFlyoutStyle = "Default";
+    partial void OnProfileFlyoutStyleChanged(string value) => SetMenuStyle(nameof(ProfileFlyoutStyle), value);
+    [ObservableProperty] private string _radialMenuStyle = "Default";
+    partial void OnRadialMenuStyleChanged(string value) => SetMenuStyle(nameof(RadialMenuStyle), value);
+
+    private void SetMenuStyle(string key, string value)
+    {
+        if (!Array.Exists(MenuStyles, option => option == value)) return;
+        if (Application.Current is { } app) app.Resources[key] = value;
+        _database?.SetAsync("Settings.Appearance." + key, value);
+    }
+
+    public IReadOnlyList<RadialSubmenuDisplayOption> RadialSubmenuDisplayOptions { get; } = new[]
+    {
+        new RadialSubmenuDisplayOption(RadialSubmenuDisplay.Auto, "Otomatis (seperti sekarang)"),
+        new RadialSubmenuDisplayOption(RadialSubmenuDisplay.Text, "Hanya teks"),
+        new RadialSubmenuDisplayOption(RadialSubmenuDisplay.Icon, "Hanya ikon")
+    };
+
+    [ObservableProperty] private RadialSubmenuDisplayOption? _selectedRadialSubmenuDisplayOption;
+    partial void OnSelectedRadialSubmenuDisplayOptionChanged(RadialSubmenuDisplayOption? value)
+    {
+        var mode = RadialSubmenuDisplay.Normalize(value?.Value);
+        if (value is not null && value.Value != mode)
+            SelectedRadialSubmenuDisplayOption = RadialSubmenuDisplayOptions[0];
+        if (Application.Current is { } app) app.Resources[RadialSubmenuDisplay.ResourceKey] = mode;
+        _database?.SetAsync(RadialSubmenuDisplay.SettingKey, mode);
+        WeakReferenceMessenger.Default.Send(new Messages.RadialSubmenuDisplayChangedMessage(mode));
+    }
+
+    public string[] WidgetPatterns { get; } = { "Doodle", "Rust Doodle", "Dots", "Impulse", "Seigaiha", "None" };
+    public string[] WidgetSurfaces { get; } = { "Solid", "Gradient", "Glass", "Outline", "Gauge" };
+    [ObservableProperty] private string _widgetPattern = "Doodle";
+    [ObservableProperty] private string _widgetSurface = "Outline";
+
+    partial void OnWidgetPatternChanged(string value) => SetWidgetAppearance("Pattern", value, WidgetPatterns);
+    partial void OnWidgetSurfaceChanged(string value) => SetWidgetAppearance("Surface", value, WidgetSurfaces);
+
+    private void SetWidgetAppearance(string key, string value, string[] options)
+    {
+        if (!System.Array.Exists(options, option => option == value)) return;
+        if (Application.Current is { } app) app.Resources["Widget" + key] = value;
+        _database?.SetAsync("Settings.Widget." + key, value);
+    }
 
     partial void OnCustomEditingColorChanged(Color value) => ApplyWidgetColors();
     partial void OnCustomRevisionColorChanged(Color value) => ApplyWidgetColors();
@@ -1372,12 +1624,13 @@ public partial class SettingsViewModel : ObservableObject
         // SelectedAccentColor = AccentColors[0]; // Legacy
     }
 
-    private async void LoadSettings()
+    private async Task LoadSettings()
     {
         _isInitializing = true;
         try 
         {
             if (_database == null) return;
+            await LoadSidebarWidthAsync();
             var name = await _database.GetAsync<string>("User.Name");
             UserName = name ?? "USER";
 
@@ -1390,11 +1643,29 @@ public partial class SettingsViewModel : ObservableObject
             IsStartupAnimationEnabled = string.IsNullOrEmpty(animStr) || bool.Parse(animStr); // Default True
             
             // Load Stat Speed
+            SakugaMotion = await _database.GetAsync<string>("Settings.Appearance.Sakuga.Motion") ?? "Lite";
+            SakugaReducedMotion = await _database.GetAsync<string>("Settings.Appearance.Sakuga.ReducedMotion") == "True";
+            if (_themeService is ThemeService styleService)
+            {
+                await styleService.SetApplicationStyleAsync(await _database.GetAsync<string>(ApplicationAppearance.SettingKey), false);
+                ApplicationStyle = styleService.ApplicationStyle;
+                SakugaLicenseStatus = styleService.Entitlement.Status;
+            }
+            ProfileFlyoutStyle = await _database.GetAsync<string>("Settings.Appearance.ProfileFlyoutStyle") ?? "Default";
+            RadialMenuStyle = await _database.GetAsync<string>("Settings.Appearance.RadialMenuStyle") ?? "Default";
+            var submenuDisplay = RadialSubmenuDisplay.Normalize(
+                await _database.GetAsync<string>(RadialSubmenuDisplay.SettingKey));
+            SelectedRadialSubmenuDisplayOption = RadialSubmenuDisplayOptions.FirstOrDefault(o => o.Value == submenuDisplay)
+                ?? RadialSubmenuDisplayOptions[0];
+            WidgetPattern = SettingsPreloadService.NormalizeWidgetPattern(await _database.GetAsync<string>("Settings.Widget.Pattern"));
+            WidgetSurface = SettingsPreloadService.NormalizeWidgetSurface(await _database.GetAsync<string>("Settings.Widget.Surface"));
             var speedStr = await _database.GetAsync<string>("Settings.StatSpeed");
             if (int.TryParse(speedStr, out int speedIdx)) SelectedStatSpeedIndex = speedIdx;
             
             var densityStr = await _database.GetAsync<string>(Services.UiDensityService.SettingKey);
             SelectedDensityIndex = Services.UiDensityService.Parse(densityStr) switch { Services.UiDensity.Compact => 0, Services.UiDensity.Comfortable => 2, _ => 1 };
+            var iconPackId = await _database.GetAsync<string>("Settings.IconPack");
+            SelectedIconPackOption = IconPackOptions.FirstOrDefault(pack => pack.Id == iconPackId) ?? IconPackOptions.FirstOrDefault();
 
             SelectedAppearancePalette = AppearancePalette.Find(await _database.GetAsync<string>(AppearancePaletteService.SettingKey));
 
@@ -1420,6 +1691,9 @@ public partial class SettingsViewModel : ObservableObject
             IsFolderLockVisible = bool.Parse(await _database.GetAsync<string>("Settings.Dash.Lock") ?? "True");
             IsPointVisible = bool.Parse(await _database.GetAsync<string>("Settings.Dash.Point") ?? "True");
             IsOutputExplorerVisible = bool.Parse(await _database.GetAsync<string>("Settings.Dash.Explorer") ?? "True");
+            IsMasterTabEnabled = bool.Parse(await _database.GetAsync<string>("Settings.Panel.Master") ?? "True");
+            IsDocTabEnabled = bool.Parse(await _database.GetAsync<string>("Settings.Panel.Doc") ?? "True");
+            IsToneTabEnabled = bool.Parse(await _database.GetAsync<string>("Settings.Panel.Tone") ?? "True");
             
             // Load Batch Filter
             var filter = await _database.GetAsync<string>("Settings.Batch.Filter");
@@ -1687,6 +1961,19 @@ public partial class SettingsViewModel : ObservableObject
              Extensions.Add(item);
         }
 
+        var islandPath = Path.Combine(AppContext.BaseDirectory, "extensions", "BMachine.Plugin.Buleen.dll");
+        if (File.Exists(islandPath))
+        {
+            Extensions.Add(new ExtensionItem
+            {
+                Name = "Dynamic Island (Buleen)",
+                Description = "Aktif / nonaktif langsung tanpa restart aplikasi.",
+                FullPath = islandPath,
+                IsEnabled = !File.Exists(islandPath + ".off"),
+                IsBuiltIn = true,
+                ToggleAction = ToggleExtension
+            });
+        }
         OnPropertyChanged(nameof(IsExtensionsEmpty));
     }
 
@@ -1725,32 +2012,81 @@ public partial class SettingsViewModel : ObservableObject
         {
             if (item.IsEnabled)
             {
-                // Enable: Rename .disabled -> .dll
-                if (item.FullPath.EndsWith(".disabled")) 
+                // Enable: marker dihapus / rename .disabled -> .dll, lalu muat live.
+                if (item.IsBuiltIn)
                 {
-                     var newPath = item.FullPath.Substring(0, item.FullPath.Length - 9);
-                     if (File.Exists(newPath)) File.Delete(newPath); // Overwrite?
-                     File.Move(item.FullPath, newPath);
-                     item.FullPath = newPath;
+                    var marker = item.FullPath + ".off";
+                    if (File.Exists(marker)) File.Delete(marker);
                 }
+                else if (item.FullPath.EndsWith(".disabled"))
+                {
+                    var newPath = item.FullPath.Substring(0, item.FullPath.Length - 9);
+                    if (File.Exists(newPath)) File.Delete(newPath);
+                    File.Move(item.FullPath, newPath);
+                    item.FullPath = newPath;
+                }
+                _ = LoadExtensionLiveAsync(item);
             }
             else
             {
-                // Disable: Rename .dll -> .disabled
-                if (!item.FullPath.EndsWith(".disabled"))
+                // Disable: unload dulu dari runtime (sebelum rename untuk extension eksternal),
+                // lalu tandai agar tetap nonaktif saat BMachine dibuka berikutnya.
+                var dllPath = item.FullPath.EndsWith(".disabled")
+                    ? item.FullPath.Substring(0, item.FullPath.Length - 9)
+                    : item.FullPath;
+                var unloaded = BMachine.UI.Services.Bootstrapper.PluginManager?.UnloadPluginBySource(dllPath) == true;
+
+                if (item.IsBuiltIn)
                 {
-                     var newPath = item.FullPath + ".disabled";
-                     if (File.Exists(newPath)) File.Delete(newPath);
-                     File.Move(item.FullPath, newPath);
-                     item.FullPath = newPath;
+                    File.WriteAllText(item.FullPath + ".off", "");
                 }
+                else if (!item.FullPath.EndsWith(".disabled"))
+                {
+                    var newPath = item.FullPath + ".disabled";
+                    if (File.Exists(newPath)) File.Delete(newPath);
+                    File.Move(item.FullPath, newPath);
+                    item.FullPath = newPath;
+                }
+                ShowExtensionStatus(item.Name + (unloaded ? " dinonaktifkan." : " dinonaktifkan (tidak sedang berjalan)."));
             }
         }
         catch (Exception ex) 
         {
             Console.WriteLine($"Error toggling extension: {ex.Message}");
             // Revert UI if failed (simple visual revert)
-            item.IsEnabled = !item.IsEnabled; 
+            item.IsEnabled = !item.IsEnabled;
+            ShowExtensionStatus("Gagal menerapkan extension: " + ex.Message);
+        }
+    }
+
+    private void ShowExtensionStatus(string message)
+    {
+        StatusMessage = message;
+        IsStatusVisible = true;
+        _ = HideStatusAfterAsync();
+    }
+
+    private async Task LoadExtensionLiveAsync(ExtensionItem item)
+    {
+        try
+        {
+            var manager = BMachine.UI.Services.Bootstrapper.PluginManager;
+            if (manager == null) return;
+            if (manager.FindPluginBySource(item.FullPath) != null)
+            {
+                ShowExtensionStatus(item.Name + " aktif.");
+                return;
+            }
+            var plugin = await manager.LoadPluginFromDllAsync(item.FullPath);
+            ShowExtensionStatus(plugin != null
+                ? item.Name + " aktif."
+                : item.Name + " gagal dimuat.");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error enabling extension: {ex.Message}");
+            item.IsEnabled = false;
+            ShowExtensionStatus("Gagal mengaktifkan extension: " + ex.Message);
         }
     }
     
@@ -1772,6 +2108,7 @@ public partial class SettingsViewModel : ObservableObject
         [ObservableProperty] private string _version = "";
         [ObservableProperty] private string _author = "";
         [ObservableProperty] private bool _isEnabled;
+        public bool IsBuiltIn { get; init; }
         public string FullPath { get; set; } = "";
         
         public Action<ExtensionItem>? ToggleAction { get; set; }
@@ -2510,7 +2847,8 @@ public partial class SettingsViewModel : ObservableObject
                 ShortCode = cfg?.Code ?? "",
                 IconKey = cfg?.IconKey ?? "",
                 Type = "MEMBER",
-                PickIconFunc = PickIconAsync
+                PickIconFunc = PickIconAsync,
+                PickSelectedIconFunc = PickIconAsync
             };
 
             item.OnSaveRequested += (newName, newCode, newIcon) =>
@@ -3221,11 +3559,14 @@ public partial class SettingsViewModel : ObservableObject
         catch { }
     }
 
+    private readonly System.Threading.SemaphoreSlim _scriptLoadGate = new(1, 1);
+
     public async Task LoadAllScriptsAsync()
     {
-        await Task.Run(async () => 
+        await _scriptLoadGate.WaitAsync();
+        try 
         {
-            LoadMetadata(); // This is synchronous IO but running in Task.Run now
+            await Task.Run(LoadMetadata);
             
             // Note: We should probably run these sequentially if they share state or parallel if independent.
             // But updating UI needs to be sync.
@@ -3237,10 +3578,13 @@ public partial class SettingsViewModel : ObservableObject
             await LoadScriptsForAsync(ActionScripts, Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Scripts"), "*.pyw", append: true);
             
             // Sort ActionItems and mark pagination (Page 1 vs Page 2 for Radial Menu)
-            var sortedAction = ActionScripts.OrderBy(x => _scriptAliases.ContainsKey(x.OriginalName) ? _scriptAliases[x.OriginalName].Order : 9999).ThenBy(x => x.Name).ToList();
-            ActionScripts.Clear();
-            foreach (var item in sortedAction) ActionScripts.Add(item);
-            UpdateActionScriptPagination();
+            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                var sortedAction = ActionScripts.OrderBy(x => _scriptAliases.ContainsKey(x.OriginalName) ? _scriptAliases[x.OriginalName].Order : 9999).ThenBy(x => x.Name).ToList();
+                ActionScripts.Clear();
+                foreach (var item in sortedAction) ActionScripts.Add(item);
+                UpdateActionScriptPagination();
+            });
 
             await LoadScriptsForAsync(OtherScripts, Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Scripts", "Others"), "*.*");
             
@@ -3250,7 +3594,8 @@ public partial class SettingsViewModel : ObservableObject
                 AddInternalScripts();
                 RebuildRadialSlots();
             });
-        });
+        }
+        finally { _scriptLoadGate.Release(); }
     }
 
     private void AddInternalScripts()
@@ -3352,6 +3697,7 @@ public partial class SettingsViewModel : ObservableObject
                     FullPath = f,
                     Type = Path.GetExtension(f).TrimStart('.').ToUpper(),
                     PickIconFunc = PickIconAsync,
+                    PickSelectedIconFunc = PickIconAsync,
                     IsShownInBatch = config.Enabled
                 };
                 
@@ -3390,7 +3736,9 @@ public partial class SettingsViewModel : ObservableObject
         });
     }
 
-    private async Task<string?> PickIconAsync()
+    private Task<string?> PickIconAsync() => PickIconAsync(null);
+
+    private async Task<string?> PickIconAsync(string? selectedKey)
     {
         var topLevel = TopLevel.GetTopLevel(
              Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop 
@@ -3398,7 +3746,7 @@ public partial class SettingsViewModel : ObservableObject
              
         if (topLevel is not Window owner) return null;
 
-        var picker = new BMachine.UI.Views.IconPickerWindow();
+        var picker = new BMachine.UI.Views.IconPickerWindow(selectedKey);
         var result = await picker.ShowDialog<string?>(owner);
         
         return result;
@@ -3800,6 +4148,11 @@ public partial class SettingsViewModel : ObservableObject
 
     public void OnShortcutRecorded(TriggerRecordedMessage msg)
     {
+        if (!Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+        {
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => OnShortcutRecorded(msg));
+            return;
+        }
         CurrentShortcut = msg.Value;
         IsRecordingShortcut = false;
         SaveShortcutConfig();
@@ -3850,6 +4203,7 @@ public partial class ScriptItem : ObservableObject
     
     // External Picker Function
     public Func<Task<string?>>? PickIconFunc { get; set; }
+    public Func<string?, Task<string?>>? PickSelectedIconFunc { get; set; }
     
     // Ikon mata di daftar MASTER SCRIPT: tampil atau tidak di tab BATCH.
     // Nilainya disimpan sebagai "enabled" di scripts.json (key = nama file).
@@ -3927,9 +4281,9 @@ public partial class ScriptItem : ObservableObject
     [RelayCommand]
     private async Task PickIcon()
     {
-        if (PickIconFunc != null)
+        if (PickSelectedIconFunc != null || PickIconFunc != null)
         {
-            var key = await PickIconFunc();
+            var key = PickSelectedIconFunc != null ? await PickSelectedIconFunc(EditIconKey) : await PickIconFunc!();
             if (key != null) // If null (cancel), do nothing
             {
                 EditIconKey = key; // Empty string clears it

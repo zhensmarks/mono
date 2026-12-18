@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+﻿<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:BMachine.UI.ViewModels"
              xmlns:models="using:BMachine.UI.Models"
@@ -27,8 +27,11 @@
         </GridSplitter>
         
         
-        <!-- LEFT COLUMN / LIST SCREEN: Status + Tabs + Card List + Bottom (compact: hidden when panel open) -->
-        <Grid x:Name="Part_ListScreen" Grid.Column="0" IsVisible="{Binding IsListScreenVisible}">
+        <!-- LEFT COLUMN / LIST SCREEN: kartu rounded seperti dashboard/log panel -->
+        <Border x:Name="Part_ListCardBorder" Grid.Column="0" Margin="8,8,0,8"
+                Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource SeparatorBrush}"
+                BorderThickness="1" CornerRadius="{DynamicResource RadiusLg}" ClipToBounds="True">
+        <Grid x:Name="Part_ListScreen" IsVisible="{Binding IsListScreenVisible}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/> <!-- Status (top, window mode) -->
                 <RowDefinition Height="Auto"/> <!-- Tab & Header Popup Area -->
@@ -317,14 +320,16 @@
             </Grid>
         </Border>
 
-        </Grid> <!-- End LEFT column -->
+        </Grid>
+        </Border> <!-- End LEFT column -->
 
         <!-- RIGHT COLUMN / PANEL SCREEN: Detail and side panel host -->
         <Grid x:Name="Part_RightColumnContainer" Grid.Column="2" IsVisible="{Binding IsPanelScreenVisible}">
             <Grid x:Name="Part_PanelContent">
         <Border x:Name="Part_MainPanelBorder" IsVisible="{Binding ShouldShowRightPanel}" HorizontalAlignment="Stretch" MinWidth="0" MaxWidth="650"
-                Background="{DynamicResource AppBackgroundBrush}"
-                BorderBrush="{DynamicResource PanelDividerBrush}" BorderThickness="1,0,0,0">
+                Margin="0,8,8,8" Background="{DynamicResource CardBackgroundBrush}"
+                BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="1"
+                CornerRadius="{DynamicResource RadiusLg}" ClipToBounds="True">
         <Grid>
             <!-- Add Manual Panel (Editing tab only) -->
             <Border IsVisible="{Binding EditingVM.IsAddManualPanelOpen}" Background="{DynamicResource AppBackgroundBrush}">

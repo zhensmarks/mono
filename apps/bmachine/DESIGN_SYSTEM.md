@@ -488,8 +488,12 @@ setinggi isinya, jadi tidak lagi 460x540: terukur 380x200 (satu versi tertinggal
 380x324 (9 versi → badan scroll, tinggi terkunci). Struktur Grid `Auto,Auto,Auto` (bukan `Auto,*,Auto`,
 yang memaksa baris badan mengisi sisa tinggi window).
 
-**Angka baris aksi (§4):** kedua tombol `MinHeight="36"` `Padding="16,8"` `Radius 6` — pakai
-`MinHeight`, BUKAN `Height`. Tombol primary memakai `BorderThickness="1"` dengan
+**Baris aksi (§4/§17):** kedua tombol memakai `MinHeight="{DynamicResource DensityBtnHeight}"`
+dan `Padding="{DynamicResource DensityBtnPadding}"`; modifier `updateAction` mengikuti font tombol.
+`WrapPanel` membungkus aksi saat density Comfortable + lebar minimum tidak cukup, bukan mengecilkan font.
+Saat menyiapkan update, aksi primary disabled memakai surface/foreground secondary dan opacity 0.8
+agar tetap terbaca; status/progress tetap menjelaskan bahwa aksi sedang tidak tersedia.
+Tombol primary memakai `BorderThickness="1"` dengan
 `BorderBrush="{DynamicResource ButtonPrimaryBackgroundBrush}"` (warna sama dengan background)
 agar luas isi kedua tombol IDENTIK (dulu 32 vs 34 px karena `BorderThickness` 0 vs 1 — diukur
 user dengan penggaris).
@@ -502,7 +506,7 @@ ULANG saat `DashboardViewModel` dibuat (`MarkInitialLoadComplete`).
 
 DILARANG:
 - Membaca `LocalUpdateService.CheckAsync` (folder UNC) saat flyout dibuka — cek hanya saat startup.
-- `Height="..."` pada tombol dialog; pakai `MinHeight="36"` (§4).
+- `Height="..."` tetap pada tombol aksi dialog; pakai token `DensityBtnHeight` (§17).
 - Warna hardcode di dialog (`Foreground="White"`, `Background="#..."`, `CornerRadius="<angka>"`);
   pakai `TextOnPrimaryBrush`, token brush, `RadiusPill`/`RadiusXxs`.
 - `Foreground` lokal pada label/tombol aksi dialog — biarkan style `Button.<variant> TextBlock`

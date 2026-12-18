@@ -20,17 +20,17 @@
             BorderBrush="{DynamicResource SeparatorBrush}"
             BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}">
         <Grid RowDefinitions="Auto,*">
-            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" MinHeight="58" Margin="14,8,14,0">
+            <Grid Grid.Row="0" RowDefinitions="Auto,Auto" MinHeight="58" Margin="14,8,14,0">
                 <!-- Only the header background starts a move drag; Doc fields and buttons remain clickable. -->
-                <Border Grid.ColumnSpan="2" Background="Transparent" PointerPressed="OnDragRegionPointerPressed"/>
-                <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center" IsHitTestVisible="False">
+                <Border Grid.RowSpan="2" Background="Transparent" PointerPressed="OnDragRegionPointerPressed"/>
+                <StackPanel Grid.Row="0" Spacing="2" Margin="0,0,0,6" VerticalAlignment="Center" IsHitTestVisible="False">
                     <TextBlock Text="INSTAN REDAKSI" FontSize="11" FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimaryBrush}"/>
                 </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                    <Button Classes="danger" Command="{Binding BatchVM.ResetDocCommand}" ToolTip.Tip="Reset Semua (Nama, Alamat, Logo)"
-                            Width="32" Height="32">
-                        <PathIcon Data="{StaticResource IconTrash}" Width="14" Height="14" Foreground="{DynamicResource ButtonDangerForegroundBrush}"/>
+                <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Button Classes="docTool danger" Command="{Binding BatchVM.ResetDocCommand}" ToolTip.Tip="Reset Semua (Nama, Alamat, Logo)"
+                            Width="32" Height="32" Padding="6" HorizontalContentAlignment="Center" VerticalContentAlignment="Center">
+                        <PathIcon Data="{StaticResource IconTrash}" Width="14" Height="14" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource ButtonDangerForegroundBrush}"/>
                     </Button>
                     <Button Classes="docTool" Click="OnOpenDocSettingsClick" ToolTip.Tip="Pengaturan Teks DOC (Nama &amp; Alamat yang dicari)"
                             Width="32" Height="32">

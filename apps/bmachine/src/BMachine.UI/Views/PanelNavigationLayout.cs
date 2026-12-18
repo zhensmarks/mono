@@ -10,7 +10,7 @@ public static class PanelNavigationLayout
 {
     public const int ColumnCount = 6;
 
-    public static GridLength[] GetColumnWidths(bool explorerVisible, bool docVisible)
+    public static GridLength[] GetColumnWidths(bool explorerVisible, bool docVisible, bool masterVisible = true, bool toneVisible = true)
     {
         var tab = new GridLength(1, GridUnitType.Star);
         var collapsed = new GridLength(0);
@@ -20,9 +20,9 @@ public static class PanelNavigationLayout
             explorerVisible ? GridLength.Auto : collapsed,
             explorerVisible ? GridLength.Auto : collapsed,
             tab,
-            tab,
+            masterVisible ? tab : collapsed,
             docVisible ? tab : collapsed,
-            tab // TONE selalu tampil
+            toneVisible ? tab : collapsed
         ];
     }
 }

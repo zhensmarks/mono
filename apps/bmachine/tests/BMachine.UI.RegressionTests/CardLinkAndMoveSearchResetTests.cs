@@ -67,6 +67,38 @@ public class CardLinkAndMoveSearchResetTests
     }
 
     [Fact]
+    public void MoveBoardBoxClearsDefaultOnFocusAndRestoresItOnBlur()
+    {
+        var box = FindByName(ReadAxaml("apps/bmachine/src/BMachine.UI/Views/CardDetailPanelHost.axaml"), "Part_MoveBoardBox");
+        Assert.Equal("OnMoveBoardBoxGotFocus", box.Attribute("GotFocus")?.Value);
+        Assert.Equal("OnMoveBoardBoxLostFocus", box.Attribute("LostFocus")?.Value);
+
+        var vm = new MoveSearchProbe(new FakeDatabase());
+        var defaultBoard = new TrelloItem { Id = "default-board", Name = "QC BOARD" };
+        var otherBoard = new TrelloItem { Id = "other-board", Name = "TARGET BOARD" };
+        vm.AvailableBoards.Add(defaultBoard);
+        vm.AvailableBoards.Add(otherBoard);
+        vm.DefaultMoveBoardId = defaultBoard.Id;
+        vm.SelectedMoveBoard = defaultBoard;
+        vm.MoveBoardSearchText = defaultBoard.Name;
+
+        vm.BeginMoveBoardSearch();
+        Assert.Null(vm.SelectedMoveBoard);
+        Assert.Equal(string.Empty, vm.MoveBoardSearchText);
+
+        vm.RestoreDefaultMoveBoardIfUnselected();
+        Assert.Same(defaultBoard, vm.SelectedMoveBoard);
+        Assert.Equal(defaultBoard.Name, vm.MoveBoardSearchText);
+
+        vm.SelectedMoveBoard = otherBoard;
+        vm.MoveBoardSearchText = otherBoard.Name;
+        vm.BeginMoveBoardSearch();
+        Assert.Same(otherBoard, vm.SelectedMoveBoard);
+        vm.RestoreDefaultMoveBoardIfUnselected();
+        Assert.Same(otherBoard, vm.SelectedMoveBoard);
+    }
+
+    [Fact]
     public void CloseMovePanelClearsMoveSearchText()
     {
         var vm = new MoveSearchProbe(new FakeDatabase());

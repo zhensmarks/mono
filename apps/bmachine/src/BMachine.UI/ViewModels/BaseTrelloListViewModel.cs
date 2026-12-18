@@ -341,7 +341,6 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
         if (_lastLoadedCommentsCardId != card.Id || Comments.Count == 0)
         {
             await LoadComments(card.Id);
-            _lastLoadedCommentsCardId = card.Id;
         }
     }
 
@@ -358,7 +357,6 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
         if (_lastLoadedCommentsCardId != card.Id || Comments.Count == 0)
         {
             await LoadComments(card.Id);
-            _lastLoadedCommentsCardId = card.Id;
         }
     }
 
@@ -707,9 +705,17 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
         return string.IsNullOrWhiteSpace(text) ? md : text.TrimEnd() + "\n\n" + md;
     }
 
+    private long _commentsRequest;
+
     protected async Task LoadComments(string cardId)
                 {
-        if (Comments.Count == 0) IsLoadingComments = true;
+        var request = ++_commentsRequest;
+        if (_lastLoadedCommentsCardId != cardId)
+        {
+            Comments.Clear();
+            _lastLoadedCommentsCardId = null;
+        }
+        IsLoadingComments = Comments.Count == 0;
         
         try
         {
@@ -804,6 +810,8 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
                 fetchedComments.Add(comment);
             }
 
+            if (request != _commentsRequest || SelectedCard?.Id != cardId) return;
+            _lastLoadedCommentsCardId = cardId;
             // Sync/Merge Logic
             // 1. Remove comments that are no longer present
             var fetchedIds = new HashSet<string>(fetchedComments.Select(c => c.Id));
@@ -856,7 +864,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
         }
         finally
         {
-            IsLoadingComments = false;
+            if (request == _commentsRequest) IsLoadingComments = false;
         }
     }
 
@@ -1460,6 +1468,52 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
     }
     
     [RelayCommand]
+    private async Task AddCheckItem(TrelloChecklist? checklist)
+    {
+        if (checklist == null || string.IsNullOrWhiteSpace(checklist.NewItemText)) return;
+        var name = checklist.NewItemText.Trim();
+        try
+        {
+            var apiKey = await _database.GetAsync<string>("Trello.ApiKey");
+            var token = await _database.GetAsync<string>("Trello.Token");
+            if (string.IsNullOrEmpty(apiKey) || string.IsNullOrEmpty(token)) return;
+
+            using var client = BMachine.UI.Services.TrelloRequestSecurity.CreateApiClient(apiKey, token);
+            var url = $"https://api.trello.com/1/checklists/{checklist.Id}/checkItems?name={Uri.EscapeDataString(name)}";
+            using var response = await client.PostAsync(url, null);
+            if (!response.IsSuccessStatusCode)
+            {
+                StatusMessage = "Failed to add checklist item.";
+                return;
+            }
+
+            var json = await response.Content.ReadAsStringAsync();
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            var id = doc.RootElement.TryGetProperty("id", out var idEl) ? idEl.GetString() ?? "" : "";
+            checklist.Items.Add(new TrelloChecklistItem { Id = id, Name = name, State = "incomplete" });
+            checklist.NewItemText = "";
+            checklist.RefreshProgress();
+            SyncSelectedCardChecklistBadge();
+            _lastChecklistsSyncUtc = DateTime.UtcNow;
+            await LogActivity("Checklist", "Added Item", $"{name} on {checklist.Name}");
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Failed to add checklist item: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
+    private async Task DuplicateChecklistQuick(TrelloChecklist? checklist)
+    {
+        if (checklist == null || SelectedCard == null) return;
+        SelectedSourceChecklist = checklist;
+        var userName = await _database.GetAsync<string>("User.Name") ?? "";
+        DuplicateChecklistName = $"#EDITING {userName.ToUpperInvariant()}";
+        await DuplicateChecklist();
+    }
+
+    [RelayCommand]
     private async Task ToggleCheckItem(TrelloChecklistItem item)
     {
         if (item == null || SelectedCard == null) return;
@@ -1877,6 +1931,34 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
         }
     }
 
+    internal string? DefaultMoveBoardId { get; set; }
+
+    /// <summary>
+    /// Saat field board difokuskan dan yang terpilih adalah board default dari pengaturan,
+    /// kosongkan pilihan + teks supaya user bisa langsung mengetik board tujuan lain.
+    /// </summary>
+    public void BeginMoveBoardSearch()
+    {
+        if (SelectedMoveBoard == null || SelectedMoveBoard.Id != DefaultMoveBoardId) return;
+        SelectedMoveBoard = null;
+        MoveBoardSearchText = "";
+        MoveListSearchText = "";
+    }
+
+    /// <summary>Jika user keluar dari field tanpa memilih board, pulihkan board default pengaturan.</summary>
+    public void RestoreDefaultMoveBoardIfUnselected()
+    {
+        if (SelectedMoveBoard != null) return;
+        var fallback = AvailableBoards.FirstOrDefault(board => board.Id == DefaultMoveBoardId);
+        if (fallback == null)
+        {
+            MoveBoardSearchText = "";
+            return;
+        }
+        SelectedMoveBoard = fallback;
+        MoveBoardSearchText = fallback.Name;
+    }
+
     [RelayCommand]
     private void ClearMoveBoard()
     {
@@ -2030,6 +2112,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
             var apiKey = await _database.GetAsync<string>("Trello.ApiKey");
             var token = await _database.GetAsync<string>("Trello.Token");
             var qcBoardId = await _database.GetAsync<string>("Trello.QcBoardId");
+            DefaultMoveBoardId = string.IsNullOrWhiteSpace(qcBoardId) ? null : qcBoardId;
             
             if (string.IsNullOrEmpty(apiKey) || string.IsNullOrEmpty(token)) return;
 
@@ -2056,6 +2139,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
                 if (match != null)
                 {
                     SelectedMoveBoard = match;
+                    MoveBoardSearchText = match.Name;
                 }
             }
         }
@@ -2521,5 +2605,135 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
         {
             return false;
         }
+    }
+
+    // --- Context menu actions & in-card search ---
+    [RelayCommand]
+    protected async Task DuplicateChecklistForCard(TrelloCard? card)
+    {
+        if (card == null) return;
+        try
+        {
+            SelectedCard = card;
+            await SyncChecklists(card.Id);
+            var source = Checklists.FirstOrDefault(c => !c.Name.StartsWith("#EDITING", StringComparison.OrdinalIgnoreCase))
+                         ?? Checklists.FirstOrDefault();
+            if (source == null)
+            {
+                StatusMessage = "Tidak ada checklist untuk diduplikasi.";
+                return;
+            }
+            var userName = await _database.GetAsync<string>("User.Name") ?? "";
+            SelectedSourceChecklist = source;
+            DuplicateChecklistName = $"#EDITING {userName.ToUpperInvariant()}";
+            await DuplicateChecklist();
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Error duplicating checklist: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
+    protected async Task StartBatchMoveForCard(TrelloCard? card)
+    {
+        if (card == null) return;
+        if (!card.IsSelected)
+        {
+            foreach (var c in Cards) c.IsSelected = false;
+            card.IsSelected = true;
+        }
+        SelectionChanged();
+        if (Cards.Any(c => c.IsSelected)) await ShowBatchMovePanel();
+    }
+
+    [ObservableProperty] private bool _isCardSearchOpen;
+    [ObservableProperty] private string _cardSearchText = "";
+    [ObservableProperty] private string _cardSearchStatus = "";
+
+    private readonly List<string> _cardSearchSections = new();
+    private int _cardSearchSectionIndex;
+
+    partial void OnCardSearchTextChanged(string value) => RefreshCardSearch();
+
+    [RelayCommand]
+    private void ToggleCardSearch()
+    {
+        IsCardSearchOpen = !IsCardSearchOpen;
+        if (!IsCardSearchOpen)
+        {
+            CardSearchText = "";
+            CardSearchStatus = "";
+        }
+    }
+
+    [RelayCommand]
+    private void CloseCardSearch()
+    {
+        IsCardSearchOpen = false;
+        CardSearchText = "";
+        CardSearchStatus = "";
+    }
+
+    public void RefreshCardSearch()
+    {
+        _cardSearchSections.Clear();
+        _cardSearchSectionIndex = 0;
+        var q = CardSearchText?.Trim() ?? "";
+        if (string.IsNullOrEmpty(q) || SelectedCard == null)
+        {
+            CardSearchStatus = "";
+            return;
+        }
+
+        bool Has(string? text) => !string.IsNullOrEmpty(text) && text.Contains(q, StringComparison.OrdinalIgnoreCase);
+        int CountIn(string? text)
+        {
+            if (string.IsNullOrEmpty(text)) return 0;
+            int n = 0, i = 0;
+            while ((i = text.IndexOf(q, i, StringComparison.OrdinalIgnoreCase)) >= 0) { n++; i += q.Length; }
+            return n;
+        }
+
+        var parts = new List<string>();
+        int total = 0;
+        int descCount = CountIn(SelectedCard.Description);
+        if (descCount > 0) { _cardSearchSections.Add("Description"); parts.Add($"Description ({descCount})"); total += descCount; }
+        int titleCount = CountIn(SelectedCard.Name);
+        if (titleCount > 0) { parts.Add($"Judul ({titleCount})"); total += titleCount; }
+        int commentCount = Comments.Sum(c => CountIn(c.Text) + CountIn(c.ActivityText));
+        if (commentCount > 0) { _cardSearchSections.Add("Comments"); parts.Add($"Comment ({commentCount})"); total += commentCount; }
+        int checklistCount = Checklists.Sum(cl => CountIn(cl.Name) + cl.Items.Sum(it => CountIn(it.Name)));
+        if (checklistCount > 0) { _cardSearchSections.Add("Checklist"); parts.Add($"Checklist ({checklistCount})"); total += checklistCount; }
+        int attCount = Attachments.Sum(a => CountIn(a.Name));
+        if (attCount > 0) { _cardSearchSections.Add("Attachments"); parts.Add($"Attachments ({attCount})"); total += attCount; }
+
+        CardSearchStatus = total == 0 ? "Tidak ada hasil" : $"{total} hasil — {string.Join(", ", parts)}";
+    }
+
+    [RelayCommand]
+    private async Task NextCardSearchResult()
+    {
+        RefreshCardSearch();
+        if (SelectedCard == null || _cardSearchSections.Count == 0) return;
+        var section = _cardSearchSections[_cardSearchSectionIndex % _cardSearchSections.Count];
+        _cardSearchSectionIndex++;
+        switch (section)
+        {
+            case "Comments":
+                await ShowComments(SelectedCard);
+                break;
+            case "Checklist":
+                await ShowChecklists(SelectedCard);
+                break;
+            case "Attachments":
+                await ShowAttachments(SelectedCard);
+                break;
+            default:
+                CloseAllSidePanels();
+                IsDetailPanelOpen = true;
+                break;
+        }
+        CardSearchStatus = $"→ {section} ({_cardSearchSectionIndex}/{_cardSearchSections.Count})";
     }
 }

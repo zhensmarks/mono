@@ -149,7 +149,11 @@ public class NavigationVisualRegressionTests
         var designSystem = ReadRepoFile("apps/bmachine/src/BMachine.UI/Styles/BMachineDesignSystem.axaml");
 
         Assert.Contains("BorderBrush=\"{DynamicResource NavigationDividerBrush}\"", dashboard);
-        Assert.Contains("Classes=\"navigationSeparator\"", dashboard);
+        // Profile now separates from HOME/BATCH/LOCKER as a standalone far-left circular avatar chip.
+        Assert.Contains("Classes=\"navBand\"", dashboard);
+        Assert.Contains("Classes=\"ghost navChip navAvatarChip\"", dashboard);
+        Assert.Contains("HorizontalAlignment=\"Left\"", dashboard);
+        Assert.Contains("x:Name=\"ProfileNavAvatarFrame\"", dashboard);
         Assert.Contains("Button.IconBtn, Button.iconBtn", designSystem);
         Assert.Contains("Style Selector=\"Button.docTool\"", designSystem);
         Assert.Contains("MinWidth\" Value=\"32\"", designSystem);
@@ -226,7 +230,9 @@ public class NavigationVisualRegressionTests
         Assert.Contains("Text=\"DOC\" Classes=\"navLabel\"", sidebar);
         Assert.Contains("Classes=\"TrelloBoardTab CompactTab\"", dashboard);
         Assert.Contains("BorderBrush=\"{DynamicResource NavigationDividerBrush}\"", dashboard);
-        Assert.Contains("Width=\"2\" HorizontalAlignment=\"Center\" VerticalAlignment=\"Stretch\"", dashboard);
+        Assert.Contains("x:Name=\"LogPanelResizeHandle\"", dashboard);
+        Assert.Contains("Width=\"8\" Margin=\"0,8,0,8\"", dashboard);
+        Assert.DoesNotContain("Width=\"2\" HorizontalAlignment=\"Center\" VerticalAlignment=\"Stretch\"", dashboard);
         Assert.Contains("RadioButton.TrelloBoardTab:checked /template/ Border#PART_Indicator", navigationStyles);
         // Indicator sits on the bottom edge inside the template (was an overflow margin of -8 before).
         Assert.Contains("Name=\"PART_Indicator\"", navigationStyles);

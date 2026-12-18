@@ -110,15 +110,11 @@ public class UpdateBannerTests
         Assert.NotNull(apply);
         Assert.NotNull(dismiss);
 
-        // DESIGN_SYSTEM.md §4: tombol pakai MinHeight 36 (BUKAN Height) + Padding 16,8.
-        var applyMinHeight = apply!.Attribute("MinHeight")?.Value
-            ?? throw new Xunit.Sdk.XunitException("Tombol Perbarui sekarang tanpa MinHeight eksplisit.");
-        var dismissMinHeight = dismiss!.Attribute("MinHeight")?.Value
-            ?? throw new Xunit.Sdk.XunitException("Tombol Nanti tanpa MinHeight eksplisit.");
-
-        Assert.Equal("36", applyMinHeight);
-        Assert.Equal(applyMinHeight, dismissMinHeight);
-        Assert.Equal(apply!.Attribute("Padding")?.Value, dismiss!.Attribute("Padding")?.Value);
+        // §17 density tokens replace the older fixed 36px dialog exception.
+        Assert.Equal("{DynamicResource DensityBtnHeight}", apply!.Attribute("MinHeight")?.Value);
+        Assert.Equal(apply.Attribute("MinHeight")?.Value, dismiss!.Attribute("MinHeight")?.Value);
+        Assert.Equal("{DynamicResource DensityBtnPadding}", apply.Attribute("Padding")?.Value);
+        Assert.Equal(apply.Attribute("Padding")?.Value, dismiss.Attribute("Padding")?.Value);
     }
 
     /// <summary>Keluhan: popup muncul di belakang jendela utama sehingga tombolnya tidak bisa diklik.</summary>

@@ -1,0 +1,26 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="BMachine.UI.Views.PanelFloatingWindow"
+        Width="800" Height="600" MinWidth="480" MinHeight="300" CanResize="True"
+        SizeToContent="Manual" WindowStartupLocation="CenterScreen" Topmost="False"
+        SystemDecorations="Full" ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaChromeHints="NoChrome" Background="{DynamicResource AppBackgroundBrush}">
+    <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource SeparatorBrush}"
+            BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}">
+        <Grid RowDefinitions="Auto,*">
+            <Grid ColumnDefinitions="*,Auto,Auto" Margin="12,8" MinHeight="32">
+                <Border Background="Transparent" PointerPressed="OnDragRegionPointerPressed"/>
+                <TextBlock x:Name="PanelTitle" Classes="h3" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                <Button x:Name="DockButton" Grid.Column="1" Classes="docTool" Click="OnCloseClick"
+                        ToolTip.Tip="Dock / return to original tab">
+                    <PathIcon Data="{StaticResource IconArrowLeft}" Width="14" Height="14"/>
+                </Button>
+                <Button x:Name="CloseButton" Grid.Column="2" Classes="WindowClose" Click="OnCloseClick"
+                        ToolTip.Tip="Close and return to original tab">
+                    <PathIcon Data="{StaticResource IconX}"/>
+                </Button>
+            </Grid>
+            <ContentControl x:Name="PanelContent" Grid.Row="1" HorizontalContentAlignment="Stretch"
+                            VerticalContentAlignment="Stretch"/>
+        </Grid>
+    </Border>
+</Window>

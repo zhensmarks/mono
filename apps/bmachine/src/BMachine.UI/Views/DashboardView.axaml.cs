@@ -12,8 +12,66 @@ namespace BMachine.UI.Views;
 
 public partial class DashboardView : UserControl
 {
-    private bool _isTogglingTerminal = false;
-    private bool _isRestoringState = true; // Skip auto-close during initial restore
+    private void OnDashboardWindowDragPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.Handled || sender is not Control grip || e.Source is not Visual source
+            || !e.GetCurrentPoint(grip).Properties.IsLeftButtonPressed) return;
+        for (Visual? current = source; current != grip; current = current.GetVisualParent())
+        {
+            if (current is null || current is Button
+                or TextBox or Avalonia.Controls.Primitives.SelectingItemsControl
+                or Slider or Avalonia.Controls.Primitives.ScrollBar) return;
+        }
+        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        BeginDashboardWindowDrag(owner, e);
+        e.Handled = true;
+    }
+
+    protected virtual void BeginDashboardWindowDrag(Window owner, PointerPressedEventArgs e) => owner.BeginMoveDrag(e);
+
+    private FloatingPanelHost? _batchFloatingHost;
+    private BatchViewModel? _browseBatchVm;
+    private DashboardViewModel? _floatingDashboardVm;
+
+    private void OnFloatingDashboardChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(DashboardViewModel.SelectedTabIndex) &&
+            _floatingDashboardVm is { SelectedTabIndex: 1 } vm && _batchFloatingHost?.Window is { } window)
+        {
+            vm.SelectedTabIndex = 0;
+            if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+            window.Activate();
+        }
+    }
+    private Window? _floatingOwner;
+    private void OnFloatingOwnerClosed(object? sender, EventArgs e)
+    {
+        _batchFloatingHost?.Dispose();
+        _batchFloatingHost = null;
+        if (_floatingDashboardVm != null) _floatingDashboardVm.PropertyChanged -= OnFloatingDashboardChanged;
+        if (_browseBatchVm != null)
+        {
+            _browseBatchVm.RequestMasterPathBrowse -= HandleRequestMasterPathBrowse;
+            _browseBatchVm.RequestManualReplaceFolderBrowse -= HandleRequestManualReplaceFolderBrowse;
+        }
+        if (_floatingOwner != null) _floatingOwner.Closed -= OnFloatingOwnerClosed;
+        _floatingOwner = null;
+    }
+    public PanelFloatingWindow? BatchFloatingWindow => _batchFloatingHost?.Window;
+
+    public void DetachBatch()
+    {
+        if (DataContext is not DashboardViewModel vm || TopLevel.GetTopLevel(this) is not Window owner) return;
+        var workspace = this.FindControl<Grid>("BatchWorkspace")!;
+        _batchFloatingHost ??= new FloatingPanelHost((Panel)workspace.Parent!, workspace, "BATCH",
+            floating => { vm.BatchVM.IsBatchFloating = floating; if (floating) vm.SelectedTabIndex = 0; },
+            () => vm.SelectedTabIndex = vm.IsBatchVisible ? 1 : 0, Resources);
+        _batchFloatingHost.Detach(owner, vm);
+    }
+
+    private void OnDetachBatchClick(object? sender, RoutedEventArgs e) => DetachBatch();
+
+
     private object? _lastClickedSourceItem;
     private object? _lastClickedOutputItem;
     private System.Collections.Generic.List<object>? _sourceSelectionBeforeContextMenu;
@@ -22,6 +80,31 @@ public partial class DashboardView : UserControl
     public DashboardView()
     {
         InitializeComponent();
+        LayoutUpdated += (_, _) => { if (IsProfileDropdownOpen) UpdateProfileSurface(); };
+        TabDetachGesture.Attach(BatchNavTab, DetachBatch);
+        var scripts = this.FindControl<ScrollViewer>("BatchScriptsScroll")!;
+        var leftCue = this.FindControl<Border>("BatchScriptsLeftCue")!;
+        var rightCue = this.FindControl<Border>("BatchScriptsRightCue")!;
+        void UpdateScriptCues()
+        {
+            var max = Math.Max(0, scripts.Extent.Width - scripts.Viewport.Width);
+            leftCue.IsVisible = max > 0.5 && scripts.Offset.X > 0.5;
+            rightCue.IsVisible = max > 0.5 && scripts.Offset.X < max - 0.5;
+        }
+        scripts.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == ScrollViewer.OffsetProperty || e.Property == ScrollViewer.ExtentProperty
+                || e.Property == ScrollViewer.ViewportProperty) UpdateScriptCues();
+        };
+        scripts.AddHandler(PointerWheelChangedEvent, (_, e) =>
+        {
+            var max = Math.Max(0, scripts.Extent.Width - scripts.Viewport.Width);
+            if (max <= 0.5) return;
+            var delta = e.Delta.X != 0 ? e.Delta.X : e.Delta.Y;
+            if (delta == 0) return;
+            scripts.Offset = new Vector(Math.Clamp(scripts.Offset.X - delta * 48, 0, max), 0);
+            e.Handled = true;
+        }, RoutingStrategies.Tunnel);
         
         // Register InAppToast control for ToastNotificationService
         var toastControl = this.FindControl<Controls.InAppToast>("AppToast");
@@ -33,16 +116,11 @@ public partial class DashboardView : UserControl
         // Wire up Batch Drop Zone drag-drop handlers
         // handledEventsToo: drop harus tetap sampai ke handler walau ada kontrol di dalamnya
         // (TreeView/Border) yang ikut menangani event drag-drop.
-        AddHandler(DragDrop.DropEvent, OnBatchDrop, RoutingStrategies.Bubble, handledEventsToo: true);
-        AddHandler(DragDrop.DragOverEvent, OnBatchDragOver);
+        var workspace = this.FindControl<Grid>("BatchWorkspace")!;
+        workspace.AddHandler(DragDrop.DropEvent, OnBatchDrop, RoutingStrategies.Bubble, handledEventsToo: true);
+        workspace.AddHandler(DragDrop.DragOverEvent, OnBatchDragOver);
 
-        this.SizeChanged += OnDashboardSizeChanged;
-        
-        // Allow auto-close after initial layout settles (500ms delay)
-        Avalonia.Threading.DispatcherTimer.RunOnce(() =>
-        {
-            _isRestoringState = false;
-        }, TimeSpan.FromMilliseconds(1500));
+
 
         // Wire up TreeView multi-select (Shift/Ctrl) so Replace (Auto) from the
         // context menu can batch-process EVERY selected folder at once.
@@ -73,6 +151,18 @@ public partial class DashboardView : UserControl
             outputTree.PointerReleased += OnBatchTreePointerReleased;
             outputTree.AddHandler(PointerPressedEvent, OnBatchTreePointerPressed, RoutingStrategies.Tunnel);
         }
+    }
+
+    private async void OnBatchSchoolDropDownOpened(object? sender, EventArgs e)
+    {
+        if (DataContext is DashboardViewModel vm) await vm.BatchVM.Regular.RefreshWorkingSetCommand.ExecuteAsync(null);
+    }
+
+    private void OnBatchSchoolSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (DataContext is DashboardViewModel vm && !vm.BatchVM.Regular.IsRefreshingWorkingSet
+            && sender is ComboBox { SelectedItem: Services.ForjaSchoolRow row })
+            vm.BatchVM.Regular.ActivateWorkingSchool(row);
     }
 
     private void OnBatchTreePointerPressed(object? sender, PointerEventArgs e)
@@ -134,65 +224,40 @@ public partial class DashboardView : UserControl
     protected override void OnAttachedToVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
-        
-        // FIX AV11 MACOS BUG: Force layout updates 100ms after attaching to visual tree.
-        // This ensures the Dashboard conforms to the restored window size instead of being clipped.
-        Avalonia.Threading.DispatcherTimer.RunOnce(() =>
+        if (TopLevel.GetTopLevel(this) is Window owner && _floatingOwner != owner)
         {
-            this.InvalidateMeasure();
-            this.InvalidateArrange();
-            this.UpdateLayout();
-        }, TimeSpan.FromMilliseconds(100));
-
-        Avalonia.Threading.DispatcherTimer.RunOnce(() =>
-        {
-            UpdateNavDensityClasses(Bounds.Width);
-        }, TimeSpan.FromMilliseconds(150));
-    }
-
-    private void OnDashboardSizeChanged(object? sender, SizeChangedEventArgs e)
-    {
-        // Keep the Log Panel available during compact resizes; only fit its visual width.
-        UpdateStatWidgetScale();
-        if (_isTogglingTerminal || _isRestoringState) return;
-        if (e.PreviousSize.Width <= 0) return; // Skip initial layout pass
-
-        if (DataContext is DashboardViewModel vm && vm.IsLogPanelOpen)
-            UpdateLogPanelMaxWidth(e.NewSize.Width);
-
-        UpdateNavDensityClasses(e.NewSize.Width);
-    }
-
-    // Kotak desain widget statistik (2x2) selalu 600x400. Kalau ruang lebih kecil,
-    // seluruh blok diskalakan turun supaya keempat kartu tetap tampil utuh (tidak terpotong).
-    private const double StatPanelDesignWidth = 600;
-    private const double StatPanelDesignHeight = 400;
-
-    private void UpdateStatWidgetScale()
-    {
-        var host = this.FindControl<Panel>("Part_StatsHost");
-        var stats = this.FindControl<Grid>("Part_Stats");
-        if (host is null || stats is null) return;
-
-        var width = host.Bounds.Width;
-        var height = host.Bounds.Height;
-        if (double.IsNaN(width) || double.IsInfinity(width) || width <= 0) return;
-        if (double.IsNaN(height) || double.IsInfinity(height) || height <= 0) return;
-
-        var scale = Math.Min(1.0, Math.Min(width / StatPanelDesignWidth, height / StatPanelDesignHeight));
-        if (double.IsNaN(scale) || scale <= 0) return;
-
-        if (stats.RenderTransform is not ScaleTransform transform)
-        {
-            transform = new ScaleTransform(1, 1);
-            stats.RenderTransform = transform;
+            if (_floatingOwner != null) _floatingOwner.Closed -= OnFloatingOwnerClosed;
+            _floatingOwner = owner;
+            owner.Closed += OnFloatingOwnerClosed;
         }
+        if (TopLevel.GetTopLevel(this) is TopLevel keyOwner && _profileKeyOwner != keyOwner)
+        {
+            if (_profileKeyOwner != null && _profileKeyHandler != null)
+                _profileKeyOwner.RemoveHandler(KeyDownEvent, _profileKeyHandler);
+            _profileKeyOwner = keyOwner;
+            _profileKeyHandler ??= OnOwnerKeyDown;
+            keyOwner.AddHandler(KeyDownEvent, _profileKeyHandler, RoutingStrategies.Tunnel);
+        }
+        CloseProfileDropdown();
+    }
 
-        if (Math.Abs(transform.ScaleX - scale) < 0.001 && Math.Abs(transform.ScaleY - scale) < 0.001)
-            return;
+    protected override void OnDetachedFromVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
+    {
+        if (_profileKeyOwner != null && _profileKeyHandler != null)
+            _profileKeyOwner.RemoveHandler(KeyDownEvent, _profileKeyHandler);
+        _profileKeyOwner = null;
+        CloseProfileDropdown();
+        base.OnDetachedFromVisualTree(e);
+    }
 
-        transform.ScaleX = scale;
-        transform.ScaleY = scale;
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        // A recreated view has zero Bounds. Apply responsive geometry from the
+        // actual layout constraint BEFORE measuring children, not after arranging
+        // the first frame (or via a delayed attachment/restore callback).
+        UpdateNavDensityClasses(availableSize.Width);
+        UpdateLogPanelMaxWidth(availableSize.Width);
+        return base.MeasureOverride(availableSize);
     }
 
     // Subset nav tab height/padding/font to the available width so buttons
@@ -217,30 +282,150 @@ public partial class DashboardView : UserControl
         logPanel.MaxWidth = Math.Min(600, Math.Max(180, hostWidth - 340));
     }
 
+    private TopLevel? _profileKeyOwner;
+    private EventHandler<KeyEventArgs>? _profileKeyHandler;
+    // The original avatar remains in its navigation parent. The overlay has a
+    // rectangular rendering/hit-test aperture over that existing control.
+
+    public bool IsProfileDropdownOpen => this.FindControl<Grid>("ProfileDropdownOverlay")?.IsVisible == true;
+
+    private void OnProfileAvatarClick(object? sender, RoutedEventArgs e)
+    {
+        if (IsProfileDropdownOpen) CloseProfileDropdown();
+        else OpenProfileDropdown();
+    }
+
+    private void OpenProfileDropdown()
+    {
+        if (this.FindControl<Grid>("ProfileDropdownOverlay") is not { } overlay) return;
+        overlay.IsVisible = true;
+        overlay.RemoveHandler(PointerPressedEvent, OnProfileAperturePressed);
+        overlay.AddHandler(PointerPressedEvent, OnProfileAperturePressed, RoutingStrategies.Tunnel);
+        overlay.UpdateLayout();
+        UpdateProfileSurface();
+    }
+
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        var result = base.ArrangeOverride(finalSize);
+        if (IsProfileDropdownOpen) UpdateProfileSurface();
+        return result;
+    }
+
+    private void UpdateProfileSurface()
+    {
+        if (this.FindControl<Grid>("ProfileDropdownOverlay") is not { IsVisible: true } overlay ||
+            this.FindControl<Button>("Part_ProfileNavButton") is not { } trigger ||
+            this.FindControl<Border>("ProfileDropdownSurface") is not { } surface) return;
+        var origin = trigger.TranslatePoint(default, overlay);
+        if (!origin.HasValue || overlay.Bounds.Width <= 0) return;
+        const double inset = 12;
+        var left = Math.Clamp(origin.Value.X - 8, inset,
+            Math.Max(inset, overlay.Bounds.Width - surface.Width - inset));
+        var top = Math.Max(inset, origin.Value.Y - 8);
+        var margin = new Thickness(left, top, 0, 0);
+        if (surface.Margin != margin) surface.Margin = margin;
+        surface.Classes.Set("shortViewport", overlay.Bounds.Height < 460);
+        surface.MaxHeight = Math.Max(1, overlay.Bounds.Height - top - inset);
+        // Measure the visible original frame, not the larger button hit area. Header
+        // border and child margin must not reserve the same avatar space twice.
+        if (this.FindControl<Border>("ProfileFlyoutHeader") is { } header &&
+            this.FindControl<Border>("ProfileNavAvatarFrame") is { } frame &&
+            frame.TranslatePoint(default, overlay) is { } frameOrigin &&
+            header.TranslatePoint(default, overlay) is { } headerOrigin)
+            header.Padding = new Thickness(Math.Max(0, frameOrigin.X + frame.Bounds.Width + 10 - headerOrigin.X - header.BorderThickness.Left),
+                Math.Max(8, origin.Value.Y - top), 12, 12);
+        // Even-odd clipping removes painting AND hit-testing over the ORIGINAL
+        // button, preserving its native theme/template and unchanged parent.
+        // Leave the clipping AA fringe outside the original frame as well.
+        var hole = new Rect(origin.Value, trigger.Bounds.Size).Inflate(1);
+
+        if (_profileAperture == hole && _profileClipSize == overlay.Bounds.Size) return;
+        _profileAperture = hole;
+        _profileClipSize = overlay.Bounds.Size;
+        var clip = new Avalonia.Media.StreamGeometry();
+        using (var context = clip.Open())
+        {
+            context.SetFillRule(Avalonia.Media.FillRule.EvenOdd);
+            AddClipRectangle(context, new Rect(overlay.Bounds.Size));
+            AddClipRectangle(context, hole);
+        }
+        overlay.Clip = clip;
+    }
+
+    // Route aperture presses to the original button as well on backends whose
+    // input hit-test only considers the geometry's outer bounds (headless).
+    private void OnProfileAperturePressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is not Grid overlay || !e.GetCurrentPoint(overlay).Properties.IsLeftButtonPressed ||
+            !_profileAperture.Contains(e.GetPosition(overlay))) return;
+        this.FindControl<Button>("Part_ProfileNavButton")?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        e.Handled = true;
+    }
+
+    private Rect _profileAperture;
+    private Size _profileClipSize;
+
+    private static void AddClipRectangle(Avalonia.Media.StreamGeometryContext context, Rect rect)
+    {
+        context.BeginFigure(rect.TopLeft, true);
+        context.LineTo(rect.TopRight);
+        context.LineTo(rect.BottomRight);
+        context.LineTo(rect.BottomLeft);
+        context.EndFigure(true);
+    }
+
+    private void CloseProfileDropdown()
+    {
+        if (this.FindControl<Grid>("ProfileDropdownOverlay") is { } overlay)
+            overlay.IsVisible = false;
+    }
+
+    private void OnProfileHeaderClick(object? sender, RoutedEventArgs e) => CloseProfileDropdown();
+
+    private void OnProfileOverlayDismissPressed(object? sender, PointerPressedEventArgs e)
+    {
+        CloseProfileDropdown();
+        e.Handled = true;
+    }
+
+    private void OnProfileNavTabClick(object? sender, RoutedEventArgs e) => CloseProfileDropdown();
+
+    private void OnProfileDropdownActionClick(object? sender, RoutedEventArgs e) => CloseProfileDropdown();
+
+    private void OnOwnerKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && IsProfileDropdownOpen)
+        {
+            CloseProfileDropdown();
+            e.Handled = true;
+        }
+    }
+
     private void OnTerminalToggleClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is DashboardViewModel vm)
         {
             bool wasOpen = vm.IsLogPanelOpen;
 
-            _isTogglingTerminal = true;
+
             if (!wasOpen)
                 UpdateLogPanelMaxWidth(Bounds.Width);
 
             // Opening/closing a sidebar must not silently resize the user's window.
             vm.IsLogPanelOpen = !wasOpen;
-            _isTogglingTerminal = false;
+
         }
-        Part_ProfileNavButton.Flyout?.Hide();
+        CloseProfileDropdown();
     }
 
     private void OnViewProfileClick(object? sender, RoutedEventArgs e)
     {
-        Part_ProfileNavButton.Flyout?.Hide();
+        CloseProfileDropdown();
     }
     private void OnLogoutClick(object? sender, RoutedEventArgs e)
     {
-        Part_ProfileNavButton.Flyout?.Hide();
+        CloseProfileDropdown();
         if (DataContext is DashboardViewModel vm && vm.OpenLogoutDialogCommand.CanExecute(null))
         {
             vm.OpenLogoutDialogCommand.Execute(null);
@@ -264,7 +449,7 @@ public partial class DashboardView : UserControl
             if (vm.BatchVM == null) return;
             
             // Prevent Drop if Locker is Active
-            if (vm.IsLockerTabSelected) return;
+            if (vm.IsLockerTabSelected && !vm.BatchVM.IsBatchFloating) return;
 
             var files = e.Data.GetFiles();
             if (files == null) return;
@@ -289,19 +474,36 @@ public partial class DashboardView : UserControl
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
-        if (DataContext is DashboardViewModel vm && vm.BatchVM != null)
+        // A null context during navigation teardown must keep the floating BATCH
+        // window and its subscriptions alive until the user closes it or the app exits.
+        if (DataContext is not DashboardViewModel newVm) return;
+        if (ReferenceEquals(_floatingDashboardVm, newVm)) return;
+
+        if (_browseBatchVm != null)
         {
-            // Unsubscribe to avoid duplicates if DataContext is reset
-            vm.BatchVM.RequestMasterPathBrowse -= HandleRequestMasterPathBrowse;
-            vm.BatchVM.RequestMasterPathBrowse += HandleRequestMasterPathBrowse;
-            vm.BatchVM.RequestManualReplaceFolderBrowse -= HandleRequestManualReplaceFolderBrowse;
-            vm.BatchVM.RequestManualReplaceFolderBrowse += HandleRequestManualReplaceFolderBrowse;
+            _browseBatchVm.RequestMasterPathBrowse -= HandleRequestMasterPathBrowse;
+            _browseBatchVm.RequestManualReplaceFolderBrowse -= HandleRequestManualReplaceFolderBrowse;
+        }
+        if (_floatingDashboardVm != null) _floatingDashboardVm.PropertyChanged -= OnFloatingDashboardChanged;
+        // Only tear down the floating BATCH window when a different dashboard VM
+        // replaces the old one.
+        _batchFloatingHost?.Dispose();
+        _batchFloatingHost = null;
+        _floatingDashboardVm = newVm;
+        _floatingDashboardVm.PropertyChanged += OnFloatingDashboardChanged;
+        _browseBatchVm = _floatingDashboardVm.BatchVM;
+        if (_browseBatchVm != null)
+        {
+            _browseBatchVm.RequestMasterPathBrowse += HandleRequestMasterPathBrowse;
+            _browseBatchVm.RequestManualReplaceFolderBrowse += HandleRequestManualReplaceFolderBrowse;
         }
     }
 
+    private TopLevel? BatchTopLevel => (TopLevel?)_batchFloatingHost?.Window ?? TopLevel.GetTopLevel(this);
+
     private async System.Threading.Tasks.Task<string?> HandleRequestMasterPathBrowse()
     {
-        var topLevel = TopLevel.GetTopLevel(this);
+        var topLevel = BatchTopLevel;
         if (topLevel?.StorageProvider == null) return null;
 
         var folders = await topLevel.StorageProvider.OpenFolderPickerAsync(new Avalonia.Platform.Storage.FolderPickerOpenOptions
@@ -315,7 +517,7 @@ public partial class DashboardView : UserControl
 
     private async System.Threading.Tasks.Task<string?> HandleRequestManualReplaceFolderBrowse(string title)
     {
-        var topLevel = TopLevel.GetTopLevel(this);
+        var topLevel = BatchTopLevel;
         if (topLevel?.StorageProvider == null) return null;
 
         var folders = await topLevel.StorageProvider.OpenFolderPickerAsync(new Avalonia.Platform.Storage.FolderPickerOpenOptions
@@ -329,7 +531,7 @@ public partial class DashboardView : UserControl
 
     private void OnReportBugClick(object? sender, RoutedEventArgs e)
     {
-        Part_ProfileNavButton.Flyout?.Hide();
+        CloseProfileDropdown();
         var dialog = new Dialogs.MantraData.ReportBugDialog
         {
             WindowStartupLocation = WindowStartupLocation.CenterOwner
@@ -354,7 +556,7 @@ public partial class DashboardView : UserControl
              if (vm.OpenSettingsCommand.CanExecute(null))
              {
                  vm.OpenSettingsCommand.Execute(null);
-                 Part_ProfileNavButton.Flyout?.Hide();
+                 CloseProfileDropdown();
              }
         }
         else

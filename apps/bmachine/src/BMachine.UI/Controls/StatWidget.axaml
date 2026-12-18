@@ -2,14 +2,16 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             xmlns:shapes="using:Avalonia.Controls.Shapes"
+             xmlns:local="using:BMachine.UI.Controls" xmlns:shapes="using:Avalonia.Controls.Shapes"
              mc:Ignorable="d" d:DesignWidth="200" d:DesignHeight="120"
              x:Class="BMachine.UI.Controls.StatWidget"
-             x:Name="Root">
+             x:Name="Root" WidgetSurface="{DynamicResource WidgetSurface}">
 
     <UserControl.Styles>
         <Style Selector="Button.StatBtn">
-            <Setter Property="Background" Value="{DynamicResource MenuHoverBrush}"/>
+            <!-- The rounded template Border owns clipping, not the square Button. -->
+            <Setter Property="ClipToBounds" Value="False"/>
+            <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}"/>
             <Setter Property="CornerRadius" Value="{DynamicResource RadiusXl}"/>
@@ -22,7 +24,7 @@
                             BorderThickness="{TemplateBinding BorderThickness}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             CornerRadius="{TemplateBinding CornerRadius}"
-                            Padding="{TemplateBinding Padding}">
+                            ClipToBounds="True">
                         <Border.Transitions>
                             <Transitions>
                                 <BrushTransition Property="Background" Duration="0:0:0.3" Easing="CubicEaseOut"/>
@@ -30,7 +32,10 @@
                                 <BoxShadowsTransition Property="BoxShadow" Duration="0:0:0.3" Easing="CubicEaseOut"/>
                             </Transitions>
                         </Border.Transitions>
-                        <ContentPresenter Content="{TemplateBinding Content}" />
+                        <Grid>
+                            <local:WidgetDecoration IsHitTestVisible="False" Accent="{Binding #Root.Color}" Pattern="{DynamicResource WidgetPattern}" Surface="{DynamicResource WidgetSurface}" Value="{Binding #Root.Value}" GaugeRatio="{Binding #Root.GaugeRatio}"/>
+                            <ContentPresenter Margin="{TemplateBinding Padding}" Content="{TemplateBinding Content}"/>
+                        </Grid>
                     </Border>
                 </ControlTemplate>
             </Setter>
@@ -40,17 +45,13 @@
                 </Transitions>
             </Setter>
         </Style>
-        <Style Selector="Button.StatBtn /template/ Border#PART_Border">
-            <Setter Property="BoxShadow" Value="0 4 10 0 #00000000"/>
+        <Style Selector="Button.StatBtn /template/ Border#PART_Border, Button.StatBtn:pointerover /template/ Border#PART_Border, Button.StatBtn:pressed /template/ Border#PART_Border">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="BoxShadow" Value="none"/>
         </Style>
         <Style Selector="Button.StatBtn:pointerover /template/ Border#PART_Border">
-            <Setter Property="Background" Value="{DynamicResource MenuSelectedBrush}"/>
             <Setter Property="BorderBrush" Value="{Binding #Root.Color}"/>
-            <Setter Property="BoxShadow" Value="0 10 25 0 #30000000"/>
-        </Style>
-        <Style Selector="Button.StatBtn:pressed /template/ Border#PART_Border">
-            <Setter Property="Background" Value="{DynamicResource BgActiveBrush}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
         </Style>
         <Style Selector="Button.StatBtn:focus /template/ Border#PART_Border">
             <Setter Property="BorderBrush" Value="{DynamicResource BorderFocusBrush}"/>
@@ -74,7 +75,15 @@
             <Setter Property="BorderBrush" Value="Transparent"/>
         </Style>
         <Style Selector="Button.statWindowBtn:pressed /template/ ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource ButtonSecondaryPressedBrush}"/>
+            <Setter Property="Background" Value="Transparent"/>
+        </Style>
+        <Style Selector="Button.statWindowBtn /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BoxShadow" Value="none"/>
+        </Style>
+        <Style Selector="Button.statWindowBtn:focus /template/ ContentPresenter">
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderFocusBrush}"/>
+            <Setter Property="BorderThickness" Value="2"/>
         </Style>
         <Style Selector="Button.statWindowBtn:focus">
             <Setter Property="BorderBrush" Value="{DynamicResource BorderFocusBrush}"/>
@@ -93,18 +102,16 @@
                 HorizontalContentAlignment="Stretch"
                 VerticalContentAlignment="Stretch">
             <Grid RowDefinitions="Auto, *">
-                <Grid Grid.Row="0" ColumnDefinitions="Auto, *, 20">
+                <Grid Grid.Row="0" ColumnDefinitions="Auto, *, 28" Height="28">
                     <Ellipse Width="6" Height="6" Fill="{Binding #Root.Color}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <TextBlock Grid.Column="1" Text="{Binding #Root.Label}" FontSize="10" FontWeight="Black" Foreground="{DynamicResource TextSecondaryBrush}" LetterSpacing="1.5" VerticalAlignment="Center"/>
-                    <Border Grid.Column="2" Width="20" Height="20"/>
+                    <TextBlock Grid.Column="1" x:Name="StatLabel" Text="{Binding #Root.Label}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" LetterSpacing="0.9" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
+                    <Border Grid.Column="2" Width="28" Height="28"/>
                 </Grid>
 
-                <StackPanel Grid.Row="1" VerticalAlignment="Bottom" IsVisible="{Binding #Root.IsBarMode}" Margin="0,16,0,0">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom" Spacing="6">
-                        <TextBlock x:Name="PART_BarValue" Text="{Binding #Root.Value}" FontSize="28" FontWeight="Black" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Bottom" Margin="0,0,0,-4"/>
-                        <TextBlock x:Name="PART_BarSuffix" Text="{Binding #Root.Suffix}" IsVisible="{Binding #Root.Suffix, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" FontSize="10" FontWeight="Bold" Foreground="{Binding #Root.Color}" LetterSpacing="1" VerticalAlignment="Bottom" Margin="0,0,0,2"/>
-                    </StackPanel>
-                </StackPanel>
+                <local:StatValuePanel x:Name="PART_BarHost" Grid.Row="1" HorizontalAlignment="Stretch" VerticalAlignment="Bottom" IsVisible="{Binding #Root.IsBarMode}" Margin="0,8,0,0">
+                    <TextBlock x:Name="PART_BarValue" Text="{Binding #Root.Value}" FontSize="28" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    <TextBlock x:Name="PART_BarSuffix" Text="{Binding #Root.Suffix}" IsVisible="{Binding #Root.Suffix, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" LetterSpacing="0.6"/>
+                </local:StatValuePanel>
 
                 <Grid Grid.Row="1" IsVisible="{Binding #Root.IsCircularMode}" Margin="0,16,0,0" VerticalAlignment="Bottom">
                     <Grid ColumnDefinitions="Auto, *">
@@ -121,8 +128,8 @@
         <Button Classes="statWindowBtn"
                 Command="{Binding #Root.WindowCommand}"
                 IsVisible="{Binding #Root.WindowCommand, Converter={x:Static ObjectConverters.IsNotNull}}"
-                Width="20" Height="20" HorizontalAlignment="Right" VerticalAlignment="Top"
-                Margin="0,16,16,0" ToolTip.Tip="Open in New Window">
+                Width="28" Height="28" HorizontalAlignment="Right" VerticalAlignment="Top"
+                Margin="0,17,17,0" ToolTip.Tip="Open in New Window" AutomationProperties.Name="Open in New Window">
             <shapes:Path Data="M14 3l-1.4 1.4L17.2 9H3v2h14.2l-4.6 4.6L14 17l7-7z" Fill="{DynamicResource TextSecondaryBrush}" Stretch="Uniform" Width="10" Height="10" VerticalAlignment="Center"/>
         </Button>
     </Grid>

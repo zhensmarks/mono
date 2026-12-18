@@ -1,4 +1,4 @@
-using Avalonia;
+﻿using Avalonia;
 using BMachine.UI.Models;
 using Avalonia.Controls;
 using Avalonia.Markup.Xaml;
@@ -92,7 +92,10 @@ public partial class LogPanelSidebar : UserControl
 
     private void RebindPanelNavigationSources()
     {
-        if (_navigationDashboardViewModel != DataContext)
+        // Teardown/reattach during navigation must not close floating panels. Keep the
+        // existing floating windows alive until the user closes them or the app exits.
+        if (DataContext == null) return;
+        if (!ReferenceEquals(_navigationDashboardViewModel, DataContext))
         {
             _toneFloatingHost?.Dispose(); _toneFloatingHost = null;
             _docFloatingWindow?.Close();
@@ -114,6 +117,49 @@ public partial class LogPanelSidebar : UserControl
             _navigationBatchViewModel.PropertyChanged += OnPanelNavigationPropertyChanged;
 
         UpdatePanelNavigationColumns();
+    }
+
+    private void OnMasterSearchButtonClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        var host = this.FindControl<Grid>("Part_MasterTargetHost");
+        var box = this.FindControl<TextBox>("Part_MasterBottomSearchBox");
+        if (host != null) host.IsVisible = false;
+        if (box != null)
+        {
+            box.IsVisible = true;
+            box.Focus();
+            box.SelectAll();
+        }
+    }
+
+    private void OnMasterTargetPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        var host = this.FindControl<Grid>("Part_MasterTargetHost");
+        var box = this.FindControl<TextBox>("Part_MasterBottomSearchBox");
+        if (host == null || box == null) return;
+        host.IsVisible = false;
+        box.IsVisible = true;
+        box.Focus();
+        e.Handled = true;
+    }
+
+    private void OnMasterBottomSearchLostFocus(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (sender is not TextBox box || _navigationBatchViewModel == null) return;
+        if (!string.IsNullOrWhiteSpace(_navigationBatchViewModel.MasterSearchText)) return;
+        box.IsVisible = false;
+        var host = this.FindControl<Grid>("Part_MasterTargetHost");
+        if (host != null) host.IsVisible = true;
+    }
+
+    private void OnMasterBottomSearchKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape || sender is not TextBox box || _navigationBatchViewModel == null) return;
+        _navigationBatchViewModel.MasterSearchText = "";
+        box.IsVisible = false;
+        var host = this.FindControl<Grid>("Part_MasterTargetHost");
+        if (host != null) host.IsVisible = true;
+        e.Handled = true;
     }
 
     private void OnPanelNavigationPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -186,9 +232,8 @@ public partial class LogPanelSidebar : UserControl
         base.OnDetachedFromVisualTree(e);
         if (_keyTopLevel != null) _keyTopLevel.KeyDown -= TopLevel_KeyDown;
         _keyTopLevel = null;
-        _toneFloatingHost?.Dispose();
-        _toneFloatingHost = null;
-        _docFloatingWindow?.Close();
+        // Keep TONE/DOC floating windows alive across navigation. Their owners close
+        // them on user action or when the main window closes.
         if (_navigationDashboardViewModel != null) _navigationDashboardViewModel.PropertyChanged -= OnPanelNavigationPropertyChanged;
         if (_navigationBatchViewModel != null) _navigationBatchViewModel.PropertyChanged -= OnPanelNavigationPropertyChanged;
         _progressWatcher?.Dispose(); _progressWatcher = null;

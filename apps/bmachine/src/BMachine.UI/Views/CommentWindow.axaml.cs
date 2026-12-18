@@ -14,6 +14,7 @@ public partial class CommentWindow : Window
     public CommentWindow()
     {
         InitializeComponent();
+        CompactCommentComposer.Attach(CommentsViewport, ComposerArea, ComposerToggle, Part_CommentTextBox);
     }
 
     protected override void OnDataContextChanged(EventArgs e)

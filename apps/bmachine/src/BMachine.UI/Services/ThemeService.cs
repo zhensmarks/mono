@@ -13,10 +13,27 @@ public class ThemeService : IThemeService, IRecipient<ThemeSettingsChangedMessag
     private string _lightBgColor = "#F5F5F5";
     private string _darkBgColor = "#1C1C1C";
 
-    public ThemeService(IDatabase database)
+    public ThemeService(IDatabase database) : this(database, new SakugaEntitlementService(database)) { }
+
+    public ThemeService(IDatabase database, SakugaEntitlementService entitlement)
     {
         _database = database;
+        Entitlement = entitlement;
         WeakReferenceMessenger.Default.RegisterAll(this);
+    }
+    public SakugaEntitlementService Entitlement { get; }
+
+    public string ApplicationStyle { get; private set; } = "Default";
+
+    public async Task SetApplicationStyleAsync(string? value, bool persist = true)
+    {
+        var selected = ApplicationAppearance.Normalize(value);
+        // Revalidate even for non-premium startup/selection; copied flags cannot unlock later.
+        var licensed = await Entitlement.RevalidateAsync();
+        if (selected == "Sakuga" && !licensed) selected = "Default";
+        if (persist) await _database.SetAsync(ApplicationAppearance.SettingKey, selected);
+        ApplicationStyle = selected;
+        AppearancePaletteService.SetApplicationStyle(ApplicationStyle);
     }
 
     public async Task InitializeAsync()
@@ -103,6 +120,12 @@ public class ThemeService : IThemeService, IRecipient<ThemeSettingsChangedMessag
         SetAccentColor(accentStr);
         SetFontFamily(fontStr);
         AppearancePaletteService.Select(await _database.GetAsync<string>(AppearancePaletteService.SettingKey));
+        if (Application.Current is { } motionApp)
+        {
+            motionApp.Resources["SakugaMotion"] = await _database.GetAsync<string>("Settings.Appearance.Sakuga.Motion") ?? "Lite";
+            motionApp.Resources["SakugaReducedMotion"] = await _database.GetAsync<string>("Settings.Appearance.Sakuga.ReducedMotion") == "True";
+        }
+        await SetApplicationStyleAsync(await _database.GetAsync<string>(ApplicationAppearance.SettingKey), persist: false);
     }
     
     // ... Existing Fields ...

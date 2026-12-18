@@ -1,4 +1,4 @@
-using Avalonia.Controls;
+﻿using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.Messaging;
@@ -228,6 +228,7 @@ public partial class RevisionCardListView : UserControl
     {
         base.OnAttachedToVisualTree(e);
         this.AddHandler(Avalonia.Input.InputElement.PointerPressedEvent, OnCardDragPointerPressed, Avalonia.Interactivity.RoutingStrategies.Tunnel, true);
+        this.AddHandler(Control.ContextRequestedEvent, OnCardContextRequested, Avalonia.Interactivity.RoutingStrategies.Tunnel, true);
         this.AddHandler(Avalonia.Input.InputElement.PointerMovedEvent, OnCardDragPointerMoved, Avalonia.Interactivity.RoutingStrategies.Tunnel, true);
         this.AddHandler(Avalonia.Input.InputElement.PointerReleasedEvent, OnCardDragPointerReleased, Avalonia.Interactivity.RoutingStrategies.Tunnel, true);
         this.AddHandler(Avalonia.Input.InputElement.PointerCaptureLostEvent, OnCardDragPointerCaptureLost, Avalonia.Interactivity.RoutingStrategies.Tunnel, true);
@@ -411,16 +412,49 @@ public partial class RevisionCardListView : UserControl
         catch { /* Ignore clipboard errors */ }
     }
 
-    // Drag dari seluruh kartu: tekan kiri lalu geser 6px. Klik tanpa geser tetap ke Button.
+    // ===== Ghost drag ala Trello Rust =====
+    // Pointer-driven (bukan OLE DragDrop): ghost kartu miring ~3° mengikuti kursor,
+    // kartu asli jadi placeholder gap, daftar di-preview reorder live, Esc membatalkan
+    // dan mengembalikan urutan snapshot, lepas = PUT pos ke API.
     private Point? _cardPressPoint;
     private BMachine.UI.Models.TrelloCard? _pressedCard;
-    private BMachine.UI.Models.TrelloCard? _dropCard;
-    private bool _dropBefore;
-    private Border? _draggedContainer;
+    private BMachine.UI.Models.TrelloCard? _dragCard;
+    private List<BMachine.UI.Models.TrelloCard>? _dragOriginalOrder;
+    private IPointer? _dragPointer;
     private RenderTargetBitmap? _ghostBitmap;
-    private TranslateTransform? _ghostTransform;
+    private TranslateTransform? _ghostTranslate;
     private bool _dragActive;
     private bool _dragCancelled;
+    private bool _dragMoved;
+    private bool _suppressCardClick;
+    private DateTime _suppressClickUntil;
+
+    private void OnCardButtonClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: BMachine.UI.Models.TrelloCard card } &&
+            DataContext is BMachine.UI.ViewModels.BaseTrelloListViewModel vm)
+        {
+            if (_suppressCardClick)
+            {
+                bool recent = DateTime.UtcNow < _suppressClickUntil;
+                _suppressCardClick = false;
+                if (recent) return;
+            }
+            if (vm.SelectCardCommand.CanExecute(card))
+                vm.SelectCardCommand.Execute(card);
+        }
+    }
+
+    private static bool IsInsideCheckBox(Visual? from, Visual stopAt)
+    {
+        Visual? v = from;
+        while (v != null && !ReferenceEquals(v, stopAt))
+        {
+            if (v is CheckBox) return true;
+            v = v.GetVisualParent();
+        }
+        return false;
+    }
 
     private BMachine.UI.Models.TrelloCard? FindCardFrom(Visual? from)
     {
@@ -446,108 +480,8 @@ public partial class RevisionCardListView : UserControl
         return null;
     }
 
-    private void OnCardDragPointerPressed(object? sender, PointerPressedEventArgs e)
-    {
-        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
-        var card = FindCardFrom(e.Source as Visual);
-        if (card == null) { return; }
-        _pressedCard = card;
-        _cardPressPoint = e.GetPosition(this);
-    }
-
-    private async void OnCardDragPointerMoved(object? sender, PointerEventArgs e)
-    {
-        if (_cardPressPoint is not Point start || _pressedCard == null) return;
-        var pos = e.GetPosition(this);
-        if (System.Math.Abs(pos.X - start.X) < 6 && System.Math.Abs(pos.Y - start.Y) < 6) return;
-
-        var card = _pressedCard;
-        _cardPressPoint = null;
-        _pressedCard = null;
-        var dragData = new DataObject();
-        dragData.Set("TrelloCard", card);
-
-        // Ghost: render kartu jadi gambar, kartu asli memudar.
-        _draggedContainer = FindCardContainer(e.Source as Visual);
-        if (_draggedContainer != null && _draggedContainer.Bounds.Width > 0 && _draggedContainer.Bounds.Height > 0)
-        {
-            var gw = _draggedContainer.Bounds.Width;
-            var gh = _draggedContainer.Bounds.Height;
-            var bmp = new RenderTargetBitmap(new PixelSize((int)gw, (int)gh), new Vector(96, 96));
-            bmp.Render(_draggedContainer);
-            _ghostBitmap?.Dispose();
-            _ghostBitmap = bmp;
-            Part_DragGhost.Width = gw;
-            Part_DragGhost.Height = gh;
-            Part_DragGhostImage.Source = bmp;
-            var startPt = e.GetPosition(Part_RootGrid);
-            _ghostTransform = new TranslateTransform(startPt.X - gw / 2, startPt.Y - gh / 2);
-            Part_DragGhost.RenderTransform = _ghostTransform;
-            Part_DragGhost.IsVisible = true;
-            _draggedContainer.Classes.Add("dragging");
-        }
-
-        _dragActive = true;
-        _dragCancelled = false;
-        var res = await DragDrop.DoDragDrop(e, dragData, DragDropEffects.Move);
-        _dragActive = false;
-        Part_DragGhost.IsVisible = false;
-        _draggedContainer?.Classes.Remove("dragging");
-        _draggedContainer = null;
-
-        // Windows/OLE tidak selalu memanggil event Drop (efek terakhir None saat release).
-        // Kalau indikator tujuan masih aktif dan user tidak menekan Escape, pindahkan manual.
-        if (res == DragDropEffects.None && !_dragCancelled && _dropCard != null)
-        {
-            MoveCardToDropTarget(card, _dropCard, _dropBefore);
-        }
-        ClearDropIndicator();
-    }
-
-    private void OnCardDragKeyDown(object? sender, KeyEventArgs e)
-    {
-        if (_dragActive && e.Key == Key.Escape)
-            _dragCancelled = true;
-    }
-
-    private void OnCardDragPointerReleased(object? sender, PointerReleasedEventArgs e)
-    {
-        _cardPressPoint = null;
-        _pressedCard = null;
-    }
-
-    private void OnCardDragPointerCaptureLost(object? sender, PointerCaptureLostEventArgs e)
-    {
-        _cardPressPoint = null;
-        _pressedCard = null;
-    }
-
-    private void OnCardDragLeave(object? sender, DragEventArgs e)
-    {
-    }
-
-    private void ClearDropIndicator()
-    {
-        _dropCard = null;
-        Part_DropLine.IsVisible = false;
-    }
-
-    private void ShowDropLine(BMachine.UI.Models.TrelloCard targetCard, bool before)
-    {
-        // Cari visual CardContainer untuk kartu target.
-        if (DataContext is not BMachine.UI.ViewModels.RevisionCardListViewModel vm) return;
-        var container = FindCardContainerFor(targetCard);
-        if (container == null) return;
-        var pt = container.TranslatePoint(default, Part_RootGrid);
-        if (pt == null) return;
-        double y = before ? pt.Value.Y - 4 : pt.Value.Y + container.Bounds.Height - 1;
-        Part_DropLine.Margin = new Thickness(6, y, 6, 0);
-        Part_DropLine.IsVisible = true;
-    }
-
     private Border? FindCardContainerFor(BMachine.UI.Models.TrelloCard card)
     {
-        // Cari semua CardContainer, cocokkan DataContext-nya.
         foreach (var c in this.GetVisualDescendants())
         {
             if (c is Border b && b.Name == "CardContainer" && ReferenceEquals(b.DataContext, card))
@@ -556,70 +490,250 @@ public partial class RevisionCardListView : UserControl
         return null;
     }
 
-    private void OnCardDragOver(object? sender, DragEventArgs e)
+    private void OnCardContextRequested(object? sender, ContextRequestedEventArgs e)
     {
-        e.DragEffects = DragDropEffects.None;
-        if (!e.Data.Contains("TrelloCard")) { return; }
-        if (sender is not Control target || target.DataContext is not BMachine.UI.Models.TrelloCard targetCard) { return; }
-        if (DataContext is not BMachine.UI.ViewModels.RevisionCardListViewModel vm) { return; }
-        if (e.Data.Get("TrelloCard") is not BMachine.UI.Models.TrelloCard dragged) { return; }
-        if (dragged == targetCard) { return; }
-        if (!vm.Cards.Contains(dragged)) { return; }
+        if (e.Handled) return;
+        var card = FindCardFrom(e.Source as Visual);
+        if (card == null || card.IsSeparator || DataContext is not BMachine.UI.ViewModels.BaseTrelloListViewModel vm) return;
+        var target = FindCardContainer(e.Source as Visual) as Control ?? this;
+        CardContextMenuHelper.OpenForCard(vm, card, target);
+        e.Handled = true;
+    }
 
-        var pos = e.GetPosition(target);
-        bool before = pos.Y < target.Bounds.Height / 2;
-        e.DragEffects = DragDropEffects.Move;
+    private void OnCardDragPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        var props = e.GetCurrentPoint(this).Properties;
+        if (!props.IsLeftButtonPressed) return;
+        var card = FindCardFrom(e.Source as Visual);
+        if (card == null || card.IsSeparator) return;
 
-        if (_ghostTransform != null)
+        // Shift + klik kiri = toggle multi-select kartu (ala Trello), tanpa mengosongkan seleksi lain.
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Shift))
         {
-            var pt = e.GetPosition(Part_RootGrid);
-            _ghostTransform.X = pt.X - Part_DragGhost.Width / 2;
-            _ghostTransform.Y = pt.Y - Part_DragGhost.Height / 2;
+            if (DataContext is BMachine.UI.ViewModels.BaseTrelloListViewModel svm)
+            {
+                card.IsSelected = !card.IsSelected;
+                if (svm.SelectionChangedCommand.CanExecute(null))
+                    svm.SelectionChangedCommand.Execute(null);
+                e.Handled = true;
+            }
+            return;
         }
 
-        if (_dropCard != targetCard || _dropBefore != before)
+        // Area checkbox membiarkan CheckBox yang menangani toggle.
+        if (IsInsideCheckBox(e.Source as Visual, this)) return;
+
+        _pressedCard = card;
+        _cardPressPoint = e.GetPosition(this);
+        _dragPointer = e.Pointer;
+    }
+
+    private void OnCardDragPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (!_dragActive)
         {
-            ClearDropIndicator();
-            _dropCard = targetCard;
-            _dropBefore = before;
-            ShowDropLine(targetCard, before);
+            if (_cardPressPoint is not Point start || _pressedCard == null) return;
+            if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+            {
+                _cardPressPoint = null; _pressedCard = null; return;
+            }
+            var pos = e.GetPosition(this);
+            if (System.Math.Abs(pos.X - start.X) < 6 && System.Math.Abs(pos.Y - start.Y) < 6) return;
+            StartCardDrag(e);
+            if (!_dragActive) return;
+        }
+
+        MoveCardDrag(e.GetPosition(Part_RootGrid));
+    }
+
+    private void StartCardDrag(PointerEventArgs e)
+    {
+        if (DataContext is not BMachine.UI.ViewModels.BaseTrelloListViewModel vm || _pressedCard == null) return;
+        var card = _pressedCard;
+        var container = FindCardContainerFor(card) ?? FindCardContainer(e.Source as Visual);
+        if (container != null && container.Bounds.Width > 0 && container.Bounds.Height > 0)
+        {
+            int pw = System.Math.Max(1, (int)System.Math.Round(container.Bounds.Width));
+            int ph = System.Math.Max(1, (int)System.Math.Round(container.Bounds.Height));
+            var bmp = new RenderTargetBitmap(new PixelSize(pw, ph), new Vector(96, 96));
+            bmp.Render(container);
+            _ghostBitmap?.Dispose();
+            _ghostBitmap = bmp;
+            Part_DragGhost.Width = container.Bounds.Width;
+            Part_DragGhost.Height = container.Bounds.Height;
+            Part_DragGhostImage.Source = bmp;
+            _ghostTranslate = new TranslateTransform();
+            var group = new TransformGroup();
+            // Sedikit miring seperti ghost Trello web/ Rust (~3°).
+            group.Children.Add(new RotateTransform(3));
+            group.Children.Add(_ghostTranslate);
+            Part_DragGhost.RenderTransformOrigin = RelativePoint.Center;
+            Part_DragGhost.RenderTransform = group;
+            Part_DragGhost.IsVisible = true;
+            container.Classes.Add("dragging");
+        }
+
+        _dragCard = card;
+        _dragOriginalOrder = vm.Cards.ToList();
+        _dragActive = true;
+        _dragCancelled = false;
+        _dragMoved = false;
+        _cardPressPoint = null;
+        _pressedCard = null;
+        _dragPointer?.Capture(this);
+
+        MoveCardDrag(e.GetPosition(Part_RootGrid));
+        ShowDropLineForDragged();
+    }
+
+    private void MoveCardDrag(Point pointer)
+    {
+        if (DataContext is not BMachine.UI.ViewModels.BaseTrelloListViewModel vm || _dragCard == null) return;
+        if (_ghostTranslate != null)
+        {
+            _ghostTranslate.X = pointer.X - Part_DragGhost.Width / 2;
+            _ghostTranslate.Y = pointer.Y - Part_DragGhost.Height / 2;
+        }
+        if (!vm.Cards.Contains(_dragCard)) return;
+
+        // Hitung slot sisip dari posisi Y pointer terhadap kartu lain (tanpa kartu yang di-drag).
+        var others = vm.Cards.Where(c => !ReferenceEquals(c, _dragCard)).ToList();
+        int insertion = others.Count;
+        for (int i = 0; i < others.Count; i++)
+        {
+            var other = others[i];
+            if (other.IsSeparator) continue;
+            var c = FindCardContainerFor(other);
+            if (c == null || c.Bounds.Height <= 0) continue;
+            var pt = c.TranslatePoint(default, Part_RootGrid);
+            if (pt == null) continue;
+            double mid = pt.Value.Y + c.Bounds.Height / 2;
+            if (pointer.Y < mid) { insertion = i; break; }
+        }
+
+        int oldIndex = vm.Cards.IndexOf(_dragCard);
+        if (oldIndex >= 0 && insertion != oldIndex && insertion >= 0 && insertion < vm.Cards.Count)
+        {
+            vm.Cards.Move(oldIndex, insertion);
+            _dragMoved = true;
+            var nc = FindCardContainerFor(_dragCard);
+            if (nc != null && !nc.Classes.Contains("dragging")) nc.Classes.Add("dragging");
+        }
+        ShowDropLineForDragged();
+    }
+
+    private void ShowDropLineForDragged()
+    {
+        if (_dragCard == null) return;
+        var container = FindCardContainerFor(_dragCard);
+        if (container == null) { Part_DropLine.IsVisible = false; return; }
+        var pt = container.TranslatePoint(default, Part_RootGrid);
+        if (pt == null) { Part_DropLine.IsVisible = false; return; }
+        Part_DropLine.Margin = new Thickness(6, pt.Value.Y - 3, 6, 0);
+        Part_DropLine.IsVisible = true;
+    }
+
+    private void RestoreDragOrder(BMachine.UI.ViewModels.BaseTrelloListViewModel vm)
+    {
+        if (_dragOriginalOrder == null || _dragCard == null) return;
+        for (int i = 0; i < _dragOriginalOrder.Count && i < vm.Cards.Count; i++)
+        {
+            var want = _dragOriginalOrder[i];
+            if (!ReferenceEquals(vm.Cards[i], want))
+            {
+                int cur = vm.Cards.IndexOf(want);
+                if (cur >= 0 && cur != i) vm.Cards.Move(cur, i);
+            }
         }
     }
 
-    private void OnCardDrop(object? sender, DragEventArgs e)
+    private void CommitDragPosition(BMachine.UI.ViewModels.BaseTrelloListViewModel vm)
     {
-        var target = _dropCard;
-        bool before = _dropBefore;
-        ClearDropIndicator();
-        if (target == null) return;
-        if (e.Data.Get("TrelloCard") is not BMachine.UI.Models.TrelloCard dragged) return;
-        MoveCardToDropTarget(dragged, target, before);
-    }
-
-    private void MoveCardToDropTarget(BMachine.UI.Models.TrelloCard dragged, BMachine.UI.Models.TrelloCard target, bool before)
-    {
-        if (DataContext is not BMachine.UI.ViewModels.RevisionCardListViewModel vm) return;
-        if (!vm.Cards.Contains(dragged) || !vm.Cards.Contains(target)) return;
-
-        int oldIndex = vm.Cards.IndexOf(dragged);
-        int targetIndex = vm.Cards.IndexOf(target);
-        int newIndex = before ? targetIndex : targetIndex + 1;
-        if (oldIndex < newIndex) newIndex--;
-        if (oldIndex == newIndex || newIndex < 0 || newIndex >= vm.Cards.Count) return;
-
-        vm.Cards.Move(oldIndex, newIndex);
-
-        // Hitung Pos Trello dari tetangga (logika sama dengan versi sebelumnya).
+        if (_dragCard == null || !vm.Cards.Contains(_dragCard)) return;
+        int idx = vm.Cards.IndexOf(_dragCard);
+        if (idx < 0) return;
         double newPos;
-        if (newIndex == 0)
-            newPos = vm.Cards.Count > 1 ? vm.Cards[1].Pos / 2.0 : 10000;
-        else if (newIndex == vm.Cards.Count - 1)
-            newPos = vm.Cards[newIndex - 1].Pos + 10000;
-        else
-            newPos = (vm.Cards[newIndex - 1].Pos + vm.Cards[newIndex + 1].Pos) / 2.0;
-
-        dragged.Pos = newPos;
-        if (vm.UpdateCardPositionCommand.CanExecute(dragged))
-            vm.UpdateCardPositionCommand.Execute(dragged);
+        if (idx == 0) newPos = vm.Cards.Count > 1 ? vm.Cards[1].Pos / 2.0 : 10000;
+        else if (idx == vm.Cards.Count - 1) newPos = vm.Cards[idx - 1].Pos + 10000;
+        else newPos = (vm.Cards[idx - 1].Pos + vm.Cards[idx + 1].Pos) / 2.0;
+        _dragCard.Pos = newPos;
+        if (vm.UpdateCardPositionCommand.CanExecute(_dragCard))
+            vm.UpdateCardPositionCommand.Execute(_dragCard);
     }
+
+    private void EndCardDragVisual()
+    {
+        Part_DragGhost.IsVisible = false;
+        Part_DragGhost.RenderTransform = null;
+        Part_DropLine.IsVisible = false;
+        if (_dragCard != null)
+        {
+            var container = FindCardContainerFor(_dragCard);
+            container?.Classes.Remove("dragging");
+        }
+        _dragActive = false;
+        _ghostTranslate = null;
+    }
+
+    private void CancelCardDrag()
+    {
+        if (!_dragActive) return;
+        if (DataContext is BMachine.UI.ViewModels.BaseTrelloListViewModel vm)
+            RestoreDragOrder(vm);
+        EndCardDragVisual();
+        _dragPointer?.Capture(null);
+        _dragPointer = null;
+        _dragCard = null;
+        _dragOriginalOrder = null;
+        _dragMoved = false;
+        _dragCancelled = false;
+    }
+
+    private void OnCardDragKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (_dragActive && e.Key == Key.Escape)
+        {
+            _suppressCardClick = true;
+            _suppressClickUntil = DateTime.UtcNow.AddMilliseconds(300);
+            CancelCardDrag();
+            e.Handled = true;
+        }
+    }
+
+    private void OnCardDragPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (_dragActive)
+        {
+            if (DataContext is BMachine.UI.ViewModels.BaseTrelloListViewModel vm)
+            {
+                if (_dragCancelled) RestoreDragOrder(vm);
+                else if (_dragMoved) CommitDragPosition(vm);
+            }
+            _suppressCardClick = true;
+            _suppressClickUntil = DateTime.UtcNow.AddMilliseconds(300);
+            EndCardDragVisual();
+            e.Pointer.Capture(null);
+            _dragPointer = null;
+            _dragCard = null;
+            _dragOriginalOrder = null;
+            _dragMoved = false;
+            _dragCancelled = false;
+        }
+        _cardPressPoint = null;
+        _pressedCard = null;
+        _dragPointer = null;
+    }
+
+    private void OnCardDragPointerCaptureLost(object? sender, PointerCaptureLostEventArgs e)
+    {
+        if (_dragActive) CancelCardDrag();
+        _cardPressPoint = null;
+        _pressedCard = null;
+        _dragPointer = null;
+    }
+
+    // Event DragDrop lama tetap ada karena masih direferensikan oleh XAML kartu.
+    private void OnCardDragLeave(object? sender, DragEventArgs e) { }
+    private void OnCardDragOver(object? sender, DragEventArgs e) { e.DragEffects = DragDropEffects.None; }
+    private void OnCardDrop(object? sender, DragEventArgs e) { }
 }

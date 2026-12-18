@@ -1,0 +1,62 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:BMachine.UI.ViewModels" xmlns:s="using:BMachine.UI.Services"
+             x:Class="BMachine.UI.Views.ForjaRegulerView" x:DataType="vm:ForjaRegulerViewModel">
+  <UserControl.Styles>
+
+    <Style Selector="ListBoxItem"><Setter Property="MinHeight" Value="28"/><Setter Property="Padding" Value="5,0"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/></Style>
+    <!-- Baris tabel selang-seling (setAlternatingRowColors ala Folder Reguler master_creator),
+         warna diambil dari aksen aplikasi: baris genap transparan, baris ganjil tint aksen. -->
+    <Style Selector="ListBox#SchoolList ListBoxItem:nth-child(2n)">
+      <Setter Property="Background" Value="{DynamicResource AccentLowOpacityBrush}"/>
+      <Setter Property="CornerRadius" Value="{DynamicResource RadiusXs}"/>
+    </Style>
+    <Style Selector="TreeViewItem"><Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/></Style>
+  </UserControl.Styles>
+  <UserControl.DataTemplates>
+    <TreeDataTemplate DataType="{x:Type vm:BatchNodeItem}" ItemsSource="{Binding Children}">
+      <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontSize="11" ToolTip.Tip="{Binding FullPath}"/>
+    </TreeDataTemplate>
+    <TreeDataTemplate DataType="{x:Type vm:BatchFolderRoot}" ItemsSource="{Binding SourceRoot.Children}">
+      <TextBlock Text="{Binding DisplayName}" FontSize="11"/>
+    </TreeDataTemplate>
+  </UserControl.DataTemplates>
+  <Grid RowDefinitions="Auto,*" Margin="8,0,8,8">
+    <StackPanel Spacing="6">
+      <StackPanel.ContextMenu><ContextMenu><MenuItem Header="Explorer — New Window" Click="OnOpenExplorer"/></ContextMenu></StackPanel.ContextMenu>
+
+      <Grid x:Name="SearchRow" ColumnDefinitions="3*,2*,Auto" ColumnSpacing="4">
+        <TextBox x:Name="SchoolSearch" Text="{Binding Query, Mode=TwoWay}" Watermark="Cari nama sekolah…" MinWidth="40" ToolTip.Tip="Cari nama sekolah"/>
+        <ComboBox x:Name="MonthFilter" Grid.Column="1" ItemsSource="{Binding Months}" SelectedItem="{Binding SelectedMonth, Mode=TwoWay}" MinWidth="40" HorizontalAlignment="Stretch" ToolTip.Tip="{Binding SelectedMonth}"/>
+        <Button x:Name="SchoolRefresh" Grid.Column="2" Command="{Binding RefreshCommand}" Classes="docTool" Width="28" MinWidth="28" Padding="4" ToolTip.Tip="Pindai ulang Folder Reguler">
+          <PathIcon Data="{StaticResource IconRefresh}" Classes="sm"/>
+        </Button>
+      </Grid>
+
+    </StackPanel>
+    <Grid Grid.Row="1" RowDefinitions="Auto,*,Auto" IsVisible="True" Margin="0,6,0,0">
+      <Grid ColumnDefinitions="70,62,*" Margin="5,0,5,4">
+        <TextBlock Text="BULAN" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}"/>
+        <TextBlock Grid.Column="1" Text="MARKETING" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}"/>
+        <TextBlock Grid.Column="2" Text="SEKOLAH" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}"/>
+      </Grid>
+      <ListBox Grid.Row="1" x:Name="SchoolList" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow, Mode=TwoWay}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+        <ListBox.ItemTemplate><DataTemplate x:DataType="s:ForjaSchoolRow">
+          <Grid ColumnDefinitions="70,62,*" Height="28">
+            <TextBlock Text="{Binding BulanLabel}" ToolTip.Tip="{Binding Bulan}" FontSize="10" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="1" Text="{Binding MarketingLabel}" ToolTip.Tip="{Binding MarketingLabel}" FontSize="10" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+            <Border Grid.Column="2" Background="Transparent" DoubleTapped="OnSchoolDoubleTapped" Cursor="Hand">
+              <TextBlock Text="{Binding Sekolah}" ToolTip.Tip="{Binding Sekolah}" FontSize="11" FontWeight="Bold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+            </Border>
+          </Grid>
+        </DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+      <!-- Hitungan selalu tampil di bawah tabel: "Total data: N folder sekolah" /
+           "Tampil: x / y folder sekolah" (seperti status bar Folder Reguler master_creator). -->
+      <TextBlock Grid.Row="2" x:Name="StatusCount" Text="{Binding Status}" TextWrapping="Wrap"
+                 HorizontalAlignment="Left" VerticalAlignment="Center" FontSize="10"
+                 Foreground="{DynamicResource TextSecondaryBrush}" Margin="5,6,5,2"/>
+    </Grid>
+
+
+  </Grid>
+</UserControl>

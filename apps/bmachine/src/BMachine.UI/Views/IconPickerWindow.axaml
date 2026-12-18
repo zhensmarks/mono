@@ -22,6 +22,10 @@
             <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="Cursor" Value="Hand"/>
         </Style>
+        <Style Selector="Button.IconGridItem.selected">
+            <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+        </Style>
         <Style Selector="Button.IconGridItem:pointerover /template/ ContentPresenter">
             <Setter Property="Background" Value="{DynamicResource MenuHoverBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource AccentBlueBrush}"/>
@@ -30,7 +34,7 @@
     <Border CornerRadius="{DynamicResource RadiusMd}" ClipToBounds="True"
             Background="{DynamicResource AppBackgroundBrush}"
             BorderThickness="1" BorderBrush="{DynamicResource SeparatorBrush}">
-        <Grid RowDefinitions="Auto,*,Auto">
+        <Grid RowDefinitions="Auto,Auto,*,Auto">
             <Grid ColumnDefinitions="*,Auto" Background="{DynamicResource CardBackgroundBrush}">
                 <Border Name="DragHeader" Background="Transparent" Padding="16,12"
                         PointerPressed="OnHeaderPointerPressed">
@@ -42,9 +46,19 @@
                     <PathIcon Data="{DynamicResource IconX}" Width="14" Height="14"/>
                 </Button>
             </Grid>
-            <ScrollViewer Grid.Row="1" Padding="10" VerticalScrollBarVisibility="Auto"
+            <StackPanel Grid.Row="1" Margin="12,8" Spacing="8">
+                <Grid ColumnDefinitions="*,180" ColumnSpacing="8">
+                    <TextBox Name="IconSearch" Watermark="Search icons" Text="{Binding SearchText}" AutomationProperties.Name="Search icon catalog"/>
+                    <ComboBox Name="IconPack" Grid.Column="1" ItemsSource="{Binding Packs}" SelectedItem="{Binding SelectedPack}" HorizontalAlignment="Stretch" AutomationProperties.Name="Icon pack">
+                        <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding DisplayName}"/></DataTemplate></ComboBox.ItemTemplate>
+                    </ComboBox>
+                </Grid>
+                <TextBlock Text="{Binding ResultCount}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                <TextBlock Text="No matching icons" IsVisible="{Binding IsEmpty}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+            </StackPanel>
+            <ScrollViewer Grid.Row="2" Padding="10" VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled">
-                <ItemsControl Name="IconList">
+                <ItemsControl Name="IconList" ItemsSource="{Binding FilteredIcons}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center"/>
@@ -52,8 +66,8 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Button Classes="IconGridItem" Click="OnIconClick" Tag="{Binding Key}"
-                                    ToolTip.Tip="{Binding Key}" AutomationProperties.Name="{Binding Key}">
+                            <Button Classes="IconGridItem" Classes.selected="{Binding IsSelected}" Click="OnIconClick" Tag="{Binding Key}"
+                                    ToolTip.Tip="{Binding DisplayName}" AutomationProperties.Name="{Binding DisplayName}">
                                 <PathIcon Data="{Binding Geometry}" Width="20" Height="20"
                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
                             </Button>
@@ -61,7 +75,7 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
             </ScrollViewer>
-            <Border Grid.Row="2" Padding="12,8" BorderThickness="0,1,0,0"
+            <Border Grid.Row="3" Padding="12,8" BorderThickness="0,1,0,0"
                     BorderBrush="{DynamicResource SeparatorBrush}">
                 <Grid ColumnDefinitions="*,Auto">
                     <Button Classes="Clear" Content="Clear Icon" HorizontalAlignment="Left"

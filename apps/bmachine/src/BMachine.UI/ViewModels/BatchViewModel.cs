@@ -44,9 +44,15 @@ namespace BMachine.UI.ViewModels;
             _database = database;
             _logService = logService;
             _platformService = platformService ?? BMachine.Core.Platform.PlatformServiceFactory.Get();
+            if (database != null) Regular = new ForjaRegulerViewModel(database, this);
 
-            // Initial doc tab + keep the event subscribed for lifetime
-            DocTabs.Add(new DocTabItem { Title = "Redaksi" });
+            // Initial doc tab + keep the event subscribed for lifetime.
+            // Tab pertama langsung ditandai aktif: chip 1 harus ter-highlight
+            // walau panel DOC cuma punya satu tab.
+            var initialDocTab = new DocTabItem { Title = "Redaksi", IsActive = true };
+            DocTabs.Add(initialDocTab);
+            _loadedDocTab = initialDocTab;
+            ActiveDocTab = initialDocTab;
             DocTabs.CollectionChanged += (s, e) => OnDocTabsCollectionChanged(e);
 
             // Tab TONE (adjustment layer Photoshop) - simpan > kirim ulang.
@@ -274,7 +280,7 @@ namespace BMachine.UI.ViewModels;
                     var relativePath = GetRelativePathFromMonth(effectivePath);
                     
                     // If folder is "PILIHAN", we point Output to its parent (Project Folder)
-                    if (folderName.Equals("PILIHAN", System.StringComparison.OrdinalIgnoreCase))
+                    if (Services.ForjaRegulerInventory.IsPilihanName(folderName))
                     {
                         relativePath = relativePath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
                         relativePath = Path.GetDirectoryName(relativePath) ?? relativePath;
@@ -288,7 +294,7 @@ namespace BMachine.UI.ViewModels;
                     string displayName; 
                     string outputHeader; 
                     
-                    if (folderName.Equals("PILIHAN", System.StringComparison.OrdinalIgnoreCase))
+                    if (Services.ForjaRegulerInventory.IsPilihanName(folderName))
                     {
                         // Label source = label output (tanpa prefix "...\") agar sejajar dengan kolom OUTPUT
                         displayName = parentName;
@@ -326,6 +332,8 @@ namespace BMachine.UI.ViewModels;
 
         // 3. Atomic Assignment on UI Thread
         SourceFolders = newCollection;
+
+        Regular?.SynchronizeBatchSource(newCollection.FirstOrDefault());
 
         // Koleksi baru = subscription CollectionChanged lama hilang, jadi update manual.
         _hookedRoots.Clear();
@@ -365,7 +373,7 @@ namespace BMachine.UI.ViewModels;
         effectivePath = effectivePath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var folderName = Path.GetFileName(effectivePath);
         var relativePath = GetRelativePathFromMonth(effectivePath);
-        if (folderName.Equals("PILIHAN", StringComparison.OrdinalIgnoreCase))
+        if (Services.ForjaRegulerInventory.IsPilihanName(folderName))
         {
             relativePath = relativePath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             relativePath = Path.GetDirectoryName(relativePath) ?? relativePath;
@@ -373,7 +381,7 @@ namespace BMachine.UI.ViewModels;
         var outputPath = string.IsNullOrEmpty(OutputBasePath) ? "" : Path.Combine(OutputBasePath, relativePath);
         var parentName = new DirectoryInfo(effectivePath).Parent?.Name ?? "";
         string displayName, outputHeader;
-        if (folderName.Equals("PILIHAN", StringComparison.OrdinalIgnoreCase))
+        if (Services.ForjaRegulerInventory.IsPilihanName(folderName))
         {
             // Label source = label output (tanpa prefix "...\") agar sejajar dengan kolom OUTPUT
             displayName = parentName;
@@ -476,7 +484,9 @@ namespace BMachine.UI.ViewModels;
     [RelayCommand]
     private void Clear()
     {
+        foreach (var root in SourceFolders) root.Dispose();
         SourceFolders.Clear();
+        Regular?.SynchronizeBatchSource(null);
         UpdateRootRowVisibility();
         OnPropertyChanged(nameof(HasFolders));
         OnPropertyChanged(nameof(ShowDropZone));
@@ -533,7 +543,14 @@ namespace BMachine.UI.ViewModels;
     public bool IsDocVisible => DocPanelStatePolicy.IsVisibleInPanel(SelectedActivityMode, IsDocFloating);
     public bool IsDocVisibleInline => IsDocVisible;
     /// <summary>Mode 4 = tab TONE (adjustment layer Photoshop).</summary>
-    public bool IsToneVisible => SelectedActivityMode == DocPanelStatePolicy.ToneActivityMode;
+    public bool IsToneVisible => SelectedActivityMode == DocPanelStatePolicy.ToneActivityMode && !IsToneFloating;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsToneVisible))]
+    private bool _isToneFloating;
+
+    [ObservableProperty]
+    private bool _isBatchFloating;
 
     private int _lastNonDocActivityMode;
     private int? _activityModeToRestoreAfterFloatingDoc;
@@ -658,6 +675,9 @@ namespace BMachine.UI.ViewModels;
         [ObservableProperty] private string _logoPath2 = "";
         [ObservableProperty] private Avalonia.Media.Imaging.Bitmap? _logoImage2;
         [ObservableProperty] private bool _showSecondLogo = false;
+        /// <summary>Highlight chip aktif. Dipakai binding Classes.docTabActive supaya
+        /// status aktif tidak bergantung pada timing pembuatan container.</summary>
+        [ObservableProperty] private bool _isActive;
 
         public string NumberText => Number.ToString(CultureInfo.InvariantCulture);
 
@@ -683,6 +703,9 @@ namespace BMachine.UI.ViewModels;
     /// Dipakai untuk menyimpan balik isi field ke tab yang benar saat pindah tab.</summary>
     private DocTabItem? _loadedDocTab;
     private bool _switchingDocTab;
+    /// <summary>True saat koleksi tab sedang dibangun ulang dari restore; auto-select
+    /// ditahan supaya tab tidak "memilih sendiri" di tengah proses.</summary>
+    private bool _isRestoringDocTabs;
 
     private void OnDocTabsCollectionChanged(NotifyCollectionChangedEventArgs e)
     {
@@ -703,10 +726,15 @@ namespace BMachine.UI.ViewModels;
         }
 
         // Kalau tab yang sedang terpakai dihapus, pilih tab pengganti.
-        if (_loadedDocTab != null && !DocTabs.Contains(_loadedDocTab))
-            LoadDocTab(DocTabs.Count > 0 ? DocTabs[0] : null);
-        else if (DocTabs.Count == 0)
-            LoadDocTab(null);
+        // Saat restore, pemilihan ditahan: restore memanggil LoadDocTab sendiri
+        // di akhir, jadi jangan memilih tab di tengah pembangunan koleksi.
+        if (!_isRestoringDocTabs)
+        {
+            if (_loadedDocTab != null && !DocTabs.Contains(_loadedDocTab))
+                LoadDocTab(DocTabs.Count > 0 ? DocTabs[0] : null);
+            else if (DocTabs.Count == 0)
+                LoadDocTab(null);
+        }
 
         OnPropertyChanged(nameof(HasMultipleDocTabs));
         RenumberDocTabs();
@@ -769,9 +797,24 @@ namespace BMachine.UI.ViewModels;
     /// Muat satu tab ke field datar. Isi field yang sekarang disimpan lebih dulu
     /// ke tab yang sedang dimuat (_loadedDocTab), supaya tiap tab punya draf sendiri.
     /// </summary>
+    private void ApplyDocTabActiveFlags(DocTabItem? active)
+    {
+        foreach (var t in DocTabs)
+        {
+            var isActive = ReferenceEquals(t, active);
+            if (t.IsActive != isActive) t.IsActive = isActive;
+        }
+    }
+
     private void LoadDocTab(DocTabItem? target)
     {
-        if (ReferenceEquals(target, _loadedDocTab) && target != null) return;
+        if (ReferenceEquals(target, _loadedDocTab) && target != null)
+        {
+            // Klik chip yang sudah aktif: jangan muat ulang (tidak "loncat"),
+            // cukup rapikan flag highlight supaya tab tunggal tetap ter-highlight.
+            ApplyDocTabActiveFlags(target);
+            return;
+        }
 
         _switchingDocTab = true;
         try
@@ -791,6 +834,7 @@ namespace BMachine.UI.ViewModels;
             // 2. Muat tab tujuan (tab baru = semua kosong).
             _loadedDocTab = target;
             ActiveDocTab = target;
+            ApplyDocTabActiveFlags(target);
 
             SchoolName = target?.Name ?? "";
             SchoolAddress = target?.Address ?? "";
@@ -1843,6 +1887,7 @@ namespace BMachine.UI.ViewModels;
             var tabsJson = await _database.GetAsync<string>("Doc.Tabs");
             var restored = LoadDocTabsFromJson(tabsJson);
 
+            _isRestoringDocTabs = true;
             DocTabs.Clear();
             foreach (var t in restored)
                 DocTabs.Add(t);
@@ -1905,6 +1950,7 @@ namespace BMachine.UI.ViewModels;
         }
         finally
         {
+            _isRestoringDocTabs = false;
             _isLoadingDoc = false;
         }
 
@@ -4205,7 +4251,9 @@ if ($img -ne $null) {{
     {
         if (_database != null)
         {
-            OutputBasePath = await _database.GetAsync<string>("Configs.Master.LocalOutput") ?? "";
+            OutputBasePath = await _database.GetAsync<string>("Paths.LocalOutput")
+                ?? await _database.GetAsync<string>("Configs.Master.LocalOutput") ?? "";
+            if (Regular != null) await Regular.RefreshWorkingSetCommand.ExecuteAsync(null);
             MasterTemplatePath = await _database.GetAsync<string>("Configs.Master.LastTemplatePath") ?? "";
             
             // Load custom scripts path

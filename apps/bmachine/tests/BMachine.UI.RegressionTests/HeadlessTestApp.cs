@@ -7,7 +7,6 @@ using Avalonia.Media;
 using Avalonia.Themes.Fluent;
 
 [assembly: AvaloniaTestApplication(typeof(BMachine.UI.RegressionTests.HeadlessTestApp))]
-
 namespace BMachine.UI.RegressionTests;
 
 /// <summary>

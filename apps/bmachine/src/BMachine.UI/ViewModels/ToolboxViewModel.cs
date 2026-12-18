@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -36,6 +36,14 @@ public sealed partial class ToolboxModule : ObservableObject
 
     /// <summary>Modul ini punya progress numerik (Mantra Nama tidak).</summary>
     public bool HasNumericProgress { get; init; } = true;
+
+    public string Details => TargetTab switch
+    {
+        ToolboxTab.PsdBucin => "MASTER & OUTPUT · INPUT FOTO\nVIEWER MANUAL · PROSES FILE FOTO",
+        ToolboxTab.MantraNama => "CARI & GANTI · ADVANCED MODE\nLIST · THUMBNAIL · USULAN PASANGAN",
+        ToolboxTab.MantraGanda => "JUMLAH DUPLIKAT · NOMOR AWAL\nPEMISAH · PREVIEW HASIL",
+        _ => "BATCH · MANIFEST · EXPORT"
+    };
 
     public bool IsMaintenance => !IsEnabled;
 

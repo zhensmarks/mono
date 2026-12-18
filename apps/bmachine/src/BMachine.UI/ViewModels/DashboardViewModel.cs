@@ -29,6 +29,9 @@ public partial class DashboardViewModel : ObservableObject, IRecipient<OpenTextF
     private readonly IPlatformService _platformService;
     private Services.FileOperationManager _fileManager; // Added
 
+    /// <summary>Panel LOG mode Task Monitor (tugas file + proses yang sedang jalan).</summary>
+    public TaskMonitorViewModel? TaskMonitor { get; set; }
+
     public IDatabase Database => _database;
     public ILanguageService? Language => _languageService;
 
@@ -48,8 +51,8 @@ public partial class DashboardViewModel : ObservableObject, IRecipient<OpenTextF
     partial void OnIsLogPanelOpenChanged(bool value)
     {
          // Don't save during initial window restore
-         if (!_isInitialLogPanelLoad)
-             _database?.SetAsync("Dashboard.IsLogPanelOpen", value.ToString());
+         if (!_isInitialLogPanelLoad && _database != null)
+             _ = Services.LogPanelPreference.SaveAsync(_database, value);
     }
 
     partial void OnLogPanelWidthChanged(double value)
@@ -75,6 +78,9 @@ public partial class DashboardViewModel : ObservableObject, IRecipient<OpenTextF
     [ObservableProperty] private bool _isLockerVisible = true; // Use Locker to match Tab name 'LockerTab'
     [ObservableProperty] private bool _isPointVisible = true;
     [ObservableProperty] private bool _isOutputExplorerVisible = true;
+    [ObservableProperty] private bool _isMasterTabEnabled = true;
+    [ObservableProperty] private bool _isDocTabEnabled = true;
+    [ObservableProperty] private bool _isToneTabEnabled = true;
 
 
     // Activity Panel
@@ -593,6 +599,13 @@ public partial class DashboardViewModel : ObservableObject, IRecipient<OpenTextF
     // profil TIDAK pernah membaca ulang folder share (UNC), jadi tidak menimbulkan lag.
     [ObservableProperty] private bool _hasPendingUpdate;
     [ObservableProperty] private string _pendingUpdateVersion = "";
+    [ObservableProperty] private bool _isCheckingUpdate;
+    [ObservableProperty] private string _updateCheckStatus = "";
+    public string ProfileFooterText => IsCheckingUpdate
+        ? "MEMERIKSA PEMBARUAN…"
+        : (!string.IsNullOrWhiteSpace(UpdateCheckStatus) ? UpdateCheckStatus : $"BMACHINE · v{AppVersion}");
+    partial void OnIsCheckingUpdateChanged(bool value) => OnPropertyChanged(nameof(ProfileFooterText));
+    partial void OnUpdateCheckStatusChanged(string value) => OnPropertyChanged(nameof(ProfileFooterText));
     private BMachine.UI.Models.UpdateInfo? _pendingUpdate;
 
     public void Receive(UpdateStateMessage message)
@@ -600,6 +613,37 @@ public partial class DashboardViewModel : ObservableObject, IRecipient<OpenTextF
         _pendingUpdate = message.Value;
         HasPendingUpdate = message.Value.IsUpdateAvailable;
         PendingUpdateVersion = message.Value.LatestVersion;
+    }
+
+    /// <summary>Cek pembaruan langsung dari footer kartu profil tanpa membuka Settings.</summary>
+    [RelayCommand]
+    private async Task CheckForUpdatesNow()
+    {
+        if (IsCheckingUpdate) return;
+        IsCheckingUpdate = true;
+        UpdateCheckStatus = "";
+        try
+        {
+            var folder = Services.LocalUpdateService.ResolveFolder(
+                await _database.GetAsync<string>("Update.LocalPath"));
+            var (info, status) = await Services.LocalUpdateService.CheckAsync(folder, true);
+            _pendingUpdate = info;
+            HasPendingUpdate = info.IsUpdateAvailable;
+            PendingUpdateVersion = info.LatestVersion;
+            UpdateCheckStatus = status;
+            if (info.IsUpdateAvailable)
+                WeakReferenceMessenger.Default.Send(new UpdateAvailableMessage(info));
+        }
+        catch (Exception ex)
+        {
+            UpdateCheckStatus = "Gagal memeriksa pembaruan.";
+            System.Diagnostics.Debug.WriteLine($"Profile update check failed: {ex.Message}");
+        }
+        finally
+        {
+            IsCheckingUpdate = false;
+            OnPropertyChanged(nameof(ProfileFooterText));
+        }
     }
 
     /// <summary>Buka lagi dialog pembaruan dari flyout profil (tanpa cek ulang jaringan).</summary>
@@ -624,7 +668,7 @@ public partial class DashboardViewModel : ObservableObject, IRecipient<OpenTextF
             System.IO.File.AppendAllText(logPath, $"[{DateTime.Now}] DashboardViewModel CTOR Started\n");
 
             StatPoints = "0";
-            AppVersion = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version?.ToString(2) ?? "8.3";
+            AppVersion = Services.LocalUpdateService.GetCurrentVersion();
             
             _database = database;
             _activityService = activityService; 
@@ -675,6 +719,7 @@ public partial class DashboardViewModel : ObservableObject, IRecipient<OpenTextF
 
             System.IO.File.AppendAllText(logPath, $"[{DateTime.Now}] Init BatchVM...\n");
             BatchVM = new BatchViewModel(database, logService, _platformService);
+            BatchVM.ForjaWorkspaceActivated += () => IsBatchTabSelected = true;
 
             System.IO.File.AppendAllText(logPath, $"[{DateTime.Now}] Init PointLeaderboardVM...\n");
             PointLeaderboardVM = new PointLeaderboardViewModel(database);
@@ -684,6 +729,8 @@ public partial class DashboardViewModel : ObservableObject, IRecipient<OpenTextF
             
             System.IO.File.AppendAllText(logPath, $"[{DateTime.Now}] Init FileOperationManager...\n");
             _fileManager = new BMachine.UI.Services.FileOperationManager(); // Init Manager
+            TaskMonitor = new TaskMonitorViewModel(_fileManager);
+            TaskMonitor.CancelProcessRequested += () => { if (IsProcessing) WeakReferenceMessenger.Default.Send(new StopProcessMessage(true)); };
 
             System.IO.File.AppendAllText(logPath, $"[{DateTime.Now}] Init OutputExplorerVM...\n");
             OutputExplorerVM = new OutputExplorerViewModel(database, Services.ToastNotificationService.Instance, _fileManager, _platformService); // Init Explorer
@@ -693,9 +740,6 @@ public partial class DashboardViewModel : ObservableObject, IRecipient<OpenTextF
             var connectivityTimer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
             connectivityTimer.Tick += async (s, e) => await CheckConnectivity();
             connectivityTimer.Start();
-            
-            // Initial Check
-            Avalonia.Threading.Dispatcher.UIThread.Post(async () => await CheckConnectivity());
             
             // SYNC: Listen to changes in lists to update Stats
             System.IO.File.AppendAllText(logPath, $"[{DateTime.Now}] Setup Stat Sync...\n");
@@ -839,6 +883,10 @@ public partial class DashboardViewModel : ObservableObject, IRecipient<OpenTextF
     [ObservableProperty] private double _progressValue;
     [ObservableProperty] private double _progressMax = 100;
     [ObservableProperty] private bool _isDeterminateProgress;
+
+    partial void OnProgressValueChanged(double value) => TaskMonitor?.UpdateProcessProgress(value, ProgressMax, IsDeterminateProgress);
+    partial void OnProgressMaxChanged(double value) => TaskMonitor?.UpdateProcessProgress(ProgressValue, value, IsDeterminateProgress);
+    partial void OnIsDeterminateProgressChanged(bool value) => TaskMonitor?.UpdateProcessProgress(ProgressValue, ProgressMax, value);
 
     public ObservableCollection<string> Logs => _logService?.Logs ?? new();
     
@@ -1010,6 +1058,9 @@ public partial class DashboardViewModel : ObservableObject, IRecipient<OpenTextF
                 }
             }
         }
+
+        if (_logService.Logs.Count > 0 && TaskMonitor != null)
+            TaskMonitor.SetProcessStatus(cleanedLogs.LastOrDefault());
     }
 
     private LogItem? ParseLog(string line)
@@ -1144,6 +1195,7 @@ public partial class DashboardViewModel : ObservableObject, IRecipient<OpenTextF
             StatusColor = m.Value ? Avalonia.Media.Brushes.DodgerBlue : Avalonia.Media.Brushes.LimeGreen;
 
             if (m.Value && !string.IsNullOrEmpty(m.ProcessName)) ProcessStatusText = $"Running {m.ProcessName}...";
+            TaskMonitor?.SetProcessRunning(m.Value, m.ProcessName);
             
             // Auto open log panel on start? User preference. Maybe yes.
             if (m.Value) 
@@ -1218,6 +1270,9 @@ public partial class DashboardViewModel : ObservableObject, IRecipient<OpenTextF
         IsLockerVisible = bool.Parse(await _database.GetAsync<string>("Settings.Dash.Lock") ?? "True");
         IsPointVisible = bool.Parse(await _database.GetAsync<string>("Settings.Dash.Point") ?? "True");
         IsOutputExplorerVisible = bool.Parse(await _database.GetAsync<string>("Settings.Dash.Explorer") ?? "True");
+        IsMasterTabEnabled = bool.Parse(await _database.GetAsync<string>("Settings.Panel.Master") ?? "True");
+        IsDocTabEnabled = bool.Parse(await _database.GetAsync<string>("Settings.Panel.Doc") ?? "True");
+        IsToneTabEnabled = bool.Parse(await _database.GetAsync<string>("Settings.Panel.Tone") ?? "True");
 
         // Load refresh intervals (Seconds)
         EditingRefreshSeconds = int.Parse(await _database.GetAsync<string>("Settings.Interval.Editing") ?? "60");
@@ -1253,10 +1308,7 @@ public partial class DashboardViewModel : ObservableObject, IRecipient<OpenTextF
         try
         {
             if (string.IsNullOrEmpty(source) || source == "default")
-            {
-                UserAvatar = null;
-                return;
-            }
+                source = "preset:avatar_ink.png";
 
             if (source.StartsWith("preset:"))
             {
@@ -1393,6 +1445,30 @@ public partial class DashboardViewModel : ObservableObject, IRecipient<OpenTextF
     
     [ObservableProperty] private string _statPoints = "0";
     [ObservableProperty] private double _statPointsPercentage = 0;
+
+    // Separate Rust-relative gauges from legacy circular progress targets.
+    private static double GaugeNumber(string? value)
+    {
+        var digits = new string((value ?? "").Where(char.IsDigit).ToArray());
+        return double.TryParse(digits, System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out var number) ? number : 0;
+    }
+    private double GaugeMaximum => Math.Max(Math.Max(GaugeNumber(StatEditing), GaugeNumber(StatRevision)),
+        Math.Max(GaugeNumber(StatLate), GaugeNumber(StatPoints)));
+    private double GaugeFraction(string value) => GaugeMaximum > 0 ? GaugeNumber(value) / GaugeMaximum : 0;
+    public double StatEditingGaugeRatio => GaugeFraction(StatEditing);
+    public double StatRevisionGaugeRatio => GaugeFraction(StatRevision);
+    public double StatLateGaugeRatio => GaugeFraction(StatLate);
+    public double StatPointsGaugeRatio => GaugeFraction(StatPoints);
+    private void NotifyGaugeRatios()
+    {
+        OnPropertyChanged(nameof(StatEditingGaugeRatio)); OnPropertyChanged(nameof(StatRevisionGaugeRatio));
+        OnPropertyChanged(nameof(StatLateGaugeRatio)); OnPropertyChanged(nameof(StatPointsGaugeRatio));
+    }
+    partial void OnStatEditingChanged(string value) => NotifyGaugeRatios();
+    partial void OnStatRevisionChanged(string value) => NotifyGaugeRatios();
+    partial void OnStatLateChanged(string value) => NotifyGaugeRatios();
+    partial void OnStatPointsChanged(string value) => NotifyGaugeRatios();
 
     private async Task SyncTrelloStats()
     {
@@ -1794,21 +1870,17 @@ public partial class DashboardViewModel : ObservableObject, IRecipient<OpenTextF
         openNext();
     }
 
+    private static readonly System.Net.Http.HttpClient ConnectivityClient = new() { Timeout = TimeSpan.FromSeconds(2) };
+
     private async Task CheckConnectivity()
     {
         try
         {
-            using (var client = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(2) })
-            {
-                // Use a reliable endpoint that returns 204 or 200 light response
-                using (var response = await client.GetAsync("https://www.google.com/generate_204"))
-                {
-                     bool connected = response.IsSuccessStatusCode;
-                     // Only update property if changed to avoid UI flickering if bound
-                     if (IsSpreadsheetOnline != connected) IsSpreadsheetOnline = connected;
-                     if (IsOnline != connected) IsOnline = connected;
-                }
-            }
+
+            using var response = await ConnectivityClient.GetAsync("https://www.google.com/generate_204");
+            bool connected = response.IsSuccessStatusCode;
+            if (IsSpreadsheetOnline != connected) IsSpreadsheetOnline = connected;
+            if (IsOnline != connected) IsOnline = connected;
         }
         catch
         {

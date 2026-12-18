@@ -1,4 +1,4 @@
-using Avalonia.Controls;
+﻿using Avalonia.Controls;
 using Avalonia.Layout;
 using BMachine.UI.ViewModels;
 
@@ -28,7 +28,12 @@ public partial class UnifiedTrelloView : UserControl
         Avalonia.Threading.Dispatcher.UIThread.Post(() => ApplyDesktopColumnState(), Avalonia.Threading.DispatcherPriority.Loaded);
 
         var bBoard = this.FindControl<AutoCompleteBox>("Part_BatchMoveBoardBox");
-        if (bBoard != null) BMachine.UI.Controls.AutoCompleteBoxHelper.Hook(bBoard);
+        if (bBoard != null)
+        {
+            BMachine.UI.Controls.AutoCompleteBoxHelper.Hook(bBoard);
+            bBoard.GotFocus += OnBatchMoveBoardGotFocus;
+            bBoard.LostFocus += OnBatchMoveBoardLostFocus;
+        }
 
         var bList = this.FindControl<AutoCompleteBox>("Part_BatchMoveListBox");
         if (bList != null) BMachine.UI.Controls.AutoCompleteBoxHelper.Hook(bList);
@@ -57,6 +62,8 @@ public partial class UnifiedTrelloView : UserControl
             }
         }
         if (splitter != null) splitter.IsVisible = show;
+        var listCard = this.FindControl<Border>("Part_ListCardBorder");
+        if (listCard != null) listCard.Margin = new Avalonia.Thickness(8, 8, show ? 0 : 8, 8);
     }
 
     protected override void OnDetachedFromVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
@@ -65,11 +72,30 @@ public partial class UnifiedTrelloView : UserControl
         var rightContainer = this.FindControl<Grid>("Part_RightColumnContainer");
         if (rightContainer != null)
             rightContainer.SizeChanged -= OnRightContainerSizeChanged;
+        var bBoard = this.FindControl<AutoCompleteBox>("Part_BatchMoveBoardBox");
+        if (bBoard != null)
+        {
+            bBoard.GotFocus -= OnBatchMoveBoardGotFocus;
+            bBoard.LostFocus -= OnBatchMoveBoardLostFocus;
+        }
         if (DataContext is UnifiedTrelloViewModel vm)
             vm.PropertyChanged -= UnifiedVM_PropertyChanged;
         if (_subscribedActiveVM != null)
             _subscribedActiveVM.PropertyChanged -= ActiveVM_PropertyChanged;
         base.OnDetachedFromVisualTree(e);
+    }
+
+    private void OnBatchMoveBoardGotFocus(object? sender, Avalonia.Input.GotFocusEventArgs e)
+    {
+        if (DataContext is UnifiedTrelloViewModel uvm) uvm.ActiveViewModel?.BeginMoveBoardSearch();
+    }
+
+    private async void OnBatchMoveBoardLostFocus(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        await System.Threading.Tasks.Task.Delay(150);
+        if (sender is not AutoCompleteBox box || box.IsKeyboardFocusWithin) return;
+        if (DataContext is UnifiedTrelloViewModel uvm && uvm.ActiveViewModel is { IsMovePanelOpen: true } vm)
+            vm.RestoreDefaultMoveBoardIfUnselected();
     }
 
     private void OnRequestBringIntoView(object? sender, Avalonia.Controls.RequestBringIntoViewEventArgs e)
@@ -103,6 +129,7 @@ public partial class UnifiedTrelloView : UserControl
         var mainPanelBorder = this.FindControl<Border>("Part_MainPanelBorder");
         var movePanel = this.FindControl<Border>("Part_MovePanel");
         var splitter = this.FindControl<GridSplitter>("Part_DetailSplitter");
+        var listCard = this.FindControl<Border>("Part_ListCardBorder");
 
         // Panel card detail: MaxWidth 500 di desktop, tanpa batas di compact (mengisi window)
         if (rightContainer != null)
@@ -129,7 +156,10 @@ public partial class UnifiedTrelloView : UserControl
                 mainPanelBorder.MinWidth = 0;
                 mainPanelBorder.MaxWidth = double.PositiveInfinity;
                 mainPanelBorder.HorizontalAlignment = HorizontalAlignment.Stretch;
+                // Single-view: kartu detail mengisi layar dengan margin seragam 8px.
+                mainPanelBorder.Margin = new Avalonia.Thickness(8);
             }
+            if (listCard != null) listCard.Margin = new Avalonia.Thickness(8);
             if (movePanel != null)
             {
                 movePanel.Width = double.NaN;
@@ -163,7 +193,10 @@ public partial class UnifiedTrelloView : UserControl
                 mainPanelBorder.Width = double.NaN;
                 mainPanelBorder.MinWidth = showPanel ? 320 : 0;
                 mainPanelBorder.MaxWidth = showPanel ? 650 : double.PositiveInfinity;
+                // Desktop: celah kiri berasal dari kolom splitter 6px, margin atas/kanan/bawah 8px.
+                mainPanelBorder.Margin = new Avalonia.Thickness(0, 8, 8, 8);
             }
+            if (listCard != null) listCard.Margin = new Avalonia.Thickness(8, 8, showPanel ? 0 : 8, 8);
             if (movePanel != null)
             {
                 movePanel.Width = double.NaN;

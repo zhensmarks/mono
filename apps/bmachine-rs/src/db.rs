@@ -204,6 +204,19 @@ impl DatabaseService {
         })
     }
 
+    pub fn open_at(db_path: PathBuf) -> Result<Self> {
+        if let Some(parent) = db_path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        let conn = Connection::open(&db_path)?;
+        let _ = conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=15000;");
+        create_tables(&conn)?;
+        Ok(Self {
+            conn,
+            database_path: db_path,
+        })
+    }
+
     /// Baca nilai mentah satu kunci (apa adanya di kolom Value —
     /// dipakai bila pemanggil memang butuh JSON mentahnya, mis.
     /// `keys_with_prefix` / debug). Untuk nilai string biasa pakai

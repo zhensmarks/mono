@@ -18,6 +18,7 @@ public static class AppearancePaletteService
     private sealed class State
     {
         public AppearancePalette Palette = AppearancePalette.All[0];
+        public string ApplicationStyle = "Default";
         // Nilai Base (theme) per key yang Layer tulis — untuk menghapus layer.
         public Dictionary<string, (bool Existed, object? Value)> Base = new();
         // Manual override user + nilai layer saat di-capture (untuk restore saat layer recompute).
@@ -42,6 +43,13 @@ public static class AppearancePaletteService
         var state = GetState(app);
         state.Palette = AppearancePalette.Find(id);
         ApplyLayer(app, state);
+    }
+
+    internal static void SetApplicationStyle(string? value)
+    {
+        if (Application.Current is not { } app) return;
+        GetState(app).ApplicationStyle = ApplicationAppearance.Normalize(value);
+        ApplyCurrent();
     }
 
     /// <summary>Recompute layer (theme variant light/dark switch); manual tetap di atas.</summary>
@@ -107,9 +115,20 @@ public static class AppearancePaletteService
             else app.Resources.Remove(key);
         }
         state.Base.Clear();
+        app.Resources["SakugaEnabled"] = state.ApplicationStyle == "Sakuga";
         // 3. Terapkan layer palette (classic = tanpa layer)
         if (state.Palette.Id != "classic")
             WriteLayer(app, state, state.Palette);
+        // Application style sits above the palette, but below user custom colors.
+        if (state.ApplicationStyle is "Ink" or "Sakuga")
+            foreach (var (key, value) in state.ApplicationStyle == "Sakuga"
+                ? ApplicationAppearance.SakugaTokens(app.ActualThemeVariant == ThemeVariant.Light)
+                : ApplicationAppearance.InkTokens(app.ActualThemeVariant == ThemeVariant.Light))
+            {
+                if (!state.Base.ContainsKey(key))
+                    state.Base[key] = (app.Resources.ContainsKey(key), Capture(app, key));
+                app.Resources[key] = value;
+            }
         // 4. Re-apply manual (capture nilai layer baru sebagai ManualLayerValue)
         foreach (var (key, value) in manual)
             SetManual(app, state, key, value);
@@ -169,7 +188,8 @@ public static class AppearancePaletteService
         Brushes(secondary, "AccentOrangeBrush");
         Brushes(Mix(background, ink, .17), "AccentSubtleBrush", "AccentLowOpacityBrush", "BgActiveBrush");
         Brushes(Mix(background, ink, .26), "AccentSubtleHoverBrush");
-        Brushes(hover, "BgHoverBrush", "MenuHoverBrush", "ButtonSecondaryHoverBrush");
+        Brushes(hover, "BgHoverBrush", "ButtonSecondaryHoverBrush");
+        Brushes(Mix(background, text, .22), "MenuHoverBrush");
         Brushes(Mix(surface, accent, .20), "ButtonSecondaryPressedBrush");
         Brushes(accent, "ButtonPrimaryBackgroundBrush");
         Brushes(Contrast(accent, Colors.Black) >= Contrast(accent, Colors.White) ? Colors.Black : Colors.White, "ButtonPrimaryForegroundBrush", "TextOnPrimaryBrush");

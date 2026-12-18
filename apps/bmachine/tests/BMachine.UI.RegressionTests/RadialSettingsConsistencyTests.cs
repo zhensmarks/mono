@@ -84,6 +84,25 @@ public class RadialSettingsConsistencyTests
         Assert.DoesNotContain("Margin=\"0,0,14,20\"", xaml);
     }
 
+    [Fact]
+    public void OuterRingWedgesKeepAnnularRadii()
+    {
+        var xaml = ReadRepoFile("apps/bmachine/src/BMachine.UI/Views/RadialMenuWindow.axaml");
+        // Both base and hover outer-ring wedges must use the outer annulus (104..152).
+        Assert.Equal(2, CountOccurrences(xaml, "InnerRadius=\"104\" OuterRadius=\"152\""));
+    }
+
+    [Fact]
+    public void HitTestingUsesTheSameSurfaceSizeAsPointerCoordinates()
+    {
+        var code = ReadRepoFile("apps/bmachine/src/BMachine.UI/Views/RadialMenuWindow.axaml.cs");
+        Assert.DoesNotContain("new Size(this.Width, this.Height)", code);
+        Assert.DoesNotContain("var w = this.Width;", code);
+        Assert.Contains("vm.UpdateHighlight(pos, Surface.Bounds.Size);", code);
+        Assert.Contains("var w = Surface.Bounds.Width;", code);
+        Assert.Contains("this.FindControl<Grid>(\"RadialSurface\")", code);
+    }
+
     private static int CountOccurrences(string haystack, string needle)
     {
         int count = 0, i = 0;

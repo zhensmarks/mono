@@ -10,6 +10,11 @@ namespace BMachine.UI.Views;
 
 public partial class RadialMenuWindow : Window
 {
+    private Control? _radialSurface;
+
+    private Control Surface => _radialSurface ??=
+        this.FindControl<Grid>("RadialSurface") ?? (Control)this;
+
     public RadialMenuWindow()
     {
         InitializeComponent();
@@ -33,8 +38,8 @@ public partial class RadialMenuWindow : Window
     {
         if (DataContext is RadialMenuViewModel vm)
         {
-            var pos = e.GetPosition(this);
-            vm.UpdateHighlight(pos, new Size(this.Width, this.Height));
+            var pos = e.GetPosition(Surface);
+            vm.UpdateHighlight(pos, Surface.Bounds.Size);
         }
     }
 
@@ -42,9 +47,9 @@ public partial class RadialMenuWindow : Window
     {
         if (DataContext is RadialMenuViewModel vm)
         {
-            var pos = e.GetPosition(this);
-            var w = this.Width;
-            var h = this.Height;
+            var pos = e.GetPosition(Surface);
+            var w = Surface.Bounds.Width;
+            var h = Surface.Bounds.Height;
             double dx = pos.X - w / 2;
             double dy = pos.Y - h / 2;
             double dist = Math.Sqrt(dx * dx + dy * dy);
@@ -59,6 +64,9 @@ public partial class RadialMenuWindow : Window
             }
         }
     }
+
+    public Point ToSurfacePoint(Point windowPoint) =>
+        this.TranslatePoint(windowPoint, Surface) ?? windowPoint;
 
     private void InitializeComponent()
     {

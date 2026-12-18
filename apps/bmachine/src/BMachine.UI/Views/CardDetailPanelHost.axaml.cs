@@ -1,10 +1,11 @@
-using Avalonia;
+﻿using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.VisualTree;
 using BMachine.UI.ViewModels;
+using BMachine.UI.Models;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -16,6 +17,62 @@ public partial class CardDetailPanelHost : UserControl
     public CardDetailPanelHost()
     {
         InitializeComponent();
+        CompactCommentComposer.Attach(CommentsViewport, ComposerArea, ComposerToggle, Part_CommentTextBox);
+        // Teks deskripsi/komentar yang gain focus memicu BringIntoView berulang di
+        // ScrollViewer bersarang: offset melompat saat memilih teks = flicker.
+        this.FindControl<ScrollViewer>("Part_DetailScrollViewer")?.AddHandler(
+            Control.RequestBringIntoViewEvent,
+            (_, e) => e.Handled = true,
+            RoutingStrategies.Tunnel,
+            handledEventsToo: true);
+        var descriptionScroll = this.FindControl<ScrollViewer>("Part_DescriptionScrollViewer");
+        if (descriptionScroll != null) ScrollViewer.SetIsScrollChainingEnabled(descriptionScroll, false);
+        this.AddHandler(InputElement.KeyDownEvent, OnCardDetailKeyDown, RoutingStrategies.Tunnel);
+        var detailPanel = this.FindControl<Border>("Part_DetailPanel");
+        if (detailPanel != null) detailPanel.SizeChanged += OnDetailPanelSizeChanged;
+    }
+
+    private void OnDetailPanelSizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        var header = this.FindControl<ScrollViewer>("Part_DetailHeaderScroll");
+        if (header == null) return;
+        // Sisakan ruang minimal untuk area Description agar tetap terlihat saat window kecil.
+        header.MaxHeight = Math.Max(80, e.NewSize.Height - 200);
+    }
+
+    private void OnCardDetailKeyDown(object? sender, KeyEventArgs e)
+    {
+        var isCtrl = e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta);
+        if (!isCtrl || e.Key != Key.F) return;
+        if (DataContext is not BaseTrelloListViewModel vm) return;
+        vm.IsCardSearchOpen = true;
+        FocusCardSearchBox();
+        e.Handled = true;
+    }
+
+    private void FocusCardSearchBox()
+    {
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            var box = this.FindControl<TextBox>("Part_CardSearchBox");
+            box?.Focus();
+            box?.SelectAll();
+        }, Avalonia.Threading.DispatcherPriority.Input);
+    }
+
+    private void OnCardSearchBoxKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (DataContext is not BaseTrelloListViewModel vm) return;
+        if (e.Key == Key.Enter)
+        {
+            vm.NextCardSearchResultCommand.Execute(null);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            vm.CloseCardSearchCommand.Execute(null);
+            e.Handled = true;
+        }
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -75,6 +132,29 @@ public partial class CardDetailPanelHost : UserControl
             vm.PropertyChanged -= ViewModel_PropertyChanged;
 
         base.OnDetachedFromVisualTree(e);
+    }
+
+    private void OnMoveBoardBoxGotFocus(object? sender, GotFocusEventArgs e)
+    {
+        if (DataContext is BaseTrelloListViewModel vm) vm.BeginMoveBoardSearch();
+    }
+
+    private async void OnMoveBoardBoxLostFocus(object? sender, RoutedEventArgs e)
+    {
+        await System.Threading.Tasks.Task.Delay(150);
+        if (sender is not AutoCompleteBox box || box.IsKeyboardFocusWithin) return;
+        if (DataContext is BaseTrelloListViewModel vm && vm.IsMovePanelOpen)
+            vm.RestoreDefaultMoveBoardIfUnselected();
+    }
+
+    private void OnChecklistItemTextBoxKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || sender is not TextBox { DataContext: TrelloChecklist checklist }) return;
+        if (DataContext is BaseTrelloListViewModel vm)
+        {
+            vm.AddCheckItemCommand.Execute(checklist);
+            e.Handled = true;
+        }
     }
 
     private void OnDetailPanelPointerPressed(object? sender, PointerPressedEventArgs e)
@@ -159,6 +239,11 @@ public partial class CardDetailPanelHost : UserControl
         }
 
         // Reset semua saat Move Panel ditutup
+        if (e.PropertyName == nameof(BaseTrelloListViewModel.IsCardSearchOpen) && vm.IsCardSearchOpen)
+        {
+            FocusCardSearchBox();
+        }
+
         if (e.PropertyName == nameof(BaseTrelloListViewModel.IsMovePanelOpen))
         {
             if (!vm.IsMovePanelOpen)
