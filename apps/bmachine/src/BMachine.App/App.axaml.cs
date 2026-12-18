@@ -90,7 +90,7 @@ public partial class App : Application,
                 menu.Open(block);
                 e.Handled = true;
             }
-            catch { }
+            catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "App", "OnFrameworkInitializationCompleted", failure); }
         }, RoutingStrategies.Tunnel);
 
         Control.ContextRequestedEvent.AddClassHandler<TextBox>((box, e) =>
@@ -116,7 +116,7 @@ public partial class App : Application,
                 menu.Open(box);
                 e.Handled = true;
             }
-            catch { }
+            catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "App", "OnFrameworkInitializationCompleted", failure); }
         }, RoutingStrategies.Tunnel);
 
         InputElement.PointerPressedEvent.AddClassHandler<AutoCompleteBox>((box, e) =>
@@ -128,7 +128,7 @@ public partial class App : Application,
                     box.IsDropDownOpen = true;
                 }
             }
-            catch { }
+            catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "App", "OnFrameworkInitializationCompleted", failure); }
         }, RoutingStrategies.Tunnel);
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
@@ -159,9 +159,9 @@ public partial class App : Application,
                     desktop.MainWindow = mainWindow;
                     mainWindow.Show();
                 }
-                catch(Exception e2)
+                catch (Exception e2)
                 {
-                     Console.WriteLine($"[CRITICAL] Main-window fallback failed ({e2.GetType().Name}).");
+                    Console.WriteLine($"[CRITICAL] Main-window fallback failed ({e2.GetType().Name}).");
                 }
             }
             
@@ -188,7 +188,7 @@ public partial class App : Application,
                 _ => Avalonia.Styling.ThemeVariant.Dark
             };
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "App", "ApplySavedThemeBeforeSplash", failure); }
     }
     private void ApplySavedDensityBeforeSplash()
     {
@@ -201,7 +201,7 @@ public partial class App : Application,
             }).GetAwaiter().GetResult();
             BMachine.UI.Services.UiDensityService.Apply(BMachine.UI.Services.UiDensityService.Parse(value));
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "App", "ApplySavedDensityBeforeSplash", failure); }
     }
     private void Log(string message)
     {
@@ -236,7 +236,7 @@ public partial class App : Application,
                     var t = await _db.GetAsync<string>("Trello.Token");
                     BMachine.UI.Services.TrelloRequestSecurity.SetCachedCredentials(k, t);
                 }
-                catch { /* tanpa cache, unduhan media butuh auth akan gagal (sudah ditangani) */ }
+                catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "App", "InitializeAppAsync", failure); /* tanpa cache, unduhan media butuh auth akan gagal (sudah ditangani) */ }
             });
 
             Log("Creating Bootstrapper...");
@@ -365,7 +365,7 @@ public partial class App : Application,
                 LoadInitialShortcutConfig();
                 Log("InputHook Initialized.");
             }
-            catch(Exception ex)
+            catch (Exception ex)
             {
                 Log($"[Hook Error] Global hook initialization failed ({ex.GetType().Name}).");
                 _logService.AddLog($"[Hook Error] Global hook initialization failed ({ex.GetType().Name}).");
@@ -408,9 +408,9 @@ public partial class App : Application,
         }
         catch (Exception ex)
         {
-             Log($"[CRITICAL ERROR] App launch failed ({ex.GetType().Name}).");
-             Console.WriteLine($"[CRITICAL ERROR] App launch failed ({ex.GetType().Name}).");
-             splashWindow.Close();
+            Log($"[CRITICAL ERROR] App launch failed ({ex.GetType().Name}).");
+            Console.WriteLine($"[CRITICAL ERROR] App launch failed ({ex.GetType().Name}).");
+            splashWindow.Close();
         }
     }
     

@@ -409,7 +409,7 @@ public partial class EditingCardListView : UserControl
                 }
             }
         }
-        catch { /* Ignore clipboard errors */ }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "EditingCardListView", "HandleClipboardPaste", failure);  /* Ignore clipboard errors */ }
     }
 
     // ===== Ghost drag ala Trello Rust =====

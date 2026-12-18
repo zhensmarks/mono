@@ -61,7 +61,7 @@ public class MantraDataSettings
                 return JsonSerializer.Deserialize<MantraDataSettings>(json) ?? new MantraDataSettings();
             }
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "MantraDataSettings", "Load", failure);  }
 
         return new MantraDataSettings();
     }
@@ -78,6 +78,6 @@ public class MantraDataSettings
             var json = JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true });
             File.WriteAllText(SettingsPath, json);
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("ERROR", "MantraDataSettings", "Save", failure); }
     }
 }

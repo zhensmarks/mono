@@ -119,7 +119,7 @@ public partial class PointLeaderboardViewModel : ObservableObject
             }
         }
         catch (System.Exception ex)
-        {
+        { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "PointLeaderboardViewModel", "LoadData", ex);
             System.Diagnostics.Debug.WriteLine($"Leaderboard request failed: {ex.GetType().Name}");
         }
         finally

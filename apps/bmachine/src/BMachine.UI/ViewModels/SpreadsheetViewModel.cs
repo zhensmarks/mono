@@ -13,12 +13,14 @@ using Google.Apis.Services;
 using Google.Apis.Sheets.v4;
 using Google.Apis.Sheets.v4.Data;
 using BMachine.SDK;
+using BMachine.UI.Services;
 
 namespace BMachine.UI.ViewModels;
 
 public partial class SpreadsheetViewModel : ObservableObject
 {
     private readonly IDatabase _database;
+    private readonly IProcessLogService? _logService;
     private SheetsService? _sheetsService;
     private string? _sheetId;
     private string? _sheetName;
@@ -41,10 +43,14 @@ public partial class SpreadsheetViewModel : ObservableObject
     [ObservableProperty] private ObservableCollection<SpreadsheetRowViewModel> _rows = new();
     [ObservableProperty] private ObservableCollection<SpreadsheetRowViewModel> _filteredRows = new();
 
-    public SpreadsheetViewModel(IDatabase database)
+    public SpreadsheetViewModel(IDatabase database, IProcessLogService? logService = null)
     {
         _database = database;
+        _logService = logService;
     }
+
+    public void LogFailure(string level, string operation, Exception exception)
+        => FailureLog.TryWrite(_logService, level, nameof(SpreadsheetViewModel), operation, exception);
 
     partial void OnSearchTextChanged(string value)
     {
@@ -163,7 +169,7 @@ public partial class SpreadsheetViewModel : ObservableObject
                 if (!IsCurrentLoad(loadGeneration)) return;
             }
             catch (Exception ex)
-            {
+            { LogFailure("WARNING", "LoadData", ex);
                 System.Diagnostics.Debug.WriteLine($"Flush settings failed: {ex.GetType().Name}");
             }
         }
@@ -337,7 +343,7 @@ public partial class SpreadsheetViewModel : ObservableObject
                         if (sheetInfo?.Properties?.SheetId != null)
                             _sheetGid = sheetInfo.Properties.SheetId;
                     }
-                    catch { /* non-critical */ }
+                    catch (System.Exception failure){ LogFailure("WARNING", "LoadData", failure); /* non-critical */ }
 
                     // Use first DATA row (meta row index 1, skipping header) for type detection
                     var firstDataRowMeta = metaRowDataList != null && metaRowDataList.Count > 1 ? metaRowDataList[1] : null;
@@ -407,7 +413,7 @@ public partial class SpreadsheetViewModel : ObservableObject
                     }
                 }
                 catch (Exception metaEx)
-                {
+                { LogFailure("WARNING", "LoadData", metaEx);
                     System.Diagnostics.Debug.WriteLine($"Metadata fetch failed (non-fatal): {metaEx.GetType().Name}");
                 }
 
@@ -422,7 +428,7 @@ public partial class SpreadsheetViewModel : ObservableObject
                     widths = await _database.GetAsync<Dictionary<string, double>>("Configs.Spreadsheet.ColumnWidths");
                     if (!IsCurrentLoad(loadGeneration)) return;
                 }
-                catch { /* ignore */ }
+                catch (System.Exception failure){ LogFailure("WARNING", "LoadData", failure); /* ignore */ }
 
                 if (widths == null)
                 {
@@ -442,7 +448,7 @@ public partial class SpreadsheetViewModel : ObservableObject
                             }
                         }
                     }
-                    catch { /* ignore */ }
+                    catch (System.Exception failure){ LogFailure("WARNING", "LoadData", failure); /* ignore */ }
                 }
 
                 if (widths != null)
@@ -569,7 +575,7 @@ public partial class SpreadsheetViewModel : ObservableObject
             }
         }
         catch (Exception ex)
-        {
+        { LogFailure("WARNING", "LoadData", ex);
             if (IsCurrentLoad(loadGeneration))
                 StatusText = $"Google Sheets request failed ({ex.GetType().Name}).";
             System.Diagnostics.Debug.WriteLine($"Spreadsheet request failed: {ex.GetType().Name}");
@@ -688,7 +694,7 @@ public partial class SpreadsheetViewModel : ObservableObject
                 SpreadsheetDraftStore.Serialize(entries));
         }
         catch (Exception ex)
-        {
+        { LogFailure("ERROR", "PersistDraftsAsync", ex);
             System.Diagnostics.Debug.WriteLine($"Draft persist failed: {ex.GetType().Name}");
         }
     }
@@ -745,7 +751,7 @@ public partial class SpreadsheetViewModel : ObservableObject
             }
         }
         catch (Exception ex)
-        {
+        { LogFailure("WARNING", "RestoreDraftsAsync", ex);
             System.Diagnostics.Debug.WriteLine($"Draft restore failed: {ex.GetType().Name}");
         }
     }
@@ -951,7 +957,7 @@ public partial class SpreadsheetViewModel : ObservableObject
                 System.Diagnostics.Debug.WriteLine("Column widths auto-saved.");
             }
             catch (Exception ex)
-            {
+            { LogFailure("ERROR", "DebounceSaveColumnWidths", ex);
                 System.Diagnostics.Debug.WriteLine($"Column width save failed: {ex.GetType().Name}");
             }
         }, null, 250, System.Threading.Timeout.Infinite);
@@ -1020,7 +1026,7 @@ public partial class SpreadsheetViewModel : ObservableObject
                 StatusText += $" | {requests.Count} column widths synced.";
             }
             catch (Exception ex)
-            {
+            { LogFailure("ERROR", "SaveColumnWidthsToSheetAsync", ex);
                 System.Diagnostics.Debug.WriteLine($"Google Sheets column-width sync failed: {ex.GetType().Name}");
             }
         }

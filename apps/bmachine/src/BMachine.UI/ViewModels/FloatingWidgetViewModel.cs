@@ -102,8 +102,8 @@ public partial class FloatingWidgetViewModel : ObservableObject
         {
              var val = await _database.GetAsync<string>("Settings.Orb.Breathing");
              IsOrbBreathing = string.IsNullOrEmpty(val) || bool.Parse(val);
-        }
-        catch {}
+             }
+             catch (Exception exception) { BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "FloatingWidgetViewModel", "LoadOrbBreathing", exception); }
     }
 
     [ObservableProperty] private double _orbExpandedWidth = 440; // Default
@@ -127,7 +127,7 @@ public partial class FloatingWidgetViewModel : ObservableObject
             var ehStr = await _database.GetAsync<string>("Settings.Orb.ExpandedHeight");
             if (double.TryParse(ehStr, out double eh)) OrbExpandedHeight = eh;
         }
-        catch {}
+        catch (Exception exception) { BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "FloatingWidgetViewModel", "LoadButtonSize", exception); }
     }
 
     public async Task SaveExpandedSize(double width, double height)
@@ -157,7 +157,7 @@ public partial class FloatingWidgetViewModel : ObservableObject
                 OrbSpeedIndex = speed;
             }
         }
-        catch {}
+        catch (Exception exception) { BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "FloatingWidgetViewModel", "LoadOrbSpeed", exception); }
     }
 
     private async Task LoadAccentColor()
@@ -451,6 +451,7 @@ public partial class FloatingWidgetViewModel : ObservableObject
         }
         catch (Exception ex)
         {
+            BMachine.UI.Services.FailureLog.TryWrite(_logService, "ERROR", "FloatingWidgetViewModel", "SavePriorityToMetadata", ex);
             System.Diagnostics.Debug.WriteLine($"Error saving scripts metadata: {ex.Message}");
         }
     }
@@ -1015,7 +1016,7 @@ public partial class FloatingWidgetViewModel : ObservableObject
                 if (!string.IsNullOrEmpty(pyPath) && File.Exists(pyPath))
                     pythonExe = pyPath;
             }
-            catch { /* fallback to "python" */ }
+            catch (Exception exception) { BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "FloatingWidgetViewModel", "InstallContextMenu", exception); /* fallback to "python" */ }
 
             // Command: python "C:\path\to\buat_master.py" "%V"
             var command = $"\"{pythonExe}\" \"{buatMasterScript}\" \"%V\"";

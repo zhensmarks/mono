@@ -42,6 +42,7 @@ public class ScriptOrderItem
 public partial class SettingsViewModel : ObservableObject
 {
     private readonly IDatabase? _database;
+    private readonly IProcessLogService? _logService;
     public const string SidebarWidthKey = "Settings.Sidebar.Width";
     public const double DefaultSidebarWidth = 282;
     [ObservableProperty] private double _sidebarWidth = DefaultSidebarWidth;
@@ -1078,9 +1079,11 @@ public partial class SettingsViewModel : ObservableObject
         ILanguageService? languageService = null, 
         INotificationService? notificationService = null,
         BMachine.Core.Platform.IPlatformService? platformService = null,
-        ThemeService? themeService = null)
+        ThemeService? themeService = null,
+        IProcessLogService? logService = null)
     {
         _database = database;
+        _logService = logService;
         _navigateBack = navigateBack;
         _themeService = themeService ?? new ThemeService(database); 
         _languageService = languageService; // Fixed duplication
@@ -1552,7 +1555,7 @@ public partial class SettingsViewModel : ObservableObject
                 UseShellExecute = true
             });
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "ERROR", "SettingsViewModel", "OpenUrl", failure); }
     }
     
     private void UpdateActionScriptPagination()
@@ -1771,7 +1774,7 @@ public partial class SettingsViewModel : ObservableObject
                 TrelloCredentialStatus = "Trello credentials are protected by the OS credential vault.";
             }
             catch (Exception ex)
-            {
+            { BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "SettingsViewModel", "LoadSettings", ex);
                 TrelloApiKey = "";
                 TrelloToken = "";
                 TrelloCredentialStatus = "Could not access the OS credential vault. Unlock or enable it to use Trello.";
@@ -1815,7 +1818,7 @@ public partial class SettingsViewModel : ObservableObject
                      {
                         await RefreshTrelloData(true);
                      }
-                     catch { /* ignore connection errors */ }
+                     catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "SettingsViewModel", "LoadSettings", failure); /* ignore connection errors */ }
                  }
             }
 
@@ -1896,7 +1899,7 @@ public partial class SettingsViewModel : ObservableObject
             else
             {
                 // Must be custom
-                try { setCustomHex(hex); } catch {}
+                try { setCustomHex(hex); } catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "SettingsViewModel", "LoadWidgetColorAsync", failure);}
                 setOption(WidgetColorOptions.First(x => x.Name == "Custom"));
             }
         }
@@ -2098,7 +2101,7 @@ public partial class SettingsViewModel : ObservableObject
              Extensions.Remove(item);
              OnPropertyChanged(nameof(IsExtensionsEmpty));
          }
-         catch {}
+         catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "ERROR", "SettingsViewModel", "DeleteExtension", failure);}
     }
 
     public partial class ExtensionItem : ObservableObject
@@ -2190,7 +2193,7 @@ public partial class SettingsViewModel : ObservableObject
                     await _database.SetAsync("Trello.AccListId", "");
                 }
                 catch (Exception ex)
-                {
+                { BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "SettingsViewModel", "ToggleTrelloConnection", ex);
                     System.Diagnostics.Debug.WriteLine($"Trello disconnect-state save failed: {ex.GetType().Name}");
                 }
             }
@@ -2256,7 +2259,7 @@ public partial class SettingsViewModel : ObservableObject
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
-        {
+        { BMachine.UI.Services.FailureLog.TryWrite(_logService, "ERROR", "SettingsViewModel", "SaveTrelloCredentialsAfterTypingAsync", ex);
             TrelloCredentialStatus = "Could not access the OS credential vault. Unlock or enable it, then save again.";
             System.Diagnostics.Debug.WriteLine($"[TrelloCredentialStore] {ex.GetType().Name}");
         }
@@ -2278,7 +2281,7 @@ public partial class SettingsViewModel : ObservableObject
                 UseShellExecute = true
             });
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "ERROR", "SettingsViewModel", "OpenTrelloAdmin", failure); }
     }
 
     [RelayCommand]
@@ -2347,7 +2350,7 @@ public partial class SettingsViewModel : ObservableObject
             if (!silent) StatusMessage = "Boards Loaded!";
         }
         catch (Exception ex)
-        {
+        { BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "SettingsViewModel", "RefreshTrelloData", ex);
             System.Diagnostics.Debug.WriteLine($"Trello board fetch failed: {ex.GetType().Name}");
             if (!silent) StatusMessage = "Koneksi Gagal!";
         }
@@ -2433,7 +2436,7 @@ public partial class SettingsViewModel : ObservableObject
             });
         }
         catch (Exception ex) 
-        {
+        { BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "SettingsViewModel", "FetchListsAsync", ex);
             System.Diagnostics.Debug.WriteLine($"Trello list fetch failed: {ex.GetType().Name}");
         }
     }
@@ -2513,7 +2516,7 @@ public partial class SettingsViewModel : ObservableObject
             });
         }
         catch (Exception ex) 
-        {
+        { BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "SettingsViewModel", "RefreshTrelloData", ex);
             System.Diagnostics.Debug.WriteLine($"Trello refresh failed: {ex.GetType().Name}");
         }
     }
@@ -2675,7 +2678,7 @@ public partial class SettingsViewModel : ObservableObject
                     foreach (var g in list) RadialGroups.Add(g);
             }
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "SettingsViewModel", "LoadRadialGroups", failure); }
     }
 
     private void SaveRadialGroups()
@@ -2687,7 +2690,7 @@ public partial class SettingsViewModel : ObservableObject
             System.IO.File.WriteAllText(_groupsPath, json);
             WeakReferenceMessenger.Default.Send(new BMachine.UI.Messages.ScriptOrderChangedMessage());
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "ERROR", "SettingsViewModel", "SaveRadialGroups", failure); }
     }
 
     // --- Grup custom: property binding untuk panel XAML ---
@@ -2892,7 +2895,7 @@ public partial class SettingsViewModel : ObservableObject
                     AllActionScriptNames.Add(System.IO.Path.GetFileName(f));
             }
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "SettingsViewModel", "LoadGroupMemberCandidates", failure); }
     }
 
     [RelayCommand]
@@ -2987,7 +2990,7 @@ public partial class SettingsViewModel : ObservableObject
                     list.Add(System.IO.Path.GetFileName(f));
             }
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "SettingsViewModel", "GetGroupMemberCandidates", failure); }
         return list;
     }
 
@@ -3063,7 +3066,7 @@ public partial class SettingsViewModel : ObservableObject
         {
              File.Copy(sourceFile, dest, true);
         }
-        catch { } // Ignore if already exists
+        catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "ERROR", "SettingsViewModel", "AddScriptToRadialSlot", failure); } // Ignore if already exists
         
         // We need to reload scripts and force this specific script to the correct order.
         var filename = Path.GetFileName(dest);
@@ -3556,7 +3559,7 @@ public partial class SettingsViewModel : ObservableObject
             WeakReferenceMessenger.Default.Send(new RefreshScriptsMessage());
             WeakReferenceMessenger.Default.Send(new ScriptOrderChangedMessage());
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "ERROR", "SettingsViewModel", "SaveMetadata", failure); }
     }
 
     private readonly System.Threading.SemaphoreSlim _scriptLoadGate = new(1, 1);
@@ -4000,7 +4003,7 @@ public partial class SettingsViewModel : ObservableObject
                         });
                     }
                 }
-                catch { }
+                catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "SettingsViewModel", "AppendMissing", failure); }
             }
 
             var scriptsRoot = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Scripts");
@@ -4010,7 +4013,7 @@ public partial class SettingsViewModel : ObservableObject
             MasterScriptOrderList = new ObservableCollection<ScriptOrderItem>(masterList);
             ActionScriptOrderList = new ObservableCollection<ScriptOrderItem>(actionList);
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "SettingsViewModel", "LoadScriptOrder", failure); }
     }
 
     [RelayCommand]
@@ -4102,7 +4105,7 @@ public partial class SettingsViewModel : ObservableObject
             
             WeakReferenceMessenger.Default.Send(new Messages.ScriptOrderChangedMessage());
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "ERROR", "SettingsViewModel", "SaveScriptOrder", failure); }
     }
 
     public void MoveMasterScript(ScriptOrderItem item, int newIndex)
@@ -4163,12 +4166,25 @@ public partial class SettingsViewModel : ObservableObject
         try
         {
             var json = System.Text.Json.JsonSerializer.Serialize(CurrentShortcut);
-            _database?.SetAsync("ShortcutConfig", json);
+            var saveTask = _database?.SetAsync("ShortcutConfig", json);
+            if (saveTask != null) _ = ObserveShortcutSaveFailureAsync(saveTask);
             WeakReferenceMessenger.Default.Send(new UpdateTriggerConfigMessage(CurrentShortcut));
         }
-        catch {}
+        catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "ERROR", "SettingsViewModel", "SaveShortcutConfig", failure);}
     }
     
+    private async Task ObserveShortcutSaveFailureAsync(Task saveTask)
+    {
+        try
+        {
+            await saveTask.ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            FailureLog.TryWrite(_logService, "ERROR", nameof(SettingsViewModel), "SaveShortcutConfig", exception);
+        }
+    }
+
     private async Task LoadShortcutConfigAsync()
     {
         if (_database is null) return;
@@ -4186,7 +4202,7 @@ public partial class SettingsViewModel : ObservableObject
                 }
             }
         }
-        catch {}
+        catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "SettingsViewModel", "LoadShortcutConfigAsync", failure);}
     }
 }
 public partial class ScriptItem : ObservableObject

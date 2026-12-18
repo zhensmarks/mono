@@ -23,7 +23,7 @@ public partial class BatchViewModel
             string target = ((dynamic)shortcut).TargetPath;
             return Path.IsPathFullyQualified(target) && Directory.Exists(target) ? Path.GetFullPath(target) : null;
         }
-        catch { return null; }
+        catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "BatchViewModel", "ResolveForjaShortcut", failure);  return null; }
         finally
         {
             if (shortcut != null && System.Runtime.InteropServices.Marshal.IsComObject(shortcut)) System.Runtime.InteropServices.Marshal.FinalReleaseComObject(shortcut);

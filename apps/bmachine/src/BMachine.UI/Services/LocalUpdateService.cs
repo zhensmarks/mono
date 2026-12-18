@@ -316,7 +316,7 @@ public static class LocalUpdateService
                 return va.CompareTo(vb);
             });
         }
-        catch { /* changelog opsional: rusak/tidak terbaca = pakai catatan manifest */ }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "LocalUpdateService", "ReadChangelog", failure); /* changelog opsional: rusak/tidak terbaca = pakai catatan manifest */ }
 
         return sections;
     }
@@ -374,7 +374,7 @@ public static class LocalUpdateService
                 ? File.ReadAllText(AppliedHotVersionFile).Trim().TrimStart('v', 'V')
                 : null;
         }
-        catch { return null; }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "LocalUpdateService", "ReadAppliedHotVersion", failure); return null; }
     }
 
     internal static void SaveAppliedHotVersion(string? version)
@@ -387,7 +387,7 @@ public static class LocalUpdateService
             if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
             File.WriteAllText(AppliedHotVersionFile, v, new UTF8Encoding(false));
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("ERROR", "LocalUpdateService", "SaveAppliedHotVersion", failure); }
     }
 
     /// <summary>

@@ -1490,7 +1490,7 @@ private void OnMenuTrimSpacesClicked(object? sender, RoutedEventArgs e) => _view
                     var gesture = KeyGesture.Parse(shortcutStr);
                     _activeShortcuts.Add((gesture, action));
                 }
-                catch { }
+                catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "MantraDataView", "RebuildShortcuts", failure);  }
             }
         }
     }
@@ -1997,8 +1997,7 @@ private void OnMenuTrimSpacesClicked(object? sender, RoutedEventArgs e) => _view
                     cell.BorderThickness = new Thickness(1);
                     cell.BorderBrush = Brushes.Transparent;
                 }
-            }
-        }
+            }        }
         UpdateFillHandlePosition();
     }
 
@@ -2117,7 +2116,7 @@ private void OnMenuTrimSpacesClicked(object? sender, RoutedEventArgs e) => _view
                 if (ext is ".psd" or ".psb") return (false, true);
             }
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "MantraDataView", "InspectFolder", failure); }
         return (false, false);
     }
     private async void HandleProcessPhotoshopAsync()
@@ -2128,7 +2127,7 @@ private void OnMenuTrimSpacesClicked(object? sender, RoutedEventArgs e) => _view
                 await _viewModel.ProcessPhotoshopAsync();
         }
         catch (Exception ex)
-        {
+        { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("ERROR", "MantraDataView", "HandleProcessPhotoshopAsync", ex);
             System.Diagnostics.Debug.WriteLine($"ProcessPhotoshopAsync error: {ex}");
         }
     }
@@ -2141,7 +2140,7 @@ private void OnMenuTrimSpacesClicked(object? sender, RoutedEventArgs e) => _view
                 await _viewModel.NewTableAsync();
         }
         catch (Exception ex)
-        {
+        { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("ERROR", "MantraDataView", "HandleNewTableAsync", ex);
             System.Diagnostics.Debug.WriteLine($"NewTableAsync error: {ex}");
         }
     }

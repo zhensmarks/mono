@@ -526,7 +526,7 @@ public partial class SettingsView : UserControl
             {
                 System.IO.File.Copy(path, dest, overwrite: true);
             }
-            catch { }
+            catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("ERROR", "SettingsView", "OnScriptDrop", failure); }
         }
 
         await vm.LoadAllScriptsAsync();

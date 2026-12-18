@@ -39,7 +39,7 @@ public class PendingAttachmentItem : ObservableObject, IDisposable
                 Thumbnail = Avalonia.Media.Imaging.Bitmap.DecodeToWidth(stream, 120);
             });
         }
-        catch { /* Corrupt or inaccessible image */ }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "PendingAttachmentItem", "LoadThumbnailAsync", failure);  /* Corrupt or inaccessible image */ }
     }
 
     public void Dispose()

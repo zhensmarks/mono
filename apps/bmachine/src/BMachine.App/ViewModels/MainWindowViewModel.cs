@@ -153,7 +153,7 @@ public partial class MainWindowViewModel : ObservableObject, IRecipient<ThemeSet
                 }
             }
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "MainWindowViewModel", "UpdateBackground", failure); }
     }
 
     // Update State
@@ -175,7 +175,7 @@ public partial class MainWindowViewModel : ObservableObject, IRecipient<ThemeSet
             { 
                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = UpdateUrl, UseShellExecute = true }); 
             } 
-            catch { }
+            catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "ERROR", "MainWindowViewModel", "OpenUpdatePage", failure); }
         }
     }
 
@@ -203,7 +203,7 @@ public partial class MainWindowViewModel : ObservableObject, IRecipient<ThemeSet
 
         if (_cachedDashboardVM.InitializationTask != null)
         {
-            try { await _cachedDashboardVM.InitializationTask; } catch {}
+            try { await _cachedDashboardVM.InitializationTask; } catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "ERROR", "MainWindowViewModel", "InitializeDashboardAsync", failure);}
         }
 
         await Dispatcher.UIThread.InvokeAsync(() =>
@@ -245,7 +245,7 @@ public partial class MainWindowViewModel : ObservableObject, IRecipient<ThemeSet
             // tembus ke window di belakangnya.
             if (_mainWindowReady) ShowUpdatePopup(info);
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "MainWindowViewModel", "CheckForUpdatesBackground", failure); }
     }
 
     private BMachine.UI.Models.UpdateInfo? _pendingUpdateInfo;
@@ -321,7 +321,7 @@ public partial class MainWindowViewModel : ObservableObject, IRecipient<ThemeSet
             if (x != window.Position.X || y != window.Position.Y)
                 window.Position = new Avalonia.PixelPoint(x, y);
         }
-        catch { /* layar bisa berubah di tengah jalan; posisi default tetap dipakai */ }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "MainWindowViewModel", "ClampToVisibleArea", failure); /* layar bisa berubah di tengah jalan; posisi default tetap dipakai */ }
     }
 
     private Avalonia.Controls.Window? _updateDialog;
@@ -393,7 +393,7 @@ public partial class MainWindowViewModel : ObservableObject, IRecipient<ThemeSet
             WeakReferenceMessenger.Default.Send(new RefreshScriptsMessage());
             WeakReferenceMessenger.Default.Send(new ScriptOrderChangedMessage());
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "ERROR", "MainWindowViewModel", "RefreshAfterHotUpdate", failure); }
         UpdateActionStatus = "Update skrip diterapkan tanpa menutup aplikasi. Perubahan langsung berlaku saat tombol dipakai.";
     }
 
@@ -488,7 +488,7 @@ public partial class MainWindowViewModel : ObservableObject, IRecipient<ThemeSet
         // Fallback to lazy loading if eager-loading hasn't completed yet
         if (_cachedSettingsVM == null)
         {
-            _cachedSettingsVM = new SettingsViewModel(_database, NavigateToDashboard, _languageService, null, themeService: _themeService);
+            _cachedSettingsVM = new SettingsViewModel(_database, NavigateToDashboard, _languageService, null, themeService: _themeService, logService: _logService);
         }
         CurrentView = _cachedSettingsVM;
     }
@@ -569,6 +569,6 @@ public partial class MainWindowViewModel : ObservableObject, IRecipient<ThemeSet
                 }
             }
         }
-        catch {}
+        catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "MainWindowViewModel", "LoadShortcutConfig", failure);}
     }
 }

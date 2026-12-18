@@ -503,7 +503,7 @@ public partial class PsdBucinViewModel : ObservableObject
                         Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => Logs.Add($"[OK] {tname}"));
                     }
                 }
-                catch {}
+                catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("ERROR", "PsdBucinViewModel", "ProcessManualFilesAsync", failure); }
             }
         });
 

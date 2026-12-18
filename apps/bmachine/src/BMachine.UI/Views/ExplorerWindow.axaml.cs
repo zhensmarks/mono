@@ -203,7 +203,7 @@ public partial class ExplorerWindow : Window
             keyBindings.Add(kb);
             _windowExplorerKeyBindings.Add(kb);
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "ExplorerWindow", "TryAdd", failure);  }
     }
 
     private class FocusAwareCommand : System.Windows.Input.ICommand
@@ -279,7 +279,7 @@ public partial class ExplorerWindow : Window
             if (double.TryParse(w, out double width) && width > 100) this.Width = width;
             if (double.TryParse(h, out double height) && height > 100) this.Height = height;
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "ExplorerWindow", "LoadWindowSize", failure); }
     }
 
     private async void SaveWindowSize()
@@ -290,7 +290,7 @@ public partial class ExplorerWindow : Window
             await _database.SetAsync<string>(SETTING_KEY_WIDTH, this.Bounds.Width.ToString());
             await _database.SetAsync<string>(SETTING_KEY_HEIGHT, this.Bounds.Height.ToString());
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("ERROR", "ExplorerWindow", "SaveWindowSize", failure); }
     }
 
     private void OnCloseWindow(object? sender, Avalonia.Interactivity.RoutedEventArgs e)

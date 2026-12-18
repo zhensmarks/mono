@@ -24,6 +24,7 @@ public partial class OutputExplorerViewModel : ObservableObject
     private readonly Services.FileOperationManager _fileManager;
     private readonly IPlatformService _platformService;
     private readonly Services.IExplorerClipboard _clipboard;
+    private readonly Services.IProcessLogService? _logService;
 
     [ObservableProperty] private string _currentPath = "";
     [ObservableProperty] private bool _isAddressBarEditing;
@@ -56,13 +57,14 @@ public partial class OutputExplorerViewModel : ObservableObject
 
     public string RootPath { get; private set; } = "";
 
-    public OutputExplorerViewModel(IDatabase database, INotificationService notificationService, Services.FileOperationManager fileManager, IPlatformService platformService, Services.IExplorerClipboard? clipboard = null)
+    public OutputExplorerViewModel(IDatabase database, INotificationService notificationService, Services.FileOperationManager fileManager, IPlatformService platformService, Services.IExplorerClipboard? clipboard = null, Services.IProcessLogService? logService = null)
     {
         _database = database;
         _notificationService = notificationService;
         _fileManager = fileManager;
         _platformService = platformService;
         _clipboard = clipboard ?? new Services.AvaloniaExplorerClipboard();
+        _logService = logService;
 
         _fileManager.ActiveTasks.CollectionChanged += OnActiveTasksChanged;
         SelectedItems.CollectionChanged += (_, _) =>
@@ -959,7 +961,7 @@ public partial class OutputExplorerViewModel : ObservableObject
     private async System.Threading.Tasks.Task SaveTaskMonitorPositionAsync(Avalonia.PixelPoint pos)
     {
         try { await _database.SetAsync(TaskMonitorPositionKey, $"{pos.X},{pos.Y}"); }
-        catch { /* best-effort */ }
+        catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "OutputExplorerViewModel", "SaveTaskMonitorPositionAsync", failure); /* best-effort */ }
     }
 
     /// <summary>Baca posisi tersimpan. Null jika belum ada atau format rusak.</summary>
@@ -975,7 +977,7 @@ public partial class OutputExplorerViewModel : ObservableObject
             if (!int.TryParse(parts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var y)) return null;
             return new Avalonia.PixelPoint(x, y);
         }
-        catch { return null; }
+        catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "OutputExplorerViewModel", "LoadTaskMonitorPositionAsync", failure); return null; }
     }
 
     /// <summary>
@@ -1393,7 +1395,7 @@ public partial class OutputExplorerViewModel : ObservableObject
                 var content = await Task.Run(() =>
                 {
                     try { return File.ReadAllText(first.FullPath); }
-                    catch { return ""; }
+                    catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "OutputExplorerViewModel", "UpdatePreviewAsync", failure); return ""; }
                 });
                 PreviewPanelContent = content;
             }
@@ -1457,14 +1459,14 @@ public partial class OutputExplorerViewModel : ObservableObject
         var ext = Path.GetExtension(path).ToLowerInvariant();
         if (IsShortcutExtension(ext))
         {
-            try { _platformService.OpenWithDefaultApp(path); } catch { }
+            try { _platformService.OpenWithDefaultApp(path); } catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "ERROR", "OutputExplorerViewModel", "OpenFileOrShortcut", failure); }
             return;
         }
 
         // Bitmap images: always open with system default viewer (cross-platform)
         if (new[] { ".jpg", ".jpeg", ".png" }.Contains(ext))
         {
-            try { _platformService.OpenWithDefaultApp(path); } catch { }
+            try { _platformService.OpenWithDefaultApp(path); } catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "ERROR", "OutputExplorerViewModel", "OpenFileOrShortcut", failure); }
             return;
         }
 
@@ -1476,7 +1478,7 @@ public partial class OutputExplorerViewModel : ObservableObject
         }
 
         // Everything else: default app
-        try { _platformService.OpenWithDefaultApp(path); } catch { }
+        try { _platformService.OpenWithDefaultApp(path); } catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "ERROR", "OutputExplorerViewModel", "OpenFileOrShortcut", failure); }
     }
 
     /// <summary>"Open with…" — launches the OS application picker dialog.</summary>
@@ -1485,7 +1487,7 @@ public partial class OutputExplorerViewModel : ObservableObject
     {
         var item = parameter as ExplorerItemViewModel ?? GetSelectedItems(null).FirstOrDefault();
         if (item == null || item.IsDirectory) return;
-        try { _platformService.OpenWithDialog(item.FullPath); } catch { }
+        try { _platformService.OpenWithDialog(item.FullPath); } catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "ERROR", "OutputExplorerViewModel", "OpenWith", failure); }
     }
 
     private static bool IsShortcutExtension(string ext)
@@ -1535,7 +1537,7 @@ try {{
         catch (System.Exception ex)
         {
              _notificationService.ShowError($"Failed to open in Photoshop: {ex.Message}", "Error");
-             try { _platformService.OpenWithDefaultApp(imagePath); } catch { }
+             try { _platformService.OpenWithDefaultApp(imagePath); } catch (System.Exception failure) { BMachine.UI.Services.FailureLog.TryWrite(_logService, "ERROR", "OutputExplorerViewModel", "OpenInPhotoshopSmart", failure); }
         }
     }
 
@@ -1940,9 +1942,9 @@ try {{
                 return target;
             }
 
-            try { File.Delete(tempVbs); } catch {}
+            try { File.Delete(tempVbs); } catch { }
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "OutputExplorerViewModel", "ResolveShortcutTarget", failure); }
         return "";
     }
 
@@ -2023,7 +2025,7 @@ try {{
             _folderWatcher.Renamed += OnFolderChanged;
             _folderWatcher.EnableRaisingEvents = true;
         }
-        catch { /* Ignore access exceptions */ }
+        catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "OutputExplorerViewModel", "SetupFolderWatcher", failure); /* Ignore access exceptions */ }
     }
 
     private void DisposeFolderWatcher()
@@ -2131,7 +2133,7 @@ try {{
                         treatAsDir = true;
                     }
                 }
-                catch { }
+                catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "OutputExplorerViewModel", "BuildTopLevelItems", failure); }
             }
 
             result.Add(new ExplorerItemViewModel
@@ -2377,8 +2379,8 @@ try {{
                 if (batch.Count >= 64 || lastFlush.ElapsedMilliseconds > 120) Flush();
             }
         }
-        catch (System.Exception)
-        {
+        catch (System.Exception failure)
+        { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "OutputExplorerViewModel", "SearchStream", failure);
             // Inaccessible branch mid-walk: keep what we already reported.
         }
 
@@ -2510,7 +2512,7 @@ try {{
                 PopulateItems(baseItems);
 
             }
-            catch { }
+            catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "ERROR", "OutputExplorerViewModel", "LoadItems", failure); }
 
             IsEmpty = Items.Count == 0;
             OnPropertyChanged(nameof(StatusSummary));
@@ -2777,10 +2779,10 @@ try {{
              Log("[NewExplorerWindow] Command Executed.");
              // Create a new instance of the ViewModel for the new window
              // Reuse the SAME services to share state (except maybe navigation state which is new)
-             var vm = new OutputExplorerViewModel(_database, _notificationService, _fileManager, _platformService);
-             Log("[NewExplorerWindow] ViewModel Created.");
+             var vm = new OutputExplorerViewModel(_database, _notificationService, _fileManager, _platformService, logService: _logService);
+                           Log("[NewExplorerWindow] ViewModel Created.");
 
-             var windowVm = new ExplorerWindowViewModel(_database, _notificationService, _fileManager, _platformService, vm);
+             var windowVm = new ExplorerWindowViewModel(_database, _notificationService, _fileManager, _platformService, vm, _logService);
              var win = new BMachine.UI.Views.ExplorerWindow
              {
                  DataContext = windowVm
@@ -2893,7 +2895,7 @@ try {{
                 ScriptOptions = new ObservableCollection<BatchScriptOption>(sortedList);
             });
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "ERROR", "OutputExplorerViewModel", "LoadScriptsAsync", failure); }
     }
 
     private async Task ExecuteFolderScript(BatchScriptOption script)
@@ -3038,7 +3040,7 @@ try {{
                      createdCopies.Add((item.FullPath, newPath));
                 }
             }
-            catch {}
+            catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "ERROR", "OutputExplorerViewModel", "DuplicateItem", failure);}
         }
 
         if (createdCopies.Count > 0)

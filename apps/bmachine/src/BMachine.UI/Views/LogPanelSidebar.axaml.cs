@@ -373,7 +373,7 @@ public partial class LogPanelSidebar : UserControl
                     _progressWatcher.EnableRaisingEvents = true;
                 }
                 catch (Exception ex)
-                {
+                { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "LogPanelSidebar", "BindScriptWatchers", ex);
                     System.Diagnostics.Debug.WriteLine($"Failed to start progress watcher: {ex.Message}");
                 }
             }
@@ -390,7 +390,7 @@ public partial class LogPanelSidebar : UserControl
                     _resultWatcher.EnableRaisingEvents = true;
                 }
                 catch (Exception ex)
-                {
+                { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "LogPanelSidebar", "BindScriptWatchers", ex);
                     System.Diagnostics.Debug.WriteLine($"Failed to start result watcher: {ex.Message}");
                 }
             }
@@ -490,7 +490,7 @@ public partial class LogPanelSidebar : UserControl
             }
         }
         catch (Exception ex)
-        {
+        { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "LogPanelSidebar", "OnProgressFileChanged", ex);
             System.Diagnostics.Debug.WriteLine($"Progress read error: {ex.Message}");
         }
     }
@@ -564,7 +564,7 @@ public partial class LogPanelSidebar : UserControl
             }
         }
         catch (Exception ex)
-        {
+        { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "LogPanelSidebar", "OnResultFileChanged", ex);
             System.Diagnostics.Debug.WriteLine($"Result read error: {ex.Message}");
         }
     }
@@ -652,7 +652,7 @@ public partial class LogPanelSidebar : UserControl
                         var path = file.Path?.LocalPath ?? file.Path?.ToString();
                         if (!string.IsNullOrEmpty(path)) paths.Add(path);
                     }
-                    catch { /* skip */ }
+                    catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "LogPanelSidebar", "OnDrop", failure); /* skip */ }
                 }
             }
         }

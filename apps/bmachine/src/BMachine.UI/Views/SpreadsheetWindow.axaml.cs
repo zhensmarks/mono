@@ -66,6 +66,7 @@ public partial class SpreadsheetWindow : Window
         }
         catch (Exception ex)
         {
+            BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "SpreadsheetWindow", "ConfirmDiscardUnsavedChangesAsync", ex);
             System.Diagnostics.Debug.WriteLine($"Spreadsheet close confirmation failed: {ex.GetType().Name}");
         }
         finally

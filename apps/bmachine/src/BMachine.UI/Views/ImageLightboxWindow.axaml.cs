@@ -243,13 +243,13 @@ public partial class ImageLightboxWindow : Window
                     this.BeginMoveDrag(e);
                 }
                 catch (Exception ex)
-                {
+                { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "ImageLightboxWindow", "OnBackgroundPointerPressed", ex);
                     System.Diagnostics.Debug.WriteLine($"[Lightbox] BeginMoveDrag failed: {ex.GetType().Name}");
                 }
             }
         }
         catch (Exception ex)
-        {
+        { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "ImageLightboxWindow", "OnBackgroundPointerPressed", ex);
             System.Diagnostics.Debug.WriteLine($"[Lightbox] Background pointer handling failed: {ex.GetType().Name}");
         }
     }
@@ -274,7 +274,7 @@ public partial class ImageLightboxWindow : Window
             if (scale <= 1.001)
             {
                 try { BeginMoveDrag(e); }
-                catch (Exception moveEx) { System.Diagnostics.Debug.WriteLine($"[Lightbox] BeginMoveDrag failed: {moveEx.GetType().Name}"); }
+                catch (Exception moveEx) { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "ImageLightboxWindow", "OnImagePointerPressed", moveEx); System.Diagnostics.Debug.WriteLine($"[Lightbox] BeginMoveDrag failed: {moveEx.GetType().Name}"); }
                 e.Handled = true;
                 return;
             }
@@ -446,7 +446,7 @@ public partial class ImageLightboxWindow : Window
                 bitmap.Save(stream);
             }
             catch (Exception ex)
-            {
+            { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "ImageLightboxWindow", "OnDownloadClick", ex);
                 System.Diagnostics.Debug.WriteLine($"[Lightbox] Image save failed: {ex.GetType().Name}");
             }
         }

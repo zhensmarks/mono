@@ -636,6 +636,7 @@ public partial class DashboardViewModel : ObservableObject, IRecipient<OpenTextF
         }
         catch (Exception ex)
         {
+            BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "DashboardViewModel", "CheckForUpdatesNow", ex);
             UpdateCheckStatus = "Gagal memeriksa pembaruan.";
             System.Diagnostics.Debug.WriteLine($"Profile update check failed: {ex.Message}");
         }
@@ -725,7 +726,7 @@ public partial class DashboardViewModel : ObservableObject, IRecipient<OpenTextF
             PointLeaderboardVM = new PointLeaderboardViewModel(database);
 
             System.IO.File.AppendAllText(logPath, $"[{DateTime.Now}] Init SpreadsheetVM...\n");
-            SpreadsheetVM = new SpreadsheetViewModel(database);
+            SpreadsheetVM = new SpreadsheetViewModel(database, logService);
             
             System.IO.File.AppendAllText(logPath, $"[{DateTime.Now}] Init FileOperationManager...\n");
             _fileManager = new BMachine.UI.Services.FileOperationManager(); // Init Manager
@@ -733,7 +734,7 @@ public partial class DashboardViewModel : ObservableObject, IRecipient<OpenTextF
             TaskMonitor.CancelProcessRequested += () => { if (IsProcessing) WeakReferenceMessenger.Default.Send(new StopProcessMessage(true)); };
 
             System.IO.File.AppendAllText(logPath, $"[{DateTime.Now}] Init OutputExplorerVM...\n");
-            OutputExplorerVM = new OutputExplorerViewModel(database, Services.ToastNotificationService.Instance, _fileManager, _platformService); // Init Explorer
+            OutputExplorerVM = new OutputExplorerViewModel(database, Services.ToastNotificationService.Instance, _fileManager, _platformService, logService: logService); // Init Explorer
             
             System.IO.File.AppendAllText(logPath, $"[{DateTime.Now}] Init ConnectivityTimer...\n");
             // Connectivity Check Timer
@@ -1134,7 +1135,7 @@ public partial class DashboardViewModel : ObservableObject, IRecipient<OpenTextF
                  msg = msg.Substring(match.Length).Trim();
              }
         }
-        catch { /* Fallback */ }
+        catch (Exception exception) { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "DashboardViewModel", "ParseLog", exception); /* Fallback */ }
 
         // Sanity check: if message became empty after cleaning, don't show it unless it was intentionally empty?
         if (string.IsNullOrWhiteSpace(msg)) return null;
@@ -1333,6 +1334,7 @@ public partial class DashboardViewModel : ObservableObject, IRecipient<OpenTextF
         }
         catch (Exception ex)
         {
+            BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "DashboardViewModel", "LoadAvatarImage", ex);
             System.Diagnostics.Debug.WriteLine($"Avatar Load Error: {ex.Message}");
             UserAvatar = null;
         }
@@ -1505,7 +1507,7 @@ public partial class DashboardViewModel : ObservableObject, IRecipient<OpenTextF
                  _lastEditingCount = count;
              }
         }
-        catch { }
+        catch (Exception exception) { BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "DashboardViewModel", "SyncTrelloStats", exception); }
 
         // 2. Revision List
         try 
@@ -1529,7 +1531,7 @@ public partial class DashboardViewModel : ObservableObject, IRecipient<OpenTextF
                  _lastRevisionCount = count;
              }
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "DashboardViewModel", "SyncTrelloStats", failure); }
 
         // 3. Late List
         try 
@@ -1553,7 +1555,7 @@ public partial class DashboardViewModel : ObservableObject, IRecipient<OpenTextF
                  _lastLateCount = count;
              }
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "DashboardViewModel", "SyncTrelloStats", failure); }
     
         // StatPoints reset removed to persist value
         

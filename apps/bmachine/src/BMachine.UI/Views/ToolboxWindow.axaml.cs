@@ -188,7 +188,7 @@ public partial class ToolboxWindow : Window
                 }
             }
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "ToolboxWindow", "LoadWindowState", failure); }
     }
 
     private void SaveWindowState()
@@ -206,7 +206,7 @@ public partial class ToolboxWindow : Window
             var json = JsonSerializer.Serialize(config);
             File.WriteAllText(_settingsPath, json);
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("ERROR", "ToolboxWindow", "SaveWindowState", failure); }
     }
 
     private static T? FindVisualDataContext<T>(object? source) where T : class

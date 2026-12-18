@@ -452,7 +452,7 @@ public partial class OutputExplorerView : UserControl
             keyBindings.Add(kb);
             trackList?.Add(kb);
         }
-        catch { /* ignore invalid gesture */ }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "OutputExplorerView", "TryAddKeyBinding", failure); /* ignore invalid gesture */ }
     }
 
     private class FocusAwareCommand : ICommand
@@ -1062,7 +1062,7 @@ public partial class OutputExplorerView : UserControl
                         if (!string.IsNullOrEmpty(localPath))
                             paths.Add(localPath);
                     }
-                    catch { /* skip items without local path */ }
+                    catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "OutputExplorerView", "OnDrop", failure); /* skip items without local path */ }
                 }
             }
         }
@@ -1183,7 +1183,7 @@ public partial class OutputExplorerView : UserControl
                                     if (file != null) storageItems.Add(file);
                                 }
                             }
-                            catch { /* skip */ }
+                            catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "OutputExplorerView", "OnItemPointerMoved", failure); /* skip */ }
                         }
                     }
                 }
@@ -1200,7 +1200,7 @@ public partial class OutputExplorerView : UserControl
             }
         }
         catch (System.Exception ex)
-        {
+        { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "OutputExplorerView", "OnItemPointerMoved", ex);
             _isDragging = false;
             _dragStartPoint = null;
             System.Diagnostics.Debug.WriteLine($"Drag Drop Error: {ex.Message}");

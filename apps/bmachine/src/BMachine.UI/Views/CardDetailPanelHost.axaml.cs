@@ -373,6 +373,6 @@ public partial class CardDetailPanelHost : UserControl
                 }
             }
         }
-        catch { /* Ignore clipboard errors */ }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "CardDetailPanelHost", "HandleClipboardPaste", failure);  /* Ignore clipboard errors */ }
     }
 }

@@ -311,7 +311,7 @@ public partial class SpreadsheetView : UserControl
                                     _dataGrid.CommitEdit();
                                 }
                             }
-                            catch { }
+                            catch (System.Exception failure){ if (DataContext is BMachine.UI.ViewModels.SpreadsheetViewModel failureVm) failureVm.LogFailure("WARNING", "RebuildColumns", failure); else BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "SpreadsheetView", "RebuildColumns", failure); }
                         });
                     };
 
@@ -371,7 +371,7 @@ public partial class SpreadsheetView : UserControl
                                         _dataGrid.CommitEdit();
                                     }
                                 }
-                                catch { }
+                                catch (System.Exception failure){ if (DataContext is BMachine.UI.ViewModels.SpreadsheetViewModel failureVm) failureVm.LogFailure("WARNING", "RebuildColumns", failure); else BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "SpreadsheetView", "RebuildColumns", failure); }
                             });
                         }
                     };
@@ -795,7 +795,7 @@ public partial class SpreadsheetView : UserControl
                     {
                         _dataGrid?.BeginEdit();
                     }
-                    catch { }
+                    catch (System.Exception failure){ if (DataContext is BMachine.UI.ViewModels.SpreadsheetViewModel failureVm) failureVm.LogFailure("WARNING", "OnDataGridPointerPressed", failure); else BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "SpreadsheetView", "OnDataGridPointerPressed", failure); }
                 }, Avalonia.Threading.DispatcherPriority.Input);
                 vm.StatusText = "Editing...";
             }

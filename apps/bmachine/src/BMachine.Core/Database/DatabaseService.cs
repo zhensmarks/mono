@@ -47,7 +47,7 @@ public class DatabaseService : IDatabase, IActivityService
             pragma.CommandText = "PRAGMA journal_mode=WAL;";
             pragma.ExecuteNonQuery();
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "DatabaseService", "InitializeDatabase", failure); }
 
         // Clear Cache on Startup (Session-based)
         // We only clear entries that are marked as 'Cache' type or have specific keys if we want to be selective.
@@ -104,8 +104,7 @@ public class DatabaseService : IDatabase, IActivityService
             {
                 return JsonSerializer.Deserialize<T>(json);
             }
-            catch 
-            {
+            catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "DatabaseService", "GetAsync", failure);
                 return null;
             }
         }
@@ -203,7 +202,7 @@ public class DatabaseService : IDatabase, IActivityService
 
             string? legacySecret;
             try { legacySecret = JsonSerializer.Deserialize<string>(legacyJson); }
-            catch { return null; }
+            catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "DatabaseService", "GetTrelloSecretAsync", failure); return null; }
             if (string.IsNullOrEmpty(legacySecret))
             {
                 await DeleteLegacyValueAsync(key);
@@ -282,7 +281,7 @@ public class DatabaseService : IDatabase, IActivityService
                     results.Add(item);
                 }
              }
-             catch { /* Ignore serialization errors */ }
+             catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "DatabaseService", "QueryAsync", failure); /* Ignore serialization errors */ }
         }
         
         return results;

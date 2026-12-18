@@ -54,7 +54,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
                 }
             }
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "BaseTrelloListViewModel", "LoadAccentColor", failure);   }
     }
 
     protected async Task LogActivity(string type, string title, string desc)
@@ -195,7 +195,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
                 });
             }
         }
-        catch { /* Ignore errors loading members */ }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "BaseTrelloListViewModel", "LoadBoardMembers", failure); /* Ignore errors loading members */ }
     }
 
     public void FilterMembers(string query)
@@ -433,7 +433,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
                 return;
             }
             catch (Exception ex)
-            {
+            { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "BaseTrelloListViewModel", "CopyId", ex);
                 System.Diagnostics.Debug.WriteLine($"[CopyId] Avalonia clipboard failed: {ex.Message}");
             }
         }
@@ -485,7 +485,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
                 return;
             }
             catch (Exception ex)
-            {
+            { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "BaseTrelloListViewModel", "CopyCardLink", ex);
                 System.Diagnostics.Debug.WriteLine($"[CopyCardLink] Avalonia clipboard failed: {ex.Message}");
             }
         }
@@ -623,7 +623,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
                         if (IsImageUrl(uploadedUrl))
                             text = AppendImageMarkdown(text, uploadedUrl, System.IO.Path.GetFileName(att.FilePath));
                     }
-                    catch { /* Skip failed attachments */ }
+                    catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("ERROR", "BaseTrelloListViewModel", "SendComment", failure); /* Skip failed attachments */ }
                 }
                 ClearPendingAttachments();
             }
@@ -689,7 +689,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
                 urlProp.ValueKind == System.Text.Json.JsonValueKind.String)
                 return urlProp.GetString() ?? "";
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "BaseTrelloListViewModel", "ReadUploadedAttachmentUrlAsync", failure); }
         return "";
     }
 
@@ -735,7 +735,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
                     json = await client.GetStringAsync(url);
                     break;
                 }
-                catch (Exception ex)
+                catch (System.Exception ex)
                 {
                     lastEx = ex;
                     if (attempt >= 3) throw;
@@ -799,7 +799,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
                         using var meDoc = System.Text.Json.JsonDocument.Parse(meJson);
                         _currentMemberId = meDoc.RootElement.GetProperty("id").GetString();
                     }
-                    catch { /* Ignore if it fails */ }
+                    catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "BaseTrelloListViewModel", "LoadComments", failure); /* Ignore if it fails */ }
                 }
 
                 if (!string.IsNullOrEmpty(_currentMemberId) && comment.MemberCreatorId == _currentMemberId)
@@ -858,7 +858,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
                 index++;
             }
         }
-        catch (Exception ex)
+        catch (System.Exception ex)
         {
             StatusMessage = $"Error loading comments: {ex.Message}";
         }
@@ -884,7 +884,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
             if (_database is null) return;
             await _database.SetAsync(ShowActivitySettingKey, value ? "true" : "false");
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("ERROR", "BaseTrelloListViewModel", "PersistShowActivityAsync", failure); }
     }
 
     /// <summary>Muat state show/hide details terakhir dari DB (sekali per sesi app).</summary>
@@ -901,7 +901,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
                 ShowActivity = saved;   // setter akan broadcast ke semua instance
             }
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "BaseTrelloListViewModel", "LoadShowActivityAsync", failure); }
     }
 
     public bool ShowActivity
@@ -1683,7 +1683,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
             StatusMessage = "";
         }
         catch (Exception ex)
-        {
+        { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "BaseTrelloListViewModel", "LoadCardCover", ex);
             StatusMessage = "Cover image unavailable.";
             System.Diagnostics.Debug.WriteLine($"[LoadCardCover] {ex.GetType().Name}");
         }
@@ -1702,7 +1702,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
             att.Thumbnail = new Avalonia.Media.Imaging.Bitmap(stream);
         }
         catch (Exception ex)
-        {
+        { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "BaseTrelloListViewModel", "LoadThumbnail", ex);
             System.Diagnostics.Debug.WriteLine($"[LoadThumbnail] {ex.GetType().Name}");
         }
     }
@@ -1739,7 +1739,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
                     else lightbox.Show();
                 }
                 catch (Exception ex)
-                {
+                { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("ERROR", "BaseTrelloListViewModel", "OpenAttachment", ex);
                     System.Diagnostics.Debug.WriteLine($"[Lightbox] {ex.GetType().Name}");
                     StatusMessage = "Could not open image.";
                 }
@@ -1784,7 +1784,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
             _platformService.RevealFileInExplorer(filePath);
         }
         catch (Exception ex)
-        {
+        { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("ERROR", "BaseTrelloListViewModel", "DownloadAttachment", ex);
             StatusMessage = "Download failed. Verify the attachment is available.";
             System.Diagnostics.Debug.WriteLine($"[DownloadAttachment] {ex.GetType().Name}");
         }
@@ -1997,8 +1997,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
 
             var response = await client.PutAsync(url, null);
             
-            if (response.IsSuccessStatusCode)
-            {
+            if (response.IsSuccessStatusCode)            {
                 if (!string.IsNullOrEmpty(successMessage))
                     StatusMessage = successMessage;
 
@@ -2076,8 +2075,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
             }
             return false;
         }
-        catch
-        {
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("ERROR", "BaseTrelloListViewModel", "AutoMoveCard", failure);
             return false;
         }
         finally
@@ -2364,7 +2362,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
             IsOnline = true;
         }
         catch (Exception ex)
-        {
+        { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "BaseTrelloListViewModel", "FetchCards", ex);
             System.Diagnostics.Debug.WriteLine($"Trello data fetch failed: {ex.GetType().Name}");
             IsOnline = false;
             
@@ -2373,7 +2371,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
             {
                 json = await _database.GetAsync<string>(cacheKey) ?? "";
             }
-            catch { /* Cache Read Error */ }
+            catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "BaseTrelloListViewModel", "FetchCards", failure);   /* Cache Read Error */ }
         }
 
         if (string.IsNullOrEmpty(json)) return results; 
@@ -2509,7 +2507,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
                 results.Add(card);
             }
         }
-        catch (Exception ex)
+        catch (System.Exception ex)
         {
              StatusMessage = $"Parse Error: {ex.Message}";
         }
@@ -2601,8 +2599,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
 
             return false;
         }
-        catch 
-        {
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "BaseTrelloListViewModel", "CheckForUpdates", failure);
             return false;
         }
     }

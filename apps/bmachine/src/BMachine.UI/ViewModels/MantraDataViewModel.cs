@@ -1059,8 +1059,7 @@ public partial class MantraDataViewModel : ObservableObject
                     }
                 }
             }
-            catch
-            {
+            catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "MantraDataViewModel", "OpenCleanerDialog", failure);
                 // AI tidak tersedia; lanjut dengan rekomendasi automatis saja.
             }
         }

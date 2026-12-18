@@ -55,7 +55,7 @@ public class NotificationService : INotificationService
                  System.Diagnostics.Process.Start(info);
              }
              catch (Exception ex) 
-             { 
+             { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "NotificationService", "TriggerWindowsNotification", ex);
                  System.Diagnostics.Debug.WriteLine($"Notif Failed: {ex.Message}"); 
              }
          });

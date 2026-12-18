@@ -85,7 +85,7 @@ public partial class ForjaRegulerViewModel : ObservableObject
                     _monthMetadata = cache.Months; UpdateMonths(); Filter();
                 }
             }
-            catch (System.Text.Json.JsonException) { }
+            catch (System.Text.Json.JsonException failure) { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "ForjaRegulerViewModel", "InitializeAsync", failure);  }
             await ScanAsync(incremental: true);
         }
     }

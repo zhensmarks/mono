@@ -170,7 +170,7 @@ public class WindowsPlatformService : IPlatformService
                 UseShellExecute = false
             });
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "WindowsPlatformService", "OpenWithDialog", failure); }
     }
 
     public bool MoveToRecycleBin(string fileOrFolderPath)

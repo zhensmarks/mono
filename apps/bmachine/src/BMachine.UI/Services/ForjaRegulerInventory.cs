@@ -200,7 +200,7 @@ public static class ForjaRegulerInventory
                 if (line != null && line[10..].Trim().Length != 0) marketing = line[10..].Trim();
             }
         }
-        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException) { }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException) { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "ForjaRegulerInventory", "Row", e);  }
         token.ThrowIfCancellationRequested();
         var name = System.IO.Path.GetFileName(school);
         return new(System.IO.Path.GetFileName(month), marketing.Trim(), name, school, DetectKind(name), NoteCodesFromText(noteText));
@@ -247,7 +247,7 @@ public static class ForjaRegulerInventory
             if (!File.Exists(p) || new FileInfo(p).Length > 1024 * 1024) return "";
             return NoteCodesFromText(File.ReadAllText(p));
         }
-        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException or IOException) { return ""; }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException or IOException) { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "ForjaRegulerInventory", "NoteCodes", e);  return ""; }
     }
 
     public static int PilihanDistance(string name)

@@ -409,7 +409,7 @@ public partial class RevisionCardListView : UserControl
                 }
             }
         }
-        catch { /* Ignore clipboard errors */ }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "RevisionCardListView", "HandleClipboardPaste", failure); /* Ignore clipboard errors */ }
     }
 
     // ===== Ghost drag ala Trello Rust =====

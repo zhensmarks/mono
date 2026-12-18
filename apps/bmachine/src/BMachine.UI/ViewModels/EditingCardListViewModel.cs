@@ -592,6 +592,7 @@ public partial class EditingCardListViewModel : BaseTrelloListViewModel, Communi
         }
         catch (Exception ex)
         {
+            BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "EditingCardListViewModel", "FetchSingleCard", ex);
             System.Diagnostics.Debug.WriteLine($"Trello card fetch failed: {ex.GetType().Name}");
             return null; // Card not found/Error
         }

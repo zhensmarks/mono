@@ -49,7 +49,7 @@ public partial class DocPanelView : UserControl
                         var path = file.Path?.LocalPath ?? file.Path?.ToString();
                         if (!string.IsNullOrEmpty(path)) paths.Add(path);
                     }
-                    catch { /* skip */ }
+                    catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "DocPanelView", "HandleLogoDrop", failure);  /* skip */ }
                 }
             }
         }

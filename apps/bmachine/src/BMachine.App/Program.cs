@@ -8,6 +8,20 @@ namespace BMachine.App;
 
 class Program
 {
+    private static void WriteEmergencyDiagnostic(string operation, Exception exception)
+    {
+        var record = $"[WARNING] Program.{operation}.CrashChannel: {exception.GetType().Name}";
+        try { Console.Error.WriteLine(record); }
+        catch { }
+        try
+        {
+            var directory = System.IO.Path.Combine(BMachine.Core.Platform.PlatformServiceFactory.Get().GetAppDataDirectory(), ".logs");
+            System.IO.Directory.CreateDirectory(directory);
+            System.IO.File.AppendAllText(System.IO.Path.Combine(directory, "debug.log"), record + Environment.NewLine);
+        }
+        catch { }
+    }
+
     // Pemakai: jangan sentuh logic/tampilan; ini hanya melempar laporan ke ProjectBot.
     private static readonly BugReporter _bug = new BugReporter("BMachine.v2");
 
@@ -35,11 +49,11 @@ class Program
                     string crashMsg = $"[{DateTime.Now}] FATAL UNHANDLED EXCEPTION:\n{ex}\n\n";
                     System.IO.File.AppendAllText(logPath, crashMsg);
                 }
-                catch { }
+                catch (Exception exception) { WriteEmergencyDiagnostic("UnhandledExceptionWriteCrashReport", exception); }
                 // Kirim ke ProjectBot (crash -> inbox + notifikasi Telegram "Project & Bug").
                 _bug.ReportCrash(ex, appVersion: ThisVersion(), context: "unhandled");
             }
-            catch { }
+            catch (Exception exception) { WriteEmergencyDiagnostic("UnhandledExceptionHandler", exception); }
         };
 
         TaskScheduler.UnobservedTaskException += (sender, e) =>
@@ -54,14 +68,14 @@ class Program
                     string crashMsg = $"[{DateTime.Now}] UNOBSERVED TASK EXCEPTION:\n{ex}\n\n";
                     System.IO.File.AppendAllText(logPath, crashMsg);
                 }
-                catch { }
+                catch (Exception exception) { WriteEmergencyDiagnostic("UnobservedTaskWriteCrashReport", exception); }
                 _bug.ReportCrash(ex, appVersion: ThisVersion(), context: "unobserved-task");
             }
-            catch { }
+            catch (Exception exception) { WriteEmergencyDiagnostic("UnobservedTaskHandler", exception); }
             e.SetObserved();
         };
 
-        try 
+        try
         {
             var appData = BMachine.Core.Platform.PlatformServiceFactory.Get().GetAppDataDirectory();
             string logFolder = System.IO.Path.Combine(appData, ".logs");
@@ -81,7 +95,7 @@ class Program
                 global::System.Diagnostics.Trace.AutoFlush = true;
 #endif
             }
-            catch { }
+            catch (Exception exception) { WriteEmergencyDiagnostic("DebugLogSetup", exception); }
             
             BuildAvaloniaApp()
                 .StartWithClassicDesktopLifetime(args);
@@ -95,7 +109,7 @@ class Program
                 string crashMsg = $"[{DateTime.Now}] MAIN LOOP CRASH:\n{ex}\n\n";
                 System.IO.File.AppendAllText(logPath, crashMsg);
             }
-            catch { }
+            catch (Exception exception) { WriteEmergencyDiagnostic("MainLoopCrashReport", exception); }
             _bug.ReportCrash(ex, appVersion: ThisVersion(), context: "main-loop");
             
             throw; // Re-throw to ensure process exit code is error

@@ -214,7 +214,7 @@ namespace BMachine.UI.ViewModels;
             IsProcessing = false;
         }
         catch (Exception ex)
-        {
+        { BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "BatchViewModel", "KillProcess", ex);
              System.Diagnostics.Debug.WriteLine($"Error killing process: {ex.Message}");
         }
     }
@@ -325,7 +325,7 @@ namespace BMachine.UI.ViewModels;
                 }
             }
             catch (Exception ex)
-            {
+            { BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "BatchViewModel", "AddFolders", ex);
                 System.Diagnostics.Debug.WriteLine($"Error processing path {path}: {ex.Message}");
             }
         }
@@ -470,7 +470,7 @@ namespace BMachine.UI.ViewModels;
                 return Path.GetRelativePath(temp.Parent!.FullName, path);
             }
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "BatchViewModel", "GetRelativePathFromMonth", failure); }
 
         // Fallback: Just use the folder name (or mimic script parent fallback if strict)
         // Script fallback: os.path.basename(os.path.dirname(pilihan_path)) -> strict parent name?
@@ -585,7 +585,7 @@ namespace BMachine.UI.ViewModels;
             await _database.SetAsync("Settings.DocFloating.Width", width.ToString(CultureInfo.InvariantCulture));
             await _database.SetAsync("Settings.DocFloating.Height", height.ToString(CultureInfo.InvariantCulture));
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "ERROR", "BatchViewModel", "SaveFloatingDocBounds", failure); }
     }
 
     public async Task<(int X, int Y, double Width, double Height)?> GetFloatingDocBounds()
@@ -606,7 +606,7 @@ namespace BMachine.UI.ViewModels;
                 return (x, y, w, h);
             }
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "BatchViewModel", "GetFloatingDocBounds", failure); }
         return null;
     }
     
@@ -760,7 +760,7 @@ namespace BMachine.UI.ViewModels;
             using var fs = File.OpenRead(path);
             return new Avalonia.Media.Imaging.Bitmap(fs);
         }
-        catch { return null; }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "BatchViewModel", "TryLoadBitmap", failure); return null; }
     }
 
     private DocTabItem? AcceptedDocTab() => _loadedDocTab ?? ActiveDocTab
@@ -1093,7 +1093,7 @@ namespace BMachine.UI.ViewModels;
             var cachePsd = Path.Combine(ToneFolder(), "tone_cache.psd");
             if (File.Exists(cachePsd)) File.Delete(cachePsd);
         }
-        catch (Exception ex) { Debug.WriteLine($"Error ClearTone cache: {ex.Message}"); }
+        catch (Exception ex) { BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "BatchViewModel", "ClearTone", ex); Debug.WriteLine($"Error ClearTone cache: {ex.Message}"); }
         WriteToneKeepFile();
         RefreshToneState();
         SaveToneDataAsync();
@@ -1136,7 +1136,7 @@ namespace BMachine.UI.ViewModels;
             File.WriteAllText(Path.Combine(ToneFolder(), "tone_keep.json"), json, new System.Text.UTF8Encoding(false));
         }
         catch (Exception ex)
-        {
+        { BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "BatchViewModel", "WriteToneKeepFile", ex);
             Debug.WriteLine($"Error WriteToneKeepFile: {ex.Message}");
         }
     }
@@ -1184,7 +1184,7 @@ namespace BMachine.UI.ViewModels;
                     .ToList();
                 if (found.Count > 0) return found[0];
             }
-            catch { }
+            catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "BatchViewModel", "ResolvePhotoshopExeAsync", failure); }
         }
 
         return null;
@@ -1651,7 +1651,7 @@ namespace BMachine.UI.ViewModels;
                 result.Add(tab);
             }
         }
-        catch { /* JSON rusak -> mulai dari tab kosong */ }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "BatchViewModel", "LoadToneTabsFromJson", failure); /* JSON rusak -> mulai dari tab kosong */ }
 
         return result;
     }
@@ -1688,7 +1688,7 @@ namespace BMachine.UI.ViewModels;
             await _database.SetAsync("Tone.Tabs", ToneTabsToJson());
         }
         catch (Exception ex)
-        {
+        { BMachine.UI.Services.FailureLog.TryWrite(_logService, "ERROR", "BatchViewModel", "SaveToneDataAsync", ex);
             Debug.WriteLine($"Error SaveToneDataAsync: {ex.Message}");
         }
     }
@@ -1752,7 +1752,7 @@ namespace BMachine.UI.ViewModels;
             await ExportDocJsonAsync();
         }
         catch (Exception ex)
-        {
+        { BMachine.UI.Services.FailureLog.TryWrite(_logService, "ERROR", "BatchViewModel", "SaveDocDataAsync", ex);
             System.Diagnostics.Debug.WriteLine($"Error SaveDocDataAsync: {ex.Message}");
         }
         finally 
@@ -1800,7 +1800,7 @@ namespace BMachine.UI.ViewModels;
                 WriteDocInfoJson(SchoolName, SchoolAddress, SchoolLogoPath, SchoolLogoPath2);
             }
             catch (Exception ex)
-            {
+            { BMachine.UI.Services.FailureLog.TryWrite(_logService, "ERROR", "BatchViewModel", "ExportDocJsonAsync", ex);
                 System.Diagnostics.Debug.WriteLine($"Error ExportDocJsonAsync: {ex.Message}");
             }
             await Task.CompletedTask;
@@ -1828,7 +1828,7 @@ namespace BMachine.UI.ViewModels;
                 return true;
             }
             catch (Exception ex)
-            {
+            { BMachine.UI.Services.FailureLog.TryWrite(_logService, "ERROR", "BatchViewModel", "PrepareDocSend", ex);
                 System.Diagnostics.Debug.WriteLine($"Error PrepareDocSend: {ex.Message}");
                 return false;
             }
@@ -1991,7 +1991,7 @@ namespace BMachine.UI.ViewModels;
                 result.Add(tab);
             }
         }
-        catch { /* corrupt JSON -> fresh tab */ }
+        catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "BatchViewModel", "LoadDocTabsFromJson", failure); /* corrupt JSON -> fresh tab */ }
         return result;
     }
 
@@ -2128,7 +2128,7 @@ try {{
             process.Dispose();
         }
         catch (Exception ex)
-        {
+        { BMachine.UI.Services.FailureLog.TryWrite(_logService, "ERROR", "BatchViewModel", "CopySchoolLogo", ex);
             System.Diagnostics.Debug.WriteLine($"Error CopySchoolLogo: {ex.Message}");
         }
     }
@@ -2424,7 +2424,7 @@ if ($img -ne $null) {{
             _ = ExportDocJsonAsync();
         }
         catch (Exception ex)
-        {
+        { BMachine.UI.Services.FailureLog.TryWrite(_logService, "ERROR", "BatchViewModel", "ProcessLogoFile", ex);
             System.Diagnostics.Debug.WriteLine($"Error copying logo: {ex.Message}");
         }
     }
@@ -2709,7 +2709,7 @@ if ($img -ne $null) {{
                 }
             }
         }
-        catch {}
+        catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "BatchViewModel", "ScanDirectoryImages", failure);}
 
         return results;
     }
@@ -2783,7 +2783,7 @@ if ($img -ne $null) {{
                 }
             }
         }
-        catch {}
+        catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "BatchViewModel", "ScanDirectory", failure);}
 
         return results;
     }
@@ -3312,8 +3312,7 @@ if ($img -ne $null) {{
             relativePath = Path.GetRelativePath(normalizedRoot, normalizedTarget);
             return relativePath != ".." && !relativePath.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
         }
-        catch
-        {
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "BatchViewModel", "TryGetRelativePath", failure);
             return false;
         }
     }
@@ -3664,7 +3663,7 @@ if ($img -ne $null) {{
                 }
             });
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "ERROR", "BatchViewModel", "LoadScriptsAsync", failure); }
     }
 
     /// <summary>
@@ -4129,7 +4128,7 @@ if ($img -ne $null) {{
                     return;
                 }
             }
-            catch { }
+            catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "BatchViewModel", "LoadFolderTemplatesAsync", failure); }
         }
         
         // Defaults
@@ -4330,13 +4329,13 @@ if ($img -ne $null) {{
             {
                 string target = proc.StandardOutput.ReadToEnd().Trim();
                 proc.WaitForExit();
-                try { File.Delete(tempVbs); } catch {}
+                try { File.Delete(tempVbs); } catch { }
                 return target;
             }
             
-            try { File.Delete(tempVbs); } catch {}
+            try { File.Delete(tempVbs); } catch { }
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.UI.Services.FailureLog.TryWrite(_logService, "WARNING", "BatchViewModel", "ResolveShortcutTarget", failure); }
         return "";
     }
 }

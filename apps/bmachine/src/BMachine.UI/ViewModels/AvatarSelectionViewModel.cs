@@ -120,7 +120,7 @@ public partial class AvatarSelectionViewModel : ObservableObject
                 OnPropertyChanged(nameof(PreviewTitle));
                 OnPropertyChanged(nameof(PreviewCaption));
             }
-            catch {}
+            catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "AvatarSelectionViewModel", "UploadPhoto", failure); }
         }
     }
 

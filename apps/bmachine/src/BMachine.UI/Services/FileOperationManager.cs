@@ -189,6 +189,7 @@ public class FileOperationManager
                 task.Status = "Failed";
                 task.IsFailed = true;
                 task.ErrorMessage = ex.Message;
+                BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("ERROR", "FileOperationManager", "ProcessQueue", ex);
             }
             
             if (ActiveTasks.Count > 50)

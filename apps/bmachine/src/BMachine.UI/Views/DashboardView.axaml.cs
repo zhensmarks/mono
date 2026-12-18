@@ -466,7 +466,7 @@ public partial class DashboardView : UserControl
             }
         }
         catch (Exception ex)
-        {
+        { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("ERROR", "DashboardView", "OnBatchDrop", ex);
             System.Diagnostics.Debug.WriteLine($"Error in OnBatchDrop: {ex.Message}\n{ex.StackTrace}");
         }
     }
@@ -784,7 +784,7 @@ public partial class DashboardView : UserControl
             }
         }
         catch (Exception ex)
-        {
+        { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "DashboardView", "CopyToClipboardAsync", ex);
             System.Diagnostics.Debug.WriteLine($"[Clipboard] Error: {ex.Message}");
         }
     }
@@ -826,7 +826,7 @@ public partial class DashboardView : UserControl
                  System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(item.FullPath) { UseShellExecute = true });
              }
              catch (Exception ex)
-             {
+             { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "DashboardView", "HandleDoubleTap", ex);
                  System.Diagnostics.Debug.WriteLine($"Failed to open image: {ex.GetType().Name}");
              }
         }

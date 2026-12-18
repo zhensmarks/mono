@@ -24,6 +24,7 @@ public partial class ExplorerWindowViewModel : ObservableObject
     private readonly INotificationService _notificationService;
     private readonly FileOperationManager _fileManager;
     private readonly IPlatformService _platformService;
+    private readonly IProcessLogService? _logService;
 
     [ObservableProperty]
     private ObservableCollection<ExplorerTabItemViewModel> _tabs = new();
@@ -58,12 +59,14 @@ public partial class ExplorerWindowViewModel : ObservableObject
         INotificationService notificationService,
         FileOperationManager fileManager,
         IPlatformService platformService,
-        OutputExplorerViewModel? initialExplorer = null)
+        OutputExplorerViewModel? initialExplorer = null,
+        IProcessLogService? logService = null)
     {
         _database = database;
         _notificationService = notificationService;
         _fileManager = fileManager;
         _platformService = platformService;
+        _logService = logService;
 
         if (initialExplorer != null)
         {
@@ -72,7 +75,7 @@ public partial class ExplorerWindowViewModel : ObservableObject
         }
         else
         {
-            var vm = new OutputExplorerViewModel(database, notificationService, fileManager, platformService);
+            var vm = new OutputExplorerViewModel(database, notificationService, fileManager, platformService, logService: logService);
             vm.RequestOpenNewTab += OpenTabWithPath;
             AddTabItem(new ExplorerTabItemViewModel(vm, this));
         }
@@ -126,7 +129,7 @@ public partial class ExplorerWindowViewModel : ObservableObject
                 int insertAt = 0;
                 foreach (var path in state.PinnedPaths)
                 {
-                    var vm = new OutputExplorerViewModel(_database, _notificationService, _fileManager, _platformService);
+                    var vm = new OutputExplorerViewModel(_database, _notificationService, _fileManager, _platformService, logService: _logService);
                     vm.NavigateTo(path);
                     var tabVm = new ExplorerTabItemViewModel(vm, this) { IsPinned = true };
                     // Restore custom label if any
@@ -200,7 +203,7 @@ public partial class ExplorerWindowViewModel : ObservableObject
     [RelayCommand]
     private void AddTab()
     {
-        var vm = new OutputExplorerViewModel(_database, _notificationService, _fileManager, _platformService);
+        var vm = new OutputExplorerViewModel(_database, _notificationService, _fileManager, _platformService, logService: _logService);
         vm.RequestOpenNewTab += OpenTabWithPath;
         AddTabItem(new ExplorerTabItemViewModel(vm, this));
         SelectedTab = Tabs[^1];
@@ -208,7 +211,7 @@ public partial class ExplorerWindowViewModel : ObservableObject
 
     private void OpenTabWithPath(string path)
     {
-        var vm = new OutputExplorerViewModel(_database, _notificationService, _fileManager, _platformService);
+        var vm = new OutputExplorerViewModel(_database, _notificationService, _fileManager, _platformService, logService: _logService);
         vm.RequestOpenNewTab += OpenTabWithPath;
         vm.NavigateTo(path);
         var tab = new ExplorerTabItemViewModel(vm, this);

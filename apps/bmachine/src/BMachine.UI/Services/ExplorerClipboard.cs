@@ -64,7 +64,7 @@ public sealed class AvaloniaExplorerClipboard : IExplorerClipboard
         var clipboard = GetClipboard();
         if (clipboard == null) return null;
         try { return await clipboard.GetTextAsync(); }
-        catch { return null; }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "AvaloniaExplorerClipboard", "GetTextAsync", failure); return null; }
     }
 
     public async Task<IReadOnlyList<string>?> GetFilePathsAsync()
@@ -98,7 +98,7 @@ public sealed class AvaloniaExplorerClipboard : IExplorerClipboard
 
             return list;
         }
-        catch { return null; }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "AvaloniaExplorerClipboard", "GetFilePathsAsync", failure); return null; }
     }
 
     public async Task<bool> HasFilePayloadAsync() => (await GetFilePathsAsync())?.Count > 0;

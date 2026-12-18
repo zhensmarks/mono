@@ -26,7 +26,7 @@ public class LinuxPlatformService : IPlatformService
     public void OpenDateTimeSettings()
     {
         // Best effort for GNOME
-        try { Process.Start("gnome-control-center", "datetime"); } catch { }
+        try { Process.Start("gnome-control-center", "datetime"); } catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "LinuxPlatformService", "OpenDateTimeSettings", failure); }
     }
 
     public void OpenUrl(string url)
@@ -122,7 +122,7 @@ public class LinuxPlatformService : IPlatformService
     public void OpenWithDialog(string filePath)
     {
         // Linux: no universal "choose application" dialog; fall back to xdg-open
-        try { Process.Start("xdg-open", $"\"{filePath}\""); } catch { }
+        try { Process.Start("xdg-open", $"\"{filePath}\""); } catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "LinuxPlatformService", "OpenWithDialog", failure); }
     }
 
     public bool MoveToRecycleBin(string fileOrFolderPath)
@@ -139,8 +139,7 @@ public class LinuxPlatformService : IPlatformService
             if (!System.IO.Directory.Exists(trashInfo))
                 System.IO.Directory.CreateDirectory(trashInfo);
         }
-        catch
-        {
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("ERROR", "LinuxPlatformService", "MoveToRecycleBin", failure);
             return false;
         }
         var name = System.IO.Path.GetFileName(fileOrFolderPath.TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar));
@@ -161,8 +160,7 @@ public class LinuxPlatformService : IPlatformService
             System.IO.File.WriteAllText(infoPath, content);
             return true;
         }
-        catch
-        {
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("ERROR", "LinuxPlatformService", "MoveToRecycleBin", failure);
             return false;
         }
     }

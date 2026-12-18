@@ -69,7 +69,7 @@ public class ToastNotificationService : INotificationService
             return await task;
         }
         catch (System.Exception ex)
-        {
+        { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "ToastNotificationService", "ShowConfirmAsync", ex);
             System.Diagnostics.Debug.WriteLine($"[Confirm] failed: {ex.Message}");
             return false;
         }
@@ -140,7 +140,7 @@ public class ToastNotificationService : INotificationService
                 await Task.Delay(500);
             }
             catch (Exception ex)
-            {
+            { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "ToastNotificationService", "ProcessQueueAsync", ex);
                 System.Diagnostics.Debug.WriteLine($"[ToastNotificationService] Error: {ex.Message}");
             }
         }

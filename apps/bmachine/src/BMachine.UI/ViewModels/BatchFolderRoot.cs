@@ -92,7 +92,7 @@ public partial class BatchFolderRoot : ObservableObject
                 _watcher.Deleted += OnChange;
                 _watcher.Renamed += OnChange;
             }
-            catch { }
+            catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "BatchFolderRoot", "SetupOutputWatcher", failure);  }
         }
     }
 
@@ -124,7 +124,7 @@ public partial class BatchFolderRoot : ObservableObject
             WeakReferenceMessenger.Default.Send(new FolderDeletedMessage(new BatchNodeItem(SourcePath, true)));
         }
         catch (Exception ex)
-        {
+        { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("ERROR", "BatchFolderRoot", "DeleteFolder", ex);
             System.Diagnostics.Debug.WriteLine($"Error deleting source folder: {ex.Message}");
         }
     }
@@ -140,7 +140,7 @@ public partial class BatchFolderRoot : ObservableObject
             RefreshOutput();
         }
         catch (Exception ex)
-        {
+        { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("ERROR", "BatchFolderRoot", "DeleteOutputFolder", ex);
             System.Diagnostics.Debug.WriteLine($"Error deleting output folder: {ex.Message}");
         }
     }
@@ -159,7 +159,7 @@ public partial class BatchFolderRoot : ObservableObject
             }
         }
         catch (Exception ex)
-        {
+        { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("ERROR", "BatchFolderRoot", "CreateSubFolder", ex);
             System.Diagnostics.Debug.WriteLine($"Error creating subfolder in source root: {ex.Message}");
         }
     }
@@ -176,7 +176,7 @@ public partial class BatchFolderRoot : ObservableObject
             SetupOutputWatcher();
         }
         catch (Exception ex)
-        {
+        { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("ERROR", "BatchFolderRoot", "CreateOutputSubFolder", ex);
             System.Diagnostics.Debug.WriteLine($"Error creating subfolder in output root: {ex.Message}");
         }
     }

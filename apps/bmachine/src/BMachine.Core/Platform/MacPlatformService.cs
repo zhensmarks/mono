@@ -204,7 +204,7 @@ public class MacPlatformService : IPlatformService
                          $"do shell script \"open -a \" & quoted form of (POSIX path of (path to theApp)) & \" \" & quoted form of \"{filePath.Replace("\"", "\\\"")}\"";
             Process.Start("osascript", $"-e '{script}'");
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "MacPlatformService", "OpenWithDialog", failure); }
     }
 
     public bool MoveToRecycleBin(string fileOrFolderPath)
@@ -227,8 +227,7 @@ public class MacPlatformService : IPlatformService
                 System.IO.File.Move(fileOrFolderPath, dest);
             return true;
         }
-        catch
-        {
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("ERROR", "MacPlatformService", "MoveToRecycleBin", failure);
             return false;
         }
     }

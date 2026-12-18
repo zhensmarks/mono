@@ -37,8 +37,8 @@ public sealed class WorkspacePresetService(IDatabase database)
                 visibility.GetProperty("Master").GetBoolean(), visibility.GetProperty("Doc").GetBoolean(),
                 visibility.GetProperty("Tone").GetBoolean());
         }
-        catch (JsonException) { return null; }
-        catch (InvalidOperationException) { return null; }
+        catch (JsonException failure) { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "WorkspacePresetService", "RestoreAsync", failure);  return null; }
+        catch (InvalidOperationException failure) { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "WorkspacePresetService", "RestoreAsync", failure); return null; }
     }
 
     private static bool HasExactProperties(JsonElement element, string[] names)

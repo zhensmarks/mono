@@ -170,7 +170,7 @@ public partial class MainWindow : Window
             }
         }
         catch (Exception ex)
-        {
+        { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "MainWindow", "OnClosing", ex);
             System.Diagnostics.Debug.WriteLine($"Error saving window state ({ex.GetType().Name}).");
         }
     }

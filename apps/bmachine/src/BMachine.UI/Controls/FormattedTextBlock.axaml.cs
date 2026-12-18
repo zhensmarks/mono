@@ -522,13 +522,13 @@ public partial class FormattedTextBlock : UserControl
                     imgControl.Source = new Avalonia.Media.Imaging.Bitmap(stream);
                 }
                 catch (Exception ex)
-                {
+                { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "FormattedTextBlock", "DownloadAndSetImageAsync", ex);
                     System.Diagnostics.Debug.WriteLine($"[FormattedTextBlock] Bitmap decode failed: {ex.GetType().Name}");
                 }
             });
         }
         catch (Exception ex)
-        {
+        { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "FormattedTextBlock", "DownloadAndSetImageAsync", ex);
             System.Diagnostics.Debug.WriteLine($"[FormattedTextBlock] Image download failed: {ex.GetType().Name}");
         }
     }

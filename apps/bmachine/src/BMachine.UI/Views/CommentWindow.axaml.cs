@@ -207,6 +207,6 @@ public partial class CommentWindow : Window
                 }
             }
         }
-        catch { /* Ignore clipboard errors */ }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "CommentWindow", "HandleClipboardPaste", failure);  /* Ignore clipboard errors */ }
     }
 }

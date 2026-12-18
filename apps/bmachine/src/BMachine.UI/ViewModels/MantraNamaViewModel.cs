@@ -128,7 +128,7 @@ public partial class MantraNamaViewModel : ObservableObject
             var json = JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true });
             File.WriteAllText(SettingsPath, json);
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("ERROR", "MantraNamaViewModel", "SaveSettings", failure);  }
     }
 
     private static MantraNamaSettings LoadSettings()
@@ -141,7 +141,7 @@ public partial class MantraNamaViewModel : ObservableObject
                 return JsonSerializer.Deserialize<MantraNamaSettings>(json) ?? new();
             }
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "MantraNamaViewModel", "LoadSettings", failure); }
         return new();
     }
 
@@ -410,7 +410,7 @@ public partial class MantraNamaViewModel : ObservableObject
                 });
             }
             catch (OperationCanceledException) { }
-            catch { }
+            catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "MantraNamaViewModel", "LoadVisibleThumbnails", failure); }
         }, token);
     }
     private static Bitmap? LoadThumbnail(string path)

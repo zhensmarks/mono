@@ -137,7 +137,7 @@ public partial class MasterNode : ObservableObject
                 });
             }
             catch (System.Exception ex)
-            {
+            { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "MasterNode", "OnIsExpandedChanged", ex);
                 System.Diagnostics.Debug.WriteLine($"Error loading children for {Name}: {ex.Message}");
                 // Optionally add a dummy error node
                 await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => 
@@ -188,7 +188,7 @@ public partial class MasterNode : ObservableObject
                     Children.Add(child);
             }
             catch (System.Exception ex)
-            {
+            { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "MasterNode", "EnumerateLeaves", ex);
                 System.Diagnostics.Debug.WriteLine($"Error loading children for {Name}: {ex.Message}");
             }
         }

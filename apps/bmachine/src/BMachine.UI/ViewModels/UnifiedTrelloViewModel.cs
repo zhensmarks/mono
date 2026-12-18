@@ -119,7 +119,7 @@ public partial class UnifiedTrelloViewModel : ObservableObject
                 DetailPanelWidth = width;
             }
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "UnifiedTrelloViewModel", "LoadSettingsAsync", failure);  }
     }
 
     public BaseTrelloListViewModel ActiveViewModel

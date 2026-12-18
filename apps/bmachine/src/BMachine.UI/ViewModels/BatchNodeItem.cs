@@ -167,8 +167,7 @@ public partial class BatchNodeItem : ObservableObject
                      foreach(var item in items) Children.Add(item);
                  });
              }
-             catch
-             {
+             catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "BatchNodeItem", "LoadChildren", failure);
                  // Handle permission errors etc
              }
         }
@@ -225,7 +224,7 @@ public partial class BatchNodeItem : ObservableObject
             }
         }
         catch (System.Exception ex)
-        {
+        { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("ERROR", "BatchNodeItem", "DeleteItem", ex);
              // Log error?
              System.Diagnostics.Debug.WriteLine($"Error deleting item: {ex.Message}");
         }
@@ -258,7 +257,7 @@ public partial class BatchNodeItem : ObservableObject
             }
         }
         catch (System.Exception ex)
-        {
+        { BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("ERROR", "BatchNodeItem", "CreateSubFolder", ex);
              System.Diagnostics.Debug.WriteLine($"Error creating subfolder: {ex.Message}");
         }
     }

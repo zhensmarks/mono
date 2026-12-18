@@ -183,7 +183,7 @@ public partial class EditablePathItem : ObservableObject
                 }
             }
         }
-        catch { }
+        catch (System.Exception failure){ BMachine.Core.Diagnostics.FailureDiagnostics.TryWrite("WARNING", "EditablePathItem", "ParseStoredEntries", failure);  }
         return result;
     }
 }
