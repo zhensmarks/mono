@@ -289,9 +289,9 @@ public class DynamicIslandInteractionTests
         {
             window.Show();
             Assert.True(surface.FindControl<Grid>("Part_PillMedia")!.IsEffectivelyVisible);
-            Assert.True(surface.FindControl<TextBlock>("Part_PillLyric")!.IsEffectivelyVisible);
+            Assert.True(surface.FindControl<DynamicIslandMarquee>("Part_PillLyric")!.IsEffectivelyVisible);
             Assert.False(surface.FindControl<TextBlock>("Part_PillTitle")!.IsEffectivelyVisible);
-            Assert.StartsWith(new string('A', 60), surface.FindControl<TextBlock>("Part_PillLyric")!.Text);
+            Assert.StartsWith(new string('A', 60), surface.FindControl<DynamicIslandMarquee>("Part_PillLyric")!.Text);
             vm.ToggleExpanded();
             vm.DailyPage = "media";
             window.Width = vm.SurfaceWidth;
@@ -301,6 +301,35 @@ public class DynamicIslandInteractionTests
             Assert.True(lyricList.IsEffectivelyVisible);
             Assert.NotEmpty(vm.LyricLines);
             Assert.StartsWith(new string('A', 60), vm.LyricLines[0].Text);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void CollapsedPillGivesWidthToLyricAndKeepsThinBottomProgress()
+    {
+        var vm = new DynamicIslandViewModel { IsExpanded = false, IsLine = false, ShowDailyTools = true };
+        vm.Track = new BMachine.UI.Services.IslandTrack("pill-lyric-width", "Sailor Song", "Gigi Perez",
+            TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(212), true, true, true, true, true);
+        Assert.True(vm.ImportLyrics("[00:00.50]I saw your face in a magazine\n[00:04.00]And I knew that I had seen it before"));
+        var surface = new DynamicIslandSurface { DataContext = vm };
+        var window = new Window { Content = surface, Width = vm.SurfaceWidth, Height = vm.SurfaceHeight };
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            var lyric = surface.FindControl<DynamicIslandMarquee>("Part_PillLyric")!;
+            Assert.True(lyric.IsEffectivelyVisible);
+            Assert.True(lyric.Bounds.Width >= 140, $"lyric column width {lyric.Bounds.Width:0.#}");
+            Assert.False(surface.FindControl<TextBlock>("Part_PillTitle")!.IsEffectivelyVisible);
+
+            // Garis progres di dasar pill; MinWidth Fluent 200 tidak boleh menghimpit kolom lirik lagi.
+            var progress = surface.FindControl<ProgressBar>("Part_PillProgress")!;
+            Assert.True(progress.IsEffectivelyVisible);
+            Assert.Equal(0, progress.MinWidth);
+            Assert.True(progress.Bounds.Width >= 250, $"progress width {progress.Bounds.Width:0.#}");
+            Assert.InRange(progress.Bounds.Height, 1, 3);
+            Assert.True(progress.TranslatePoint(new Point(0, 0), surface)!.Value.Y > vm.SurfaceHeight * 0.75);
         }
         finally { window.Close(); }
     }
@@ -317,8 +346,8 @@ public class DynamicIslandInteractionTests
         try
         {
             window.Show();
-            Assert.True(surface.FindControl<TextBlock>("Part_PillLyric")!.IsEffectivelyVisible);
-            Assert.Equal("First line", surface.FindControl<TextBlock>("Part_PillLyric")!.Text);
+            Assert.True(surface.FindControl<DynamicIslandMarquee>("Part_PillLyric")!.IsEffectivelyVisible);
+            Assert.Equal("First line", surface.FindControl<DynamicIslandMarquee>("Part_PillLyric")!.Text);
             Assert.Equal("Second line", surface.FindControl<TextBlock>("Part_PillNextLyric")!.Text);
         }
         finally { window.Close(); }

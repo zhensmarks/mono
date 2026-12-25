@@ -45,6 +45,15 @@ public partial class DynamicIslandViewModel
     [ObservableProperty] private double _musicBarTwoHeight = 7;
     [ObservableProperty] private double _musicBarThreeHeight = 5;
     private DateTimeOffset _positionSampledAt = DateTimeOffset.Now;
+    private TimeSpan _clockBase;
+    private string? _clockTrackId;
+    private bool _clockPlaying;
+    private string? _sampleTrackId;
+    private TimeSpan _samplePosition;
+    private bool _samplePlaying;
+    private bool _lyricLookupRunning;
+    private string? _lyricLookupAttemptId;
+    private DateTimeOffset _lyricLookupAttemptAt;
     private static readonly TimeSpan LyricLead = TimeSpan.FromMilliseconds(140);
     [ObservableProperty] private string _mediaStatus = "Belum ada media aktif di Windows.";
     private (TimeSpan At, string Text)[] _lines = [];
@@ -72,7 +81,7 @@ public partial class DynamicIslandViewModel
     public string ElapsedText => Track is { } t ? t.Position.ToString(@"m\:ss") : "0:00";
     public string RemainingText => Track is { Duration: var duration, Position: var position } && duration > position
         ? $"-{(duration - position).ToString(@"m\:ss")}" : "-0:00";
-    public double ProgressPercent => Track is { Duration.TotalSeconds: > 0 } t ? Math.Clamp(t.Position / t.Duration * 100, 0, 100) : 0;
+    public double ProgressPercent => Track is { Duration.TotalSeconds: > 0 } t ? Math.Clamp(ProjectedPosition(DateTimeOffset.Now) / t.Duration * 100, 0, 100) : 0;
 
     partial void OnDailyPageChanged(string value)
     {
@@ -124,7 +133,7 @@ public partial class DynamicIslandViewModel
             MusicBarTwoHeight = 7;
             MusicBarThreeHeight = 5;
         }
-        _positionSampledAt = DateTimeOffset.Now;
+        UpdatePlaybackClock(newValue);
         OnPropertyChanged(nameof(CornerRadius));
         if (newValue?.Id != _lyricTrack)
         {
@@ -137,47 +146,57 @@ public partial class DynamicIslandViewModel
     public async Task<bool> AutoMatchLyricsAsync()
     {
         if (Track is not { } original) return false;
-        var pending = new List<Task<(string? Text, string Source)>>();
-        if (!string.IsNullOrWhiteSpace(LyricFolder))
+        _lyricLookupRunning = true;
+        _lyricLookupAttemptId = original.Id;
+        _lyricLookupAttemptAt = DateTimeOffset.Now;
+        try
         {
-            var folder = LyricFolder;
-            pending.Add(Task.Run(async () =>
+            var pending = new List<Task<(string? Text, string Source)>>();
+            if (!string.IsNullOrWhiteSpace(LyricFolder))
             {
-                try { return (await IslandLyricLibrary.FindAsync(folder, original), "Folder lokal"); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return (null, ""); }
-            }));
-        }
-        if (OnlineLyricsFetcher is { } fetch)
-        {
-            pending.Add(Task.Run(async () =>
-            {
-                try
+                var folder = LyricFolder;
+                pending.Add(Task.Run(async () =>
                 {
-                    var found = await fetch(original);
-                    return found is null ? (null, "") : (found.Text, found.Source);
-                }
-                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException) { return (null, ""); }
-            }));
-        }
-        if (pending.Count == 0) { LyricText = "Lirik belum tersedia untuk lagu ini."; return false; }
-        LyricText = "Mencari lirik untuk lagu ini…";
-        while (pending.Count > 0)
-        {
-            var done = await Task.WhenAny(pending);
-            pending.Remove(done);
-            var (text, source) = await done;
-            if (Track?.Id == original.Id && text is not null && ImportLyrics(text))
-            {
-                LyricsSource = source;
-                return true;
+                    try { return (await IslandLyricLibrary.FindAsync(folder, original), "Folder lokal"); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return (null, ""); }
+                }));
             }
+            if (OnlineLyricsFetcher is { } fetch)
+            {
+                pending.Add(Task.Run(async () =>
+                {
+                    try
+                    {
+                        var found = await fetch(original);
+                        return found is null ? (null, "") : (found.Text, found.Source);
+                    }
+                    catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException) { return (null, ""); }
+                }));
+            }
+            if (pending.Count == 0) { LyricText = "Lirik belum tersedia untuk lagu ini."; return false; }
+            LyricText = "Mencari lirik untuk lagu ini…";
+            while (pending.Count > 0)
+            {
+                var done = await Task.WhenAny(pending);
+                pending.Remove(done);
+                var (text, source) = await done;
+                if (Track?.Id == original.Id && text is not null && ImportLyrics(text))
+                {
+                    LyricsSource = source;
+                    return true;
+                }
+            }
+            if (Track?.Id == original.Id)
+            {
+                LyricsSource = "";
+                LyricText = "Lirik belum tersedia untuk lagu ini.";
+            }
+            return false;
         }
-        if (Track?.Id == original.Id)
+        finally
         {
-            LyricsSource = "";
-            LyricText = "Lirik belum tersedia untuk lagu ini.";
+            _lyricLookupRunning = false;
         }
-        return false;
     }
 
     public bool ImportLyrics(string content)
@@ -224,20 +243,77 @@ public partial class DynamicIslandViewModel
             MusicBarThreeHeight = Math.Round(3 + Math.Abs(Math.Sin(phase + 3.2)) * 7, 1);
         }
         if (track.Id == _lyricTrack) RefreshLyrics(now);
+        OnPropertyChanged(nameof(ProgressPercent));
+    }
+
+    private TimeSpan ProjectedUnclamped(DateTimeOffset now)
+    {
+        var position = _clockBase;
+        if (_clockPlaying)
+        {
+            var delta = now - _positionSampledAt;
+            if (delta > TimeSpan.Zero && delta < TimeSpan.FromMinutes(30)) position += delta;
+        }
+        return position;
     }
 
     private TimeSpan ProjectedPosition(DateTimeOffset now)
     {
         if (Track is not { } track) return TimeSpan.Zero;
-        var position = track.Position;
-        if (track.Playing && track.Duration > TimeSpan.Zero)
-        {
-            var delta = now - _positionSampledAt;
-            if (delta > TimeSpan.Zero && delta < TimeSpan.FromSeconds(2)) position += delta;
-            position += LyricLead;
-        }
+        var position = ProjectedUnclamped(now);
+        if (track.Playing) position += LyricLead;
         if (track.Duration > TimeSpan.Zero) position = TimeSpan.FromTicks(Math.Clamp(position.Ticks, 0, track.Duration.Ticks));
         return position;
+    }
+
+    /// <summary>
+    /// Jam lirik tidak boleh bergantung pada pemutar yang rajin memperbarui timeline SMTC.
+    /// Posisi sampel jadi jangkar; waktu dinding menggerakkan lagu di antaranya. Pemutar yang
+    /// membekukan posisi (mis. ytm-rs selalu melaporkan 1 detik) tidak menarik jam mundur;
+    /// sampel yang memang bergeser lebih dari 1,5 detik (seek/ganti lagu) me-jangkar ulang.
+    /// </summary>
+    private void UpdatePlaybackClock(IslandTrack? track)
+    {
+        var now = DateTimeOffset.Now;
+        if (track is null)
+        {
+            _clockBase = TimeSpan.Zero;
+            _clockTrackId = null;
+            _clockPlaying = false;
+            _sampleTrackId = null;
+            _samplePosition = TimeSpan.Zero;
+            _samplePlaying = false;
+            _positionSampledAt = now;
+            return;
+        }
+
+        var sameTrack = track.Id == _sampleTrackId;
+        var sameState = sameTrack && track.Playing == _samplePlaying;
+        var positionMoved = track.Position != _samplePosition;
+        _sampleTrackId = track.Id;
+        _samplePosition = track.Position;
+        _samplePlaying = track.Playing;
+
+        var resync = !sameTrack || track.Playing != _clockPlaying;
+        if (!resync && sameState && positionMoved)
+        {
+            var projected = ProjectedUnclamped(now);
+            resync = Math.Abs((track.Position - projected).TotalSeconds) > 1.5;
+        }
+        if (!resync) return;
+
+        _clockBase = track.Position;
+        _clockTrackId = track.Id;
+        _clockPlaying = track.Playing;
+        _positionSampledAt = now;
+    }
+
+    /// <summary>Cari lirik otomatis untuk lagu yang sedang diputar tanpa membanjiri provider.</summary>
+    public void EnsureLyricsForCurrentTrack()
+    {
+        if (Track is not { } track || HasLyrics || _lyricLookupRunning) return;
+        if (_lyricLookupAttemptId == track.Id && DateTimeOffset.Now - _lyricLookupAttemptAt < TimeSpan.FromSeconds(15)) return;
+        _ = AutoMatchLyricsAsync();
     }
 
     private void RefreshLyrics(DateTimeOffset? at = null)

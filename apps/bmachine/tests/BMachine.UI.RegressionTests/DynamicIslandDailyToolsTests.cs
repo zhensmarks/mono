@@ -121,6 +121,62 @@ public sealed class DynamicIslandDailyToolsTests
     }
 
     [Fact]
+    public async Task FrozenPlayerPositionDoesNotStopLyricClock()
+    {
+        var vm = new DynamicIslandViewModel();
+        var track = new BMachine.UI.Services.IslandTrack("ytm", "Where'd All the Time Go?", "Dr. Dog",
+            TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(235), true, true, true, true, true);
+        vm.Track = track;
+        Assert.True(vm.ImportLyrics("[00:01.00]First line\n[00:01.70]Second line\n[00:09.00]Third line"));
+        Assert.Equal("First line", vm.LyricText);
+
+        // ytm-rs: posisi SMTC macet di 1 detik. Jam lirik tetap jalan dari waktu dinding.
+        await Task.Delay(800);
+        vm.AdvanceLyricClock(DateTimeOffset.Now);
+        Assert.Equal("Second line", vm.LyricText);
+
+        // Sampel beku berikutnya (posisi masih 1 detik) tidak boleh menarik lirik mundur.
+        vm.Track = track with { Position = TimeSpan.FromSeconds(1), Previous = false };
+        Assert.Equal("Second line", vm.LyricText);
+
+        // Lompatan nyata (seek 9 detik) tetap me-jangkar ulang jam.
+        vm.Track = track with { Position = TimeSpan.FromSeconds(9) };
+        Assert.Equal("Third line", vm.LyricText);
+    }
+
+    [Fact]
+    public async Task EnsureLyricsFetchesOncePerTrackWhilePlaying()
+    {
+        var vm = new DynamicIslandViewModel();
+        var calls = 0;
+        vm.OnlineLyricsFetcher = _ =>
+        {
+            Interlocked.Increment(ref calls);
+            return Task.FromResult<BMachine.UI.Services.IslandLyricsResult?>(
+                new("[00:01.00]Fetched lyric", "LRCLIB"));
+        };
+        vm.Track = new BMachine.UI.Services.IslandTrack("auto", "Example", "Artist", TimeSpan.FromSeconds(2),
+            TimeSpan.FromMinutes(1), true, true, true, true, true);
+        vm.EnsureLyricsForCurrentTrack();
+        Assert.True(await WaitUntil(() => vm.HasLyrics));
+        vm.EnsureLyricsForCurrentTrack();
+        vm.EnsureLyricsForCurrentTrack();
+        Assert.Equal(1, calls);
+        Assert.Equal("Fetched lyric", vm.LyricText);
+        Assert.True(vm.ShowPillLyric);
+    }
+
+    private static async Task<bool> WaitUntil(Func<bool> condition)
+    {
+        for (var i = 0; i < 200; i++)
+        {
+            if (condition()) return true;
+            await Task.Delay(10);
+        }
+        return condition();
+    }
+
+    [Fact]
     public void FocusPresetChangesTimerAndResetRestoresDefault()
     {
         var tools = new DynamicIslandTools();

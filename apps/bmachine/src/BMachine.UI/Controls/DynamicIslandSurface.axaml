@@ -154,10 +154,12 @@
                     </Button>
                 </Grid>
 
-                <!-- Live compact player: artwork, track, progress, transport and expand affordance. -->
+                <!-- Live compact player: artwork, lyric/track, transport and expand affordance.
+                     Mengikuti pill Aeri/ytm-rs: lirik aktif jadi isi utama saat lagu diputar.
+                     Baris panjang bergulir utuh (marquee), baris berikutnya jadi pratonton. -->
                 <Grid x:Name="Part_PillMedia" IsVisible="{Binding ShowMediaPill}"
-                      ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="5" VerticalAlignment="Center">
-                    <Border Width="30" Height="30" CornerRadius="8" ClipToBounds="True" Classes="islandFeature">
+                      ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="5" VerticalAlignment="Center">
+                    <Border Width="30" Height="30" CornerRadius="8" ClipToBounds="True" Classes="islandFeature" VerticalAlignment="Center">
                         <Panel>
                             <Image IsVisible="{Binding HasAlbumArt}" Source="{Binding AlbumArt}" Stretch="UniformToFill"/>
                             <PathIcon IsVisible="{Binding !HasAlbumArt}" Data="{StaticResource IconMusic}" Width="15" Height="15"
@@ -165,11 +167,9 @@
                         </Panel>
                     </Border>
                     <Grid Grid.Column="1" VerticalAlignment="Center">
-                        <!-- Saat lirik tersedia, pill menampilkan baris lirik aktif seperti miniplayer ytm-rs.
-                             Kalau lagu belum punya lirik, fallback ke judul/artis supaya tetap bisa browse. -->
                         <StackPanel IsVisible="{Binding ShowPillLyric}" Spacing="1" VerticalAlignment="Center">
-                            <TextBlock x:Name="Part_PillLyric" Text="{Binding LyricText}" TextTrimming="CharacterEllipsis"
-                                       MaxLines="1" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                            <local:DynamicIslandMarquee x:Name="Part_PillLyric" Text="{Binding LyricText}" FontSize="11" FontWeight="Bold"
+                                                        Foreground="{DynamicResource TextPrimaryBrush}"/>
                             <TextBlock x:Name="Part_PillNextLyric" Text="{Binding NextLyricText}" IsVisible="{Binding HasNextLyric}"
                                        TextTrimming="CharacterEllipsis" MaxLines="1" FontSize="9"
                                        Foreground="{DynamicResource TextSecondaryBrush}"/>
@@ -181,14 +181,11 @@
                                        FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}"/>
                         </StackPanel>
                     </Grid>
-                    <ProgressBar x:Name="Part_PillProgress" Grid.Column="2" Width="42" Height="3" Minimum="0" Maximum="100"
-                                 VerticalAlignment="Center" Value="{Binding ProgressPercent, Mode=OneWay}"
-                                 ToolTip.Tip="Progres lagu"/>
-                    <Button Grid.Column="3" Classes="islandToggle islandMediaControl" Tag="Previous" IsEnabled="{Binding Track.Previous}"
+                    <Button Grid.Column="2" Classes="islandToggle islandMediaControl" Tag="Previous" IsEnabled="{Binding Track.Previous}"
                             Click="OnMediaClick" ToolTip.Tip="Sebelumnya" AutomationProperties.Name="Lagu sebelumnya">
                         <PathIcon Data="{StaticResource IconPlayerSkipBack}" Width="13" Height="13"/>
                     </Button>
-                    <Button x:Name="Part_PlayPause" Grid.Column="4" Classes="islandToggle islandMediaControl islandPlayControl"
+                    <Button x:Name="Part_PlayPause" Grid.Column="3" Classes="islandToggle islandMediaControl islandPlayControl"
                             Tag="Toggle" IsEnabled="{Binding Track.Toggle}" Click="OnMediaClick"
                             ToolTip.Tip="Putar atau jeda" AutomationProperties.Name="Putar atau jeda">
                         <Panel>
@@ -196,15 +193,22 @@
                             <PathIcon Data="{StaticResource IconPlayerPause}" IsVisible="{Binding Track.Playing}" Width="14" Height="14"/>
                         </Panel>
                     </Button>
-                    <Button Grid.Column="5" Classes="islandToggle islandMediaControl" Tag="Next" IsEnabled="{Binding Track.Next}"
+                    <Button Grid.Column="4" Classes="islandToggle islandMediaControl" Tag="Next" IsEnabled="{Binding Track.Next}"
                             Click="OnMediaClick" ToolTip.Tip="Berikutnya" AutomationProperties.Name="Lagu berikutnya">
                         <PathIcon Data="{StaticResource IconPlayerSkipForward}" Width="13" Height="13"/>
                     </Button>
-                    <Button Grid.Column="6" Classes="islandToggle islandMediaControl" Click="OnToggleClick"
+                    <Button Grid.Column="5" Classes="islandToggle islandMediaControl" Click="OnToggleClick"
                             ToolTip.Tip="Buka lirik dan kontrol lengkap" AutomationProperties.Name="Buka pemutar lengkap">
                         <PathIcon Data="{StaticResource IconChevronDown}" Width="14" Height="14"/>
                     </Button>
                 </Grid>
+                <!-- Garis progres tipis di dasar pill: tidak lagi merebut lebar kolom lirik
+                     (ProgressBar Fluent punya MinWidth 200 yang dulu menghimpit teks jadi 0 px). -->
+                <ProgressBar x:Name="Part_PillProgress" IsVisible="{Binding ShowMediaPill}"
+                             VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Margin="14,0,14,3"
+                             Height="2" MinHeight="0" MinWidth="0" Minimum="0" Maximum="100"
+                             Foreground="{DynamicResource AccentColorBrush}" Background="{DynamicResource SeparatorBrush}"
+                             Value="{Binding ProgressPercent, Mode=OneWay}" ToolTip.Tip="Progres lagu"/>
 
                 <!-- Expanded shell: Selabar-style rail + one page canvas. Canvas size is fixed,
                      every page lays out on the same grid so nothing grows outside the box. -->

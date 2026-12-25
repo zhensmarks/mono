@@ -1,0 +1,390 @@
+using System;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using BMachine.UI.Services;
+using BMachine.UI.ViewModels;
+
+namespace BMachine.UI.Controls;
+
+public partial class DynamicIslandSurface : UserControl
+{
+    private static readonly string[] DailyPages = ["", "desk", "files", "media", "calendar", "conversation", "notifs", "settings"];
+    private readonly DispatcherTimer _idleTimer = new();
+    private readonly DispatcherTimer _hoverTimer = new() { Interval = TimeSpan.FromMilliseconds(145) };
+    private readonly DispatcherTimer _toolsTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private readonly DispatcherTimer _lyricTimer = new() { Interval = TimeSpan.FromMilliseconds(60) };
+    private DynamicIslandViewModel? _vm;
+    private bool _pickingLyrics, _readingMedia, _refreshAfterRead;
+    private string? _lastTrackId;
+    private DateTimeOffset _lastWheel;
+
+    public DynamicIslandSurface()
+    {
+        InitializeComponent();
+        Loaded += (_, _) => Bind(DataContext as DynamicIslandViewModel);
+        Unloaded += (_, _) => Bind(null);
+        DataContextChanged += (_, _) => { if (IsLoaded) Bind(DataContext as DynamicIslandViewModel); };
+        PropertyChanged += (_, e) =>
+        {
+            if (e.Property != IsVisibleProperty) return;
+            ScheduleIdle();
+            UpdateToolsTimer();
+            UpdateLyricTimer();
+            if (_vm is { } vm && IsEffectivelyVisible) _ = RefreshMediaAsync(vm);
+        };
+        PointerEntered += (_, _) =>
+        {
+            if (_vm is { IsPill: true, IsClickMode: false, ShowDailyTools: true } vm)
+            {
+                vm.IsPointerInside = true;
+                _hoverTimer.Start();
+            }
+            else _vm?.PointerEntered(DateTime.Now);
+            ScheduleIdle();
+        };
+        PointerExited += (_, _) =>
+        {
+            _hoverTimer.Stop();
+            _vm?.PointerExited(DateTime.Now);
+            ScheduleIdle();
+        };
+        _hoverTimer.Tick += (_, _) =>
+        {
+            _hoverTimer.Stop();
+            if (_vm is { IsPointerInside: true, IsClickMode: false } vm) vm.PointerEntered(DateTime.Now);
+        };
+        _idleTimer.Tick += (_, _) =>
+        {
+            _idleTimer.Stop();
+            if (IsEffectivelyVisible) _vm?.CheckAutoHide(DateTime.Now);
+            ScheduleIdle();
+        };
+        _toolsTimer.Tick += async (_, _) =>
+        {
+            if (_vm is not { } vm) return;
+            var running = vm.Tools.FocusRunning;
+            var due = vm.Tools.WaterReminderDue;
+            vm.Tools.Refresh(DateTimeOffset.Now);
+            if (vm.Tools.WaterReminderDue && vm.IsLine) vm.IsLine = false;
+            if (running != vm.Tools.FocusRunning || due != vm.Tools.WaterReminderDue) ScheduleIdle();
+            if (vm.Track?.Playing == true || (vm.IsExpanded && vm.IsMediaPage)) await RefreshMediaAsync(vm);
+
+            UpdateToolsTimer();
+        };
+        _lyricTimer.Tick += (_, _) =>
+        {
+            if (_vm is not { Track.Playing: true } vm) return;
+            vm.AdvanceLyricClock(DateTimeOffset.Now,
+                animateBars: Application.Current?.Resources["SakugaReducedMotion"] is not true);
+
+            UpdateLyricTimer();
+        };
+    }
+
+    private void Bind(DynamicIslandViewModel? vm)
+    {
+        if (ReferenceEquals(_vm, vm)) return;
+        _hoverTimer.Stop();
+        if (_vm is not null)
+        {
+            _vm.PropertyChanged -= OnPresentationChanged;
+            if (_vm.MediaSource is { } old) old.Changed -= OnMediaChanged;
+        }
+        if (vm is null) { _lyricTimer.Stop(); _toolsTimer.Stop(); _idleTimer.Stop(); }
+        _vm = vm;
+        _lastTrackId = null;
+        if (vm is not null)
+        {
+            vm.PropertyChanged += OnPresentationChanged;
+            if (vm.MediaSource is { } media)
+            {
+                media.Changed += OnMediaChanged;
+                _ = RefreshMediaAsync(vm);
+            }
+            if (!vm.IsExpanded && !vm.IsPointerInside) vm.PointerExited(DateTime.Now);
+        }
+        ScheduleIdle();
+        UpdateToolsTimer();
+        UpdateLyricTimer();
+
+    }
+
+    private void OnPresentationChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(DynamicIslandViewModel.IsExpanded) or nameof(DynamicIslandViewModel.IsLine)
+            or nameof(DynamicIslandViewModel.AutoHide) or nameof(DynamicIslandViewModel.AutoHideDelaySeconds)
+            or nameof(DynamicIslandViewModel.InteractionMode) or nameof(DynamicIslandViewModel.IsEnabled)) ScheduleIdle();
+        if (e.PropertyName is nameof(DynamicIslandViewModel.IsExpanded) or nameof(DynamicIslandViewModel.DailyPage)
+            or nameof(DynamicIslandViewModel.IsEnabled)) UpdateToolsTimer();
+        if (e.PropertyName == nameof(DynamicIslandViewModel.Track)) { ScheduleIdle(); UpdateToolsTimer(); UpdateLyricTimer(); }
+        if (e.PropertyName is nameof(DynamicIslandViewModel.HasPlayableLyric) or nameof(DynamicIslandViewModel.IsTrackPlaying)) UpdateLyricTimer();
+        if (e.PropertyName is nameof(DynamicIslandViewModel.DailyPage) or nameof(DynamicIslandViewModel.IsExpanded))
+            UpdateLyricTimer();
+        if (e.PropertyName == nameof(DynamicIslandViewModel.LyricActiveIndex)) ScrollActiveLyric();
+    }
+
+    private void ScheduleIdle()
+    {
+        _idleTimer.Stop();
+        if (_pickingLyrics || !IsEffectivelyVisible || _vm?.IdleDeadline is not { } deadline) return;
+        _idleTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(20, (deadline - DateTime.Now).TotalMilliseconds));
+        _idleTimer.Start();
+    }
+
+    private void UpdateToolsTimer()
+    {
+        if (IsEffectivelyVisible && _vm is { IsEnabled: true, ShowDailyTools: true } vm &&
+            (vm.Tools.NeedsTick || (vm.MediaSource is not null && (vm.Track?.Playing == true || (vm.IsExpanded && vm.IsMediaPage)))))
+        {
+            if (!_toolsTimer.IsEnabled) _toolsTimer.Start();
+        }
+        else _toolsTimer.Stop();
+    }
+
+    private void UpdateLyricTimer()
+    {
+        var active = IsEffectivelyVisible && _vm is { IsEnabled: true, Track.Playing: true } vm
+            && (vm.IsPill || vm.IsExpanded && vm.IsMediaPage);
+        if (active) { if (!_lyricTimer.IsEnabled) _lyricTimer.Start(); }
+        else _lyricTimer.Stop();
+    }
+
+    private void OnFocusPreset(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is { } vm && sender is Button { Tag: string tag } && int.TryParse(tag, out var minutes))
+            vm.Tools.SetFocusMinutes(minutes);
+
+    }
+
+    private void OnTabClick(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is { IsExpanded: true } vm && sender is RadioButton { Tag: string tab } && int.TryParse(tab, out var index))
+            vm.SlideIndex = index;
+    }
+
+    private async void OnToolClick(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is not { } vm || sender is not Button { Tag: string page } button) return;
+        var target = page == "home" ? "" : page;
+        vm.DailyPage = target;
+        if (button is ToggleButton tab) tab.SetCurrentValue(ToggleButton.IsCheckedProperty, true);
+        if (vm.IsMediaPage) await RefreshMediaAsync(vm);
+    }
+
+    private async void OnToolsWheel(object? sender, PointerWheelEventArgs e)
+    {
+        if (_vm is not { } vm || e.Delta == default) return;
+        e.Handled = true;
+        var now = DateTimeOffset.Now;
+        if (now - _lastWheel < TimeSpan.FromMilliseconds(230)) return;
+        _lastWheel = now;
+        var delta = Math.Abs(e.Delta.X) > Math.Abs(e.Delta.Y) ? -e.Delta.X : -e.Delta.Y;
+        var i = Array.IndexOf(DailyPages, vm.DailyPage);
+        vm.DailyPage = DailyPages[(i + Math.Sign(delta) + DailyPages.Length) % DailyPages.Length];
+        if (vm.IsMediaPage) await RefreshMediaAsync(vm);
+    }
+
+    private void OnMediaChanged(object? sender, EventArgs e) => Dispatcher.UIThread.Post(() =>
+    {
+        if (IsEffectivelyVisible && _vm is { IsEnabled: true } vm) _ = RefreshMediaAsync(vm, retryIfBusy: true);
+    });
+
+    private async Task RefreshMediaAsync(DynamicIslandViewModel vm, bool retryIfBusy = false)
+    {
+        if (vm.MediaSource is not { } source || !vm.IsEnabled) return;
+        if (_readingMedia) { _refreshAfterRead |= retryIfBusy; return; }
+        _readingMedia = true;
+        try
+        {
+            var track = await source.ReadAsync();
+            if (!ReferenceEquals(vm, _vm)) return;
+            vm.Track = track;
+            vm.MediaStatus = "Belum ada media aktif di Windows.";
+            if (_lastTrackId != track?.Id) _lastTrackId = track?.Id;
+            if (track is not null) vm.EnsureLyricsForCurrentTrack();
+        }
+        catch
+        {
+            vm.Track = null;
+            vm.MediaStatus = "Sesi media Windows tidak tersedia.";
+        }
+        finally
+        {
+            _readingMedia = false;
+            if (_refreshAfterRead)
+            {
+                _refreshAfterRead = false;
+                Dispatcher.UIThread.Post(() => { if (_vm is { } retry) _ = RefreshMediaAsync(retry); });
+            }
+        }
+    }
+
+    private async void OnMediaClick(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is not { } vm || sender is not Button { Tag: string tag }) return;
+        if (tag == "lyrics") { vm.LyricsOnly = !vm.LyricsOnly; return; }
+        if (vm.MediaSource is not { } media || !Enum.TryParse<IslandMediaAction>(tag, out var action)) return;
+        try { await media.ControlAsync(action); await RefreshMediaAsync(vm); }
+        catch { vm.MediaStatus = "Kontrol media tidak tersedia."; }
+    }
+
+    private async void OnSeekLyric(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is not { CurrentLyricPosition: { } time, MediaSource: { } media } vm) return;
+        try { await media.SeekAsync(time); await RefreshMediaAsync(vm); }
+        catch { vm.MediaStatus = "Posisi putar tidak bisa diubah."; }
+    }
+
+    private async void OnChooseLyricsFolder(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is not { } vm || TopLevel.GetTopLevel(this)?.StorageProvider is not { CanPickFolder: true } provider) return;
+        _pickingLyrics = true;
+        ScheduleIdle();
+        try
+        {
+            var folders = await provider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Folder lirik lokal (.lrc)" });
+            if (folders.Count == 0 || folders[0].TryGetLocalPath() is not { } path) return;
+            await DynamicIslandService.Current.SetLyricFolderAsync(path);
+            vm.LyricFolder = path;
+            var matched = await vm.AutoMatchLyricsAsync();
+            if (!matched && vm.Track is not null) vm.LyricText = "Belum ada file lirik yang cocok di folder ini.";
+            if (vm.Track is null) vm.MediaStatus = "Folder lirik tersimpan. Buka pemutar untuk mendeteksi lagu.";
+
+        }
+        catch { vm.MediaStatus = "Folder lirik tidak dapat dibaca."; }
+        finally { _pickingLyrics = false; ScheduleIdle(); }
+    }
+
+    private async void OnImportLyrics(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is not { Track: { } original } vm || TopLevel.GetTopLevel(this)?.StorageProvider is not { CanOpen: true } provider) return;
+        _pickingLyrics = true;
+        ScheduleIdle();
+        try
+        {
+            var files = await provider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Pilih lirik lokal", AllowMultiple = false, FileTypeFilter = [new FilePickerFileType("Lirik LRC") { Patterns = ["*.lrc"] }]
+            });
+            if (files.Count == 0 || vm.Track?.Id != original.Id) return;
+            await using var stream = await files[0].OpenReadAsync();
+            using var reader = new StreamReader(stream);
+            var buffer = new char[256_001];
+            var read = await reader.ReadBlockAsync(buffer.AsMemory());
+            if (vm.Track?.Id == original.Id && !vm.ImportLyrics(new string(buffer, 0, read))) vm.LyricText = "File tidak berisi timestamp LRC yang valid.";
+        }
+        catch { vm.LyricText = "File lirik tidak dapat dibaca."; }
+        finally { _pickingLyrics = false; ScheduleIdle(); }
+    }
+
+    private void OnFocusToggle(object? sender, RoutedEventArgs e) { _vm?.Tools.ToggleFocus(DateTimeOffset.Now); UpdateToolsTimer(); }
+    private void OnFocusReset(object? sender, RoutedEventArgs e) { _vm?.Tools.ResetFocus(); UpdateToolsTimer(); }
+    private void OnWaterSchedule(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string value } && int.TryParse(value, out var minutes)) _vm?.Tools.ScheduleWater(DateTimeOffset.Now, minutes);
+        UpdateToolsTimer();
+
+    }
+
+    private void OnRevealLine(object? sender, RoutedEventArgs e)
+    {
+        _hoverTimer.Stop();
+        _vm?.RevealLine(DateTime.Now);
+        ScheduleIdle();
+    }
+
+    private void OnToggleClick(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is not { } vm) return;
+        _hoverTimer.Stop();
+        vm.UpdateClock(DateTime.Now);
+        vm.ToggleExpanded();
+        if (!vm.IsPointerInside) vm.PointerExited(DateTime.Now);
+        ScheduleIdle();
+    }
+
+    private void ScrollActiveLyric()
+    {
+        if (_vm is not { LyricActiveIndex: >= 0 } vm) return;
+        var container = Part_LyricList.ContainerFromIndex(vm.LyricActiveIndex) as Control;
+        container?.BringIntoView();
+    }
+
+    private void OnCalendarPrevious(object? sender, RoutedEventArgs e) => _vm?.PreviousCalendarMonth();
+    private void OnCalendarNext(object? sender, RoutedEventArgs e) => _vm?.NextCalendarMonth();
+    private void OnCalendarToday(object? sender, RoutedEventArgs e) => _vm?.ReturnCalendarToToday();
+
+    private void OnRecentFileClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string path } || !File.Exists(path)) return;
+        try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
+        catch { /* The shell decides whether this file type can be opened. */ }
+    }
+
+    private async void OnClipboardCopy(object? sender, RoutedEventArgs e)
+    {
+        if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+            await clipboard.SetTextAsync(Part_ClipboardBox.Text ?? "");
+    }
+
+    private async void OnClipboardPaste(object? sender, RoutedEventArgs e)
+    {
+        if (TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+        Part_ClipboardBox.Text = await clipboard.GetTextAsync() ?? "";
+    }
+
+    private void OnClipboardClear(object? sender, RoutedEventArgs e) => Part_ClipboardBox.Text = "";
+
+    private void OnQuickNoteSend(object? sender, RoutedEventArgs e)
+    {
+        _vm?.SendQuickNote();
+        Part_QuickNotesScroll?.ScrollToEnd();
+    }
+
+    private async void OnSizeSetting(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string value }) await DynamicIslandService.Current.SetSizeAsync(value);
+    }
+
+    private async void OnContentSetting(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string value }) await DynamicIslandService.Current.SetContentAsync(value);
+    }
+
+    private async void OnPositionSetting(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string value }) await DynamicIslandService.Current.SetPositionAsync(value);
+    }
+
+    private async void OnInteractionSetting(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string value }) await DynamicIslandService.Current.SetInteractionModeAsync(value);
+    }
+
+    private async void OnAutoHideToggle(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is { } vm) await DynamicIslandService.Current.SetAutoHideAsync(!vm.AutoHide);
+    }
+
+    private async void OnAutoHideDelay(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string value } && int.TryParse(value, out var seconds))
+            await DynamicIslandService.Current.SetAutoHideDelayAsync(seconds);
+    }
+
+    private async void OnOpacityChanged(object? sender, RangeBaseValueChangedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        await DynamicIslandService.Current.SetOpacityAsync(e.NewValue);
+    }
+}
