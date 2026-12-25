@@ -1,0 +1,1 @@
+Sudut pill dan expand jadi rounded rectangle: pill radius 12, expand radius 16, tidak lagi melengkung kapsul penuh

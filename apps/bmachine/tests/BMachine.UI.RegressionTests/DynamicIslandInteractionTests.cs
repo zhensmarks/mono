@@ -143,11 +143,11 @@ public class DynamicIslandInteractionTests
         {
             window.Show();
             var frame = surface.FindControl<BMachine.UI.Controls.DynamicIslandFrame>("Part_Pill")!;
-            Assert.Equal(vm.SurfaceHeight / 2, frame.IslandRadius);
-            Assert.Equal(vm.SurfaceHeight / 2, frame.CornerRadius.TopLeft);
-            Assert.Equal(vm.SurfaceHeight / 2, frame.CornerRadius.TopRight);
-            Assert.Equal(vm.SurfaceHeight / 2, frame.CornerRadius.BottomLeft);
-            Assert.Equal(vm.SurfaceHeight / 2, frame.CornerRadius.BottomRight);
+            Assert.Equal(vm.CornerRadius, frame.IslandRadius);
+            Assert.Equal(vm.CornerRadius, frame.CornerRadius.TopLeft);
+            Assert.Equal(vm.CornerRadius, frame.CornerRadius.TopRight);
+            Assert.Equal(vm.CornerRadius, frame.CornerRadius.BottomLeft);
+            Assert.Equal(vm.CornerRadius, frame.CornerRadius.BottomRight);
             AssertOpaque(frame.Background);
             Assert.NotNull(frame.BorderBrush);
 
@@ -155,11 +155,9 @@ public class DynamicIslandInteractionTests
             window.Width = vm.SurfaceWidth;
             window.Height = vm.SurfaceHeight;
             window.UpdateLayout();
-            Assert.True(frame.IslandRadius >= 26);
-            Assert.True(frame.CornerRadius.TopLeft >= 26);
+            Assert.Equal(vm.CornerRadius, frame.IslandRadius);
             Assert.Equal(frame.IslandRadius, frame.CornerRadius.TopLeft);
             Assert.Equal(frame.IslandRadius, frame.CornerRadius.BottomRight);
-            Assert.True(frame.CornerRadius.TopLeft >= 26);
             AssertOpaque(frame.Background);
 
             vm.IsSakuga = true;
@@ -264,16 +262,17 @@ public class DynamicIslandInteractionTests
     }
 
     [Fact]
-    public void CollapsedPillUsesCapsuleRadiusForEveryTheme()
+    public void CollapsedPillAndExpandedPanelUseRoundedRectangleRadius()
     {
         var vm = new DynamicIslandViewModel { IsExpanded = false, IsLine = false };
-        Assert.Equal(vm.SurfaceHeight / 2, vm.CornerRadius);
+        Assert.InRange(vm.CornerRadius, 8, 14);
+        Assert.True(vm.CornerRadius < vm.SurfaceHeight / 2);
         vm.Track = new BMachine.UI.Services.IslandTrack("radius", "Example", "Artist", TimeSpan.FromSeconds(1),
             TimeSpan.FromMinutes(1), true, false, true, true, true);
-        Assert.Equal(vm.SurfaceHeight / 2, vm.CornerRadius);
-        Assert.True(vm.CornerRadius >= 23);
+        Assert.InRange(vm.CornerRadius, 8, 14);
         vm.IsExpanded = true;
-        Assert.True(vm.CornerRadius >= 26 && vm.CornerRadius <= 40);
+        Assert.InRange(vm.CornerRadius, 12, 18);
+        Assert.True(vm.CornerRadius < vm.SurfaceHeight / 2);
     }
 
     [AvaloniaFact]

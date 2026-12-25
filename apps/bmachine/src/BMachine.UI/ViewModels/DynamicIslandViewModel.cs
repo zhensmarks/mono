@@ -76,9 +76,13 @@ public partial class DynamicIslandViewModel : ObservableObject
     public double CollapsedHeight => Metrics.CollapsedHeight;
     public double ExpandedWidth => Metrics.ExpandedWidth;
     public double ExpandedHeight => Metrics.ExpandedHeight;
+    /// <summary>
+    /// Rounded rectangle, not a capsule. The pill keeps a small radius (~12) and the
+    /// expanded panel a slightly larger one (~16), so neither looks like a half-circle arc.
+    /// </summary>
     public double CornerRadius => IsExpanded
-        ? Math.Round(30 * (Metrics.CollapsedHeight / 36.0))
-        : IsLine ? 2 : Math.Round(SurfaceHeight / 2);
+        ? Math.Min(16, Math.Round(SurfaceHeight / 4))
+        : IsLine ? 2 : Math.Min(12, Math.Round(SurfaceHeight / 3));
     public double TopMargin => Metrics.TopMargin;
     public string PositionLabel => DynamicIslandAppearance.DescribePosition(Position);
     public string StatusBadge => IsProcessing ? "JALAN" : "SIAP";
