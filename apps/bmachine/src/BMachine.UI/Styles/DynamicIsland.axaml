@@ -305,12 +305,16 @@
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
     </Style>
     <Style Selector="Button.islandMediaControl.islandPlayControl">
-        <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
-        <Setter Property="Foreground" Value="{DynamicResource AccentColorBrush}"/>
+        <Setter Property="Background" Value="{DynamicResource AccentColorBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextOnPrimaryBrush}"/>
     </Style>
     <Style Selector="Button.islandMediaControl.islandPlayControl:pointerover">
-        <Setter Property="Background" Value="{DynamicResource AccentLowOpacityBrush}"/>
-        <Setter Property="Foreground" Value="{DynamicResource AccentColorBrush}"/>
+        <Setter Property="Background" Value="{DynamicResource AccentColorBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextOnPrimaryBrush}"/>
+        <Setter Property="RenderTransform" Value="scale(1.08)"/>
+    </Style>
+    <Style Selector="Button.islandMediaControl.islandPlayControl:pressed">
+        <Setter Property="RenderTransform" Value="scale(0.92)"/>
     </Style>
 
     <!-- Rail navigasi bawah island: ikon bersih, tab aktif = kaca aksen. -->

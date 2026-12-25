@@ -1,0 +1,195 @@
+using System;
+using System.Diagnostics;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Threading;
+using BMachine.UI.Services;
+using BMachine.UI.ViewModels;
+
+namespace BMachine.UI.Views;
+
+/// <summary>Top-level floating pill. Motion ticks only while the island changes size.</summary>
+public partial class DynamicIslandWindow : Window
+{
+    private static DynamicIslandWindow? _instance;
+    private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromSeconds(15) };
+    private readonly DispatcherTimer _layoutTimer = new() { Interval = TimeSpan.FromMilliseconds(16) };
+    private readonly Stopwatch _layoutWatch = new();
+    private DynamicIslandViewModel? _vm;
+    private WindowLayout _layoutFrom;
+    private WindowLayout _layoutTo;
+
+    private const double LayoutTransitionSeconds = 0.24;
+
+    public static bool ShouldAnimateLayout(bool reducedMotion) => !reducedMotion;
+
+    private readonly record struct WindowLayout(double Width, double Height, PixelPoint Position, double Opacity);
+
+    public static DynamicIslandWindow? Instance => _instance;
+
+    public DynamicIslandWindow()
+    {
+        InitializeComponent();
+        _instance = this;
+        Screens.Changed += OnScreensChanged;
+        Closed += (_, _) =>
+        {
+            Screens.Changed -= OnScreensChanged;
+            _clockTimer.Stop();
+            _clockTimer.Tick -= OnClockTick;
+            _layoutTimer.Stop();
+            _layoutTimer.Tick -= OnLayoutTick;
+            if (ReferenceEquals(_instance, this)) _instance = null;
+        };
+        _clockTimer.Tick += OnClockTick;
+        _layoutTimer.Tick += OnLayoutTick;
+    }
+
+    private void OnScreensChanged(object? sender, EventArgs e) => Dispatcher.UIThread.Post(() => { if (IsVisible) ApplyLayout(); });
+
+    public void Bind(DynamicIslandViewModel vm)
+    {
+        _vm = vm;
+        DataContext = vm;
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(DynamicIslandViewModel.IsExpanded))
+                Dispatcher.UIThread.Post(AnimateLayout);
+            else if (e.PropertyName == nameof(DynamicIslandViewModel.IsLine))
+            {
+                RefreshClock();
+                Dispatcher.UIThread.Post(AnimateLayout);
+            }
+            else if (e.PropertyName == nameof(DynamicIslandViewModel.Track) && _vm.IsPill
+                     && (Math.Abs(_layoutTo.Width - _vm.SurfaceWidth) >= 0.5 || Math.Abs(_layoutTo.Height - _vm.SurfaceHeight) >= 0.5))
+                Dispatcher.UIThread.Post(AnimateLayout);
+            else if (e.PropertyName == nameof(DynamicIslandViewModel.IsPointerInside) && _vm.IsPill
+                     && (Math.Abs(_layoutTo.Width - _vm.SurfaceWidth) >= 0.5 || Math.Abs(_layoutTo.Height - _vm.SurfaceHeight) >= 0.5))
+                Dispatcher.UIThread.Post(AnimateLayout);
+            else if (e.PropertyName is nameof(DynamicIslandViewModel.Size)
+                or nameof(DynamicIslandViewModel.Position)
+                or nameof(DynamicIslandViewModel.Opacity)
+                or nameof(DynamicIslandViewModel.IsEnabled))
+                Dispatcher.UIThread.Post(ApplyLayout);
+        };
+        vm.UpdateClock(DateTime.Now);
+        ApplyLayout();
+    }
+
+    private void RefreshClock()
+    {
+        _clockTimer.Stop();
+        if (!IsVisible || _vm is not { IsEnabled: true, IsLine: false } vm) return;
+        var now = DateTime.Now;
+        vm.UpdateClock(now);
+        _clockTimer.Interval = TimeSpan.FromMilliseconds(60_000 - now.Second * 1_000 - now.Millisecond);
+        _clockTimer.Start();
+    }
+
+    private void StopClock()
+    {
+        if (_clockTimer.IsEnabled) _clockTimer.Stop();
+    }
+
+    public void Resume()
+    {
+        if (_vm is null || !_vm.IsEnabled) return;
+        ApplyLayout();
+        RefreshClock();
+    }
+
+    public void Suspend()
+    {
+        StopClock();
+        _layoutTimer.Stop();
+        _layoutWatch.Stop();
+    }
+
+    private void OnClockTick(object? sender, EventArgs e) => RefreshClock();
+
+    private void OnLayoutTick(object? sender, EventArgs e)
+    {
+        var progress = Math.Clamp(_layoutWatch.Elapsed.TotalSeconds / LayoutTransitionSeconds, 0, 1);
+        // Smooth ease-out with a restrained spring tail: quick response, no overshoot/jitter.
+        var eased = 1 - Math.Pow(1 - progress, 3.2);
+        ApplyInterpolatedLayout(eased);
+        if (progress >= 1)
+        {
+            _layoutTimer.Stop();
+            _layoutWatch.Stop();
+            ApplyInterpolatedLayout(1);
+        }
+    }
+
+    private static double Lerp(double from, double to, double progress) => from + (to - from) * progress;
+
+    private static int Lerp(int from, int to, double progress) => (int)Math.Round(Lerp((double)from, to, progress));
+
+    private void ApplyInterpolatedLayout(double progress)
+    {
+        Width = Lerp(_layoutFrom.Width, _layoutTo.Width, progress);
+        Height = Lerp(_layoutFrom.Height, _layoutTo.Height, progress);
+        Position = new PixelPoint(
+            Lerp(_layoutFrom.Position.X, _layoutTo.Position.X, progress),
+            Lerp(_layoutFrom.Position.Y, _layoutTo.Position.Y, progress));
+        Opacity = Lerp(_layoutFrom.Opacity, _layoutTo.Opacity, progress);
+    }
+
+    private void AnimateLayout()
+    {
+        var reducedMotion = Application.Current?.Resources["SakugaReducedMotion"] is true;
+        if (_vm is null || !_vm.IsEnabled || !IsVisible || !ShouldAnimateLayout(reducedMotion))
+        {
+            ApplyLayout();
+            return;
+        }
+
+        _layoutFrom = new WindowLayout(Width, Height, Position, Opacity);
+        _layoutTo = CalculateLayout();
+        if (Math.Abs(_layoutFrom.Width - _layoutTo.Width) < 0.5
+            && Math.Abs(_layoutFrom.Height - _layoutTo.Height) < 0.5)
+        {
+            ApplyLayout();
+            return;
+        }
+        _layoutWatch.Restart();
+        if (!_layoutTimer.IsEnabled) _layoutTimer.Start();
+    }
+
+    private WindowLayout CalculateLayout()
+    {
+        if (_vm is null) return new WindowLayout(Width, Height, Position, Opacity);
+        var width = _vm.SurfaceWidth;
+        var height = _vm.SurfaceHeight;
+        var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
+        if (screen is null) return new WindowLayout(width, height, Position, _vm.Opacity);
+
+        var scaling = screen.Scaling <= 0 ? 1.0 : screen.Scaling;
+        var area = screen.WorkingArea;
+        var (x, y) = DynamicIslandAppearance.Place(
+            _vm.Position, width, height,
+            area.X / scaling, area.Y / scaling, area.Width / scaling, area.Height / scaling, _vm.TopMargin,
+            isLine: _vm.IsLine);
+        var yPixel = _vm.IsLine && _vm.Position != DynamicIslandAppearance.BottomCenter
+            ? area.Y : (int)Math.Round(y * scaling);
+        return new WindowLayout(width, height,
+            new PixelPoint((int)Math.Round(x * scaling), yPixel), _vm.Opacity);
+    }
+
+    /// <summary>Set target size/position immediately; used on first show and settings changes.</summary>
+    public void ApplyLayout()
+    {
+        if (_vm is null) return;
+        if (!_vm.IsEnabled)
+        {
+            Hide();
+            Suspend();
+            return;
+        }
+        _layoutTimer.Stop();
+        _layoutWatch.Stop();
+        _layoutTo = CalculateLayout();
+        _layoutFrom = _layoutTo;
+        ApplyInterpolatedLayout(1);
+    }
+}

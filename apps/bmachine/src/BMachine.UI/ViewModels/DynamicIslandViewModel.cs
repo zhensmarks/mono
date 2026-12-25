@@ -74,7 +74,9 @@ public partial class DynamicIslandViewModel : ObservableObject
     public bool ShowIdlePill => IsPill && !IsTrackPlaying;
     public bool ShowMediaPill => IsPill && IsTrackPlaying;
     public bool HasNowPlaying => Track is { Playing: true };
-    public double SurfaceWidth => IsExpanded ? ExpandedWidth : IsLine ? 88 : IsTrackPlaying ? Math.Max(Metrics.MediaPillWidth, CollapsedWidth) : CollapsedWidth;
+    public double SurfaceWidth => IsExpanded ? ExpandedWidth : IsLine ? 88 : IsTrackPlaying
+        ? Math.Max(IsPointerInside ? Metrics.MediaPillWidth : Metrics.MediaPillRestWidth, CollapsedWidth)
+        : CollapsedWidth;
     public double SurfaceHeight => IsExpanded ? ExpandedHeight : IsLine ? 12 : IsTrackPlaying ? Math.Max(Metrics.MediaPillHeight, CollapsedHeight) : CollapsedHeight;
 
     public DateTime? IdleDeadline
@@ -161,6 +163,8 @@ public partial class DynamicIslandViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowIdlePill));
         OnPropertyChanged(nameof(ShowMediaPill));
         OnPropertyChanged(nameof(HasNowPlaying));
+        OnPropertyChanged(nameof(ShowPillLyric));
+        OnPropertyChanged(nameof(ShowPillControls));
         OnPropertyChanged(nameof(SurfaceWidth));
         OnPropertyChanged(nameof(SurfaceHeight));
         OnPropertyChanged(nameof(CornerRadius));
@@ -169,6 +173,10 @@ public partial class DynamicIslandViewModel : ObservableObject
     partial void OnIsPointerInsideChanged(bool value)
     {
         if (value) _pointerExitedAt = null;
+        // Pill media melebar saat pointer masuk (264 → 352 px) dan menyempit lagi saat keluar.
+        OnPropertyChanged(nameof(SurfaceWidth));
+        OnPropertyChanged(nameof(ShowPillLyric));
+        OnPropertyChanged(nameof(ShowPillControls));
     }
 
     partial void OnSizeChanged(string value)

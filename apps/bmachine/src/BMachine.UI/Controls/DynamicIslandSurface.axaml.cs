@@ -11,6 +11,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using BMachine.UI.Services;
 using BMachine.UI.ViewModels;
 
@@ -311,6 +312,20 @@ public partial class DynamicIslandSurface : UserControl
         vm.ToggleExpanded();
         if (!vm.IsPointerInside) vm.PointerExited(DateTime.Now);
         ScheduleIdle();
+    }
+
+    /// <summary>
+    /// Mode Klik: badan pill jadi tombol buka panel lengkap (pengganti chevron yang dihapus).
+    /// Klik pada tombol transport tidak ikut terpicu — tombol tetap milik dirinya sendiri.
+    /// </summary>
+    private void OnPillMediaPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (_vm is not { IsClickMode: true, IsPill: true }) return;
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        for (var source = e.Source as Visual; source is not null; source = source.GetVisualParent())
+            if (source is Button) return;
+        e.Handled = true;
+        OnToggleClick(sender, e);
     }
 
     private void ScrollActiveLyric()

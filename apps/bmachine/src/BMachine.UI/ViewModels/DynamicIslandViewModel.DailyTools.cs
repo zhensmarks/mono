@@ -9,6 +9,7 @@ using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Avalonia;
 using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using BMachine.UI.Services;
 
 namespace BMachine.UI.ViewModels;
@@ -28,8 +29,10 @@ public partial class DynamicIslandViewModel
     [ObservableProperty] private string _lyricsSource = "";
     public bool HasActiveLyric => _lyricAt.HasValue;
     public bool HasLyrics => Track is not null && _lyricTrack == Track.Id && _lines.Length > 0;
-    // Pill menampilkan lirik kapan pun lagu punya lirik (termasuk intro sebelum baris pertama).
-    public bool ShowPillLyric => HasLyrics;
+    // Pill menampilkan lirik kapan pun lagu punya lirik (termasuk intro sebelum baris pertama) —
+    // saat pointer masuk (hover) teks berganti ke judul/artis dan kontrol transport muncul ala Aeri.
+    public bool ShowPillLyric => HasLyrics && !IsPointerInside;
+    public bool ShowPillControls => IsPointerInside;
     [ObservableProperty] private bool _showDailyTools;
     [ObservableProperty] private string _dailyPage = "";
     [ObservableProperty] private bool _lyricsOnly;
@@ -40,6 +43,16 @@ public partial class DynamicIslandViewModel
     [ObservableProperty] private string _lyricText = "Impor file .lrc untuk lagu ini.";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasNextLyric))] private string _nextLyricText = "";
     public bool HasNextLyric => !string.IsNullOrWhiteSpace(NextLyricText);
+    /// <summary>Teks baris lirik untuk pill: romanisasi bila ada, kalau tidak baris asli.</summary>
+    public string PillLyricText => PickPill(_pillIndex, LyricText);
+    public string PillNextLyricText => PickPill(_pillIndex + 1, NextLyricText);
+    private string PickPill(int index, string fallback) =>
+        (uint)index < (uint)_roman.Length && !string.IsNullOrWhiteSpace(_roman[index]) ? _roman[index]! : fallback;
+    private string?[] _roman = [];
+    private int _pillIndex = -1;
+    private int _romanGeneration;
+    /// <summary>Romanisasi lirik (Unison → fallback Google, pola Aeri). Bisa diganti di test.</summary>
+    public Func<string[], Task<string?[]>>? LyricsRomanizer { get; set; } = texts => IslandLyricsRomanizer.RomanizeAsync(texts);
     [ObservableProperty] private double _lyricProgress;
     [ObservableProperty] private double _musicBarOneHeight = 4;
     [ObservableProperty] private double _musicBarTwoHeight = 7;
@@ -82,6 +95,8 @@ public partial class DynamicIslandViewModel
     public string RemainingText => Track is { Duration: var duration, Position: var position } && duration > position
         ? $"-{(duration - position).ToString(@"m\:ss")}" : "-0:00";
     public double ProgressPercent => Track is { Duration.TotalSeconds: > 0 } t ? Math.Clamp(ProjectedPosition(DateTimeOffset.Now) / t.Duration * 100, 0, 100) : 0;
+    /// <summary>Progres 0..1 untuk cincin sampul (IslandCoverRing).</summary>
+    public double ProgressFraction => ProgressPercent / 100.0;
 
     partial void OnDailyPageChanged(string value)
     {
@@ -139,7 +154,13 @@ public partial class DynamicIslandViewModel
         {
             LyricLines.Clear();
             LyricActiveIndex = -1;
+            _roman = [];
+            _pillIndex = -1;
+            _romanGeneration++;
+            OnPropertyChanged(nameof(PillLyricText));
+            OnPropertyChanged(nameof(PillNextLyricText));
         }
+        OnPropertyChanged(nameof(ProgressFraction));
         RefreshLyrics();
     }
 
@@ -218,10 +239,58 @@ public partial class DynamicIslandViewModel
         if (cues.Length == 0) return false;
         _lines = cues;
         _lyricTrack = track.Id;
+        _roman = new string?[cues.Length];
+        _romanGeneration++;
         _positionSampledAt = DateTimeOffset.Now;
         RebuildLyricLines();
         RefreshLyrics();
+        if (LyricLines.Any(l => IslandLyricsRomanizer.NonLatin(l.Text))) StartRomanization(_romanGeneration);
         return true;
+    }
+
+    /// <summary>
+    /// Ambil romanisasi untuk seluruh baris (sekali per lirik) tanpa memblokir UI.
+    /// Hasil hanya dipakai bila generasi & lagu masih sama (ganti lagu = hasil lama dibuang).
+    /// </summary>
+    private void StartRomanization(int generation)
+    {
+        if (LyricsRomanizer is not { } romanizer) { _romanizationTask = null; return; }
+        var trackId = _lyricTrack;
+        var texts = _lines.Select(l => l.Text).ToArray();
+        _romanizationTask = RomanizeAndApplyAsync(romanizer, texts, generation, trackId);
+    }
+
+    private Task? _romanizationTask;
+    /// <summary>Task romanisasi terakhir (dipakai test untuk menunggu hasil).</summary>
+    public Task? RomanizationTask => _romanizationTask;
+
+    private async Task RomanizeAndApplyAsync(Func<string[], Task<string?[]>> romanizer, string[] texts, int generation, string? trackId)
+    {
+        string?[] result;
+        try { result = await romanizer(texts); }
+        catch { return; }
+        if (result.Length != texts.Length) return;
+        PostToUi(() =>
+        {
+            if (generation != _romanGeneration || trackId != _lyricTrack || result.Length != _lines.Length) return;
+            _roman = result;
+            ApplyRomanization();
+        });
+    }
+
+    private static void PostToUi(Action action)
+    {
+        var dispatcher = Dispatcher.UIThread;
+        if (dispatcher.CheckAccess()) action();
+        else dispatcher.Post(action);
+    }
+
+    private void ApplyRomanization()
+    {
+        for (var i = 0; i < LyricLines.Count && i < _roman.Length; i++)
+            LyricLines[i].Romanization = _roman[i];
+        OnPropertyChanged(nameof(PillLyricText));
+        OnPropertyChanged(nameof(PillNextLyricText));
     }
 
     public TimeSpan? CurrentLyricPosition => HasPlayableLyric ? _lyricAt : null;
@@ -244,6 +313,7 @@ public partial class DynamicIslandViewModel
         }
         if (track.Id == _lyricTrack) RefreshLyrics(now);
         OnPropertyChanged(nameof(ProgressPercent));
+        OnPropertyChanged(nameof(ProgressFraction));
     }
 
     private TimeSpan ProjectedUnclamped(DateTimeOffset now)
@@ -325,6 +395,7 @@ public partial class DynamicIslandViewModel
             var line = Array.FindLastIndex(_lines, l => l.At <= position);
             if (line >= 0)
             {
+                _pillIndex = line;
                 _lyricAt = _lines[line].At;
                 LyricText = _lines[line].Text;
                 NextLyricText = line + 1 < _lines.Length ? _lines[line + 1].Text : "";
@@ -335,6 +406,7 @@ public partial class DynamicIslandViewModel
             }
             else
             {
+                _pillIndex = _lines.Length > 0 ? 0 : -1;
                 LyricText = _lines.Length > 0 ? _lines[0].Text : "Menunggu baris pertama…";
                 NextLyricText = _lines.Length > 1 ? _lines[1].Text : "";
                 LyricProgress = 0;
@@ -343,11 +415,14 @@ public partial class DynamicIslandViewModel
         }
         else
         {
+            _pillIndex = -1;
             LyricText = "Mencari lirik untuk lagu ini…";
             NextLyricText = "";
             LyricProgress = 0;
             UpdateLyricLineStates(-1);
         }
+        OnPropertyChanged(nameof(PillLyricText));
+        OnPropertyChanged(nameof(PillNextLyricText));
         // Only invalidate bindings when the state actually flips; this runs every animation tick.
         var active = _lyricAt.HasValue;
         if (active != _notifiedActiveLyric)

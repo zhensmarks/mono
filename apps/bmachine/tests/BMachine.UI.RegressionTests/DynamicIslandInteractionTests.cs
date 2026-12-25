@@ -216,8 +216,11 @@ public class DynamicIslandInteractionTests
         Assert.Equal(vm.CollapsedWidth, vm.SurfaceWidth);
         vm.Track = new BMachine.UI.Services.IslandTrack("sing", "Example", "Artist", TimeSpan.FromSeconds(1),
             TimeSpan.FromMinutes(1), true, false, true, true, true);
-        Assert.Equal(352, vm.SurfaceWidth);
+        // Istirahat = lebar fokus lirik (264), hover = melebar (352) ala pill Aeri.
+        Assert.Equal(264, vm.SurfaceWidth);
         Assert.Equal(52, vm.SurfaceHeight);
+        vm.IsPointerInside = true;
+        Assert.Equal(352, vm.SurfaceWidth);
         Assert.True(vm.HasNowPlaying);
         var sample = DateTimeOffset.Now;
         vm.AdvanceLyricClock(sample);
@@ -249,14 +252,25 @@ public class DynamicIslandInteractionTests
             window.Height = vm.SurfaceHeight;
             window.UpdateLayout();
 
-            Assert.Equal(352, vm.SurfaceWidth);
+            // Istirahat: fokus lagu — judul tampil (tanpa lirik), kontrol transport tersembunyi, cincin progres aktif.
+            Assert.Equal(264, vm.SurfaceWidth);
             Assert.Equal(52, vm.SurfaceHeight);
             Assert.True(surface.FindControl<Grid>("Part_PillMedia")!.IsEffectivelyVisible);
             Assert.Equal("Album track", surface.FindControl<TextBlock>("Part_PillTitle")!.Text);
-            Assert.True(surface.FindControl<Button>("Part_PlayPause")!.IsEffectivelyVisible);
-            Assert.True(surface.FindControl<ProgressBar>("Part_PillProgress")!.IsEffectivelyVisible);
+            Assert.False(surface.FindControl<Button>("Part_PlayPause")!.IsEffectivelyVisible);
+            var ring = surface.FindControl<IslandCoverRing>("Part_PillRing")!;
+            Assert.True(ring.IsEffectivelyVisible);
+            Assert.InRange(ring.Bounds.Width, 30, 44);
             Assert.All(surface.GetVisualDescendants().OfType<Border>().Where(b => b.Width == 2),
                 b => Assert.InRange(b.Height, 3, 12));
+
+            // Hover: pill melebar, kontrol muncul.
+            vm.IsPointerInside = true;
+            window.Width = vm.SurfaceWidth;
+            window.UpdateLayout();
+            Assert.Equal(352, vm.SurfaceWidth);
+            Assert.True(surface.FindControl<Button>("Part_PlayPause")!.IsEffectivelyVisible);
+            Assert.Equal(24, surface.FindControl<Button>("Part_PlayPause")!.Bounds.Height);
         }
         finally { window.Close(); }
     }
@@ -306,7 +320,7 @@ public class DynamicIslandInteractionTests
     }
 
     [AvaloniaFact]
-    public void CollapsedPillGivesWidthToLyricAndKeepsThinBottomProgress()
+    public void CollapsedPillGivesWidthToLyricAndCoverRingShowsProgress()
     {
         var vm = new DynamicIslandViewModel { IsExpanded = false, IsLine = false, ShowDailyTools = true };
         vm.Track = new BMachine.UI.Services.IslandTrack("pill-lyric-width", "Sailor Song", "Gigi Perez",
@@ -322,14 +336,17 @@ public class DynamicIslandInteractionTests
             Assert.True(lyric.IsEffectivelyVisible);
             Assert.True(lyric.Bounds.Width >= 140, $"lyric column width {lyric.Bounds.Width:0.#}");
             Assert.False(surface.FindControl<TextBlock>("Part_PillTitle")!.IsEffectivelyVisible);
+            // Tidak ada lagi chevron / tombol buka pemutar di pill.
+            Assert.Null(surface.GetVisualDescendants().OfType<Button>()
+                .FirstOrDefault(b => b.IsEffectivelyVisible && ToolTip.GetTip(b) is string tip && tip.Contains("pemutar lengkap")));
 
-            // Garis progres di dasar pill; MinWidth Fluent 200 tidak boleh menghimpit kolom lirik lagi.
-            var progress = surface.FindControl<ProgressBar>("Part_PillProgress")!;
-            Assert.True(progress.IsEffectivelyVisible);
-            Assert.Equal(0, progress.MinWidth);
-            Assert.True(progress.Bounds.Width >= 250, $"progress width {progress.Bounds.Width:0.#}");
-            Assert.InRange(progress.Bounds.Height, 1, 3);
-            Assert.True(progress.TranslatePoint(new Point(0, 0), surface)!.Value.Y > vm.SurfaceHeight * 0.75);
+            // Cincin progres di sekeliling sampul (pola Aeri) menggantikan garis bawah; ikut progres lagu.
+            var ring = surface.FindControl<IslandCoverRing>("Part_PillRing")!;
+            Assert.True(ring.IsEffectivelyVisible);
+            Assert.True(Math.Abs(ring.Fraction - vm.ProgressFraction) < 0.02,
+                $"ring {ring.Fraction:0.####} vs progress {vm.ProgressFraction:0.####}");
+            Assert.True(ring.Fraction > 0 && ring.Fraction < 1, $"ring fraction {ring.Fraction:0.####}");
+            Assert.True(ring.TranslatePoint(new Point(0, 0), surface)!.Value.X < lyric.TranslatePoint(new Point(0, 0), surface)!.Value.X);
         }
         finally { window.Close(); }
     }
@@ -702,4 +719,78 @@ public class DynamicIslandInteractionTests
         Assert.Equal(start, vm.CalendarMonth);
     }
 
+    [AvaloniaFact]
+    public void PillHoverSwitchesLyricToTrackDetailsAndRevealsTransport()
+    {
+        var vm = new DynamicIslandViewModel { IsExpanded = false, IsLine = false, ShowDailyTools = true };
+        vm.Track = new IslandTrack("pill-hover", "Sailor Song", "Gigi Perez", TimeSpan.FromSeconds(2),
+            TimeSpan.FromSeconds(212), true, true, true, true, true);
+        Assert.True(vm.ImportLyrics("[00:00.50]I saw your face in a magazine\n[00:04.00]And I knew that I had seen it before"));
+        var surface = new DynamicIslandSurface { DataContext = vm };
+        var window = new Window { Content = surface, Width = vm.SurfaceWidth, Height = vm.SurfaceHeight };
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            // Istirahat: lirik jadi isi utama, judul/artis & kontrol disembunyikan.
+            var lyric = surface.FindControl<DynamicIslandMarquee>("Part_PillLyric")!;
+            var title = surface.FindControl<TextBlock>("Part_PillTitle")!;
+            var controls = surface.FindControl<StackPanel>("Part_PillControls")!;
+            Assert.True(lyric.IsEffectivelyVisible);
+            Assert.False(title.IsEffectivelyVisible);
+            Assert.False(controls.IsEffectivelyVisible);
+            Assert.Equal(264, vm.SurfaceWidth);
+
+            // Hover: pill melebar, teks berganti ke judul/artis, kontrol transport muncul (pola Aeri gambar #2).
+            vm.IsPointerInside = true;
+            window.Width = vm.SurfaceWidth;
+            window.UpdateLayout();
+            Assert.Equal(352, vm.SurfaceWidth);
+            Assert.False(lyric.IsEffectivelyVisible);
+            Assert.True(title.IsEffectivelyVisible);
+            Assert.True(controls.IsEffectivelyVisible);
+            Assert.Equal("Sailor Song", title.Text);
+            Assert.True(surface.FindControl<Button>("Part_PlayPause")!.IsEffectivelyVisible);
+
+            // Keluar pointer: balik ke lirik + sembunyi kontrol.
+            vm.IsPointerInside = false;
+            window.Width = vm.SurfaceWidth;
+            window.UpdateLayout();
+            Assert.Equal(264, vm.SurfaceWidth);
+            Assert.True(lyric.IsEffectivelyVisible);
+            Assert.False(controls.IsEffectivelyVisible);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void ExpandedMediaCardWearsCoverRingAndShowsRomanizationUnderLyric()
+    {
+        var vm = new DynamicIslandViewModel { IsExpanded = true, DailyPage = "media", ShowDailyTools = true };
+        vm.Track = new IslandTrack("expanded-aeri", "Yoru ni Kakeru", "YOASOBI", TimeSpan.FromSeconds(2),
+            TimeSpan.FromMinutes(4), true, true, true, true, true);
+        Assert.True(vm.ImportLyrics("[00:01.00]夜に駆ける\n[00:05.00]君の心"));
+        vm.LyricLines[0].Romanization = "yoru ni kakeru";
+        vm.LyricLines[1].Romanization = "kimi no kokoro";
+        var surface = new DynamicIslandSurface { DataContext = vm };
+        var window = new Window { Content = surface, Width = vm.ExpandedWidth, Height = vm.ExpandedHeight };
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            var ring = surface.FindControl<IslandCoverRing>("Part_ExpandedRing")!;
+            Assert.True(ring.IsEffectivelyVisible);
+            Assert.InRange(ring.Bounds.Width, 56, 84);
+            Assert.Equal("Yoru ni Kakeru", surface.FindControl<TextBlock>("Part_ExpandedTitle")!.Text);
+            var romans = surface.GetVisualDescendants().OfType<TextBlock>()
+                .Where(t => t.IsEffectivelyVisible && t.Classes.Contains("lyricRoman")).ToList();
+            Assert.Contains(romans, t => t.Text == "yoru ni kakeru");
+            Assert.Contains(romans, t => t.Classes.Contains("romActive"));
+            var play = surface.FindControl<Button>("Part_ExpandedPlayPause")!;
+            Assert.True(play.IsEffectivelyVisible);
+            Assert.InRange(play.Bounds.Width, 32, 40);
+            Assert.True(surface.FindControl<ProgressBar>("Part_ExpandedSeek")!.IsEffectivelyVisible);
+        }
+        finally { window.Close(); }
+    }
 }
