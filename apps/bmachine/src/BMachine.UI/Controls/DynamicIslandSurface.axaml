@@ -193,8 +193,8 @@
                         <StackPanel IsVisible="{Binding ShowPillLyric}" Spacing="0" VerticalAlignment="Center">
                             <local:IslandKaraokeText x:Name="Part_PillLyric" Text="{Binding PillLyricText}"
                                                       FontSize="{Binding PillLyricFontSize}" FontWeight="Bold"
-                                                      BaseForeground="{DynamicResource TextPrimaryBrush}"
-                                                      Fill="{DynamicResource AccentColorBrush}"
+                                                      BaseForeground="{DynamicResource TextSecondaryBrush}"
+                                                      Fill="{DynamicResource TextPrimaryBrush}"
                                                       Progress="{Binding PillLyricProgress}"/>
                             <TextBlock x:Name="Part_PillNextLyric" Text="{Binding PillNextLyricText}" IsVisible="{Binding HasNextLyric}"
                                        TextWrapping="Wrap" FontSize="{Binding PillNextLyricFontSize}"
@@ -515,7 +515,7 @@
                                                         <local:IslandKaraokeText Classes="lyricLine" Classes.active="{Binding IsActive}" Classes.past="{Binding IsPast}"
                                                                                   Text="{Binding Text}" Progress="{Binding Progress}"
                                                                                   BaseForeground="{DynamicResource TextSecondaryBrush}"
-                                                                                  Fill="{DynamicResource AccentColorBrush}"/>
+                                                                                  Fill="{DynamicResource TextPrimaryBrush}"/>
                                                         <TextBlock Classes="lyricRoman" Classes.romActive="{Binding IsActive}" Text="{Binding Romanization}"
                                                                    IsVisible="{Binding HasRomanization}"/>
                                                     </StackPanel>

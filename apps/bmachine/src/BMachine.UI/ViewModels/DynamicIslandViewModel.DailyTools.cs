@@ -10,6 +10,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using Avalonia;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using BMachine.UI.Controls;
 using BMachine.UI.Services;
 
 namespace BMachine.UI.ViewModels;
@@ -383,7 +384,12 @@ public partial class DynamicIslandViewModel
         if (!resync && sameState && positionMoved)
         {
             var projected = ProjectedUnclamped(now);
-            resync = Math.Abs((track.Position - projected).TotalSeconds) > 1.5;
+            var drift = (track.Position - projected).TotalSeconds;
+            // Mundur > 0,75 dtk dari lirik yang sudah jalan hampir selalu sampel SMTC basi
+            // (pemutar melaporkan posisi lama), bukan seek. Mengikutinya membuat lirik
+            // melompat ke belakang lalu menyusul — terlihat seperti "telat".
+            if (drift < -0.75 && track.Playing) return;
+            resync = Math.Abs(drift) > 1.5;
         }
         if (!resync) return;
 
@@ -416,7 +422,13 @@ public partial class DynamicIslandViewModel
                 NextLyricText = line + 1 < _lines.Length ? _lines[line + 1].Text : "";
                 var next = line + 1 < _lines.Length ? _lines[line + 1].At : (track.Duration > _lines[line].At ? track.Duration : _lines[line].At + TimeSpan.FromSeconds(5));
                 var span = next - _lines[line].At;
-                LyricProgress = span > TimeSpan.Zero ? Math.Clamp((position - _lines[line].At) / span, 0, 1) : 1;
+                // Sapuan isi warna mengikuti tempo nyanyi baris ini, bukan seluruh jarak ke baris
+                // berikutnya: jarak itu sering jeda instrumental, dan menyapu sepanjang jarak
+                // membuat isi tertinggal dari suara (dibaca sebagai "lirik telat").
+                var sweep = IslandKaraokeText.FillDuration(_lines[line].Text, span.TotalSeconds);
+                LyricProgress = sweep > 0.01
+                    ? Math.Clamp((position - _lines[line].At).TotalSeconds / sweep, 0, 1)
+                    : 1;
                 UpdateLyricLineStates(line);
             }
             else
