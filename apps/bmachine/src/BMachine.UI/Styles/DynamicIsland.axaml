@@ -1,0 +1,352 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:appearance="using:BMachine.UI.Services"
+        xmlns:controls="using:BMachine.UI.Controls">
+    <!-- Dynamic Island pill: normal mengikuti tema BMachine; Sakuga memakai paper/ink netral,
+         outline 2 DIP, shadow keras tanpa blur, dan gradasi palet Sakuga. -->
+
+    <Styles.Resources>
+        <!-- Kapsul kaca milik Dynamic Island. Tombol di dalam island tidak memakai template
+             Fluent/Button aplikasi: bentuk, isi, dan pegas klik diatur sendiri di file ini. -->
+        <ControlTemplate x:Key="IslandPillTemplate" TargetType="Button">
+            <Border Name="PART_Root"
+                    Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="{TemplateBinding CornerRadius}"
+                    Padding="{TemplateBinding Padding}">
+                <ContentPresenter Name="IslandContent"
+                                  Content="{TemplateBinding Content}"
+                                  ContentTemplate="{TemplateBinding ContentTemplate}"
+                                  Foreground="{TemplateBinding Foreground}"
+                                  HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                  VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                  RecognizesAccessKey="True"/>
+            </Border>
+        </ControlTemplate>
+    </Styles.Resources>
+
+    <Style Selector="controls|DynamicIslandFrame.islandPill">
+        <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderDefaultBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="BoxShadow" Value="0 8 20 -10 #66000000"/>
+    </Style>
+
+    <Style Selector="Border.islandBadge">
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="{DynamicResource RadiusPill}"/>
+        <Setter Property="Padding" Value="8,2"/>
+    </Style>
+    <Style Selector="Border.islandStatTile">
+        <Setter Property="Background" Value="{DynamicResource BgInputBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}"/>
+        <Setter Property="Padding" Value="8,6"/>
+    </Style>
+    <Style Selector="Border.islandPill.sakuga Border.islandStatTile">
+        <Setter Property="Background" Value="{DynamicResource SakugaPaperBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource SakugaInkBrush}"/>
+    </Style>
+    <Style Selector="Border.islandFeature">
+        <Setter Property="Background" Value="{DynamicResource BgInputBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="{DynamicResource RadiusLg}"/>
+    </Style>
+    <Style Selector="Border.islandFeature.islandHero">
+        <Setter Property="BoxShadow" Value="0 6 18 -12 #55000000"/>
+    </Style>
+
+    <!-- ============================================================
+         KONTROL DALAM ISLAND — aturan sendiri, di luar aturan Button
+         aplikasi (tinggi 36, radius 6, template Fluent).
+         Bentuk kapsul, isi kaca, aktif = aksen solid, tekan = pegas 0.94.
+         ============================================================ -->
+
+    <!-- Rel tersembunyi untuk pilihan bergaya segmented (UKURAN, KONTEN, POSISI, delay). -->
+    <Style Selector="Border.islandSegTrack">
+        <Setter Property="Background" Value="{DynamicResource BgInputBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="999"/>
+        <Setter Property="Padding" Value="2"/>
+    </Style>
+
+    <!-- Chip pilihan di dalam rel: transparan, aktif = aksen penuh. -->
+    <Style Selector="Button.islandSeg, ToggleButton.islandSeg">
+        <Setter Property="Template" Value="{StaticResource IslandPillTemplate}"/>
+        <Setter Property="Height" Value="25"/>
+        <Setter Property="MinHeight" Value="0"/>
+        <Setter Property="MinWidth" Value="0"/>
+        <Setter Property="Padding" Value="8,0"/>
+        <Setter Property="CornerRadius" Value="999"/>
+        <Setter Property="FontSize" Value="10"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
+        <Setter Property="Transitions">
+            <Transitions>
+                <BrushTransition Property="Background" Duration="0:0:0.14" Easing="CubicEaseOut"/>
+                <BrushTransition Property="Foreground" Duration="0:0:0.14" Easing="CubicEaseOut"/>
+                <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.12" Easing="CubicEaseOut"/>
+            </Transitions>
+        </Setter>
+    </Style>
+    <Style Selector="Button.islandSeg:pointerover, ToggleButton.islandSeg:pointerover">
+        <Setter Property="Background" Value="{DynamicResource BgHoverBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+    </Style>
+    <Style Selector="Button.islandSeg:pressed, ToggleButton.islandSeg:pressed">
+        <Setter Property="RenderTransform" Value="scale(0.94)"/>
+    </Style>
+    <Style Selector="Button.islandSeg.active, ToggleButton.islandSeg.active, ToggleButton.islandSeg:checked">
+        <Setter Property="Background" Value="{DynamicResource AccentColorBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextOnPrimaryBrush}"/>
+    </Style>
+    <Style Selector="Button.islandSeg.active:pointerover, ToggleButton.islandSeg.active:pointerover, ToggleButton.islandSeg:checked:pointerover">
+        <Setter Property="Background" Value="{DynamicResource AccentColorBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextOnPrimaryBrush}"/>
+    </Style>
+    <Style Selector="Button.islandSeg.active:pressed, ToggleButton.islandSeg.active:pressed, ToggleButton.islandSeg:checked:pressed">
+        <Setter Property="Background" Value="{DynamicResource AccentColorBrush}"/>
+        <Setter Property="RenderTransform" Value="scale(0.94)"/>
+    </Style>
+    <Style Selector="Button.islandSeg:disabled, ToggleButton.islandSeg:disabled">
+        <Setter Property="Opacity" Value="0.38"/>
+        <Setter Property="Cursor" Value="Arrow"/>
+    </Style>
+
+    <!-- Chip lepas (toggle widget, tombol opsi): kaca dengan garis tipis. -->
+    <Style Selector="Button.islandChip, ToggleButton.islandChip">
+        <Setter Property="Template" Value="{StaticResource IslandPillTemplate}"/>
+        <Setter Property="Height" Value="24"/>
+        <Setter Property="MinHeight" Value="0"/>
+        <Setter Property="MinWidth" Value="0"/>
+        <Setter Property="Padding" Value="9,0"/>
+        <Setter Property="CornerRadius" Value="999"/>
+        <Setter Property="FontSize" Value="9"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Background" Value="{DynamicResource BgHoverBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
+        <Setter Property="Transitions">
+            <Transitions>
+                <BrushTransition Property="Background" Duration="0:0:0.14" Easing="CubicEaseOut"/>
+                <BrushTransition Property="BorderBrush" Duration="0:0:0.14" Easing="CubicEaseOut"/>
+                <BrushTransition Property="Foreground" Duration="0:0:0.14" Easing="CubicEaseOut"/>
+                <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.12" Easing="CubicEaseOut"/>
+            </Transitions>
+        </Setter>
+    </Style>
+    <Style Selector="Button.islandChip:pointerover, ToggleButton.islandChip:pointerover">
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+    </Style>
+    <Style Selector="Button.islandChip:pressed, ToggleButton.islandChip:pressed">
+        <Setter Property="RenderTransform" Value="scale(0.94)"/>
+    </Style>
+    <Style Selector="Button.islandChip.active, ToggleButton.islandChip.active">
+        <Setter Property="Background" Value="{DynamicResource AccentColorBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextOnPrimaryBrush}"/>
+    </Style>
+    <Style Selector="Button.islandChip.active /template/ Border#PART_Root, ToggleButton.islandChip.active /template/ Border#PART_Root">
+        <Setter Property="BoxShadow" Value="0 2 8 0 #33000000"/>
+    </Style>
+    <Style Selector="Button.islandChip.active:pointerover, ToggleButton.islandChip.active:pointerover">
+        <Setter Property="Background" Value="{DynamicResource AccentColorBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource TextOnPrimaryBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextOnPrimaryBrush}"/>
+    </Style>
+    <!-- Toggle widget ON = kaca aksen (beda dari solid accent milik pilihan aktif). -->
+    <Style Selector="ToggleButton.islandChip:checked">
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+    </Style>
+    <Style Selector="ToggleButton.islandChip:checked:pointerover">
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleHoverBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+    </Style>
+    <Style Selector="Ellipse.chipDot">
+        <Setter Property="Fill" Value="{DynamicResource TextSecondaryBrush}"/>
+        <Setter Property="Opacity" Value="0.55"/>
+    </Style>
+    <Style Selector="ToggleButton.islandChip:checked Ellipse.chipDot, Button.islandChip.active Ellipse.chipDot">
+        <Setter Property="Fill" Value="{DynamicResource AccentColorBrush}"/>
+        <Setter Property="Opacity" Value="1"/>
+    </Style>
+    <Style Selector="Button.islandChip.active Ellipse.chipDot">
+        <Setter Property="Fill" Value="{DynamicResource TextOnPrimaryBrush}"/>
+    </Style>
+
+    <!-- Tombol aksi di halaman island (preset, kirim, sudah minum). -->
+    <Style Selector="Button.islandAction, ToggleButton.islandAction">
+        <Setter Property="Template" Value="{StaticResource IslandPillTemplate}"/>
+        <Setter Property="Height" Value="26"/>
+        <Setter Property="MinHeight" Value="0"/>
+        <Setter Property="MinWidth" Value="0"/>
+        <Setter Property="Padding" Value="10,0"/>
+        <Setter Property="CornerRadius" Value="999"/>
+        <Setter Property="FontSize" Value="10"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Background" Value="{DynamicResource BgHoverBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
+        <Setter Property="Transitions">
+            <Transitions>
+                <BrushTransition Property="Background" Duration="0:0:0.14" Easing="CubicEaseOut"/>
+                <BrushTransition Property="BorderBrush" Duration="0:0:0.14" Easing="CubicEaseOut"/>
+                <BrushTransition Property="Foreground" Duration="0:0:0.14" Easing="CubicEaseOut"/>
+                <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.12" Easing="CubicEaseOut"/>
+            </Transitions>
+        </Setter>
+    </Style>
+    <Style Selector="Button.islandAction:pointerover, ToggleButton.islandAction:pointerover">
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+    </Style>
+    <Style Selector="Button.islandAction:pressed, ToggleButton.islandAction:pressed">
+        <Setter Property="Background" Value="{DynamicResource AccentLowOpacityBrush}"/>
+        <Setter Property="RenderTransform" Value="scale(0.94)"/>
+    </Style>
+    <Style Selector="Button.islandAction:disabled, ToggleButton.islandAction:disabled">
+        <Setter Property="Opacity" Value="0.38"/>
+        <Setter Property="Cursor" Value="Arrow"/>
+    </Style>
+    <Style Selector="Button.islandAction.primaryAction, ToggleButton.islandAction.primaryAction">
+        <Setter Property="Background" Value="{DynamicResource AccentColorBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextOnPrimaryBrush}"/>
+    </Style>
+    <Style Selector="Button.islandAction.primaryAction:pointerover, ToggleButton.islandAction.primaryAction:pointerover">
+        <Setter Property="Background" Value="{DynamicResource AccentColorBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource TextOnPrimaryBrush}"/>
+    </Style>
+    <Style Selector="Button.islandAction.primaryAction:pressed, ToggleButton.islandAction.primaryAction:pressed">
+        <Setter Property="Background" Value="{DynamicResource AccentColorBrush}"/>
+        <Setter Property="RenderTransform" Value="scale(0.94)"/>
+    </Style>
+    <Style Selector="Button.islandAction PathIcon">
+        <Setter Property="Width" Value="12"/>
+        <Setter Property="Height" Value="12"/>
+    </Style>
+
+    <!-- Tombol ikon (tutup, salin, kalender): bulat, hover kaca, tekan pegas. -->
+    <Style Selector="Button.islandToggle">
+        <Setter Property="Template" Value="{StaticResource IslandPillTemplate}"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Padding" Value="4"/>
+        <Setter Property="MinWidth" Value="0"/>
+        <Setter Property="MinHeight" Value="0"/>
+        <Setter Property="CornerRadius" Value="999"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
+        <Setter Property="Transitions">
+            <Transitions>
+                <BrushTransition Property="Background" Duration="0:0:0.14" Easing="CubicEaseOut"/>
+                <BrushTransition Property="Foreground" Duration="0:0:0.14" Easing="CubicEaseOut"/>
+                <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.12" Easing="CubicEaseOut"/>
+            </Transitions>
+        </Setter>
+    </Style>
+    <Style Selector="Button.islandToggle:pointerover">
+        <Setter Property="Background" Value="{DynamicResource BgHoverBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+    </Style>
+    <Style Selector="Button.islandToggle:pressed">
+        <Setter Property="RenderTransform" Value="scale(0.92)"/>
+    </Style>
+    <Style Selector="Button.islandToggle:disabled">
+        <Setter Property="Opacity" Value="0.35"/>
+        <Setter Property="Cursor" Value="Arrow"/>
+    </Style>
+
+    <!-- Kontrol transport di pill media: ukuran rapat, tombol putar memakai aksen. -->
+    <Style Selector="Button.islandMediaControl">
+        <Setter Property="MinWidth" Value="24"/>
+        <Setter Property="MinHeight" Value="24"/>
+        <Setter Property="Padding" Value="4"/>
+        <Setter Property="CornerRadius" Value="999"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+    </Style>
+    <Style Selector="Button.islandMediaControl:pointerover">
+        <Setter Property="Background" Value="{DynamicResource BgHoverBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+    </Style>
+    <Style Selector="Button.islandMediaControl.islandPlayControl">
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AccentColorBrush}"/>
+    </Style>
+    <Style Selector="Button.islandMediaControl.islandPlayControl:pointerover">
+        <Setter Property="Background" Value="{DynamicResource AccentLowOpacityBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AccentColorBrush}"/>
+    </Style>
+
+    <!-- Rail navigasi bawah island: ikon bersih, tab aktif = kaca aksen. -->
+    <Style Selector="ToggleButton.islandTool">
+        <Setter Property="Template" Value="{StaticResource IslandPillTemplate}"/>
+        <Setter Property="Padding" Value="6"/>
+        <Setter Property="MinWidth" Value="28"/>
+        <Setter Property="Height" Value="27"/>
+        <Setter Property="MinHeight" Value="0"/>
+        <Setter Property="CornerRadius" Value="9"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
+        <Setter Property="Transitions">
+            <Transitions>
+                <BrushTransition Property="Background" Duration="0:0:0.14" Easing="CubicEaseOut"/>
+                <BrushTransition Property="Foreground" Duration="0:0:0.14" Easing="CubicEaseOut"/>
+                <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.12" Easing="CubicEaseOut"/>
+            </Transitions>
+        </Setter>
+    </Style>
+    <Style Selector="ToggleButton.islandTool:pointerover">
+        <Setter Property="Background" Value="{DynamicResource BgHoverBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+    </Style>
+    <Style Selector="ToggleButton.islandTool:pressed">
+        <Setter Property="RenderTransform" Value="scale(0.92)"/>
+    </Style>
+    <Style Selector="ToggleButton.islandTool:checked">
+        <Setter Property="Foreground" Value="{DynamicResource AccentColorBrush}"/>
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
+    </Style>
+    <Style Selector="ToggleButton.islandTool:checked:pointerover">
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleHoverBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AccentColorBrush}"/>
+    </Style>
+</Styles>

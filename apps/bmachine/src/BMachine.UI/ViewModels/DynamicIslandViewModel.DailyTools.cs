@@ -17,7 +17,11 @@ public partial class DynamicIslandViewModel
 {
     public DynamicIslandTools Tools { get; } = new();
     public bool IsClickMode => InteractionMode == DynamicIslandAppearance.InteractionClick;
-    partial void OnInteractionModeChanged(string value) => OnPropertyChanged(nameof(IsClickMode));
+    partial void OnInteractionModeChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsClickMode));
+        OnPropertyChanged(nameof(IsInteractionHover));
+    }
     public IIslandMediaSource? MediaSource { get; set; }
     public string? LyricFolder { get; set; }
     public Func<IslandTrack, Task<IslandLyricsResult?>>? OnlineLyricsFetcher { get; set; } = IslandLyricsClient.FetchAsync;

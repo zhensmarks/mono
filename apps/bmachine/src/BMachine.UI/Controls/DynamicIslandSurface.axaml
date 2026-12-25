@@ -91,21 +91,6 @@
         <Style Selector="Button.islandFileRow:pointerover /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="{DynamicResource BgHoverBrush}"/>
         </Style>
-        <!-- Widget dalam kartu: bentuk seragam, tanpa tombol/kotak yang beda ukuran. -->
-        <Style Selector="Button.islandAction">
-            <Setter Property="Padding" Value="6,3"/>
-            <Setter Property="MinWidth" Value="26"/>
-            <Setter Property="MinHeight" Value="24"/>
-            <Setter Property="Height" Value="24"/>
-            <Setter Property="FontSize" Value="10"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="HorizontalContentAlignment" Value="Center"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-        </Style>
-        <Style Selector="Button.islandAction PathIcon">
-            <Setter Property="Width" Value="12"/>
-            <Setter Property="Height" Value="12"/>
-        </Style>
         <Style Selector="Border.islandBadge">
             <Setter Property="Padding" Value="6,1"/>
             <Setter Property="CornerRadius" Value="7"/>
@@ -594,36 +579,47 @@
 
                         <!-- SETTINGS: compact, scrolls inside the fixed canvas without a visible scrollbar. -->
                         <ScrollViewer x:Name="Part_SettingsPage" IsVisible="{Binding IsSettingsPage}" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" ClipToBounds="True">
-                            <StackPanel Spacing="7">
+                            <StackPanel Spacing="8">
                                 <Grid ColumnDefinitions="*,Auto">
                                     <StackPanel Spacing="1"><TextBlock Classes="islandLabel" Text="PENGATURAN ISLAND"/><TextBlock Text="Berlaku langsung tanpa restart" Classes="islandMuted"/></StackPanel>
                                     <PathIcon Grid.Column="1" Data="{StaticResource IconSettings}" Width="16" Height="16" Foreground="{DynamicResource AccentColorBrush}" VerticalAlignment="Center"/>
                                 </Grid>
-                                <Border Classes="islandCard" Padding="9">
-                                    <StackPanel Spacing="5">
-                                        <TextBlock Classes="islandLabel" Text="UKURAN"/>
-                                        <WrapPanel>
-                                            <Button Classes="islandAction" Tag="Compact" Click="OnSizeSetting" Content="Compact" Margin="0,0,3,3"/>
-                                            <Button Classes="islandAction" Tag="Normal" Click="OnSizeSetting" Content="Normal" Margin="0,0,3,3"/>
-                                            <Button Classes="islandAction" Tag="Large" Click="OnSizeSetting" Content="Large" Margin="0,0,3,3"/>
-                                        </WrapPanel>
-                                        <TextBlock Classes="islandLabel" Text="KONTEN"/>
-                                        <WrapPanel>
-                                            <Button Classes="islandAction" Tag="Minimal" Click="OnContentSetting" Content="Minimal" Margin="0,0,3,3"/>
-                                            <Button Classes="islandAction" Tag="Stats" Click="OnContentSetting" Content="Stats" Margin="0,0,3,3"/>
-                                            <Button Classes="islandAction" Tag="Full" Click="OnContentSetting" Content="Full" Margin="0,0,3,3"/>
-                                        </WrapPanel>
+                                <Border Classes="islandCard" Padding="10">
+                                    <StackPanel Spacing="8">
+                                        <StackPanel Spacing="4">
+                                            <TextBlock Classes="islandLabel" Text="UKURAN"/>
+                                            <Border Classes="islandSegTrack">
+                                                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="2">
+                                                    <Button Grid.Column="0" Classes="islandSeg" Classes.active="{Binding IsSizeCompact}" Tag="Compact" Click="OnSizeSetting" Content="Compact"/>
+                                                    <Button Grid.Column="1" Classes="islandSeg" Classes.active="{Binding IsSizeNormal}" Tag="Normal" Click="OnSizeSetting" Content="Normal"/>
+                                                    <Button Grid.Column="2" Classes="islandSeg" Classes.active="{Binding IsSizeLarge}" Tag="Large" Click="OnSizeSetting" Content="Large"/>
+                                                </Grid>
+                                            </Border>
+                                        </StackPanel>
+                                        <StackPanel Spacing="4">
+                                            <TextBlock Classes="islandLabel" Text="KONTEN"/>
+                                            <Border Classes="islandSegTrack">
+                                                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="2">
+                                                    <Button Grid.Column="0" Classes="islandSeg" Classes.active="{Binding IsContentMinimal}" Tag="Minimal" Click="OnContentSetting" Content="Minimal"/>
+                                                    <Button Grid.Column="1" Classes="islandSeg" Classes.active="{Binding IsContentStats}" Tag="Stats" Click="OnContentSetting" Content="Stats"/>
+                                                    <Button Grid.Column="2" Classes="islandSeg" Classes.active="{Binding IsContentFull}" Tag="Full" Click="OnContentSetting" Content="Full"/>
+                                                </Grid>
+                                            </Border>
+                                        </StackPanel>
                                     </StackPanel>
                                 </Border>
-                                <Border Classes="islandCard" Padding="9">
-                                    <StackPanel Spacing="5">
+                                <Border Classes="islandCard" Padding="10">
+                                    <StackPanel Spacing="6">
                                         <TextBlock Classes="islandLabel" Text="WIDGET TAMPIL"/>
                                         <ItemsControl ItemsSource="{Binding WidgetToggles}">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
-                                                    <ToggleButton Classes="islandAction" IsChecked="{Binding IsVisible, Mode=TwoWay}" Margin="0,0,3,3">
-                                                        <TextBlock Text="{Binding Label}" FontSize="9"/>
+                                                    <ToggleButton Classes="islandChip" IsChecked="{Binding IsVisible, Mode=TwoWay}" Margin="0,0,4,4">
+                                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                                            <Ellipse Classes="chipDot" Width="5" Height="5" VerticalAlignment="Center"/>
+                                                            <TextBlock Text="{Binding Label}" FontSize="9" VerticalAlignment="Center"/>
+                                                        </StackPanel>
                                                     </ToggleButton>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
@@ -631,26 +627,50 @@
                                         <TextBlock Classes="islandMuted" Text="Matikan widget untuk merapatkan grid. Minimal satu widget per halaman." TextWrapping="Wrap" FontSize="8"/>
                                     </StackPanel>
                                 </Border>
-                                <Border Classes="islandCard" Padding="9">
-                                    <StackPanel Spacing="5">
-                                        <TextBlock Classes="islandLabel" Text="POSISI"/>
-                                        <WrapPanel>
-                                            <Button Classes="islandAction" Tag="TopLeft" Click="OnPositionSetting" Content="Kiri atas" Margin="0,0,3,3"/>
-                                            <Button Classes="islandAction" Tag="TopCenter" Click="OnPositionSetting" Content="Tengah atas" Margin="0,0,3,3"/>
-                                            <Button Classes="islandAction" Tag="TopRight" Click="OnPositionSetting" Content="Kanan atas" Margin="0,0,3,3"/>
-                                            <Button Classes="islandAction" Tag="BottomCenter" Click="OnPositionSetting" Content="Bawah" Margin="0,0,3,3"/>
-                                        </WrapPanel>
-                                        <TextBlock Classes="islandLabel" Text="MODE INTERAKSI"/>
-                                        <WrapPanel>
-                                            <Button Classes="islandAction" Tag="Hover" Click="OnInteractionSetting" Content="Hover" Margin="0,0,3,3"/>
-                                            <Button Classes="islandAction" Tag="Click" Click="OnInteractionSetting" Content="Klik" Margin="0,0,3,3"/>
-                                        </WrapPanel>
+                                <Border Classes="islandCard" Padding="10">
+                                    <StackPanel Spacing="8">
+                                        <StackPanel Spacing="4">
+                                            <TextBlock Classes="islandLabel" Text="POSISI"/>
+                                            <Border Classes="islandSegTrack">
+                                                <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="2">
+                                                    <Button Grid.Column="0" Classes="islandSeg" Classes.active="{Binding IsPositionTopLeft}" Tag="TopLeft" Click="OnPositionSetting" Content="Kiri atas"/>
+                                                    <Button Grid.Column="1" Classes="islandSeg" Classes.active="{Binding IsPositionTopCenter}" Tag="TopCenter" Click="OnPositionSetting" Content="Tengah atas"/>
+                                                    <Button Grid.Column="2" Classes="islandSeg" Classes.active="{Binding IsPositionTopRight}" Tag="TopRight" Click="OnPositionSetting" Content="Kanan atas"/>
+                                                    <Button Grid.Column="3" Classes="islandSeg" Classes.active="{Binding IsPositionBottomCenter}" Tag="BottomCenter" Click="OnPositionSetting" Content="Bawah"/>
+                                                </Grid>
+                                            </Border>
+                                        </StackPanel>
+                                        <StackPanel Spacing="4">
+                                            <TextBlock Classes="islandLabel" Text="MODE INTERAKSI"/>
+                                            <Border Classes="islandSegTrack">
+                                                <Grid ColumnDefinitions="*,*" ColumnSpacing="2">
+                                                    <Button Grid.Column="0" Classes="islandSeg" Classes.active="{Binding IsInteractionHover}" Tag="Hover" Click="OnInteractionSetting" Content="Hover"/>
+                                                    <Button Grid.Column="1" Classes="islandSeg" Classes.active="{Binding IsClickMode}" Tag="Click" Click="OnInteractionSetting" Content="Klik"/>
+                                                </Grid>
+                                            </Border>
+                                        </StackPanel>
                                     </StackPanel>
                                 </Border>
-                                <Border Classes="islandCard" Padding="9">
-                                    <StackPanel Spacing="5">
-                                        <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding AutoHideLabel}" FontSize="10" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/><Button Grid.Column="1" Classes="islandAction" Click="OnAutoHideToggle" Content="Ubah"/></Grid>
-                                        <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding DelayLabel}" FontSize="10" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/><StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2"><Button Classes="islandAction" Tag="1" Click="OnAutoHideDelay" Content="1s"/><Button Classes="islandAction" Tag="3" Click="OnAutoHideDelay" Content="3s"/><Button Classes="islandAction" Tag="5" Click="OnAutoHideDelay" Content="5s"/><Button Classes="islandAction" Tag="10" Click="OnAutoHideDelay" Content="10s"/></StackPanel></Grid>
+                                <Border Classes="islandCard" Padding="10">
+                                    <StackPanel Spacing="7">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <StackPanel Spacing="1" VerticalAlignment="Center">
+                                                <TextBlock Classes="islandLabel" Text="AUTO HIDE"/>
+                                                <TextBlock Text="{Binding AutoHideLabel}" Classes="islandMuted" FontSize="9"/>
+                                            </StackPanel>
+                                            <Button Grid.Column="1" Classes="islandChip" Classes.active="{Binding AutoHide}" Click="OnAutoHideToggle" Content="{Binding AutoHideActionLabel}" VerticalAlignment="Center"/>
+                                        </Grid>
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <TextBlock Text="Jeda tutup" Classes="islandMuted" VerticalAlignment="Center"/>
+                                            <Border Grid.Column="1" Classes="islandSegTrack">
+                                                <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="2" Width="168">
+                                                    <Button Grid.Column="0" Classes="islandSeg" Classes.active="{Binding IsDelay1}" Tag="1" Click="OnAutoHideDelay" Content="1s"/>
+                                                    <Button Grid.Column="1" Classes="islandSeg" Classes.active="{Binding IsDelay3}" Tag="3" Click="OnAutoHideDelay" Content="3s"/>
+                                                    <Button Grid.Column="2" Classes="islandSeg" Classes.active="{Binding IsDelay5}" Tag="5" Click="OnAutoHideDelay" Content="5s"/>
+                                                    <Button Grid.Column="3" Classes="islandSeg" Classes.active="{Binding IsDelay10}" Tag="10" Click="OnAutoHideDelay" Content="10s"/>
+                                                </Grid>
+                                            </Border>
+                                        </Grid>
                                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6"><TextBlock Text="Opasitas" Classes="islandMuted" VerticalAlignment="Center"/><Slider Grid.Column="1" x:Name="Part_OpacitySlider" Minimum="0.3" Maximum="1" Value="{Binding Opacity, Mode=OneWay}" ValueChanged="OnOpacityChanged"/><TextBlock Grid.Column="2" Text="{Binding Opacity, StringFormat='{}{0:P0}'}" Classes="islandMuted" VerticalAlignment="Center"/></Grid>
                                     </StackPanel>
                                 </Border>

@@ -481,8 +481,57 @@ public class DynamicIslandInteractionTests
             window.Show();
             window.UpdateLayout();
             var toggles = surface.GetVisualDescendants().OfType<ToggleButton>()
-                .Where(t => t.IsEffectivelyVisible && t.Classes.Contains("islandAction")).ToList();
+                .Where(t => t.IsEffectivelyVisible && t.Classes.Contains("islandChip")).ToList();
             Assert.Equal(vm.WidgetToggles.Count, toggles.Count);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void SettingsChipsHighlightCurrentIslandState()
+    {
+        var vm = new DynamicIslandViewModel
+        {
+            IsExpanded = true, ShowDailyTools = true, DailyPage = "settings",
+            Size = DynamicIslandAppearance.SizeCompact, Content = DynamicIslandAppearance.ContentFull,
+            Position = DynamicIslandAppearance.TopLeft, InteractionMode = DynamicIslandAppearance.InteractionClick,
+            AutoHide = true, AutoHideDelaySeconds = 10
+        };
+        var surface = new DynamicIslandSurface { DataContext = vm };
+        var window = new Window { Content = surface, Width = vm.ExpandedWidth, Height = vm.ExpandedHeight };
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            var chips = surface.GetVisualDescendants().OfType<Button>()
+                .Where(b => b.IsEffectivelyVisible && b.Classes.Contains("islandSeg")).ToList();
+            Assert.Contains(chips, c => Equals(c.Tag, "Compact") && c.Classes.Contains("active"));
+            Assert.Contains(chips, c => Equals(c.Tag, "Full") && c.Classes.Contains("active"));
+            Assert.Contains(chips, c => Equals(c.Tag, "TopLeft") && c.Classes.Contains("active"));
+            Assert.Contains(chips, c => Equals(c.Tag, "Click") && c.Classes.Contains("active"));
+            Assert.Contains(chips, c => Equals(c.Tag, "10") && c.Classes.Contains("active"));
+            Assert.DoesNotContain(chips, c => Equals(c.Tag, "Normal") && c.Classes.Contains("active"));
+            Assert.DoesNotContain(chips, c => Equals(c.Tag, "Minimal") && c.Classes.Contains("active"));
+
+            // Pilihan aktif memakai aksen penuh dan bentuk kapsul: aturan tombol island sendiri.
+            var compact = chips.Single(c => Equals(c.Tag, "Compact"));
+            Assert.True(compact.CornerRadius.TopLeft >= 12);
+            Assert.Equal(25, compact.Bounds.Height);
+            var segFill = compact.Background as Avalonia.Media.ISolidColorBrush;
+            var accent = compact.FindResource("AccentColorBrush") as Avalonia.Media.ISolidColorBrush;
+            Assert.NotNull(segFill);
+            Assert.NotNull(accent);
+            Assert.Equal(accent!.Color, segFill!.Color);
+
+            vm.Size = DynamicIslandAppearance.SizeLarge;
+            window.UpdateLayout();
+            Assert.Contains(chips, c => Equals(c.Tag, "Large") && c.Classes.Contains("active"));
+            Assert.DoesNotContain(chips, c => Equals(c.Tag, "Compact") && c.Classes.Contains("active"));
+
+            // Chip widget memakai template kapsul island (PART_Root), bukan template Fluent.
+            var toggle = surface.GetVisualDescendants().OfType<ToggleButton>()
+                .First(t => t.IsEffectivelyVisible && t.Classes.Contains("islandChip"));
+            Assert.Contains(toggle.GetVisualDescendants().OfType<Border>(), b => b.Name == "PART_Root");
         }
         finally { window.Close(); }
     }

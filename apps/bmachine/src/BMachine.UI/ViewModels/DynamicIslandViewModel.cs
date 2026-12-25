@@ -38,6 +38,22 @@ public partial class DynamicIslandViewModel : ObservableObject
     [ObservableProperty] private string _statPoints = "0";
     [ObservableProperty] private bool _isSakuga;
 
+    public bool IsSizeCompact => Size == DynamicIslandAppearance.SizeCompact;
+    public bool IsSizeNormal => Size == DynamicIslandAppearance.SizeNormal;
+    public bool IsSizeLarge => Size == DynamicIslandAppearance.SizeLarge;
+    public bool IsContentMinimal => Content == DynamicIslandAppearance.ContentMinimal;
+    public bool IsContentStats => Content == DynamicIslandAppearance.ContentStats;
+    public bool IsContentFull => Content == DynamicIslandAppearance.ContentFull;
+    public bool IsPositionTopLeft => Position == DynamicIslandAppearance.TopLeft;
+    public bool IsPositionTopCenter => Position == DynamicIslandAppearance.TopCenter;
+    public bool IsPositionTopRight => Position == DynamicIslandAppearance.TopRight;
+    public bool IsPositionBottomCenter => Position == DynamicIslandAppearance.BottomCenter;
+    public bool IsInteractionHover => InteractionMode == DynamicIslandAppearance.InteractionHover;
+    public bool IsDelay1 => AutoHideDelaySeconds == 1;
+    public bool IsDelay3 => AutoHideDelaySeconds == 3;
+    public bool IsDelay5 => AutoHideDelaySeconds == 5;
+    public bool IsDelay10 => AutoHideDelaySeconds == 10;
+    public string AutoHideActionLabel => AutoHide ? "Matikan" : "Aktifkan";
     public bool ShowStats => Content != DynamicIslandAppearance.ContentMinimal;
     public bool IsOneColumn => Content == DynamicIslandAppearance.ContentMinimal;
     public bool IsTwoColumns => Content == DynamicIslandAppearance.ContentStats;
@@ -97,6 +113,9 @@ public partial class DynamicIslandViewModel : ObservableObject
         OnPropertyChanged(nameof(IsThreeColumns));
         OnPropertyChanged(nameof(ShowStatus));
         OnPropertyChanged(nameof(SlideCount));
+        OnPropertyChanged(nameof(IsContentMinimal));
+        OnPropertyChanged(nameof(IsContentStats));
+        OnPropertyChanged(nameof(IsContentFull));
         SlideIndex = Math.Clamp(SlideIndex, 0, SlideCount - 1);
         NotifySlideProperties();
     }
@@ -124,6 +143,15 @@ public partial class DynamicIslandViewModel : ObservableObject
     partial void OnAutoHideChanged(bool value)
     {
         if (!value) IsLine = false;
+        OnPropertyChanged(nameof(AutoHideActionLabel));
+    }
+
+    partial void OnAutoHideDelaySecondsChanged(int value)
+    {
+        OnPropertyChanged(nameof(IsDelay1));
+        OnPropertyChanged(nameof(IsDelay3));
+        OnPropertyChanged(nameof(IsDelay5));
+        OnPropertyChanged(nameof(IsDelay10));
     }
 
     private void NotifyPresentation()
@@ -154,9 +182,19 @@ public partial class DynamicIslandViewModel : ObservableObject
         OnPropertyChanged(nameof(SurfaceHeight));
         OnPropertyChanged(nameof(CornerRadius));
         OnPropertyChanged(nameof(TopMargin));
+        OnPropertyChanged(nameof(IsSizeCompact));
+        OnPropertyChanged(nameof(IsSizeNormal));
+        OnPropertyChanged(nameof(IsSizeLarge));
     }
 
-    partial void OnPositionChanged(string value) => OnPropertyChanged(nameof(PositionLabel));
+    partial void OnPositionChanged(string value)
+    {
+        OnPropertyChanged(nameof(PositionLabel));
+        OnPropertyChanged(nameof(IsPositionTopLeft));
+        OnPropertyChanged(nameof(IsPositionTopCenter));
+        OnPropertyChanged(nameof(IsPositionTopRight));
+        OnPropertyChanged(nameof(IsPositionBottomCenter));
+    }
     partial void OnIsProcessingChanged(bool value)
     {
         OnPropertyChanged(nameof(StatusBadge));
