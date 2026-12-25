@@ -98,6 +98,7 @@ public partial class DynamicIslandViewModel
             nameof(ShowDeskFocus), nameof(ShowDeskWater), nameof(DeskColumns),
             nameof(ShowFilesClipboard), nameof(ShowFilesRecent), nameof(FilesColumns),
             nameof(ShowMediaPlayer), nameof(ShowMediaLyrics), nameof(MediaColumns),
+            nameof(ShowMediaPlayerEffective), nameof(ShowMediaLyricsEffective), nameof(MediaColumnsEffective),
             nameof(ShowCalendarMonth), nameof(ShowCalendarToday), nameof(CalendarColumns)
         }) OnPropertyChanged(name);
     }

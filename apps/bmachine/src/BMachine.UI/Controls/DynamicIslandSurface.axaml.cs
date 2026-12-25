@@ -233,7 +233,11 @@ public partial class DynamicIslandSurface : UserControl
     private async void OnMediaClick(object? sender, RoutedEventArgs e)
     {
         if (_vm is not { } vm || sender is not Button { Tag: string tag }) return;
-        if (tag == "lyrics") { vm.LyricsOnly = !vm.LyricsOnly; return; }
+        if (tag == "lyrics")
+        {
+            vm.LyricsOnly = !vm.LyricsOnly;
+            return;
+        }
         if (vm.MediaSource is not { } media || !Enum.TryParse<IslandMediaAction>(tag, out var action)) return;
         try { await media.ControlAsync(action); await RefreshMediaAsync(vm); }
         catch { vm.MediaStatus = "Kontrol media tidak tersedia."; }
@@ -315,15 +319,26 @@ public partial class DynamicIslandSurface : UserControl
     }
 
     /// <summary>
-    /// Mode Klik: badan pill jadi tombol buka panel lengkap (pengganti chevron yang dihapus).
-    /// Klik pada tombol transport tidak ikut terpicu — tombol tetap milik dirinya sendiri.
+    /// Klik area kosong pill membuka panel lengkap: saat lagu diputar (hover hanya melebar
+    /// di pill) klik selalu expand; saat idle mengikuti mode interaksi. Tombol transport
+    /// tetap milik dirinya sendiri.
     /// </summary>
     private void OnPillMediaPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (_vm is not { IsClickMode: true, IsPill: true }) return;
+        if (_vm is not { IsPill: true } vm) return;
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         for (var source = e.Source as Visual; source is not null; source = source.GetVisualParent())
             if (source is Button) return;
+        if (vm.IsTrackPlaying)
+        {
+            e.Handled = true;
+            _hoverTimer.Stop();
+            vm.UpdateClock(DateTime.Now);
+            vm.IsExpanded = true;
+            ScheduleIdle();
+            return;
+        }
+        if (!vm.IsClickMode) return;
         e.Handled = true;
         OnToggleClick(sender, e);
     }

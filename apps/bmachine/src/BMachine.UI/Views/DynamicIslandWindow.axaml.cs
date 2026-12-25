@@ -66,6 +66,9 @@ public partial class DynamicIslandWindow : Window
             else if (e.PropertyName == nameof(DynamicIslandViewModel.IsPointerInside) && _vm.IsPill
                      && (Math.Abs(_layoutTo.Width - _vm.SurfaceWidth) >= 0.5 || Math.Abs(_layoutTo.Height - _vm.SurfaceHeight) >= 0.5))
                 Dispatcher.UIThread.Post(AnimateLayout);
+            else if (e.PropertyName is nameof(DynamicIslandViewModel.SurfaceWidth) or nameof(DynamicIslandViewModel.SurfaceHeight)
+                     && _vm.IsPill && (Math.Abs(_layoutTo.Width - _vm.SurfaceWidth) >= 0.5 || Math.Abs(_layoutTo.Height - _vm.SurfaceHeight) >= 0.5))
+                Dispatcher.UIThread.Post(AnimateLayout);
             else if (e.PropertyName is nameof(DynamicIslandViewModel.Size)
                 or nameof(DynamicIslandViewModel.Position)
                 or nameof(DynamicIslandViewModel.Opacity)

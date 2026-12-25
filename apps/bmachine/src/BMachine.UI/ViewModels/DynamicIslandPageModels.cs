@@ -36,6 +36,8 @@ public sealed partial class IslandLyricLine : ObservableObject
 
     [ObservableProperty] private bool _isActive;
     [ObservableProperty] private bool _isPast;
+    /// <summary>Isi warna (karaoke) baris aktif: 0..1 sepanjang baris ini.</summary>
+    [ObservableProperty] private double _progress;
     /// <summary>Latinisasi baris (Unison/Google, pola Aeri); null bila tidak relevan.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasRomanization))] private string? _romanization;
     public bool HasRomanization => !string.IsNullOrWhiteSpace(Romanization);

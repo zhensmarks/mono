@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
+using BMachine.UI.Controls;
 using BMachine.UI.Services;
 
 namespace BMachine.UI.ViewModels;
@@ -69,15 +70,54 @@ public partial class DynamicIslandViewModel : ObservableObject
     public bool IsStatsSlide => ShowStats && SlideIndex == 1;
     public bool IsStatusSlide => Content == DynamicIslandAppearance.ContentFull && SlideIndex == 2;
     public DynamicIslandMetrics Metrics => DynamicIslandAppearance.Metrics(Size);
+    public double IslandScale => Metrics.Scale;
+    /// <summary>Ukuran elemen pill mengikuti ukuran island (Compact 0.88 / Normal 1.0 / Large 1.12).</summary>
+    public double PillRingSize => Math.Round(40 * IslandScale);
+    public double PillCoverSize => Math.Round(30 * IslandScale);
+    public double PillCoverRadius => Math.Round(PillCoverSize / 2);
+    public double PillIconSize => Math.Round(14 * IslandScale);
+    public double PillRingStroke => Math.Round(2 * IslandScale, 1);
+    public double PillLyricFontSize => Math.Round(11 * IslandScale);
+    public double PillNextLyricFontSize => Math.Max(8, Math.Round(9 * IslandScale));
+    public double PillTitleFontSize => Math.Round(11 * IslandScale);
+    public double PillArtistFontSize => Math.Max(8, Math.Round(9 * IslandScale));
+    public double PillControlSize => Math.Round(24 * IslandScale);
+    public double PillIconControlSize => Math.Round(13 * IslandScale);
+    public double PillGap => Math.Round(6 * IslandScale);
+    public double PillPaddingHorizontal => Math.Round(12 * IslandScale);
+    public Avalonia.Thickness PillPadding => new(PillPaddingHorizontal, 0, PillPaddingHorizontal, 0);
+    public double PillLineHeight => Math.Round(PillLyricFontSize * 1.25, 1);
+    /// <summary>Lebar area teks lirik di pill saat istirahat (tanpa kontrol transport).</summary>
+    public double PillLyricWidth
+    {
+        get
+        {
+            var rest = Math.Max(Metrics.MediaPillRestWidth, CollapsedWidth);
+            return Math.Max(60, rest - PillPaddingHorizontal * 2 - PillRingSize - PillGap);
+        }
+    }
+    /// <summary>Jumlah baris teks di pill: lirik aktif (hasil wrap) + baris berikutnya, atau judul + artis saat hover.</summary>
+    public int PillLyricLines
+    {
+        get
+        {
+            if (!ShowPillLyric) return 2;
+            var lines = IslandKaraokeText.CountLines(PillLyricText, PillLyricFontSize, Avalonia.Media.FontWeight.Bold, PillLyricWidth);
+            if (HasNextLyric) lines++;
+            return Math.Max(1, lines);
+        }
+    }
+    public double PillContentHeight => Math.Ceiling(12 * IslandScale + PillLyricLines * PillLineHeight);
     public bool IsPill => !IsExpanded && !IsLine;
     public bool IsTrackPlaying => Track is { Playing: true };
     public bool ShowIdlePill => IsPill && !IsTrackPlaying;
     public bool ShowMediaPill => IsPill && IsTrackPlaying;
     public bool HasNowPlaying => Track is { Playing: true };
-    public double SurfaceWidth => IsExpanded ? ExpandedWidth : IsLine ? 88 : IsTrackPlaying
+    public double SurfaceWidth => IsExpanded ? ExpandedWidth : IsLine ? DynamicIslandMetrics.LineWidth : IsTrackPlaying
         ? Math.Max(IsPointerInside ? Metrics.MediaPillWidth : Metrics.MediaPillRestWidth, CollapsedWidth)
         : CollapsedWidth;
-    public double SurfaceHeight => IsExpanded ? ExpandedHeight : IsLine ? 12 : IsTrackPlaying ? Math.Max(Metrics.MediaPillHeight, CollapsedHeight) : CollapsedHeight;
+    public double SurfaceHeight => IsExpanded ? ExpandedHeight : IsLine ? DynamicIslandMetrics.LineHeight : IsTrackPlaying
+        ? Math.Max(Math.Max(Metrics.MediaPillHeight, CollapsedHeight), PillContentHeight) : CollapsedHeight;
 
     public DateTime? IdleDeadline
     {
@@ -94,10 +134,7 @@ public partial class DynamicIslandViewModel : ObservableObject
     public double CollapsedHeight => Metrics.CollapsedHeight;
     public double ExpandedWidth => Metrics.ExpandedWidth;
     public double ExpandedHeight => Metrics.ExpandedHeight;
-    /// <summary>
-    /// Rounded rectangle, not a capsule. The pill keeps a small radius (~12) and the
-    /// expanded panel a slightly larger one (~16), so neither looks like a half-circle arc.
-    /// </summary>
+
     public double CornerRadius => IsExpanded
         ? Math.Min(16, Math.Round(SurfaceHeight / 4))
         : IsLine ? 2 : Math.Min(12, Math.Round(SurfaceHeight / 3));
@@ -177,6 +214,31 @@ public partial class DynamicIslandViewModel : ObservableObject
         OnPropertyChanged(nameof(SurfaceWidth));
         OnPropertyChanged(nameof(ShowPillLyric));
         OnPropertyChanged(nameof(ShowPillControls));
+        NotifyPillHeightIfChanged();
+    }
+
+    private void NotifyPillMetrics()
+    {
+        OnPropertyChanged(nameof(IslandScale));
+        OnPropertyChanged(nameof(PillRingSize));
+        OnPropertyChanged(nameof(PillCoverSize));
+        OnPropertyChanged(nameof(PillCoverRadius));
+        OnPropertyChanged(nameof(PillIconSize));
+        OnPropertyChanged(nameof(PillRingStroke));
+        OnPropertyChanged(nameof(PillLyricFontSize));
+        OnPropertyChanged(nameof(PillNextLyricFontSize));
+        OnPropertyChanged(nameof(PillTitleFontSize));
+        OnPropertyChanged(nameof(PillArtistFontSize));
+        OnPropertyChanged(nameof(PillControlSize));
+        OnPropertyChanged(nameof(PillIconControlSize));
+        OnPropertyChanged(nameof(PillGap));
+        OnPropertyChanged(nameof(PillPaddingHorizontal));
+        OnPropertyChanged(nameof(PillPadding));
+        OnPropertyChanged(nameof(PillLineHeight));
+        OnPropertyChanged(nameof(PillLyricWidth));
+        OnPropertyChanged(nameof(PillLyricLines));
+        OnPropertyChanged(nameof(PillContentHeight));
+        OnPropertyChanged(nameof(SurfaceHeight));
     }
 
     partial void OnSizeChanged(string value)
@@ -193,6 +255,7 @@ public partial class DynamicIslandViewModel : ObservableObject
         OnPropertyChanged(nameof(IsSizeCompact));
         OnPropertyChanged(nameof(IsSizeNormal));
         OnPropertyChanged(nameof(IsSizeLarge));
+        NotifyPillMetrics();
     }
 
     partial void OnPositionChanged(string value)
@@ -231,6 +294,9 @@ public partial class DynamicIslandViewModel : ObservableObject
         UpdateClock(now);
         if (IsLine) return; // Until explicitly clicked, a hidden line stays a line.
         if (MuteAlerts) return; // Do not disturb: a click can still open the island.
+        // Pill saat lagu diputar: hover hanya menampilkan kontrol di pill (melebar), tidak
+        // langsung expand. Expand lewat klik di area kosong pill.
+        if (IsTrackPlaying) return;
         if (InteractionMode == DynamicIslandAppearance.InteractionHover) IsExpanded = true;
     }
 

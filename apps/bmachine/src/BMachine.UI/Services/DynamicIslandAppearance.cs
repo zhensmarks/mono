@@ -14,12 +14,17 @@ public sealed class DynamicIslandMetrics
     public double CollapsedWidth { get; init; } = 248;
     public double CollapsedHeight { get; init; } = 44;
     public double MediaPillWidth { get; init; } = 352;
-    /// <summary>Lebar pill saat pointer di luar (fokus lirik saja, kontrol disembunyikan) — pola Aeri: 216 → 316 saat hover.</summary>
+    /// <summary>Lebar pill saat pointer di luar (fokus lirik saja, kontrol disembunyikan) — pola Aeri: 216 → 290 saat hover.</summary>
     public double MediaPillRestWidth { get; init; } = 264;
     public double MediaPillHeight { get; init; } = 52;
     public double ExpandedWidth { get; init; } = 456;
     public double ExpandedHeight { get; init; } = 276;
+    /// <summary>Faktor skala ukuran island (Compact 0.88, Normal 1.0, Large 1.12).</summary>
+    public double Scale { get; init; } = 1.0;
     public double CornerRadius { get; init; } = 18;
+    /// <summary>Area garis saat island mode Garis: selebar garis yang terlihat (44 px) dengan toleransi klik 2 px atas/bawah (tinggi 8 px).</summary>
+    public const double LineHeight = 8;
+    public const double LineWidth = 44;
     public double TopMargin { get; init; } = 10;
     public double ScreenWidth { get; init; } = 0;
 }
@@ -117,6 +122,7 @@ public static class DynamicIslandAppearance
             MediaPillHeight = Math.Round(52 * scale),
             ExpandedWidth = Math.Round(456 * scale),
             ExpandedHeight = Math.Round(276 * scale),
+            Scale = scale,
             CornerRadius = Math.Round(18 * scale),
             TopMargin = normalized == SizeCompact ? 8 : 10,
             ScreenWidth = screenWidth

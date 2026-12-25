@@ -33,9 +33,22 @@ public partial class DynamicIslandViewModel
     // saat pointer masuk (hover) teks berganti ke judul/artis dan kontrol transport muncul ala Aeri.
     public bool ShowPillLyric => HasLyrics && !IsPointerInside;
     public bool ShowPillControls => IsPointerInside;
+    /// <summary>Isi "mengisi warna" (karaoke) lirik di pill: 0..1 sepanjang baris aktif.</summary>
+    public double PillLyricProgress => double.IsFinite(LyricProgress) ? Math.Clamp(LyricProgress, 0, 1) : 0;
     [ObservableProperty] private bool _showDailyTools;
     [ObservableProperty] private string _dailyPage = "";
     [ObservableProperty] private bool _lyricsOnly;
+    // Mode "Lirik saja": kartu lirik membentang penuh dan kartu pemutar disembunyikan.
+    public bool HideMediaPlayerForLyricsOnly => LyricsOnly;
+    public bool ShowMediaPlayerEffective => ShowMediaPlayer && !HideMediaPlayerForLyricsOnly;
+    public bool ShowMediaLyricsEffective => ShowMediaLyrics || (ShowMediaPlayer && HideMediaPlayerForLyricsOnly);
+    public int MediaColumnsEffective => ((ShowMediaPlayerEffective ? 1 : 0) + (ShowMediaLyricsEffective ? 1 : 0)) switch { <= 1 => 1, _ => 2 };
+    partial void OnLyricsOnlyChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowMediaPlayerEffective));
+        OnPropertyChanged(nameof(ShowMediaLyricsEffective));
+        OnPropertyChanged(nameof(MediaColumnsEffective));
+    }
     [ObservableProperty] private IslandTrack? _track;
     [ObservableProperty] private Bitmap? _albumArt;
     public bool HasAlbumArt => AlbumArt is not null;
@@ -54,6 +67,7 @@ public partial class DynamicIslandViewModel
     /// <summary>Romanisasi lirik (Unison → fallback Google, pola Aeri). Bisa diganti di test.</summary>
     public Func<string[], Task<string?[]>>? LyricsRomanizer { get; set; } = texts => IslandLyricsRomanizer.RomanizeAsync(texts);
     [ObservableProperty] private double _lyricProgress;
+    partial void OnLyricProgressChanged(double value) => OnPropertyChanged(nameof(PillLyricProgress));
     [ObservableProperty] private double _musicBarOneHeight = 4;
     [ObservableProperty] private double _musicBarTwoHeight = 7;
     [ObservableProperty] private double _musicBarThreeHeight = 5;
@@ -291,6 +305,7 @@ public partial class DynamicIslandViewModel
             LyricLines[i].Romanization = _roman[i];
         OnPropertyChanged(nameof(PillLyricText));
         OnPropertyChanged(nameof(PillNextLyricText));
+        NotifyPillHeightIfChanged();
     }
 
     public TimeSpan? CurrentLyricPosition => HasPlayableLyric ? _lyricAt : null;
@@ -423,6 +438,7 @@ public partial class DynamicIslandViewModel
         }
         OnPropertyChanged(nameof(PillLyricText));
         OnPropertyChanged(nameof(PillNextLyricText));
+        NotifyPillHeightIfChanged();
         // Only invalidate bindings when the state actually flips; this runs every animation tick.
         var active = _lyricAt.HasValue;
         if (active != _notifiedActiveLyric)
@@ -439,6 +455,18 @@ public partial class DynamicIslandViewModel
         }
     }
 
+    private double _lastPillHeight;
+    /// <summary>Raise SurfaceHeight hanya saat tinggi pill benar-benar berubah (tiap tick 60 ms jangan bikin binding ribut).</summary>
+    private void NotifyPillHeightIfChanged()
+    {
+        var height = PillContentHeight;
+        if (Math.Abs(height - _lastPillHeight) < 0.01) return;
+        _lastPillHeight = height;
+        OnPropertyChanged(nameof(SurfaceHeight));
+        OnPropertyChanged(nameof(PillLyricLines));
+        OnPropertyChanged(nameof(PillContentHeight));
+    }
+
     private void RebuildLyricLines()
     {
         LyricLines.Clear();
@@ -449,13 +477,18 @@ public partial class DynamicIslandViewModel
 
     private void UpdateLyricLineStates(int active)
     {
-        if (active == LyricActiveIndex) return;
+        if (active == LyricActiveIndex)
+        {
+            if ((uint)active < (uint)LyricLines.Count) LyricLines[active].Progress = PillLyricProgress;
+            return;
+        }
         LyricActiveIndex = active;
         for (var i = 0; i < LyricLines.Count; i++)
         {
             var item = LyricLines[i];
             item.IsActive = i == active;
             item.IsPast = active >= 0 && i < active;
+            item.Progress = i == active ? PillLyricProgress : 0;
         }
     }
 }

@@ -303,9 +303,9 @@ public class DynamicIslandInteractionTests
         {
             window.Show();
             Assert.True(surface.FindControl<Grid>("Part_PillMedia")!.IsEffectivelyVisible);
-            Assert.True(surface.FindControl<DynamicIslandMarquee>("Part_PillLyric")!.IsEffectivelyVisible);
+            Assert.True(surface.FindControl<IslandKaraokeText>("Part_PillLyric")!.IsEffectivelyVisible);
             Assert.False(surface.FindControl<TextBlock>("Part_PillTitle")!.IsEffectivelyVisible);
-            Assert.StartsWith(new string('A', 60), surface.FindControl<DynamicIslandMarquee>("Part_PillLyric")!.Text);
+            Assert.StartsWith(new string('A', 60), surface.FindControl<IslandKaraokeText>("Part_PillLyric")!.Text);
             vm.ToggleExpanded();
             vm.DailyPage = "media";
             window.Width = vm.SurfaceWidth;
@@ -332,7 +332,7 @@ public class DynamicIslandInteractionTests
         {
             window.Show();
             window.UpdateLayout();
-            var lyric = surface.FindControl<DynamicIslandMarquee>("Part_PillLyric")!;
+            var lyric = surface.FindControl<IslandKaraokeText>("Part_PillLyric")!;
             Assert.True(lyric.IsEffectivelyVisible);
             Assert.True(lyric.Bounds.Width >= 140, $"lyric column width {lyric.Bounds.Width:0.#}");
             Assert.False(surface.FindControl<TextBlock>("Part_PillTitle")!.IsEffectivelyVisible);
@@ -363,8 +363,8 @@ public class DynamicIslandInteractionTests
         try
         {
             window.Show();
-            Assert.True(surface.FindControl<DynamicIslandMarquee>("Part_PillLyric")!.IsEffectivelyVisible);
-            Assert.Equal("First line", surface.FindControl<DynamicIslandMarquee>("Part_PillLyric")!.Text);
+            Assert.True(surface.FindControl<IslandKaraokeText>("Part_PillLyric")!.IsEffectivelyVisible);
+            Assert.Equal("First line", surface.FindControl<IslandKaraokeText>("Part_PillLyric")!.Text);
             Assert.Equal("Second line", surface.FindControl<TextBlock>("Part_PillNextLyric")!.Text);
         }
         finally { window.Close(); }
@@ -733,7 +733,7 @@ public class DynamicIslandInteractionTests
             window.Show();
             window.UpdateLayout();
             // Istirahat: lirik jadi isi utama, judul/artis & kontrol disembunyikan.
-            var lyric = surface.FindControl<DynamicIslandMarquee>("Part_PillLyric")!;
+            var lyric = surface.FindControl<IslandKaraokeText>("Part_PillLyric")!;
             var title = surface.FindControl<TextBlock>("Part_PillTitle")!;
             var controls = surface.FindControl<StackPanel>("Part_PillControls")!;
             Assert.True(lyric.IsEffectivelyVisible);
@@ -792,5 +792,126 @@ public class DynamicIslandInteractionTests
             Assert.True(surface.FindControl<ProgressBar>("Part_ExpandedSeek")!.IsEffectivelyVisible);
         }
         finally { window.Close(); }
+    }
+
+    [Fact]
+    public void HoverWhileTrackPlayingWidensPillButNeverExpands()
+    {
+        var vm = new DynamicIslandViewModel { InteractionMode = "Hover" };
+        vm.Track = new IslandTrack("hover-play", "Lagu", "Artis", TimeSpan.FromSeconds(5),
+            TimeSpan.FromMinutes(3), true, false, true, true, true);
+        Assert.True(vm.IsTrackPlaying);
+        Assert.Equal(264, vm.SurfaceWidth);
+        vm.PointerEntered(Now);
+        Assert.True(vm.IsPointerInside);
+        Assert.False(vm.IsExpanded);
+        Assert.Equal(352, vm.SurfaceWidth);
+        vm.PointerExited(Now);
+        Assert.Equal(264, vm.SurfaceWidth);
+        // Lagu jeda: hover kembali membuka panel seperti biasa.
+        vm.Track = vm.Track with { Playing = false };
+        vm.PointerEntered(Now.AddSeconds(1));
+        Assert.True(vm.IsExpanded);
+    }
+
+    [AvaloniaFact]
+    public void ExpandedLyricTextFillsWithSongProgressAndWraps()
+    {
+        var vm = new DynamicIslandViewModel { IsExpanded = true, DailyPage = "media", ShowDailyTools = true };
+        vm.Track = new IslandTrack("karaoke-fill", "Lagu", "Artis", TimeSpan.FromSeconds(6),
+            TimeSpan.FromMinutes(1), true, false, true, true, true);
+        var longLine = "Baris lirik yang sangat panjang sekali supaya melebihi lebar kartu dan dibungkus ke baris baru tanpa ellipsis";
+        Assert.True(vm.ImportLyrics($"[00:04.00]{longLine}\n[00:30.00]Baris berikutnya"));
+        var surface = new DynamicIslandSurface { DataContext = vm };
+        var window = new Window { Content = surface, Width = vm.ExpandedWidth, Height = vm.ExpandedHeight };
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            var active = vm.LyricLines.Single(l => l.IsActive);
+            Assert.InRange(active.Progress, 0.05, 0.95);
+            var texts = surface.GetVisualDescendants().OfType<IslandKaraokeText>()
+                .Where(t => t.IsEffectivelyVisible && t.Text == longLine).ToList();
+            Assert.Single(texts);
+            Assert.InRange(texts[0].Progress, 0.05, 0.95);
+            Assert.InRange(texts[0].FilledCharacters, 1, longLine.Length - 1);
+            Assert.True(texts[0].Bounds.Width > 0);
+
+            // Kemajuan bertambah seiring posisi lagu.
+            vm.Track = vm.Track with { Position = TimeSpan.FromSeconds(20) };
+            Assert.True(active.Progress > 0.5);
+
+            // Teks panjang dibungkus (wrap) pada lebar sempit, tidak dipotong/ellipsis.
+            var narrow = new Window { Content = new IslandKaraokeText { Text = longLine, FontSize = 17, Width = 200 }, Width = 200, Height = 200 };
+            try
+            {
+                narrow.Show();
+                narrow.UpdateLayout();
+                var karaoke = (IslandKaraokeText)narrow.Content!;
+                Assert.Equal(longLine, karaoke.Text);
+                Assert.True(karaoke.LineCount > 1);
+            }
+            finally { narrow.Close(); }
+        }
+        finally { window.Close(); }
+    }
+
+    [Fact]
+    public void LyricsOnlyModeHidesPlayerCardAndSpansLyricsFullWidth()
+    {
+        var vm = new DynamicIslandViewModel { IsExpanded = true, DailyPage = "media", ShowDailyTools = true };
+        vm.ApplyHiddenWidgets(null);
+        Assert.True(vm.ShowMediaPlayerEffective);
+        Assert.True(vm.ShowMediaLyricsEffective);
+        Assert.Equal(2, vm.MediaColumnsEffective);
+
+        vm.LyricsOnly = true;
+        Assert.False(vm.ShowMediaPlayerEffective);
+        Assert.True(vm.ShowMediaLyricsEffective);
+        Assert.Equal(1, vm.MediaColumnsEffective);
+
+        // Widget lirik dimatikan: mode lirik saja tetap menampilkan kartu lirik.
+        vm.ApplyHiddenWidgets("media.lyrics");
+        Assert.True(vm.ShowMediaLyricsEffective);
+        Assert.Equal(1, vm.MediaColumnsEffective);
+
+        vm.LyricsOnly = false;
+        Assert.True(vm.ShowMediaPlayerEffective);
+        Assert.False(vm.ShowMediaLyricsEffective);
+        Assert.True(vm.MediaColumnsEffective == 1,
+            $"player={vm.ShowMediaPlayerEffective} lyrics={vm.ShowMediaLyricsEffective} showLyrics={vm.ShowMediaLyrics} showPlayer={vm.ShowMediaPlayer} lyricsOnly={vm.LyricsOnly} hidden={string.Join(",", vm.HiddenWidgets)} cols={vm.MediaColumnsEffective}");
+    }
+
+    [Fact]
+    public void HiddenLineHitAreaMatchesThePaintedLine()
+    {
+        var vm = new DynamicIslandViewModel { IsLine = true };
+        Assert.Equal(DynamicIslandMetrics.LineWidth, vm.SurfaceWidth);
+        Assert.Equal(DynamicIslandMetrics.LineHeight, vm.SurfaceHeight);
+        Assert.Equal(44, vm.SurfaceWidth);
+        Assert.Equal(8, vm.SurfaceHeight);
+        vm.PointerEntered(Now);
+        Assert.True(vm.IsLine);
+        Assert.False(vm.IsExpanded);
+    }
+
+    [Fact]
+    public void CompactNormalLargeScalePillTypographyAndSurface()
+    {
+        var compact = new DynamicIslandViewModel { Size = DynamicIslandAppearance.SizeCompact };
+        var normal = new DynamicIslandViewModel { Size = DynamicIslandAppearance.SizeNormal };
+        var large = new DynamicIslandViewModel { Size = DynamicIslandAppearance.SizeLarge };
+        Assert.True(compact.IslandScale < normal.IslandScale);
+        Assert.True(normal.IslandScale < large.IslandScale);
+        Assert.True(compact.Metrics.MediaPillRestWidth < normal.Metrics.MediaPillRestWidth);
+        Assert.True(normal.Metrics.MediaPillRestWidth < large.Metrics.MediaPillRestWidth);
+        Assert.True(compact.PillLyricFontSize < normal.PillLyricFontSize);
+        Assert.True(normal.PillLyricFontSize < large.PillLyricFontSize);
+        Assert.True(compact.PillRingSize < normal.PillRingSize);
+        Assert.True(normal.PillRingSize < large.PillRingSize);
+        Assert.True(compact.PillControlSize < normal.PillControlSize);
+        Assert.True(normal.PillControlSize < large.PillControlSize);
+        Assert.True(compact.Metrics.ExpandedWidth < normal.Metrics.ExpandedWidth);
+        Assert.True(normal.Metrics.ExpandedWidth < large.Metrics.ExpandedWidth);
     }
 }

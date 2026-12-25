@@ -33,20 +33,17 @@
             <Setter Property="FontSize" Value="10"/>
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
         </Style>
-        <Style Selector="TextBlock.lyricLine">
+        <Style Selector="local|IslandKaraokeText.lyricLine">
             <Setter Property="FontSize" Value="13"/>
-            <Setter Property="LineHeight" Value="24"/>
-            <Setter Property="TextWrapping" Value="Wrap"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+            <Setter Property="FontWeight" Value="Normal"/>
             <Setter Property="Opacity" Value="0.62"/>
         </Style>
-        <Style Selector="TextBlock.lyricLine.active">
+        <Style Selector="local|IslandKaraokeText.lyricLine.active">
             <Setter Property="FontSize" Value="17"/>
             <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
             <Setter Property="Opacity" Value="1"/>
         </Style>
-        <Style Selector="TextBlock.lyricLine.past">
+        <Style Selector="local|IslandKaraokeText.lyricLine.past">
             <Setter Property="Opacity" Value="0.28"/>
         </Style>
         <Style Selector="TextBlock.lyricRoman">
@@ -61,6 +58,10 @@
         <Style Selector="TextBlock.lyricRoman.romActive">
             <Setter Property="Foreground" Value="{DynamicResource AccentColorBrush}"/>
             <Setter Property="Opacity" Value="1"/>
+        </Style>
+        <Style Selector="Button.islandToggle.lyricsOn">
+            <Setter Property="Foreground" Value="{DynamicResource AccentColorBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
         </Style>
         <Style Selector="Border.islandChatBubble">
             <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
@@ -125,14 +126,14 @@
                 HorizontalAlignment="Center" VerticalAlignment="Top" CornerRadius="{DynamicResource RadiusPill}"
                 Background="{DynamicResource AccentColorBrush}" IsHitTestVisible="False"/>
         <local:DynamicIslandFrame x:Name="Part_Pill" IsVisible="{Binding !IsLine}"
-                Classes="islandPill"
-                Classes.sakuga="{Binding IsSakuga}"
-                IslandRadius="{Binding CornerRadius}"
-                Background="{DynamicResource CardBackgroundBrush}"
-                BorderBrush="{DynamicResource BorderDefaultBrush}"
-                BorderThickness="1"
-                BoxShadow="0 8 20 -10 #66000000"
-                Padding="12,0">
+            Classes="islandPill"
+            Classes.sakuga="{Binding IsSakuga}"
+            IslandRadius="{Binding CornerRadius}"
+            Background="{DynamicResource CardBackgroundBrush}"
+            BorderBrush="{DynamicResource BorderDefaultBrush}"
+            BorderThickness="1"
+            BoxShadow="0 8 20 -10 #66000000"
+            Padding="{Binding PillPadding}">
             <Border.Transitions>
                 <Transitions>
                     <BrushTransition Property="Background" Duration="0:0:0.18" Easing="CubicEaseOut"/>
@@ -168,58 +169,64 @@
                 </Grid>
 
                 <!-- Live compact player ala pill Aeri/ytm-rs:
-                     - istirahat (pointer di luar): sampul bulat + cincin progres, teks lirik, kontrol tersembunyi, lebar 264 px
-                     - hover (pointer masuk): pill melebar 352 px, kontrol transport muncul, teks berganti judul/artis
-                     Klik badan pill (mode Klik) = buka panel lengkap; tidak ada tombol chevron. -->
+                     - istirahat (pointer di luar): sampul bulat + cincin progres, lirik dengan efek isi warna, kontrol tersembunyi
+                     - hover (pointer masuk): pill melebar, kontrol transport muncul, teks berganti judul/artis
+                     Hover saat lagu diputar hanya melebar di pill; panel lengkap dibuka dengan klik di area kosong pill. -->
                 <Grid x:Name="Part_PillMedia" IsVisible="{Binding ShowMediaPill}" Background="Transparent"
-                      ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" VerticalAlignment="Center"
+                      ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{Binding PillGap}" VerticalAlignment="Center"
                       PointerPressed="OnPillMediaPressed">
-                    <Grid Grid.Column="0" Width="40" Height="40" VerticalAlignment="Center">
+                    <Grid Grid.Column="0" Width="{Binding PillRingSize}" Height="{Binding PillRingSize}" VerticalAlignment="Center">
                         <local:IslandCoverRing x:Name="Part_PillRing" Fraction="{Binding ProgressFraction}"
                                                Ink="{DynamicResource AccentColorBrush}" Track="{DynamicResource SeparatorBrush}"
-                                               Stroke="2"/>
-                        <Border Width="30" Height="30" CornerRadius="15" ClipToBounds="True"
+                                               Stroke="{Binding PillRingStroke}"/>
+                        <Border Width="{Binding PillCoverSize}" Height="{Binding PillCoverSize}" CornerRadius="{Binding PillCoverRadius}" ClipToBounds="True"
                                 Background="{DynamicResource CardBackgroundBrush}"
                                 HorizontalAlignment="Center" VerticalAlignment="Center">
                             <Panel>
                                 <Image IsVisible="{Binding HasAlbumArt}" Source="{Binding AlbumArt}" Stretch="UniformToFill"/>
-                                <PathIcon IsVisible="{Binding !HasAlbumArt}" Data="{StaticResource IconMusic}" Width="14" Height="14"
+                                <PathIcon IsVisible="{Binding !HasAlbumArt}" Data="{StaticResource IconMusic}" Width="{Binding PillIconSize}" Height="{Binding PillIconSize}"
                                           HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource AccentColorBrush}"/>
                             </Panel>
                         </Border>
                     </Grid>
                     <Grid Grid.Column="1" VerticalAlignment="Center">
-                        <StackPanel IsVisible="{Binding ShowPillLyric}" Spacing="1" VerticalAlignment="Center">
-                            <local:DynamicIslandMarquee x:Name="Part_PillLyric" Text="{Binding PillLyricText}" FontSize="11" FontWeight="Bold"
-                                                        Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <StackPanel IsVisible="{Binding ShowPillLyric}" Spacing="0" VerticalAlignment="Center">
+                            <local:IslandKaraokeText x:Name="Part_PillLyric" Text="{Binding PillLyricText}"
+                                                      FontSize="{Binding PillLyricFontSize}" FontWeight="Bold"
+                                                      BaseForeground="{DynamicResource TextPrimaryBrush}"
+                                                      Fill="{DynamicResource AccentColorBrush}"
+                                                      Progress="{Binding PillLyricProgress}"/>
                             <TextBlock x:Name="Part_PillNextLyric" Text="{Binding PillNextLyricText}" IsVisible="{Binding HasNextLyric}"
-                                       TextTrimming="CharacterEllipsis" MaxLines="1" FontSize="9"
+                                       TextWrapping="Wrap" FontSize="{Binding PillNextLyricFontSize}"
                                        Foreground="{DynamicResource TextSecondaryBrush}"/>
                         </StackPanel>
                         <StackPanel IsVisible="{Binding !ShowPillLyric}" Spacing="2" VerticalAlignment="Center">
                             <TextBlock x:Name="Part_PillTitle" Text="{Binding Track.Title}" TextTrimming="CharacterEllipsis"
-                                       MaxLines="1" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                       MaxLines="1" FontSize="{Binding PillTitleFontSize}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                             <TextBlock Text="{Binding Track.Artist}" TextTrimming="CharacterEllipsis" MaxLines="1"
-                                       FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                       FontSize="{Binding PillArtistFontSize}" Foreground="{DynamicResource TextSecondaryBrush}"/>
                         </StackPanel>
                     </Grid>
                     <StackPanel x:Name="Part_PillControls" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center"
                                 Spacing="0" IsVisible="{Binding ShowPillControls}">
                         <Button Classes="islandToggle islandMediaControl" Tag="Previous" IsEnabled="{Binding Track.Previous}"
+                                Width="{Binding PillControlSize}" Height="{Binding PillControlSize}" MinWidth="{Binding PillControlSize}"
                                 Click="OnMediaClick" ToolTip.Tip="Sebelumnya" AutomationProperties.Name="Lagu sebelumnya">
-                            <PathIcon Data="{StaticResource IconPlayerSkipBack}" Width="13" Height="13"/>
+                            <PathIcon Data="{StaticResource IconPlayerSkipBack}" Width="{Binding PillIconControlSize}" Height="{Binding PillIconControlSize}"/>
                         </Button>
                         <Button x:Name="Part_PlayPause" Classes="islandToggle islandMediaControl islandPlayControl"
                                 Tag="Toggle" IsEnabled="{Binding Track.Toggle}" Click="OnMediaClick"
+                                Width="{Binding PillControlSize}" Height="{Binding PillControlSize}" MinWidth="{Binding PillControlSize}"
                                 ToolTip.Tip="Putar atau jeda" AutomationProperties.Name="Putar atau jeda">
                             <Panel>
-                                <PathIcon Data="{StaticResource IconPlayerPlay}" IsVisible="{Binding !Track.Playing}" Width="14" Height="14"/>
-                                <PathIcon Data="{StaticResource IconPlayerPause}" IsVisible="{Binding Track.Playing}" Width="14" Height="14"/>
+                                <PathIcon Data="{StaticResource IconPlayerPlay}" IsVisible="{Binding !Track.Playing}" Width="{Binding PillIconSize}" Height="{Binding PillIconSize}"/>
+                                <PathIcon Data="{StaticResource IconPlayerPause}" IsVisible="{Binding Track.Playing}" Width="{Binding PillIconSize}" Height="{Binding PillIconSize}"/>
                             </Panel>
                         </Button>
                         <Button Classes="islandToggle islandMediaControl" Tag="Next" IsEnabled="{Binding Track.Next}"
+                                Width="{Binding PillControlSize}" Height="{Binding PillControlSize}" MinWidth="{Binding PillControlSize}"
                                 Click="OnMediaClick" ToolTip.Tip="Berikutnya" AutomationProperties.Name="Lagu berikutnya">
-                            <PathIcon Data="{StaticResource IconPlayerSkipForward}" Width="13" Height="13"/>
+                            <PathIcon Data="{StaticResource IconPlayerSkipForward}" Width="{Binding PillIconControlSize}" Height="{Binding PillIconControlSize}"/>
                         </Button>
                     </StackPanel>
                 </Grid>
@@ -439,9 +446,9 @@
                         </UniformGrid>
 
                         <!-- MUSIC: player + synced lyric canvas, uniform grid. -->
-                        <UniformGrid x:Name="Part_MediaPage" IsVisible="{Binding IsMediaPage}" Columns="{Binding MediaColumns}">
+                        <UniformGrid x:Name="Part_MediaPage" IsVisible="{Binding IsMediaPage}" Columns="{Binding MediaColumnsEffective}">
                             <!-- Kartu pemutar ala Aeri: sampul bulat + cincin progres, judul, seek, tombol putar bulat aksen. -->
-                            <Border Classes="islandCard" Padding="10" Margin="4" IsVisible="{Binding ShowMediaPlayer}">
+                            <Border Classes="islandCard" Padding="10" Margin="4" IsVisible="{Binding ShowMediaPlayerEffective}">
                                 <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="7">
                                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
                                         <Grid Width="72" Height="72" VerticalAlignment="Center">
@@ -477,7 +484,7 @@
                                     </Grid>
 
                                     <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto,Auto,Auto,*" ColumnSpacing="5" IsVisible="{Binding HasTrack}">
-                                        <Button Grid.Column="1" Classes="islandToggle" Tag="lyrics" Click="OnMediaClick" ToolTip.Tip="Lirik saja"><PathIcon Data="{StaticResource IconMessage}" Width="14" Height="14"/></Button>
+                                        <Button Grid.Column="1" Classes="islandToggle" Classes.lyricsOn="{Binding LyricsOnly}" Tag="lyrics" Click="OnMediaClick" ToolTip.Tip="Lirik saja"><PathIcon Data="{StaticResource IconMessage}" Width="14" Height="14"/></Button>
                                         <Button Grid.Column="2" Classes="islandToggle" Tag="Previous" Width="30" Height="30" MinWidth="30" IsEnabled="{Binding Track.Previous}" Click="OnMediaClick" ToolTip.Tip="Sebelumnya"><PathIcon Data="{StaticResource IconPlayerSkipBack}" Width="15" Height="15"/></Button>
                                         <Button x:Name="Part_ExpandedPlayPause" Grid.Column="3" Classes="islandAction primaryAction" Width="36" Height="36" MinWidth="36" CornerRadius="999" Padding="0" Tag="Toggle" IsEnabled="{Binding Track.Toggle}" Click="OnMediaClick" ToolTip.Tip="Putar atau jeda" AutomationProperties.Name="Putar atau jeda">
                                             <Panel><PathIcon Data="{StaticResource IconPlayerPlay}" IsVisible="{Binding !Track.Playing}" Width="16" Height="16"/><PathIcon Data="{StaticResource IconPlayerPause}" IsVisible="{Binding Track.Playing}" Width="16" Height="16"/></Panel>
@@ -491,19 +498,24 @@
                                 </Grid>
                             </Border>
 
-                            <!-- Kartu lirik ala Aeri: baris aktif besar, romanisasi di bawah tiap baris. -->
-                            <Border Grid.Column="1" Classes="islandCard" Padding="10" Margin="4" IsVisible="{Binding ShowMediaLyrics}">
+                            <!-- Kartu lirik ala Aeri: baris aktif besar dan terisi warna, romanisasi di bawah tiap baris. -->
+                            <Border Grid.Column="1" Classes="islandCard" Padding="10" Margin="4" IsVisible="{Binding ShowMediaLyricsEffective}">
                                 <Grid RowDefinitions="Auto,*" RowSpacing="4">
-                                    <Grid ColumnDefinitions="*,Auto">
+                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
                                         <TextBlock Classes="islandLabel" Text="LIRIK" VerticalAlignment="Center"/>
                                         <TextBlock Grid.Column="1" Text="{Binding LyricsSource}" FontSize="8" Foreground="{DynamicResource AccentColorBrush}" VerticalAlignment="Center"/>
+                                        <Button Grid.Column="2" x:Name="Part_LyricsOnlyExit" IsVisible="{Binding LyricsOnly}" Classes="islandToggle" Tag="lyrics" Click="OnMediaClick"
+                                                ToolTip.Tip="Tampilkan pemutar lagi" AutomationProperties.Name="Tampilkan pemutar lagi"><PathIcon Data="{StaticResource IconX}" Width="11" Height="11"/></Button>
                                     </Grid>
                                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" ClipToBounds="True">
                                         <ItemsControl x:Name="Part_LyricList" ItemsSource="{Binding LyricLines}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
                                                     <StackPanel Margin="0,0,0,3">
-                                                        <TextBlock Classes="lyricLine" Classes.active="{Binding IsActive}" Classes.past="{Binding IsPast}" Text="{Binding Text}"/>
+                                                        <local:IslandKaraokeText Classes="lyricLine" Classes.active="{Binding IsActive}" Classes.past="{Binding IsPast}"
+                                                                                  Text="{Binding Text}" Progress="{Binding Progress}"
+                                                                                  BaseForeground="{DynamicResource TextSecondaryBrush}"
+                                                                                  Fill="{DynamicResource AccentColorBrush}"/>
                                                         <TextBlock Classes="lyricRoman" Classes.romActive="{Binding IsActive}" Text="{Binding Romanization}"
                                                                    IsVisible="{Binding HasRomanization}"/>
                                                     </StackPanel>
