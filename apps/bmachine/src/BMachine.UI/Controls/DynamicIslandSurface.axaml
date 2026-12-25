@@ -1,0 +1,664 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:local="using:BMachine.UI.Controls"
+             mc:Ignorable="d" d:DesignWidth="460" d:DesignHeight="280"
+             x:Class="BMachine.UI.Controls.DynamicIslandSurface">
+    <UserControl.Styles>
+        <!-- Semua kartu di halaman expand memakai bentuk yang sama supaya grid 11/12 teratur. -->
+        <Style Selector="Border.islandCard">
+            <Setter Property="Background" Value="{DynamicResource BgInputBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="10"/>
+            <Setter Property="ClipToBounds" Value="True"/>
+        </Style>
+        <Style Selector="Border.islandCard.islandSoft">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
+        </Style>
+        <Style Selector="TextBlock.islandLabel">
+            <Setter Property="FontSize" Value="8"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="LetterSpacing" Value="0.9"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+        </Style>
+        <Style Selector="TextBlock.islandTitle">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        </Style>
+        <Style Selector="TextBlock.islandMuted">
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+        </Style>
+        <Style Selector="TextBlock.lyricLine">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="LineHeight" Value="24"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+            <Setter Property="Opacity" Value="0.62"/>
+        </Style>
+        <Style Selector="TextBlock.lyricLine.active">
+            <Setter Property="FontSize" Value="17"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="Opacity" Value="1"/>
+        </Style>
+        <Style Selector="TextBlock.lyricLine.past">
+            <Setter Property="Opacity" Value="0.28"/>
+        </Style>
+        <Style Selector="Border.islandChatBubble">
+            <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="10,10,10,3"/>
+            <Setter Property="Padding" Value="9,5"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+        </Style>
+        <Style Selector="Border.calDay">
+            <Setter Property="Width" Value="27"/>
+            <Setter Property="Height" Value="27"/>
+            <Setter Property="CornerRadius" Value="13.5"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Border.calDay.today">
+            <Setter Property="Background" Value="{DynamicResource AccentColorBrush}"/>
+        </Style>
+        <Style Selector="Border.calDay.outmonth">
+            <Setter Property="Opacity" Value="0.25"/>
+        </Style>
+        <Style Selector="Border.calDay TextBlock">
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        </Style>
+        <Style Selector="Border.calDay.today TextBlock">
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="{DynamicResource AccentContrastBrush}"/>
+        </Style>
+        <Style Selector="Button.islandFileRow">
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Padding" Value="6,4"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="CornerRadius" Value="8"/>
+        </Style>
+        <Style Selector="Button.islandFileRow:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource BgHoverBrush}"/>
+        </Style>
+        <!-- Widget dalam kartu: bentuk seragam, tanpa tombol/kotak yang beda ukuran. -->
+        <Style Selector="Button.islandAction">
+            <Setter Property="Padding" Value="6,3"/>
+            <Setter Property="MinWidth" Value="26"/>
+            <Setter Property="MinHeight" Value="24"/>
+            <Setter Property="Height" Value="24"/>
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Button.islandAction PathIcon">
+            <Setter Property="Width" Value="12"/>
+            <Setter Property="Height" Value="12"/>
+        </Style>
+        <Style Selector="Border.islandBadge">
+            <Setter Property="Padding" Value="6,1"/>
+            <Setter Property="CornerRadius" Value="7"/>
+        </Style>
+    </UserControl.Styles>
+
+    <Grid Background="Transparent" ClipToBounds="True">
+        <!-- Non-zero alpha keeps the narrow reveal target interactive on layered windows. -->
+        <Border IsVisible="{Binding IsLine}" Background="{DynamicResource CardBackgroundBrush}"
+                Opacity="0.02" IsHitTestVisible="False"/>
+        <Button x:Name="Part_Line" IsVisible="{Binding IsLine}"
+                HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Padding="0" Margin="0" Cursor="Hand"
+                ToolTip.Tip="Klik untuk menampilkan pill" AutomationProperties.Name="Tampilkan pill" Click="OnRevealLine">
+            <Button.Template>
+                <ControlTemplate><Border Background="Transparent"/></ControlTemplate>
+            </Button.Template>
+        </Button>
+        <Border x:Name="Part_PaintedLine" IsVisible="{Binding IsLine}" Width="44" Height="4"
+                HorizontalAlignment="Center" VerticalAlignment="Top" CornerRadius="{DynamicResource RadiusPill}"
+                Background="{DynamicResource AccentColorBrush}" IsHitTestVisible="False"/>
+        <local:DynamicIslandFrame x:Name="Part_Pill" IsVisible="{Binding !IsLine}"
+                Classes="islandPill"
+                Classes.sakuga="{Binding IsSakuga}"
+                IslandRadius="{Binding CornerRadius}"
+                Background="{DynamicResource CardBackgroundBrush}"
+                BorderBrush="{DynamicResource BorderDefaultBrush}"
+                BorderThickness="1"
+                BoxShadow="0 8 20 -10 #66000000"
+                Padding="12,0">
+            <Border.Transitions>
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.18" Easing="CubicEaseOut"/>
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.16" Easing="CubicEaseOut"/>
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.18" Easing="CubicEaseOut"/>
+                </Transitions>
+            </Border.Transitions>
+            <Grid>
+                <!-- Collapsed idle face: compact clock with a native-looking island mark. -->
+                <Grid x:Name="Part_IdleClock" IsVisible="{Binding ShowIdlePill}"
+                      ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" VerticalAlignment="Center">
+                    <Border Width="28" Height="22" CornerRadius="11" Background="{DynamicResource TextPrimaryBrush}"
+                            VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Border Width="2" Height="{Binding MusicBarOneHeight}" CornerRadius="1" Background="{DynamicResource AccentColorBrush}" VerticalAlignment="Center"/>
+                            <Border Width="2" Height="{Binding MusicBarTwoHeight}" CornerRadius="1" Background="{DynamicResource AccentColorBrush}" VerticalAlignment="Center"/>
+                            <Border Width="2" Height="{Binding MusicBarThreeHeight}" CornerRadius="1" Background="{DynamicResource AccentColorBrush}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+                    <StackPanel x:Name="Part_PillClock" Grid.Column="1" Orientation="Horizontal" Spacing="6"
+                                VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <TextBlock Text="{Binding ClockText}" FontSize="14" FontWeight="Bold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                        <TextBlock Text="·" FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding DateText}" FontSize="11"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <Button x:Name="Part_ClickOpen" Grid.Column="2" Classes="islandToggle" VerticalAlignment="Center" IsVisible="{Binding IsClickMode}"
+                            Click="OnToggleClick" ToolTip.Tip="Buka Dynamic Island"
+                            AutomationProperties.Name="Buka Dynamic Island">
+                        <PathIcon Data="{StaticResource IconPlus}" Width="14" Height="14"/>
+                    </Button>
+                </Grid>
+
+                <!-- Live compact player: artwork, track, progress, transport and expand affordance. -->
+                <Grid x:Name="Part_PillMedia" IsVisible="{Binding ShowMediaPill}"
+                      ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="5" VerticalAlignment="Center">
+                    <Border Width="30" Height="30" CornerRadius="8" ClipToBounds="True" Classes="islandFeature">
+                        <Panel>
+                            <Image IsVisible="{Binding HasAlbumArt}" Source="{Binding AlbumArt}" Stretch="UniformToFill"/>
+                            <PathIcon IsVisible="{Binding !HasAlbumArt}" Data="{StaticResource IconMusic}" Width="15" Height="15"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource AccentColorBrush}"/>
+                        </Panel>
+                    </Border>
+                    <Grid Grid.Column="1" VerticalAlignment="Center">
+                        <!-- Saat lirik tersedia, pill menampilkan baris lirik aktif seperti miniplayer ytm-rs.
+                             Kalau lagu belum punya lirik, fallback ke judul/artis supaya tetap bisa browse. -->
+                        <StackPanel IsVisible="{Binding ShowPillLyric}" Spacing="1" VerticalAlignment="Center">
+                            <TextBlock x:Name="Part_PillLyric" Text="{Binding LyricText}" TextTrimming="CharacterEllipsis"
+                                       MaxLines="1" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                            <TextBlock Text="{Binding NextLyricText}" IsVisible="{Binding HasNextLyric}"
+                                       TextTrimming="CharacterEllipsis" MaxLines="1" FontSize="9"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        </StackPanel>
+                        <StackPanel IsVisible="{Binding !ShowPillLyric}" Spacing="2" VerticalAlignment="Center">
+                            <TextBlock x:Name="Part_PillTitle" Text="{Binding Track.Title}" TextTrimming="CharacterEllipsis"
+                                       MaxLines="1" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                            <TextBlock Text="{Binding Track.Artist}" TextTrimming="CharacterEllipsis" MaxLines="1"
+                                       FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        </StackPanel>
+                    </Grid>
+                    <ProgressBar x:Name="Part_PillProgress" Grid.Column="2" Width="42" Height="3" Minimum="0" Maximum="100"
+                                 VerticalAlignment="Center" Value="{Binding ProgressPercent, Mode=OneWay}"
+                                 ToolTip.Tip="Progres lagu"/>
+                    <Button Grid.Column="3" Classes="islandToggle islandMediaControl" Tag="Previous" IsEnabled="{Binding Track.Previous}"
+                            Click="OnMediaClick" ToolTip.Tip="Sebelumnya" AutomationProperties.Name="Lagu sebelumnya">
+                        <PathIcon Data="{StaticResource IconPlayerSkipBack}" Width="13" Height="13"/>
+                    </Button>
+                    <Button x:Name="Part_PlayPause" Grid.Column="4" Classes="islandToggle islandMediaControl islandPlayControl"
+                            Tag="Toggle" IsEnabled="{Binding Track.Toggle}" Click="OnMediaClick"
+                            ToolTip.Tip="Putar atau jeda" AutomationProperties.Name="Putar atau jeda">
+                        <Panel>
+                            <PathIcon Data="{StaticResource IconPlayerPlay}" IsVisible="{Binding !Track.Playing}" Width="14" Height="14"/>
+                            <PathIcon Data="{StaticResource IconPlayerPause}" IsVisible="{Binding Track.Playing}" Width="14" Height="14"/>
+                        </Panel>
+                    </Button>
+                    <Button Grid.Column="5" Classes="islandToggle islandMediaControl" Tag="Next" IsEnabled="{Binding Track.Next}"
+                            Click="OnMediaClick" ToolTip.Tip="Berikutnya" AutomationProperties.Name="Lagu berikutnya">
+                        <PathIcon Data="{StaticResource IconPlayerSkipForward}" Width="13" Height="13"/>
+                    </Button>
+                    <Button Grid.Column="6" Classes="islandToggle islandMediaControl" Click="OnToggleClick"
+                            ToolTip.Tip="Buka lirik dan kontrol lengkap" AutomationProperties.Name="Buka pemutar lengkap">
+                        <PathIcon Data="{StaticResource IconChevronDown}" Width="14" Height="14"/>
+                    </Button>
+                </Grid>
+
+                <!-- Expanded shell: Selabar-style rail + one page canvas. Canvas size is fixed,
+                     every page lays out on the same grid so nothing grows outside the box. -->
+                <Grid x:Name="Part_Expanded" IsVisible="{Binding IsExpanded}" RowDefinitions="Auto,Auto,*" Margin="0,8">
+                    <Border Classes="islandGradientStrip" Height="3" CornerRadius="2" Margin="0,0,0,6"
+                            IsVisible="{Binding IsSakuga}" Background="{DynamicResource SakugaPaletteGradientBrush}"/>
+
+                    <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,0,0,5">
+                        <StackPanel x:Name="Part_DailyTabs" Orientation="Horizontal" Spacing="1" PointerWheelChanged="OnToolsWheel">
+                            <ToggleButton Classes="islandTool" Tag="home" IsChecked="{Binding IsMainPage, Mode=OneWay}" Click="OnToolClick" ToolTip.Tip="Beranda" AutomationProperties.Name="Beranda"><PathIcon Data="{StaticResource IconHome}" Width="14" Height="14"/></ToggleButton>
+                            <ToggleButton Classes="islandTool" Tag="desk" IsChecked="{Binding IsDeskPage, Mode=OneWay}" Click="OnToolClick" ToolTip.Tip="Meja: fokus &amp; minum" AutomationProperties.Name="Meja"><PathIcon Data="{StaticResource IconChecklist}" Width="14" Height="14"/></ToggleButton>
+                            <ToggleButton Classes="islandTool" Tag="files" IsChecked="{Binding IsFilesPage, Mode=OneWay}" Click="OnToolClick" ToolTip.Tip="File &amp; clipboard" AutomationProperties.Name="File dan clipboard"><PathIcon Data="{StaticResource IconFolder}" Width="14" Height="14"/></ToggleButton>
+                            <ToggleButton Classes="islandTool" Tag="media" IsChecked="{Binding IsMediaPage, Mode=OneWay}" Click="OnToolClick" ToolTip.Tip="Musik &amp; lirik" AutomationProperties.Name="Musik dan lirik"><PathIcon Data="{StaticResource IconMusic}" Width="14" Height="14"/></ToggleButton>
+                            <ToggleButton Classes="islandTool" Tag="calendar" IsChecked="{Binding IsCalendarPage, Mode=OneWay}" Click="OnToolClick" ToolTip.Tip="Kalender" AutomationProperties.Name="Kalender"><PathIcon Data="{StaticResource IconCalendar}" Width="14" Height="14"/></ToggleButton>
+                            <ToggleButton Classes="islandTool" Tag="conversation" IsChecked="{Binding IsConversationPage, Mode=OneWay}" Click="OnToolClick" ToolTip.Tip="Catatan cepat" AutomationProperties.Name="Catatan cepat"><PathIcon Data="{StaticResource IconMessage}" Width="14" Height="14"/></ToggleButton>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="1">
+                            <ToggleButton Classes="islandTool" Tag="notifs" IsChecked="{Binding IsNotifsPage, Mode=OneWay}" Click="OnToolClick" ToolTip.Tip="Notifikasi" AutomationProperties.Name="Notifikasi"><PathIcon Data="{StaticResource IconBell}" Width="14" Height="14"/></ToggleButton>
+                            <ToggleButton Classes="islandTool" Tag="settings" IsChecked="{Binding IsSettingsPage, Mode=OneWay}" Click="OnToolClick" ToolTip.Tip="Pengaturan island" AutomationProperties.Name="Pengaturan island"><PathIcon Data="{StaticResource IconSettings}" Width="14" Height="14"/></ToggleButton>
+                            <Button Classes="islandToggle" Click="OnToggleClick" ToolTip.Tip="Ringkas" AutomationProperties.Name="Ringkas"><PathIcon Data="{StaticResource IconX}" Width="13" Height="13"/></Button>
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid x:Name="Part_PageCanvas" Grid.Row="2" ClipToBounds="True">
+                        <!-- HOME: uniform grid; jumlah kolom mengikuti widget yang aktif. -->
+                        <UniformGrid x:Name="Part_HomePage" IsVisible="{Binding IsMainPage}" Columns="{Binding HomeColumns}">
+                            <Border Classes="islandCard" Padding="12,8" Margin="4" IsVisible="{Binding ShowHomeClock}">
+                                <Grid RowDefinitions="Auto,Auto,*,Auto">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Classes="islandLabel" Text="HARI INI"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Row="1" VerticalAlignment="Center" Spacing="0">
+                                        <TextBlock Text="{Binding ClockText}" FontSize="{Binding Size, Converter={x:Static local:IslandLayout.ClockFontSize}}" FontWeight="SemiBold" LetterSpacing="-1.2" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                        <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding HasProcessStatus}">
+                                            <Ellipse Width="5" Height="5" Fill="{DynamicResource AccentColorBrush}" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding ProcessText}" TextTrimming="CharacterEllipsis" MaxLines="1" FontSize="9" Foreground="{DynamicResource AccentColorBrush}" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                    <Grid Grid.Row="3" ColumnDefinitions="*,*,*,*" ColumnSpacing="3" IsVisible="{Binding ShowStats}">
+                                        <StackPanel Spacing="1"><TextBlock Classes="islandLabel" Text="EDIT"/><TextBlock Text="{Binding StatEditing}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="1"><TextBlock Classes="islandLabel" Text="REV"/><TextBlock Text="{Binding StatRevision}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
+                                        <StackPanel Grid.Column="2" Spacing="1"><TextBlock Classes="islandLabel" Text="LATE"/><TextBlock Text="{Binding StatLate}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
+                                        <StackPanel Grid.Column="3" Spacing="1"><TextBlock Classes="islandLabel" Text="POIN"/><TextBlock Text="{Binding StatPoints}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextPrimaryBrush}"/></StackPanel>
+                                    </Grid>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="islandCard" Padding="10" Margin="4" IsVisible="{Binding ShowHomeMedia}">
+                                <Grid RowDefinitions="Auto,*" RowSpacing="4">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Classes="islandLabel" Text="SEDANG DIPUTAR"/>
+                                        <PathIcon Grid.Column="1" Data="{StaticResource IconMusic}" Width="12" Height="12" Foreground="{DynamicResource AccentColorBrush}"/>
+                                    </Grid>
+                                    <Grid Grid.Row="1" ColumnDefinitions="Auto,*" ColumnSpacing="7" VerticalAlignment="Center">
+                                        <Border Width="38" Height="38" CornerRadius="9" ClipToBounds="True" Background="{DynamicResource CardBackgroundBrush}">
+                                            <Panel><Image IsVisible="{Binding HasAlbumArt}" Source="{Binding AlbumArt}" Stretch="UniformToFill"/><PathIcon IsVisible="{Binding !HasAlbumArt}" Data="{StaticResource IconMusic}" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"/></Panel>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                            <TextBlock Text="{Binding Track.Title}" IsVisible="{Binding HasTrack}" TextTrimming="CharacterEllipsis" MaxLines="1" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                            <TextBlock Text="{Binding Track.Artist}" IsVisible="{Binding HasTrack}" TextTrimming="CharacterEllipsis" MaxLines="1" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                            <TextBlock Text="{Binding MediaStatus}" IsVisible="{Binding !HasTrack}" TextWrapping="Wrap" MaxLines="2" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                            <StackPanel Orientation="Horizontal" Spacing="3" IsVisible="{Binding HasTrack}" Margin="0,1,0,0">
+                                                <Border Width="2" Height="{Binding MusicBarOneHeight}" CornerRadius="1" Background="{DynamicResource AccentColorBrush}" VerticalAlignment="Bottom"/>
+                                                <Border Width="2" Height="{Binding MusicBarTwoHeight}" CornerRadius="1" Background="{DynamicResource AccentColorBrush}" VerticalAlignment="Bottom"/>
+                                                <Border Width="2" Height="{Binding MusicBarThreeHeight}" CornerRadius="1" Background="{DynamicResource AccentColorBrush}" VerticalAlignment="Bottom"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Grid>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="islandCard" Padding="10" Margin="4" IsVisible="{Binding ShowHomeFocus}">
+                                <Grid RowDefinitions="*,*" RowSpacing="6">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                                        <PathIcon Data="{StaticResource IconClock}" Width="13" Height="13" Foreground="{DynamicResource AccentColorBrush}" VerticalAlignment="Center"/>
+                                        <StackPanel Grid.Column="1" Spacing="0" VerticalAlignment="Center">
+                                            <TextBlock Classes="islandLabel" Text="FOKUS"/>
+                                            <TextBlock Text="{Binding Tools.FocusTime}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                        </StackPanel>
+                                        <Button Grid.Column="2" Classes="islandAction" Click="OnFocusToggle" ToolTip.Tip="Mulai atau jeda fokus"><PathIcon Data="{StaticResource IconPlayerPlay}" Width="12" Height="12"/></Button>
+                                    </Grid>
+                                    <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                                        <PathIcon Data="{StaticResource IconDroplet}" Width="13" Height="13" Foreground="{DynamicResource AccentColorBrush}" VerticalAlignment="Center"/>
+                                        <StackPanel Grid.Column="1" Spacing="0" VerticalAlignment="Center">
+                                            <TextBlock Classes="islandLabel" Text="MINUM"/>
+                                            <TextBlock Text="{Binding Tools.WaterRemainingText}" TextTrimming="CharacterEllipsis" MaxLines="1" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                        </StackPanel>
+                                        <Button Grid.Column="2" Classes="islandAction" Tag="60" Click="OnWaterSchedule" ToolTip.Tip="Ingatkan 60 menit lagi"><PathIcon Data="{StaticResource IconPlus}" Width="12" Height="12"/></Button>
+                                    </Grid>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="islandCard" Padding="10" Margin="4" IsVisible="{Binding ShowHomeSchedule}">
+                                <Grid RowDefinitions="Auto,*" RowSpacing="4">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Classes="islandLabel" Text="JADWAL BERIKUT"/>
+                                        <PathIcon Grid.Column="1" Data="{StaticResource IconCalendar}" Width="12" Height="12" Foreground="{DynamicResource AccentColorBrush}"/>
+                                    </Grid>
+                                    <StackPanel Grid.Row="1" VerticalAlignment="Center" Spacing="2">
+                                        <TextBlock Text="{Binding CalendarTodayLabel}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                        <TextBlock Text="{Binding CalendarTodayMonth}" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </UniformGrid>
+
+                        <!-- DESK: fokus + minum, uniform grid. -->
+                        <UniformGrid x:Name="Part_DeskPage" IsVisible="{Binding IsDeskPage}" Columns="{Binding DeskColumns}">
+                            <Border Classes="islandCard" Padding="10" Margin="4" IsVisible="{Binding ShowDeskFocus}">
+                                <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="6">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Classes="islandLabel" Text="FOKUS" VerticalAlignment="Center"/>
+                                        <Border Grid.Column="1" Classes="islandBadge" Background="{DynamicResource AccentSubtleBrush}"><TextBlock Text="{Binding Tools.FocusPhase}" FontSize="8" Foreground="{DynamicResource TextPrimaryBrush}"/></Border>
+                                    </Grid>
+                                    <Grid Grid.Row="1" ColumnDefinitions="60,*" ColumnSpacing="10">
+                                        <Panel x:Name="Part_FocusMeter" Width="60" Height="60">
+                                            <local:DynamicIslandMeter Level="{Binding Tools.FocusProgress}" Ink="{DynamicResource AccentColorBrush}" Track="{DynamicResource SeparatorBrush}" IsHitTestVisible="False"/>
+                                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="0">
+                                                <TextBlock Text="{Binding Tools.FocusTime}" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                <TextBlock Text="FOKUS" FontSize="7" FontWeight="SemiBold" LetterSpacing="0.5" HorizontalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                            </StackPanel>
+                                        </Panel>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="5">
+                                            <TextBlock Text="{Binding Tools.FocusStatus}" TextTrimming="CharacterEllipsis" MaxLines="2" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                            <local:IslandProgressTrack x:Name="Part_FocusProgress" Height="4" Level="{Binding Tools.FocusProgress}" Ink="{DynamicResource AccentColorBrush}" Track="{DynamicResource SeparatorBrush}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="4">
+                                        <Button x:Name="Part_FocusPrimaryAction" Classes="islandAction primaryAction" Click="OnFocusToggle">
+                                            <StackPanel Orientation="Horizontal" Spacing="3"><Panel Width="12" Height="12"><PathIcon IsVisible="{Binding !Tools.FocusRunning}" Data="{StaticResource IconPlayerPlay}" Width="12" Height="12"/><PathIcon IsVisible="{Binding Tools.FocusRunning}" Data="{StaticResource IconPlayerPause}" Width="12" Height="12"/></Panel><TextBlock x:Name="Part_FocusActionLabel" Text="{Binding Tools.FocusActionLabel}" FontSize="10" VerticalAlignment="Center"/></StackPanel>
+                                        </Button>
+                                        <Button Classes="islandAction" Click="OnFocusReset" ToolTip.Tip="Atur ulang fokus"><PathIcon Data="{StaticResource IconRefresh}" Width="12" Height="12"/></Button>
+                                    </StackPanel>
+                                    <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="4">
+                                        <Button Classes="islandAction" Tag="25" Click="OnFocusPreset" Content="25m"/>
+                                        <Button Classes="islandAction" Tag="45" Click="OnFocusPreset" Content="45m"/>
+                                        <Button Classes="islandAction" Tag="60" Click="OnFocusPreset" Content="60m"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="islandCard" Padding="10" Margin="4" IsVisible="{Binding ShowDeskWater}">
+                                <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="6">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Classes="islandLabel" Text="MINUM" VerticalAlignment="Center"/>
+                                        <PathIcon Grid.Column="1" Data="{StaticResource IconDroplet}" Width="13" Height="13" Foreground="{DynamicResource AccentColorBrush}"/>
+                                    </Grid>
+                                    <Grid Grid.Row="1" ColumnDefinitions="60,*" ColumnSpacing="10">
+                                        <Panel x:Name="Part_WaterMeter" Width="60" Height="60">
+                                            <local:DynamicIslandMeter IsWater="True" Level="{Binding Tools.WaterProgress}" Ink="{DynamicResource AccentColorBrush}" Track="{DynamicResource SeparatorBrush}" IsHitTestVisible="False"/>
+                                            <PathIcon Data="{StaticResource IconDroplet}" Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource AccentColorBrush}"/>
+                                        </Panel>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="5">
+                                            <TextBlock x:Name="Part_WaterStatus" Text="{Binding Tools.WaterStatus}" TextTrimming="CharacterEllipsis" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                            <TextBlock Text="{Binding Tools.WaterRemainingText}" TextTrimming="CharacterEllipsis" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                            <local:IslandProgressTrack x:Name="Part_WaterProgress" Height="4" Level="{Binding Tools.WaterProgress}" Ink="{DynamicResource AccentColorBrush}" Track="{DynamicResource SeparatorBrush}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="4">
+                                        <Button Classes="islandAction" Tag="30" Click="OnWaterSchedule" Content="30m"/>
+                                        <Button Classes="islandAction" Tag="60" Click="OnWaterSchedule" Content="60m"/>
+                                        <Button Classes="islandAction" Tag="90" Click="OnWaterSchedule" Content="90m"/>
+                                    </StackPanel>
+                                    <Button x:Name="Part_WaterPrimaryAction" Grid.Row="3" Classes="islandAction primaryAction" Tag="60" Click="OnWaterSchedule" Content="Sudah minum" HorizontalAlignment="Stretch"/>
+                                </Grid>
+                            </Border>
+                        </UniformGrid>
+
+                        <!-- FILES: clipboard + recent files, uniform grid. -->
+                        <UniformGrid x:Name="Part_FilesPage" IsVisible="{Binding IsFilesPage}" Columns="{Binding FilesColumns}">
+                            <Border Classes="islandCard" Padding="10" Margin="4" IsVisible="{Binding ShowFilesClipboard}">
+                                <Grid RowDefinitions="Auto,*,Auto" RowSpacing="6">
+                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="2">
+                                        <TextBlock Classes="islandLabel" Text="CLIPBOARD" VerticalAlignment="Center"/>
+                                        <Button Grid.Column="1" Classes="islandToggle" Click="OnClipboardPaste" ToolTip.Tip="Tempel dari clipboard"><PathIcon Data="{StaticResource IconClipboard}" Width="13" Height="13"/></Button>
+                                        <Button Grid.Column="2" Classes="islandToggle" Click="OnClipboardCopy" ToolTip.Tip="Salin ke clipboard"><PathIcon Data="{StaticResource IconCopy}" Width="13" Height="13"/></Button>
+                                    </Grid>
+                                    <TextBox x:Name="Part_ClipboardBox" Grid.Row="1" AcceptsReturn="True" TextWrapping="Wrap" FontSize="10"
+                                             Watermark="Tempel atau tulis teks di sini…" VerticalContentAlignment="Top" Padding="7,5"
+                                             Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource SeparatorBrush}"/>
+                                    <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
+                                        <TextBlock Classes="islandMuted" Text="Ctrl+V menempel langsung." VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                        <Button Grid.Column="1" Classes="islandToggle" Click="OnClipboardClear" ToolTip.Tip="Bersihkan kotak"><PathIcon Data="{StaticResource IconTrash}" Width="13" Height="13"/></Button>
+                                    </Grid>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="islandCard" Padding="10" Margin="4" IsVisible="{Binding ShowFilesRecent}">
+                                <Grid RowDefinitions="Auto,*" RowSpacing="4">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Classes="islandLabel" Text="FILE TERBARU" VerticalAlignment="Center"/>
+                                        <Button Grid.Column="1" Classes="islandToggle" Click="OnToolClick" Tag="files" ToolTip.Tip="Muat ulang daftar file"><PathIcon Data="{StaticResource IconRefresh}" Width="12" Height="12"/></Button>
+                                    </Grid>
+                                    <TextBlock Grid.Row="1" IsVisible="{Binding !HasRecentFiles}" Classes="islandMuted" Text="Belum ada file di Downloads atau Desktop." TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                    <ScrollViewer Grid.Row="1" IsVisible="{Binding HasRecentFiles}" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" ClipToBounds="True">
+                                        <ItemsControl ItemsSource="{Binding RecentFiles}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Button Classes="islandFileRow" Tag="{Binding Path}" Click="OnRecentFileClick" ToolTip.Tip="{Binding Path}">
+                                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                                                            <PathIcon Data="{StaticResource IconFileText}" Width="14" Height="14" Foreground="{DynamicResource AccentColorBrush}" VerticalAlignment="Center"/>
+                                                            <StackPanel Grid.Column="1" Spacing="0">
+                                                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" MaxLines="1" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                                <TextBlock Text="{Binding Detail}" TextTrimming="CharacterEllipsis" MaxLines="1" FontSize="8" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                            </StackPanel>
+                                                        </Grid>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </Grid>
+                            </Border>
+                        </UniformGrid>
+
+                        <!-- MUSIC: player + synced lyric canvas, uniform grid. -->
+                        <UniformGrid x:Name="Part_MediaPage" IsVisible="{Binding IsMediaPage}" Columns="{Binding MediaColumns}">
+                            <Border Classes="islandCard" Padding="9" Margin="4" IsVisible="{Binding ShowMediaPlayer}">
+                                <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                        <Border Width="58" Height="58" CornerRadius="11" ClipToBounds="True" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="1">
+                                            <Panel><Image IsVisible="{Binding HasAlbumArt}" Source="{Binding AlbumArt}" Stretch="UniformToFill" AutomationProperties.Name="Sampul album"/><PathIcon IsVisible="{Binding !HasAlbumArt}" Data="{StaticResource IconMusic}" Width="22" Height="22" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource AccentColorBrush}"/></Panel>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                            <TextBlock Text="{Binding Track.Title}" IsVisible="{Binding HasTrack}" TextTrimming="CharacterEllipsis" MaxLines="1" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                            <TextBlock Text="{Binding Track.Artist}" IsVisible="{Binding HasTrack}" TextTrimming="CharacterEllipsis" MaxLines="1" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                            <TextBlock Text="{Binding MediaStatus}" IsVisible="{Binding !HasTrack}" TextWrapping="Wrap" MaxLines="2" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                            <StackPanel Orientation="Horizontal" Spacing="3" IsVisible="{Binding HasTrack}" Margin="0,2,0,0">
+                                                <Border Width="2" Height="{Binding MusicBarOneHeight}" CornerRadius="1" Background="{DynamicResource AccentColorBrush}" VerticalAlignment="Bottom"/>
+                                                <Border Width="2" Height="{Binding MusicBarTwoHeight}" CornerRadius="1" Background="{DynamicResource AccentColorBrush}" VerticalAlignment="Bottom"/>
+                                                <Border Width="2" Height="{Binding MusicBarThreeHeight}" CornerRadius="1" Background="{DynamicResource AccentColorBrush}" VerticalAlignment="Bottom"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <Button Grid.Column="2" Classes="islandToggle" Click="OnChooseLyricsFolder" ToolTip.Tip="Folder lirik lokal" VerticalAlignment="Top"><PathIcon Data="{StaticResource IconFolder}" Width="13" Height="13"/></Button>
+                                    </Grid>
+
+                                    <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                                        <TextBlock Text="{Binding ElapsedText}" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                        <ProgressBar Grid.Column="1" x:Name="Part_ExpandedSeek" Minimum="0" Maximum="100" Height="4" VerticalAlignment="Center" Value="{Binding ProgressPercent, Mode=OneWay}"/>
+                                        <TextBlock Grid.Column="2" Text="{Binding RemainingText}" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                    </Grid>
+
+                                    <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto,Auto,Auto,*" ColumnSpacing="6" IsVisible="{Binding HasTrack}">
+                                        <Button Grid.Column="1" Classes="islandToggle" Tag="lyrics" Click="OnMediaClick" ToolTip.Tip="Lirik saja"><PathIcon Data="{StaticResource IconMessage}" Width="14" Height="14"/></Button>
+                                        <Button Grid.Column="2" Classes="islandToggle" Tag="Previous" IsEnabled="{Binding Track.Previous}" Click="OnMediaClick" ToolTip.Tip="Sebelumnya"><PathIcon Data="{StaticResource IconPlayerSkipBack}" Width="15" Height="15"/></Button>
+                                        <Button x:Name="Part_ExpandedPlayPause" Grid.Column="3" Classes="islandAction primaryAction" Width="34" Height="28" Tag="Toggle" IsEnabled="{Binding Track.Toggle}" Click="OnMediaClick" ToolTip.Tip="Putar atau jeda">
+                                            <Panel><PathIcon Data="{StaticResource IconPlayerPlay}" IsVisible="{Binding !Track.Playing}" Width="15" Height="15"/><PathIcon Data="{StaticResource IconPlayerPause}" IsVisible="{Binding Track.Playing}" Width="15" Height="15"/></Panel>
+                                        </Button>
+                                        <Button Grid.Column="4" Classes="islandToggle" Tag="Next" IsEnabled="{Binding Track.Next}" Click="OnMediaClick" ToolTip.Tip="Berikutnya"><PathIcon Data="{StaticResource IconPlayerSkipForward}" Width="15" Height="15"/></Button>
+                                    </Grid>
+
+                                    <Button Grid.Row="3" Classes="islandAction" Click="OnSeekLyric" IsVisible="{Binding HasPlayableLyric}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="7,4" ToolTip.Tip="Lompat ke baris lirik aktif">
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6"><PathIcon Data="{StaticResource IconMusic}" Width="12" Height="12" Foreground="{DynamicResource AccentColorBrush}" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="{Binding LyricText}" TextTrimming="CharacterEllipsis" MaxLines="1" FontSize="10" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/></Grid>
+                                    </Button>
+                                </Grid>
+                            </Border>
+
+                            <Border Grid.Column="1" Classes="islandCard" Padding="10" Margin="4" IsVisible="{Binding ShowMediaLyrics}">
+                                <Grid RowDefinitions="Auto,*" RowSpacing="4">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Classes="islandLabel" Text="LIRIK" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding LyricsSource}" FontSize="8" Foreground="{DynamicResource AccentColorBrush}" VerticalAlignment="Center"/>
+                                    </Grid>
+                                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" ClipToBounds="True">
+                                        <ItemsControl x:Name="Part_LyricList" ItemsSource="{Binding LyricLines}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Classes="lyricLine" Classes.active="{Binding IsActive}" Classes.past="{Binding IsPast}" Text="{Binding Text}"/>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                    <TextBlock Grid.Row="1" IsVisible="{Binding !HasTrack}" Classes="islandMuted" Text="Tidak ada media aktif di Windows." TextWrapping="Wrap" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                                </Grid>
+                            </Border>
+                        </UniformGrid>
+
+                        <!-- CALENDAR: month grid + today card, uniform grid. -->
+                        <UniformGrid x:Name="Part_CalendarPage" IsVisible="{Binding IsCalendarPage}" Columns="{Binding CalendarColumns}">
+                            <Border Classes="islandCard" Padding="10" Margin="4" IsVisible="{Binding ShowCalendarMonth}">
+                                <Grid RowDefinitions="Auto,Auto,*" RowSpacing="5">
+                                    <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="2">
+                                        <Button Classes="islandToggle" Click="OnCalendarPrevious" ToolTip.Tip="Bulan sebelumnya"><PathIcon Data="{StaticResource IconChevronLeft}" Width="13" Height="13"/></Button>
+                                        <TextBlock Grid.Column="1" Text="{Binding CalendarMonthLabel}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                        <Button Grid.Column="2" Classes="islandToggle" Click="OnCalendarNext" ToolTip.Tip="Bulan berikutnya"><PathIcon Data="{StaticResource IconChevronRight}" Width="13" Height="13"/></Button>
+                                        <Button Grid.Column="3" Classes="islandAction" Click="OnCalendarToday" Content="Hari ini" FontSize="9"/>
+                                    </Grid>
+                                    <Grid Grid.Row="1" ColumnDefinitions="*,*,*,*,*,*,*" Margin="0,2,0,0">
+                                        <TextBlock Text="Min" Classes="islandLabel" HorizontalAlignment="Center"/><TextBlock Grid.Column="1" Text="Sen" Classes="islandLabel" HorizontalAlignment="Center"/><TextBlock Grid.Column="2" Text="Sel" Classes="islandLabel" HorizontalAlignment="Center"/><TextBlock Grid.Column="3" Text="Rab" Classes="islandLabel" HorizontalAlignment="Center"/><TextBlock Grid.Column="4" Text="Kam" Classes="islandLabel" HorizontalAlignment="Center"/><TextBlock Grid.Column="5" Text="Jum" Classes="islandLabel" HorizontalAlignment="Center"/><TextBlock Grid.Column="6" Text="Sab" Classes="islandLabel" HorizontalAlignment="Center"/>
+                                    </Grid>
+                                    <ItemsControl Grid.Row="2" ItemsSource="{Binding CalendarDays}" VerticalAlignment="Top">
+                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="7"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Classes="calDay" Classes.today="{Binding IsToday}" Classes.outmonth="{Binding !IsCurrentMonth}">
+                                                    <TextBlock Text="{Binding DayText}"/>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="islandCard islandSoft" Padding="12,10" Margin="4" IsVisible="{Binding ShowCalendarToday}">
+                                <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="3">
+                                    <TextBlock Classes="islandLabel" Text="HARI INI"/>
+                                    <StackPanel Grid.Row="1" Spacing="0" Margin="0,2,0,0">
+                                        <TextBlock Text="{Binding CalendarTodayDay}" FontSize="40" FontWeight="SemiBold" LetterSpacing="-1.2" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                        <TextBlock Text="{Binding CalendarTodayLabel}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                        <TextBlock Text="{Binding CalendarTodayMonth}" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Row="2" VerticalAlignment="Center" Spacing="5">
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5"><PathIcon Data="{StaticResource IconClock}" Width="12" Height="12" Foreground="{DynamicResource AccentColorBrush}" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="{Binding Tools.FocusTime}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/></Grid>
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5"><PathIcon Data="{StaticResource IconDroplet}" Width="12" Height="12" Foreground="{DynamicResource AccentColorBrush}" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="{Binding Tools.WaterRemainingText}" TextTrimming="CharacterEllipsis" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/></Grid>
+                                    </StackPanel>
+                                    <TextBlock Grid.Row="3" Classes="islandMuted" Text="Kalender lokal · tanpa akun" FontSize="8"/>
+                                </Grid>
+                            </Border>
+                        </UniformGrid>
+
+                        <!-- CONVERSATION / QUICK NOTES -->
+                        <Grid x:Name="Part_ConversationPage" IsVisible="{Binding IsConversationPage}" RowDefinitions="Auto,*,Auto" RowSpacing="6">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel Spacing="1">
+                                    <TextBlock Classes="islandLabel" Text="CATATAN CEPAT"/>
+                                    <TextBlock Text="Percakapan sesi ini" Classes="islandMuted"/>
+                                </StackPanel>
+                                <PathIcon Grid.Column="1" Data="{StaticResource IconMessage}" Width="16" Height="16" Foreground="{DynamicResource AccentColorBrush}" VerticalAlignment="Center"/>
+                            </Grid>
+                            <Border Grid.Row="1" Classes="islandCard" Padding="8">
+                                <ScrollViewer x:Name="Part_QuickNotesScroll" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" ClipToBounds="True">
+                                    <ItemsControl ItemsSource="{Binding QuickNotes}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Classes="islandChatBubble" Margin="0,0,0,5"><TextBlock Text="{Binding}" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}"/></Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </Border>
+                            <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                                <TextBox Text="{Binding ConversationDraft, Mode=TwoWay}" Watermark="Tulis catatan atau pertanyaan…" FontSize="10" Padding="7,5"
+                                         Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource SeparatorBrush}"/>
+                                <Button Grid.Column="1" Classes="islandAction primaryAction" Click="OnQuickNoteSend" ToolTip.Tip="Simpan catatan"><PathIcon Data="{StaticResource IconSend}" Width="13" Height="13"/></Button>
+                            </Grid>
+                        </Grid>
+
+                        <!-- NOTIFICATIONS: uniform alert rows. -->
+                        <ScrollViewer x:Name="Part_NotifsPage" IsVisible="{Binding IsNotifsPage}" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" ClipToBounds="True">
+                            <Grid RowDefinitions="Auto,Auto,Auto,Auto,*" RowSpacing="6">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Classes="islandLabel" Text="NOTIFIKASI"/>
+                                        <TextBlock Text="Ringkasan aktivitas island" Classes="islandMuted"/>
+                                    </StackPanel>
+                                    <ToggleButton Grid.Column="1" Classes="islandTool" IsChecked="{Binding MuteAlerts, Mode=TwoWay}" ToolTip.Tip="Jangan ganggu: hover tidak membuka island">
+                                        <StackPanel Orientation="Horizontal" Spacing="4"><PathIcon Data="{StaticResource IconBell}" Width="13" Height="13"/><TextBlock Text="DND" FontSize="9" VerticalAlignment="Center"/></StackPanel>
+                                    </ToggleButton>
+                                </Grid>
+                                <Border Grid.Row="1" Classes="islandCard" IsVisible="{Binding Tools.WaterReminderDue}" Padding="9">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8"><PathIcon Data="{StaticResource IconDroplet}" Width="16" Height="16" Foreground="{DynamicResource AccentColorBrush}" VerticalAlignment="Center"/><StackPanel Grid.Column="1" Spacing="1"><TextBlock Text="Waktunya minum" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/><TextBlock Text="{Binding Tools.WaterRemainingText}" Classes="islandMuted"/></StackPanel><Button Grid.Column="2" Classes="islandAction" Tag="60" Click="OnWaterSchedule" Content="60m"/></Grid>
+                                </Border>
+                                <Border Grid.Row="2" Classes="islandCard" IsVisible="{Binding Tools.FocusRunning}" Padding="9">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8"><PathIcon Data="{StaticResource IconClock}" Width="16" Height="16" Foreground="{DynamicResource AccentColorBrush}" VerticalAlignment="Center"/><StackPanel Grid.Column="1" Spacing="1"><TextBlock Text="Fokus berjalan" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/><TextBlock Text="{Binding Tools.FocusTime}" Classes="islandMuted"/></StackPanel><Button Grid.Column="2" Classes="islandAction" Click="OnFocusToggle" Content="Jeda"/></Grid>
+                                </Border>
+                                <Border Grid.Row="3" Classes="islandCard" IsVisible="{Binding IsTrackPlaying}" Padding="9">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8"><PathIcon Data="{StaticResource IconMusic}" Width="16" Height="16" Foreground="{DynamicResource AccentColorBrush}" VerticalAlignment="Center"/><StackPanel Grid.Column="1" Spacing="1"><TextBlock Text="{Binding Track.Title}" TextTrimming="CharacterEllipsis" MaxLines="1" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/><TextBlock Text="{Binding Track.Artist}" TextTrimming="CharacterEllipsis" MaxLines="1" Classes="islandMuted"/></StackPanel></Grid>
+                                </Border>
+                                <TextBlock Grid.Row="4" IsVisible="{Binding !HasIslandAlerts}" Classes="islandMuted" Text="Tidak ada notifikasi aktif. Island tetap tenang." HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Grid>
+                        </ScrollViewer>
+
+                        <!-- SETTINGS: compact, scrolls inside the fixed canvas without a visible scrollbar. -->
+                        <ScrollViewer x:Name="Part_SettingsPage" IsVisible="{Binding IsSettingsPage}" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" ClipToBounds="True">
+                            <StackPanel Spacing="7">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <StackPanel Spacing="1"><TextBlock Classes="islandLabel" Text="PENGATURAN ISLAND"/><TextBlock Text="Berlaku langsung tanpa restart" Classes="islandMuted"/></StackPanel>
+                                    <PathIcon Grid.Column="1" Data="{StaticResource IconSettings}" Width="16" Height="16" Foreground="{DynamicResource AccentColorBrush}" VerticalAlignment="Center"/>
+                                </Grid>
+                                <Border Classes="islandCard" Padding="9">
+                                    <StackPanel Spacing="5">
+                                        <TextBlock Classes="islandLabel" Text="UKURAN"/>
+                                        <WrapPanel>
+                                            <Button Classes="islandAction" Tag="Compact" Click="OnSizeSetting" Content="Compact" Margin="0,0,3,3"/>
+                                            <Button Classes="islandAction" Tag="Normal" Click="OnSizeSetting" Content="Normal" Margin="0,0,3,3"/>
+                                            <Button Classes="islandAction" Tag="Large" Click="OnSizeSetting" Content="Large" Margin="0,0,3,3"/>
+                                        </WrapPanel>
+                                        <TextBlock Classes="islandLabel" Text="KONTEN"/>
+                                        <WrapPanel>
+                                            <Button Classes="islandAction" Tag="Minimal" Click="OnContentSetting" Content="Minimal" Margin="0,0,3,3"/>
+                                            <Button Classes="islandAction" Tag="Stats" Click="OnContentSetting" Content="Stats" Margin="0,0,3,3"/>
+                                            <Button Classes="islandAction" Tag="Full" Click="OnContentSetting" Content="Full" Margin="0,0,3,3"/>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+                                <Border Classes="islandCard" Padding="9">
+                                    <StackPanel Spacing="5">
+                                        <TextBlock Classes="islandLabel" Text="WIDGET TAMPIL"/>
+                                        <ItemsControl ItemsSource="{Binding WidgetToggles}">
+                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <ToggleButton Classes="islandAction" IsChecked="{Binding IsVisible, Mode=TwoWay}" Margin="0,0,3,3">
+                                                        <TextBlock Text="{Binding Label}" FontSize="9"/>
+                                                    </ToggleButton>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock Classes="islandMuted" Text="Matikan widget untuk merapatkan grid. Minimal satu widget per halaman." TextWrapping="Wrap" FontSize="8"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border Classes="islandCard" Padding="9">
+                                    <StackPanel Spacing="5">
+                                        <TextBlock Classes="islandLabel" Text="POSISI"/>
+                                        <WrapPanel>
+                                            <Button Classes="islandAction" Tag="TopLeft" Click="OnPositionSetting" Content="Kiri atas" Margin="0,0,3,3"/>
+                                            <Button Classes="islandAction" Tag="TopCenter" Click="OnPositionSetting" Content="Tengah atas" Margin="0,0,3,3"/>
+                                            <Button Classes="islandAction" Tag="TopRight" Click="OnPositionSetting" Content="Kanan atas" Margin="0,0,3,3"/>
+                                            <Button Classes="islandAction" Tag="BottomCenter" Click="OnPositionSetting" Content="Bawah" Margin="0,0,3,3"/>
+                                        </WrapPanel>
+                                        <TextBlock Classes="islandLabel" Text="MODE INTERAKSI"/>
+                                        <WrapPanel>
+                                            <Button Classes="islandAction" Tag="Hover" Click="OnInteractionSetting" Content="Hover" Margin="0,0,3,3"/>
+                                            <Button Classes="islandAction" Tag="Click" Click="OnInteractionSetting" Content="Klik" Margin="0,0,3,3"/>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+                                <Border Classes="islandCard" Padding="9">
+                                    <StackPanel Spacing="5">
+                                        <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding AutoHideLabel}" FontSize="10" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/><Button Grid.Column="1" Classes="islandAction" Click="OnAutoHideToggle" Content="Ubah"/></Grid>
+                                        <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding DelayLabel}" FontSize="10" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/><StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2"><Button Classes="islandAction" Tag="1" Click="OnAutoHideDelay" Content="1s"/><Button Classes="islandAction" Tag="3" Click="OnAutoHideDelay" Content="3s"/><Button Classes="islandAction" Tag="5" Click="OnAutoHideDelay" Content="5s"/><Button Classes="islandAction" Tag="10" Click="OnAutoHideDelay" Content="10s"/></StackPanel></Grid>
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6"><TextBlock Text="Opasitas" Classes="islandMuted" VerticalAlignment="Center"/><Slider Grid.Column="1" x:Name="Part_OpacitySlider" Minimum="0.3" Maximum="1" Value="{Binding Opacity, Mode=OneWay}" ValueChanged="OnOpacityChanged"/><TextBlock Grid.Column="2" Text="{Binding Opacity, StringFormat='{}{0:P0}'}" Classes="islandMuted" VerticalAlignment="Center"/></Grid>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                </Grid>
+            </Grid>
+        </local:DynamicIslandFrame>
+    </Grid>
+</UserControl>

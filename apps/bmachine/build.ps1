@@ -99,7 +99,7 @@ try {
     }
 
     Write-Host "[2/2] Publishing BMachine.App..."
-    dotnet publish $projectPath -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o $outputDir
+    dotnet publish $projectPath -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IslandWindowsMedia=true -o $outputDir
 
     if ($LASTEXITCODE -ne 0) {
         throw "dotnet publish gagal (exit code $LASTEXITCODE)"

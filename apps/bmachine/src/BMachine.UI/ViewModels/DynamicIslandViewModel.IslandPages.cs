@@ -1,0 +1,128 @@
+using System;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.IO;
+using System.Linq;
+using BMachine.UI.Services;
+using CommunityToolkit.Mvvm.ComponentModel;
+
+namespace BMachine.UI.ViewModels;
+
+public partial class DynamicIslandViewModel
+{
+    public DynamicIslandViewModel()
+    {
+        RebuildCalendar();
+        Tools.PropertyChanged += OnToolsPropertyChanged;
+        foreach (var definition in IslandWidgets.All)
+        {
+            WidgetToggles.Add(new IslandWidgetToggle(definition.Id, definition.Label) { Changed = OnWidgetToggleChanged });
+        }
+    }
+
+    private void OnToolsPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(DynamicIslandTools.FocusRunning) or nameof(DynamicIslandTools.WaterReminderDue))
+            OnPropertyChanged(nameof(HasIslandAlerts));
+    }
+
+    public ObservableCollection<IslandCalendarDay> CalendarDays { get; } = [];
+
+    [ObservableProperty] private DateTime _calendarMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+
+    public string CalendarMonthLabel => CalendarMonth.ToString("MMMM yyyy", IdCulture);
+    public string CalendarTodayDay => DateTime.Today.Day.ToString("00");
+    public string CalendarTodayLabel => DateTime.Today.ToString("dddd", IdCulture);
+    public string CalendarTodayMonth => DateTime.Today.ToString("MMMM yyyy", IdCulture);
+
+    partial void OnCalendarMonthChanged(DateTime value)
+    {
+        RebuildCalendar();
+        OnPropertyChanged(nameof(CalendarMonthLabel));
+    }
+
+    public void NextCalendarMonth() => CalendarMonth = CalendarMonth.AddMonths(1);
+    public void PreviousCalendarMonth() => CalendarMonth = CalendarMonth.AddMonths(-1);
+    public void ReturnCalendarToToday() => CalendarMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+
+    private void RebuildCalendar()
+    {
+        CalendarDays.Clear();
+        var first = new DateTime(CalendarMonth.Year, CalendarMonth.Month, 1);
+        var start = first.AddDays(-(int)first.DayOfWeek);
+        var today = DateTime.Today;
+        for (var i = 0; i < 42; i++)
+        {
+            var date = start.AddDays(i);
+            CalendarDays.Add(new IslandCalendarDay(date, date.Month == first.Month, date.Date == today));
+        }
+    }
+
+    public ObservableCollection<IslandFileItem> RecentFiles { get; } = [];
+    public bool HasRecentFiles => RecentFiles.Count > 0;
+
+    public void RefreshRecentFiles()
+    {
+        RecentFiles.Clear();
+        var roots = new[]
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"),
+            Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)
+        };
+        foreach (var root in roots.Where(Directory.Exists))
+        {
+            try
+            {
+                foreach (var file in new DirectoryInfo(root).EnumerateFiles()
+                             .OrderByDescending(f => f.LastWriteTime).Take(6))
+                {
+                    RecentFiles.Add(new IslandFileItem(file.Name, file.FullName,
+                        $"{FormatSize(file.Length)} · {FormatAge(DateTime.Now - file.LastWriteTime)}"));
+                    if (RecentFiles.Count >= 6) break;
+                }
+            }
+            catch { /* A folder can disappear or be locked while the island is open. */ }
+            if (RecentFiles.Count >= 6) break;
+        }
+        OnPropertyChanged(nameof(HasRecentFiles));
+    }
+
+    private static string FormatSize(long bytes) => bytes switch
+    {
+        >= 1_073_741_824 => $"{bytes / 1_073_741_824d:0.#} GB",
+        >= 1_048_576 => $"{bytes / 1_048_576d:0.#} MB",
+        >= 1_024 => $"{bytes / 1_024d:0.#} KB",
+        _ => $"{bytes} B"
+    };
+
+    private static string FormatAge(TimeSpan age) => age.TotalMinutes switch
+    {
+        < 1 => "baru saja",
+        < 60 => $"{(int)age.TotalMinutes} mnt lalu",
+        < 1440 => $"{(int)age.TotalHours} jam lalu",
+        _ => $"{(int)age.TotalDays} hari lalu"
+    };
+
+    public ObservableCollection<string> QuickNotes { get; } = [];
+    [ObservableProperty] private string _conversationDraft = "";
+
+    public void SendQuickNote()
+    {
+        var text = ConversationDraft.Trim();
+        if (text.Length == 0) return;
+        QuickNotes.Add(text);
+        ConversationDraft = "";
+    }
+
+    [ObservableProperty] private bool _muteAlerts;
+
+    public string AutoHideLabel => AutoHide ? "Auto hide: ON" : "Auto hide: OFF";
+    public string DelayLabel => $"Tutup: {AutoHideDelaySeconds}s";
+
+    public bool HasIslandAlerts => Tools.WaterReminderDue || Tools.FocusRunning || IsTrackPlaying;
+
+    partial void OnMuteAlertsChanged(bool value)
+    {
+        if (value && IsExpanded) Collapse();
+    }
+}

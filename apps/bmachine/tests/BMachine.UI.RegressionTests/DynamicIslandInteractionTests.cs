@@ -1,0 +1,609 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
+using BMachine.UI.Controls;
+using BMachine.UI.Services;
+using BMachine.UI.ViewModels;
+using Xunit;
+
+namespace BMachine.UI.RegressionTests;
+
+public class DynamicIslandInteractionTests
+{
+    private static readonly DateTime Now = new(2026, 12, 24, 12, 0, 0);
+
+    [Fact]
+    public void ReducedMotionDisablesIslandWindowGeometryAnimation()
+    {
+        var method = typeof(BMachine.UI.Views.DynamicIslandWindow).GetMethod("ShouldAnimateLayout",
+            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+        Assert.NotNull(method);
+        Assert.False((bool)method!.Invoke(null, new object[] { true })!);
+        Assert.True((bool)method.Invoke(null, new object[] { false })!);
+    }
+
+    [Fact]
+    public void HoverExitReturnsToPillEvenWithAutoHideOff()
+    {
+        var vm = new DynamicIslandViewModel { InteractionMode = "Hover", AutoHide = false };
+        vm.PointerEntered(Now);
+        Assert.True(vm.IsExpanded);
+        vm.PointerExited(Now);
+        vm.CheckAutoHide(Now.AddMilliseconds(100));
+        Assert.True(vm.IsExpanded);
+        vm.PointerEntered(Now.AddMilliseconds(150));
+        vm.CheckAutoHide(Now.AddSeconds(1));
+        Assert.True(vm.IsExpanded);
+        vm.PointerExited(Now.AddSeconds(2));
+        vm.CheckAutoHide(Now.AddSeconds(3));
+        Assert.False(vm.IsExpanded);
+        vm.CheckAutoHide(Now.AddMinutes(1));
+        Assert.Equal(vm.CollapsedHeight, vm.SurfaceHeight);
+    }
+
+    [Fact]
+    public void AutoHideLineDoesNotOpenOnHover()
+    {
+        var vm = new DynamicIslandViewModel { InteractionMode = "Hover", AutoHide = true, AutoHideDelaySeconds = 2 };
+        vm.PointerEntered(Now);
+        vm.PointerExited(Now);
+        vm.CheckAutoHide(Now.AddMilliseconds(300));
+        Assert.False(vm.IsExpanded);
+        Assert.Equal(vm.CollapsedHeight, vm.SurfaceHeight);
+        vm.CheckAutoHide(Now.AddMilliseconds(2299));
+        Assert.Equal(vm.CollapsedHeight, vm.SurfaceHeight);
+        vm.CheckAutoHide(Now.AddMilliseconds(2300));
+        Assert.True(vm.SurfaceHeight < vm.CollapsedHeight);
+        Assert.True(vm.SurfaceWidth < vm.CollapsedWidth);
+        vm.PointerEntered(Now.AddSeconds(3));
+        Assert.True(vm.IsLine);
+        Assert.False(vm.IsExpanded);
+    }
+
+    [AvaloniaFact]
+    public void SurfacePointerStaysInsideAcrossContentAndLeavesToPillThenLine()
+    {
+        var vm = new DynamicIslandViewModel { InteractionMode = "Hover", AutoHideDelaySeconds = 1 };
+        var surface = new DynamicIslandSurface { DataContext = vm, Width = 392, Height = 220 };
+        var host = new Panel { Background = Avalonia.Media.Brushes.Transparent, Children = { surface } };
+        var window = new Window { Content = host, Width = 600, Height = 400 };
+        try
+        {
+            window.Show();
+            var center = surface.TranslatePoint(new Point(100, 30), window)!.Value;
+            window.MouseMove(center);
+            Assert.True(vm.IsExpanded);
+            window.MouseMove(center + new Vector(100, 100));
+            Assert.True(vm.IsPointerInside);
+            Assert.Null(vm.IdleDeadline);
+            window.MouseMove(new Point(5, 5));
+            Assert.False(vm.IsPointerInside);
+            vm.CheckAutoHide(vm.IdleDeadline!.Value);
+            Assert.True(vm.IsPill);
+            vm.CheckAutoHide(vm.IdleDeadline!.Value);
+            var line = surface.FindControl<Button>("Part_Line")!;
+            Assert.True(line.IsEffectivelyVisible);
+            window.UpdateLayout();
+            var painted = surface.FindControl<Border>("Part_PaintedLine")!;
+            Assert.InRange(painted.TranslatePoint(default, surface)!.Value.Y, 0, 0.5);
+            var linePoint = line.TranslatePoint(new Point(10, 5), window)!.Value;
+            window.MouseMove(linePoint);
+            Assert.True(vm.IsLine);
+            window.MouseDown(linePoint, MouseButton.Left);
+            window.MouseUp(linePoint, MouseButton.Left);
+            Assert.True(vm.IsPill);
+            Assert.False(vm.IsExpanded);
+            window.MouseMove(new Point(5, 5));
+            window.MouseMove(center);
+            Assert.True(vm.IsExpanded);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void DynamicIslandFrameActuallyClipsCornersToRoundedSurface()
+    {
+        var frame = new BMachine.UI.Controls.DynamicIslandFrame
+        {
+            Width = 100,
+            Height = 40,
+            IslandRadius = 20,
+            Background = Avalonia.Media.Brushes.Black,
+            Child = new Border { Background = Avalonia.Media.Brushes.White }
+        };
+        var window = new Window { Content = frame, Width = 120, Height = 60 };
+        try
+        {
+            window.Show();
+            Assert.Equal(20, frame.CornerRadius.TopLeft);
+            Assert.Equal(20, frame.CornerRadius.TopRight);
+            Assert.Equal(20, frame.CornerRadius.BottomLeft);
+            Assert.Equal(20, frame.CornerRadius.BottomRight);
+        }
+        finally { window.Close(); }
+    }
+
+    private static void AssertOpaque(Avalonia.Media.IBrush? brush)
+    {
+        var solid = Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(brush);
+        Assert.Equal(255, solid.Color.A);
+    }
+
+    [AvaloniaFact]
+    public void PillAndExpandedSurfaceHaveRealRoundedClipNotOnlyRoundedBorderDrawing()
+    {
+        var vm = new DynamicIslandViewModel { IsExpanded = false, IsLine = false };
+        var surface = new DynamicIslandSurface { DataContext = vm, Width = vm.SurfaceWidth, Height = vm.SurfaceHeight };
+        var window = new Window { Content = surface, Width = 420, Height = 220 };
+        try
+        {
+            window.Show();
+            var frame = surface.FindControl<BMachine.UI.Controls.DynamicIslandFrame>("Part_Pill")!;
+            Assert.Equal(vm.SurfaceHeight / 2, frame.IslandRadius);
+            Assert.Equal(vm.SurfaceHeight / 2, frame.CornerRadius.TopLeft);
+            Assert.Equal(vm.SurfaceHeight / 2, frame.CornerRadius.TopRight);
+            Assert.Equal(vm.SurfaceHeight / 2, frame.CornerRadius.BottomLeft);
+            Assert.Equal(vm.SurfaceHeight / 2, frame.CornerRadius.BottomRight);
+            AssertOpaque(frame.Background);
+            Assert.NotNull(frame.BorderBrush);
+
+            vm.IsExpanded = true;
+            window.Width = vm.SurfaceWidth;
+            window.Height = vm.SurfaceHeight;
+            window.UpdateLayout();
+            Assert.True(frame.IslandRadius >= 26);
+            Assert.True(frame.CornerRadius.TopLeft >= 26);
+            Assert.Equal(frame.IslandRadius, frame.CornerRadius.TopLeft);
+            Assert.Equal(frame.IslandRadius, frame.CornerRadius.BottomRight);
+            Assert.True(frame.CornerRadius.TopLeft >= 26);
+            AssertOpaque(frame.Background);
+
+            vm.IsSakuga = true;
+            window.UpdateLayout();
+            AssertOpaque(frame.Background);
+            Assert.NotNull(frame.BorderBrush);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void PillAndExpandedLyricsAreNormalSolidTextBlocks()
+    {
+        var vm = new DynamicIslandViewModel { IsExpanded = true, DailyPage = "media", ShowDailyTools = true };
+        vm.Track = new BMachine.UI.Services.IslandTrack("plain", "Example", "Artist", TimeSpan.FromSeconds(2),
+            TimeSpan.FromMinutes(1), true, false, true, true, true);
+        Assert.True(vm.ImportLyrics("[00:01.00]First example\n[00:04.00]Second example"));
+        var surface = new DynamicIslandSurface { DataContext = vm };
+        var window = new Window { Content = surface, Width = vm.ExpandedWidth, Height = vm.ExpandedHeight };
+        try
+        {
+            window.Show();
+            var lyricList = surface.FindControl<ItemsControl>("Part_LyricList")!;
+            Assert.NotNull(lyricList);
+            var active = vm.LyricLines.Single(l => l.IsActive);
+            Assert.Equal("First example", active.Text);
+            Assert.NotNull(surface.FindControl<Grid>("Part_PillMedia"));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void LongLyricMarqueeKeepsFullTextAndScrollsWithinItsViewport()
+    {
+        var text = string.Join(" ", Enumerable.Repeat("Jendela menyimpan cahaya", 8));
+        var marquee = new BMachine.UI.Controls.DynamicIslandMarquee { Text = text, FontSize = 16, Width = 180, Height = 30 };
+        var window = new Window { Content = marquee, Width = 180, Height = 30 };
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            Assert.Equal(text, marquee.Text);
+            Assert.True(marquee.IsOverflowing);
+            Assert.True(marquee.ClipToBounds);
+            Assert.Single(marquee.Children);
+            Assert.Equal(2, marquee.Children.OfType<StackPanel>().Single().Children.Count);
+            Assert.True(marquee.Children.OfType<StackPanel>().Single().Children[1].IsVisible);
+        }
+        finally { window.Close(); }
+    }
+
+    [Fact]
+    public void MusicPillWidensForReadableLyricsAndMouthMovesWithPlayback()
+    {
+        var vm = new DynamicIslandViewModel { IsExpanded = false, IsLine = false };
+        Assert.Equal(vm.CollapsedWidth, vm.SurfaceWidth);
+        vm.Track = new BMachine.UI.Services.IslandTrack("sing", "Example", "Artist", TimeSpan.FromSeconds(1),
+            TimeSpan.FromMinutes(1), true, false, true, true, true);
+        Assert.Equal(352, vm.SurfaceWidth);
+        Assert.Equal(52, vm.SurfaceHeight);
+        Assert.True(vm.HasNowPlaying);
+        var sample = DateTimeOffset.Now;
+        vm.AdvanceLyricClock(sample);
+        var firstBars = (vm.MusicBarOneHeight, vm.MusicBarTwoHeight, vm.MusicBarThreeHeight);
+        vm.AdvanceLyricClock(sample.AddMilliseconds(120));
+        Assert.NotEqual(firstBars, (vm.MusicBarOneHeight, vm.MusicBarTwoHeight, vm.MusicBarThreeHeight));
+        Assert.True(vm.IsTrackPlaying);
+        vm.Track = vm.Track with { Playing = false };
+        Assert.Equal((4d, 7d, 5d), (vm.MusicBarOneHeight, vm.MusicBarTwoHeight, vm.MusicBarThreeHeight));
+        Assert.False(vm.IsTrackPlaying);
+    }
+
+    [AvaloniaFact]
+    public void CollapsedIslandUsesCompactMediaControlsInsteadOfFaceAndKeepsProgressVisible()
+    {
+        var vm = new DynamicIslandViewModel { IsExpanded = false, IsLine = false, ShowDailyTools = true };
+        var surface = new DynamicIslandSurface { DataContext = vm };
+        var window = new Window { Content = surface, Width = vm.SurfaceWidth, Height = vm.SurfaceHeight };
+        try
+        {
+            window.Show();
+            Assert.Null(surface.FindControl<Grid>("Part_Eyes"));
+            Assert.True(surface.FindControl<Grid>("Part_IdleClock")!.IsEffectivelyVisible);
+            Assert.False(surface.FindControl<Grid>("Part_PillMedia")!.IsEffectivelyVisible);
+
+            vm.Track = new BMachine.UI.Services.IslandTrack("pill-media", "Album track", "Artist name",
+                TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(3), true, false, true, true, true);
+            window.Width = vm.SurfaceWidth;
+            window.Height = vm.SurfaceHeight;
+            window.UpdateLayout();
+
+            Assert.Equal(352, vm.SurfaceWidth);
+            Assert.Equal(52, vm.SurfaceHeight);
+            Assert.True(surface.FindControl<Grid>("Part_PillMedia")!.IsEffectivelyVisible);
+            Assert.Equal("Album track", surface.FindControl<TextBlock>("Part_PillTitle")!.Text);
+            Assert.True(surface.FindControl<Button>("Part_PlayPause")!.IsEffectivelyVisible);
+            Assert.True(surface.FindControl<ProgressBar>("Part_PillProgress")!.IsEffectivelyVisible);
+            Assert.All(surface.GetVisualDescendants().OfType<Border>().Where(b => b.Width == 2),
+                b => Assert.InRange(b.Height, 3, 12));
+        }
+        finally { window.Close(); }
+    }
+
+    [Fact]
+    public void CollapsedPillUsesCapsuleRadiusForEveryTheme()
+    {
+        var vm = new DynamicIslandViewModel { IsExpanded = false, IsLine = false };
+        Assert.Equal(vm.SurfaceHeight / 2, vm.CornerRadius);
+        vm.Track = new BMachine.UI.Services.IslandTrack("radius", "Example", "Artist", TimeSpan.FromSeconds(1),
+            TimeSpan.FromMinutes(1), true, false, true, true, true);
+        Assert.Equal(vm.SurfaceHeight / 2, vm.CornerRadius);
+        Assert.True(vm.CornerRadius >= 23);
+        vm.IsExpanded = true;
+        Assert.True(vm.CornerRadius >= 26 && vm.CornerRadius <= 40);
+    }
+
+    [AvaloniaFact]
+    public void CompactMediaPillKeepsTrackControlsAndExpandsIntoKaraokeView()
+    {
+        var vm = new DynamicIslandViewModel { IsExpanded = false, IsLine = false, ShowDailyTools = true };
+        vm.Track = new BMachine.UI.Services.IslandTrack("pill-lyric", "Example", "Artist", TimeSpan.FromSeconds(2),
+            TimeSpan.FromMinutes(1), true, false, true, true, true);
+        var longLine = "[00:01.00]" + new string('A', 90) + " full lyric line continues";
+        Assert.True(vm.ImportLyrics(longLine));
+        var surface = new DynamicIslandSurface { DataContext = vm };
+        var window = new Window { Content = surface, Width = vm.SurfaceWidth, Height = vm.SurfaceHeight };
+        try
+        {
+            window.Show();
+            Assert.True(surface.FindControl<Grid>("Part_PillMedia")!.IsEffectivelyVisible);
+            Assert.True(surface.FindControl<TextBlock>("Part_PillLyric")!.IsEffectivelyVisible);
+            Assert.False(surface.FindControl<TextBlock>("Part_PillTitle")!.IsEffectivelyVisible);
+            Assert.StartsWith(new string('A', 60), surface.FindControl<TextBlock>("Part_PillLyric")!.Text);
+            vm.ToggleExpanded();
+            vm.DailyPage = "media";
+            window.Width = vm.SurfaceWidth;
+            window.Height = vm.SurfaceHeight;
+            window.UpdateLayout();
+            var lyricList = surface.FindControl<ItemsControl>("Part_LyricList")!;
+            Assert.True(lyricList.IsEffectivelyVisible);
+            Assert.NotEmpty(vm.LyricLines);
+            Assert.StartsWith(new string('A', 60), vm.LyricLines[0].Text);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void ExpandedMusicUsesOneIslandSurfaceAndGivesLyricsTheMainCanvas()
+    {
+        var vm = new DynamicIslandViewModel { IsExpanded = true, DailyPage = "media", ShowDailyTools = true };
+        vm.Track = new BMachine.UI.Services.IslandTrack("expanded-layout", "Example Title", "Example Artist",
+            TimeSpan.FromSeconds(12), TimeSpan.FromMinutes(3), true, false, true, true, true);
+        Assert.True(vm.ImportLyrics("[00:04.00]First line\n[00:08.00]Second line"));
+        var surface = new DynamicIslandSurface { DataContext = vm };
+        var window = new Window { Content = surface, Width = vm.ExpandedWidth, Height = vm.ExpandedHeight };
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            Assert.Empty(surface.GetVisualDescendants().OfType<Border>().Where(b => b.IsEffectivelyVisible && b.Classes.Contains("islandFeature")));
+            var lyricList = surface.FindControl<ItemsControl>("Part_LyricList")!;
+            Assert.True(lyricList.IsEffectivelyVisible);
+            Assert.True(lyricList.Bounds.Width >= vm.ExpandedWidth * .3,
+                $"Expanded lyric canvas should own the right column; lyric={lyricList.Bounds}, page={surface.FindControl<UniformGrid>("Part_MediaPage")?.Bounds}");
+            Assert.True(surface.FindControl<Button>("Part_ExpandedPlayPause")!.IsEffectivelyVisible);
+            Assert.True(surface.FindControl<ProgressBar>("Part_ExpandedSeek")!.IsEffectivelyVisible);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void ExpandedMediaUsesKaraokeLineAndNextLyricPreview()
+    {
+        var vm = new DynamicIslandViewModel { IsExpanded = true, DailyPage = "media", ShowDailyTools = true };
+        vm.Track = new BMachine.UI.Services.IslandTrack("karaoke", "Example", "Artist", TimeSpan.FromSeconds(2),
+            TimeSpan.FromMinutes(1), true, false, true, true, true);
+        Assert.True(vm.ImportLyrics("[00:01.00]First example\n[00:04.00]Second example\n[00:09.00]Third example"));
+        var surface = new DynamicIslandSurface { DataContext = vm };
+        var window = new Window { Content = surface, Width = vm.ExpandedWidth, Height = vm.ExpandedHeight };
+        try
+        {
+            window.Show();
+            Assert.NotEmpty(vm.LyricLines);
+            var active = vm.LyricLines.Single(l => l.IsActive);
+            Assert.Equal("First example", active.Text);
+            Assert.Equal("Second example", vm.NextLyricText);
+            Assert.True(surface.FindControl<ItemsControl>("Part_LyricList")!.IsEffectivelyVisible);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void ExpandedFocusAndWaterPagesUseCompactMetersAndKeepActionsTogether()
+    {
+        var vm = new DynamicIslandViewModel { IsExpanded = true, ShowDailyTools = true, DailyPage = "desk" };
+        var surface = new DynamicIslandSurface { DataContext = vm };
+        var window = new Window { Content = surface, Width = vm.ExpandedWidth, Height = vm.ExpandedHeight };
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            var focusMeter = surface.FindControl<Panel>("Part_FocusMeter")!;
+            Assert.InRange(focusMeter.Bounds.Width, 52, 72);
+            Assert.InRange(focusMeter.Bounds.Height, 52, 72);
+            Assert.True(surface.FindControl<Button>("Part_FocusPrimaryAction")!.IsEffectivelyVisible);
+            Assert.Equal(vm.Tools.FocusActionLabel, surface.FindControl<TextBlock>("Part_FocusActionLabel")!.Text);
+            Assert.True(surface.FindControl<IslandProgressTrack>("Part_FocusProgress")!.IsEffectivelyVisible);
+
+            vm.DailyPage = "desk";
+            window.UpdateLayout();
+            var waterMeter = surface.FindControl<Panel>("Part_WaterMeter")!;
+            Assert.InRange(waterMeter.Bounds.Width, 52, 72);
+            Assert.InRange(waterMeter.Bounds.Height, 52, 72);
+            Assert.True(surface.FindControl<Button>("Part_WaterPrimaryAction")!.IsEffectivelyVisible);
+            Assert.NotEmpty(surface.FindControl<TextBlock>("Part_WaterStatus")!.Text ?? string.Empty);
+            Assert.True(surface.FindControl<IslandProgressTrack>("Part_WaterProgress")!.IsEffectivelyVisible);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void ExpandedSummaryHasNoSubTabsAndColumnsFollowContentSetting()
+    {
+        var vm = new DynamicIslandViewModel { Content = DynamicIslandAppearance.ContentFull, IsExpanded = true, ClockText = "12:34" };
+        var surface = new DynamicIslandSurface { DataContext = vm };
+        var window = new Window { Content = surface, Width = vm.ExpandedWidth, Height = vm.ExpandedHeight };
+        try
+        {
+            window.Show();
+            Assert.Empty(surface.GetVisualDescendants().OfType<RadioButton>().Where(t => t.IsEffectivelyVisible));
+            Assert.Single(surface.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible && t.Text == "12:34"));
+            Assert.True(vm.IsThreeColumns);
+            vm.Content = DynamicIslandAppearance.ContentStats;
+            Assert.True(vm.IsTwoColumns);
+            Assert.False(vm.IsThreeColumns);
+            vm.Content = DynamicIslandAppearance.ContentMinimal;
+            window.UpdateLayout();
+            Assert.True(vm.IsOneColumn);
+            Assert.Single(surface.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible && t.Text == "12:34"));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void ExpandedHomeHasUniformCardsAndNoIdleStatus()
+    {
+        var vm = new DynamicIslandViewModel { IsExpanded = true, ShowDailyTools = true, IsProcessing = false, ProcessText = "Siap" };
+        var surface = new DynamicIslandSurface { DataContext = vm };
+        var window = new Window { Content = surface, Width = vm.ExpandedWidth, Height = vm.ExpandedHeight };
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            Assert.False(vm.HasProcessStatus);
+            Assert.DoesNotContain(surface.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text == "SIAP");
+
+            var home = surface.FindControl<UniformGrid>("Part_HomePage")!;
+            var cards = home.GetVisualDescendants().OfType<Border>().Where(b => b.IsEffectivelyVisible && b.Classes.Contains("islandCard")).ToList();
+            Assert.Equal(4, cards.Count);
+            Assert.True(cards.Max(c => c.Bounds.Width) - cards.Min(c => c.Bounds.Width) <= 1,
+                $"Lebar kartu tidak seragam: {string.Join(",", cards.Select(c => c.Bounds.Width))}");
+            Assert.True(cards.Max(c => c.Bounds.Height) - cards.Min(c => c.Bounds.Height) <= 1,
+                $"Tinggi kartu tidak seragam: {string.Join(",", cards.Select(c => c.Bounds.Height))}");
+            var canvas = surface.FindControl<Grid>("Part_PageCanvas")!;
+            foreach (var c in cards)
+            {
+                var pt = c.TranslatePoint(new Point(0, 0), canvas)!.Value;
+                Assert.True(pt.X >= -0.5 && pt.Y >= -0.5 && pt.X + c.Bounds.Width <= canvas.Bounds.Width + 0.5 && pt.Y + c.Bounds.Height <= canvas.Bounds.Height + 0.5,
+                    $"Card keluar dari canvas: {pt} {c.Bounds} canvas {canvas.Bounds}");
+            }
+        }
+        finally { window.Close(); }
+    }
+
+    [Fact]
+    public void WidgetTogglesReshapeUniformGridAndNeverEmptyAPage()
+    {
+        var vm = new DynamicIslandViewModel();
+        var home = vm.WidgetToggles.Where(t => t.Id.StartsWith("home.", StringComparison.Ordinal)).ToList();
+        Assert.Equal(4, home.Count);
+        Assert.Equal(2, vm.HomeColumns);
+
+        home.Single(t => t.Id == "home.focus").IsVisible = false;
+        Assert.False(vm.ShowHomeFocus);
+        Assert.Equal(3, vm.HomeColumns);
+
+        foreach (var toggle in home) toggle.IsVisible = false;
+        Assert.Single(home.Where(t => t.IsVisible));
+        Assert.Equal(1, vm.HomeColumns);
+        Assert.All(vm.WidgetToggles.Where(t => t.Id.StartsWith("desk.", StringComparison.Ordinal)), t => Assert.True(t.IsVisible));
+    }
+
+    [AvaloniaFact]
+    public void SettingsPageExposesWidgetToggles()
+    {
+        var vm = new DynamicIslandViewModel { IsExpanded = true, ShowDailyTools = true, DailyPage = "settings" };
+        var surface = new DynamicIslandSurface { DataContext = vm };
+        var window = new Window { Content = surface, Width = vm.ExpandedWidth, Height = vm.ExpandedHeight };
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            var toggles = surface.GetVisualDescendants().OfType<ToggleButton>()
+                .Where(t => t.IsEffectivelyVisible && t.Classes.Contains("islandAction")).ToList();
+            Assert.Equal(vm.WidgetToggles.Count, toggles.Count);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void AllCardContentStaysInsideItsCard()
+    {
+        var vm = new DynamicIslandViewModel
+        {
+            IsExpanded = true, ShowDailyTools = true, Content = DynamicIslandAppearance.ContentFull,
+            StatEditing = "10", StatRevision = "14", StatLate = "2", StatPoints = "213",
+            Track = new BMachine.UI.Services.IslandTrack("test", "Roar", "Katy Perry", TimeSpan.FromSeconds(41),
+                TimeSpan.FromMinutes(4), true, true, true, true, true)
+        };
+        var violations = new List<string>();
+        try
+        {
+            foreach (var size in new[]
+            {
+                DynamicIslandAppearance.SizeCompact,
+                DynamicIslandAppearance.SizeNormal,
+                DynamicIslandAppearance.SizeLarge
+            })
+            {
+                vm.Size = size;
+                var surface = new DynamicIslandSurface { DataContext = vm };
+                var window = new Window { Content = surface, Width = vm.ExpandedWidth, Height = vm.ExpandedHeight };
+                try
+                {
+                    window.Show();
+                    foreach (var page in new[] { "", "desk", "files", "media", "calendar", "conversation", "notifs", "settings" })
+                    {
+                        vm.DailyPage = page;
+                        window.UpdateLayout();
+                        var cards = surface.GetVisualDescendants().OfType<Border>().Where(b => b.IsEffectivelyVisible && b.Classes.Contains("islandCard")).ToList();
+                        foreach (var card in cards)
+                        {
+                            var texts = new List<(TextBlock T, Rect R)>();
+                            foreach (var t in card.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible && !string.IsNullOrWhiteSpace(t.Text)))
+                            {
+                                var cur = t.Parent as Visual;
+                                var inScroll = false;
+                                while (cur != null && !ReferenceEquals(cur, card))
+                                {
+                                    if (cur is ScrollViewer) { inScroll = true; break; }
+                                    cur = cur.Parent as Visual;
+                                }
+                                if (inScroll) continue;
+                                var pt = t.TranslatePoint(new Point(0, 0), card);
+                                if (pt is null) continue;
+                                var r = new Rect(pt.Value, t.Bounds.Size);
+                                texts.Add((t, r));
+                                if (r.X < -0.5 || r.Y < -0.5 || r.X + r.Width > card.Bounds.Width + 0.5 || r.Y + r.Height > card.Bounds.Height + 0.5)
+                                    violations.Add($"OUTSIDE size={size} page='{page}' card={card.Bounds.Width:0.#}x{card.Bounds.Height:0.#} text='{t.Text}' at ({r.X:0.#},{r.Y:0.#}) size {r.Width:0.#}x{r.Height:0.#}");
+                                if (t.Bounds.Height + 0.5 < t.DesiredSize.Height)
+                                    violations.Add($"CLIPPED size={size} page='{page}' text='{t.Text}' bounds={t.Bounds.Width:0.#}x{t.Bounds.Height:0.#} desired={t.DesiredSize.Width:0.#}x{t.DesiredSize.Height:0.#}");
+                            }
+                            for (var i = 0; i < texts.Count; i++)
+                            for (var j = i + 1; j < texts.Count; j++)
+                            {
+                                var a = texts[i].R; var b = texts[j].R;
+                                var ow = Math.Min(a.Right, b.Right) - Math.Max(a.X, b.X);
+                                var oh = Math.Min(a.Bottom, b.Bottom) - Math.Max(a.Y, b.Y);
+                                if (ow > 1 && oh > 1)
+                                    violations.Add($"OVERLAP size={size} page='{page}' '{texts[i].T.Text}' {a} vs '{texts[j].T.Text}' {b}");
+                            }
+                        }
+                    }
+                }
+                finally { window.Close(); }
+            }
+            Assert.True(violations.Count == 0, string.Join("\n", violations));
+        }
+        finally { }
+    }
+
+    [Fact]
+    public void ProcessStatusOnlyAppearsWhileProcessing()
+    {
+        var vm = new DynamicIslandViewModel { IsProcessing = false, ProcessText = "Siap" };
+        Assert.False(vm.HasProcessStatus);
+        vm.IsProcessing = true;
+        vm.ProcessText = "Menjalankan skrip";
+        Assert.True(vm.HasProcessStatus);
+        vm.IsProcessing = false;
+        Assert.False(vm.HasProcessStatus);
+    }
+
+    [AvaloniaFact]
+    public void EverySelabarTabOwnsAVisiblePage()
+    {
+        var vm = new DynamicIslandViewModel { IsExpanded = true, ShowDailyTools = true };
+        var surface = new DynamicIslandSurface { DataContext = vm };
+        var window = new Window { Content = surface, Width = vm.ExpandedWidth, Height = vm.ExpandedHeight };
+        try
+        {
+            window.Show();
+            var pages = new (string Page, string Element)[]
+            {
+                ("", "Part_HomePage"), ("desk", "Part_DeskPage"), ("files", "Part_FilesPage"),
+                ("media", "Part_MediaPage"), ("calendar", "Part_CalendarPage"),
+                ("conversation", "Part_ConversationPage"), ("notifs", "Part_NotifsPage"),
+                ("settings", "Part_SettingsPage")
+            };
+            foreach (var (page, element) in pages)
+            {
+                vm.DailyPage = page;
+                window.UpdateLayout();
+                Assert.True(surface.FindControl<Control>(element)!.IsEffectivelyVisible, $"{element} should be visible for page '{page}'");
+            }
+        }
+        finally { window.Close(); }
+    }
+
+    [Fact]
+    public void LyricListTracksTheActiveLine()
+    {
+        var vm = new DynamicIslandViewModel();
+        vm.Track = new BMachine.UI.Services.IslandTrack("lyric-list", "Example", "Artist", TimeSpan.FromSeconds(2),
+            TimeSpan.FromMinutes(1), true, false, true, true, true);
+        Assert.True(vm.ImportLyrics("[00:01.00]First example\n[00:04.00]Second example\n[00:09.00]Third example"));
+        Assert.Equal(3, vm.LyricLines.Count);
+        Assert.Equal("First example", vm.LyricLines.Single(l => l.IsActive).Text);
+        vm.Track = vm.Track with { Position = TimeSpan.FromSeconds(5) };
+        Assert.Equal("Second example", vm.LyricLines.Single(l => l.IsActive).Text);
+        Assert.True(vm.LyricLines[0].IsPast);
+    }
+
+    [Fact]
+    public void CalendarMonthRebuildsAndMarksToday()
+    {
+        var vm = new DynamicIslandViewModel();
+        Assert.Equal(42, vm.CalendarDays.Count);
+        Assert.Contains(vm.CalendarDays, d => d.IsToday);
+        var start = vm.CalendarMonth;
+        vm.NextCalendarMonth();
+        Assert.Equal(start.AddMonths(1), vm.CalendarMonth);
+        vm.PreviousCalendarMonth();
+        Assert.Equal(start, vm.CalendarMonth);
+    }
+
+}

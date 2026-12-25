@@ -1,0 +1,288 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Linq;
+using System.IO;
+using System.Threading.Tasks;
+using System.Text.RegularExpressions;
+using CommunityToolkit.Mvvm.ComponentModel;
+using Avalonia;
+using Avalonia.Media.Imaging;
+using BMachine.UI.Services;
+
+namespace BMachine.UI.ViewModels;
+
+public partial class DynamicIslandViewModel
+{
+    public DynamicIslandTools Tools { get; } = new();
+    public bool IsClickMode => InteractionMode == DynamicIslandAppearance.InteractionClick;
+    partial void OnInteractionModeChanged(string value) => OnPropertyChanged(nameof(IsClickMode));
+    public IIslandMediaSource? MediaSource { get; set; }
+    public string? LyricFolder { get; set; }
+    public Func<IslandTrack, Task<string?>>? OnlineLyricsFetcher { get; set; } = IslandLyricsClient.FetchAsync;
+    [ObservableProperty] private string _lyricsSource = "";
+    public bool HasActiveLyric => _lyricAt.HasValue;
+    public bool ShowPillLyric => Track is not null && HasActiveLyric;
+    [ObservableProperty] private bool _showDailyTools;
+    [ObservableProperty] private string _dailyPage = "";
+    [ObservableProperty] private bool _lyricsOnly;
+    [ObservableProperty] private IslandTrack? _track;
+    [ObservableProperty] private Bitmap? _albumArt;
+    public bool HasAlbumArt => AlbumArt is not null;
+    partial void OnAlbumArtChanged(Bitmap? value) => OnPropertyChanged(nameof(HasAlbumArt));
+    [ObservableProperty] private string _lyricText = "Impor file .lrc untuk lagu ini.";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasNextLyric))] private string _nextLyricText = "";
+    public bool HasNextLyric => !string.IsNullOrWhiteSpace(NextLyricText);
+    [ObservableProperty] private double _lyricProgress;
+    [ObservableProperty] private double _musicBarOneHeight = 4;
+    [ObservableProperty] private double _musicBarTwoHeight = 7;
+    [ObservableProperty] private double _musicBarThreeHeight = 5;
+    private DateTimeOffset _positionSampledAt = DateTimeOffset.Now;
+    private static readonly TimeSpan LyricLead = TimeSpan.FromMilliseconds(140);
+    [ObservableProperty] private string _mediaStatus = "Belum ada media aktif di Windows.";
+    private (TimeSpan At, string Text)[] _lines = [];
+    private string? _lyricTrack;
+    private TimeSpan? _lyricAt;
+    public ObservableCollection<IslandLyricLine> LyricLines { get; } = [];
+    [ObservableProperty] private int _lyricActiveIndex = -1;
+    private static readonly Regex Timestamp = new(@"\[(\d{1,4}):([0-5]\d)(?:[.:](\d{1,3}))?\]", RegexOptions.CultureInvariant);
+
+    public bool IsMainPage => DailyPage.Length == 0;
+    public bool IsMediaPage => DailyPage == "media";
+    public bool IsFocusPage => DailyPage is "focus" or "desk";
+    public bool IsWaterPage => DailyPage == "water";
+    public bool IsDeskPage => DailyPage == "desk";
+    public bool IsFilesPage => DailyPage == "files";
+    public bool IsCalendarPage => DailyPage == "calendar";
+    public bool IsConversationPage => DailyPage == "conversation";
+    public bool IsNotifsPage => DailyPage == "notifs";
+    public bool IsSettingsPage => DailyPage == "settings";
+    public bool HasTrack => Track is not null;
+    public bool HasPlayableLyric => _lyricAt.HasValue && Track?.CanSeek == true;
+    public string TrackProgress => Track is { } t ? $"{t.Position:m\\:ss} / {t.Duration:m\\:ss}" : "";
+    public string ElapsedText => Track is { } t ? t.Position.ToString(@"m\:ss") : "0:00";
+    public string RemainingText => Track is { Duration: var duration, Position: var position } && duration > position
+        ? $"-{(duration - position).ToString(@"m\:ss")}" : "-0:00";
+    public double ProgressPercent => Track is { Duration.TotalSeconds: > 0 } t ? Math.Clamp(t.Position / t.Duration * 100, 0, 100) : 0;
+
+    partial void OnDailyPageChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsMainPage));
+        OnPropertyChanged(nameof(IsMediaPage));
+        OnPropertyChanged(nameof(IsFocusPage));
+        OnPropertyChanged(nameof(IsWaterPage));
+        OnPropertyChanged(nameof(IsDeskPage));
+        OnPropertyChanged(nameof(IsFilesPage));
+        OnPropertyChanged(nameof(IsCalendarPage));
+        OnPropertyChanged(nameof(IsConversationPage));
+        OnPropertyChanged(nameof(IsNotifsPage));
+        OnPropertyChanged(nameof(IsSettingsPage));
+        if (value == "files") RefreshRecentFiles();
+        if (value == "calendar") ReturnCalendarToToday();
+    }
+
+    partial void OnTrackChanged(IslandTrack? oldValue, IslandTrack? newValue)
+    {
+        if (!ReferenceEquals(oldValue?.Artwork, newValue?.Artwork))
+        {
+            var previous = AlbumArt;
+            Bitmap? next = null;
+            if (newValue?.Artwork is { } bytes)
+            {
+                try
+                {
+                    using var input = new MemoryStream(bytes, writable: false);
+                    next = Bitmap.DecodeToWidth(input, 160);
+                }
+                catch { /* Missing or unreadable artwork falls back to the media icon. */ }
+            }
+            AlbumArt = next;
+            previous?.Dispose();
+        }
+        if (newValue?.Playing == true && IsLine) IsLine = false;
+        if ((oldValue?.Playing == true) != (newValue?.Playing == true)) NotifyPresentation();
+        OnPropertyChanged(nameof(HasTrack));
+        OnPropertyChanged(nameof(TrackProgress));
+        OnPropertyChanged(nameof(ElapsedText));
+        OnPropertyChanged(nameof(RemainingText));
+        OnPropertyChanged(nameof(ProgressPercent));
+        OnPropertyChanged(nameof(IsTrackPlaying));
+        OnPropertyChanged(nameof(HasNowPlaying));
+        OnPropertyChanged(nameof(HasIslandAlerts));
+        if (newValue?.Playing != true)
+        {
+            MusicBarOneHeight = 4;
+            MusicBarTwoHeight = 7;
+            MusicBarThreeHeight = 5;
+        }
+        _positionSampledAt = DateTimeOffset.Now;
+        OnPropertyChanged(nameof(CornerRadius));
+        if (newValue?.Id != _lyricTrack)
+        {
+            LyricLines.Clear();
+            LyricActiveIndex = -1;
+        }
+        RefreshLyrics();
+    }
+
+    public async Task<bool> AutoMatchLyricsAsync()
+    {
+        if (Track is not { } original) return false;
+        var pending = new List<Task<(string? Text, string Source)>>();
+        if (!string.IsNullOrWhiteSpace(LyricFolder))
+        {
+            var folder = LyricFolder;
+            pending.Add(Task.Run(async () =>
+            {
+                try { return (await IslandLyricLibrary.FindAsync(folder, original), "Folder lokal"); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return (null, ""); }
+            }));
+        }
+        if (OnlineLyricsFetcher is { } fetch)
+        {
+            pending.Add(Task.Run(async () =>
+            {
+                try { return (await fetch(original), "LRCLIB"); }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException) { return (null, ""); }
+            }));
+        }
+        if (pending.Count == 0) { LyricText = "Lirik belum tersedia untuk lagu ini."; return false; }
+        LyricText = "Mencari lirik untuk lagu ini…";
+        while (pending.Count > 0)
+        {
+            var done = await Task.WhenAny(pending);
+            pending.Remove(done);
+            var (text, source) = await done;
+            if (Track?.Id == original.Id && text is not null && ImportLyrics(text))
+            {
+                LyricsSource = source;
+                return true;
+            }
+        }
+        if (Track?.Id == original.Id)
+        {
+            LyricsSource = "";
+            LyricText = "Lirik belum tersedia untuk lagu ini.";
+        }
+        return false;
+    }
+
+    public bool ImportLyrics(string content)
+    {
+        if (Track is not { } track || content.Length > 256_000) return false;
+        var lines = from line in content.Split('\n')
+            let stamps = Timestamp.Matches(line)
+            where stamps.Count > 0
+            let text = line[(stamps[^1].Index + stamps[^1].Length)..].Trim()
+            where text.Length > 0
+            from Match stamp in stamps
+            let fraction = stamp.Groups[3].Value.PadRight(3, '0')
+            let at = TimeSpan.FromMinutes(int.Parse(stamp.Groups[1].Value, CultureInfo.InvariantCulture)) +
+                     TimeSpan.FromSeconds(int.Parse(stamp.Groups[2].Value, CultureInfo.InvariantCulture)) +
+                     TimeSpan.FromMilliseconds(int.Parse(fraction, CultureInfo.InvariantCulture))
+            orderby at
+            select (at, text);
+        var cues = lines.Take(5000).ToArray();
+        if (cues.Length == 0) return false;
+        _lines = cues;
+        _lyricTrack = track.Id;
+        _positionSampledAt = DateTimeOffset.Now;
+        RebuildLyricLines();
+        RefreshLyrics();
+        return true;
+    }
+
+    public TimeSpan? CurrentLyricPosition => HasPlayableLyric ? _lyricAt : null;
+
+    public void AdvanceLyricClock(DateTimeOffset now, bool animateBars = true)
+    {
+        if (Track is not { Playing: true } track) return;
+        var phase = ProjectedPosition(now).TotalSeconds * 9.2;
+        if (!animateBars)
+        {
+            MusicBarOneHeight = 4;
+            MusicBarTwoHeight = 7;
+            MusicBarThreeHeight = 5;
+        }
+        else
+        {
+            MusicBarOneHeight = Math.Round(3 + Math.Abs(Math.Sin(phase)) * 7, 1);
+            MusicBarTwoHeight = Math.Round(4 + Math.Abs(Math.Sin(phase + 1.8)) * 8, 1);
+            MusicBarThreeHeight = Math.Round(3 + Math.Abs(Math.Sin(phase + 3.2)) * 7, 1);
+        }
+        if (track.Id == _lyricTrack) RefreshLyrics(now);
+    }
+
+    private TimeSpan ProjectedPosition(DateTimeOffset now)
+    {
+        if (Track is not { } track) return TimeSpan.Zero;
+        var position = track.Position;
+        if (track.Playing && track.Duration > TimeSpan.Zero)
+        {
+            var delta = now - _positionSampledAt;
+            if (delta > TimeSpan.Zero && delta < TimeSpan.FromSeconds(2)) position += delta;
+            position += LyricLead;
+        }
+        if (track.Duration > TimeSpan.Zero) position = TimeSpan.FromTicks(Math.Clamp(position.Ticks, 0, track.Duration.Ticks));
+        return position;
+    }
+
+    private void RefreshLyrics(DateTimeOffset? at = null)
+    {
+        _lyricAt = null;
+        if (Track is { } track && track.Id == _lyricTrack)
+        {
+            var position = ProjectedPosition(at ?? DateTimeOffset.Now);
+            var line = Array.FindLastIndex(_lines, l => l.At <= position);
+            if (line >= 0)
+            {
+                _lyricAt = _lines[line].At;
+                LyricText = _lines[line].Text;
+                NextLyricText = line + 1 < _lines.Length ? _lines[line + 1].Text : "";
+                var next = line + 1 < _lines.Length ? _lines[line + 1].At : (track.Duration > _lines[line].At ? track.Duration : _lines[line].At + TimeSpan.FromSeconds(5));
+                var span = next - _lines[line].At;
+                LyricProgress = span > TimeSpan.Zero ? Math.Clamp((position - _lines[line].At) / span, 0, 1) : 1;
+                UpdateLyricLineStates(line);
+            }
+            else
+            {
+                LyricText = "Menunggu baris pertama…";
+                NextLyricText = _lines.Length > 0 ? _lines[0].Text : "";
+                LyricProgress = 0;
+                UpdateLyricLineStates(-1);
+            }
+        }
+        else
+        {
+            LyricText = "Mencari lirik untuk lagu ini…";
+            NextLyricText = "";
+            LyricProgress = 0;
+            UpdateLyricLineStates(-1);
+        }
+        OnPropertyChanged(nameof(HasPlayableLyric));
+        OnPropertyChanged(nameof(HasActiveLyric));
+        OnPropertyChanged(nameof(ShowPillLyric));
+        OnPropertyChanged(nameof(LyricsSource));
+    }
+
+    private void RebuildLyricLines()
+    {
+        LyricLines.Clear();
+        for (var i = 0; i < _lines.Length; i++)
+            LyricLines.Add(new IslandLyricLine(i, _lines[i].At, _lines[i].Text));
+        LyricActiveIndex = -1;
+    }
+
+    private void UpdateLyricLineStates(int active)
+    {
+        if (active == LyricActiveIndex) return;
+        LyricActiveIndex = active;
+        for (var i = 0; i < LyricLines.Count; i++)
+        {
+            var item = LyricLines[i];
+            item.IsActive = i == active;
+            item.IsPast = active >= 0 && i < active;
+        }
+    }
+}
