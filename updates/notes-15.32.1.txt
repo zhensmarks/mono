@@ -1,0 +1,5 @@
+Lirik pill dan panel lirik kini berisi warna mengikuti lagu (karaoke)
+Lirik panjang dibungkus ke baris baru (wrap), tidak dipotong
+Hover saat lagu main hanya melebar di pill; klik area kosong untuk buka
+Area mode garis 44x8: hover/klik hanya di garis, tak mengganggu area lain
+Tombol Lirik saja dan ukuran Compact/Normal/Large diperbaiki
