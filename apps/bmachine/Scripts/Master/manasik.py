@@ -192,9 +192,19 @@ oLink.Save
                 # manifest -> snap.bat tidak hapus apa pun.
                 _manifest = globals().get("MANIFEST_PATH") or ""
                 bat_file_path = os.path.join(final_output_folder, "snap.bat")
-                if not os.path.exists(bat_file_path):
+                # snap.bat lama (sebelum dukungan folder BAHAN) harus digenerate ulang:
+                # cek penanda versi di isi file, bukan cuma keberadaan file.
+                _bat_lama = ""
+                if os.path.exists(bat_file_path):
+                    try:
+                        with open(bat_file_path, "r", encoding="utf-8", errors="ignore") as _bf:
+                            _bat_lama = _bf.read()
+                    except Exception:
+                        _bat_lama = ""
+                if ":: SNAP-BAT-V2" not in _bat_lama:
                     bat_content = f"""@echo off
 setlocal EnableDelayedExpansion
+:: SNAP-BAT-V2 (folder BAHAN -> root event, hasil -> #OKE USER)
 for /F %%a in ('echo prompt $E ^| cmd') do set "ESC=%%a"
 chcp 65001 >nul
 title SNAP PORTAL
@@ -259,6 +269,20 @@ for /d %%D in (*) do (
     set /a current+=1
     echo !ESC![93m  [ PENGIRIMAN !current! / !count! ]!ESC![0m
     echo   Folder : "%%~nxD"
+
+    rem Folder BAHAN (nama mengandung "BAHAN", huruf besar/kecil) TIDAK
+    rem ikut masuk ke #OKE <USER>. Bahan dipindah ke ROOT event, yaitu
+    rem folder induk dari #OKE, contoh:
+    rem   \\delapanmataair\Editor 2\#BACKUP EDITING 2026-2027\04 OKTOBER 2026\CIANJUR (SURYA)\20. RA KHODIJAH AMMA WAAS
+    rem sedangkan hasil OKE tetap ke ...\#OKE <USER>\<folder>.
+    set "NAMA_FOLDER=%%~nxD"
+    set "DEST_DIR={oke_user_folder}"
+    rem Deteksi kata "BAHAN" beserta typo yang sering muncul: cocok kalau
+    rem nama folder memuat BAH / BHAN (BAHAN, BAHN, BHAN, BAHAM, BAHAN2, ...).
+    if not "!NAMA_FOLDER:BAH=!"=="!NAMA_FOLDER!" set "DEST_DIR={oke_dest_path}"
+    if not "!NAMA_FOLDER:BHAN=!"=="!NAMA_FOLDER!" set "DEST_DIR={oke_dest_path}"
+    echo   Tujuan : "!DEST_DIR!"
+
     <nul set /p "=!ESC![3GStatus : Sedang memindahkan "
     
     if exist "%TEMP%\\stop_spin" del "%TEMP%\\stop_spin"
@@ -266,7 +290,7 @@ for /d %%D in (*) do (
     
     pushd "%%D"
     if !ERRORLEVEL! EQU 0 (
-        robocopy . "{oke_user_folder}\\%%~nxD" /E /MOVE /IS /R:3 /W:2 /NJH /NJS /NDL /NFL /NC /NS /NP >nul
+        robocopy . "!DEST_DIR!\\%%~nxD" /E /MOVE /IS /R:3 /W:2 /NJH /NJS /NDL /NFL /NC /NS /NP >nul
         set ROBO_ERR=!ERRORLEVEL!
         popd
         
@@ -345,7 +369,7 @@ del "%~f0"
                     except Exception as e:
                         print(f"  - [ERROR] Gagal membuat file batch: {e}")
                 else:
-                    print(f"  - File batch '{os.path.basename(bat_file_path)}' sudah ada, dilewati.")
+                    print(f"  - File batch '{os.path.basename(bat_file_path)}' sudah versi terbaru, dilewati.")
 
     except Exception as e:
         print(f"[ERROR] Terjadi kesalahan saat membuat shortcut di output lokal: {e}", file=sys.stderr)
