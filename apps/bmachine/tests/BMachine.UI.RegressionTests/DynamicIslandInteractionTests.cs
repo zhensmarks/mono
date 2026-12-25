@@ -307,6 +307,25 @@ public class DynamicIslandInteractionTests
     }
 
     [AvaloniaFact]
+    public void PillShowsUpcomingLyricBeforeTheFirstTimestamp()
+    {
+        var vm = new DynamicIslandViewModel { IsExpanded = false, IsLine = false, ShowDailyTools = true };
+        vm.Track = new BMachine.UI.Services.IslandTrack("pill-intro", "Intro Song", "Artist", TimeSpan.Zero,
+            TimeSpan.FromMinutes(2), true, false, true, true, true);
+        Assert.True(vm.ImportLyrics("[00:30.00]First line\n[00:40.00]Second line"));
+        var surface = new DynamicIslandSurface { DataContext = vm };
+        var window = new Window { Content = surface, Width = vm.SurfaceWidth, Height = vm.SurfaceHeight };
+        try
+        {
+            window.Show();
+            Assert.True(surface.FindControl<TextBlock>("Part_PillLyric")!.IsEffectivelyVisible);
+            Assert.Equal("First line", surface.FindControl<TextBlock>("Part_PillLyric")!.Text);
+            Assert.Equal("Second line", surface.FindControl<TextBlock>("Part_PillNextLyric")!.Text);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public void ExpandedMusicUsesOneIslandSurfaceAndGivesLyricsTheMainCanvas()
     {
         var vm = new DynamicIslandViewModel { IsExpanded = true, DailyPage = "media", ShowDailyTools = true };

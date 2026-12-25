@@ -1,0 +1,3 @@
+Pill lirik: tampil sejak intro, bukan hanya setelah baris pertama
+Gagal ambil lirik tidak lagi di-cache sebagai "tidak ada lirik"
+Pencarian lirik LRCLIB dicoba ulang dengan timeout lebih longgar

@@ -1,0 +1,171 @@
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using BMachine.UI.Controls;
+using BMachine.UI.ViewModels;
+using Xunit;
+
+namespace BMachine.UI.RegressionTests;
+
+public sealed class DynamicIslandDailyToolsTests
+{
+    [AvaloniaFact]
+    public void IdlePillHasCompactMarkAndNoOpenButtonButClickModeDoes()
+    {
+        var vm = new DynamicIslandViewModel { InteractionMode = "Hover" };
+        var surface = new DynamicIslandSurface { DataContext = vm };
+        var window = new Window { Content = surface };
+        try
+        {
+            window.Show();
+            Assert.True(surface.FindControl<Grid>("Part_IdleClock")?.IsEffectivelyVisible);
+            Assert.Null(surface.FindControl<Grid>("Part_Eyes"));
+            Assert.False(surface.FindControl<Button>("Part_ClickOpen")?.IsEffectivelyVisible);
+            vm.InteractionMode = "Click";
+            Assert.True(surface.FindControl<Button>("Part_ClickOpen")?.IsEffectivelyVisible);
+        }
+        finally { window.Close(); }
+    }
+
+    [Fact]
+    public void PlaybackWakesLineAndKeepsPillAfterHoverPanelCloses()
+    {
+        var vm = new DynamicIslandViewModel { IsLine = true };
+        var now = new DateTime(2026, 12, 24, 12, 0, 0);
+        vm.Track = new BMachine.UI.Services.IslandTrack("first", "Example", "Artist", TimeSpan.Zero,
+            TimeSpan.FromMinutes(1), true, true, true, true, true);
+        Assert.True(vm.IsPill);
+        vm.PointerEntered(now);
+        vm.PointerExited(now);
+        vm.CheckAutoHide(now.AddSeconds(1));
+        Assert.True(vm.IsPill);
+        vm.CheckAutoHide(now.AddMinutes(1));
+        Assert.False(vm.IsLine);
+        vm.Track = vm.Track with { Playing = false };
+        vm.CheckAutoHide(now.AddMinutes(1));
+        Assert.True(vm.IsLine);
+    }
+
+    [Fact]
+    public void LocalLyricsFollowTrackPositionAndDoNotCarryOverToAnotherSong()
+    {
+        var vm = new DynamicIslandViewModel();
+        var track = new BMachine.UI.Services.IslandTrack("first", "Example", "Artist", TimeSpan.FromSeconds(7),
+            TimeSpan.FromMinutes(1), true, true, true, true, true);
+        vm.Track = track;
+        Assert.True(vm.ImportLyrics("[00:04.00]First example\n[00:10.50]Second example"));
+        Assert.Equal("First example", vm.LyricText);
+        vm.Track = track with { Position = TimeSpan.FromSeconds(11) };
+        Assert.Equal(TimeSpan.FromSeconds(10.5), vm.CurrentLyricPosition);
+        Assert.Equal("Second example", vm.LyricText);
+        vm.Track = track with { Id = "second" };
+        Assert.Null(vm.CurrentLyricPosition);
+        Assert.DoesNotContain("example", vm.LyricText);
+    }
+
+    [Fact]
+    public async Task FindsUniqueLocalLyricsByTitleAndArtistFromSelectedFolder()
+    {
+        var folder = System.IO.Path.Combine(AppContext.BaseDirectory, $"island-lyrics-test-{Guid.NewGuid():N}");
+        System.IO.Directory.CreateDirectory(folder);
+        try
+        {
+            await System.IO.File.WriteAllTextAsync(System.IO.Path.Combine(folder, "Artist - Example.lrc"), "[00:02.00]Local fixture");
+            await System.IO.File.WriteAllTextAsync(System.IO.Path.Combine(folder, "Example.lrc"), "[00:02.00]Unqualified fixture");
+            var vm = new DynamicIslandViewModel { LyricFolder = folder };
+            vm.Track = new BMachine.UI.Services.IslandTrack("first", "Example", "Artist", TimeSpan.FromSeconds(3),
+                TimeSpan.FromMinutes(1), true, true, true, true, true);
+            Assert.True(await vm.AutoMatchLyricsAsync());
+            Assert.Equal("Local fixture", vm.LyricText);
+            vm.Track = vm.Track with { Id = "different", Title = "Missing track" };
+            Assert.False(await vm.AutoMatchLyricsAsync());
+            Assert.False(vm.HasActiveLyric);
+        }
+        finally { System.IO.Directory.Delete(folder, true); }
+    }
+
+    [Fact]
+    public void DashboardMetersUseRealFocusAndWaterProgress()
+    {
+        var tools = new DynamicIslandTools();
+        var now = new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
+        var focus = typeof(DynamicIslandTools).GetProperty("FocusProgress");
+        var water = typeof(DynamicIslandTools).GetProperty("WaterProgress");
+        Assert.NotNull(focus);
+        Assert.NotNull(water);
+        tools.ToggleFocus(now);
+        tools.ScheduleWater(now, 10);
+        tools.Refresh(now.AddMinutes(5));
+        Assert.Equal(.8, (double)focus.GetValue(tools)!, 3);
+        Assert.Equal(.5, (double)water.GetValue(tools)!, 3);
+        tools.ToggleFocus(now.AddMinutes(5));
+        tools.Refresh(now.AddMinutes(10));
+        Assert.Equal(.8, (double)focus.GetValue(tools)!, 3);
+        Assert.Equal(1, (double)water.GetValue(tools)!, 3);
+    }
+
+    [Fact]
+    public void LyricClockSwitchesBetweenMediaSamplesWithSmallLead()
+    {
+        var vm = new DynamicIslandViewModel();
+        var anchor = DateTimeOffset.Now;
+        vm.Track = new BMachine.UI.Services.IslandTrack("sync", "Example", "Artist", TimeSpan.FromSeconds(10),
+            TimeSpan.FromSeconds(60), true, false, true, true, true);
+        Assert.True(vm.ImportLyrics("[00:10.00]First example\n[00:12.00]Second example\n[00:20.00]Third example"));
+        Assert.Equal("First example", vm.LyricText);
+        vm.AdvanceLyricClock(anchor.AddSeconds(1));
+        Assert.Equal("First example", vm.LyricText);
+        Assert.InRange(vm.LyricProgress, 0.4, 0.75);
+        vm.AdvanceLyricClock(anchor.AddSeconds(2));
+        Assert.Equal("Second example", vm.LyricText);
+        Assert.Equal("Third example", vm.NextLyricText);
+    }
+
+    [Fact]
+    public void FocusPresetChangesTimerAndResetRestoresDefault()
+    {
+        var tools = new DynamicIslandTools();
+        tools.SetFocusMinutes(45);
+        Assert.Equal("45:00", tools.FocusTime);
+        Assert.Contains("45", tools.FocusPhase);
+        tools.ToggleFocus(DateTimeOffset.UnixEpoch);
+        tools.Refresh(DateTimeOffset.UnixEpoch.AddMinutes(45));
+        Assert.False(tools.FocusRunning);
+        Assert.Contains("istirahat", tools.FocusPhase);
+        tools.ResetFocus();
+        Assert.Equal("25:00", tools.FocusTime);
+        Assert.False(tools.FocusRunning);
+    }
+
+    [Fact]
+    public async Task OnlineLyricsAreFetchedAutomaticallyForNewTrackWhenLocalFolderMissing()
+    {
+        var vm = new DynamicIslandViewModel();
+        vm.OnlineLyricsFetcher = _ => Task.FromResult<BMachine.UI.Services.IslandLyricsResult?>(
+            new("[00:01.00]Fetched lyric", "QQ Music"));
+        vm.Track = new BMachine.UI.Services.IslandTrack("online", "Example", "Artist", TimeSpan.FromSeconds(2),
+            TimeSpan.FromMinutes(1), true, true, true, true, true);
+        Assert.True(await vm.AutoMatchLyricsAsync());
+        Assert.Equal("Fetched lyric", vm.LyricText);
+        Assert.Equal("QQ Music", vm.LyricsSource);
+    }
+
+    [Fact]
+    public void RuntimeToolsAdvanceFocusAndWaterFromDeadlines()
+    {
+        var vm = new DynamicIslandViewModel();
+        var now = new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
+        var tools = vm.GetType().GetProperty("Tools")?.GetValue(vm);
+        Assert.NotNull(tools);
+        void Call(string name, params object[] args) => tools.GetType().GetMethod(name)!.Invoke(tools, args);
+        string? Value(string name) => (string?)tools.GetType().GetProperty(name)!.GetValue(tools);
+        Call("ToggleFocus", now);
+        Call("Refresh", now.AddSeconds(5));
+        Assert.Equal("24:55", Value("FocusTime"));
+        Call("ToggleFocus", now.AddSeconds(5));
+        Call("Refresh", now.AddMinutes(5));
+        Assert.Equal("24:55", Value("FocusTime"));
+        Call("ScheduleWater", now, 10);
+        Call("Refresh", now.AddMinutes(10));
+        Assert.Equal("Waktunya minum", Value("WaterStatus"));
+    }
+}

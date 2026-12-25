@@ -1,0 +1,3 @@
+Perbaiki crash "new guard page for the stack" saat dialog update terbuka (binding teks Run dua arah)
+Sistem lirik universal: LRCLIB, NetEase, dan QQ Music dicari paralel; sumber pertama yang dapat dipakai menang
+Pill lirik tampil sejak intro, dan kegagalan ambil lirik tidak lagi disimpan sebagai "tidak ada lirik"

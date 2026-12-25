@@ -20,10 +20,12 @@ public partial class DynamicIslandViewModel
     partial void OnInteractionModeChanged(string value) => OnPropertyChanged(nameof(IsClickMode));
     public IIslandMediaSource? MediaSource { get; set; }
     public string? LyricFolder { get; set; }
-    public Func<IslandTrack, Task<string?>>? OnlineLyricsFetcher { get; set; } = IslandLyricsClient.FetchAsync;
+    public Func<IslandTrack, Task<IslandLyricsResult?>>? OnlineLyricsFetcher { get; set; } = IslandLyricsClient.FetchAsync;
     [ObservableProperty] private string _lyricsSource = "";
     public bool HasActiveLyric => _lyricAt.HasValue;
-    public bool ShowPillLyric => Track is not null && HasActiveLyric;
+    public bool HasLyrics => Track is not null && _lyricTrack == Track.Id && _lines.Length > 0;
+    // Pill menampilkan lirik kapan pun lagu punya lirik (termasuk intro sebelum baris pertama).
+    public bool ShowPillLyric => HasLyrics;
     [ObservableProperty] private bool _showDailyTools;
     [ObservableProperty] private string _dailyPage = "";
     [ObservableProperty] private bool _lyricsOnly;
@@ -44,6 +46,8 @@ public partial class DynamicIslandViewModel
     private (TimeSpan At, string Text)[] _lines = [];
     private string? _lyricTrack;
     private TimeSpan? _lyricAt;
+    private bool _notifiedActiveLyric;
+    private bool _notifiedPillLyric;
     public ObservableCollection<IslandLyricLine> LyricLines { get; } = [];
     [ObservableProperty] private int _lyricActiveIndex = -1;
     private static readonly Regex Timestamp = new(@"\[(\d{1,4}):([0-5]\d)(?:[.:](\d{1,3}))?\]", RegexOptions.CultureInvariant);
@@ -143,7 +147,11 @@ public partial class DynamicIslandViewModel
         {
             pending.Add(Task.Run(async () =>
             {
-                try { return (await fetch(original), "LRCLIB"); }
+                try
+                {
+                    var found = await fetch(original);
+                    return found is null ? (null, "") : (found.Text, found.Source);
+                }
                 catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException) { return (null, ""); }
             }));
         }
@@ -247,8 +255,8 @@ public partial class DynamicIslandViewModel
             }
             else
             {
-                LyricText = "Menunggu baris pertama…";
-                NextLyricText = _lines.Length > 0 ? _lines[0].Text : "";
+                LyricText = _lines.Length > 0 ? _lines[0].Text : "Menunggu baris pertama…";
+                NextLyricText = _lines.Length > 1 ? _lines[1].Text : "";
                 LyricProgress = 0;
                 UpdateLyricLineStates(-1);
             }
@@ -260,10 +268,20 @@ public partial class DynamicIslandViewModel
             LyricProgress = 0;
             UpdateLyricLineStates(-1);
         }
-        OnPropertyChanged(nameof(HasPlayableLyric));
-        OnPropertyChanged(nameof(HasActiveLyric));
-        OnPropertyChanged(nameof(ShowPillLyric));
-        OnPropertyChanged(nameof(LyricsSource));
+        // Only invalidate bindings when the state actually flips; this runs every animation tick.
+        var active = _lyricAt.HasValue;
+        if (active != _notifiedActiveLyric)
+        {
+            _notifiedActiveLyric = active;
+            OnPropertyChanged(nameof(HasActiveLyric));
+            OnPropertyChanged(nameof(HasPlayableLyric));
+        }
+        var pill = ShowPillLyric;
+        if (pill != _notifiedPillLyric)
+        {
+            _notifiedPillLyric = pill;
+            OnPropertyChanged(nameof(ShowPillLyric));
+        }
     }
 
     private void RebuildLyricLines()

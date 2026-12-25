@@ -185,7 +185,7 @@
                         <StackPanel IsVisible="{Binding ShowPillLyric}" Spacing="1" VerticalAlignment="Center">
                             <TextBlock x:Name="Part_PillLyric" Text="{Binding LyricText}" TextTrimming="CharacterEllipsis"
                                        MaxLines="1" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                            <TextBlock Text="{Binding NextLyricText}" IsVisible="{Binding HasNextLyric}"
+                            <TextBlock x:Name="Part_PillNextLyric" Text="{Binding NextLyricText}" IsVisible="{Binding HasNextLyric}"
                                        TextTrimming="CharacterEllipsis" MaxLines="1" FontSize="9"
                                        Foreground="{DynamicResource TextSecondaryBrush}"/>
                         </StackPanel>
