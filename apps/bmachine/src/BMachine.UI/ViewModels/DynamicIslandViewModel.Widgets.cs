@@ -197,10 +197,8 @@ public partial class DynamicIslandViewModel
     public bool ShowHomeMedia => IsWidgetVisible("home.media");
     public bool ShowHomeFocus => IsWidgetVisible("home.focus");
     public bool ShowHomeSchedule => IsWidgetVisible("home.schedule");
-    public int HomeColumns => ColumnsFor(VisibleCount(IslandWidgets.Home));
 
     public bool ShowWaterReminder => IsWidgetVisible("water.reminder");
-    public int WaterColumns => ColumnsFor(VisibleCount(IslandWidgets.Water));
 
     public bool ShowFilesClipboard => IsWidgetVisible("files.clipboard");
     public bool ShowFilesRecent => IsWidgetVisible("files.recent");
@@ -208,7 +206,6 @@ public partial class DynamicIslandViewModel
 
     public bool ShowMediaPlayer => IsWidgetVisible("media.player");
     public bool ShowMediaLyrics => IsWidgetVisible("media.lyrics");
-    public int MediaColumns => ColumnsFor(VisibleCount(IslandWidgets.Media));
 
     public bool ShowCalendarMonth => IsWidgetVisible("calendar.month");
     public bool ShowCalendarToday => IsWidgetVisible("calendar.today");
@@ -218,11 +215,11 @@ public partial class DynamicIslandViewModel
     {
         foreach (var name in new[]
         {
-            nameof(ShowHomeClock), nameof(ShowHomeMedia), nameof(ShowHomeFocus), nameof(ShowHomeSchedule), nameof(HomeColumns),
-            nameof(ShowWaterReminder), nameof(WaterColumns),
+            nameof(ShowHomeClock), nameof(ShowHomeMedia), nameof(ShowHomeFocus), nameof(ShowHomeSchedule),
+            nameof(ShowWaterReminder),
             nameof(ShowFilesClipboard), nameof(ShowFilesRecent), nameof(FilesColumns),
-            nameof(ShowMediaPlayer), nameof(ShowMediaLyrics), nameof(MediaColumns),
-            nameof(ShowMediaPlayerEffective), nameof(ShowMediaLyricsEffective), nameof(MediaColumnsEffective),
+            nameof(ShowMediaPlayer), nameof(ShowMediaLyrics),
+            nameof(ShowMediaPlayerEffective), nameof(ShowMediaLyricsEffective),
             nameof(ShowCalendarMonth), nameof(ShowCalendarToday), nameof(CalendarColumns)
         }) OnPropertyChanged(name);
     }

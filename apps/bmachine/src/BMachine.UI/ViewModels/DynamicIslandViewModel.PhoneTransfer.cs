@@ -17,8 +17,6 @@ public partial class DynamicIslandViewModel
     [ObservableProperty] private bool _isPhoneTransferActive;
     [ObservableProperty] private string _phoneTransferUrl = "";
     [ObservableProperty] private string _phoneTransferHint = "";
-    [ObservableProperty] private string _phoneShelfSummary = "";
-    [ObservableProperty] private string _phoneInboxSummary = "";
     [ObservableProperty] private Bitmap? _phoneQrBitmap;
     private string? _lastPhoneUrl;
 
@@ -62,21 +60,12 @@ public partial class DynamicIslandViewModel
         {
             var shelf = service.ListShelf();
             var inbox = service.ListInbox();
-            PhoneShelfSummary = LocalizationRuntime.Current?.Format("islandui.transfer.shelfSummary", shelf.Count)
-                ?? $"{shelf.Count} file siap diunduh";
-            PhoneInboxSummary = LocalizationRuntime.Current?.Format("islandui.transfer.inboxSummary", inbox.Count)
-                ?? $"{inbox.Count} file masuk";
             foreach (var file in shelf.Take(40))
                 PhoneFiles.Add(new IslandPhoneFile(file.Name,
                     $"{FormatSize(file.Size)} · {LocText("islandui.transfer.fileShared", "Siap diunduh")}", false));
             foreach (var file in inbox.Take(40))
                 PhoneFiles.Add(new IslandPhoneFile(file.Name,
                     $"{FormatSize(file.Size)} · {LocText("islandui.transfer.fileFromPhone", "Dari HP")}", true));
-        }
-        else
-        {
-            PhoneShelfSummary = "";
-            PhoneInboxSummary = "";
         }
         OnPropertyChanged(nameof(HasPhoneFiles));
         OnPropertyChanged(nameof(PhoneFilesSummary));

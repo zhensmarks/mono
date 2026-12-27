@@ -359,7 +359,7 @@
 
                         <!-- AIR: halaman sendiri — pengingat minum tidak lagi digabung dengan timer fokus. -->
                         <Grid x:Name="Part_WaterPage" IsVisible="{Binding IsWaterPage}">
-                            <Border x:Name="Part_WaterHub" Classes="islandCard" Padding="14,8" Margin="4">
+                            <Border x:Name="Part_WaterHub" IsVisible="{Binding ShowWaterReminder}" Classes="islandCard" Padding="14,8" Margin="4">
                                 <Grid RowDefinitions="Auto,*,Auto" RowSpacing="4">
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" VerticalAlignment="Center">
