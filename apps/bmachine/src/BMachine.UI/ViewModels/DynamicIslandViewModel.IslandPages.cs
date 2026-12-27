@@ -47,6 +47,8 @@ public partial class DynamicIslandViewModel
         foreach (var toggle in WidgetToggles) toggle.RefreshLabel();
         OnPropertyChanged(nameof(PageChoiceList));
         OnPropertyChanged(nameof(AvailablePages));
+        OnPropertyChanged(nameof(FocusCustomLabel));
+        OnPropertyChanged(nameof(PhoneFilesSummary));
         OnPropertyChanged(nameof(CalendarMonthLabel));
         OnPropertyChanged(nameof(CalendarTodayLabel));
         OnPropertyChanged(nameof(CalendarTodayMonth));
@@ -59,6 +61,14 @@ public partial class DynamicIslandViewModel
     {
         if (e.PropertyName is nameof(DynamicIslandTools.FocusRunning) or nameof(DynamicIslandTools.WaterReminderDue))
             OnPropertyChanged(nameof(HasIslandAlerts));
+        if (e.PropertyName is nameof(DynamicIslandTools.FocusIntervalMinutes))
+        {
+            OnPropertyChanged(nameof(FocusPreset15Active));
+            OnPropertyChanged(nameof(FocusPreset25Active));
+            OnPropertyChanged(nameof(FocusPreset50Active));
+            OnPropertyChanged(nameof(FocusPresetCustomActive));
+            OnPropertyChanged(nameof(FocusCustomLabel));
+        }
     }
 
     public ObservableCollection<IslandCalendarDay> CalendarDays { get; } = [];

@@ -153,13 +153,13 @@ public sealed class DynamicIslandTests
         Assert.Equal(DynamicIslandAppearance.TopRight, service.ViewModel.Position);
         Assert.Equal(DynamicIslandAppearance.SizeCompact, service.ViewModel.Size);
         Assert.Equal(DynamicIslandAppearance.ContentFull, service.ViewModel.Content);
-        Assert.Equal(new[] { "media", "home", "calendar" }, service.ViewModel.PinnedPages.Select(page => page.Id));
+        Assert.Equal(new[] { "media", "home", "calendar", "water", "transfer" }, service.ViewModel.PinnedPages.Select(page => page.Id));
         Assert.False(service.ViewModel.AutoHide);
         Assert.Equal(0.8, service.ViewModel.Opacity, 3);
 
         service.ViewModel.MovePinnedPage("calendar", 0);
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        Assert.Equal("calendar,media,home", await db.GetAsync<string>(IslandPageCatalog.SettingKey));
+        Assert.Equal("calendar,media,home,water,transfer", await db.GetAsync<string>(IslandPageCatalog.SettingKey));
 
         await service.SetPositionAsync(DynamicIslandAppearance.TopLeft);
         Assert.Equal(DynamicIslandAppearance.TopLeft, await db.GetAsync<string>(DynamicIslandAppearance.PositionKey));

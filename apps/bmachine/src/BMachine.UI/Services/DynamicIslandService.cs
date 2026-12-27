@@ -78,6 +78,14 @@ public sealed class DynamicIslandService :
         _vm.LyricFolder = await database.GetAsync<string>(LyricFolderKey);
         var widgets = await database.GetAsync<string>(IslandWidgets.SettingKey);
         var pinnedPages = await database.GetAsync<string>(IslandPageCatalog.SettingKey);
+        var pagesVersionRaw = await database.GetAsync<string>(IslandPageCatalog.VersionKey);
+        var pagesVersion = int.TryParse(pagesVersionRaw, out var parsedPagesVersion) ? parsedPagesVersion : 0;
+        if (pagesVersion < IslandPageCatalog.CurrentVersion)
+        {
+            pinnedPages = IslandPageCatalog.MigratePinned(pinnedPages, pagesVersion);
+            await database.SetAsync(IslandPageCatalog.SettingKey, pinnedPages);
+            await database.SetAsync(IslandPageCatalog.VersionKey, IslandPageCatalog.CurrentVersion.ToString());
+        }
         var enabled = DynamicIslandAppearance.ParseEnabled(await database.GetAsync<string>(DynamicIslandAppearance.SettingKey));
         var position = DynamicIslandAppearance.NormalizePosition(await database.GetAsync<string>(DynamicIslandAppearance.PositionKey));
         var size = DynamicIslandAppearance.NormalizeSize(await database.GetAsync<string>(DynamicIslandAppearance.SizeKey));

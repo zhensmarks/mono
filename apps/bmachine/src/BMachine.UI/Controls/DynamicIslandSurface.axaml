@@ -304,62 +304,83 @@
                             </Border>
                         </Grid>
 
-                        <!-- MEJA: satu countdown besar, controls on-demand, reminder sebagai konteks sekunder. -->
+                        <!-- FOKUS: halaman sendiri — timer besar, preset durasi, satu aksi utama. -->
                         <Grid x:Name="Part_DeskPage" IsVisible="{Binding IsDeskPage}">
-                            <Border x:Name="Part_DeskHub" Classes="islandCard" Padding="16,12" Margin="4">
-                                <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <StackPanel Spacing="1" VerticalAlignment="Center">
-                                            <TextBlock Classes="islandLabel" Text="{loc:Loc Key=islandui.focus.heading}"/>
-                                            <TextBlock x:Name="Part_FocusPhase" Text="{Binding Tools.FocusPhase}" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                        </StackPanel>
-                                        <Button x:Name="Part_FocusDurationButton" Grid.Column="1" Classes="islandChip" Click="OnFocusDurationClick"
-                                                AutomationProperties.Name="{loc:Loc Key=islandui.focus.duration.accessibility}">
-                                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                                <TextBlock x:Name="Part_FocusDurationLabel" Text="{Binding Tools.FocusIntervalLabel}" FontSize="9"/>
-                                                <PathIcon Data="{StaticResource IconChevronDown}" Width="10" Height="10"/>
+                            <Border x:Name="Part_DeskHub" Classes="islandCard" Padding="14,8" Margin="4">
+                                <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="4">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" VerticalAlignment="Center">
+                                            <TextBlock Classes="islandLabel" Text="{loc:Loc Key=islandui.focus.heading}" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="1" x:Name="Part_FocusPhase" Text="{Binding Tools.FocusPhase}" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1" HorizontalAlignment="Left"/>
+                                        </Grid>
+                                        <Button x:Name="Part_FocusReset" Grid.Column="1" Classes="islandChip" Click="OnFocusReset" Padding="7,0"
+                                                ToolTip.Tip="{loc:Loc Key=islandui.focus.resetTip}" AutomationProperties.Name="{loc:Loc Key=islandui.focus.resetTip}">
+                                            <StackPanel Orientation="Horizontal" Spacing="3">
+                                                <PathIcon Data="{StaticResource IconRefresh}" Width="10" Height="10"/>
+                                                <TextBlock Text="{loc:Loc Key=islandui.focus.reset}" FontSize="8"/>
                                             </StackPanel>
                                         </Button>
                                     </Grid>
 
-                                    <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="14" IsVisible="{Binding ShowDeskFocus}">
-                                        <StackPanel VerticalAlignment="Center" Spacing="8">
-                                            <TextBlock x:Name="Part_FocusTimeDisplay" Classes="mono" Text="{Binding Tools.FocusTime}"
-                                                       FontSize="42" FontWeight="SemiBold" LetterSpacing="-1.6"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                            <local:IslandProgressTrack x:Name="Part_FocusProgress" Height="4" Level="{Binding Tools.FocusProgress}"
-                                                                       Ink="{DynamicResource AccentColorBrush}" Track="{DynamicResource SeparatorBrush}"/>
-                                        </StackPanel>
-                                        <Button x:Name="Part_FocusPrimaryAction" Grid.Column="1" Classes="islandAction primaryAction"
-                                                Click="OnFocusToggle" MinWidth="78" Height="34"
-                                                AutomationProperties.Name="{Binding Tools.FocusActionLabel}">
-                                            <StackPanel Orientation="Horizontal" Spacing="5">
-                                                <Panel Width="13" Height="13">
-                                                    <PathIcon IsVisible="{Binding !Tools.FocusRunning}" Data="{StaticResource IconPlayerPlay}" Width="13" Height="13"/>
-                                                    <PathIcon IsVisible="{Binding Tools.FocusRunning}" Data="{StaticResource IconPlayerPause}" Width="13" Height="13"/>
-                                                </Panel>
-                                                <TextBlock x:Name="Part_FocusActionLabel" Text="{Binding Tools.FocusActionLabel}" FontSize="10" VerticalAlignment="Center"/>
-                                            </StackPanel>
-                                        </Button>
-                                    </Grid>
-
-                                    <Border x:Name="Part_WaterPanel" Grid.Row="2" IsVisible="{Binding ShowDeskWater}"
-                                            BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,0">
-                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                                            <PathIcon Data="{StaticResource IconDroplet}" Width="13" Height="13"
-                                                      Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
-                                            <Grid Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="6" VerticalAlignment="Center">
-                                                <TextBlock x:Name="Part_WaterHeading" Classes="islandLabel" Text="{loc:Loc Key=islandui.water.heading}"/>
-                                                <TextBlock Grid.Column="1" x:Name="Part_WaterRemaining" Text="{Binding Tools.WaterRemainingText}"
-                                                           TextTrimming="CharacterEllipsis" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                            </Grid>
-                                            <Button x:Name="Part_WaterSetButton" Grid.Column="2" Classes="islandChip" Click="OnWaterOptionsClick"
-                                                    AutomationProperties.Name="{loc:Loc Key=islandui.water.interval.accessibility}">
-                                                <StackPanel Orientation="Horizontal" Spacing="4">
-                                                    <TextBlock x:Name="Part_WaterIntervalLabel" Text="{Binding Tools.WaterIntervalLabel}" FontSize="9"/>
-                                                    <PathIcon Data="{StaticResource IconChevronDown}" Width="10" Height="10"/>
-                                                </StackPanel>
+                                    <Border Grid.Row="1" Classes="islandSegTrack">
+                                        <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="2">
+                                            <Button x:Name="Part_FocusPreset15" Grid.Column="0" Classes="islandSeg" Classes.active="{Binding FocusPreset15Active}" Tag="15" Click="OnFocusPresetClick" Content="15m" AutomationProperties.Name="15 menit"/>
+                                            <Button x:Name="Part_FocusPreset25" Grid.Column="1" Classes="islandSeg" Classes.active="{Binding FocusPreset25Active}" Tag="25" Click="OnFocusPresetClick" Content="25m" AutomationProperties.Name="25 menit"/>
+                                            <Button x:Name="Part_FocusPreset50" Grid.Column="2" Classes="islandSeg" Classes.active="{Binding FocusPreset50Active}" Tag="50" Click="OnFocusPresetClick" Content="50m" AutomationProperties.Name="50 menit"/>
+                                            <Button x:Name="Part_FocusDurationButton" Grid.Column="3" Classes="islandSeg" Classes.active="{Binding FocusPresetCustomActive}" Click="OnFocusDurationClick"
+                                                    AutomationProperties.Name="{loc:Loc Key=islandui.focus.duration.accessibility}">
+                                                <TextBlock x:Name="Part_FocusDurationLabel" Text="{Binding FocusCustomLabel}" FontSize="10"/>
                                             </Button>
+                                        </Grid>
+                                    </Border>
+
+                                    <StackPanel Grid.Row="2" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="5">
+                                        <TextBlock x:Name="Part_FocusTimeDisplay" Classes="mono" Text="{Binding Tools.FocusTime}"
+                                                   FontSize="48" FontWeight="SemiBold" LetterSpacing="-2" HorizontalAlignment="Center"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                        <local:IslandProgressTrack x:Name="Part_FocusProgress" Height="4" Width="260" Level="{Binding Tools.FocusProgress}"
+                                                                   Ink="{DynamicResource AccentColorBrush}" Track="{DynamicResource SeparatorBrush}"/>
+                                    </StackPanel>
+
+                                    <Button x:Name="Part_FocusPrimaryAction" Grid.Row="3" Classes="islandAction primaryAction"
+                                            Click="OnFocusToggle" MinWidth="148" Height="34" HorizontalAlignment="Center"
+                                            AutomationProperties.Name="{Binding Tools.FocusActionLabel}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <Panel Width="13" Height="13">
+                                                <PathIcon IsVisible="{Binding !Tools.FocusRunning}" Data="{StaticResource IconPlayerPlay}" Width="13" Height="13"/>
+                                                <PathIcon IsVisible="{Binding Tools.FocusRunning}" Data="{StaticResource IconPlayerPause}" Width="13" Height="13"/>
+                                            </Panel>
+                                            <TextBlock x:Name="Part_FocusActionLabel" Text="{Binding Tools.FocusActionLabel}" FontSize="10" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                </Grid>
+                            </Border>
+                        </Grid>
+
+                        <!-- AIR: halaman sendiri — pengingat minum tidak lagi digabung dengan timer fokus. -->
+                        <Grid x:Name="Part_WaterPage" IsVisible="{Binding IsWaterPage}">
+                            <Border x:Name="Part_WaterHub" Classes="islandCard" Padding="14,8" Margin="4">
+                                <Grid RowDefinitions="Auto,*,Auto" RowSpacing="4">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" VerticalAlignment="Center">
+                                            <TextBlock x:Name="Part_WaterHeading" Classes="islandLabel" Text="{loc:Loc Key=islandui.water.heading}" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="1" x:Name="Part_WaterStatus" Text="{Binding Tools.WaterStatus}" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1" HorizontalAlignment="Left"/>
+                                        </Grid>
+                                        <Button x:Name="Part_WaterClear" Grid.Column="1" Classes="islandChip" Click="OnWaterClear" IsVisible="{Binding Tools.WaterPending}"
+                                                Content="{loc:Loc Key=islandui.water.clear}" Padding="8,0"/>
+                                    </Grid>
+                                    <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="4">
+                                        <PathIcon Data="{StaticResource IconDroplet}" Width="26" Height="26" Foreground="{DynamicResource AccentColorBrush}" HorizontalAlignment="Center"/>
+                                        <TextBlock x:Name="Part_WaterRemaining" Text="{Binding Tools.WaterRemainingText}" FontSize="28" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1"/>
+                                        <local:IslandProgressTrack x:Name="Part_WaterProgress" Width="240" Height="4" Level="{Binding Tools.WaterProgress}"
+                                                                   Ink="{DynamicResource AccentColorBrush}" Track="{DynamicResource SeparatorBrush}"/>
+                                    </StackPanel>
+                                    <Border Grid.Row="2" Classes="islandSegTrack">
+                                        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="2">
+                                            <Button x:Name="Part_WaterPreset30" Grid.Column="0" Classes="islandSeg" Classes.active="{Binding Tools.IsWater30Active}" Tag="30" Click="OnWaterPresetClick" Content="{loc:Loc Key=islandui.water.preset30}"/>
+                                            <Button x:Name="Part_WaterPreset60" Grid.Column="1" Classes="islandSeg" Classes.active="{Binding Tools.IsWater60Active}" Tag="60" Click="OnWaterPresetClick" Content="{loc:Loc Key=islandui.water.preset60}"/>
+                                            <Button x:Name="Part_WaterPreset90" Grid.Column="2" Classes="islandSeg" Classes.active="{Binding Tools.IsWater90Active}" Tag="90" Click="OnWaterPresetClick" Content="{loc:Loc Key=islandui.water.preset90}"/>
                                         </Grid>
                                     </Border>
                                 </Grid>
@@ -411,45 +432,92 @@
                                     </ScrollViewer>
                                 </Grid>
                             </Border>
-
-                            <Border Classes="islandCard" Padding="8" Margin="4" IsVisible="{Binding ShowFilesPhone}">
-                                <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="4">
-                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="2">
-                                        <TextBlock Classes="islandLabel" Text="{loc:Loc Key=islandui.transfer.heading}" VerticalAlignment="Center"/>
-                                        <Button Grid.Column="1" x:Name="Part_PhoneToggle" Classes="islandChip" Click="OnPhoneTransferToggle"
-                                                IsVisible="{Binding IsPhoneTransferSupported}" Padding="4,1" ToolTip.Tip="{loc:Loc Key=islandui.transfer.toggleTip}">
-                                            <TextBlock Text="{Binding PhoneTransferToggleLabel}" FontSize="8"/>
-                                        </Button>
-                                    </Grid>
-                                    <Grid Grid.Row="1" RowDefinitions="Auto,Auto" RowSpacing="2">
-                                        <Image x:Name="Part_PhoneQr" Source="{Binding PhoneQrBitmap}" IsVisible="{Binding HasPhoneQr}"
-                                               Width="74" Height="74" Stretch="Uniform" HorizontalAlignment="Center"/>
-                                        <TextBlock Grid.Row="1" Text="{Binding PhoneTransferHint}" IsVisible="{Binding !HasPhoneQr}"
-                                                   Classes="islandMuted" FontSize="8" TextWrapping="Wrap" TextAlignment="Center"/>
-                                        <TextBlock Grid.Row="1" Text="{Binding PhoneTransferUrl}" IsVisible="{Binding HasPhoneQr}"
-                                                   FontSize="7" TextTrimming="CharacterEllipsis" MaxLines="2" TextWrapping="Wrap"
-                                                   HorizontalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                    </Grid>
-                                    <StackPanel Grid.Row="2" VerticalAlignment="Center" Spacing="1">
-                                        <TextBlock Text="{Binding PhoneShelfSummary}" IsVisible="{Binding IsPhoneTransferActive}" FontSize="8"
-                                                   Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
-                                        <TextBlock Text="{Binding PhoneInboxSummary}" IsVisible="{Binding IsPhoneTransferActive}" FontSize="8"
-                                                   Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
-                                    </StackPanel>
-                                    <Grid Grid.Row="3" ColumnDefinitions="*,*" ColumnSpacing="3">
-                                        <Button x:Name="Part_PhoneAdd" Classes="islandChip" Click="OnPhoneAddFile" IsEnabled="{Binding IsPhoneTransferActive}"
-                                                ToolTip.Tip="{loc:Loc Key=islandui.transfer.addFile}" AutomationProperties.Name="{loc:Loc Key=islandui.transfer.addFile}">
-                                            <TextBlock Text="+" FontSize="10"/>
-                                        </Button>
-                                        <Button Grid.Column="1" x:Name="Part_PhoneReset" Classes="islandChip" Click="OnPhoneResetPairing"
-                                                IsVisible="{Binding IsPhoneTransferActive}" ToolTip.Tip="{loc:Loc Key=islandui.transfer.resetPairing}"
-                                                AutomationProperties.Name="{loc:Loc Key=islandui.transfer.resetPairing}">
-                                            <TextBlock Text="{loc:Loc Key=islandui.transfer.resetShort}" FontSize="8"/>
-                                        </Button>
-                                    </Grid>
-                                </Grid>
-                            </Border>
                         </UniformGrid>
+
+                        <!-- TRANSFER HP: halaman sendiri — QR pairing besar di kiri, daftar file di kanan. -->
+                        <Grid x:Name="Part_TransferPage" IsVisible="{Binding IsTransferPage}" RowDefinitions="Auto,*" RowSpacing="6">
+                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5">
+                                <StackPanel Spacing="1" VerticalAlignment="Center">
+                                    <TextBlock Classes="islandLabel" Text="{loc:Loc Key=islandui.transfer.heading}"/>
+                                    <TextBlock x:Name="Part_PhoneStatus" Text="{Binding PhoneTransferHint}" FontSize="9"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxLines="1"/>
+                                </StackPanel>
+                                <Button x:Name="Part_PhoneReset" Grid.Column="1" Classes="islandChip" Click="OnPhoneResetPairing"
+                                        IsVisible="{Binding IsPhoneTransferActive}" ToolTip.Tip="{loc:Loc Key=islandui.transfer.resetPairing}"
+                                        AutomationProperties.Name="{loc:Loc Key=islandui.transfer.resetPairing}"
+                                        Content="{loc:Loc Key=islandui.transfer.resetShort}"/>
+                                <Button x:Name="Part_PhoneToggle" Grid.Column="2" Classes="islandAction primaryAction" Click="OnPhoneTransferToggle"
+                                        IsVisible="{Binding IsPhoneTransferSupported}" ToolTip.Tip="{loc:Loc Key=islandui.transfer.toggleTip}"
+                                        AutomationProperties.Name="{Binding PhoneTransferToggleLabel}">
+                                    <TextBlock Text="{Binding PhoneTransferToggleLabel}" FontSize="10"/>
+                                </Button>
+                            </Grid>
+
+                            <Grid Grid.Row="1" ColumnDefinitions="158,*" ColumnSpacing="8">
+                                <Border Classes="islandCard islandSoft" Padding="8">
+                                    <Grid RowDefinitions="*,Auto" RowSpacing="2">
+                                        <Border x:Name="Part_PhoneQrBox" Background="#FFFFFF" CornerRadius="12" Padding="6"
+                                                HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding HasPhoneQr}">
+                                            <Image x:Name="Part_PhoneQr" Source="{Binding PhoneQrBitmap}" Width="100" Height="100"
+                                                   Stretch="Uniform" RenderOptions.BitmapInterpolationMode="None"/>
+                                        </Border>
+                                        <StackPanel IsVisible="{Binding !HasPhoneQr}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4">
+                                            <PathIcon Data="{StaticResource IconWifi}" Width="26" Height="26" Foreground="{DynamicResource AccentColorBrush}" HorizontalAlignment="Center"/>
+                                            <TextBlock Text="{Binding PhoneTransferHint}" IsVisible="{Binding !IsPhoneTransferActive}" FontSize="9"
+                                                       TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                        </StackPanel>
+                                        <Button Grid.Row="1" x:Name="Part_PhoneCopyUrl" Classes="islandFileRow" Click="OnPhoneCopyUrl"
+                                                IsVisible="{Binding HasPhoneQr}" IsEnabled="{Binding HasPhoneQr}" Padding="3,0"
+                                                ToolTip.Tip="{loc:Loc Key=islandui.transfer.copyUrl}">
+                                            <TextBlock Text="{Binding PhoneTransferUrl}" FontSize="8" TextTrimming="CharacterEllipsis" MaxLines="1"
+                                                       TextAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                        </Button>
+                                    </Grid>
+                                </Border>
+
+                                <Border Grid.Column="1" Classes="islandCard islandSoft" Padding="8">
+                                    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="4">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                                            <TextBlock Classes="islandLabel" Text="{loc:Loc Key=islandui.transfer.filesHeading}" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding PhoneFilesSummary}" FontSize="8"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                        </Grid>
+                                        <TextBlock Grid.Row="1" IsVisible="{Binding !HasPhoneFiles}" Classes="islandMuted"
+                                                   Text="{loc:Loc Key=islandui.transfer.filesEmpty}" TextWrapping="Wrap"
+                                                   VerticalAlignment="Center" HorizontalAlignment="Center" TextAlignment="Center" FontSize="9"/>
+                                        <ScrollViewer Grid.Row="1" IsVisible="{Binding HasPhoneFiles}" VerticalScrollBarVisibility="Hidden"
+                                                      HorizontalScrollBarVisibility="Disabled" ClipToBounds="True">
+                                            <ItemsControl ItemsSource="{Binding PhoneFiles}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Padding="3,2" CornerRadius="7">
+                                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                                                <PathIcon Data="{StaticResource IconFileText}" Width="12" Height="12"
+                                                                          Foreground="{DynamicResource AccentColorBrush}" VerticalAlignment="Center"/>
+                                                                <StackPanel Grid.Column="1" Spacing="0">
+                                                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" MaxLines="1"
+                                                                               FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                                    <TextBlock Text="{Binding Detail}" TextTrimming="CharacterEllipsis" MaxLines="1"
+                                                                               FontSize="8" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                                </StackPanel>
+                                                            </Grid>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                        <Button Grid.Row="2" x:Name="Part_PhoneAdd" Classes="islandAction" Click="OnPhoneAddFile"
+                                                IsEnabled="{Binding IsPhoneTransferActive}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                                ToolTip.Tip="{loc:Loc Key=islandui.transfer.addFile}" AutomationProperties.Name="{loc:Loc Key=islandui.transfer.addFile}">
+                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                <PathIcon Data="{StaticResource IconUpload}" Width="12" Height="12"/>
+                                                <TextBlock Text="{loc:Loc Key=islandui.transfer.addFileShort}" FontSize="9" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+                                </Border>
+                            </Grid>
+                        </Grid>
 
                         <!-- MUSIC: player + synced lyric canvas, uniform grid. -->
                         <UniformGrid x:Name="Part_MediaPage" IsVisible="{Binding IsMediaPage}" Columns="{Binding MediaColumnsEffective}">

@@ -199,13 +199,11 @@ public partial class DynamicIslandViewModel
     public bool ShowHomeSchedule => IsWidgetVisible("home.schedule");
     public int HomeColumns => ColumnsFor(VisibleCount(IslandWidgets.Home));
 
-    public bool ShowDeskFocus => IsWidgetVisible("desk.focus");
-    public bool ShowDeskWater => IsWidgetVisible("desk.water");
-    public int DeskColumns => ColumnsFor(VisibleCount(IslandWidgets.Desk));
+    public bool ShowWaterReminder => IsWidgetVisible("water.reminder");
+    public int WaterColumns => ColumnsFor(VisibleCount(IslandWidgets.Water));
 
     public bool ShowFilesClipboard => IsWidgetVisible("files.clipboard");
     public bool ShowFilesRecent => IsWidgetVisible("files.recent");
-    public bool ShowFilesPhone => IsWidgetVisible("files.phone");
     public int FilesColumns => ColumnsFor(VisibleCount(IslandWidgets.Files));
 
     public bool ShowMediaPlayer => IsWidgetVisible("media.player");
@@ -221,8 +219,8 @@ public partial class DynamicIslandViewModel
         foreach (var name in new[]
         {
             nameof(ShowHomeClock), nameof(ShowHomeMedia), nameof(ShowHomeFocus), nameof(ShowHomeSchedule), nameof(HomeColumns),
-            nameof(ShowDeskFocus), nameof(ShowDeskWater), nameof(DeskColumns),
-            nameof(ShowFilesClipboard), nameof(ShowFilesRecent), nameof(ShowFilesPhone), nameof(FilesColumns),
+            nameof(ShowWaterReminder), nameof(WaterColumns),
+            nameof(ShowFilesClipboard), nameof(ShowFilesRecent), nameof(FilesColumns),
             nameof(ShowMediaPlayer), nameof(ShowMediaLyrics), nameof(MediaColumns),
             nameof(ShowMediaPlayerEffective), nameof(ShowMediaLyricsEffective), nameof(MediaColumnsEffective),
             nameof(ShowCalendarMonth), nameof(ShowCalendarToday), nameof(CalendarColumns)

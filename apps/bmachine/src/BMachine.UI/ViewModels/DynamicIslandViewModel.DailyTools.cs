@@ -106,12 +106,18 @@ public partial class DynamicIslandViewModel
     public bool IsMediaPage => DailyPage == "media";
     public bool IsFocusPage => DailyPage is "focus" or "desk";
     public bool IsWaterPage => DailyPage == "water";
-    public bool IsDeskPage => DailyPage == "desk";
+    public bool IsTransferPage => DailyPage == "transfer";
+    public bool IsDeskPage => DailyPage is "desk" or "focus";
     public bool IsFilesPage => DailyPage == "files";
     public bool IsCalendarPage => DailyPage == "calendar";
     public bool IsConversationPage => DailyPage == "conversation";
     public bool IsNotifsPage => DailyPage == "notifs";
     public bool IsSettingsPage => DailyPage == "settings";
+    public bool FocusPreset15Active => Tools.FocusIntervalMinutes == 15;
+    public bool FocusPreset25Active => Tools.FocusIntervalMinutes == 25;
+    public bool FocusPreset50Active => Tools.FocusIntervalMinutes == 50;
+    public bool FocusPresetCustomActive => Tools.FocusIntervalMinutes is not (15 or 25 or 50);
+    public string FocusCustomLabel => FocusPresetCustomActive ? Tools.FocusIntervalLabel : LocText("islandui.focus.custom", "Custom");
     public bool HasTrack => Track is not null;
     public bool HasPlayableLyric => _lyricAt.HasValue && Track?.CanSeek == true;
     public string TrackProgress => Track is { } t ? $"{t.Position:m\\:ss} / {t.Duration:m\\:ss}" : "";
@@ -128,6 +134,7 @@ public partial class DynamicIslandViewModel
         OnPropertyChanged(nameof(IsMediaPage));
         OnPropertyChanged(nameof(IsFocusPage));
         OnPropertyChanged(nameof(IsWaterPage));
+        OnPropertyChanged(nameof(IsTransferPage));
         OnPropertyChanged(nameof(IsDeskPage));
         OnPropertyChanged(nameof(IsFilesPage));
         OnPropertyChanged(nameof(IsCalendarPage));
@@ -135,7 +142,8 @@ public partial class DynamicIslandViewModel
         OnPropertyChanged(nameof(IsNotifsPage));
         OnPropertyChanged(nameof(IsSettingsPage));
         UpdateActivePageChoices();
-        if (value == "files") { RefreshRecentFiles(); RefreshPhoneTransfer(); }
+        if (value == "files") RefreshRecentFiles();
+        if (value == "transfer") RefreshPhoneTransfer();
         if (value == "calendar") ReturnCalendarToToday();
     }
 

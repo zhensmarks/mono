@@ -14,7 +14,7 @@ public static class IslandWidgets
 {
     public const string SettingKey = "Settings.DynamicIsland.Widgets";
     public const string Home = "home";
-    public const string Desk = "desk";
+    public const string Water = "water";
     public const string Files = "files";
     public const string Media = "media";
     public const string Calendar = "calendar";
@@ -26,12 +26,10 @@ public static class IslandWidgets
         new("home.focus", Home, "islandui.pageGroup.home", "islandui.widgetLabel.focusWater"),
         new("home.schedule", Home, "islandui.pageGroup.home", "islandui.widgetLabel.schedule"),
 
-        new("desk.focus", Desk, "islandui.pageGroup.desk", "islandui.widgetLabel.deskFocus"),
-        new("desk.water", Desk, "islandui.pageGroup.desk", "islandui.widgetLabel.water"),
+        new("water.reminder", Water, "islandui.pageGroup.water", "islandui.widgetLabel.water"),
 
         new("files.clipboard", Files, "islandui.pageGroup.files", "islandui.widgetLabel.clipboard"),
         new("files.recent", Files, "islandui.pageGroup.files", "islandui.widgetLabel.recentFiles"),
-        new("files.phone", Files, "islandui.pageGroup.files", "islandui.widgetLabel.phoneTransfer"),
 
         new("media.player", Media, "islandui.pageGroup.media", "islandui.widgetLabel.player"),
         new("media.lyrics", Media, "islandui.pageGroup.media", "islandui.widgetLabel.lyrics"),

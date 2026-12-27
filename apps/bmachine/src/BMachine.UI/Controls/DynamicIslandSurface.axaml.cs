@@ -88,7 +88,7 @@ public partial class DynamicIslandSurface : UserControl
             vm.RefreshPrivacyIndicators();
             if (vm.IsExpanded && vm.IsMediaPage) vm.RefreshAudioOutput();
             if (vm.IsConversationPage) vm.RefreshVoiceState();
-            if (vm.IsFilesPage && vm.ShowFilesPhone) vm.RefreshPhoneTransfer();
+            if (vm.IsTransferPage) vm.RefreshPhoneTransfer();
         };
         _lyricTimer.Tick += (_, _) =>
         {
@@ -115,6 +115,7 @@ public partial class DynamicIslandSurface : UserControl
         if (vm is not null)
         {
             vm.RefreshPrivacyIndicators();
+            if (vm.IsTransferPage) vm.RefreshPhoneTransfer();
             _privacyTimer.Start();
         }
         if (vm is not null)
@@ -253,7 +254,7 @@ public partial class DynamicIslandSurface : UserControl
     {
         if (_vm is not { } vm || sender is not Button button) return;
         var menu = new ContextMenu();
-        foreach (var minutes in new[] { 25, 45, 60, 90 })
+        foreach (var minutes in new[] { 5, 15, 25, 45, 60, 90 })
         {
             var item = new MenuItem { Header = LocalizationRuntime.Current?.Format("islandui.tools.minutes", minutes) ?? $"{minutes} min", Tag = minutes.ToString() };
             item.Click += OnFocusDurationSelected;
@@ -267,6 +268,33 @@ public partial class DynamicIslandSurface : UserControl
     {
         if (_vm is not { } vm || sender is not MenuItem { Tag: string value } || !int.TryParse(value, out var minutes)) return;
         vm.Tools.SetFocusMinutes(minutes);
+        UpdateToolsTimer();
+    }
+
+    private void OnFocusPresetClick(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is not { } vm || sender is not Button { Tag: string value } || !int.TryParse(value, out var minutes)) return;
+        vm.Tools.SetFocusMinutes(minutes);
+        UpdateToolsTimer();
+    }
+
+    private void OnFocusReset(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is not { } vm) return;
+        vm.Tools.SetFocusMinutes(vm.Tools.FocusIntervalMinutes);
+        UpdateToolsTimer();
+    }
+
+    private void OnWaterPresetClick(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is not { } vm || sender is not Button { Tag: string value } || !int.TryParse(value, out var minutes)) return;
+        vm.Tools.ScheduleWater(DateTimeOffset.Now, minutes);
+        UpdateToolsTimer();
+    }
+
+    private void OnWaterClear(object? sender, RoutedEventArgs e)
+    {
+        _vm?.Tools.ClearWater();
         UpdateToolsTimer();
     }
 
@@ -383,6 +411,16 @@ public partial class DynamicIslandSurface : UserControl
     private void OnAudioOutputCycle(object? sender, RoutedEventArgs e) => _vm?.CycleAudioOutput();
     private void OnPhoneTransferToggle(object? sender, RoutedEventArgs e) => _vm?.TogglePhoneTransfer();
     private void OnPhoneResetPairing(object? sender, RoutedEventArgs e) => _vm?.ResetPhonePairing();
+    private async void OnPhoneCopyUrl(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is not { PhoneTransferUrl.Length: > 0 } vm || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+        try
+        {
+            await clipboard.SetTextAsync(vm.PhoneTransferUrl);
+            vm.ShowAgentToast("HP", Text("islandui.transfer.urlCopied", "Alamat transfer disalin"));
+        }
+        catch { /* Clipboard bisa terkunci oleh aplikasi lain. */ }
+    }
     private async void OnPhoneAddFile(object? sender, RoutedEventArgs e)
     {
         if (_vm is not { } vm || TopLevel.GetTopLevel(this)?.StorageProvider is not { CanOpen: true } provider) return;

@@ -12,9 +12,20 @@ using Xunit;
 
 namespace BMachine.UI.RegressionTests;
 
-public class DynamicIslandInteractionTests
+[Collection("Localization runtime")]
+public sealed class DynamicIslandInteractionTests : LocalizationRuntimeTestBase
 {
     private static readonly DateTime Now = new(2026, 12, 24, 12, 0, 0);
+
+    private static void ClickInWindow(Window window, Control target)
+    {
+        var point = target.TranslatePoint(new Point(target.Bounds.Width / 2, target.Bounds.Height / 2), window)!.Value;
+        window.MouseMove(point);
+        window.MouseDown(point, Avalonia.Input.MouseButton.Left);
+        window.MouseUp(point, Avalonia.Input.MouseButton.Left);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+    }
 
     [Fact]
     public void ReducedMotionDisablesIslandWindowGeometryAnimation()
@@ -416,30 +427,119 @@ public class DynamicIslandInteractionTests
     }
 
     [AvaloniaFact]
-    public void ExpandedFocusAndWaterPagesUseCompactMetersAndKeepActionsTogether()
+    public async Task ExpandedFocusPageUsesDedicatedTimerAndPresets()
     {
+        await new LanguageService(new FakeDatabase()).SetLanguageAsync("id-ID");
         var vm = new DynamicIslandViewModel { IsExpanded = true, ShowDailyTools = true, DailyPage = "desk" };
+        vm.Tools.ScheduleWater(DateTimeOffset.Now, 60);
         var surface = new DynamicIslandSurface { DataContext = vm };
         var window = new Window { Content = surface, Width = vm.ExpandedWidth, Height = vm.ExpandedHeight };
         try
         {
             window.Show();
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
-            var focusMeter = surface.FindControl<Panel>("Part_FocusMeter")!;
-            Assert.InRange(focusMeter.Bounds.Width, 52, 72);
-            Assert.InRange(focusMeter.Bounds.Height, 52, 72);
-            Assert.True(surface.FindControl<Button>("Part_FocusPrimaryAction")!.IsEffectivelyVisible);
-            Assert.Equal(vm.Tools.FocusActionLabel, surface.FindControl<TextBlock>("Part_FocusActionLabel")!.Text);
+            var desk = surface.FindControl<Grid>("Part_DeskPage")!;
+            var shell = surface.FindControl<Border>("Part_DeskHub")!;
+            Assert.True(shell.IsEffectivelyVisible);
+            Assert.Single(desk.GetVisualDescendants().OfType<Border>()
+                .Where(border => border.IsEffectivelyVisible && border.Classes.Contains("islandCard")));
+            Assert.False(surface.FindControl<TextBlock>("Part_WaterHeading")!.IsEffectivelyVisible);
+            var timer = surface.FindControl<TextBlock>("Part_FocusTimeDisplay")!;
+            Assert.Equal("25:00", timer.Text);
+            Assert.True(timer.FontSize >= 36);
             Assert.True(surface.FindControl<IslandProgressTrack>("Part_FocusProgress")!.IsEffectivelyVisible);
-
-            vm.DailyPage = "desk";
+            Assert.Equal("Mulai", surface.FindControl<TextBlock>("Part_FocusActionLabel")!.Text);
+            Assert.Equal("Custom", surface.FindControl<TextBlock>("Part_FocusDurationLabel")!.Text);
+            var preset25 = surface.FindControl<Button>("Part_FocusPreset25")!;
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
-            var waterMeter = surface.FindControl<Panel>("Part_WaterMeter")!;
-            Assert.InRange(waterMeter.Bounds.Width, 52, 72);
-            Assert.InRange(waterMeter.Bounds.Height, 52, 72);
-            Assert.True(surface.FindControl<Button>("Part_WaterPrimaryAction")!.IsEffectivelyVisible);
-            Assert.NotEmpty(surface.FindControl<TextBlock>("Part_WaterStatus")!.Text ?? string.Empty);
+            Assert.Contains("active", preset25.Classes);
+
+            var preset15 = surface.FindControl<Button>("Part_FocusPreset15")!;
+            Assert.True(preset15.IsEffectivelyVisible);
+            ClickInWindow(window, preset15);
+            Assert.Equal(15, vm.Tools.FocusIntervalMinutes);
+            Assert.Equal("15:00", timer.Text);
+
+            var durationButton = surface.FindControl<Button>("Part_FocusDurationButton")!;
+            Assert.True(durationButton.IsEffectivelyVisible);
+            Assert.Equal("Pilih durasi fokus", Avalonia.Automation.AutomationProperties.GetName(durationButton));
+            ClickInWindow(window, durationButton);
+            var focusMenu = Assert.IsType<ContextMenu>(durationButton.ContextMenu);
+            Assert.Equal(new[] { "5 menit", "15 menit", "25 menit", "45 menit", "60 menit", "90 menit" },
+                focusMenu.Items.OfType<MenuItem>().Select(item => item.Header?.ToString()));
+            focusMenu.Items.OfType<MenuItem>().Single(item => Equals(item.Tag, "45"))
+                .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+            Assert.Equal(45, vm.Tools.FocusIntervalMinutes);
+            Assert.Equal("45:00", timer.Text);
+            Assert.Equal("45 mnt", surface.FindControl<TextBlock>("Part_FocusDurationLabel")!.Text);
+
+            var focusAction = surface.FindControl<Button>("Part_FocusPrimaryAction")!;
+            ClickInWindow(window, focusAction);
+            Assert.True(vm.Tools.FocusRunning);
+            Assert.Equal("Jeda", surface.FindControl<TextBlock>("Part_FocusActionLabel")!.Text);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task ExpandedWaterPageUsesDedicatedReminderScreen()
+    {
+        await new LanguageService(new FakeDatabase()).SetLanguageAsync("id-ID");
+        var vm = new DynamicIslandViewModel { IsExpanded = true, ShowDailyTools = true, DailyPage = "water" };
+        vm.Tools.ScheduleWater(DateTimeOffset.Now, 60);
+        var surface = new DynamicIslandSurface { DataContext = vm };
+        var window = new Window { Content = surface, Width = vm.ExpandedWidth, Height = vm.ExpandedHeight };
+        try
+        {
+            window.Show();
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var page = surface.FindControl<Grid>("Part_WaterPage")!;
+            Assert.True(page.IsEffectivelyVisible);
+            Assert.False(surface.FindControl<Grid>("Part_DeskPage")!.IsEffectivelyVisible);
+            Assert.Equal("MINUM", surface.FindControl<TextBlock>("Part_WaterHeading")!.Text);
+            Assert.Equal("Dalam 60 menit", surface.FindControl<TextBlock>("Part_WaterRemaining")!.Text);
             Assert.True(surface.FindControl<IslandProgressTrack>("Part_WaterProgress")!.IsEffectivelyVisible);
+
+            var preset30 = surface.FindControl<Button>("Part_WaterPreset30")!;
+            ClickInWindow(window, preset30);
+            Assert.Equal(30, vm.Tools.WaterIntervalMinutes);
+            Assert.Equal("Dalam 30 menit", surface.FindControl<TextBlock>("Part_WaterRemaining")!.Text);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Assert.Contains("active", preset30.Classes);
+            Assert.DoesNotContain("active", surface.FindControl<Button>("Part_WaterPreset60")!.Classes);
+
+            var clear = surface.FindControl<Button>("Part_WaterClear")!;
+            Assert.True(clear.IsEffectivelyVisible);
+            ClickInWindow(window, clear);
+            Assert.False(vm.Tools.WaterPending);
+            Assert.Equal("Belum diatur", surface.FindControl<TextBlock>("Part_WaterRemaining")!.Text);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void ExpandedTransferPageOwnsQrAndFileList()
+    {
+        var vm = new DynamicIslandViewModel { IsExpanded = true, ShowDailyTools = true, DailyPage = "transfer" };
+        var surface = new DynamicIslandSurface { DataContext = vm };
+        var window = new Window { Content = surface, Width = vm.ExpandedWidth, Height = vm.ExpandedHeight };
+        try
+        {
+            window.Show();
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Assert.True(surface.FindControl<Grid>("Part_TransferPage")!.IsEffectivelyVisible);
+            Assert.False(surface.FindControl<UniformGrid>("Part_FilesPage")!.IsEffectivelyVisible);
+            Assert.False(surface.FindControl<Grid>("Part_DeskPage")!.IsEffectivelyVisible);
+            Assert.True(surface.FindControl<Button>("Part_PhoneToggle")!.IsEffectivelyVisible);
+            Assert.False(surface.FindControl<Button>("Part_PhoneAdd")!.IsEnabled);
+            var qrBox = surface.FindControl<Border>("Part_PhoneQrBox")!;
+            var qrBrush = Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(qrBox.Background);
+            Assert.Equal(Avalonia.Media.Colors.White, qrBrush.Color);
         }
         finally { window.Close(); }
     }
@@ -468,9 +568,13 @@ public class DynamicIslandInteractionTests
     }
 
     [AvaloniaFact]
-    public void ExpandedHomeHasUniformCardsAndNoIdleStatus()
+    public void ExpandedHomeUsesOneQuietSurfaceAndKeepsOptionalSummariesReadable()
     {
-        var vm = new DynamicIslandViewModel { IsExpanded = true, ShowDailyTools = true, IsProcessing = false, ProcessText = "Siap" };
+        var vm = new DynamicIslandViewModel
+        {
+            IsExpanded = true, ShowDailyTools = true, IsProcessing = false, ProcessText = "Siap",
+            ClockText = "12:34", StatEditing = "12", StatRevision = "4", StatLate = "2", StatPoints = "860"
+        };
         var surface = new DynamicIslandSurface { DataContext = vm };
         var window = new Window { Content = surface, Width = vm.ExpandedWidth, Height = vm.ExpandedHeight };
         try
@@ -480,13 +584,19 @@ public class DynamicIslandInteractionTests
             Assert.False(vm.HasProcessStatus);
             Assert.DoesNotContain(surface.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text == "SIAP");
 
-            var home = surface.FindControl<UniformGrid>("Part_HomePage")!;
+            var home = surface.FindControl<Grid>("Part_HomePage")!;
             var cards = home.GetVisualDescendants().OfType<Border>().Where(b => b.IsEffectivelyVisible && b.Classes.Contains("islandCard")).ToList();
-            Assert.Equal(4, cards.Count);
-            Assert.True(cards.Max(c => c.Bounds.Width) - cards.Min(c => c.Bounds.Width) <= 1,
-                $"Lebar kartu tidak seragam: {string.Join(",", cards.Select(c => c.Bounds.Width))}");
-            Assert.True(cards.Max(c => c.Bounds.Height) - cards.Min(c => c.Bounds.Height) <= 1,
-                $"Tinggi kartu tidak seragam: {string.Join(",", cards.Select(c => c.Bounds.Height))}");
+            Assert.Single(cards);
+            Assert.True(home.FindControl<TextBlock>("Part_HomeClock")!.FontSize >= 28);
+            Assert.True(home.FindControl<TextBlock>("Part_HomeDate")!.IsEffectivelyVisible);
+            Assert.True(home.FindControl<Grid>("Part_HomeStats")!.IsEffectivelyVisible);
+            Assert.Equal(new[] { "12", "4", "2", "860" }, new[]
+            {
+                home.FindControl<TextBlock>("Part_HomeEditing")!.Text,
+                home.FindControl<TextBlock>("Part_HomeRevision")!.Text,
+                home.FindControl<TextBlock>("Part_HomeLate")!.Text,
+                home.FindControl<TextBlock>("Part_HomePoints")!.Text
+            });
             var canvas = surface.FindControl<Grid>("Part_PageCanvas")!;
             foreach (var c in cards)
             {
@@ -499,20 +609,18 @@ public class DynamicIslandInteractionTests
     }
 
     [Fact]
-    public void WidgetTogglesReshapeUniformGridAndNeverEmptyAPage()
+    public void WidgetTogglesHideOptionalSummariesAndNeverEmptyAPage()
     {
         var vm = new DynamicIslandViewModel();
         var home = vm.WidgetToggles.Where(t => t.Id.StartsWith("home.", StringComparison.Ordinal)).ToList();
         Assert.Equal(4, home.Count);
-        Assert.Equal(2, vm.HomeColumns);
 
         home.Single(t => t.Id == "home.focus").IsVisible = false;
         Assert.False(vm.ShowHomeFocus);
-        Assert.Equal(3, vm.HomeColumns);
+        Assert.True(vm.ShowHomeClock);
 
         foreach (var toggle in home) toggle.IsVisible = false;
         Assert.Single(home.Where(t => t.IsVisible));
-        Assert.Equal(1, vm.HomeColumns);
         Assert.All(vm.WidgetToggles.Where(t => t.Id.StartsWith("desk.", StringComparison.Ordinal)), t => Assert.True(t.IsVisible));
     }
 
@@ -526,9 +634,11 @@ public class DynamicIslandInteractionTests
         {
             window.Show();
             window.UpdateLayout();
-            var toggles = surface.GetVisualDescendants().OfType<ToggleButton>()
-                .Where(t => t.IsEffectivelyVisible && t.Classes.Contains("islandChip")).ToList();
-            Assert.Equal(vm.WidgetToggles.Count, toggles.Count);
+            var widgetLabels = surface.GetVisualDescendants().OfType<TextBlock>()
+                .Where(text => text.IsEffectivelyVisible)
+                .Select(text => text.Text)
+                .ToHashSet(StringComparer.Ordinal);
+            Assert.All(vm.WidgetToggles, toggle => Assert.Contains(toggle.Label, widgetLabels));
         }
         finally { window.Close(); }
     }
@@ -608,7 +718,7 @@ public class DynamicIslandInteractionTests
                 try
                 {
                     window.Show();
-                    foreach (var page in new[] { "", "desk", "files", "media", "calendar", "conversation", "notifs", "settings" })
+                    foreach (var page in new[] { "", "desk", "water", "files", "transfer", "media", "calendar", "conversation", "notifs", "settings" })
                     {
                         vm.DailyPage = page;
                         window.UpdateLayout();
@@ -677,7 +787,8 @@ public class DynamicIslandInteractionTests
             window.Show();
             var pages = new (string Page, string Element)[]
             {
-                ("", "Part_HomePage"), ("desk", "Part_DeskPage"), ("files", "Part_FilesPage"),
+                ("", "Part_HomePage"), ("desk", "Part_DeskPage"), ("water", "Part_WaterPage"),
+                ("files", "Part_FilesPage"), ("transfer", "Part_TransferPage"),
                 ("media", "Part_MediaPage"), ("calendar", "Part_CalendarPage"),
                 ("conversation", "Part_ConversationPage"), ("notifs", "Part_NotifsPage"),
                 ("settings", "Part_SettingsPage")
@@ -704,6 +815,37 @@ public class DynamicIslandInteractionTests
         vm.Track = vm.Track with { Position = TimeSpan.FromSeconds(5) };
         Assert.Equal("Second example", vm.LyricLines.Single(l => l.IsActive).Text);
         Assert.True(vm.LyricLines[0].IsPast);
+    }
+
+    [AvaloniaFact]
+    public async Task CalendarAndNotesUseUnifiedQuietSurfaces()
+    {
+        await new LanguageService(new FakeDatabase()).SetLanguageAsync("id-ID");
+        var vm = new DynamicIslandViewModel { IsExpanded = true, ShowDailyTools = true };
+        vm.QuickNotes.Add("Siapkan bahan rapat pagi dan kirim rangkuman kepada tim.");
+        var surface = new DynamicIslandSurface { DataContext = vm };
+        var window = new Window { Content = surface, Width = vm.ExpandedWidth, Height = vm.ExpandedHeight };
+        try
+        {
+            window.Show();
+            vm.DailyPage = "calendar";
+            window.UpdateLayout();
+            var calendar = surface.FindControl<Grid>("Part_CalendarPage")!;
+            Assert.Single(calendar.GetVisualDescendants().OfType<Border>()
+                .Where(border => border.IsEffectivelyVisible && border.Classes.Contains("islandCard")));
+            Assert.NotEmpty(calendar.GetVisualDescendants().OfType<ItemsControl>()
+                .Where(items => items.IsEffectivelyVisible && items.ItemsSource == vm.CalendarDays));
+            Assert.Contains(calendar.GetVisualDescendants().OfType<TextBlock>(), text => text.IsEffectivelyVisible && text.Text == "HARI INI");
+
+            vm.DailyPage = "conversation";
+            window.UpdateLayout();
+            var notes = surface.FindControl<Grid>("Part_ConversationPage")!;
+            Assert.Contains(notes.GetVisualDescendants().OfType<TextBlock>(), text => text.IsEffectivelyVisible && text.Text == "CATATAN CEPAT");
+            Assert.DoesNotContain(notes.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Percakapan sesi ini");
+            Assert.DoesNotContain(notes.GetVisualDescendants().OfType<Border>(), border => border.Classes.Contains("islandChatBubble"));
+            Assert.Contains(notes.GetVisualDescendants().OfType<TextBlock>(), text => text.IsEffectivelyVisible && text.Text == "Siapkan bahan rapat pagi dan kirim rangkuman kepada tim.");
+        }
+        finally { window.Close(); }
     }
 
     [Fact]
