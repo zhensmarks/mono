@@ -189,5 +189,8 @@
   "islandui.transfer.resetShort": "Reset",
   "islandui.transfer.resetPairing": "Reset pairing token (old QR stops working)",
   "islandui.transfer.addFile": "Add file to phone shelf",
-  "islandui.transfer.added": "{0} files ready for phone download"
+  "islandui.transfer.added": "{0} files ready for phone download",
+  "islandui.water.widgetOff": "The water reminder widget is off. Enable it in Settings → Widgets.",
+  "islandui.files.widgetOff": "The Files widgets are off. Enable them in Settings → Widgets.",
+  "islandui.media.widgetOff": "The Media widgets are off. Enable them in Settings → Widgets."
 }

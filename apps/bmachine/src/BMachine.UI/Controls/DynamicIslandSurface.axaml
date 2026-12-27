@@ -359,6 +359,8 @@
 
                         <!-- AIR: halaman sendiri — pengingat minum tidak lagi digabung dengan timer fokus. -->
                         <Grid x:Name="Part_WaterPage" IsVisible="{Binding IsWaterPage}">
+                            <TextBlock IsVisible="{Binding !ShowWaterReminder}" Classes="islandMuted" Text="{loc:Loc Key=islandui.water.widgetOff}"
+                                       TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24,0"/>
                             <Border x:Name="Part_WaterHub" IsVisible="{Binding ShowWaterReminder}" Classes="islandCard" Padding="14,8" Margin="4">
                                 <Grid RowDefinitions="Auto,*,Auto" RowSpacing="4">
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
@@ -388,7 +390,10 @@
                         </Grid>
 
                         <!-- FILES: clipboard + recent files, uniform grid. -->
-                        <UniformGrid x:Name="Part_FilesPage" IsVisible="{Binding IsFilesPage}" Columns="{Binding FilesColumns}">
+                        <Grid x:Name="Part_FilesPage" IsVisible="{Binding IsFilesPage}">
+                            <TextBlock IsVisible="{Binding !HasFilesWidgets}" Classes="islandMuted" Text="{loc:Loc Key=islandui.files.widgetOff}"
+                                       TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24,0"/>
+                            <UniformGrid x:Name="Part_FilesGrid" Columns="{Binding FilesColumns}">
                             <Border Classes="islandCard" Padding="10" Margin="4" IsVisible="{Binding ShowFilesClipboard}">
                                 <Grid RowDefinitions="Auto,*,Auto" RowSpacing="6">
                                     <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="2">
@@ -432,7 +437,8 @@
                                     </ScrollViewer>
                                 </Grid>
                             </Border>
-                        </UniformGrid>
+                            </UniformGrid>
+                        </Grid>
 
                         <!-- TRANSFER HP: halaman sendiri — QR pairing besar di kiri, daftar file di kanan. -->
                         <Grid x:Name="Part_TransferPage" IsVisible="{Binding IsTransferPage}" RowDefinitions="Auto,*" RowSpacing="6">
@@ -521,6 +527,9 @@
 
                         <!-- MUSIC: strip pemutar ringkas di atas, lirik memakai lebar penuh di bawahnya. -->
                         <Grid x:Name="Part_MediaPage" IsVisible="{Binding IsMediaPage}" RowDefinitions="Auto,*">
+                            <TextBlock Grid.Row="0" Grid.RowSpan="2" IsVisible="{Binding !HasMediaWidgets}" Classes="islandMuted"
+                                       Text="{loc:Loc Key=islandui.media.widgetOff}" TextWrapping="Wrap" TextAlignment="Center"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24,0"/>
                             <!-- Strip pemutar: sampul + cincin, judul/artis, seek, transport. Tinggi tetap ±56 px. -->
                             <Border Grid.Row="0" Classes="islandCard" Padding="8,6" Margin="4,0,4,4" IsVisible="{Binding ShowMediaPlayerEffective}">
                                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" VerticalAlignment="Center">

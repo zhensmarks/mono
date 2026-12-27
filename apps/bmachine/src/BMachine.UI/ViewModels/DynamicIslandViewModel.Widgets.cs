@@ -202,10 +202,12 @@ public partial class DynamicIslandViewModel
 
     public bool ShowFilesClipboard => IsWidgetVisible("files.clipboard");
     public bool ShowFilesRecent => IsWidgetVisible("files.recent");
+    public bool HasFilesWidgets => ShowFilesClipboard || ShowFilesRecent;
     public int FilesColumns => ColumnsFor(VisibleCount(IslandWidgets.Files));
 
     public bool ShowMediaPlayer => IsWidgetVisible("media.player");
     public bool ShowMediaLyrics => IsWidgetVisible("media.lyrics");
+    public bool HasMediaWidgets => ShowMediaPlayerEffective || ShowMediaLyricsEffective;
 
     public bool ShowCalendarMonth => IsWidgetVisible("calendar.month");
     public bool ShowCalendarToday => IsWidgetVisible("calendar.today");
@@ -217,8 +219,8 @@ public partial class DynamicIslandViewModel
         {
             nameof(ShowHomeClock), nameof(ShowHomeMedia), nameof(ShowHomeFocus), nameof(ShowHomeSchedule),
             nameof(ShowWaterReminder),
-            nameof(ShowFilesClipboard), nameof(ShowFilesRecent), nameof(FilesColumns),
-            nameof(ShowMediaPlayer), nameof(ShowMediaLyrics),
+            nameof(ShowFilesClipboard), nameof(ShowFilesRecent), nameof(HasFilesWidgets), nameof(FilesColumns),
+            nameof(ShowMediaPlayer), nameof(ShowMediaLyrics), nameof(HasMediaWidgets),
             nameof(ShowMediaPlayerEffective), nameof(ShowMediaLyricsEffective),
             nameof(ShowCalendarMonth), nameof(ShowCalendarToday), nameof(CalendarColumns)
         }) OnPropertyChanged(name);

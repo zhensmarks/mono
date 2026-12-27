@@ -533,7 +533,7 @@ public sealed class DynamicIslandInteractionTests : LocalizationRuntimeTestBase
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
             Assert.True(surface.FindControl<Grid>("Part_TransferPage")!.IsEffectivelyVisible);
-            Assert.False(surface.FindControl<UniformGrid>("Part_FilesPage")!.IsEffectivelyVisible);
+            Assert.False(surface.FindControl<Grid>("Part_FilesPage")!.IsEffectivelyVisible);
             Assert.False(surface.FindControl<Grid>("Part_DeskPage")!.IsEffectivelyVisible);
             Assert.True(surface.FindControl<Button>("Part_PhoneToggle")!.IsEffectivelyVisible);
             Assert.False(surface.FindControl<Button>("Part_PhoneAdd")!.IsEnabled);
@@ -542,6 +542,36 @@ public sealed class DynamicIslandInteractionTests : LocalizationRuntimeTestBase
             Assert.Equal(Avalonia.Media.Colors.White, qrBrush.Color);
         }
         finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task PagesWithAllWidgetsOffShowHintInsteadOfEmptyCard()
+    {
+        await new LanguageService(new FakeDatabase()).SetLanguageAsync("id-ID");
+        foreach (var (page, widgets) in new[]
+                 {
+                     ("water", new[] { "water.reminder" }),
+                     ("files", new[] { "files.clipboard", "files.recent" }),
+                     ("media", new[] { "media.player", "media.lyrics" })
+                 })
+        {
+            var vm = new DynamicIslandViewModel { IsExpanded = true, ShowDailyTools = true, DailyPage = page };
+            vm.ApplyHiddenWidgets(string.Join(",", widgets));
+            var surface = new DynamicIslandSurface { DataContext = vm };
+            var window = new Window { Content = surface, Width = vm.ExpandedWidth, Height = vm.ExpandedHeight };
+            try
+            {
+                window.Show();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var hints = surface.GetVisualDescendants().OfType<TextBlock>()
+                    .Where(text => text.IsEffectivelyVisible && text.Text?.Contains("Pengaturan") == true).ToArray();
+                Assert.True(hints.Length == 1, $"page '{page}' should show exactly one widget-off hint, found {hints.Length}");
+                Assert.Empty(surface.GetVisualDescendants().OfType<Border>()
+                    .Where(border => border.IsEffectivelyVisible && border.Classes.Contains("islandCard")));
+            }
+            finally { window.Close(); }
+        }
     }
 
     [AvaloniaFact]

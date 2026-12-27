@@ -189,5 +189,8 @@
   "islandui.transfer.resetShort": "Reset",
   "islandui.transfer.resetPairing": "Reset token pairing (QR lama tidak berlaku)",
   "islandui.transfer.addFile": "Tambah file ke rak HP",
-  "islandui.transfer.added": "{0} file siap diunduh HP"
+  "islandui.transfer.added": "{0} file siap diunduh HP",
+  "islandui.water.widgetOff": "Widget pengingat minum dimatikan. Nyalakan di Pengaturan → Widget.",
+  "islandui.files.widgetOff": "Widget halaman File dimatikan. Nyalakan di Pengaturan → Widget.",
+  "islandui.media.widgetOff": "Widget halaman Media dimatikan. Nyalakan di Pengaturan → Widget."
 }
