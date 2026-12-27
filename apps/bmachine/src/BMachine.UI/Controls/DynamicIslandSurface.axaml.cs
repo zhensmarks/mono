@@ -19,7 +19,6 @@ namespace BMachine.UI.Controls;
 
 public partial class DynamicIslandSurface : UserControl
 {
-    private static readonly string[] DailyPages = ["", "desk", "files", "media", "calendar", "conversation", "notifs", "settings"];
     private readonly DispatcherTimer _idleTimer = new();
     private readonly DispatcherTimer _hoverTimer = new() { Interval = TimeSpan.FromMilliseconds(145) };
     private readonly DispatcherTimer _toolsTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
@@ -107,6 +106,7 @@ public partial class DynamicIslandSurface : UserControl
         if (vm is not null)
         {
             vm.PropertyChanged += OnPresentationChanged;
+            RenderPageTabs(vm);
             if (vm.MediaSource is { } media)
             {
                 media.Changed += OnMediaChanged;
@@ -120,6 +120,77 @@ public partial class DynamicIslandSurface : UserControl
 
     }
 
+    private void RenderPageTabs(DynamicIslandViewModel vm)
+    {
+        if (this.FindControl<StackPanel>("Part_DailyTabs") is not { } tabs) return;
+        tabs.Children.Clear();
+        foreach (var choice in vm.PinnedPages)
+        {
+            var icon = Application.Current?.TryGetResource(choice.IconKey, null, out var resource) == true
+                ? resource as Geometry
+                : null;
+            var tab = new ToggleButton
+            {
+                Classes = { "islandTool" },
+                Tag = choice.Id,
+                IsChecked = choice.IsActive,
+                Content = new PathIcon { Data = icon, Width = 14, Height = 14 }
+            };
+            ToolTip.SetTip(tab, choice.Label);
+            Avalonia.Automation.AutomationProperties.SetName(tab, choice.Label);
+            tab.Click += OnToolClick;
+            tabs.Children.Add(tab);
+        }
+        if (this.FindControl<Button>("Part_AllFeatures") is { } allFeatures)
+            allFeatures.IsVisible = vm.HasAvailablePages;
+    }
+
+    private void OnPageMoveUp(object? sender, RoutedEventArgs e) => MovePageOrder(sender, -1);
+
+    private void OnPageMoveDown(object? sender, RoutedEventArgs e) => MovePageOrder(sender, 1);
+
+    private void MovePageOrder(object? sender, int delta)
+    {
+        if (_vm is not { } vm || sender is not Button { Tag: string id }) return;
+        var pages = vm.PinnedPages;
+        var index = pages.ToList().FindIndex(page => page.Id == id);
+        if (index < 0 || index + delta < 0 || index + delta >= pages.Count) return;
+        vm.MovePinnedPage(id, index + delta);
+    }
+
+    private void OnPageReset(object? sender, RoutedEventArgs e) => _vm?.ResetPinnedPages();
+
+    private void OnAllFeaturesClick(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is not { HasAvailablePages: true } vm || sender is not Button button) return;
+        var menu = new ContextMenu();
+        foreach (var choice in vm.AvailablePages)
+        {
+            var icon = Application.Current?.TryGetResource(choice.IconKey, null, out var resource) == true
+                ? resource as Geometry
+                : null;
+            var item = new MenuItem
+            {
+                Header = choice.Label,
+                Tag = choice.Id,
+                Icon = new PathIcon { Data = icon, Width = 14, Height = 14 }
+            };
+            item.Click += OnFeatureMenuClick;
+            menu.Items.Add(item);
+        }
+        button.ContextMenu = menu;
+        menu.Open(button);
+    }
+
+    private void OnFeatureMenuClick(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is not { } vm || sender is not MenuItem { Tag: string id }) return;
+        var route = IslandPageCatalog.GetRoute(id);
+        if (route is null) return;
+        vm.DailyPage = route;
+        if (vm.IsMediaPage) _ = RefreshMediaAsync(vm);
+    }
+
     private void OnPresentationChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(DynamicIslandViewModel.IsExpanded) or nameof(DynamicIslandViewModel.IsLine)
@@ -127,6 +198,8 @@ public partial class DynamicIslandSurface : UserControl
             or nameof(DynamicIslandViewModel.InteractionMode) or nameof(DynamicIslandViewModel.IsEnabled)) ScheduleIdle();
         if (e.PropertyName is nameof(DynamicIslandViewModel.IsExpanded) or nameof(DynamicIslandViewModel.DailyPage)
             or nameof(DynamicIslandViewModel.IsEnabled)) UpdateToolsTimer();
+        if (e.PropertyName is nameof(DynamicIslandViewModel.DailyPage) or nameof(DynamicIslandViewModel.PinnedPages)
+            or nameof(DynamicIslandViewModel.HasAvailablePages)) RenderPageTabs(_vm!);
         if (e.PropertyName == nameof(DynamicIslandViewModel.Track)) { ScheduleIdle(); UpdateToolsTimer(); UpdateLyricTimer(); }
         if (e.PropertyName is nameof(DynamicIslandViewModel.HasPlayableLyric) or nameof(DynamicIslandViewModel.IsTrackPlaying)) UpdateLyricTimer();
         if (e.PropertyName is nameof(DynamicIslandViewModel.DailyPage) or nameof(DynamicIslandViewModel.IsExpanded))
@@ -160,11 +233,48 @@ public partial class DynamicIslandSurface : UserControl
         else _lyricTimer.Stop();
     }
 
-    private void OnFocusPreset(object? sender, RoutedEventArgs e)
-    {
-        if (_vm is { } vm && sender is Button { Tag: string tag } && int.TryParse(tag, out var minutes))
-            vm.Tools.SetFocusMinutes(minutes);
+    private static string Text(string key, string fallback) => LocalizationRuntime.Current?.GetString(key, fallback) ?? fallback;
 
+    private void OnFocusDurationClick(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is not { } vm || sender is not Button button) return;
+        var menu = new ContextMenu();
+        foreach (var minutes in new[] { 25, 45, 60, 90 })
+        {
+            var item = new MenuItem { Header = LocalizationRuntime.Current?.Format("islandui.tools.minutes", minutes) ?? $"{minutes} min", Tag = minutes.ToString() };
+            item.Click += OnFocusDurationSelected;
+            menu.Items.Add(item);
+        }
+        button.ContextMenu = menu;
+        menu.Open(button);
+    }
+
+    private void OnFocusDurationSelected(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is not { } vm || sender is not MenuItem { Tag: string value } || !int.TryParse(value, out var minutes)) return;
+        vm.Tools.SetFocusMinutes(minutes);
+        UpdateToolsTimer();
+    }
+
+    private void OnWaterOptionsClick(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is not { } vm || sender is not Button button) return;
+        var menu = new ContextMenu();
+        foreach (var minutes in new[] { 30, 60, 90 })
+        {
+            var item = new MenuItem { Header = LocalizationRuntime.Current?.Format("islandui.tools.minutes", minutes) ?? $"{minutes} min", Tag = minutes.ToString() };
+            item.Click += OnWaterIntervalSelected;
+            menu.Items.Add(item);
+        }
+        button.ContextMenu = menu;
+        menu.Open(button);
+    }
+
+    private void OnWaterIntervalSelected(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem { Tag: string value } || !int.TryParse(value, out var minutes)) return;
+        _vm?.Tools.ScheduleWater(DateTimeOffset.Now, minutes);
+        UpdateToolsTimer();
     }
 
     private void OnTabClick(object? sender, RoutedEventArgs e)
@@ -175,8 +285,9 @@ public partial class DynamicIslandSurface : UserControl
 
     private async void OnToolClick(object? sender, RoutedEventArgs e)
     {
-        if (_vm is not { } vm || sender is not Button { Tag: string page } button) return;
-        var target = page == "home" ? "" : page;
+        if (_vm is not { } vm || sender is not Button { Tag: string pageId } button) return;
+        var target = IslandPageCatalog.GetRoute(pageId);
+        if (target is null) return;
         vm.DailyPage = target;
         if (button is ToggleButton tab) tab.SetCurrentValue(ToggleButton.IsCheckedProperty, true);
         if (vm.IsMediaPage) await RefreshMediaAsync(vm);
@@ -190,8 +301,11 @@ public partial class DynamicIslandSurface : UserControl
         if (now - _lastWheel < TimeSpan.FromMilliseconds(230)) return;
         _lastWheel = now;
         var delta = Math.Abs(e.Delta.X) > Math.Abs(e.Delta.Y) ? -e.Delta.X : -e.Delta.Y;
-        var i = Array.IndexOf(DailyPages, vm.DailyPage);
-        vm.DailyPage = DailyPages[(i + Math.Sign(delta) + DailyPages.Length) % DailyPages.Length];
+        var pages = vm.PinnedPages;
+        if (pages.Count == 0) return;
+        var i = pages.ToList().FindIndex(page => page.Route == vm.DailyPage);
+        if (i < 0) i = 0;
+        vm.DailyPage = pages[(i + Math.Sign(delta) + pages.Count) % pages.Count].Route;
         if (vm.IsMediaPage) await RefreshMediaAsync(vm);
     }
 
@@ -210,14 +324,14 @@ public partial class DynamicIslandSurface : UserControl
             var track = await source.ReadAsync();
             if (!ReferenceEquals(vm, _vm)) return;
             vm.Track = track;
-            vm.MediaStatus = "Belum ada media aktif di Windows.";
+            vm.MediaStatus = Text("islandui.media.empty", "No active media session in Windows.");
             if (_lastTrackId != track?.Id) _lastTrackId = track?.Id;
             if (track is not null) vm.EnsureLyricsForCurrentTrack();
         }
         catch
         {
             vm.Track = null;
-            vm.MediaStatus = "Sesi media Windows tidak tersedia.";
+            vm.MediaStatus = Text("islandui.media.unavailable", "Windows media session is unavailable.");
         }
         finally
         {
@@ -240,14 +354,14 @@ public partial class DynamicIslandSurface : UserControl
         }
         if (vm.MediaSource is not { } media || !Enum.TryParse<IslandMediaAction>(tag, out var action)) return;
         try { await media.ControlAsync(action); await RefreshMediaAsync(vm); }
-        catch { vm.MediaStatus = "Kontrol media tidak tersedia."; }
+        catch { vm.MediaStatus = Text("islandui.media.controlUnavailable", "Media controls are unavailable."); }
     }
 
     private async void OnSeekLyric(object? sender, RoutedEventArgs e)
     {
         if (_vm is not { CurrentLyricPosition: { } time, MediaSource: { } media } vm) return;
         try { await media.SeekAsync(time); await RefreshMediaAsync(vm); }
-        catch { vm.MediaStatus = "Posisi putar tidak bisa diubah."; }
+        catch { vm.MediaStatus = Text("islandui.media.seekUnavailable", "Playback position cannot be changed."); }
     }
 
     private async void OnChooseLyricsFolder(object? sender, RoutedEventArgs e)
@@ -257,16 +371,16 @@ public partial class DynamicIslandSurface : UserControl
         ScheduleIdle();
         try
         {
-            var folders = await provider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Folder lirik lokal (.lrc)" });
+            var folders = await provider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = Text("islandui.lyrics.folderPicker", "Local lyrics folder (.lrc)") });
             if (folders.Count == 0 || folders[0].TryGetLocalPath() is not { } path) return;
             await DynamicIslandService.Current.SetLyricFolderAsync(path);
             vm.LyricFolder = path;
             var matched = await vm.AutoMatchLyricsAsync();
-            if (!matched && vm.Track is not null) vm.LyricText = "Belum ada file lirik yang cocok di folder ini.";
-            if (vm.Track is null) vm.MediaStatus = "Folder lirik tersimpan. Buka pemutar untuk mendeteksi lagu.";
+            if (!matched && vm.Track is not null) vm.LyricText = Text("islandui.lyrics.noMatch", "No matching lyric file was found in this folder.");
+            if (vm.Track is null) vm.MediaStatus = Text("islandui.lyrics.folderSaved", "Lyrics folder saved. Open a player to detect a track.");
 
         }
-        catch { vm.MediaStatus = "Folder lirik tidak dapat dibaca."; }
+        catch { vm.MediaStatus = Text("islandui.lyrics.folderUnreadable", "The lyrics folder could not be read."); }
         finally { _pickingLyrics = false; ScheduleIdle(); }
     }
 
@@ -279,26 +393,26 @@ public partial class DynamicIslandSurface : UserControl
         {
             var files = await provider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                Title = "Pilih lirik lokal", AllowMultiple = false, FileTypeFilter = [new FilePickerFileType("Lirik LRC") { Patterns = ["*.lrc"] }]
+                Title = Text("islandui.lyrics.filePicker", "Choose local lyrics"), AllowMultiple = false, FileTypeFilter = [new FilePickerFileType(Text("islandui.lyrics.fileType", "LRC lyrics")) { Patterns = ["*.lrc"] }]
             });
             if (files.Count == 0 || vm.Track?.Id != original.Id) return;
             await using var stream = await files[0].OpenReadAsync();
             using var reader = new StreamReader(stream);
             var buffer = new char[256_001];
             var read = await reader.ReadBlockAsync(buffer.AsMemory());
-            if (vm.Track?.Id == original.Id && !vm.ImportLyrics(new string(buffer, 0, read))) vm.LyricText = "File tidak berisi timestamp LRC yang valid.";
+            if (vm.Track?.Id == original.Id && !vm.ImportLyrics(new string(buffer, 0, read))) vm.LyricText = Text("islandui.lyrics.invalidTimestamps", "The file contains no valid LRC timestamps.");
         }
-        catch { vm.LyricText = "File lirik tidak dapat dibaca."; }
+        catch { vm.LyricText = Text("islandui.lyrics.fileUnreadable", "The lyrics file could not be read."); }
         finally { _pickingLyrics = false; ScheduleIdle(); }
     }
 
     private void OnFocusToggle(object? sender, RoutedEventArgs e) { _vm?.Tools.ToggleFocus(DateTimeOffset.Now); UpdateToolsTimer(); }
-    private void OnFocusReset(object? sender, RoutedEventArgs e) { _vm?.Tools.ResetFocus(); UpdateToolsTimer(); }
+
     private void OnWaterSchedule(object? sender, RoutedEventArgs e)
     {
-        if (sender is Button { Tag: string value } && int.TryParse(value, out var minutes)) _vm?.Tools.ScheduleWater(DateTimeOffset.Now, minutes);
+        if (sender is Button { Tag: string value } && int.TryParse(value, out var minutes))
+            _vm?.Tools.ScheduleWater(DateTimeOffset.Now, minutes);
         UpdateToolsTimer();
-
     }
 
     private void OnRevealLine(object? sender, RoutedEventArgs e)
@@ -359,6 +473,16 @@ public partial class DynamicIslandSurface : UserControl
         if (sender is not Button { Tag: string path } || !File.Exists(path)) return;
         try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
         catch { /* The shell decides whether this file type can be opened. */ }
+    }
+
+    /// <summary>Double-click pill = ultra-mini line di tepi atas (pola Luna Land); klik garis untuk membuka lagi.</summary>
+    private void OnPillDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (_vm is not { IsPill: true } vm) return;
+        for (var source = e.Source as Visual; source is not null; source = source.GetVisualParent())
+            if (source is Button) return;
+        e.Handled = true;
+        vm.IsLine = true;
     }
 
     private async void OnClipboardCopy(object? sender, RoutedEventArgs e)

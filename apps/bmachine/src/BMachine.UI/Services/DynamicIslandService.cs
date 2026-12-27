@@ -50,6 +50,11 @@ public sealed class DynamicIslandService :
             {
                 if (_database is not null) await _database.SetAsync(IslandWidgets.SettingKey, hidden);
             });
+        _vm.PageSelectionChanged += pinned =>
+            Dispatcher.UIThread.Post(async () =>
+            {
+                if (_database is not null) await _database.SetAsync(IslandPageCatalog.SettingKey, pinned);
+            });
     }
 
     /// <summary>Mulai sekali setelah MainWindow siap. Aman dipanggil berulang.</summary>
@@ -72,6 +77,7 @@ public sealed class DynamicIslandService :
         var enabledRevision = System.Threading.Interlocked.Read(ref _enabledRevision);
         _vm.LyricFolder = await database.GetAsync<string>(LyricFolderKey);
         var widgets = await database.GetAsync<string>(IslandWidgets.SettingKey);
+        var pinnedPages = await database.GetAsync<string>(IslandPageCatalog.SettingKey);
         var enabled = DynamicIslandAppearance.ParseEnabled(await database.GetAsync<string>(DynamicIslandAppearance.SettingKey));
         var position = DynamicIslandAppearance.NormalizePosition(await database.GetAsync<string>(DynamicIslandAppearance.PositionKey));
         var size = DynamicIslandAppearance.NormalizeSize(await database.GetAsync<string>(DynamicIslandAppearance.SizeKey));
@@ -79,6 +85,7 @@ public sealed class DynamicIslandService :
 var autoHide = await database.GetAsync<string>(DynamicIslandAppearance.AutoHideKey);
 var autoHideDelay = DynamicIslandAppearance.ParseAutoHideDelay(await database.GetAsync<string>(DynamicIslandAppearance.AutoHideDelayKey));
 var interactionMode = DynamicIslandAppearance.NormalizeInteractionMode(await database.GetAsync<string>(DynamicIslandAppearance.InteractionModeKey));
+var fullscreenAutoHide = DynamicIslandAppearance.ParseFullscreenAutoHide(await database.GetAsync<string>(DynamicIslandAppearance.FullscreenAutoHideKey));
 var opacity = DynamicIslandAppearance.ParseOpacity(await database.GetAsync<string>(DynamicIslandAppearance.OpacityKey));
 
         await Dispatcher.UIThread.InvokeAsync(() =>
@@ -89,9 +96,11 @@ var opacity = DynamicIslandAppearance.ParseOpacity(await database.GetAsync<strin
 _vm.AutoHide = autoHide is null || !bool.TryParse(autoHide, out var ah) || ah;
 _vm.AutoHideDelaySeconds = autoHideDelay;
 _vm.InteractionMode = interactionMode;
+_vm.FullscreenAutoHide = fullscreenAutoHide;
 _vm.Opacity = opacity;
 _vm.ApplyHiddenWidgets(widgets);
-            _vm.IsSakuga = Application.Current?.Resources["SakugaEnabled"] is true;
+_vm.ApplyPinnedPages(pinnedPages);
+_vm.IsSakuga = Application.Current?.Resources["SakugaEnabled"] is true;
             _vm.IsEnabled = enabled;
         });
 
@@ -162,6 +171,12 @@ public async Task SetInteractionModeAsync(string? value)
     _vm.InteractionMode = mode;
 }
 
+public async Task SetFullscreenAutoHideAsync(bool value)
+{
+    if (_database != null) await _database.SetAsync(DynamicIslandAppearance.FullscreenAutoHideKey, value.ToString());
+    _vm.FullscreenAutoHide = value;
+}
+
 public async Task SetOpacityAsync(double value)
     {
         var clamped = Math.Clamp(value, 0.6, 1.0);
@@ -188,9 +203,27 @@ public async Task SetOpacityAsync(double value)
         Dispatcher.UIThread.Post(() =>
         {
             _vm.IsProcessing = isProcessing;
-            _vm.ProcessText = text ?? (isProcessing ? "Proses berjalan" : "Siap");
+            _vm.ProcessText = text ?? (isProcessing
+                ? LocalizationRuntime.Current?.GetString("islandui.process.running", "Process running") ?? "Process running"
+                : LocalizationRuntime.Current?.GetString("islandui.process.ready", "Ready") ?? "Ready");
         });
     }
+
+    public void SetAgentActivity(string title, string? detail = null, int? progress = null)
+        => Dispatcher.UIThread.Post(() => _vm.SetAgentActivity(title, detail, progress));
+
+    public void ClearAgentActivity()
+        => Dispatcher.UIThread.Post(() => _vm.ClearAgentActivity());
+
+    public void ShowAgentToast(string title, string body)
+        => Dispatcher.UIThread.Post(() => _vm.ShowAgentToast(title, body));
+
+    public void SendAgentNote(string text, string? title = null)
+        => Dispatcher.UIThread.Post(() =>
+        {
+            _vm.AddQuickNote(text);
+            _vm.ShowAgentToast(string.IsNullOrWhiteSpace(title) ? "AI Agent" : title, text);
+        });
 
     public void UpdateSakuga(bool active)
     {
@@ -238,7 +271,8 @@ public async Task SetOpacityAsync(double value)
 case DynamicIslandAppearance.AutoHideKey: await SetAutoHideAsync(message.Value == "True"); break;
 case DynamicIslandAppearance.AutoHideDelayKey: await SetAutoHideDelayAsync(DynamicIslandAppearance.ParseAutoHideDelay(message.Value)); break;
 case DynamicIslandAppearance.InteractionModeKey: await SetInteractionModeAsync(message.Value); break;
-case DynamicIslandAppearance.OpacityKey: await SetOpacityAsync(DynamicIslandAppearance.ParseOpacity(message.Value)); break;
+                case DynamicIslandAppearance.FullscreenAutoHideKey: await SetFullscreenAutoHideAsync(message.Value != "False"); break;
+                case DynamicIslandAppearance.OpacityKey: await SetOpacityAsync(DynamicIslandAppearance.ParseOpacity(message.Value)); break;
                 case DynamicIslandAppearance.SettingKey: await SetEnabledAsync(message.Value != "False"); break;
             }
         });

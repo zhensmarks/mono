@@ -17,6 +17,25 @@ class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        // CLI/MCP agent bridge harus jalan tanpa Avalonia (tidak membuka GUI).
+        try
+        {
+            var agentData = BMachine.Core.Platform.PlatformServiceFactory.Get().GetAppDataDirectory();
+            if (BMachine.UI.Services.AgentBridgeCli.TryRun(args, agentData, out var agentExit))
+            {
+                Environment.ExitCode = agentExit;
+                return;
+            }
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            Console.Error.WriteLine("agent: " + ex.Message);
+            Environment.ExitCode = 2;
+            return;
+        }
+
+        var qaOptions = BMachine.UI.Services.QaStartupOptions.Parse(args,
+            Environment.GetEnvironmentVariable("BMACHINE_APPDATA_ROOT"));
         // Removed: Reduce process priority to Normal (default) to ensure UI responsiveness 
         // when a heavy application like Photoshop is focused.
 
@@ -37,7 +56,7 @@ class Program
                 }
                 catch { }
                 // Kirim ke ProjectBot (crash -> inbox + notifikasi Telegram "Project & Bug").
-                _bug.ReportCrash(ex, appVersion: ThisVersion(), context: "unhandled");
+                if (qaOptions.AllowExternalIntegrations) _bug.ReportCrash(ex, appVersion: ThisVersion(), context: "unhandled");
             }
             catch { }
         };
@@ -55,7 +74,7 @@ class Program
                     System.IO.File.AppendAllText(logPath, crashMsg);
                 }
                 catch { }
-                _bug.ReportCrash(ex, appVersion: ThisVersion(), context: "unobserved-task");
+                if (qaOptions.AllowExternalIntegrations) _bug.ReportCrash(ex, appVersion: ThisVersion(), context: "unobserved-task");
             }
             catch { }
             e.SetObserved();
@@ -96,7 +115,7 @@ class Program
                 System.IO.File.AppendAllText(logPath, crashMsg);
             }
             catch { }
-            _bug.ReportCrash(ex, appVersion: ThisVersion(), context: "main-loop");
+            if (qaOptions.AllowExternalIntegrations) _bug.ReportCrash(ex, appVersion: ThisVersion(), context: "main-loop");
             
             throw; // Re-throw to ensure process exit code is error
         }

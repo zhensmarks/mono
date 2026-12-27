@@ -13,7 +13,8 @@ namespace BMachine.UI.ViewModels;
 /// </summary>
 public partial class DynamicIslandViewModel : ObservableObject
 {
-    public static readonly CultureInfo IdCulture = CultureInfo.GetCultureInfo("id-ID");
+    public static readonly CultureInfo DefaultCulture = CultureInfo.GetCultureInfo("en-US");
+    private CultureInfo ActiveCulture => LocalizationRuntime.Current?.CurrentLanguage ?? DefaultCulture;
     private static readonly TimeSpan HoverExitGrace = TimeSpan.FromMilliseconds(250);
     private DateTime? _pointerExitedAt;
     [ObservableProperty] private bool _isLine;
@@ -25,14 +26,15 @@ public partial class DynamicIslandViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(AutoHideLabel))] private bool _autoHide = true;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(DelayLabel))] private int _autoHideDelaySeconds = 3;
     [ObservableProperty] private string _interactionMode = DynamicIslandAppearance.InteractionHover;
+    [ObservableProperty] private bool _fullscreenAutoHide = true;
     [ObservableProperty] private double _opacity = 1.0;
     [ObservableProperty] private bool _isExpanded;
     [ObservableProperty] private int _slideIndex;
     [ObservableProperty] private bool _isPointerInside;
     [ObservableProperty] private bool _isProcessing;
-    [ObservableProperty] private string _processText = "Siap";
+    [ObservableProperty] private string _processText = LocalizationRuntime.Current?.GetString("islandui.process.ready", "Ready") ?? "Ready";
     [ObservableProperty] private string _clockText = DateTime.Now.ToString("HH:mm");
-    [ObservableProperty] private string _dateText = DateTime.Now.ToString("ddd, dd MMM", IdCulture);
+    [ObservableProperty] private string _dateText = DateTime.Now.ToString("ddd, dd MMM", CultureInfo.GetCultureInfo("en-US"));
     [ObservableProperty] private string _statEditing = "0";
     [ObservableProperty] private string _statRevision = "0";
     [ObservableProperty] private string _statLate = "0";
@@ -126,7 +128,8 @@ public partial class DynamicIslandViewModel : ObservableObject
             if (!IsEnabled || IsPointerInside || IsLine || _pointerExitedAt is not { } left) return null;
             if (IsExpanded && InteractionMode == DynamicIslandAppearance.InteractionHover)
                 return left + HoverExitGrace;
-            if (!IsExpanded && (Tools.FocusRunning || Tools.WaterReminderDue || Track?.Playing == true)) return null;
+            if (!IsExpanded && (Tools.FocusRunning || Tools.WaterReminderDue || Track?.Playing == true
+                || HasAgentActivity || HasAgentToast)) return null;
             return AutoHide ? left.AddSeconds(DynamicIslandAppearance.NormalizeAutoHideDelay(AutoHideDelaySeconds)) : null;
         }
     }
@@ -283,7 +286,7 @@ public partial class DynamicIslandViewModel : ObservableObject
     public void UpdateClock(DateTime now)
     {
         ClockText = now.ToString("HH:mm");
-        DateText = now.ToString("ddd, dd MMM", IdCulture);
+        DateText = now.ToString("ddd, dd MMM", ActiveCulture);
     }
 
     public void PointerEntered(DateTime now)

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using BMachine.UI.Services;
@@ -13,11 +14,45 @@ public partial class DynamicIslandViewModel
     public DynamicIslandViewModel()
     {
         RebuildCalendar();
+        ApplyPinnedPages(null);
+        if (LocalizationRuntime.Current is { } language)
+        {
+            var weakViewModel = new WeakReference<DynamicIslandViewModel>(this);
+            PropertyChangedEventHandler? handler = null;
+            handler = (sender, args) =>
+            {
+                if (weakViewModel.TryGetTarget(out var viewModel)) viewModel.OnLanguagePropertyChanged(sender, args);
+                else if (sender is LanguageService service) service.PropertyChanged -= handler;
+            };
+            language.PropertyChanged += handler;
+        }
         Tools.PropertyChanged += OnToolsPropertyChanged;
         foreach (var definition in IslandWidgets.All)
         {
             WidgetToggles.Add(new IslandWidgetToggle(definition.Id, definition.Label) { Changed = OnWidgetToggleChanged });
         }
+    }
+
+    private LanguageService? _observedLanguage;
+
+    private void OnLanguagePropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(LanguageService.CurrentLanguage) && !string.IsNullOrEmpty(e.PropertyName)) return;
+        RefreshLocalizedChoices();
+    }
+
+    private void RefreshLocalizedChoices()
+    {
+        foreach (var choice in PageChoices) choice.RefreshLabel();
+        foreach (var toggle in WidgetToggles) toggle.RefreshLabel();
+        OnPropertyChanged(nameof(PageChoiceList));
+        OnPropertyChanged(nameof(AvailablePages));
+        OnPropertyChanged(nameof(CalendarMonthLabel));
+        OnPropertyChanged(nameof(CalendarTodayLabel));
+        OnPropertyChanged(nameof(CalendarTodayMonth));
+        OnPropertyChanged(nameof(DateText));
+        UpdateClock(DateTime.Now);
+        RebuildCalendar();
     }
 
     private void OnToolsPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -30,10 +65,10 @@ public partial class DynamicIslandViewModel
 
     [ObservableProperty] private DateTime _calendarMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
 
-    public string CalendarMonthLabel => CalendarMonth.ToString("MMMM yyyy", IdCulture);
-    public string CalendarTodayDay => DateTime.Today.Day.ToString("00");
-    public string CalendarTodayLabel => DateTime.Today.ToString("dddd", IdCulture);
-    public string CalendarTodayMonth => DateTime.Today.ToString("MMMM yyyy", IdCulture);
+    public string CalendarMonthLabel => CalendarMonth.ToString("MMMM yyyy", ActiveCulture);
+    public string CalendarTodayDay => DateTime.Today.Day.ToString("00", ActiveCulture);
+    public string CalendarTodayLabel => DateTime.Today.ToString("dddd", ActiveCulture);
+    public string CalendarTodayMonth => DateTime.Today.ToString("MMMM yyyy", ActiveCulture);
 
     partial void OnCalendarMonthChanged(DateTime value)
     {
@@ -74,10 +109,11 @@ public partial class DynamicIslandViewModel
             try
             {
                 foreach (var file in new DirectoryInfo(root).EnumerateFiles()
+                             .Where(f => IslandRecentFiles.ShouldInclude(f.Name))
                              .OrderByDescending(f => f.LastWriteTime).Take(6))
                 {
                     RecentFiles.Add(new IslandFileItem(file.Name, file.FullName,
-                        $"{FormatSize(file.Length)} · {FormatAge(DateTime.Now - file.LastWriteTime)}"));
+                        $"{FormatSize(file.Length)} · {FormatAge(DateTime.Now - file.LastWriteTime, ActiveCulture)}"));
                     if (RecentFiles.Count >= 6) break;
                 }
             }
@@ -95,12 +131,12 @@ public partial class DynamicIslandViewModel
         _ => $"{bytes} B"
     };
 
-    private static string FormatAge(TimeSpan age) => age.TotalMinutes switch
+    private static string FormatAge(TimeSpan age, CultureInfo culture) => age.TotalMinutes switch
     {
-        < 1 => "baru saja",
-        < 60 => $"{(int)age.TotalMinutes} mnt lalu",
-        < 1440 => $"{(int)age.TotalHours} jam lalu",
-        _ => $"{(int)age.TotalDays} hari lalu"
+        < 1 => LocalizationRuntime.Current?.GetString("islandui.files.age.now", "Just now") ?? "Just now",
+        < 60 => LocalizationRuntime.Current?.Format("islandui.files.age.minutes", (int)age.TotalMinutes) ?? string.Format(culture, "{0} min ago", (int)age.TotalMinutes),
+        < 1440 => LocalizationRuntime.Current?.Format("islandui.files.age.hours", (int)age.TotalHours) ?? string.Format(culture, "{0} hr ago", (int)age.TotalHours),
+        _ => LocalizationRuntime.Current?.Format("islandui.files.age.days", (int)age.TotalDays) ?? string.Format(culture, "{0} days ago", (int)age.TotalDays)
     };
 
     public ObservableCollection<string> QuickNotes { get; } = [];

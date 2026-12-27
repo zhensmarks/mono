@@ -14,10 +14,12 @@ public partial class DynamicIslandWindow : Window
     private static DynamicIslandWindow? _instance;
     private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromSeconds(15) };
     private readonly DispatcherTimer _layoutTimer = new() { Interval = TimeSpan.FromMilliseconds(16) };
+    private readonly DispatcherTimer _fullscreenTimer = new() { Interval = TimeSpan.FromMilliseconds(1000) };
     private readonly Stopwatch _layoutWatch = new();
     private DynamicIslandViewModel? _vm;
     private WindowLayout _layoutFrom;
     private WindowLayout _layoutTo;
+    private bool _hiddenForFullscreen;
 
     private const double LayoutTransitionSeconds = 0.24;
 
@@ -39,10 +41,13 @@ public partial class DynamicIslandWindow : Window
             _clockTimer.Tick -= OnClockTick;
             _layoutTimer.Stop();
             _layoutTimer.Tick -= OnLayoutTick;
+            _fullscreenTimer.Stop();
+            _fullscreenTimer.Tick -= OnFullscreenTick;
             if (ReferenceEquals(_instance, this)) _instance = null;
         };
         _clockTimer.Tick += OnClockTick;
         _layoutTimer.Tick += OnLayoutTick;
+        _fullscreenTimer.Tick += OnFullscreenTick;
     }
 
     private void OnScreensChanged(object? sender, EventArgs e) => Dispatcher.UIThread.Post(() => { if (IsVisible) ApplyLayout(); });
@@ -74,6 +79,8 @@ public partial class DynamicIslandWindow : Window
                 or nameof(DynamicIslandViewModel.Opacity)
                 or nameof(DynamicIslandViewModel.IsEnabled))
                 Dispatcher.UIThread.Post(ApplyLayout);
+            else if (e.PropertyName == nameof(DynamicIslandViewModel.FullscreenAutoHide))
+                Dispatcher.UIThread.Post(CheckFullscreenState);
         };
         vm.UpdateClock(DateTime.Now);
         ApplyLayout();
@@ -99,16 +106,53 @@ public partial class DynamicIslandWindow : Window
         if (_vm is null || !_vm.IsEnabled) return;
         ApplyLayout();
         RefreshClock();
+        if (!_fullscreenTimer.IsEnabled) _fullscreenTimer.Start();
+        CheckFullscreenState();
     }
 
     public void Suspend()
     {
         StopClock();
+        _fullscreenTimer.Stop();
         _layoutTimer.Stop();
         _layoutWatch.Stop();
     }
 
     private void OnClockTick(object? sender, EventArgs e) => RefreshClock();
+
+    private void OnFullscreenTick(object? sender, EventArgs e) => CheckFullscreenState();
+
+    /// <summary>
+    /// Sembunyikan pill saat aplikasi fullscreen aktif di monitor yang sama; tampilkan lagi
+    /// setelah keluar. Window tetap bisa dipulihkan ketika setelan FullscreenAutoHide dimatikan.
+    /// </summary>
+    private void CheckFullscreenState()
+    {
+        if (_vm is null) return;
+        var hwnd = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+        if (_hiddenForFullscreen)
+        {
+            var stillFullscreen = _vm.IsEnabled && _vm.FullscreenAutoHide
+                && IslandFullscreenDetector.IsFullscreenAppActive(hwnd);
+            if (!stillFullscreen) RestoreFromFullscreen();
+            return;
+        }
+        if (!IsVisible || !_vm.IsEnabled || !_vm.FullscreenAutoHide) return;
+        if (!IslandFullscreenDetector.IsFullscreenAppActive(hwnd)) return;
+        _hiddenForFullscreen = true;
+        Hide();
+    }
+
+    private void RestoreFromFullscreen()
+    {
+        _hiddenForFullscreen = false;
+        if (_vm is not { IsEnabled: true } || IsVisible) return;
+        ShowActivated = false;
+        Show();
+        ShowActivated = true;
+        ApplyLayout();
+        RefreshClock();
+    }
 
     private void OnLayoutTick(object? sender, EventArgs e)
     {
@@ -185,6 +229,7 @@ public partial class DynamicIslandWindow : Window
         if (_vm is null) return;
         if (!_vm.IsEnabled)
         {
+            _hiddenForFullscreen = false;
             Hide();
             Suspend();
             return;

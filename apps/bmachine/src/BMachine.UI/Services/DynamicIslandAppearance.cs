@@ -38,6 +38,7 @@ public static class DynamicIslandAppearance
         public const string AutoHideKey = "Settings.DynamicIsland.AutoHide";
         public const string AutoHideDelayKey = "Settings.DynamicIsland.AutoHideDelaySeconds";
     public const string InteractionModeKey = "Settings.DynamicIsland.InteractionMode";
+    public const string FullscreenAutoHideKey = "Settings.DynamicIsland.FullscreenAutoHide";
     public const string OpacityKey = "Settings.DynamicIsland.Opacity";
 
     public const string InteractionHover = "Hover";
@@ -95,6 +96,9 @@ public static class DynamicIslandAppearance
         value is ContentMinimal or ContentStats or ContentFull ? value : ContentStats;
 
     public static bool ParseEnabled(string? stored) =>
+        string.IsNullOrWhiteSpace(stored) || !bool.TryParse(stored, out var enabled) || enabled;
+
+    public static bool ParseFullscreenAutoHide(string? stored) =>
         string.IsNullOrWhiteSpace(stored) || !bool.TryParse(stored, out var enabled) || enabled;
 
     public static double ParseOpacity(string? stored) =>

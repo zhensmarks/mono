@@ -22,6 +22,7 @@ public partial class App : Application,
     IRecipient<SetRecordingModeMessage>,
     IRecipient<UpdateTriggerConfigMessage>
 {
+    private QaStartupOptions _qaOptions = QaStartupOptions.Production;
     private Mutex? _instanceMutex;
     private Avalonia.Controls.Window? _mainWindow;
     private GlobalInputHookService? _inputHook;
@@ -44,6 +45,8 @@ public partial class App : Application,
         // nyangkut selamanya di splash "Menghubungkan Database SQLite...".
         // Run terisolasi (BMACHINE_APPDATA_ROOT) memakai mutex terpisah.
         var dataRoot = Environment.GetEnvironmentVariable("BMACHINE_APPDATA_ROOT");
+        _qaOptions = QaStartupOptions.Parse(
+            (ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Args, dataRoot);
         if (string.IsNullOrWhiteSpace(dataRoot))
             dataRoot = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         var instanceTag = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(
@@ -68,7 +71,7 @@ public partial class App : Application,
         // ATURAN: semua context menu seragam. Semi.Avalonia menempelkan menu bawaan
         // (Cut/Copy/Paste) dengan tema + teks BAHASA MANDARIN ("复制") di setiap
         // TextBox, jadi menu di kotak komentar tampil beda dari menu aplikasi.
-        // Di sini menu bawaan itu diganti menu kita sendiri: bahasa Inggris,
+        // Di sini menu bawaan itu diganti menu kita sendiri: bahasa mengikuti pilihan aplikasi,
         // tema aplikasi (ControlTheme ContextMenu/MenuItem di App.axaml).
         // Teks yang bisa diblok (SelectableTextBlock: deskripsi kartu, log) juga
         // dipasangi menu bawaan Semi (Mandarin). Diganti menu kita: Copy + Select All.
@@ -79,9 +82,9 @@ public partial class App : Application,
                 if (e.Handled) return;
                 var menu = new ContextMenu();
                 var items = new List<object>();
-                var copy = new MenuItem { Header = "Copy", InputGesture = new KeyGesture(Key.C, KeyModifiers.Control), IsEnabled = !string.IsNullOrEmpty(block.SelectedText) };
+                var copy = new MenuItem { Header = BMachine.UI.Services.LocalizationRuntime.Current?.GetString("common.context.copy", "Copy") ?? "Copy", InputGesture = new KeyGesture(Key.C, KeyModifiers.Control), IsEnabled = !string.IsNullOrEmpty(block.SelectedText) };
                 copy.Click += (_, _) => block.Copy();
-                var selAll = new MenuItem { Header = "Select All", InputGesture = new KeyGesture(Key.A, KeyModifiers.Control) };
+                var selAll = new MenuItem { Header = BMachine.UI.Services.LocalizationRuntime.Current?.GetString("common.context.selectAll", "Select all") ?? "Select all", InputGesture = new KeyGesture(Key.A, KeyModifiers.Control) };
                 selAll.Click += (_, _) => block.SelectAll();
                 items.Add(copy);
                 items.Add(new Separator());
@@ -101,13 +104,13 @@ public partial class App : Application,
                 var menu = new ContextMenu();
                 var items = new List<object>();
                 bool ro = box.IsReadOnly;
-                var cut = new MenuItem { Header = "Cut", InputGesture = new KeyGesture(Key.X, KeyModifiers.Control), IsEnabled = !ro };
+                var cut = new MenuItem { Header = BMachine.UI.Services.LocalizationRuntime.Current?.GetString("common.context.cut", "Cut") ?? "Cut", InputGesture = new KeyGesture(Key.X, KeyModifiers.Control), IsEnabled = !ro };
                 cut.Click += (_, _) => box.Cut();
-                var copy = new MenuItem { Header = "Copy", InputGesture = new KeyGesture(Key.C, KeyModifiers.Control) };
+                var copy = new MenuItem { Header = BMachine.UI.Services.LocalizationRuntime.Current?.GetString("common.context.copy", "Copy") ?? "Copy", InputGesture = new KeyGesture(Key.C, KeyModifiers.Control) };
                 copy.Click += (_, _) => box.Copy();
-                var paste = new MenuItem { Header = "Paste", InputGesture = new KeyGesture(Key.V, KeyModifiers.Control), IsEnabled = !ro };
+                var paste = new MenuItem { Header = BMachine.UI.Services.LocalizationRuntime.Current?.GetString("common.context.paste", "Paste") ?? "Paste", InputGesture = new KeyGesture(Key.V, KeyModifiers.Control), IsEnabled = !ro };
                 paste.Click += (_, _) => box.Paste();
-                var selAll = new MenuItem { Header = "Select All", InputGesture = new KeyGesture(Key.A, KeyModifiers.Control) };
+                var selAll = new MenuItem { Header = BMachine.UI.Services.LocalizationRuntime.Current?.GetString("common.context.selectAll", "Select all") ?? "Select all", InputGesture = new KeyGesture(Key.A, KeyModifiers.Control) };
                 selAll.Click += (_, _) => box.SelectAll();
                 items.Add(cut); items.Add(copy); items.Add(paste);
                 items.Add(new Separator());
@@ -141,8 +144,10 @@ public partial class App : Application,
                 var splashVm = new SplashViewModel();
                 var splashWindow = new SplashWindow
                 {
-                    DataContext = splashVm
+                    DataContext = splashVm,
+                    ShowActivated = _qaOptions.ShowActivated
                 };
+                _qaOptions.ConfigureWindow(splashWindow);
                 desktop.MainWindow = splashWindow;
                 splashWindow.Show();
 
@@ -151,11 +156,12 @@ public partial class App : Application,
             catch (Exception ex)
             {
                 Console.WriteLine($"[CRITICAL] Splash screen initialization failed ({ex.GetType().Name}).");
+                if (_qaOptions.IsEnabled) throw;
                 // Fallback: Try to show MainWindow directly if Splash fails
                 try
                 {
-                    var mainWindow = new BMachine.App.Views.MainWindow();
-                    mainWindow.DataContext = new BMachine.App.ViewModels.MainWindowViewModel(new DatabaseService(), new ProcessLogService());
+                    var mainWindow = new BMachine.App.Views.MainWindow { ShowActivated = _qaOptions.ShowActivated };
+                    mainWindow.DataContext = new BMachine.App.ViewModels.MainWindowViewModel(DatabaseService.Shared, new ProcessLogService());
                     desktop.MainWindow = mainWindow;
                     mainWindow.Show();
                 }
@@ -178,15 +184,34 @@ public partial class App : Application,
         {
             var themeStr = Task.Run(async () =>
             {
-                var db = new DatabaseService();
-                return await db.GetAsync<string>("Settings.Theme");
+                var db = DatabaseService.Shared;
+                return (Theme: await db.GetAsync<string>("Settings.Theme"),
+                    Style: await db.GetAsync<string>(BMachine.UI.Services.ApplicationAppearance.SettingKey),
+                    DarkPalette: await db.GetAsync<string>(BMachine.UI.Services.ApplicationAppearance.SakugaPaletteDarkKey),
+                    LightPalette: await db.GetAsync<string>(BMachine.UI.Services.ApplicationAppearance.SakugaPaletteLightKey),
+                    Motion: await db.GetAsync<string>("Settings.Appearance.Sakuga.Motion"),
+                    Reduced: await db.GetAsync<string>("Settings.Appearance.Sakuga.ReducedMotion"),
+                    Licensed: await new BMachine.UI.Services.SakugaEntitlementService(db).RevalidateAsync());
             }).GetAwaiter().GetResult();
-            RequestedThemeVariant = themeStr switch
+            RequestedThemeVariant = themeStr.Theme switch
             {
                 "Light" => Avalonia.Styling.ThemeVariant.Light,
                 "System" => Avalonia.Styling.ThemeVariant.Default,
                 _ => Avalonia.Styling.ThemeVariant.Dark
             };
+            var sakugaLight = themeStr.Theme == "Light" ||
+                themeStr.Theme == "System" && ActualThemeVariant == Avalonia.Styling.ThemeVariant.Light;
+            var sakugaActive = themeStr.Licensed &&
+                BMachine.UI.Services.ApplicationAppearance.Normalize(themeStr.Style) == "Sakuga";
+            if (sakugaActive)
+            {
+                var palette = sakugaLight ? themeStr.LightPalette : themeStr.DarkPalette;
+                foreach (var token in BMachine.UI.Services.ApplicationAppearance.SakugaTokens(sakugaLight, palette))
+                    Resources[token.Key] = token.Value;
+            }
+            Resources["SakugaEnabled"] = sakugaActive;
+            Resources["SakugaMotion"] = themeStr.Motion is "Full" or "Off" ? themeStr.Motion : "Lite";
+            Resources["SakugaReducedMotion"] = themeStr.Reduced == "True";
         }
         catch { }
     }
@@ -196,7 +221,7 @@ public partial class App : Application,
         {
             var value = Task.Run(async () =>
             {
-                var db = new DatabaseService();
+                var db = DatabaseService.Shared;
                 return await db.GetAsync<string>(BMachine.UI.Services.UiDensityService.SettingKey);
             }).GetAwaiter().GetResult();
             BMachine.UI.Services.UiDensityService.Apply(BMachine.UI.Services.UiDensityService.Parse(value));
@@ -207,7 +232,9 @@ public partial class App : Application,
     {
         try
         {
-            var path = System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.Personal), "BMachine_Startup.log");
+            var path = System.IO.Path.Combine(_qaOptions.IsEnabled
+                ? BMachine.Core.Platform.PlatformServiceFactory.Get().GetAppDataDirectory()
+                : System.Environment.GetFolderPath(System.Environment.SpecialFolder.Personal), "BMachine_Startup.log");
             System.IO.File.AppendAllText(path, $"[{DateTime.Now:HH:mm:ss}] {message}\n");
         }
         catch { }
@@ -222,13 +249,13 @@ public partial class App : Application,
         {
             // 2. Initialize Services (Background)
             Log("Creating DatabaseService...");
-            _db = new DatabaseService();
+            _db = DatabaseService.Shared;
             Log("DatabaseService Created.");
 
             _logService = new ProcessLogService();
             // Isi cache kredensial Trello untuk unduhan media inline (gambar di bubble comment).
             // Tanpa cache ini, DownloadMediaAsync dari UI tanpa creds -> foto pribadi gagal unduh (blank).
-            _ = Task.Run(async () =>
+            if (_qaOptions.AllowExternalIntegrations) _ = Task.Run(async () =>
             {
                 try
                 {
@@ -239,8 +266,14 @@ public partial class App : Application,
                 catch { /* tanpa cache, unduhan media butuh auth akan gagal (sudah ditangani) */ }
             });
 
+            Log("Loading UI language...");
+            var languageService = new LanguageService(_db);
+            await languageService.InitializeAsync();
+            LocalizationRuntime.SetCurrent(languageService);
+            splashVm.StartupLabel = languageService.GetString("shell.startup.session");
+
             Log("Creating Bootstrapper...");
-            var bootstrapper = new Bootstrapper(_db);
+            var bootstrapper = new Bootstrapper(_db, languageService);
             IProgress<double> progress = new Progress<double>(p => splashVm.Progress = p);
             IProgress<string> status = new Progress<string>(s => 
             {
@@ -251,20 +284,29 @@ public partial class App : Application,
 
             // Run initialization
             Log("Running Bootstrapper.InitializeAsync...");
-            await bootstrapper.InitializeAsync(progress, status);
+            await bootstrapper.InitializeAsync(progress, status, _qaOptions.AllowExternalIntegrations);
+            Resources["ProfileFlyoutStyle"] = await _db.GetAsync<string>("Settings.Appearance.ProfileFlyoutStyle") ?? "Default";
+            Resources["RadialMenuStyle"] = await _db.GetAsync<string>("Settings.Appearance.RadialMenuStyle") ?? "Default";
+            Resources[BMachine.UI.Models.RadialSubmenuDisplay.ResourceKey] = BMachine.UI.Models.RadialSubmenuDisplay.Normalize(
+                await _db.GetAsync<string>(BMachine.UI.Models.RadialSubmenuDisplay.SettingKey));
+            BMachine.UI.Services.AppIconAppearance.Current.Select(
+                await _db.GetAsync<string>(BMachine.UI.Services.AppIconAppearance.SettingKey));
+            await new BMachine.UI.Services.SettingsPreloadService(_db).LoadWidgetAppearanceAsync();
             Log("Bootstrapper Completed.");
             await Task.Delay(80);
 
             // 3. Create Main Window
             Log("Creating MainWindow...");
-            var mainWindow = new BMachine.App.Views.MainWindow(); 
+            var mainWindow = new BMachine.App.Views.MainWindow { ShowActivated = _qaOptions.ShowActivated };
+            _qaOptions.ConfigureWindow(mainWindow);
             Log("Creating MainWindowViewModel...");
-            var mainVm = new BMachine.App.ViewModels.MainWindowViewModel(_db, _logService);
+            var mainVm = new BMachine.App.ViewModels.MainWindowViewModel(_db, _logService, bootstrapper.ThemeService, _qaOptions, languageService);
             mainWindow.DataContext = mainVm;
             Log("MainWindowViewModel Created.");
             
             // MACOS STARTUP BUG FIX: Pre-load dimensions BEFORE the window is SHOWN!
             // This prevents the OS from clipping the Avalonia layout due to programmatic resizing.
+            mainVm.InitialLogPanelOpen = await BMachine.UI.Services.LogPanelPreference.LoadAsync(_db);
             var saved = await mainVm.GetSavedWindowState();
             if (saved != null)
             {
@@ -282,32 +324,45 @@ public partial class App : Application,
 
                 if (isOnScreen)
                 {
-                    mainWindow.Width = Math.Clamp(saved.Value.W, 800, 3840);
-                    mainWindow.Height = Math.Clamp(saved.Value.H, 500, 2160);
+                    var targetScreen = mainWindow.Screens.All.First(s => s.Bounds.Intersects(targetRect));
+                    var work = targetScreen.WorkingArea;
+                    var restoredWidth = Math.Clamp(saved.Value.W, 520, 3840);
+                    var restoredHeight = Math.Clamp(saved.Value.H, 220, 2160);
+                    mainWindow.Width = restoredWidth;
+                    mainWindow.Height = restoredHeight;
                     mainWindow.WindowState = saved.Value.State == WindowState.Maximized
                         ? WindowState.Maximized
                         : WindowState.Normal;
-                    mainWindow.Position = new Avalonia.PixelPoint(saved.Value.X, saved.Value.Y);
+                    mainWindow.Position = new Avalonia.PixelPoint(
+                        Math.Clamp(saved.Value.X, work.X, Math.Max(work.X, work.Right - (int)restoredWidth)),
+                        Math.Clamp(saved.Value.Y, work.Y, Math.Max(work.Y, work.Bottom - (int)restoredHeight)));
                     mainWindow.WindowStartupLocation = WindowStartupLocation.Manual;
+                    mainWindow.WindowStatePreRestored = true;
                 }
                 else
                 {
-                    mainWindow.Width = 1280;
+                    mainWindow.Width = 1100;
                     mainWindow.Height = 800;
                     mainWindow.WindowState = WindowState.Normal;
                     mainWindow.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+                    mainWindow.WindowStatePreRestored = true;
                 }
-                mainVm.InitialLogPanelOpen = saved.Value.LogPanel;
+
+            }
+            if (saved is null)
+            {
+                mainWindow.WindowStatePreRestored = true;
+
             }
 
             // Wait for Dashboard to initialize while Splash Screen is visible
             Log("Awaiting Dashboard initialization...");
-            splashVm.AddLog("Data Pengguna & Dashboard...");
+            splashVm.AddLog(BMachine.UI.Services.LocalizationRuntime.Current?.GetString("shell.startup.dataDashboard", "Loading your data and dashboard…") ?? "Loading your data and dashboard…");
             progress.Report(90);
             
             await mainVm.InitializeDashboardAsync();
             
-            splashVm.AddLog("BMachine Siap Beroperasi.");
+            splashVm.AddLog(BMachine.UI.Services.LocalizationRuntime.Current?.GetString("shell.startup.ready", "BMachine is ready.") ?? "BMachine is ready.");
             progress.Report(100);
             Log("Dashboard is marked ready.");
             
@@ -318,11 +373,26 @@ public partial class App : Application,
             Log("Showing MainWindow and closing SplashWindow...");
             desktop.MainWindow = mainWindow; // FIX: Update MainWindow reference
             mainWindow.Show();
+            // Re-assert the persisted variant after the window exists: OS/theme events
+            // during startup must not leave the main UI on the opposite variant.
+            await bootstrapper.ThemeService.ReapplyPersistedThemeAsync();
+            // Dynamic Island: pill mengambang di atas aplikasi lain.
+            if (_qaOptions.AllowExternalIntegrations)
+            {
+                var island = BMachine.UI.Services.DynamicIslandService.Current;
+                island.ViewModel.ShowDailyTools = true;
+#if ISLAND_WINDOWS_MEDIA
+                island.ViewModel.MediaSource = new WindowsIslandMediaSource();
+#endif
+                _ = island.StartAsync(_db);
+                BMachine.UI.Services.AgentBridgeHost.Current.Start(
+                    BMachine.Core.Platform.PlatformServiceFactory.Get().GetAppDataDirectory());
+            }
             #if DEBUG
             // Dev-only harness (Debug builds only, stripped from publish).
             // BMACHINE_DEV_OPEN=toolbox opens the named window for headless UI capture.
             var devOpen = Environment.GetEnvironmentVariable("BMACHINE_DEV_OPEN");
-            if (devOpen == "toolbox")
+            if (_qaOptions.AllowExternalIntegrations && devOpen == "toolbox")
             {
                 new BMachine.UI.Views.ToolboxWindow().Show();
             }
@@ -332,6 +402,7 @@ public partial class App : Application,
             // Dialog update ditunda sampai titik ini: muncul setelah window utama
             // tampil, bukan di atas splash.
             mainVm.MarkMainWindowReady();
+            if (_qaOptions.IsEnabled) await mainVm.OpenQaSettingsAppearanceAsync();
             
             _mainWindow = mainWindow;
             
@@ -342,6 +413,7 @@ public partial class App : Application,
             desktop.ShutdownMode = Avalonia.Controls.ShutdownMode.OnMainWindowClose;
 
             // 5. Post-Init (Hooks)
+            if (_qaOptions.AllowExternalIntegrations)
             try
             {
                 Log("Initializing InputHook...");
@@ -367,6 +439,7 @@ public partial class App : Application,
 
             desktop.Exit += (s, e) => 
             {
+                BMachine.UI.Services.DynamicIslandService.Current.HideWindow();
                 _radialMenuWindow?.Close();
                 _inputHook?.Dispose();
             };
@@ -375,7 +448,7 @@ public partial class App : Application,
             Log("Initialization Complete.");
 
             // Env var BMACHINE_RADIAL_TEST=1: langsung open radial menu saat start (bypass hotkey global)
-            if (System.Environment.GetEnvironmentVariable("BMACHINE_RADIAL_TEST") == "1")
+            if (_qaOptions.AllowExternalIntegrations && System.Environment.GetEnvironmentVariable("BMACHINE_RADIAL_TEST") == "1")
             {
                 Log("[App] BMACHINE_RADIAL_TEST=1: auto-opening radial menu");
                 Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(async () =>
@@ -387,7 +460,7 @@ public partial class App : Application,
             }
 
             // Command-line folder arguments (e.g. drag folder to exe, Open With, or CLI test)
-            if (desktop.Args != null && desktop.Args.Length > 0)
+            if (_qaOptions.AllowExternalIntegrations && desktop.Args != null && desktop.Args.Length > 0)
             {
                 var validDirs = desktop.Args
                     .Where(a => !string.IsNullOrWhiteSpace(a) && (System.IO.Directory.Exists(a) || a.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)))
@@ -410,6 +483,11 @@ public partial class App : Application,
     
     private void OnShortcutRecorded(BMachine.UI.Models.TriggerConfig config)
     {
+         if (!Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+         {
+             Avalonia.Threading.Dispatcher.UIThread.Post(() => OnShortcutRecorded(config));
+             return;
+         }
          // Forward to UI
          WeakReferenceMessenger.Default.Send(new TriggerRecordedMessage(config));
          
@@ -481,32 +559,14 @@ public partial class App : Application,
         });
     }
 
-    private void OnRadialRelease(Point screenPos)
+    private void OnRadialRelease(Point screenPos) => RouteRadialPointer(screenPos, isRelease: true);
+
+    private void OnRadialMove(Point screenPos) => RouteRadialPointer(screenPos, isRelease: false);
+
+    private void RouteRadialPointer(Point screenPos, bool isRelease)
     {
         Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
-        {
-            if (_radialMenuWindow != null && _radialMenuWindow.IsVisible && _radialMenuWindow.DataContext is RadialMenuViewModel vm)
-            {
-                vm.ExecuteHighlighted();
-                // Window hiding is handled by vm.RequestClose -> _radialMenuWindow.Hide()
-            }
-        });
-    }
-
-    private void OnRadialMove(Point screenPos)
-    {
-         Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
-        {
-            if (_radialMenuWindow != null && _radialMenuWindow.IsVisible && _radialMenuWindow.DataContext is RadialMenuViewModel vm)
-            {
-                // Calculate position relative to window top-left
-                // Window Position is Top-Left of window in Screen Coords.
-                var winPos = _radialMenuWindow.Position;
-                double scaling = _radialMenuWindow.RenderScaling;
-                Point relPos = new Point((screenPos.X - winPos.X) / scaling, (screenPos.Y - winPos.Y) / scaling);
-                vm.UpdateHighlight(relPos, _radialMenuWindow.Bounds.Size);
-            }
-        });
+            _radialMenuWindow?.UpdateScreenPointer(new PixelPoint((int)screenPos.X, (int)screenPos.Y), isRelease));
     }
 
     public void Receive(ShutdownMessage message)
