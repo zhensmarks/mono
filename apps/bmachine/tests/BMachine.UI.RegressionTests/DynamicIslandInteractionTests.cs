@@ -397,8 +397,8 @@ public sealed class DynamicIslandInteractionTests : LocalizationRuntimeTestBase
             Assert.Empty(surface.GetVisualDescendants().OfType<Border>().Where(b => b.IsEffectivelyVisible && b.Classes.Contains("islandFeature")));
             var lyricList = surface.FindControl<ItemsControl>("Part_LyricList")!;
             Assert.True(lyricList.IsEffectivelyVisible);
-            Assert.True(lyricList.Bounds.Width >= vm.ExpandedWidth * .3,
-                $"Expanded lyric canvas should own the right column; lyric={lyricList.Bounds}, page={surface.FindControl<UniformGrid>("Part_MediaPage")?.Bounds}");
+            Assert.True(lyricList.Bounds.Width >= vm.ExpandedWidth * .6,
+                $"Expanded lyric canvas should span the full media page; lyric={lyricList.Bounds}, page={surface.FindControl<Control>("Part_MediaPage")?.Bounds}");
             Assert.True(surface.FindControl<Button>("Part_ExpandedPlayPause")!.IsEffectivelyVisible);
             Assert.True(surface.FindControl<ProgressBar>("Part_ExpandedSeek")!.IsEffectivelyVisible);
         }
