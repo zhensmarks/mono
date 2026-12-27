@@ -66,7 +66,8 @@ public static class LyricSyncStore
         lock (Gate)
         {
             EnsureLoaded();
-            if (Math.Abs(rounded) < 0.01)
+            var candidateIndex = Entries.TryGetValue(key, out var existing) ? existing.CandidateIndex : 0;
+            if (Math.Abs(rounded) < 0.01 && candidateIndex <= 0)
             {
                 Entries.Remove(key);
             }
@@ -74,7 +75,45 @@ public static class LyricSyncStore
             {
                 Entries[key] = new LyricSyncEntry
                 {
-                    Offset = rounded,
+                    Offset = Math.Abs(rounded) < 0.01 ? 0 : rounded,
+                    CandidateIndex = candidateIndex,
+                    UpdatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+                };
+            }
+            SaveLocked();
+        }
+    }
+
+    public static int GetCandidateIndex(string? title, string? artist)
+    {
+        var key = NormalizeKey(title, artist);
+        if (string.IsNullOrWhiteSpace(key.Trim(':'))) return 0;
+        lock (Gate)
+        {
+            EnsureLoaded();
+            return Entries.TryGetValue(key, out var entry) ? Math.Max(0, entry.CandidateIndex) : 0;
+        }
+    }
+
+    public static void SetCandidateIndex(string? title, string? artist, int candidateIndex)
+    {
+        var key = NormalizeKey(title, artist);
+        if (string.IsNullOrWhiteSpace(key.Trim(':'))) return;
+        var index = Math.Max(0, candidateIndex);
+        lock (Gate)
+        {
+            EnsureLoaded();
+            var offset = Entries.TryGetValue(key, out var existing) ? existing.Offset : 0;
+            if (index == 0 && Math.Abs(offset) < 0.01)
+            {
+                Entries.Remove(key);
+            }
+            else
+            {
+                Entries[key] = new LyricSyncEntry
+                {
+                    Offset = offset,
+                    CandidateIndex = index,
                     UpdatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
                 };
             }

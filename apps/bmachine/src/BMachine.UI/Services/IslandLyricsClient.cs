@@ -208,7 +208,11 @@ public static class IslandLyricsClient
     }
 
     /// <summary>Pick only a timed, non-instrumental result from the same artist and duration.</summary>
-    public static string? PickSynced(string json, IslandTrack track)
+    public static string? PickSynced(string json, IslandTrack track) =>
+        PickSyncedCandidates(json, track).FirstOrDefault();
+
+    /// <summary>Semua kandidat LRCLIB yang cocok, terurut skor (judul/artist/album/durasi + penalti varian).</summary>
+    public static IReadOnlyList<string> PickSyncedCandidates(string json, IslandTrack track)
     {
         try
         {
@@ -223,8 +227,8 @@ public static class IslandLyricsClient
             var title = CleanTitle(track.Title);
             var artist = Normalize(track.Artist);
             var album = Normalize(track.Album);
-            string? best = null;
-            var bestScore = double.MinValue;
+            var queryFull = $"{track.Title} {track.Artist} {track.Album}".ToLowerInvariant();
+            var scored = new List<(string Synced, double Score)>();
             foreach (var item in items)
             {
                 if (item.TryGetProperty("instrumental", out var inst) && inst.ValueKind == JsonValueKind.True) continue;
@@ -234,24 +238,77 @@ public static class IslandLyricsClient
                 var candidateArtist = Normalize(Text(item, "artistName"));
                 if (candidateTitle.Length == 0 || candidateTitle != title || candidateArtist.Length == 0) continue;
                 if (candidateArtist != artist && !candidateArtist.Contains(artist) && !artist.Contains(candidateArtist)) continue;
+                var candidateAlbum = Text(item, "albumName");
                 var duration = item.TryGetProperty("duration", out var d) && d.TryGetDouble(out var seconds) ? seconds : 0;
                 var secondsDelta = track.Duration > TimeSpan.Zero ? Math.Abs(duration - track.Duration.TotalSeconds) : 0;
                 if (track.Duration > TimeSpan.Zero && secondsDelta > 6) continue;
-                var score = 10 - secondsDelta;
-                if (album.Length > 0 && Normalize(Text(item, "albumName")) == album) score += 3;
-                if (candidateArtist == artist) score += 2;
-                if (score > bestScore)
+                // Fits() guard ala Luna Land: lirik yang melewati durasi lagu atau terpotong
+                // jauh sebelum lagu habis adalah versi lain/snippet, bukan sinkron untuk lagu ini.
+                var trackSeconds = track.Duration.TotalSeconds;
+                var partialPenalty = 0.0;
+                if (trackSeconds >= 15)
                 {
-                    bestScore = score;
-                    best = synced;
+                    var lastTimestamp = LastLyricTimestampSeconds(synced);
+                    if (lastTimestamp > trackSeconds + 6) continue;
+                    if (trackSeconds >= 60 && lastTimestamp < trackSeconds * 0.35) partialPenalty = 15;
                 }
+                var variantPenalty = VariantPenalty(queryFull,
+                    $"{Text(item, "trackName")} {Text(item, "artistName")} {candidateAlbum}".ToLowerInvariant());
+                var score = 10 - secondsDelta - partialPenalty - variantPenalty;
+                if (album.Length > 0 && Normalize(candidateAlbum) == album) score += 3;
+                if (candidateArtist == artist) score += 2;
+                scored.Add((synced, score));
             }
-            return best;
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var result = new List<string>();
+            foreach (var (synced, _) in scored.OrderByDescending(entry => entry.Score))
+                if (seen.Add(synced)) result.Add(synced);
+            return result;
         }
         catch (JsonException)
         {
-            return null;
+            return [];
         }
+    }
+
+    /// <summary>Kandidat versi lirik LRCLIB (exact + search); dipakai untuk tombol ganti versi di halaman Media.</summary>
+    public static async Task<IReadOnlyList<IslandLyricsResult>> FetchLrclibCandidatesAsync(IslandTrack track)
+    {
+        if (string.IsNullOrWhiteSpace(track.Title)) return [];
+        var exact = Task.Run(async () =>
+        {
+            try
+            {
+                var query = new StringBuilder("https://lrclib.net/api/get?track_name=");
+                query.Append(Uri.EscapeDataString(track.Title));
+                if (!string.IsNullOrWhiteSpace(track.Artist)) query.Append("&artist_name=").Append(Uri.EscapeDataString(track.Artist));
+                if (!string.IsNullOrWhiteSpace(track.Album)) query.Append("&album_name=").Append(Uri.EscapeDataString(track.Album));
+                if (track.Duration > TimeSpan.Zero) query.Append("&duration=").Append((int)Math.Round(track.Duration.TotalSeconds));
+                return await GetStringAsync(query.ToString()).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or JsonException or InvalidOperationException) { return null; }
+        });
+        var search = Task.Run(async () =>
+        {
+            try
+            {
+                var query = new StringBuilder("https://lrclib.net/api/search?track_name=");
+                query.Append(Uri.EscapeDataString(CleanTitle(track.Title)));
+                if (!string.IsNullOrWhiteSpace(track.Artist)) query.Append("&artist_name=").Append(Uri.EscapeDataString(track.Artist));
+                return await GetStringAsync(query.ToString()).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or JsonException or InvalidOperationException) { return null; }
+        });
+        var payloads = await Task.WhenAll(exact, search).ConfigureAwait(false);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var candidates = new List<IslandLyricsResult>();
+        foreach (var payload in payloads)
+        {
+            if (string.IsNullOrWhiteSpace(payload)) continue;
+            foreach (var text in PickSyncedCandidates(payload, track))
+                if (seen.Add(text)) candidates.Add(new IslandLyricsResult(text, "LRCLIB"));
+        }
+        return candidates.Take(8).ToList();
     }
 
     private static async Task<string?> GetStringAsync(string url, string? referer = null)
@@ -289,6 +346,47 @@ public static class IslandLyricsClient
     {
         if (string.IsNullOrWhiteSpace(lrc)) return null;
         return TimestampLine.IsMatch(lrc) ? lrc : null;
+    }
+
+    private static readonly string[] VariantTags =
+    {
+        "sped up", "speed up", "slowed", "reverb", "nightcore", "remix", "karaoke",
+        "instrumental", "acoustic", "live", "cover", "8d", "pitched"
+    };
+
+    private static double VariantPenalty(string queryFullLower, string candidateFullLower)
+    {
+        var penalty = 0.0;
+        foreach (var variant in VariantTags)
+        {
+            var inQuery = queryFullLower.Contains(variant, StringComparison.Ordinal);
+            var inCandidate = candidateFullLower.Contains(variant, StringComparison.Ordinal);
+            if (inCandidate && !inQuery) penalty += 18;
+            else if (inQuery && !inCandidate) penalty += 8;
+        }
+        return penalty;
+    }
+
+    private static double LastLyricTimestampSeconds(string lrc)
+    {
+        var last = 0.0;
+        foreach (Match match in TimestampLine.Matches(lrc))
+        {
+            var token = match.Value.Trim('[', ']');
+            var colon = token.IndexOf(':');
+            if (colon <= 0) continue;
+            if (!int.TryParse(token[..colon], out var minutes)) continue;
+            var rest = token[(colon + 1)..];
+            var dot = rest.IndexOfAny(new[] { '.', ':' });
+            var secondPart = dot >= 0 ? rest[..dot] : rest;
+            var fractionPart = dot >= 0 ? rest[(dot + 1)..] : "";
+            if (!int.TryParse(secondPart, out var seconds)) continue;
+            double fraction = 0;
+            if (fractionPart.Length > 0 && int.TryParse(fractionPart.PadRight(3, '0')[..3], out var ms))
+                fraction = ms / 1000.0;
+            last = Math.Max(last, minutes * 60 + seconds + fraction);
+        }
+        return last;
     }
 
     private static string Text(JsonElement item, string name) =>

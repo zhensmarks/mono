@@ -23,6 +23,7 @@
   "islandui.files.empty": "No files found in Downloads or Desktop.",
   "islandui.albumArt.accessibility": "Album art",
   "islandui.lyrics.heading": "LYRICS",
+  "islandui.lyrics.versionTip": "Switch lyric version",
   "islandui.media.showPlayer": "Show player again",
   "islandui.calendar.today": "Today",
   "islandui.calendar.day.mon": "Mon",

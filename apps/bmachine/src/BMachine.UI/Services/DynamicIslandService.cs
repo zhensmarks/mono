@@ -36,6 +36,7 @@ public sealed class DynamicIslandService :
 
     private DynamicIslandService()
     {
+        _vm.LyricCandidatesFetcher = IslandLyricsClient.FetchLrclibCandidatesAsync;
         _vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(DynamicIslandViewModel.IsEnabled)

@@ -6,6 +6,7 @@ using System.Linq;
 using System.IO;
 using System.Threading.Tasks;
 using System.Text.RegularExpressions;
+using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Avalonia;
 using Avalonia.Media.Imaging;
@@ -27,6 +28,17 @@ public partial class DynamicIslandViewModel
     public IIslandMediaSource? MediaSource { get; set; }
     public string? LyricFolder { get; set; }
     public Func<IslandTrack, Task<IslandLyricsResult?>>? OnlineLyricsFetcher { get; set; } = IslandLyricsClient.FetchAsync;
+    /// <summary>Pencari kandidat versi lirik (diisi service di produksi; null di test agar tidak memanggil jaringan).</summary>
+    public Func<IslandTrack, Task<IReadOnlyList<IslandLyricsResult>>>? LyricCandidatesFetcher { get; set; }
+    private List<IslandLyricsResult> _lyricCandidates = [];
+    private int _lyricCandidateIndex;
+    private bool _selectingLyricCandidate;
+    public bool HasLyricVersions => _lyricCandidates.Count > 1;
+    public int LyricCandidateIndex => _lyricCandidateIndex;
+    public int LyricCandidateCount => _lyricCandidates.Count;
+    public string LyricVersionLabel => HasLyricVersions
+        ? $"{Math.Min(_lyricCandidateIndex + 1, _lyricCandidates.Count)}/{_lyricCandidates.Count}"
+        : "";
     [ObservableProperty] private string _lyricsSource = "";
     public bool HasActiveLyric => _lyricAt.HasValue;
     public bool HasLyrics => Track is not null && _lyricTrack == Track.Id && _lines.Length > 0;
@@ -190,6 +202,9 @@ public partial class DynamicIslandViewModel
             _roman = [];
             _pillIndex = -1;
             _romanGeneration++;
+            _lyricCandidates.Clear();
+            _lyricCandidateIndex = 0;
+            NotifyLyricVersions();
             OnPropertyChanged(nameof(PillLyricText));
             OnPropertyChanged(nameof(PillNextLyricText));
         }
@@ -262,6 +277,14 @@ public partial class DynamicIslandViewModel
                 if (Track?.Id == original.Id && text is not null && ImportLyrics(text))
                 {
                     LyricsSource = source;
+                    if (LyricCandidatesFetcher is not null && source is "LRCLIB" or "NetEase" or "QQ Music")
+                        await EnrichLyricCandidatesAsync(original, text, source);
+                    else
+                    {
+                        _lyricCandidates = [new IslandLyricsResult(text, source)];
+                        _lyricCandidateIndex = 0;
+                        NotifyLyricVersions();
+                    }
                     return true;
                 }
             }
@@ -276,6 +299,59 @@ public partial class DynamicIslandViewModel
         {
             _lyricLookupRunning = false;
         }
+    }
+
+    private async Task EnrichLyricCandidatesAsync(IslandTrack original, string currentText, string currentSource)
+    {
+        if (Track?.Id != original.Id || LyricCandidatesFetcher is not { } fetcher) return;
+        IReadOnlyList<IslandLyricsResult> fetched;
+        try { fetched = await fetcher(original); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or JsonException or InvalidOperationException)
+        { fetched = []; }
+        if (Track?.Id != original.Id) return;
+        var merged = new List<IslandLyricsResult> { new(currentText, currentSource) };
+        var seen = new HashSet<string>(StringComparer.Ordinal) { currentText };
+        foreach (var candidate in fetched)
+            if (!string.IsNullOrWhiteSpace(candidate.Text) && seen.Add(candidate.Text)) merged.Add(candidate);
+        _lyricCandidates = merged;
+        var saved = LyricSyncStore.GetCandidateIndex(original.Title, original.Artist);
+        if (saved > 0 && saved < merged.Count)
+            SelectLyricCandidate(saved, persist: false);
+        else
+        {
+            _lyricCandidateIndex = 0;
+            NotifyLyricVersions();
+        }
+    }
+
+    /// <summary>Ganti ke versi lirik berikutnya (kandidat LRCLIB) dan ingat pilihan per lagu.</summary>
+    public void CycleLyricVersion()
+    {
+        if (_lyricCandidates.Count <= 1) return;
+        SelectLyricCandidate((_lyricCandidateIndex + 1) % _lyricCandidates.Count, persist: true);
+    }
+
+    private void SelectLyricCandidate(int index, bool persist)
+    {
+        if ((uint)index >= (uint)_lyricCandidates.Count || Track is not { } track) return;
+        var candidate = _lyricCandidates[index];
+        _selectingLyricCandidate = true;
+        bool imported;
+        try { imported = ImportLyrics(candidate.Text); }
+        finally { _selectingLyricCandidate = false; }
+        if (!imported) return;
+        LyricsSource = candidate.Source;
+        _lyricCandidateIndex = index;
+        if (persist) LyricSyncStore.SetCandidateIndex(track.Title, track.Artist, index);
+        NotifyLyricVersions();
+    }
+
+    private void NotifyLyricVersions()
+    {
+        OnPropertyChanged(nameof(HasLyricVersions));
+        OnPropertyChanged(nameof(LyricCandidateIndex));
+        OnPropertyChanged(nameof(LyricCandidateCount));
+        OnPropertyChanged(nameof(LyricVersionLabel));
     }
 
     public bool ImportLyrics(string content)
@@ -295,6 +371,12 @@ public partial class DynamicIslandViewModel
             select (at, text);
         var cues = lines.Take(5000).ToArray();
         if (cues.Length == 0) return false;
+        if (!_selectingLyricCandidate)
+        {
+            _lyricCandidates.Clear();
+            _lyricCandidateIndex = 0;
+            NotifyLyricVersions();
+        }
         _lines = cues;
         _lyricTrack = track.Id;
         _roman = new string?[cues.Length];
@@ -375,16 +457,21 @@ public partial class DynamicIslandViewModel
         OnPropertyChanged(nameof(ProgressFraction));
     }
 
+    private double _clockRate = 1.0;
     private TimeSpan ProjectedUnclamped(DateTimeOffset now)
     {
         var position = _clockBase;
         if (_clockPlaying)
         {
             var delta = now - _positionSampledAt;
-            if (delta > TimeSpan.Zero && delta < TimeSpan.FromMinutes(30)) position += delta;
+            if (delta > TimeSpan.Zero && delta < TimeSpan.FromMinutes(30))
+                position += TimeSpan.FromTicks((long)Math.Round(delta.Ticks * _clockRate));
         }
         return position;
     }
+
+    private static double ClampPlaybackRate(double rate) =>
+        double.IsFinite(rate) ? Math.Clamp(rate, 0.25, 4.0) : 1.0;
 
     private TimeSpan ProjectedPosition(DateTimeOffset now)
     {
@@ -418,6 +505,7 @@ public partial class DynamicIslandViewModel
             _clockBase = TimeSpan.Zero;
             _clockTrackId = null;
             _clockPlaying = false;
+            _clockRate = 1.0;
             _sampleTrackId = null;
             _samplePosition = TimeSpan.Zero;
             _samplePlaying = false;
@@ -432,7 +520,8 @@ public partial class DynamicIslandViewModel
         _samplePosition = track.Position;
         _samplePlaying = track.Playing;
 
-        var resync = !sameTrack || track.Playing != _clockPlaying;
+        var rate = ClampPlaybackRate(track.PlaybackRate);
+        var resync = !sameTrack || track.Playing != _clockPlaying || Math.Abs(rate - _clockRate) > 0.001;
         if (!resync && sameState && positionMoved)
         {
             var projected = ProjectedUnclamped(now);
@@ -448,6 +537,7 @@ public partial class DynamicIslandViewModel
         _clockBase = track.Position;
         _clockTrackId = track.Id;
         _clockPlaying = track.Playing;
+        _clockRate = rate;
         _positionSampledAt = now;
     }
 

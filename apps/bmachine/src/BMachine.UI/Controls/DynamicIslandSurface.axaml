@@ -595,7 +595,7 @@
                             <!-- Kartu lirik lebar penuh: baris aktif besar dan terisi warna, romanisasi di bawah tiap baris. -->
                             <Border Grid.Row="1" Classes="islandCard" Padding="8,6" Margin="4,0,4,4" IsVisible="{Binding ShowMediaLyricsEffective}">
                                 <Grid RowDefinitions="Auto,*" RowSpacing="3">
-                                    <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="2">
+                                    <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="2">
                                         <Button x:Name="Part_SeekActiveLyric" Classes="islandToggle" Width="20" Height="20" MinWidth="20" Padding="0"
                                                 Click="OnSeekLyric" IsVisible="{Binding HasPlayableLyric}"
                                                 ToolTip.Tip="{loc:Loc Key=islandui.lyrics.seekActive}" AutomationProperties.Name="{loc:Loc Key=islandui.lyrics.seekActive}">
@@ -604,19 +604,24 @@
                                         <TextBlock Grid.Column="1" Classes="islandLabel" Text="{loc:Loc Key=islandui.lyrics.heading}" VerticalAlignment="Center"/>
                                         <TextBlock Grid.Column="2" Text="{Binding LyricsSource}" FontSize="8" Foreground="{DynamicResource AccentColorBrush}"
                                                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1" HorizontalAlignment="Left"/>
-                                        <Button Grid.Column="3" x:Name="Part_AudioOutput" Classes="islandAction" Click="OnAudioOutputCycle"
+                                        <Button Grid.Column="3" x:Name="Part_LyricVersion" Classes="islandToggle" Height="18" MinHeight="0" Padding="4,0"
+                                                Click="OnLyricVersionCycle" IsVisible="{Binding HasLyricVersions}"
+                                                ToolTip.Tip="{loc:Loc Key=islandui.lyrics.versionTip}" AutomationProperties.Name="{loc:Loc Key=islandui.lyrics.versionTip}">
+                                            <TextBlock Text="{Binding LyricVersionLabel}" FontSize="8"/>
+                                        </Button>
+                                        <Button Grid.Column="4" x:Name="Part_AudioOutput" Classes="islandAction" Click="OnAudioOutputCycle"
                                                 IsVisible="{Binding HasAudioOutput}" Padding="6,2" Height="20" MinHeight="0"
                                                 ToolTip.Tip="{loc:Loc Key=islandui.audioOutput.cycle}" AutomationProperties.Name="{loc:Loc Key=islandui.audioOutput.cycle}">
                                             <TextBlock Text="{Binding AudioOutputLabel}" TextTrimming="CharacterEllipsis" MaxLines="1" FontSize="8" MaxWidth="64"
                                                        Foreground="{DynamicResource TextSecondaryBrush}"/>
                                         </Button>
-                                        <Button Grid.Column="4" x:Name="Part_LyricOffsetMinus" Classes="islandToggle" Width="18" Height="18" MinWidth="18" Padding="0"
+                                        <Button Grid.Column="5" x:Name="Part_LyricOffsetMinus" Classes="islandToggle" Width="18" Height="18" MinWidth="18" Padding="0"
                                                 Click="OnLyricOffsetMinus" ToolTip.Tip="{loc:Loc Key=islandui.lyrics.offsetEarlier}" AutomationProperties.Name="{loc:Loc Key=islandui.lyrics.offsetEarlier}" Content="−" FontSize="10"/>
-                                        <TextBlock Grid.Column="5" x:Name="Part_LyricOffsetLabel" Text="{Binding LyricOffsetLabel}" IsVisible="{Binding HasLyricOffset}"
+                                        <TextBlock Grid.Column="6" x:Name="Part_LyricOffsetLabel" Text="{Binding LyricOffsetLabel}" IsVisible="{Binding HasLyricOffset}"
                                                    FontSize="8" Foreground="{DynamicResource AccentColorBrush}" VerticalAlignment="Center"/>
-                                        <Button Grid.Column="6" x:Name="Part_LyricOffsetPlus" Classes="islandToggle" Width="18" Height="18" MinWidth="18" Padding="0"
+                                        <Button Grid.Column="7" x:Name="Part_LyricOffsetPlus" Classes="islandToggle" Width="18" Height="18" MinWidth="18" Padding="0"
                                                 Click="OnLyricOffsetPlus" ToolTip.Tip="{loc:Loc Key=islandui.lyrics.offsetLater}" AutomationProperties.Name="{loc:Loc Key=islandui.lyrics.offsetLater}" Content="+" FontSize="10"/>
-                                        <Button Grid.Column="7" x:Name="Part_LyricsOnlyExit" IsVisible="{Binding LyricsOnly}" Classes="islandToggle" Tag="lyrics" Click="OnMediaClick"
+                                        <Button Grid.Column="8" x:Name="Part_LyricsOnlyExit" IsVisible="{Binding LyricsOnly}" Classes="islandToggle" Tag="lyrics" Click="OnMediaClick"
                                                 Width="18" Height="18" MinWidth="18" Padding="0"
                                                 ToolTip.Tip="{loc:Loc Key=islandui.media.showPlayer}" AutomationProperties.Name="{loc:Loc Key=islandui.media.showPlayer}">
                                             <PathIcon Data="{StaticResource IconX}" Width="11" Height="11"/>
