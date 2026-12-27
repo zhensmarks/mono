@@ -253,6 +253,7 @@
   "workflowops.dialogvm.dirMissingBody": "The PSD or photo folder does not exist.",
   "workflowops.dialogvm.directRenderUnavailableBody": "Direct render helper or Python is not available. Expected Scripts/DuxRender/dux_render.py and Python 3 with psd-tools + Pillow.",
   "workflowops.dialogvm.directRenderNoRowsBody": "No runnable rows. Check the pairing status (missing photo/PSD, duplicate, or name mismatch) before rendering.",
+  "workflowops.dialogvm.directRenderPsdLine": "Layered PSD: {0}/{1}",
   "workflowops.dialogvm.directRenderDoneBody": "Rendered: {0}/{1}\nNeed QC: {2}\nFailed: {3}\nOutput folder: {4}",
   "workflowops.dialogvm.directRenderErrorBody": "Direct render failed:\n{0}",
   "workflowops.status.directRenderScan": "Preparing direct render — scanning photo and PSD pairs...",

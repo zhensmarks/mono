@@ -6,7 +6,7 @@ namespace BMachine.UI.RegressionTests;
 public sealed class DuxRenderServiceTests
 {
     [Fact]
-    public async Task RenderAsync_InvokesBundledHelper_AndProducesJpg()
+    public async Task RenderAsync_InvokesBundledHelper_AndProducesJpgAndLayeredPsd()
     {
         var master = @"D:\#DATA ABENG\MASTER\PLAKAT\WISUDA\PLW-001.psd";
         var photo = @"D:\#DATA ABENG\DUX\_internal\assets\front.png";
@@ -39,6 +39,9 @@ public sealed class DuxRenderServiceTests
             var file = Assert.Single(result.Files);
             Assert.True(File.Exists(file), file);
             Assert.True(new FileInfo(file).Length > 10_000, $"unexpectedly small JPG: {new FileInfo(file).Length}");
+            Assert.True(result.PsdVerified, "layered PSD not verified by helper: " + result.Reason);
+            Assert.True(File.Exists(result.PsdPath), result.PsdPath);
+            Assert.True(new FileInfo(result.PsdPath).Length > 100_000, $"unexpectedly small PSD: {new FileInfo(result.PsdPath).Length}");
         }
         finally
         {

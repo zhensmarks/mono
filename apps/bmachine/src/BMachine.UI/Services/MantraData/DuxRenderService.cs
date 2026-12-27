@@ -20,6 +20,7 @@ public sealed class DuxRenderRequest
     public string OutputDirectory { get; init; } = string.Empty;
     public string BaseName { get; init; } = "card";
     public bool Overwrite { get; init; }
+    public bool SavePsd { get; init; } = true;
 }
 
 /// <summary>Result of one direct-render invocation.</summary>
@@ -30,15 +31,17 @@ public sealed class DuxRenderResult
     public string Status { get; init; } = string.Empty;
     public string Reason { get; init; } = string.Empty;
     public List<string> Files { get; init; } = new();
+    public string PsdPath { get; init; } = string.Empty;
+    public bool PsdVerified { get; init; }
     public string Error { get; init; } = string.Empty;
     public string RawJson { get; init; } = string.Empty;
 }
 
 /// <summary>
 /// Runs <c>Scripts/DuxRender/dux_render.py</c> outside the UI thread and returns its JSON result.
-/// The helper is a pragmatic port of DUX's direct preview pipeline (psd-tools + Pillow): it writes
-/// JPG output without opening Photoshop. A missing Python runtime or helper is surfaced as an error
-/// so callers can fall back to the Photoshop renderer.
+/// The helper is a pragmatic port of DUX's direct render pipeline (psd-tools + Pillow): it writes
+/// JPG output and a verified layered PSD (DUX raster text/photo layers) without opening Photoshop.
+/// A missing Python runtime or helper is surfaced as an error so callers can fall back to Photoshop.
 /// </summary>
 public sealed class DuxRenderService
 {
@@ -88,7 +91,11 @@ public sealed class DuxRenderService
                 ["column_order"] = request.ColumnOrder ?? new List<string>(),
                 ["output_dir"] = request.OutputDirectory,
                 ["base_name"] = string.IsNullOrWhiteSpace(request.BaseName) ? "card" : request.BaseName,
-                ["options"] = new Dictionary<string, object?> { ["overwrite"] = request.Overwrite }
+                ["options"] = new Dictionary<string, object?>
+                {
+                    ["overwrite"] = request.Overwrite,
+                    ["save_psd"] = request.SavePsd
+                }
             };
             await File.WriteAllTextAsync(requestPath, JsonSerializer.Serialize(payload), new UTF8Encoding(false), cancellationToken);
 
@@ -178,6 +185,14 @@ public sealed class DuxRenderService
                 }
             }
 
+            string psdPath = string.Empty;
+            bool psdVerified = false;
+            if (root.TryGetProperty("psd", out var psdEl) && psdEl.ValueKind == JsonValueKind.Object)
+            {
+                psdPath = GetString(psdEl, "path");
+                psdVerified = psdEl.TryGetProperty("verified", out var verifiedEl) && verifiedEl.ValueKind == JsonValueKind.True;
+            }
+
             return new DuxRenderResult
             {
                 Ok = ok && exitCode != 2,
@@ -185,6 +200,8 @@ public sealed class DuxRenderService
                 Status = string.IsNullOrWhiteSpace(status) ? (ok ? "OK" : "ERROR") : status,
                 Reason = reason,
                 Files = files,
+                PsdPath = psdPath,
+                PsdVerified = psdVerified,
                 Error = error,
                 RawJson = raw
             };

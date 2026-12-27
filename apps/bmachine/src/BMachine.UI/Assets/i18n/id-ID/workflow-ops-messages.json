@@ -253,6 +253,7 @@
   "workflowops.dialogvm.dirMissingBody": "Folder PSD atau foto tidak ditemukan.",
   "workflowops.dialogvm.directRenderUnavailableBody": "Helper render langsung atau Python tidak tersedia. Pastikan Scripts/DuxRender/dux_render.py ada dan Python 3 dengan psd-tools + Pillow terpasang.",
   "workflowops.dialogvm.directRenderNoRowsBody": "Tidak ada baris siap render. Periksa status foto/PSD (hilang, duplikat, atau nama belum cocok) lalu perbaiki dulu.",
+  "workflowops.dialogvm.directRenderPsdLine": "PSD berlapis: {0}/{1}",
   "workflowops.dialogvm.directRenderDoneBody": "Berhasil dirender: {0}/{1}\nPerlu QC: {2}\nGagal: {3}\nFolder hasil: {4}",
   "workflowops.dialogvm.directRenderErrorBody": "Render langsung gagal:\n{0}",
   "workflowops.status.directRenderScan": "Menyiapkan render langsung — memindai pasangan foto dan PSD...",

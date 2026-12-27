@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""DuxRender -- render DUX-style JPG cards straight from a master PSD, no Photoshop.
+"""DuxRender -- render DUX-style JPG + layered PSD cards straight from a master PSD.
 
-Adapted (pragmatic subset) from DUX's preview pipeline:
+Adapted (pragmatic subset) from DUX's preview + beta writer pipeline:
 
     psd-tools composite  ->  optional photo replacement in the FOTO region  ->
-    optional text redraw in the editable text layers  ->  JPG q95 per artboard
+    optional text redraw in the editable text layers  ->  layered PSD +
+    JPG q95 per artboard
 
-Public psd-tools APIs only (PSDImage, Layer.bbox/visible/composite, TypeLayer
-engine_dict, PixelLayer.frompil, Layer masks).  No PSD is ever written.
+The master PSD is never modified in place. The output PSD keeps every original
+layer; redrawn text is added as hidden-original + visible raster pixel layer
+("DUX - <layer>") and the photo as "DUX - render" so the PSD composite matches
+the JPG. Editable type data is not rewritten (unlike DUX's beta text patcher).
 
 CLI
 ---
@@ -26,6 +29,7 @@ Request (req.json)
       "base_name":   "45. ADINDA NURLENI",       # optional, default "<master stem>-render"
       "options": {
         "overwrite": false,                      # default false: existing target -> error
+        "save_psd": true,                        # default true: also write <base>.psd
         "photo_adjust": {"fit": "cover|whole", "zoom": 1.0, "pan_x": 0.0, "pan_y": 0.0, "rotation": 0.0},
         "text_adjust":  {"NAMA": {"size": 100, "dx": 0, "dy": 0}},   # size in percent (20..300)
         "font_overrides": {"Adumu": "D:/fonts/Other.ttf"},
@@ -36,12 +40,13 @@ Request (req.json)
 Result (res.json)
 -----------------
     {"ok": true, "status": "OK" | "Perlu QC", "files": ["D:/.../base-front.jpg", ...],
+     "psd": {"path": "D:/.../base.psd", "bytes": ..., "verified": true, ...},
      "reason": "", "master": {"width": 1299, "height": 1772, "text_layers": [...], "artboards": 0},
      "sides": {"front": "...", "back": "..."}, "outputs": [{...}], "warnings": [...],
      "notes": [...], "photo": {"source": ..., "applied": true, "region": [x0,y0,x1,y1]},
      "duration_ms": 1234}
 
-Exit codes: 0 = OK, 3 = Perlu QC (JPG files exist, read warnings/reason), 2 = error.
+Exit codes: 0 = OK, 3 = Perlu QC (outputs exist, read warnings/reason), 2 = error.
 """
 
 from __future__ import annotations
@@ -61,14 +66,14 @@ from typing import Any, Iterable, Mapping, Sequence
 
 _IMPORT_ERROR: Exception | None = None
 try:
-    from PIL import Image, ImageDraw, ImageFont, ImageOps
+    from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps, ImageStat
     from psd_tools import PSDImage
     from psd_tools.api.layers import PixelLayer
     from psd_tools.constants import ColorMode
 except Exception as _exc:  # pragma: no cover - only hit on a broken install
     _IMPORT_ERROR = _exc
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 EXIT_OK = 0
 EXIT_ERROR = 2
@@ -1216,6 +1221,57 @@ def export_jpg(image: Any, target: Path, quality: int) -> dict:
     }
 
 
+def export_psd(psd: Any, target: Path) -> tuple[dict[str, Any], Any]:
+    """Save the modified psd-tools tree atomically as a layered PSD and verify it reopens.
+
+    Returns (info, reopened_composite). The reopened composite is used as the source for
+    JPG export so PSD and JPG show the same pixels.
+    """
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.parent / (".%s.%s.tmp" % (target.name, uuid.uuid4().hex[:10]))
+    reopened = None
+    try:
+        psd.save(str(tmp))
+        if not tmp.is_file() or tmp.stat().st_size < 1024:
+            raise RuntimeError("PSD tersimpan kosong/terlalu kecil: %s" % target)
+        reopened = PSDImage.open(str(tmp))
+        if tuple(reopened.size) != tuple(psd.size):
+            raise RuntimeError("ukuran PSD reopen %s != %s" % (tuple(reopened.size), tuple(psd.size)))
+        comp = reopened.composite()
+        if comp is None:
+            raise RuntimeError("PSD reopen tidak menghasilkan komposit: %s" % target)
+        os.replace(tmp, target)
+    finally:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+    dux_layers = [layer.name for layer in reopened.descendants()
+                  if (layer.name or "").strip().startswith("DUX - ")]
+    info = {
+        "path": str(target),
+        "bytes": int(target.stat().st_size),
+        "width": int(psd.size[0]),
+        "height": int(psd.size[1]),
+        "layers": sum(1 for _ in reopened.descendants()),
+        "dux_layers": dux_layers,
+        "verified": True,
+    }
+    return info, comp
+
+
+def _mean_diff(a: Any, b: Any) -> float:
+    try:
+        if tuple(a.size) != tuple(b.size):
+            return 255.0
+        diff = ImageChops.difference(a.convert("RGB"), b.convert("RGB"))
+        r, g, bl = ImageStat.Stat(diff).mean
+        return float((r + g + bl) / 3.0)
+    except Exception:
+        return 255.0
+
+
 def _write_json_atomic(path: Path, payload: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.parent / (".%s.%s.tmp" % (path.name, uuid.uuid4().hex[:10]))
@@ -1291,6 +1347,7 @@ def run_request(req: Mapping[str, Any]) -> tuple[dict[str, Any], int]:
         if not isinstance(options, Mapping):
             raise ValueError("request.options harus objek JSON")
         overwrite = bool(options.get("overwrite", False))
+        save_psd = bool(options.get("save_psd", True))
         try:
             quality = int(options.get("quality", JPEG_QUALITY) or JPEG_QUALITY)
         except Exception:
@@ -1327,11 +1384,11 @@ def run_request(req: Mapping[str, Any]) -> tuple[dict[str, Any], int]:
         if ordered:
             master_info["artboard_names"] = [layer.name for _s, layer, _b in ordered]
 
-        # --- draw new text on a transparent layer (independent of the base) ---
-        text_layer = None
+        # --- draw each edited text on its own transparent canvas, then bake it into
+        # the PSD tree as a raster pixel layer above the original (which is hidden) ---
+        text_renders: list[tuple[str, TextSpec, Any, Any]] = []
         drawn_keys: list[str] = []
         if edits:
-            text_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
             fonts = FontResolver(FontCatalog(), font_overrides)
             for key, (col, value) in edits.items():
                 spec = specs[key]
@@ -1340,9 +1397,11 @@ def run_request(req: Mapping[str, Any]) -> tuple[dict[str, Any], int]:
                     adj = text_adjust.get(spec.layer_name)
                 if not isinstance(adj, Mapping):
                     adj = {}
+                single = Image.new("RGBA", (W, H), (0, 0, 0, 0))
                 try:
                     stroke, unsupported_effects = collect_text_effects(spec.layer, psd)
-                    _size, _lines = draw_text_layer(text_layer, spec, value, fonts, adj, warnings, stroke=stroke)
+                    draw_text_layer(single, spec, value, fonts, adj, warnings, stroke=stroke)
+                    text_renders.append((key, spec, single, stroke))
                     drawn_keys.append(key)
                     notes.append("teks '%s' <- kolom '%s' (%r)" % (spec.layer_name, col, value))
                     if stroke:
@@ -1356,15 +1415,42 @@ def run_request(req: Mapping[str, Any]) -> tuple[dict[str, Any], int]:
                             % (spec.layer_name, ", ".join(unsupported_effects))
                         )
                 except Exception as exc:
-                    # keep the original PSD raster for this layer
+                    # keep the original PSD layer for this layer
                     warnings.append(
                         "layer '%s' gagal digambar (%s: %s); teks lama master dipakai"
                         % (spec.layer_name, type(exc).__name__, exc)
                     )
 
-        # --- hide the text layers we redraw, then replace the photo -----------
-        for key in drawn_keys:
-            specs[key].layer.visible = False
+        # --- insert redrawn text as visible pixel layers above hidden originals ---
+        inserted_text_keys: list[str] = []
+        for key, spec, single, _stroke in text_renders:
+            try:
+                ink = single.getbbox()
+                if ink is None:
+                    warnings.append("layer '%s': hasil teks kosong; teks lama master dipakai" % spec.layer_name)
+                    continue
+                pad = 2
+                left = max(0, int(ink[0]) - pad)
+                top = max(0, int(ink[1]) - pad)
+                right = min(W, int(ink[2]) + pad)
+                bottom = min(H, int(ink[3]) + pad)
+                if right <= left or bottom <= top:
+                    warnings.append("layer '%s': kotak teks kosong; teks lama master dipakai" % spec.layer_name)
+                    continue
+                crop = single.crop((left, top, right, bottom))
+                parent = getattr(spec.layer, "parent", None) or psd
+                new_text = PixelLayer.frompil(
+                    crop, parent, name="DUX - %s" % spec.layer_name, top=top, left=left
+                )
+                _move_layer_above(parent, new_text, spec.layer)
+                spec.layer.visible = False
+                inserted_text_keys.append(key)
+            except Exception as exc:
+                warnings.append(
+                    "layer '%s' gagal ditulis ke PSD (%s: %s); teks lama master dipakai"
+                    % (spec.layer_name, type(exc).__name__, exc)
+                )
+        drawn_keys = inserted_text_keys
 
         photo_path = str(req.get("photo") or "").strip()
         if photo_path:
@@ -1409,25 +1495,43 @@ def run_request(req: Mapping[str, Any]) -> tuple[dict[str, Any], int]:
             raise RuntimeError("ukuran komposit %s != ukuran master %s" % (tuple(canvas.size), (W, H)))
         canvas = canvas.convert("RGBA") if canvas.mode != "RGBA" else canvas
 
-        # --- redrawn text goes on top of the composite ------------------------
-        if text_layer is not None and drawn_keys:
-            canvas.alpha_composite(text_layer)
-
-        # --- outputs ---------------------------------------------------------
-        jobs: list[tuple[str, Path, Any]] = []
+        # --- outputs: validate targets first, then write PSD + JPGs ----------
+        jpg_targets: list[tuple[str, Path, tuple[int, int, int, int] | None]] = []
         if ordered:
             sides_paths = build_targets([side for side, _l, _b in ordered], output_dir, base_name)
             for (side, _layer, box), (_side, path) in zip(ordered, sides_paths):
-                jobs.append((side, path, canvas.crop(box)))
+                jpg_targets.append((side, path, box))
         else:
             path = build_targets(["card"], output_dir, base_name)[0][1]
-            jobs.append(("card", path, canvas))
+            jpg_targets.append(("card", path, None))
 
-        existing = [path for _side, path, _img in jobs if path.exists()]
+        psd_path = (output_dir / (base_name + ".psd")) if save_psd else None
+        existing = [path for _side, path, _box in jpg_targets if path.exists()]
+        if psd_path is not None and psd_path.exists():
+            existing.append(psd_path)
         if existing and not overwrite:
             raise FileExistsError(
                 "hasil sudah ada: %s (set options.overwrite=true untuk menimpa)" % ", ".join(str(p) for p in existing)
             )
+
+        psd_info: dict[str, Any] | None = None
+        source_canvas = canvas
+        if save_psd and psd_path is not None:
+            psd_info, reopened_canvas = export_psd(psd, psd_path)
+            diff = _mean_diff(canvas, reopened_canvas)
+            psd_info["composite_diff"] = round(float(diff), 4)
+            if diff > 2.0:
+                warnings.append(
+                    "PSD tersimpan tetapi komposit reopen berbeda dari komposit kerja (mean|diff|=%.2f)" % diff
+                )
+            elif reopened_canvas is not None:
+                source_canvas = (
+                    reopened_canvas.convert("RGBA") if reopened_canvas.mode != "RGBA" else reopened_canvas
+                )
+
+        jobs: list[tuple[str, Path, Any]] = []
+        for side, path, box in jpg_targets:
+            jobs.append((side, path, source_canvas.crop(box) if box is not None else source_canvas))
 
         outputs: list[dict[str, Any]] = []
         for side, path, img in jobs:
@@ -1435,11 +1539,17 @@ def run_request(req: Mapping[str, Any]) -> tuple[dict[str, Any], int]:
             info["side"] = side
             outputs.append(info)
 
+        all_files = [o["path"] for o in outputs]
+        if psd_info is not None:
+            all_files.append(psd_info["path"])
+
         status = STATUS_QC if warnings else STATUS_OK
         result = {
             "ok": True,
             "status": status,
             "files": [o["path"] for o in outputs],
+            "all_files": all_files,
+            "psd": psd_info,
             "reason": "; ".join(warnings),
             "master": master_info,
             "sides": {o["side"]: o["path"] for o in outputs},
@@ -1648,6 +1758,43 @@ def run_self_test(args: argparse.Namespace) -> int:
         case["checks"].append({"check": label, "ok": ok})
         case["passed"] = all(c["ok"] for c in case["checks"]) if case["checks"] else False
 
+    def check_layered_psd(case: dict, res: dict, *, expect_dux: str | None = None,
+                          size: tuple[int, int] | None = None,
+                          side_crops: dict[str, tuple[int, int, int, int]] | None = None) -> None:
+        info = res.get("psd") or {}
+        pth = Path(info.get("path") or "")
+        check(case, "layered PSD exists and verified (got %s)" % (pth.name or "-"),
+              bool(info.get("path")) and info.get("verified") is True and pth.is_file() and pth.stat().st_size >= 1024)
+        if not pth.is_file():
+            return
+        try:
+            rp = PSDImage.open(str(pth))
+            dux = [(l.name, l.visible) for l in rp.descendants() if (l.name or "").startswith("DUX - ")]
+            if size is not None:
+                check(case, "PSD reopens %dx%d (got %s)" % (size[0], size[1], rp.size), tuple(rp.size) == size)
+            if expect_dux:
+                check(case, "PSD has visible DUX layers: %s" % ([n for n, v in dux],),
+                      any(n.startswith("DUX - ") and v for n, v in dux))
+                check(case, "PSD contains layer %r" % expect_dux, any(n == expect_dux for n, _v in dux))
+            if res.get("files"):
+                comp = rp.composite().convert("RGB")
+                if len(res["files"]) == 1:
+                    jpg_im = Image.open(res["files"][0]).convert("RGB")
+                    d = _mean_abs_diff(comp, jpg_im)
+                    check(case, "PSD composite matches JPG (mean|diff|=%.2f < 2.0)" % d, d < 2.0)
+                elif side_crops:
+                    sides_res = res.get("sides") or {}
+                    for side, crop_box in side_crops.items():
+                        sp = Path(sides_res.get(side) or "")
+                        if sp.is_file():
+                            d = _mean_abs_diff(comp.crop(crop_box), Image.open(sp).convert("RGB"))
+                            check(case, "PSD composite crop matches %s JPG (mean|diff|=%.2f < 2.0)" % (side, d), d < 2.0)
+                if "2025 - 2026" in [l.name for l in rp.descendants()]:
+                    old = [l for l in rp.descendants() if l.name == "2025 - 2026"]
+                    check(case, "original text layer hidden after DUX raster insert", all(not l.visible for l in old))
+        except Exception as exc:
+            check(case, "layered PSD reopens with psd-tools (%s: %s)" % (type(exc).__name__, exc), False)
+
     # ---- Case 1: real PSD (PLW-001) + synthetic text value + sample photo ---
     if not master.is_file():
         case = {"name": "real_plw001", "checks": [{"check": "master exists: %s" % master, "ok": False}],
@@ -1693,6 +1840,7 @@ def run_self_test(args: argparse.Namespace) -> int:
             except Exception as exc:
                 check(case, "JPG reopens with PIL (%s: %s)" % (type(exc).__name__, exc), False)
         check(case, "warnings mention the unusable FOTO region", "FOTO" in (res.get("reason") or ""))
+        check_layered_psd(case, res, expect_dux="DUX - 2025 - 2026", size=(1299, 1772))
 
     # ---- Case 2: synthetic master with a real FOTO region -> OK -------------
     syn = base / "synthetic_foto.psd"
@@ -1731,6 +1879,7 @@ def run_self_test(args: argparse.Namespace) -> int:
                   and res.get("photo", {}).get("region") == list(region))
         except Exception as exc:
             check(case, "JPG reopens with PIL (%s: %s)" % (type(exc).__name__, exc), False)
+    check_layered_psd(case, res, expect_dux="DUX - render", size=tuple(syn_info["size"]))
 
     # ---- Case 3: overwrite guard (same target, overwrite omitted) -----------
     req3 = dict(req2)
@@ -1768,6 +1917,8 @@ def run_self_test(args: argparse.Namespace) -> int:
                 check(case, "%s JPG is 450x500 (got %s)" % (side, im.size), im.size == (450, 500))
             except Exception as exc:
                 check(case, "%s JPG reopens with PIL (%s: %s)" % (side, type(exc).__name__, exc), False)
+    check_layered_psd(case, res, expect_dux="DUX - render", size=tuple(ab_info["size"]),
+                      side_crops={"front": (0, 0, 450, 500), "back": (450, 0, 900, 500)})
 
     # ---- Case 5: real adjustments PSD, no text / no FOTO, no photo -> OK -----
     if adjust_master.is_file():
@@ -1794,6 +1945,7 @@ def run_self_test(args: argparse.Namespace) -> int:
                 check(case, "PIL reopens JPG 2953x4488 (got %s)" % (im.size,), im.size == (2953, 4488))
             except Exception as exc:
                 check(case, "JPG reopens with PIL (%s: %s)" % (type(exc).__name__, exc), False)
+        check_layered_psd(case, res, size=(2953, 4488))
     else:
         report["cases"].append({"name": "real_adjustments", "skipped": True,
                                 "checks": [{"check": "adjustments PSD not found: %s" % adjust_master, "ok": True}],

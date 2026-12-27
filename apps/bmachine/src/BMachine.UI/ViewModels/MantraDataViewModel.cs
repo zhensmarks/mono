@@ -2804,7 +2804,7 @@ public partial class MantraDataViewModel : ObservableObject
             var outputDir = Path.Combine(dataDir, "DATER", "DirectRender");
             Directory.CreateDirectory(outputDir);
 
-            int ok = 0, qc = 0, failed = 0;
+            int ok = 0, qc = 0, failed = 0, psdSaved = 0;
             var errors = new List<string>();
             int index = 0;
             foreach (var row in runnable)
@@ -2864,6 +2864,7 @@ public partial class MantraDataViewModel : ObservableObject
                 {
                     ok++;
                     if (result.NeedsQc) qc++;
+                    if (result.PsdVerified) psdSaved++;
                 }
                 else
                 {
@@ -2885,6 +2886,8 @@ public partial class MantraDataViewModel : ObservableObject
                 var body = WorkflowText("workflowops.dialogvm.directRenderDoneBody",
                     "Rendered: {0}/{1}\nNeed QC: {2}\nFailed: {3}\nOutput folder: {4}",
                     ok, runnable.Count, qc, failed, outputDir);
+                body += "\n" + WorkflowText("workflowops.dialogvm.directRenderPsdLine",
+                    "Layered PSD: {0}/{1}", psdSaved, ok);
                 if (errors.Count > 0)
                     body += "\n\n" + string.Join("\n", errors.Take(6));
                 await RequestAlertFunc(WorkflowText("workflowops.dialogvm.directRenderTitle", "Direct render"), body);
