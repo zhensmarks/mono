@@ -105,7 +105,8 @@ public partial class DynamicIslandViewModel
         {
             using var generator = new QRCodeGenerator();
             using var data = generator.CreateQrCode(text, QRCodeGenerator.ECCLevel.Q);
-            var png = new PngByteQRCode(data).GetGraphic(5);
+            var png = new PngByteQRCode(data).GetGraphic(3,
+                new byte[] { 0, 0, 0, 255 }, new byte[] { 255, 255, 255, 255 }, false);
             using var stream = new MemoryStream(png, writable: false);
             return new Bitmap(stream);
         }

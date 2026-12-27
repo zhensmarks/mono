@@ -454,11 +454,11 @@
                             </Grid>
 
                             <Grid Grid.Row="1" ColumnDefinitions="158,*" ColumnSpacing="8">
-                                <Border Classes="islandCard islandSoft" Padding="8">
-                                    <Grid RowDefinitions="*,Auto" RowSpacing="2">
-                                        <Border x:Name="Part_PhoneQrBox" Background="#FFFFFF" CornerRadius="12" Padding="6"
+                                <Border Classes="islandCard islandSoft" Padding="6">
+                                    <Grid RowDefinitions="*,Auto" RowSpacing="1">
+                                        <Border x:Name="Part_PhoneQrBox" Background="#FFFFFF" CornerRadius="12" Padding="5"
                                                 HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding HasPhoneQr}">
-                                            <Image x:Name="Part_PhoneQr" Source="{Binding PhoneQrBitmap}" Width="100" Height="100"
+                                            <Image x:Name="Part_PhoneQr" Source="{Binding PhoneQrBitmap}" Width="111" Height="111"
                                                    Stretch="Uniform" RenderOptions.BitmapInterpolationMode="None"/>
                                         </Border>
                                         <StackPanel IsVisible="{Binding !HasPhoneQr}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4">
