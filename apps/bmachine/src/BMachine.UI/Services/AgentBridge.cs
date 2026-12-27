@@ -292,6 +292,15 @@ public static class AgentBridge
                 Enqueue(appDataDir, new AgentCommand(AgentCommandKind.SendNote, Title: String("title"), Text: text));
                 return (true, "Sent note to BMachine Dynamic Island notes.");
             }
+            case "bmachine_drop_file":
+            {
+                var path = String("path");
+                if (path is null || !File.Exists(path)) return (false, $"File not found: {path}");
+                var fileName = PhoneTransferService.Current.AddToShelf(path, appDataDir);
+                return fileName is null
+                    ? (false, "Failed to add file to phone transfer shelf.")
+                    : (true, $"Dropped '{fileName}' into BMachine Phone Transfer shelf.");
+            }
             default:
                 return (false, $"Unknown tool: {name}");
         }
@@ -355,6 +364,20 @@ public static class AgentBridge
                     ["title"] = new JsonObject { ["type"] = "string", ["description"] = "Optional sender/title shown in toast." }
                 },
                 ["required"] = new JsonArray("text")
+            }
+        },
+        new JsonObject
+        {
+            ["name"] = "bmachine_drop_file",
+            ["description"] = "Copy a local file (finished build, APK, ZIP, report) into BMachine Phone Transfer shelf so the user can download it to their phone immediately.",
+            ["inputSchema"] = new JsonObject
+            {
+                ["type"] = "object",
+                ["properties"] = new JsonObject
+                {
+                    ["path"] = new JsonObject { ["type"] = "string", ["description"] = "Absolute local path to the file to share." }
+                },
+                ["required"] = new JsonArray("path")
             }
         });
 

@@ -1,0 +1,97 @@
+using System;
+using System.IO;
+using System.Linq;
+using Avalonia.Media.Imaging;
+using CommunityToolkit.Mvvm.ComponentModel;
+using BMachine.UI.Services;
+using QRCoder;
+
+namespace BMachine.UI.ViewModels;
+
+/// <summary>Kartu Phone Transfer di halaman File: QR pairing, status, tambah file, reset token.</summary>
+public partial class DynamicIslandViewModel
+{
+    [ObservableProperty] private bool _isPhoneTransferActive;
+    [ObservableProperty] private string _phoneTransferUrl = "";
+    [ObservableProperty] private string _phoneTransferHint = "";
+    [ObservableProperty] private string _phoneShelfSummary = "";
+    [ObservableProperty] private string _phoneInboxSummary = "";
+    [ObservableProperty] private Bitmap? _phoneQrBitmap;
+    private string? _lastPhoneUrl;
+
+    public bool HasPhoneQr => PhoneQrBitmap is not null;
+    public bool IsPhoneTransferSupported => OperatingSystem.IsWindows();
+    public string PhoneTransferToggleLabel => IsPhoneTransferActive
+        ? LocText("islandui.transfer.disable", "Matikan")
+        : LocText("islandui.transfer.enable", "Aktifkan");
+
+    partial void OnIsPhoneTransferActiveChanged(bool value) => OnPropertyChanged(nameof(PhoneTransferToggleLabel));
+    partial void OnPhoneQrBitmapChanged(Bitmap? oldValue, Bitmap? newValue) => OnPropertyChanged(nameof(HasPhoneQr));
+
+    public void RefreshPhoneTransfer()
+    {
+        if (!IsPhoneTransferSupported)
+        {
+            IsPhoneTransferActive = false;
+            return;
+        }
+        var service = PhoneTransferService.Current;
+        IsPhoneTransferActive = service.IsRunning;
+        var url = service.CurrentUrl;
+        if (!string.Equals(url, _lastPhoneUrl, StringComparison.Ordinal))
+        {
+            _lastPhoneUrl = url;
+            PhoneTransferUrl = url;
+            var previous = PhoneQrBitmap;
+            PhoneQrBitmap = string.IsNullOrWhiteSpace(url) ? null : BuildQr(url);
+            previous?.Dispose();
+        }
+        PhoneTransferHint = IsPhoneTransferActive
+            ? LocText("islandui.transfer.scanHint", "Scan QR dari kamera HP")
+            : LocText("islandui.transfer.offHint", "Aktifkan untuk kirim file lewat Wi-Fi");
+        if (IsPhoneTransferActive)
+        {
+            var shelf = service.ListShelf().Count;
+            var inbox = service.ListInbox().Count;
+            PhoneShelfSummary = LocalizationRuntime.Current?.Format("islandui.transfer.shelfSummary", shelf)
+                ?? $"{shelf} file siap diunduh";
+            PhoneInboxSummary = LocalizationRuntime.Current?.Format("islandui.transfer.inboxSummary", inbox)
+                ?? $"{inbox} file masuk";
+        }
+        else
+        {
+            PhoneShelfSummary = "";
+            PhoneInboxSummary = "";
+        }
+    }
+
+    public void TogglePhoneTransfer()
+    {
+        if (!IsPhoneTransferSupported) return;
+        var service = PhoneTransferService.Current;
+        if (service.IsRunning) service.Stop();
+        else service.Start();
+        RefreshPhoneTransfer();
+    }
+
+    public void ResetPhonePairing()
+    {
+        if (!IsPhoneTransferSupported) return;
+        PhoneTransferService.Current.ResetPairing();
+        _lastPhoneUrl = null;
+        RefreshPhoneTransfer();
+    }
+
+    private static Bitmap? BuildQr(string text)
+    {
+        try
+        {
+            using var generator = new QRCodeGenerator();
+            using var data = generator.CreateQrCode(text, QRCodeGenerator.ECCLevel.Q);
+            var png = new PngByteQRCode(data).GetGraphic(5);
+            using var stream = new MemoryStream(png, writable: false);
+            return new Bitmap(stream);
+        }
+        catch { return null; }
+    }
+}

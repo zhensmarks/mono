@@ -57,7 +57,7 @@ public sealed class AgentBridgeTests
 
             var tools = AgentBridge.HandleMcpRequestLine(dir, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}");
             using (var doc = JsonDocument.Parse(tools!))
-                Assert.Equal(4, doc.RootElement.GetProperty("result").GetProperty("tools").GetArrayLength());
+                Assert.Equal(5, doc.RootElement.GetProperty("result").GetProperty("tools").GetArrayLength());
 
             Assert.Null(AgentBridge.HandleMcpRequestLine(dir, "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}"));
 

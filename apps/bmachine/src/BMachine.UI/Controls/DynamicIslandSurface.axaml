@@ -165,11 +165,17 @@
                                    TextTrimming="CharacterEllipsis" MaxLines="1"
                                    Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
                     </StackPanel>
-                    <Button x:Name="Part_ClickOpen" Grid.Column="2" Classes="islandToggle" VerticalAlignment="Center" IsVisible="{Binding IsClickMode}"
-                            Click="OnToggleClick" ToolTip.Tip="{loc:Loc Key=islandui.island.open}"
-                            AutomationProperties.Name="{loc:Loc Key=islandui.island.open}">
-                        <PathIcon Data="{StaticResource IconPlus}" Width="14" Height="14"/>
-                    </Button>
+                    <Panel Grid.Column="2" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                            <Ellipse x:Name="Part_MicDot" Width="5" Height="5" Fill="#FFFF453A" IsVisible="{Binding MicActive}" ToolTip.Tip="{loc:Loc Key=islandui.privacy.mic}"/>
+                            <Ellipse x:Name="Part_CamDot" Width="5" Height="5" Fill="#FF30D158" IsVisible="{Binding CamActive}" ToolTip.Tip="{loc:Loc Key=islandui.privacy.cam}"/>
+                        </StackPanel>
+                        <Button x:Name="Part_ClickOpen" Classes="islandToggle" VerticalAlignment="Center" IsVisible="{Binding IsClickMode}"
+                                Click="OnToggleClick" ToolTip.Tip="{loc:Loc Key=islandui.island.open}"
+                                AutomationProperties.Name="{loc:Loc Key=islandui.island.open}">
+                            <PathIcon Data="{StaticResource IconPlus}" Width="14" Height="14"/>
+                        </Button>
+                    </Panel>
                 </Grid>
 
                 <!-- Live compact player ala pill Aeri/ytm-rs:
@@ -405,6 +411,44 @@
                                     </ScrollViewer>
                                 </Grid>
                             </Border>
+
+                            <Border Classes="islandCard" Padding="8" Margin="4" IsVisible="{Binding ShowFilesPhone}">
+                                <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="4">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="2">
+                                        <TextBlock Classes="islandLabel" Text="{loc:Loc Key=islandui.transfer.heading}" VerticalAlignment="Center"/>
+                                        <Button Grid.Column="1" x:Name="Part_PhoneToggle" Classes="islandChip" Click="OnPhoneTransferToggle"
+                                                IsVisible="{Binding IsPhoneTransferSupported}" Padding="4,1" ToolTip.Tip="{loc:Loc Key=islandui.transfer.toggleTip}">
+                                            <TextBlock Text="{Binding PhoneTransferToggleLabel}" FontSize="8"/>
+                                        </Button>
+                                    </Grid>
+                                    <Grid Grid.Row="1" RowDefinitions="Auto,Auto" RowSpacing="2">
+                                        <Image x:Name="Part_PhoneQr" Source="{Binding PhoneQrBitmap}" IsVisible="{Binding HasPhoneQr}"
+                                               Width="74" Height="74" Stretch="Uniform" HorizontalAlignment="Center"/>
+                                        <TextBlock Grid.Row="1" Text="{Binding PhoneTransferHint}" IsVisible="{Binding !HasPhoneQr}"
+                                                   Classes="islandMuted" FontSize="8" TextWrapping="Wrap" TextAlignment="Center"/>
+                                        <TextBlock Grid.Row="1" Text="{Binding PhoneTransferUrl}" IsVisible="{Binding HasPhoneQr}"
+                                                   FontSize="7" TextTrimming="CharacterEllipsis" MaxLines="2" TextWrapping="Wrap"
+                                                   HorizontalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                    </Grid>
+                                    <StackPanel Grid.Row="2" VerticalAlignment="Center" Spacing="1">
+                                        <TextBlock Text="{Binding PhoneShelfSummary}" IsVisible="{Binding IsPhoneTransferActive}" FontSize="8"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding PhoneInboxSummary}" IsVisible="{Binding IsPhoneTransferActive}" FontSize="8"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                    <Grid Grid.Row="3" ColumnDefinitions="*,*" ColumnSpacing="3">
+                                        <Button x:Name="Part_PhoneAdd" Classes="islandChip" Click="OnPhoneAddFile" IsEnabled="{Binding IsPhoneTransferActive}"
+                                                ToolTip.Tip="{loc:Loc Key=islandui.transfer.addFile}" AutomationProperties.Name="{loc:Loc Key=islandui.transfer.addFile}">
+                                            <TextBlock Text="+" FontSize="10"/>
+                                        </Button>
+                                        <Button Grid.Column="1" x:Name="Part_PhoneReset" Classes="islandChip" Click="OnPhoneResetPairing"
+                                                IsVisible="{Binding IsPhoneTransferActive}" ToolTip.Tip="{loc:Loc Key=islandui.transfer.resetPairing}"
+                                                AutomationProperties.Name="{loc:Loc Key=islandui.transfer.resetPairing}">
+                                            <TextBlock Text="{loc:Loc Key=islandui.transfer.resetShort}" FontSize="8"/>
+                                        </Button>
+                                    </Grid>
+                                </Grid>
+                            </Border>
                         </UniformGrid>
 
                         <!-- MUSIC: player + synced lyric canvas, uniform grid. -->
@@ -454,19 +498,30 @@
                                         <Button Grid.Column="4" Classes="islandToggle" Tag="Next" Width="30" Height="30" MinWidth="30" IsEnabled="{Binding Track.Next}" Click="OnMediaClick" ToolTip.Tip="{loc:Loc Key=islandui.media.next}"><PathIcon Data="{StaticResource IconPlayerSkipForward}" Width="15" Height="15"/></Button>
                                     </Grid>
 
-                                    <Button Grid.Row="3" Classes="islandAction" Click="OnSeekLyric" IsVisible="{Binding HasPlayableLyric}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="7,4" ToolTip.Tip="{loc:Loc Key=islandui.lyrics.seekActive}">
-                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6"><PathIcon Data="{StaticResource IconMusic}" Width="12" Height="12" Foreground="{DynamicResource AccentColorBrush}" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="{Binding LyricText}" TextTrimming="CharacterEllipsis" MaxLines="1" FontSize="10" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/></Grid>
-                                    </Button>
+                                    <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                                        <Button Classes="islandAction" Click="OnSeekLyric" IsVisible="{Binding HasPlayableLyric}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="7,4" ToolTip.Tip="{loc:Loc Key=islandui.lyrics.seekActive}">
+                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6"><PathIcon Data="{StaticResource IconMusic}" Width="12" Height="12" Foreground="{DynamicResource AccentColorBrush}" VerticalAlignment="Center"/><TextBlock Grid.Column="1" Text="{Binding LyricText}" TextTrimming="CharacterEllipsis" MaxLines="1" FontSize="10" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/></Grid>
+                                        </Button>
+                                        <Button Grid.Column="1" x:Name="Part_AudioOutput" Classes="islandAction" Click="OnAudioOutputCycle" IsVisible="{Binding HasAudioOutput}"
+                                                Padding="7,4" ToolTip.Tip="{loc:Loc Key=islandui.audioOutput.cycle}" AutomationProperties.Name="{loc:Loc Key=islandui.audioOutput.cycle}">
+                                            <TextBlock Text="{Binding AudioOutputLabel}" TextTrimming="CharacterEllipsis" MaxLines="1" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                        </Button>
+                                    </Grid>
                                 </Grid>
                             </Border>
 
                             <!-- Kartu lirik ala Aeri: baris aktif besar dan terisi warna, romanisasi di bawah tiap baris. -->
                             <Border Grid.Column="1" Classes="islandCard" Padding="10" Margin="4" IsVisible="{Binding ShowMediaLyricsEffective}">
                                 <Grid RowDefinitions="Auto,*" RowSpacing="4">
-                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="2">
                                         <TextBlock Classes="islandLabel" Text="{loc:Loc Key=islandui.lyrics.heading}" VerticalAlignment="Center"/>
                                         <TextBlock Grid.Column="1" Text="{Binding LyricsSource}" FontSize="8" Foreground="{DynamicResource AccentColorBrush}" VerticalAlignment="Center"/>
-                                        <Button Grid.Column="2" x:Name="Part_LyricsOnlyExit" IsVisible="{Binding LyricsOnly}" Classes="islandToggle" Tag="lyrics" Click="OnMediaClick"
+                                        <Button Grid.Column="2" x:Name="Part_LyricOffsetMinus" Classes="islandToggle" Width="18" Height="18" MinWidth="18" Padding="0"
+                                                Click="OnLyricOffsetMinus" ToolTip.Tip="{loc:Loc Key=islandui.lyrics.offsetEarlier}" AutomationProperties.Name="{loc:Loc Key=islandui.lyrics.offsetEarlier}" Content="−" FontSize="10"/>
+                                        <TextBlock Grid.Column="3" x:Name="Part_LyricOffsetLabel" Text="{Binding LyricOffsetLabel}" IsVisible="{Binding HasLyricOffset}" FontSize="8" Foreground="{DynamicResource AccentColorBrush}" VerticalAlignment="Center"/>
+                                        <Button Grid.Column="4" x:Name="Part_LyricOffsetPlus" Classes="islandToggle" Width="18" Height="18" MinWidth="18" Padding="0"
+                                                Click="OnLyricOffsetPlus" ToolTip.Tip="{loc:Loc Key=islandui.lyrics.offsetLater}" AutomationProperties.Name="{loc:Loc Key=islandui.lyrics.offsetLater}" Content="+" FontSize="10"/>
+                                        <Button Grid.Column="5" x:Name="Part_LyricsOnlyExit" IsVisible="{Binding LyricsOnly}" Classes="islandToggle" Tag="lyrics" Click="OnMediaClick"
                                                 ToolTip.Tip="{loc:Loc Key=islandui.media.showPlayer}" AutomationProperties.Name="{loc:Loc Key=islandui.media.showPlayer}"><PathIcon Data="{StaticResource IconX}" Width="11" Height="11"/></Button>
                                     </Grid>
                                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" ClipToBounds="True">
@@ -536,9 +591,16 @@
 
                         <!-- CONVERSATION / QUICK NOTES -->
                         <Grid x:Name="Part_ConversationPage" IsVisible="{Binding IsConversationPage}" RowDefinitions="Auto,*,Auto" RowSpacing="6">
-                            <Grid ColumnDefinitions="*,Auto">
+                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
                                 <TextBlock Classes="islandLabel" Text="{loc:Loc Key=islandui.notes.heading}" VerticalAlignment="Center"/>
-                                <PathIcon Grid.Column="1" Data="{StaticResource IconMessage}" Width="15" Height="15" Foreground="{DynamicResource AccentColorBrush}" VerticalAlignment="Center"/>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                    <TextBlock x:Name="Part_VoiceStatus" Text="{Binding VoiceStatus}" FontSize="8" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                    <Button x:Name="Part_VoiceButton" Classes="islandChip" Click="OnVoiceClick" IsVisible="{Binding IsVoiceSupported}"
+                                            ToolTip.Tip="{loc:Loc Key=islandui.voice.tip}" AutomationProperties.Name="{loc:Loc Key=islandui.voice.tip}">
+                                        <TextBlock Text="{Binding VoiceActionLabel}" FontSize="9"/>
+                                    </Button>
+                                </StackPanel>
+                                <PathIcon Grid.Column="2" Data="{StaticResource IconMessage}" Width="15" Height="15" Foreground="{DynamicResource AccentColorBrush}" VerticalAlignment="Center"/>
                             </Grid>
                             <Border Grid.Row="1" Classes="islandCard" Padding="8">
                                 <ScrollViewer x:Name="Part_QuickNotesScroll" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" ClipToBounds="True">

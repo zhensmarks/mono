@@ -387,6 +387,9 @@ public partial class App : Application,
                 _ = island.StartAsync(_db);
                 BMachine.UI.Services.AgentBridgeHost.Current.Start(
                     BMachine.Core.Platform.PlatformServiceFactory.Get().GetAppDataDirectory());
+                BMachine.UI.Services.PhoneTransferService.Current.NoteReceived += text => island.SendAgentNote(text, "HP");
+                BMachine.UI.Services.PhoneTransferService.Current.FileReceived += name => island.ShowAgentToast("HP", $"File masuk: {name}");
+                BMachine.UI.Services.PhoneTransferService.Current.EnsureStartedIfEnabled();
             }
             #if DEBUG
             // Dev-only harness (Debug builds only, stripped from publish).

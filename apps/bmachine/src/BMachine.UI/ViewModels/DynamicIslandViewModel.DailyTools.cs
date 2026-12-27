@@ -54,7 +54,7 @@ public partial class DynamicIslandViewModel
     [ObservableProperty] private Bitmap? _albumArt;
     public bool HasAlbumArt => AlbumArt is not null;
     partial void OnAlbumArtChanged(Bitmap? value) => OnPropertyChanged(nameof(HasAlbumArt));
-    [ObservableProperty] private string _lyricText = "Impor file .lrc untuk lagu ini.";
+    [ObservableProperty] private string _lyricText = LocalizationRuntime.Current?.GetString("island.lyrics.importPrompt", "Import an .lrc file for this track.") ?? "Import an .lrc file for this track.";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasNextLyric))] private string _nextLyricText = "";
     public bool HasNextLyric => !string.IsNullOrWhiteSpace(NextLyricText);
     /// <summary>Teks baris lirik untuk pill: romanisasi bila ada, kalau tidak baris asli.</summary>
@@ -69,6 +69,15 @@ public partial class DynamicIslandViewModel
     public Func<string[], Task<string?[]>>? LyricsRomanizer { get; set; } = texts => IslandLyricsRomanizer.RomanizeAsync(texts);
     [ObservableProperty] private double _lyricProgress;
     partial void OnLyricProgressChanged(double value) => OnPropertyChanged(nameof(PillLyricProgress));
+    [ObservableProperty] private double _lyricOffset;
+    public bool HasLyricOffset => Math.Abs(LyricOffset) >= 0.05;
+    public string LyricOffsetLabel => HasLyricOffset ? $"{LyricOffset:+0.0;-0.0}s" : "";
+    private string? _lyricOffsetKey;
+    partial void OnLyricOffsetChanged(double value)
+    {
+        OnPropertyChanged(nameof(HasLyricOffset));
+        OnPropertyChanged(nameof(LyricOffsetLabel));
+    }
     [ObservableProperty] private double _musicBarOneHeight = 4;
     [ObservableProperty] private double _musicBarTwoHeight = 7;
     [ObservableProperty] private double _musicBarThreeHeight = 5;
@@ -83,7 +92,7 @@ public partial class DynamicIslandViewModel
     private string? _lyricLookupAttemptId;
     private DateTimeOffset _lyricLookupAttemptAt;
     private static readonly TimeSpan LyricLead = TimeSpan.FromMilliseconds(140);
-    [ObservableProperty] private string _mediaStatus = "Belum ada media aktif di Windows.";
+    [ObservableProperty] private string _mediaStatus = LocalizationRuntime.Current?.GetString("island.media.empty", "No active media session in Windows.") ?? "No active media session in Windows.";
     private (TimeSpan At, string Text)[] _lines = [];
     private string? _lyricTrack;
     private TimeSpan? _lyricAt;
@@ -125,7 +134,8 @@ public partial class DynamicIslandViewModel
         OnPropertyChanged(nameof(IsConversationPage));
         OnPropertyChanged(nameof(IsNotifsPage));
         OnPropertyChanged(nameof(IsSettingsPage));
-        if (value == "files") RefreshRecentFiles();
+        UpdateActivePageChoices();
+        if (value == "files") { RefreshRecentFiles(); RefreshPhoneTransfer(); }
         if (value == "calendar") ReturnCalendarToToday();
     }
 
@@ -176,7 +186,32 @@ public partial class DynamicIslandViewModel
             OnPropertyChanged(nameof(PillNextLyricText));
         }
         OnPropertyChanged(nameof(ProgressFraction));
+        var offsetKey = newValue is null ? null : LyricSyncStore.NormalizeKey(newValue.Title, newValue.Artist);
+        if (offsetKey != _lyricOffsetKey)
+        {
+            _lyricOffsetKey = offsetKey;
+            LyricOffset = newValue is null ? 0 : LyricSyncStore.GetOffset(newValue.Title, newValue.Artist);
+        }
         RefreshLyrics();
+    }
+
+    /// <summary>Geser sinkron lirik untuk lagu ini saja; disimpan permanen (pola Luna Land).</summary>
+    public void AdjustLyricOffset(double deltaSeconds)
+    {
+        if (Track is not { } track) return;
+        var next = Math.Round(Math.Clamp(LyricOffset + deltaSeconds, -30, 30), 1);
+        if (Math.Abs(next - LyricOffset) < 0.001) return;
+        LyricOffset = next;
+        LyricSyncStore.SetOffset(track.Title, track.Artist, next);
+        RefreshLyrics(DateTimeOffset.Now);
+    }
+
+    public void ResetLyricOffset()
+    {
+        if (Track is not { } track) return;
+        LyricOffset = 0;
+        LyricSyncStore.SetOffset(track.Title, track.Artist, 0);
+        RefreshLyrics(DateTimeOffset.Now);
     }
 
     public async Task<bool> AutoMatchLyricsAsync()
@@ -193,7 +228,7 @@ public partial class DynamicIslandViewModel
                 var folder = LyricFolder;
                 pending.Add(Task.Run(async () =>
                 {
-                    try { return (await IslandLyricLibrary.FindAsync(folder, original), "Folder lokal"); }
+                    try { return (await IslandLyricLibrary.FindAsync(folder, original), LocalizationRuntime.Current?.GetString("island.lyrics.source.local", "Local folder") ?? "Local folder"); }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return (null, ""); }
                 }));
             }
@@ -209,8 +244,8 @@ public partial class DynamicIslandViewModel
                     catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException) { return (null, ""); }
                 }));
             }
-            if (pending.Count == 0) { LyricText = "Lirik belum tersedia untuk lagu ini."; return false; }
-            LyricText = "Mencari lirik untuk lagu ini…";
+            if (pending.Count == 0) { LyricText = LocalizationRuntime.Current?.GetString("island.lyrics.unavailable", "Lyrics aren’t available for this track.") ?? "Lyrics aren’t available for this track."; return false; }
+            LyricText = LocalizationRuntime.Current?.GetString("island.lyrics.searching", "Looking for lyrics…") ?? "Looking for lyrics…";
             while (pending.Count > 0)
             {
                 var done = await Task.WhenAny(pending);
@@ -225,7 +260,7 @@ public partial class DynamicIslandViewModel
             if (Track?.Id == original.Id)
             {
                 LyricsSource = "";
-                LyricText = "Lirik belum tersedia untuk lagu ini.";
+                LyricText = LocalizationRuntime.Current?.GetString("island.lyrics.unavailable", "Lyrics aren’t available for this track.") ?? "Lyrics aren’t available for this track.";
             }
             return false;
         }
@@ -352,6 +387,15 @@ public partial class DynamicIslandViewModel
         return position;
     }
 
+    /// <summary>Waktu untuk lirik = posisi putar + offset per lagu (tidak menggeser cincin progres lagu).</summary>
+    private TimeSpan ProjectedLyricPosition(DateTimeOffset now)
+    {
+        var position = ProjectedPosition(now) + TimeSpan.FromSeconds(LyricOffset);
+        if (Track is { } track && track.Duration > TimeSpan.Zero && position > track.Duration) position = track.Duration;
+        if (position < TimeSpan.Zero) position = TimeSpan.Zero;
+        return position;
+    }
+
     /// <summary>
     /// Jam lirik tidak boleh bergantung pada pemutar yang rajin memperbarui timeline SMTC.
     /// Posisi sampel jadi jangkar; waktu dinding menggerakkan lagu di antaranya. Pemutar yang
@@ -412,7 +456,7 @@ public partial class DynamicIslandViewModel
         _lyricAt = null;
         if (Track is { } track && track.Id == _lyricTrack)
         {
-            var position = ProjectedPosition(at ?? DateTimeOffset.Now);
+            var position = ProjectedLyricPosition(at ?? DateTimeOffset.Now);
             var line = Array.FindLastIndex(_lines, l => l.At <= position);
             if (line >= 0)
             {
@@ -434,7 +478,7 @@ public partial class DynamicIslandViewModel
             else
             {
                 _pillIndex = _lines.Length > 0 ? 0 : -1;
-                LyricText = _lines.Length > 0 ? _lines[0].Text : "Menunggu baris pertama…";
+                LyricText = _lines.Length > 0 ? _lines[0].Text : LocalizationRuntime.Current?.GetString("island.lyrics.waiting", "Waiting for the first line…") ?? "Waiting for the first line…";
                 NextLyricText = _lines.Length > 1 ? _lines[1].Text : "";
                 LyricProgress = 0;
                 UpdateLyricLineStates(-1);
@@ -443,7 +487,7 @@ public partial class DynamicIslandViewModel
         else
         {
             _pillIndex = -1;
-            LyricText = "Mencari lirik untuk lagu ini…";
+            LyricText = LocalizationRuntime.Current?.GetString("island.lyrics.searching", "Looking for lyrics…") ?? "Looking for lyrics…";
             NextLyricText = "";
             LyricProgress = 0;
             UpdateLyricLineStates(-1);

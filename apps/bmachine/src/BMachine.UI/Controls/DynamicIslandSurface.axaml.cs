@@ -22,6 +22,7 @@ public partial class DynamicIslandSurface : UserControl
     private readonly DispatcherTimer _idleTimer = new();
     private readonly DispatcherTimer _hoverTimer = new() { Interval = TimeSpan.FromMilliseconds(145) };
     private readonly DispatcherTimer _toolsTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private readonly DispatcherTimer _privacyTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly DispatcherTimer _lyricTimer = new() { Interval = TimeSpan.FromMilliseconds(60) };
     private DynamicIslandViewModel? _vm;
     private bool _pickingLyrics, _readingMedia, _refreshAfterRead;
@@ -81,6 +82,14 @@ public partial class DynamicIslandSurface : UserControl
 
             UpdateToolsTimer();
         };
+        _privacyTimer.Tick += (_, _) =>
+        {
+            if (_vm is not { } vm || !IsEffectivelyVisible) return;
+            vm.RefreshPrivacyIndicators();
+            if (vm.IsExpanded && vm.IsMediaPage) vm.RefreshAudioOutput();
+            if (vm.IsConversationPage) vm.RefreshVoiceState();
+            if (vm.IsFilesPage && vm.ShowFilesPhone) vm.RefreshPhoneTransfer();
+        };
         _lyricTimer.Tick += (_, _) =>
         {
             if (_vm is not { Track.Playing: true } vm) return;
@@ -100,9 +109,14 @@ public partial class DynamicIslandSurface : UserControl
             _vm.PropertyChanged -= OnPresentationChanged;
             if (_vm.MediaSource is { } old) old.Changed -= OnMediaChanged;
         }
-        if (vm is null) { _lyricTimer.Stop(); _toolsTimer.Stop(); _idleTimer.Stop(); }
+        if (vm is null) { _lyricTimer.Stop(); _toolsTimer.Stop(); _idleTimer.Stop(); _privacyTimer.Stop(); }
         _vm = vm;
         _lastTrackId = null;
+        if (vm is not null)
+        {
+            vm.RefreshPrivacyIndicators();
+            _privacyTimer.Start();
+        }
         if (vm is not null)
         {
             vm.PropertyChanged += OnPresentationChanged;
@@ -362,6 +376,38 @@ public partial class DynamicIslandSurface : UserControl
         if (_vm is not { CurrentLyricPosition: { } time, MediaSource: { } media } vm) return;
         try { await media.SeekAsync(time); await RefreshMediaAsync(vm); }
         catch { vm.MediaStatus = Text("islandui.media.seekUnavailable", "Playback position cannot be changed."); }
+    }
+
+    private void OnLyricOffsetMinus(object? sender, RoutedEventArgs e) => _vm?.AdjustLyricOffset(-0.2);
+    private void OnLyricOffsetPlus(object? sender, RoutedEventArgs e) => _vm?.AdjustLyricOffset(0.2);
+    private void OnAudioOutputCycle(object? sender, RoutedEventArgs e) => _vm?.CycleAudioOutput();
+    private void OnPhoneTransferToggle(object? sender, RoutedEventArgs e) => _vm?.TogglePhoneTransfer();
+    private void OnPhoneResetPairing(object? sender, RoutedEventArgs e) => _vm?.ResetPhonePairing();
+    private async void OnPhoneAddFile(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is not { } vm || TopLevel.GetTopLevel(this)?.StorageProvider is not { CanOpen: true } provider) return;
+        _pickingLyrics = true;
+        ScheduleIdle();
+        try
+        {
+            var files = await provider.OpenFilePickerAsync(new FilePickerOpenOptions { AllowMultiple = true, Title = Text("islandui.transfer.addFile", "Tambah file ke rak HP") });
+            var added = 0;
+            foreach (var file in files)
+            {
+                if (file.TryGetLocalPath() is not { } path) continue;
+                if (PhoneTransferService.Current.AddToShelf(path) is not null) added++;
+            }
+            vm.RefreshPhoneTransfer();
+            if (added > 0) vm.ShowAgentToast("HP", LocalizationRuntime.Current?.Format("islandui.transfer.added", added) ?? $"{added} file siap diunduh HP");
+        }
+        finally { _pickingLyrics = false; ScheduleIdle(); }
+    }
+    private async void OnVoiceClick(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is not { } vm) return;
+        ScheduleIdle();
+        await vm.VoiceActionAsync();
+        ScheduleIdle();
     }
 
     private async void OnChooseLyricsFolder(object? sender, RoutedEventArgs e)

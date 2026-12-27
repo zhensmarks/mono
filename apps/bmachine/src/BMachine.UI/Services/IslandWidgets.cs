@@ -21,22 +21,23 @@ public static class IslandWidgets
 
     public static readonly IslandWidgetDefinition[] All =
     [
-        new("home.clock", Home, "Beranda", "Jam"),
-        new("home.media", Home, "Beranda", "Media"),
-        new("home.focus", Home, "Beranda", "Fokus+Minum"),
-        new("home.schedule", Home, "Beranda", "Jadwal"),
+        new("home.clock", Home, "islandui.pageGroup.home", "islandui.widgetLabel.clock"),
+        new("home.media", Home, "islandui.pageGroup.home", "islandui.widgetLabel.media"),
+        new("home.focus", Home, "islandui.pageGroup.home", "islandui.widgetLabel.focusWater"),
+        new("home.schedule", Home, "islandui.pageGroup.home", "islandui.widgetLabel.schedule"),
 
-        new("desk.focus", Desk, "Meja", "Fokus Meja"),
-        new("desk.water", Desk, "Meja", "Minum"),
+        new("desk.focus", Desk, "islandui.pageGroup.desk", "islandui.widgetLabel.deskFocus"),
+        new("desk.water", Desk, "islandui.pageGroup.desk", "islandui.widgetLabel.water"),
 
-        new("files.clipboard", Files, "File", "Clipboard"),
-        new("files.recent", Files, "File", "File Terbaru"),
+        new("files.clipboard", Files, "islandui.pageGroup.files", "islandui.widgetLabel.clipboard"),
+        new("files.recent", Files, "islandui.pageGroup.files", "islandui.widgetLabel.recentFiles"),
+        new("files.phone", Files, "islandui.pageGroup.files", "islandui.widgetLabel.phoneTransfer"),
 
-        new("media.player", Media, "Musik", "Pemutar"),
-        new("media.lyrics", Media, "Musik", "Lirik"),
+        new("media.player", Media, "islandui.pageGroup.media", "islandui.widgetLabel.player"),
+        new("media.lyrics", Media, "islandui.pageGroup.media", "islandui.widgetLabel.lyrics"),
 
-        new("calendar.month", Calendar, "Kalender", "Kalender"),
-        new("calendar.today", Calendar, "Kalender", "Hari Ini")
+        new("calendar.month", Calendar, "islandui.pageGroup.calendar", "islandui.widgetLabel.month"),
+        new("calendar.today", Calendar, "islandui.pageGroup.calendar", "islandui.widgetLabel.today")
     ];
 
     public static IReadOnlyList<IslandWidgetDefinition> ForPage(string page) =>

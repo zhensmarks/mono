@@ -114,6 +114,25 @@ public static class AgentBridgeCli
 
         try
         {
+            if (command is "drop" or "drop-file" or "send")
+            {
+                var path = options.Positional.Count > 0 ? options.Positional[0] : options.Text;
+                if (string.IsNullOrWhiteSpace(path) || !System.IO.File.Exists(path))
+                {
+                    WriteError("drop membutuhkan path file yang ada");
+                    exitCode = 2;
+                    return true;
+                }
+                var added = PhoneTransferService.Current.AddToShelf(path, appDataDir);
+                if (added is null)
+                {
+                    WriteError("gagal menambah file ke rak Phone Transfer");
+                    exitCode = 2;
+                    return true;
+                }
+                exitCode = 0;
+                return true;
+            }
             var queued = BuildCommand(command, options, out error);
             if (queued is null)
             {
@@ -234,6 +253,7 @@ public static class AgentBridgeCli
         writer.WriteLine("  BMachine.App.exe agent status --clear [-m \"Build complete\"]");
         writer.WriteLine("  BMachine.App.exe agent toast -t \"Agent\" -b \"Tests passed\"");
         writer.WriteLine("  BMachine.App.exe agent note \"https://example.com\" [-t \"Agent\"]");
+        writer.WriteLine("  BMachine.App.exe agent drop \"C:\\path\\to\\file.zip\"");
         writer.WriteLine("  BMachine.App.exe --mcp");
     }
 
