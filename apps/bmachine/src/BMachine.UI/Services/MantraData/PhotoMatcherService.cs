@@ -262,17 +262,21 @@ public class PhotoMatcherService
 
     public PhotoMatchResult FindBestMatch(string studentName, List<string> photoFiles, int threshold = 62, bool forcePick = false)
     {
+        // Samakan perlakuan dengan MatchDataRowToPsd: cell multiline dipangkas
+        // ke baris pertama (nama), bukan seluruh isi sel (NISN/kota ikut skor).
+        var cleanedStudentName = ExtractNameFromCell(studentName);
+
         var candidates = photoFiles
             .Select(f => (Path: f, Normalized: NormalizePersonName(Path.GetFileNameWithoutExtension(f))))
             .ToList();
 
         var ranked = candidates
-            .Select(c => (Score: Score(studentName, c.Normalized), c.Path))
+            .Select(c => (Score: Score(cleanedStudentName, c.Normalized), c.Path))
             .OrderByDescending(x => x.Score)
             .ThenBy(x => x.Path, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        if (string.IsNullOrWhiteSpace(studentName) || string.IsNullOrEmpty(studentName.Trim()))
+        if (string.IsNullOrWhiteSpace(cleanedStudentName) || string.IsNullOrEmpty(cleanedStudentName.Trim()))
         {
             return new PhotoMatchResult { StudentName = studentName, Status = "NAMA KOSONG", Score = 0 };
         }
@@ -310,11 +314,16 @@ public class PhotoMatcherService
         bool ambiguous = secondScore >= threshold && bestScore - secondScore <= 3;
         string status;
         string note = string.Empty;
+        bool passed = true;
 
         if (ambiguous)
         {
             status = "AMBIGU";
             note = $"Kandidat kedua terlalu dekat ({secondScore})";
+            // Dua kandidat seri di atas ambang: keputusan tidak aman secara
+            // deterministik. Hasil tetap dikembalikan untuk review manual,
+            // tetapi TIDAK boleh lolos otomatis.
+            passed = false;
         }
         else if (bestScore == 100)
         {
@@ -330,7 +339,7 @@ public class PhotoMatcherService
             StudentName = studentName,
             MatchedFilePath = bestPath,
             Score = bestScore,
-            IsPassed = true,
+            IsPassed = passed,
             Status = status,
             Note = note,
             BestCandidateName = Path.GetFileName(bestPath),
@@ -363,6 +372,9 @@ public class PhotoMatcherService
             {
                 results[idx].Status = "FOTO GANDA";
                 results[idx].Note = "Foto yang sama terpilih untuk lebih dari satu data";
+                // Foto yang sama menang untuk lebih dari satu baris: pasangan
+                // tidak deterministik, jangan lolos otomatis.
+                results[idx].IsPassed = false;
             }
         }
 

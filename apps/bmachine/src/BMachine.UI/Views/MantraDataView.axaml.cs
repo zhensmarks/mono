@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Globalization;
 using System.Collections.Generic;
 using System.Collections.Specialized;
@@ -28,6 +28,26 @@ namespace BMachine.UI.Views;
 
 public partial class MantraDataView : UserControl
 {
+    private static string DialogText(string key, string fallback, params object?[] args)
+    {
+        var fullKey = $"workflowops.dialog.{key}";
+        var language = BMachine.UI.Services.LocalizationRuntime.Current;
+        var format = language?.GetString(fullKey, fallback) ?? fallback;
+        if (args.Length == 0) return format;
+        return language?.Format(fullKey, args)
+            ?? string.Format(language?.CurrentLanguage ?? CultureInfo.GetCultureInfo("en-US"), format, args);
+    }
+
+    private static string ViewText(string key, string fallback, params object?[] args)
+    {
+        var fullKey = $"workflowops.view.{key}";
+        var language = BMachine.UI.Services.LocalizationRuntime.Current;
+        var format = language?.GetString(fullKey, fallback) ?? fallback;
+        if (args.Length == 0) return format;
+        return language?.Format(fullKey, args)
+            ?? string.Format(language?.CurrentLanguage ?? CultureInfo.GetCultureInfo("en-US"), format, args);
+    }
+
     private MantraDataViewModel? _viewModel;
     private string _activeContextColumn = string.Empty;
     private bool _hasRightClickContext;
@@ -51,6 +71,8 @@ public partial class MantraDataView : UserControl
 
     private readonly Dictionary<string, Action> _menuActions = new();
     private readonly List<(KeyGesture Gesture, Action Action)> _activeShortcuts = new();
+
+
 
     public MantraDataView()
     {
@@ -80,7 +102,6 @@ public partial class MantraDataView : UserControl
             Dispatcher.UIThread.Post(() =>
             {
                 if (_viewModel != null) UpdateSegTabHighlight(_viewModel.PhotoStatusFilter);
-                if (_viewModel != null) UpdateSegTabHighlight(_viewModel.PhotoStatusFilter);
                 ApplyContextMenuSettings();
             });
         };
@@ -104,6 +125,7 @@ public partial class MantraDataView : UserControl
         {
             _viewModel = vm;
             WireViewModelDialogs(vm);
+            HookFilterChrome(vm);
 
             vm.Columns.CollectionChanged += OnColumnsCollectionChanged;
             vm.Rows.CollectionChanged += (s, ev) =>
@@ -120,10 +142,16 @@ public partial class MantraDataView : UserControl
                 RebuildColumns();
             }
             UpdateSegTabHighlight(vm.PhotoStatusFilter);
-            UpdateSegTabHighlight(vm.PhotoStatusFilter);
             ApplyContextMenuSettings();
             RebuildShortcuts();
         }
+    }
+
+    private static string RowDisplayName(TableDataRow row)
+    {
+        var name = row["Nama"];
+        if (string.IsNullOrWhiteSpace(name)) name = row.RawName;
+        return string.IsNullOrWhiteSpace(name) ? "-" : name;
     }
 
     private void WireViewModelDialogs(MantraDataViewModel vm)
@@ -141,9 +169,9 @@ vm.RequestProcessPsdDialogFunc = async () =>
                 dlg.Show();
 
             if (dlg.Confirmed)
-                return (dlg.PsdFolder, dlg.PhotoFolder, dlg.IsRevision, dlg.RevisionFields);
+                return (dlg.PsdFolder, dlg.PhotoFolder, dlg.IsRevision, dlg.RevisionFields, dlg.UseDirectRender);
 
-            return (null, null, false, new List<string>());
+            return (null, null, false, new List<string>(), false);
         };
 
         vm.RequestAlertFunc = async (title, message) =>
@@ -234,10 +262,26 @@ vm.RequestCustomMergeFunc = async (cols, pre, sample) =>
             else
                 dlg.Show();
 
+            if (dlg.Confirmed) vm.RememberTransformSpecs(headers, dlg.Layers);
             return new TransformDialogResult(
                 dlg.Confirmed,
                 dlg.Layers
             );
+        };
+
+        vm.RequestColumnPresetApplyFunc = async (presets, buildRows) =>
+        {
+            if (TopLevel.GetTopLevel(this) is not Window owner)
+                return new ColumnPresetApplyDialogResult();
+            var dialog = new ColumnPresetApplyWindow(presets, (preset, overwrite) => buildRows(preset, overwrite));
+            await dialog.ShowDialog(owner);
+            return new ColumnPresetApplyDialogResult
+            {
+                Confirmed = dialog.Confirmed,
+                Preset = dialog.SelectedPreset,
+                SheetNames = dialog.SelectedSheetNames,
+                OverwriteAllowed = dialog.OverwriteAllowed
+            };
         };
 
         vm.RequestCleanerFunc = async (suggestions) =>
@@ -259,11 +303,29 @@ vm.RequestCustomMergeFunc = async (cols, pre, sample) =>
 
             var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                Title = $"Pilih foto untuk {row["Nama"]}",
+                Title = DialogText("manualPhotoPickerTitle", "Choose a photo for {0}", RowDisplayName(row)),
                 AllowMultiple = false,
                 FileTypeFilter = new List<FilePickerFileType>
                 {
-                    new("Foto") { Patterns = new[] { "*.jpg", "*.jpeg", "*.png" } }
+                    new(DialogText("photoFileType", "Photos")) { Patterns = new[] { "*.jpg", "*.jpeg", "*.png", "*.psd" } }
+                }
+            });
+
+            return files.Count > 0 ? files[0].Path.LocalPath : null;
+        };
+
+        vm.RequestManualPsdFunc = async (row) =>
+        {
+            var topLevel = TopLevel.GetTopLevel(this);
+            if (topLevel == null) return null;
+
+            var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = DialogText("manualPsdPickerTitle", "Choose a PSD"),
+                AllowMultiple = false,
+                FileTypeFilter = new List<FilePickerFileType>
+                {
+                    new(DialogText("manualPsdFilter", "Photoshop (*.psd *.psb)")) { Patterns = new[] { "*.psd", "*.psb" } }
                 }
             });
 
@@ -276,7 +338,7 @@ vm.RequestCustomMergeFunc = async (cols, pre, sample) =>
             if (topLevel == null) return null;
             var folders = await topLevel.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
             {
-                Title = "Pilih folder master PSD",
+                Title = DialogText("masterPsdFolderPickerTitle", "Choose master PSD folder"),
                 AllowMultiple = false
             });
             return folders.Count > 0 ? folders[0].Path.LocalPath : null;
@@ -288,7 +350,7 @@ vm.RequestCustomMergeFunc = async (cols, pre, sample) =>
             if (topLevel == null) return null;
             var folders = await topLevel.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
             {
-                Title = "Pilih folder foto",
+                Title = DialogText("photoFolderPickerTitle", "Choose photo folder"),
                 AllowMultiple = false
             });
             return folders.Count > 0 ? folders[0].Path.LocalPath : null;
@@ -381,7 +443,7 @@ vm.RequestCustomMergeFunc = async (cols, pre, sample) =>
                     {
                         rowHandler = (s, pe) =>
                         {
-                            if (pe.PropertyName == "Item[]" || pe.PropertyName == nameof(TableDataRow.Values) || pe.PropertyName == nameof(TableDataRow.TagColor))
+                            if (pe.PropertyName == "Item[]" || pe.PropertyName == nameof(TableDataRow.TagColor))
                             {
                                 UpdateDisplay(boundRow);
                             }
@@ -445,7 +507,9 @@ vm.RequestCustomMergeFunc = async (cols, pre, sample) =>
                 {
                     if (!updating && textBox.DataContext is TableDataRow r)
                     {
-                        r[col] = textBox.Text ?? string.Empty;
+                        var next = textBox.Text ?? string.Empty;
+                        if (!string.Equals(r[col], next, StringComparison.Ordinal))
+                            r[col] = next;
                     }
                 };
 
@@ -460,239 +524,441 @@ vm.RequestCustomMergeFunc = async (cols, pre, sample) =>
             MainDataGrid.Columns.Add(templateCol);
         }
 
-        var reviewCol = new DataGridTemplateColumn
-        {
-            Header = "Foto",
-            Width = new DataGridLength(320),
-            CanUserSort = false
-        };
-        reviewCol.CellTemplate = new FuncDataTemplate<TableDataRow>((row, ns) =>
-        {
-            // Kartu foto 2 kolom: kiri nama file + status, kanan tombol aksi.
-            var card = new Border
-            {
-                Background = SolidColorBrush.Parse("#141418"),
-                BorderBrush = SolidColorBrush.Parse("#27272C"),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(9),
-                Padding = new Thickness(10, 7),
-                Margin = new Thickness(2, 3),
-                ClipToBounds = true
-            };
-            var grid = new Grid
-            {
-                ColumnDefinitions = new Avalonia.Controls.ColumnDefinitions("*, Auto"),
-                ColumnSpacing = 10,
-                Margin = new Thickness(0)
-            };
+        // DATER-style pairing columns: Status, Aksi, Foto, PSD, Keterangan (in this order).
+        MainDataGrid.Columns.Add(BuildStatusColumn());
+        MainDataGrid.Columns.Add(BuildAksiColumn());
+        MainDataGrid.Columns.Add(BuildAssetColumn(isPsd: false));
+        MainDataGrid.Columns.Add(BuildAssetColumn(isPsd: true));
+        MainDataGrid.Columns.Add(BuildDetailColumn());
+    }
 
-            var infoPanel = new StackPanel
+    private static readonly IBrush StatusReadyBg = SolidColorBrush.Parse("#173F2C");
+    private static readonly IBrush StatusReadyFg = SolidColorBrush.Parse("#72E2AA");
+    private static readonly IBrush StatusManualBg = SolidColorBrush.Parse("#17384D");
+    private static readonly IBrush StatusManualFg = SolidColorBrush.Parse("#8BD3FF");
+    private static readonly IBrush StatusNeutralBg = SolidColorBrush.Parse("#343735");
+    private static readonly IBrush StatusNeutralFg = SolidColorBrush.Parse("#B4BAB5");
+    private static readonly IBrush StatusWarnBg = SolidColorBrush.Parse("#49320F");
+    private static readonly IBrush StatusWarnFg = SolidColorBrush.Parse("#FFD479");
+    private static readonly IBrush StatusErrorBg = SolidColorBrush.Parse("#4D2020");
+    private static readonly IBrush StatusErrorFg = SolidColorBrush.Parse("#FFAAAA");
+    private static readonly IBrush CellButtonBg = SolidColorBrush.Parse("#1E1E24");
+    private static readonly IBrush CellButtonFg = SolidColorBrush.Parse("#E4E4E7");
+    private static readonly IBrush CellButtonBorder = SolidColorBrush.Parse("#2E2E36");
+    private static readonly IBrush AcceptButtonBg = SolidColorBrush.Parse("#14532D");
+    private static readonly IBrush AcceptButtonFg = SolidColorBrush.Parse("#4ADE80");
+    private static readonly IBrush AcceptButtonBorder = SolidColorBrush.Parse("#1F7A44");
+    private static readonly IBrush CellTextBrush = SolidColorBrush.Parse("#EDEDED");
+    private static readonly IBrush MutedTextBrush = SolidColorBrush.Parse("#9CA3AF");
+    private static readonly IBrush ClearButtonFg = SolidColorBrush.Parse("#F87171");
+
+    private static (IBrush Bg, IBrush Fg) GetStatusBrushes(PairingRowState state) => state switch
+    {
+        PairingRowState.Ready => (StatusReadyBg, StatusReadyFg),
+        PairingRowState.Manual => (StatusManualBg, StatusManualFg),
+        PairingRowState.Skipped => (StatusNeutralBg, StatusNeutralFg),
+        PairingRowState.NameMismatch => (StatusWarnBg, StatusWarnFg),
+        PairingRowState.None => (StatusNeutralBg, StatusNeutralFg),
+        _ => (StatusErrorBg, StatusErrorFg)
+    };
+
+    private static Button CreateCellButton(string? text, IBrush background, IBrush foreground, IBrush border)
+    {
+        return new Button
+        {
+            Content = text,
+            FontSize = 10,
+            Padding = new Thickness(7, 3),
+            MinHeight = 22,
+            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left,
+            HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center,
+            VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center,
+            Background = background,
+            Foreground = foreground,
+            BorderBrush = border,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(5),
+            Cursor = new Cursor(StandardCursorType.Hand)
+        };
+    }
+
+    /// <summary>
+    /// Binds a code-built cell to a row. The row handler listens to "Item[]" only, so one
+    /// NotifyPairingChanged() raises a single refresh and no duplicate listeners can attach.
+    /// </summary>
+    private static void AttachItemChangedRow(
+        Control anchor,
+        TableDataRow? initialRow,
+        Action<TableDataRow?> onAttach,
+        Action<TableDataRow?> update)
+    {
+        TableDataRow? boundRow = null;
+        System.ComponentModel.PropertyChangedEventHandler? rowHandler = null;
+
+        void AttachRow(TableDataRow? newRow)
+        {
+            if (boundRow != null && rowHandler != null)
+                boundRow.PropertyChanged -= rowHandler;
+
+            boundRow = newRow;
+            onAttach(boundRow);
+
+            if (boundRow != null)
             {
-                Orientation = Avalonia.Layout.Orientation.Vertical,
-                Spacing = 5,
+                rowHandler = (_, pe) =>
+                {
+                    if (pe.PropertyName == "Item[]")
+                        update(boundRow);
+                };
+                boundRow.PropertyChanged += rowHandler;
+            }
+
+            update(boundRow);
+        }
+
+        anchor.DataContextChanged += (_, _) => AttachRow(anchor.DataContext as TableDataRow);
+        anchor.DetachedFromVisualTree += (_, _) => AttachRow(null);
+
+        if (initialRow != null)
+            AttachRow(initialRow);
+    }
+
+    private string ResolvePairingStateLabel(PairingRowState state)
+    {
+        var fromViewModel = _viewModel?.PairingStateLabel(state);
+        if (!string.IsNullOrWhiteSpace(fromViewModel))
+            return fromViewModel;
+
+        return state switch
+        {
+            PairingRowState.Ready => ViewText("pairStatusReady", "READY"),
+            PairingRowState.Manual => ViewText("pairStatusManual", "CHOSEN MANUALLY"),
+            PairingRowState.Skipped => ViewText("pairStatusSkipped", "SKIPPED"),
+            PairingRowState.NameMismatch => ViewText("pairStatusNameMismatch", "NAME DOESN'T MATCH"),
+            PairingRowState.MissingBoth => ViewText("pairStatusMissingBoth", "PHOTO + PSD MISSING"),
+            PairingRowState.MissingPhoto => ViewText("pairStatusMissingPhoto", "PHOTO MISSING"),
+            PairingRowState.MissingPsd => ViewText("pairStatusMissingPsd", "PSD MISSING"),
+            PairingRowState.DuplicateFile => ViewText("pairStatusDuplicate", "DUPLICATE — PICK FILES"),
+            PairingRowState.AmbiguousFormat => ViewText("pairStatusAmbiguousFormat", "PICK PHOTO FORMAT"),
+            PairingRowState.CountMismatch => ViewText("pairStatusCountMismatch", "COUNTS DIFFER"),
+            PairingRowState.FileMissing => ViewText("pairStatusFileMissing", "FILE NOT FOUND"),
+            PairingRowState.EmptyName => ViewText("pairStatusEmptyName", "NAME EMPTY"),
+            PairingRowState.NeedsTarget => ViewText("pairStatusNeedsTarget", "NEEDS TARGET"),
+            _ => ViewText("pairStatusNone", "NOT CHECKED")
+        };
+    }
+
+    private string ResolvePairingDetail(TableDataRow row)
+    {
+        if (!string.IsNullOrWhiteSpace(row.PairingDetail))
+            return row.PairingDetail;
+
+        return (row.PairingDetailKey ?? string.Empty) switch
+        {
+            "emptyName" => ViewText("pairDetailEmptyName", "Data name cannot be recognized."),
+            "nameMismatch" => ViewText("pairDetailNameMismatch", "File name differs from the data. Check it, then press ✓ Use."),
+            "missingBoth" => ViewText("pairDetailMissingBoth", "Photo and PSD have not been chosen."),
+            "missingPhoto" => ViewText("pairDetailMissingPhoto", "Photo has not been chosen."),
+            "missingPsd" => ViewText("pairDetailMissingPsd", "PSD has not been chosen."),
+            "duplicateFile" => ViewText("pairDetailDuplicate", "Pick photo and PSD manually so duplicate names are not swapped."),
+            "ambiguousFormat" => ViewText("pairDetailAmbiguousFormat", "More than one photo format for this name. Pick PNG/JPG/PSD or choose a photo for this row."),
+            "countMismatch" => ViewText("pairDetailCountMismatch", "Data, photo, and PSD counts differ."),
+            "fileMissing" => ViewText("pairDetailFileMissing", "The chosen file is no longer at that path."),
+            "ready" => ViewText("pairDetailReady", "Data, photo, and PSD match."),
+            "manual" => ViewText("pairDetailManual", "Chosen files are ready. Click a file name to replace it or × to clear."),
+            "skipped" => ViewText("pairDetailSkipped", "Skipped for this session."),
+            "needsTarget" => ViewText("pairDetailNeedsTarget", "Pick the photo target before continuing."),
+            _ => string.Empty
+        };
+    }
+
+    private static string GetAssetFileName(TableDataRow row, bool isPsd, string path)
+    {
+        if (!string.IsNullOrWhiteSpace(path))
+            return Path.GetFileName(path);
+
+        var fallback = isPsd ? row.MatchedPsd : row.MatchedPhoto;
+        return string.IsNullOrWhiteSpace(fallback) || fallback == "-" ? string.Empty : fallback;
+    }
+
+    private DataGridTemplateColumn BuildStatusColumn()
+    {
+        var column = new DataGridTemplateColumn
+        {
+            Header = ViewText("statusColumnHeader", "Status"),
+            Width = new DataGridLength(170),
+            CanUserSort = false,
+            IsReadOnly = true
+        };
+
+        column.CellTemplate = new FuncDataTemplate<TableDataRow>((initialRow, ns) =>
+        {
+            var label = new TextBlock
+            {
+                FontSize = 10,
+                FontWeight = Avalonia.Media.FontWeight.SemiBold,
+                Foreground = StatusNeutralFg,
                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
             };
-
-            var fileName = new TextBlock
-            {
-                FontSize = 12,
-                FontWeight = Avalonia.Media.FontWeight.SemiBold,
-                TextWrapping = TextWrapping.Wrap,
-                Foreground = SolidColorBrush.Parse("#E4E4E7")
-            };
-
-            var fileMeta = new TextBlock
-            {
-                FontSize = 10,
-                TextWrapping = TextWrapping.Wrap,
-                Foreground = SolidColorBrush.Parse("#71717A"),
-                IsVisible = false
-            };
-
-            var pill = new Border
+            var badge = new Border
             {
                 CornerRadius = new CornerRadius(5),
-                Padding = new Thickness(6, 1.5),
-                Background = SolidColorBrush.Parse("#21262D"),
-                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left
-            };
-            var pillText = new TextBlock
-            {
-                FontSize = 9,
-                FontWeight = Avalonia.Media.FontWeight.SemiBold,
-                Foreground = SolidColorBrush.Parse("#8B949E"),
-                Text = "BELUM DIPERIKSA"
-            };
-            pill.Child = pillText;
-
-            infoPanel.Children.Add(fileName);
-            infoPanel.Children.Add(pill);
-            infoPanel.Children.Add(fileMeta);
-
-            var btnTerima = new Button
-            {
-                Content = "Terima",
-                FontSize = 10,
-                Padding = new Thickness(7, 3),
-                MinHeight = 22,
-                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center,
-                Background = SolidColorBrush.Parse("#14532D"),
-                Foreground = SolidColorBrush.Parse("#4ADE80"),
-                BorderBrush = SolidColorBrush.Parse("#1F7A44"),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(5),
-                Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand),
-                IsVisible = false
-            };
-            Avalonia.Controls.ToolTip.SetTip(btnTerima, "Setujui foto kandidat ini untuk baris data tersebut");
-            btnTerima.Command = _viewModel.AcceptPhotoCommand;
-
-            var btnPilih = new Button
-            {
-                Content = "Pilih",
-                FontSize = 10,
-                Padding = new Thickness(7, 3),
-                MinHeight = 22,
-                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center,
-                Background = SolidColorBrush.Parse("#1E1E24"),
-                Foreground = SolidColorBrush.Parse("#E4E4E7"),
-                BorderBrush = SolidColorBrush.Parse("#2E2E36"),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(5),
-                Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand)
-            };
-            Avalonia.Controls.ToolTip.SetTip(btnPilih, "Pilih foto secara manual dari komputer");
-            btnPilih.Command = _viewModel.SelectManualPhotoCommand;
-
-            var actionPanel = new StackPanel
-            {
-                Orientation = Avalonia.Layout.Orientation.Vertical,
-                Spacing = 5,
+                Padding = new Thickness(7, 2),
+                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left,
                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                MinWidth = 60
+                Background = StatusNeutralBg,
+                Child = label
             };
-            actionPanel.Children.Add(btnTerima);
-            actionPanel.Children.Add(btnPilih);
-
-            void SetStatus(string text, string textHex, string pillArgb, string cardHex)
-            {
-                pillText.Text = text;
-                pillText.Foreground = SolidColorBrush.Parse(textHex);
-                pill.Background = SolidColorBrush.Parse(pillArgb);
-                card.BorderBrush = SolidColorBrush.Parse(cardHex);
-            }
 
             void UpdateDisplay(TableDataRow? r)
             {
-                var path = r != null ? r["_MATCHED_PHOTO_PATH"] : string.Empty;
+                if (r == null)
+                {
+                    label.Text = string.Empty;
+                    badge.Background = StatusNeutralBg;
+                    label.Foreground = StatusNeutralFg;
+                    return;
+                }
+
+                var (bg, fg) = GetStatusBrushes(r.PairingState);
+                badge.Background = bg;
+                label.Foreground = fg;
+                label.Text = ResolvePairingStateLabel(r.PairingState);
+                Avalonia.Controls.ToolTip.SetTip(badge, label.Text);
+            }
+
+            AttachItemChangedRow(badge, initialRow, _ => { }, UpdateDisplay);
+            return badge;
+        });
+
+        return column;
+    }
+
+    private DataGridTemplateColumn BuildAksiColumn()
+    {
+        var column = new DataGridTemplateColumn
+        {
+            Header = ViewText("actionColumnHeader", "Action"),
+            Width = new DataGridLength(160),
+            CanUserSort = false,
+            IsReadOnly = true
+        };
+
+        column.CellTemplate = new FuncDataTemplate<TableDataRow>((initialRow, ns) =>
+        {
+            var useButton = CreateCellButton(ViewText("useSuggestion", "✓ Gunakan"), AcceptButtonBg, AcceptButtonFg, AcceptButtonBorder);
+            useButton.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
+            useButton.Command = _viewModel?.AcceptRowPairingCommand;
+            useButton.IsVisible = false;
+            Avalonia.Controls.ToolTip.SetTip(useButton, ViewText("useSuggestionTip", "Use the suggested files for this row"));
+
+            var skipButton = CreateCellButton(ViewText("skipRow", "Lewati"), CellButtonBg, CellButtonFg, CellButtonBorder);
+            skipButton.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
+            skipButton.Command = _viewModel?.ToggleRowSkipCommand;
+            Avalonia.Controls.ToolTip.SetTip(skipButton, ViewText("skipRowTip", "Skip or resume this row for this session"));
+
+            var panel = new StackPanel
+            {
+                Orientation = Avalonia.Layout.Orientation.Vertical,
+                Spacing = 4,
+                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
+            };
+            panel.Children.Add(useButton);
+            panel.Children.Add(skipButton);
+
+            void UpdateDisplay(TableDataRow? r)
+            {
+                if (r == null)
+                {
+                    useButton.IsVisible = false;
+                    skipButton.IsVisible = false;
+                    return;
+                }
+
+                useButton.IsVisible = r.IsPairingSuggested && !r.IsPairingSkipped;
+                skipButton.IsVisible = true;
+                skipButton.Content = r.IsPairingSkipped
+                    ? ViewText("unskipRow", "Lanjutkan")
+                    : ViewText("skipRow", "Lewati");
+            }
+
+            AttachItemChangedRow(panel, initialRow, r =>
+            {
+                if (r == null) return;
+                useButton.CommandParameter = r;
+                skipButton.CommandParameter = r;
+            }, UpdateDisplay);
+
+            return panel;
+        });
+
+        return column;
+    }
+
+    private DataGridTemplateColumn BuildAssetColumn(bool isPsd)
+    {
+        var headerText = isPsd
+            ? ViewText("psdColumnHeader", "PSD")
+            : ViewText("photoColumnHeader", "Photo");
+        var pickText = isPsd
+            ? ViewText("pickPsd", "+ Pilih PSD")
+            : ViewText("pickPhoto", "+ Pilih Foto");
+        var pickTip = isPsd
+            ? ViewText("pickPsdTip", "Choose a PSD file for this row")
+            : ViewText("pickPhotoTip", "Choose a photo for this row");
+        var clearTip = isPsd
+            ? ViewText("clearPsdTip", "Clear PSD choice")
+            : ViewText("clearPhotoTip", "Clear photo choice");
+        var clearText = ViewText("clearPhoto", "×");
+        var manualSuffix = ViewText("fileManualSuffix", " (Manual)");
+        var noFileText = ViewText("noFile", "—");
+
+        var column = new DataGridTemplateColumn
+        {
+            Header = headerText,
+            Width = new DataGridLength(250),
+            CanUserSort = false,
+            IsReadOnly = true
+        };
+
+        column.CellTemplate = new FuncDataTemplate<TableDataRow>((initialRow, ns) =>
+        {
+            var skippedText = new TextBlock
+            {
+                FontSize = 12,
+                Foreground = MutedTextBrush,
+                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                IsVisible = false
+            };
+
+            var pickButton = CreateCellButton(pickText, CellButtonBg, CellButtonFg, CellButtonBorder);
+            pickButton.Command = isPsd ? _viewModel?.PickRowPsdCommand : _viewModel?.PickRowPhotoCommand;
+            Avalonia.Controls.ToolTip.SetTip(pickButton, pickTip);
+            pickButton.IsVisible = false;
+
+            var fileNameText = new TextBlock
+            {
+                FontSize = 12,
+                Foreground = CellTextBrush,
+                MaxWidth = 168,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
+            };
+            var fileButton = CreateCellButton(null, CellButtonBg, CellButtonFg, CellButtonBorder);
+            fileButton.Content = fileNameText;
+            fileButton.Command = isPsd ? _viewModel?.PickRowPsdCommand : _viewModel?.PickRowPhotoCommand;
+            Avalonia.Controls.ToolTip.SetTip(fileButton, pickTip);
+
+            var clearButton = CreateCellButton(clearText, CellButtonBg, ClearButtonFg, CellButtonBorder);
+            clearButton.Padding = new Thickness(0);
+            clearButton.Width = 24;
+            clearButton.HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center;
+            clearButton.Command = isPsd ? _viewModel?.ClearRowPsdCommand : _viewModel?.ClearRowPhotoCommand;
+            Avalonia.Controls.ToolTip.SetTip(clearButton, clearTip);
+
+            var filePanel = new StackPanel
+            {
+                Orientation = Avalonia.Layout.Orientation.Horizontal,
+                Spacing = 4,
+                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+                IsVisible = false
+            };
+            filePanel.Children.Add(fileButton);
+            filePanel.Children.Add(clearButton);
+
+            var root = new Grid();
+            root.Children.Add(skippedText);
+            root.Children.Add(pickButton);
+            root.Children.Add(filePanel);
+
+            void UpdateDisplay(TableDataRow? r)
+            {
+                if (r == null)
+                {
+                    skippedText.IsVisible = false;
+                    pickButton.IsVisible = false;
+                    filePanel.IsVisible = false;
+                    return;
+                }
+
+                var path = isPsd ? r.MatchedPsdPath : r["_MATCHED_PHOTO_PATH"];
+
+                if (r.IsPairingSkipped)
+                {
+                    var skippedName = GetAssetFileName(r, isPsd, path);
+                    skippedText.Text = string.IsNullOrWhiteSpace(skippedName) ? noFileText : skippedName;
+                    skippedText.IsVisible = true;
+                    pickButton.IsVisible = false;
+                    filePanel.IsVisible = false;
+                    return;
+                }
+
+                skippedText.IsVisible = false;
 
                 if (string.IsNullOrWhiteSpace(path))
                 {
-                    btnTerima.IsVisible = false;
-                    fileName.Text = "Belum ada foto";
-                    fileName.Foreground = SolidColorBrush.Parse("#8B949E");
-                    fileMeta.IsVisible = false;
-                    Avalonia.Controls.ToolTip.SetTip(fileName, "Tidak ada kandidat foto untuk baris ini");
-                    SetStatus("BELUM ADA", "#FBBF24", "#2A2410", "#27272C");
+                    pickButton.IsVisible = true;
+                    filePanel.IsVisible = false;
                     return;
                 }
 
-                if (!File.Exists(path))
-                {
-                    btnTerima.IsVisible = false;
-                    fileName.Text = Path.GetFileName(path);
-                    fileName.Foreground = SolidColorBrush.Parse("#F87171");
-                    fileMeta.Text = "file tidak ditemukan";
-                    fileMeta.Foreground = SolidColorBrush.Parse("#F87171");
-                    fileMeta.IsVisible = true;
-                    SetStatus("FILE HILANG", "#F87171", "#3A1B1D", "#5C1F22");
-                    return;
-                }
+                pickButton.IsVisible = false;
+                filePanel.IsVisible = true;
 
-                fileName.Text = Path.GetFileName(path);
-                fileName.Foreground = SolidColorBrush.Parse("#E4E4E7");
-                Avalonia.Controls.ToolTip.SetTip(fileName, r!.MatchNote);
-
-                fileMeta.Text = r.MatchNote;
-                fileMeta.Foreground = SolidColorBrush.Parse("#71717A");
-                fileMeta.IsVisible = !string.IsNullOrWhiteSpace(r.MatchNote);
-
-                // Badge tegas 4 kategori, bersumber dari Decision yang konsisten:
-                // COCOK / AMBIGU / PERLU REVIEW / (BELUM & HILANG ditangani di atas).
-                switch (r.Decision)
-                {
-                    case MatchDecisionStatus.Confirmed:
-                    case MatchDecisionStatus.Likely:
-                        SetStatus($"COCOK {r.MatchScore}", "#3FB950", "#0D2818", "#1F4D2E");
-                        break;
-                    case MatchDecisionStatus.Ambiguous:
-                    case MatchDecisionStatus.Conflict:
-                        SetStatus($"AMBIGU {r.MatchScore}", "#60A5FA", "#152238", "#1E3A5F");
-                        break;
-                    default:
-                        SetStatus($"PERLU REVIEW {r.MatchScore}", "#FBBF24", "#2A2410", "#3A3118");
-                        break;
-                }
-
-                // Tombol "Terima" hanya relevan bila ada kandidat foto yang belum
-                // disetujui pengguna (baris masih perlu konfirmasi).
-                btnTerima.IsVisible = r.NeedsConfirmation || r.Decision != MatchDecisionStatus.Confirmed;
+                var baseName = GetAssetFileName(r, isPsd, path);
+                var manual = isPsd ? r.IsPsdManual : r.IsPhotoManual;
+                fileNameText.Text = manual ? baseName + manualSuffix : baseName;
+                Avalonia.Controls.ToolTip.SetTip(fileButton, path);
+                Avalonia.Controls.ToolTip.SetTip(clearButton, clearTip);
             }
 
-            TableDataRow? boundRow = null;
-            System.ComponentModel.PropertyChangedEventHandler? rowHandler = null;
-
-            void AttachRow(TableDataRow? newRow)
+            AttachItemChangedRow(root, initialRow, r =>
             {
-                if (boundRow != null && rowHandler != null)
-                {
-                    boundRow.PropertyChanged -= rowHandler;
-                }
+                if (r == null) return;
+                pickButton.CommandParameter = r;
+                fileButton.CommandParameter = r;
+                clearButton.CommandParameter = r;
+            }, UpdateDisplay);
 
-                boundRow = newRow;
-
-                if (boundRow != null)
-                {
-                    btnPilih.CommandParameter = newRow;
-                    btnTerima.CommandParameter = newRow;
-                    rowHandler = (s, pe) =>
-                    {
-                        if (pe.PropertyName == "Item[]" || pe.PropertyName == nameof(TableDataRow.Values))
-                        {
-                            UpdateDisplay(boundRow);
-                        }
-                    };
-                    boundRow.PropertyChanged += rowHandler;
-                }
-
-                UpdateDisplay(boundRow);
-            }
-
-            grid.DataContextChanged += (s, e) =>
-            {
-                AttachRow(grid.DataContext as TableDataRow);
-            };
-
-            grid.DetachedFromVisualTree += (s, e) =>
-            {
-                AttachRow(null);
-            };
-
-            if (row != null)
-            {
-                AttachRow(row);
-            }
-
-            Grid.SetColumn(infoPanel, 0);
-            Grid.SetColumn(actionPanel, 1);
-            grid.Children.Add(infoPanel);
-            grid.Children.Add(actionPanel);
-            card.Child = grid;
-            return card;
+            return root;
         });
-        MainDataGrid.Columns.Add(reviewCol);
+
+        return column;
+    }
+
+    private DataGridTemplateColumn BuildDetailColumn()
+    {
+        var column = new DataGridTemplateColumn
+        {
+            Header = ViewText("detailColumnHeader", "Keterangan"),
+            Width = new DataGridLength(300),
+            CanUserSort = false,
+            IsReadOnly = true
+        };
+
+        column.CellTemplate = new FuncDataTemplate<TableDataRow>((initialRow, ns) =>
+        {
+            var detailText = new TextBlock
+            {
+                FontSize = 11,
+                Foreground = MutedTextBrush,
+                TextWrapping = TextWrapping.Wrap,
+                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
+            };
+
+            void UpdateDisplay(TableDataRow? r)
+            {
+                var detail = r == null ? string.Empty : ResolvePairingDetail(r);
+                detailText.Text = detail;
+                Avalonia.Controls.ToolTip.SetTip(detailText, detail);
+            }
+
+            AttachItemChangedRow(detailText, initialRow, _ => { }, UpdateDisplay);
+            return detailText;
+        });
+
+        return column;
     }
 
     private void OnJobKindTextBlockLoaded(object? sender, RoutedEventArgs e)
@@ -726,7 +992,7 @@ vm.RequestCustomMergeFunc = async (cols, pre, sample) =>
 
         var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Pilih File Data Buku Tahunan / ID Card",
+            Title = DialogText("dataFilePickerTitle", "Choose Yearbook / ID Card data file"),
             AllowMultiple = false,
 FileTypeFilter = new List<FilePickerFileType>
             {
@@ -778,7 +1044,7 @@ FileTypeFilter = new List<FilePickerFileType>
 
             var file = await topLevel.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
-                Title = $"Export ke {format.ToUpperInvariant()}",
+                Title = DialogText("exportPickerTitle", "Export to {0}", format.ToUpperInvariant()),
                 DefaultExtension = format,
                 SuggestedFileName = defaultName,
                 FileTypeChoices = new[] { ext }
@@ -816,12 +1082,12 @@ FileTypeFilter = new List<FilePickerFileType>
         var col = GetCurrentOrSelectedColumn();
         if (string.IsNullOrEmpty(col))
         {
-            _ = _viewModel.RequestAlertFunc?.Invoke("Rumus", "Klik sel di kolom tujuan rumus terlebih dahulu.");
+            _ = _viewModel.RequestAlertFunc?.Invoke(DialogText("formulaTargetTitle", "Formula"), DialogText("formulaTargetColumn", "Click a cell in the target column first."));
             return;
         }
         if (string.IsNullOrWhiteSpace(_viewModel.FormulaText))
         {
-            _ = _viewModel.RequestAlertFunc?.Invoke("Rumus", "Tulis rumus di kotak fx, contoh: =PROPER([NAMA])");
+            _ = _viewModel.RequestAlertFunc?.Invoke(DialogText("formulaTargetTitle", "Formula"), DialogText("formulaEntryPrompt", "Enter a formula in the fx box, for example: =PROPER([NAME])"));
             return;
         }
         _viewModel.ApplyFormulaToColumn(_viewModel.FormulaText, col);
@@ -834,7 +1100,7 @@ FileTypeFilter = new List<FilePickerFileType>
         var rows = GetSelectedRows();
         if (string.IsNullOrEmpty(col) || rows.Count == 0)
         {
-            _ = _viewModel.RequestAlertFunc?.Invoke("Rumus", "Pilih sel tujuan, lalu jalankan rumus.");
+            _ = _viewModel.RequestAlertFunc?.Invoke(DialogText("formulaTargetTitle", "Formula"), DialogText("formulaSelectCell", "Select a target cell, then run the formula."));
             return;
         }
         _viewModel.ApplyFormulaToRows(_viewModel.FormulaText, col, rows);
@@ -917,13 +1183,13 @@ FileTypeFilter = new List<FilePickerFileType>
 
         if (resolution.Column == null)
         {
-            var title = "Transformasi cepat";
+            var title = DialogText("quickTransformTitle", "Quick transformation");
             var message = resolution.IsAmbiguous
-                ? "Ada beberapa kolom yang cocok. Klik sel di kolom tujuan, lalu jalankan transformasi lagi."
+                ? DialogText("quickTransformAmbiguous", "Several columns match. Click a cell in the target column, then run the transformation again.")
                 : kind == QuickTransformKind.Gender
-                    ? "Kolom jenis kelamin tidak terdeteksi. Klik sel di kolom tujuan, lalu jalankan transformasi lagi."
-                    : "Kolom tanggal tidak terdeteksi. Klik sel di kolom tujuan, lalu jalankan transformasi lagi.";
-            _viewModel.StatusMessage = message;
+                    ? DialogText("quickTransformGenderMissing", "The gender column was not detected. Click a cell in the target column, then run the transformation again.")
+                    : DialogText("quickTransformDateMissing", "The date column was not detected. Click a cell in the target column, then run the transformation again.");
+            _viewModel.StatusMessage = ViewText("quickTransformMissing", "{0}", message);
             if (_viewModel.RequestAlertFunc != null)
                 await _viewModel.RequestAlertFunc(title, message);
             return;
@@ -966,10 +1232,13 @@ private void OnDataGridBeginningEdit(object? sender, DataGridBeginningEditEventA
             catch (FormulaException ex)
             {
                 row[col] = "#ERR!";
-                _viewModel.StatusMessage = $"Rumus error: {ex.Message}";
+                _viewModel.StatusMessage = ViewText("formulaError", "Formula error: {0}", ex.Message);
             }
         }
 
+        // The cell was already pushed into the model per keystroke (two-way).
+        // Re-evaluate any active live filter once editing ends, not on every character.
+        _viewModel.ScheduleFilterRefresh();
         RefreshCellVisuals();
     }
 
@@ -1119,7 +1388,7 @@ private async void CopySelectedToClipboard()
 
             var text = sb.ToString().TrimEnd('\r', '\n');
             await topLevel.Clipboard.SetTextAsync(text);
-            _viewModel.StatusMessage = $"{selectedRows.Count} baris disalin ke clipboard.";
+            _viewModel.StatusMessage = ViewText("rowsCopied", "{0} rows copied to clipboard.", selectedRows.Count);
             return;
         }
 
@@ -1152,8 +1421,8 @@ private async void CopySelectedToClipboard()
         var resultText = sb2.ToString().TrimEnd('\r', '\n');
         await top.Clipboard.SetTextAsync(resultText);
         _viewModel.StatusMessage = sortedCells.Count == 1
-            ? "1 sel disalin ke clipboard."
-            : $"{sortedCells.Count} sel disalin ke clipboard.";
+            ? ViewText("oneCellCopied", "1 cell copied to clipboard.")
+            : ViewText("cellsCopied", "{0} cells copied to clipboard.", sortedCells.Count);
     }
 
     private async void PasteFromClipboard()
@@ -1219,7 +1488,7 @@ int startRowIndex = 0;
         }
 
         _viewModel.TotalRows = _viewModel.Rows.Count;
-        _viewModel.StatusMessage = $"Paste selesai: {pastedRows} baris diperbarui.";
+        _viewModel.StatusMessage = ViewText("pasteComplete", "Paste complete: {0} rows updated.", pastedRows);
         _viewModel.RefreshFilteredRows();
     }
 
@@ -1233,7 +1502,7 @@ private void ClearSelectedCells()
         _selectedCells.Clear();
         RefreshCellVisuals();
         _viewModel.SelectedRowCount = 0;
-        _viewModel.StatusMessage = $"{cells.Count} sel dikosongkan.";
+        _viewModel.StatusMessage = ViewText("cellsCleared", "{0} cells cleared.", cells.Count);
     }
 
 private void DeleteSelectedRows()
@@ -1257,7 +1526,7 @@ private void DeleteSelectedRows()
         if (_viewModel == null || _viewModel.Columns.Count < 2)
         {
             if (_viewModel?.RequestAlertFunc != null)
-                await _viewModel.RequestAlertFunc("Perhatian", "Dibutuhkan minimal 2 kolom data untuk melakukan merge.");
+                await _viewModel.RequestAlertFunc(DialogText("mergeNeedColumnsTitle", "A little more information"), DialogText("mergeNeedColumnsBody", "Select at least two data columns to merge."));
             return;
         }
 
@@ -1346,7 +1615,7 @@ private void DeleteSelectedRows()
         if (_viewModel == null) return;
         if (_viewModel.RequestInputFunc != null)
         {
-            var res = await _viewModel.RequestInputFunc("Sisipkan Kolom Baru", "Masukkan nama untuk kolom baru:", "KOLOM_BARU");
+            var res = await _viewModel.RequestInputFunc(DialogText("insertColumnTitle", "Insert new column"), DialogText("insertColumnPrompt", "Enter a name for the new column:"), "KOLOM_BARU");
             if (res.Confirmed && !string.IsNullOrWhiteSpace(res.Value))
             {
                 int targetIdx = -1;
@@ -1381,7 +1650,7 @@ private void DeleteSelectedRows()
 
         if (_viewModel.RequestInputFunc != null)
         {
-            var res = await _viewModel.RequestInputFunc("Ubah Nama Kolom", $"Masukkan nama baru untuk kolom '{col}':", col);
+            var res = await _viewModel.RequestInputFunc(DialogText("renameColumnTitle", "Rename column"), DialogText("renameColumnPrompt", "Enter a new name for column '{0}':", col), col);
             if (res.Confirmed && !string.IsNullOrWhiteSpace(res.Value))
             {
                 _viewModel.RenameColumn(col, res.Value);
@@ -1397,7 +1666,7 @@ private void DeleteSelectedRows()
 
         if (_viewModel.RequestConfirmFunc != null)
         {
-            var confirm = await _viewModel.RequestConfirmFunc("Konfirmasi Hapus Kolom", $"Hapus kolom '{col}' beserta seluruh datanya?");
+            var confirm = await _viewModel.RequestConfirmFunc(DialogText("deleteColumnTitle", "Delete column?"), DialogText("deleteColumnBody", "Delete column '{0}' and all of its data?", col));
             if (confirm)
             {
                 _viewModel.DeleteColumn(col);
@@ -1430,7 +1699,7 @@ private void DeleteSelectedRows()
 
         if (_viewModel.RequestConfirmFunc != null)
         {
-            var confirm = await _viewModel.RequestConfirmFunc("Konfirmasi Hapus Baris", $"Hapus {rows.Count} baris data yang dipilih?");
+            var confirm = await _viewModel.RequestConfirmFunc(DialogText("deleteRowsTitle", "Delete rows?"), DialogText("deleteRowsBody", "Delete the {0} selected rows?", rows.Count));
             if (confirm)
             {
                 _viewModel.DeleteRows(rows);
@@ -1698,6 +1967,11 @@ private void OnMenuTrimSpacesClicked(object? sender, RoutedEventArgs e) => _view
         if (e.Source is TextBox) return;
         if (_viewModel == null || _viewModel.Rows.Count == 0) return;
 
+        // In-cell action buttons (Aksi / Foto / PSD columns) handle their own clicks;
+        // don't let the spreadsheet range selection swallow or record them.
+        if (FindAncestor<Button>(source) != null && FindAncestor<DataGridCell>(source) != null)
+            return;
+
         bool isCtrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
         bool isShift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
 
@@ -1744,6 +2018,9 @@ private void OnMenuTrimSpacesClicked(object? sender, RoutedEventArgs e) => _view
         var colName = column.Header?.ToString();
         if (string.IsNullOrEmpty(colName)) return;
 
+        // Status / Aksi / Foto / PSD / Keterangan are workflow columns, not spreadsheet data columns.
+        if (colName != "#" && !_viewModel.Columns.Contains(colName)) return;
+
         // If clicked on "#" (row number cell), select entire row
         if (colName == "#")
         {
@@ -1780,7 +2057,7 @@ private void OnMenuTrimSpacesClicked(object? sender, RoutedEventArgs e) => _view
                 {
                     if (c < 1 || c >= MainDataGrid.Columns.Count) continue;
                     var cName = MainDataGrid.Columns[c].Header?.ToString();
-                    if (!string.IsNullOrEmpty(cName) && cName != "#")
+                    if (!string.IsNullOrEmpty(cName) && cName != "#" && _viewModel.Columns.Contains(cName))
                         _selectedCells.Add((rRow, cName));
                 }
             }
@@ -1823,6 +2100,9 @@ private void OnMenuTrimSpacesClicked(object? sender, RoutedEventArgs e) => _view
         var colName = column.Header?.ToString();
         if (string.IsNullOrEmpty(colName)) return;
 
+        // Workflow columns (Status / Aksi / Foto / PSD / Keterangan) don't participate in column selection.
+        if (colName != "#" && !_viewModel.Columns.Contains(colName)) return;
+
         // Select All if "#" header (intersection box) is clicked
         if (colName == "#")
         {
@@ -1838,7 +2118,7 @@ private void OnMenuTrimSpacesClicked(object? sender, RoutedEventArgs e) => _view
             {
                 _activeCell = (_viewModel.FilteredRows[0], _viewModel.Columns[0]);
             }
-            _viewModel.StatusMessage = $"Semua sel terpilih ({_viewModel.FilteredRows.Count} baris, {_viewModel.Columns.Count} kolom).";
+            _viewModel.StatusMessage = ViewText("allCellsSelected", "All cells selected ({0} rows, {1} columns).", _viewModel.FilteredRows.Count, _viewModel.Columns.Count);
             RefreshCellVisuals();
             UpdateSelectionStatus();
             return;
@@ -1856,14 +2136,14 @@ private void OnMenuTrimSpacesClicked(object? sender, RoutedEventArgs e) => _view
                 {
                     if (c < 1 || c >= MainDataGrid.Columns.Count) continue;
                     var cn = MainDataGrid.Columns[c].Header?.ToString();
-                    if (!string.IsNullOrEmpty(cn) && cn != "#")
+                    if (!string.IsNullOrEmpty(cn) && cn != "#" && _viewModel.Columns.Contains(cn))
                     {
                         _selectedCells.Add((row, cn));
                         _lastSelectedColumns.Add(cn);
                     }
                 }
             }
-            _viewModel.StatusMessage = $"{_lastSelectedColumns.Count} kolom terpilih ({string.Join(", ", _lastSelectedColumns)}) - {_viewModel.FilteredRows.Count} baris.";
+            _viewModel.StatusMessage = ViewText("columnsSelectedWithRows", "{0} columns selected ({1}) — {2} rows.", _lastSelectedColumns.Count, string.Join(", ", _lastSelectedColumns), _viewModel.FilteredRows.Count);
         }
         else
         {
@@ -1878,8 +2158,8 @@ private void OnMenuTrimSpacesClicked(object? sender, RoutedEventArgs e) => _view
                 _lastSelectedColumns.Add(colName);
             _anchorColIdx = colIdx;
             _viewModel.StatusMessage = _lastSelectedColumns.Count > 1
-                ? $"{_lastSelectedColumns.Count} kolom terpilih ({string.Join(", ", _lastSelectedColumns)})."
-                : $"Kolom '{colName}' terpilih ({_viewModel.FilteredRows.Count} baris).";
+                ? ViewText("columnsSelected", "{0} columns selected ({1}).", _lastSelectedColumns.Count, string.Join(", ", _lastSelectedColumns))
+                : ViewText("columnSelected", "Column '{0}' selected ({1} rows).", colName, _viewModel.FilteredRows.Count);
         }
 
         RefreshCellVisuals();
@@ -1906,7 +2186,7 @@ private void OnMenuTrimSpacesClicked(object? sender, RoutedEventArgs e) => _view
                 foreach (var col in _viewModel.Columns)
                     _selectedCells.Add((rRow, col));
             }
-            _viewModel.StatusMessage = $"{(maxR - minR + 1)} baris terpilih (baris {minR + 1} s/d {maxR + 1}).";
+            _viewModel.StatusMessage = ViewText("rowRangeSelected", "{0} rows selected (rows {1}–{2}).", maxR - minR + 1, minR + 1, maxR + 1);
         }
         else
         {
@@ -1914,7 +2194,7 @@ private void OnMenuTrimSpacesClicked(object? sender, RoutedEventArgs e) => _view
             foreach (var col in _viewModel.Columns)
                 _selectedCells.Add((dataRow, col));
             _anchorRowIdx = rowIdx;
-            _viewModel.StatusMessage = $"Baris {rowIdx + 1} terpilih (seluruh kolom).";
+            _viewModel.StatusMessage = ViewText("rowSelected", "Row {0} selected (all columns).", rowIdx + 1);
         }
 
         RefreshCellVisuals();
@@ -1933,7 +2213,7 @@ private void OnMenuTrimSpacesClicked(object? sender, RoutedEventArgs e) => _view
         }
         RefreshCellVisuals();
         UpdateSelectionStatus();
-        _viewModel.StatusMessage = $"Semua sel terpilih ({_viewModel.FilteredRows.Count} baris x {_viewModel.Columns.Count} kolom).";
+        _viewModel.StatusMessage = ViewText("allCellsSelected", "All cells selected ({0} rows, {1} columns).", _viewModel.FilteredRows.Count, _viewModel.Columns.Count);
     }
 
     private void UpdateSelectionStatus()
@@ -2055,8 +2335,8 @@ private void OnMenuTrimSpacesClicked(object? sender, RoutedEventArgs e) => _view
 
         if (!TryAssignFoldersFromDrop(files) && _viewModel.RequestAlertFunc != null)
         {
-            await _viewModel.RequestAlertFunc("Drop tidak dikenali",
-                "Seret berkas Excel/Word untuk memuat data, folder berisi foto (JPG/PNG) untuk folder foto, atau folder/file PSD untuk master PSD.");
+            await _viewModel.RequestAlertFunc(DialogText("dropUnrecognizedTitle", "File type not recognized"),
+                DialogText("dropUnrecognizedBody", "Drop an Excel or Word file to load data, a folder of JPG/PNG photos for the photo folder, or a PSD file/folder for PSD templates."));
         }
     }
 
@@ -2146,8 +2426,141 @@ private void OnMenuTrimSpacesClicked(object? sender, RoutedEventArgs e) => _view
         }
     }
 
+    private MantraDataViewModel? _filterChromeViewModel;
+
+    private void HookFilterChrome(MantraDataViewModel vm)
+    {
+        if (ReferenceEquals(_filterChromeViewModel, vm)) return;
+        if (_filterChromeViewModel != null)
+        {
+            _filterChromeViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _filterChromeViewModel.FilteredRows.CollectionChanged -= OnFilteredRowsChanged;
+        }
+
+        _filterChromeViewModel = vm;
+        vm.PropertyChanged += OnViewModelPropertyChanged;
+        vm.FilteredRows.CollectionChanged += OnFilteredRowsChanged;
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        var name = e.PropertyName;
+        if (string.IsNullOrEmpty(name)) return;
+
+        if (name == nameof(MantraDataViewModel.PhotoStatusFilter))
+        {
+            if (Dispatcher.UIThread.CheckAccess())
+                UpdateSegTabHighlight(_viewModel?.PhotoStatusFilter ?? "SEMUA");
+            else
+                Dispatcher.UIThread.Post(() => UpdateSegTabHighlight(_viewModel?.PhotoStatusFilter ?? "SEMUA"));
+            return;
+        }
+
+        if (name is nameof(MantraDataViewModel.TotalRows)
+            or nameof(MantraDataViewModel.RunnableCount)
+            or nameof(MantraDataViewModel.NameMismatchCount)
+            or nameof(MantraDataViewModel.BothMissingCount)
+            or nameof(MantraDataViewModel.PhotoMissingCount)
+            or nameof(MantraDataViewModel.PsdMissingCount)
+            or nameof(MantraDataViewModel.DuplicateCount)
+            or nameof(MantraDataViewModel.AmbiguousFormatCount)
+            or nameof(MantraDataViewModel.CountMismatchCount)
+            or nameof(MantraDataViewModel.FileMissingCount)
+            or nameof(MantraDataViewModel.EmptyNameCount)
+            or nameof(MantraDataViewModel.SkippedCount)
+            or nameof(MantraDataViewModel.ReviewCount)
+            or nameof(MantraDataViewModel.GandaCount)
+            or nameof(MantraDataViewModel.CocokCount)
+            or nameof(MantraDataViewModel.BelumCount))
+        {
+            RequestFilterChromeUpdate();
+        }
+    }
+
+    private void OnFilteredRowsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+        => RequestFilterChromeUpdate();
+
+    private void RequestFilterChromeUpdate()
+    {
+        if (Dispatcher.UIThread.CheckAccess())
+            UpdateFilterChrome();
+        else
+            Dispatcher.UIThread.Post(UpdateFilterChrome);
+    }
+
+    private static string LocText(string key, string fallback)
+    {
+        var language = BMachine.UI.Services.LocalizationRuntime.Current;
+        return language?.GetString(key, fallback) ?? fallback;
+    }
+
+    private string ResolveFilterLabel(string? key)
+    {
+        var normalized = string.IsNullOrWhiteSpace(key) ? "SEMUA" : key!.ToUpperInvariant();
+        var fromViewModel = _viewModel?.PairingFilterLabel(normalized);
+        if (!string.IsNullOrWhiteSpace(fromViewModel))
+            return fromViewModel;
+
+        return normalized switch
+        {
+            "BISA_DIJALANKAN" => ViewText("filterRunnable", "Ready to run"),
+            "NAMA_BELUM_COCOK" => ViewText("filterNameMismatch", "Name doesn't match"),
+            "FOTO_PSD_HILANG" => ViewText("filterBothMissing", "No photo + PSD"),
+            "FOTO_HILANG" => ViewText("filterPhotoMissing", "No photo"),
+            "PSD_HILANG" => ViewText("filterPsdMissing", "No PSD"),
+            "DUPLIKAT" => ViewText("filterDuplicate", "Duplicate — pick files"),
+            "PILIH_FORMAT_FOTO" => ViewText("filterFormat", "Pick photo format"),
+            "JUMLAH_BERBEDA" => ViewText("filterCountMismatch", "Counts differ"),
+            "TIDAK_DITEMUKAN" => ViewText("filterFileMissing", "File not found"),
+            "NAMA_KOSONG" => ViewText("filterEmptyName", "Name empty"),
+            "DILEWATI" => ViewText("filterSkipped", "Skipped"),
+            "REVIEW" => ViewText("filterReview", "Needs review"),
+            "GANDA" => ViewText("filterAmbiguous", "Ambiguous / duplicate"),
+            "COCOK" => LocText("workflow.matched", "Matched"),
+            "BELUM" => ViewText("filterMissing", "Missing"),
+            _ => ViewText("filterAll", "All")
+        };
+    }
+
+    private int ResolveActiveFilterCount(string? key)
+    {
+        if (_viewModel == null) return 0;
+        var normalized = string.IsNullOrWhiteSpace(key) ? "SEMUA" : key!.ToUpperInvariant();
+        return normalized switch
+        {
+            "SEMUA" => _viewModel.TotalRows,
+            "BISA_DIJALANKAN" => _viewModel.RunnableCount,
+            "NAMA_BELUM_COCOK" => _viewModel.NameMismatchCount,
+            "FOTO_PSD_HILANG" => _viewModel.BothMissingCount,
+            "FOTO_HILANG" => _viewModel.PhotoMissingCount,
+            "PSD_HILANG" => _viewModel.PsdMissingCount,
+            "DUPLIKAT" => _viewModel.DuplicateCount,
+            "PILIH_FORMAT_FOTO" => _viewModel.AmbiguousFormatCount,
+            "JUMLAH_BERBEDA" => _viewModel.CountMismatchCount,
+            "TIDAK_DITEMUKAN" => _viewModel.FileMissingCount,
+            "NAMA_KOSONG" => _viewModel.EmptyNameCount,
+            "DILEWATI" => _viewModel.SkippedCount,
+            "REVIEW" => _viewModel.ReviewCount,
+            "GANDA" => _viewModel.GandaCount,
+            "COCOK" => _viewModel.CocokCount,
+            "BELUM" => _viewModel.BelumCount,
+            _ => _viewModel.FilteredRows.Count
+        };
+    }
+
+    /// <summary>Updates the filter button label + count for the active PhotoStatusFilter.</summary>
+    private void UpdateFilterChrome()
+    {
+        var key = _viewModel?.PhotoStatusFilter ?? "SEMUA";
+        if (PhotoFilterButtonLabel != null)
+            PhotoFilterButtonLabel.Text = ResolveFilterLabel(key);
+        if (PhotoFilterButtonCount != null)
+            PhotoFilterButtonCount.Text = ResolveActiveFilterCount(key).ToString(CultureInfo.InvariantCulture);
+    }
+
     private void OnPhotoFilterButtonClicked(object? sender, RoutedEventArgs e)
     {
+        UpdateSegTabHighlight(_viewModel?.PhotoStatusFilter ?? "SEMUA");
         PhotoFilterPopup.IsOpen = !PhotoFilterPopup.IsOpen;
     }
 
@@ -2161,7 +2574,7 @@ private void OnMenuTrimSpacesClicked(object? sender, RoutedEventArgs e) => _view
         PhotoFilterPopup.IsOpen = false;
     }
 
-    /// <summary>Menandai opsi filter aktif di popup dan menampilkan label + hitungan pada tombol.</summary>
+    /// <summary>Marks the active filter option in the popup and refreshes the filter button label + count.</summary>
     private void UpdateSegTabHighlight(string activeKey)
     {
         if (PhotoFilterList != null)
@@ -2183,15 +2596,7 @@ private void OnMenuTrimSpacesClicked(object? sender, RoutedEventArgs e) => _view
             }
         }
 
-        if (PhotoFilterButtonLabel != null)
-            PhotoFilterButtonLabel.Text = activeKey switch
-            {
-                "REVIEW" => "Perlu Review",
-                "GANDA" => "Ambigu / Ganda",
-                "COCOK" => "Cocok",
-                "BELUM" => "Belum Ada",
-                _ => "Semua Foto"
-            };
+        UpdateFilterChrome();
     }
 
     // ── Excel-like selection helpers (Daftar 1: Basic) ──
@@ -2215,6 +2620,7 @@ private void OnMenuTrimSpacesClicked(object? sender, RoutedEventArgs e) => _view
                     if (column == null) continue;
                     var colName = column.Header?.ToString();
                     if (string.IsNullOrEmpty(colName) || colName == "#") continue;
+                    if (_viewModel == null || !_viewModel.Columns.Contains(colName)) continue;
 
                     var cellBoundsInGrid = cell.Bounds;
                     var cellPos = cell.TranslatePoint(new Point(0, 0), MainDataGrid);
@@ -2299,7 +2705,7 @@ private void OnMenuTrimSpacesClicked(object? sender, RoutedEventArgs e) => _view
         }
         double sum = numericValues.Sum();
         double avg = numericValues.Average();
-        StatusBarAggregatesText.Text = $"Sum: {sum:N0} | Count: {numericValues.Count} | Avg: {avg:N1}";
+        StatusBarAggregatesText.Text = ViewText("aggregateStats", "Sum: {0:N0} | Count: {1} | Avg: {2:N1}", sum, numericValues.Count, avg);
     }
 
     // --- FILL HANDLE (Excel-like drag auto-fill) ---

@@ -51,6 +51,81 @@ public partial class TableDataRow : ObservableObject
     [ObservableProperty]
     private string _matchCandidate = string.Empty;
 
+    // ---- DATER-style pairing state (canonical fields for PairingStateService) ----
+
+    [ObservableProperty]
+    private PairingRowState _pairingState = PairingRowState.None;
+
+    [ObservableProperty]
+    private string _pairingDetail = string.Empty;
+
+    /// <summary>Stable key token (e.g. "ready", "fileMissing"), localized by the view model.</summary>
+    [ObservableProperty]
+    private string _pairingDetailKey = string.Empty;
+
+    [ObservableProperty]
+    private bool _isPhotoManual;
+
+    [ObservableProperty]
+    private bool _isPsdManual;
+
+    [ObservableProperty]
+    private bool _isPairingSkipped;
+
+    [ObservableProperty]
+    private bool _isPairingSuggested;
+
+    [ObservableProperty]
+    private string _matchedPsd = "-";
+
+    [ObservableProperty]
+    private string _matchedPsdPath = string.Empty;
+
+    [ObservableProperty]
+    private bool _photoFileExists;
+
+    [ObservableProperty]
+    private bool _psdFileExists;
+
+    /// <summary>True only for rows the robot may process: Ready or Manual and not skipped.</summary>
+    public bool IsPairingRunnable => !IsPairingSkipped && PairingState is PairingRowState.Ready or PairingRowState.Manual;
+
+    /// <summary>
+    /// One-shot notification for the pairing cell handlers (they listen to "Item[]").
+    /// Call once per row after applying a scan result; never per property in a loop.
+    /// </summary>
+    public void NotifyPairingChanged()
+    {
+        OnPropertyChanged("Item[]");
+        OnPropertyChanged(nameof(PairingState));
+        OnPropertyChanged(nameof(PairingDetail));
+        OnPropertyChanged(nameof(PairingDetailKey));
+        OnPropertyChanged(nameof(IsPhotoManual));
+        OnPropertyChanged(nameof(IsPsdManual));
+        OnPropertyChanged(nameof(IsPairingSkipped));
+        OnPropertyChanged(nameof(IsPairingSuggested));
+        OnPropertyChanged(nameof(MatchedPsd));
+        OnPropertyChanged(nameof(MatchedPsdPath));
+        OnPropertyChanged(nameof(PhotoFileExists));
+        OnPropertyChanged(nameof(PsdFileExists));
+        OnPropertyChanged(nameof(IsPairingRunnable));
+    }
+
+    /// <summary>
+    /// Mirrors the canonical PSD properties into the hidden payload keys used by the
+    /// renderer (<c>_MATCHED_PSD_PATH</c>, <c>_MATCHED_PSD_FILE</c> = filename).
+    /// Writes the dictionary directly so no extra change notifications are raised;
+    /// call <see cref="NotifyPairingChanged"/> afterwards if the row is bound.
+    /// </summary>
+    public void SyncPairingHiddenKeys()
+    {
+        if (string.IsNullOrWhiteSpace(MatchedPsdPath)) return;
+        Values["_MATCHED_PSD_PATH"] = MatchedPsdPath;
+        var fileName = System.IO.Path.GetFileName(MatchedPsdPath);
+        if (!string.IsNullOrEmpty(fileName))
+            Values["_MATCHED_PSD_FILE"] = fileName;
+    }
+
     public void NotifyPhotoPreviewChanged()
     {
         OnPropertyChanged(nameof(MatchedPhoto));
@@ -76,6 +151,9 @@ public partial class TableDataRow : ObservableObject
         get => Values.TryGetValue(columnName, out var v) ? v : string.Empty;
         set
         {
+            if (Values.TryGetValue(columnName, out var previous)
+                && string.Equals(previous, value, System.StringComparison.Ordinal))
+                return;
             Values[columnName] = value;
             OnPropertyChanged("Item[]");
             OnPropertyChanged(nameof(Values));

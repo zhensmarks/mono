@@ -7,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using BMachine.UI.Services;
 
 namespace BMachine.UI.Views.Dialogs.MantraData;
 
@@ -17,6 +18,7 @@ public partial class ProcessPsdWindow : MantraDialogBase
     public bool Confirmed { get; private set; } = false;
     public bool IsRevision { get; private set; } = false;
     public List<string> RevisionFields { get; private set; } = new();
+    public bool UseDirectRender => !IsRevision && ChkDirectRender.IsChecked == true;
 
     private readonly List<CheckBox> _revisionFieldBoxes = new();
 
@@ -79,37 +81,37 @@ public partial class ProcessPsdWindow : MantraDialogBase
                 TxtPsdPath.Foreground = SolidColorBrush.Parse("#8B949E");
 
                 BadgePsd.Background = _successBadgeBg;
-                TxtBadgePsd.Text = $"{count} File PSD";
+                TxtBadgePsd.Text = LocalizationRuntime.Current?.FormatWithFallback("mantracontrolsmsg.process.psdFileCount", "{0} PSD files", count) ?? $"{count} PSD files";
                 TxtBadgePsd.Foreground = _successBadgeText;
 
                 DropZonePsd.BorderBrush = _successBorder;
                 BtnClearPsd.IsVisible = true;
 
                 PillPsdReady.Background = _successBadgeBg;
-                TxtPillPsd.Text = $"PSD: {count} File";
+                TxtPillPsd.Text = LocalizationRuntime.Current?.FormatWithFallback("mantracontrolsmsg.process.psdCountPill", "PSD: {0} files", count) ?? $"PSD: {count} files";
                 TxtPillPsd.Foreground = _successBadgeText;
             }
             catch (Exception ex)
             {
-                TxtPsdPath.Text = $"Error: {ex.Message}";
+                TxtPsdPath.Text = LocalizationRuntime.Current?.FormatWithFallback("mantracontrolsmsg.process.error", "Error: {0}", ex.Message) ?? $"Error: {ex.Message}";
             }
         }
         else
         {
-            TxtPsdFolderName.Text = "Tarik & lepas folder PSD ke sini atau klik untuk browse";
+            TxtPsdFolderName.Text = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.process.psdFolderNameDrop", "Drag and drop a PSD folder here, or click to browse") ?? "Drag and drop a PSD folder here, or click to browse";
             TxtPsdFolderName.Foreground = SolidColorBrush.Parse("#C9D1D9");
-            TxtPsdPath.Text = "Mendukung folder berisikan file dokumen .psd";
+            TxtPsdPath.Text = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.process.psdFolderDescription", "Supports folders containing .psd files") ?? "Supports folders containing .psd files";
             TxtPsdPath.Foreground = SolidColorBrush.Parse("#8B949E");
 
             BadgePsd.Background = _defaultBadgeBg;
-            TxtBadgePsd.Text = "Belum Dipilih";
+            TxtBadgePsd.Text = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.process.notSelected", "Not selected") ?? "Not selected";
             TxtBadgePsd.Foreground = _defaultBadgeText;
 
             DropZonePsd.BorderBrush = _defaultBorder;
             BtnClearPsd.IsVisible = false;
 
             PillPsdReady.Background = _defaultBadgeBg;
-            TxtPillPsd.Text = "PSD: -";
+            TxtPillPsd.Text = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.process.psdEmptyPill", "PSD: —") ?? "PSD: —";
             TxtPillPsd.Foreground = _defaultBadgeText;
         }
     }
@@ -133,37 +135,37 @@ public partial class ProcessPsdWindow : MantraDialogBase
                 TxtPhotoPath.Foreground = SolidColorBrush.Parse("#8B949E");
 
                 BadgePhoto.Background = _successBadgeBg;
-                TxtBadgePhoto.Text = $"{count} Foto";
+                TxtBadgePhoto.Text = LocalizationRuntime.Current?.FormatWithFallback("mantracontrolsmsg.process.photoCount", "{0} photos", count) ?? $"{count} photos";
                 TxtBadgePhoto.Foreground = _successBadgeText;
 
                 DropZonePhoto.BorderBrush = _successBorder;
                 BtnClearPhoto.IsVisible = true;
 
                 PillPhotoReady.Background = _successBadgeBg;
-                TxtPillPhoto.Text = $"Foto: {count} File";
+                TxtPillPhoto.Text = LocalizationRuntime.Current?.FormatWithFallback("mantracontrolsmsg.process.photoCountPill", "Photos: {0} files", count) ?? $"Photos: {count} files";
                 TxtPillPhoto.Foreground = _successBadgeText;
             }
             catch (Exception ex)
             {
-                TxtPhotoPath.Text = $"Error: {ex.Message}";
+                TxtPhotoPath.Text = LocalizationRuntime.Current?.FormatWithFallback("mantracontrolsmsg.process.error", "Error: {0}", ex.Message) ?? $"Error: {ex.Message}";
             }
         }
         else
         {
-            TxtPhotoFolderName.Text = "Tarik & lepas folder foto ke sini atau klik untuk browse";
+            TxtPhotoFolderName.Text = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.process.photoFolderNameDrop", "Drag and drop a photo folder here, or click to browse") ?? "Drag and drop a photo folder here, or click to browse";
             TxtPhotoFolderName.Foreground = SolidColorBrush.Parse("#C9D1D9");
-            TxtPhotoPath.Text = "Mendukung file foto format .png, .jpg, .jpeg, atau .psd";
+            TxtPhotoPath.Text = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.process.photoFolderDescription", "Supports .png, .jpg, .jpeg, and .psd photo files") ?? "Supports .png, .jpg, .jpeg, and .psd photo files";
             TxtPhotoPath.Foreground = SolidColorBrush.Parse("#8B949E");
 
             BadgePhoto.Background = _defaultBadgeBg;
-            TxtBadgePhoto.Text = "Belum Dipilih";
+            TxtBadgePhoto.Text = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.process.notSelected", "Not selected") ?? "Not selected";
             TxtBadgePhoto.Foreground = _defaultBadgeText;
 
             DropZonePhoto.BorderBrush = _defaultBorder;
             BtnClearPhoto.IsVisible = false;
 
             PillPhotoReady.Background = _defaultBadgeBg;
-            TxtPillPhoto.Text = "Foto: -";
+            TxtPillPhoto.Text = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.process.photoEmptyPill", "Photos: —") ?? "Photos: —";
             TxtPillPhoto.Foreground = _defaultBadgeText;
         }
     }
@@ -179,19 +181,19 @@ public partial class ProcessPsdWindow : MantraDialogBase
         {
             if (psdOk && selected > 0)
             {
-                TxtSummaryMessage.Text = $"Revisi siap. {selected} kolom akan diperbarui tanpa ganti foto.";
+                TxtSummaryMessage.Text = LocalizationRuntime.Current?.FormatWithFallback("mantracontrolsmsg.process.revisionReady", "Revision ready. {0} columns will be updated without replacing photos.", selected) ?? $"Revision ready. {selected} columns will be updated without replacing photos.";
                 TxtSummaryMessage.Foreground = _successBadgeText;
                 BtnSubmit.IsEnabled = true;
             }
             else if (psdOk)
             {
-                TxtSummaryMessage.Text = "Centang minimal satu kolom untuk diperbarui.";
+                TxtSummaryMessage.Text = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.process.revisionSelectColumn", "Select at least one column to update.") ?? "Select at least one column to update.";
                 TxtSummaryMessage.Foreground = SolidColorBrush.Parse("#FBBF24");
                 BtnSubmit.IsEnabled = false;
             }
             else
             {
-                TxtSummaryMessage.Text = "Pilih folder template PSD untuk merevisi.";
+                TxtSummaryMessage.Text = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.process.revisionSelectPsd", "Select a PSD template folder to revise.") ?? "Select a PSD template folder to revise.";
                 TxtSummaryMessage.Foreground = _defaultBadgeText;
                 BtnSubmit.IsEnabled = false;
             }
@@ -200,25 +202,25 @@ public partial class ProcessPsdWindow : MantraDialogBase
 
         if (psdOk && photoOk)
         {
-            TxtSummaryMessage.Text = "Siap diproses. Folder PSD dan Foto valid.";
+            TxtSummaryMessage.Text = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.process.ready", "Ready to process. PSD and photo folders are valid.") ?? "Ready to process. PSD and photo folders are valid.";
             TxtSummaryMessage.Foreground = _successBadgeText;
             BtnSubmit.IsEnabled = true;
         }
         else if (psdOk)
         {
-            TxtSummaryMessage.Text = "Pilih folder foto untuk melanjutkan.";
+            TxtSummaryMessage.Text = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.process.selectPhotoFolder", "Select a photo folder to continue.") ?? "Select a photo folder to continue.";
             TxtSummaryMessage.Foreground = SolidColorBrush.Parse("#FBBF24");
             BtnSubmit.IsEnabled = false;
         }
         else if (photoOk)
         {
-            TxtSummaryMessage.Text = "Pilih folder template PSD untuk melanjutkan.";
+            TxtSummaryMessage.Text = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.process.selectPsdFolder", "Select a PSD template folder to continue.") ?? "Select a PSD template folder to continue.";
             TxtSummaryMessage.Foreground = SolidColorBrush.Parse("#FBBF24");
             BtnSubmit.IsEnabled = false;
         }
         else
         {
-            TxtSummaryMessage.Text = "Menunggu pemilihan folder...";
+            TxtSummaryMessage.Text = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.process.waitingForFolders", "Waiting for folder selection…") ?? "Waiting for folder selection…";
             TxtSummaryMessage.Foreground = _defaultBadgeText;
             BtnSubmit.IsEnabled = false;
         }
@@ -231,7 +233,7 @@ public partial class ProcessPsdWindow : MantraDialogBase
 
         var folders = await topLevel.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = "Pilih Folder Layout PSD",
+            Title = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.process.psdPicker", "Select PSD Layout Folder") ?? "Select PSD Layout Folder",
             AllowMultiple = false
         });
 
@@ -250,7 +252,7 @@ public partial class ProcessPsdWindow : MantraDialogBase
 
         var folders = await topLevel.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = "Pilih Folder Foto Siswa / Guru",
+            Title = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.process.photoPicker", "Select Student / Teacher Photo Folder") ?? "Select Student / Teacher Photo Folder",
             AllowMultiple = false
         });
 
@@ -277,6 +279,7 @@ public partial class ProcessPsdWindow : MantraDialogBase
     }
 
     private void OnRevisionModeChanged(object? sender, RoutedEventArgs e) => UpdateRevisionUi();
+    private void OnDirectModeChanged(object? sender, RoutedEventArgs e) => UpdateOverallSummary();
 
     private void OnClearRevisionFieldsClick(object? sender, RoutedEventArgs e)
     {
@@ -289,14 +292,15 @@ public partial class ProcessPsdWindow : MantraDialogBase
         bool isRev = ChkRevision.IsChecked == true;
         IsRevision = isRev;
         PanelRevision.IsVisible = isRev;
+        ChkDirectRender.IsEnabled = !isRev;
         DropZonePhoto.IsEnabled = !isRev;
         DropZonePhoto.Opacity = isRev ? 0.55 : 1.0;
 
         if (isRev)
         {
-            TxtPhotoFolderName.Text = "Opsional dalam mode revisi — foto tidak dimasukkan ulang";
+            TxtPhotoFolderName.Text = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.process.revisionPhotoOptional", "Optional in revision mode — photos will not be added again") ?? "Optional in revision mode — photos will not be added again";
             TxtPhotoFolderName.Foreground = SolidColorBrush.Parse("#C9D1D9");
-            TxtPhotoPath.Text = "Biarkan pilihan lama atau kosongkan";
+            TxtPhotoPath.Text = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.process.keepOrClearPhoto", "Keep the previous selection or clear it") ?? "Keep the previous selection or clear it";
             TxtPhotoPath.Foreground = SolidColorBrush.Parse("#8B949E");
             DropZonePhoto.BorderBrush = _defaultBorder;
         }

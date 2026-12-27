@@ -16,7 +16,9 @@ public record SheetResult(
     List<TableDataRow> Rows,
     bool NeedsHeaderChoice = false,
     int? HeaderRowIndex = null,
-    List<List<object?>>? SourceMatrix = null);
+    List<List<object?>>? SourceMatrix = null,
+    List<List<object?>>? TypedMatrix = null,
+    List<List<string>>? FormatMatrix = null);
 
 public class ExcelParserService
 {
@@ -60,6 +62,23 @@ public class ExcelParserService
         {"agama", "Agama"},
         {"jabatan", "Jabatan"}
     };
+
+    /// <summary>
+    /// Pemetaan alias header ke nama kanonik (mis. "Nama Lengkap" → "Nama").
+    /// Dipakai juga oleh pencocokan preset Atur Kolom agar preset tetap cocok
+    /// pada sheet yang menulis header dengan sebutan lain.
+    /// </summary>
+    public static string ResolveAlias(string header)
+    {
+        var key = Normalize(header);
+        return HeaderAliases.TryGetValue(key, out var canonical) ? canonical : header?.Trim() ?? "";
+    }
+
+    private static string Normalize(string header)
+    {
+        return System.Text.RegularExpressions.Regex.Replace(
+            header?.ToLowerInvariant() ?? "", @"[^a-z0-9]+", " ").Trim();
+    }
 
     private static readonly string[] StudentHeaders =
     {
@@ -373,29 +392,56 @@ public class ExcelParserService
         int maxRow = ws.LastRowUsed()?.RowNumber() ?? 0;
         int maxCol = ws.LastColumnUsed()?.ColumnNumber() ?? 0;
 
+        var typedMatrix = new List<List<object?>>();
+        var formatMatrix = new List<List<string>>();
         for (int r = 1; r <= maxRow; r++)
         {
             var row = new List<object?>();
+            var typedRow = new List<object?>();
+            var formatRow = new List<string>();
             for (int c = 1; c <= maxCol; c++)
             {
                 var cell = ws.Cell(r, c);
                 row.Add(cell.IsEmpty() ? null : SafeGetCellText(cell));
+                typedRow.Add(cell.IsEmpty() ? null : ExtractTypedValue(cell));
+                formatRow.Add(cell.Style.NumberFormat.Format ?? string.Empty);
             }
             rawMatrix.Add(row);
+            typedMatrix.Add(typedRow);
+            formatMatrix.Add(formatRow);
         }
 
-        return BuildTableFromMatrix(rawMatrix, ws.Name);
+        return BuildTableFromMatrix(rawMatrix, ws.Name, typedMatrix: typedMatrix, formatMatrix: formatMatrix);
+    }
+
+    private static object? ExtractTypedValue(IXLCell cell)
+    {
+        try
+        {
+            var value = cell.Value;
+            if (value.IsBlank) return null;
+            if (value.IsDateTime) return value.GetDateTime();
+            if (value.IsNumber) return value.GetNumber();
+            if (value.IsBoolean) return value.GetBoolean();
+            if (value.IsText) return value.GetText();
+        }
+        catch
+        {
+        }
+        return null;
     }
 
     private SheetResult BuildTableFromMatrix(
         List<List<object?>> matrix,
         string sheetName,
-        bool useFirstNonEmptyRowAsHeader = false)
+        bool useFirstNonEmptyRowAsHeader = false,
+        List<List<object?>>? typedMatrix = null,
+        List<List<string>>? formatMatrix = null)
     {
         var sourceMatrix = matrix.Select(row => row.ToList()).ToList();
         matrix = TrimMatrix(matrix);
         if (matrix.Count == 0)
-            return new SheetResult(sheetName, new List<string>(), new List<TableDataRow>(), SourceMatrix: sourceMatrix);
+            return new SheetResult(sheetName, new List<string>(), new List<TableDataRow>(), SourceMatrix: sourceMatrix, TypedMatrix: typedMatrix, FormatMatrix: formatMatrix);
 
         var (headerIndex, headers) = DetectHeader(matrix);
         bool needsHeaderChoice = !headerIndex.HasValue && matrix.Any(row => row.Any(v => v != null && !string.IsNullOrWhiteSpace(v.ToString())));
@@ -477,7 +523,7 @@ public class ExcelParserService
             }
         }
 
-        return new SheetResult(sheetName, headers, rows, needsHeaderChoice, headerIndex, sourceMatrix);
+        return new SheetResult(sheetName, headers, rows, needsHeaderChoice, headerIndex, sourceMatrix, typedMatrix, formatMatrix);
     }
 
     private List<SheetResult> _allSheets = new();
@@ -516,7 +562,9 @@ public class ExcelParserService
             _allSheets[i] = BuildTableFromMatrix(
                 sheet.SourceMatrix.Select(row => row.ToList()).ToList(),
                 sheet.Name,
-                useFirstNonEmptyRowAsHeader: true);
+                useFirstNonEmptyRowAsHeader: true,
+                typedMatrix: sheet.TypedMatrix,
+                formatMatrix: sheet.FormatMatrix);
         }
     }
 
@@ -613,5 +661,214 @@ public class ExcelParserService
     public void ExportToXlsx(string path, List<string> columns, List<TableDataRow> rows)
     {
         SaveExcel(path, columns, rows);
+    }
+
+    // ===== Simpan ke DATER (multi-sheet, aman) =====
+
+    /// <summary>
+    /// Simpan SELURUH sheet sesi ke <c>DATER/<nama>-DATER.xlsx</c> di folder sumber.
+    /// Sel yang tidak diubah ditulis ulang dengan tipe Excel aslinya (tanggal tetap
+    /// tanggal, angka tetap angka) lengkap dengan format angka aslinya; sel yang
+    /// diubah ditulis sebagai teks hasil editor. Kalau target terkunci (mis. masih
+    /// terbuka di Excel), output memakai nama bernomor: <c>-DATER (2).xlsx</c>, dst.
+    /// Mengembalikan path file yang benar-benar ditulis. File sumber tidak pernah
+    /// disentuh.
+    /// </summary>
+    public string SaveToDater(string sourcePath, IReadOnlyList<SheetResult> sheets)
+    {
+        if (sheets == null || sheets.Count == 0)
+            throw new ArgumentException("Tidak ada sheet sesi untuk disimpan.", nameof(sheets));
+
+        var basePath = Path.GetFullPath(sourcePath);
+        IOException? lastError = null;
+        for (int attempt = 0; attempt < 50; attempt++)
+        {
+            var target = GetDaterCandidatePath(basePath, attempt);
+            try
+            {
+                WriteDaterWorkbook(target, sheets);
+                return target;
+            }
+            catch (IOException ex) when (IsFileLocked(target))
+            {
+                lastError = ex;
+            }
+        }
+        throw new IOException($"Semua nama output DATER terkunci: {lastError?.Message}", lastError);
+    }
+
+    /// <summary>Pennyaman: attempt 0 = nama utama, attempt 1 = "(2)", dst.</summary>
+    public static string GetDaterCandidatePath(string sourcePath, int attempt)
+    {
+        var basePath = Path.GetFullPath(sourcePath);
+        var dir = Path.Combine(Path.GetDirectoryName(basePath) ?? Environment.CurrentDirectory, "DATER");
+        var stem = Path.GetFileNameWithoutExtension(basePath) + "-DATER";
+        var name = attempt <= 0 ? stem + ".xlsx" : $"{stem} ({attempt + 1}).xlsx";
+        return Path.Combine(dir, name);
+    }
+
+    private static bool IsFileLocked(string path)
+    {
+        if (!File.Exists(path)) return false;
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            return false;
+        }
+        catch (IOException)
+        {
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return true;
+        }
+    }
+
+    private static void WriteDaterWorkbook(string path, IReadOnlyList<SheetResult> sheets)
+    {
+        using var workbook = new XLWorkbook();
+        var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var sheet in sheets)
+        {
+            var ws = workbook.Worksheets.Add(SanitizeSheetName(sheet.Name, usedNames));
+            WriteDaterSheet(ws, sheet);
+        }
+        workbook.SaveAs(path);
+    }
+
+    private static string SanitizeSheetName(string raw, HashSet<string> used)
+    {
+        var name = Regex.Replace(raw ?? "Sheet", @"[:\\/\?\*\[\]]", " ").Trim();
+        if (name.Length > 31) name = name[..31].Trim();
+        if (name.Length == 0) name = "Sheet";
+        var candidate = name;
+        int suffix = 2;
+        while (!used.Add(candidate))
+            candidate = $"{name} ({suffix++})";
+        return candidate;
+    }
+
+    private static void WriteDaterSheet(IXLWorksheet ws, SheetResult sheet)
+    {
+        var columns = sheet.Columns ?? new List<string>();
+        for (int c = 0; c < columns.Count; c++)
+        {
+            var header = ws.Cell(1, c + 1);
+            header.Value = columns[c];
+            header.Style.Font.Bold = true;
+        }
+
+        var source = sheet.SourceMatrix;
+        var typed = sheet.TypedMatrix;
+        var formats = sheet.FormatMatrix;
+        var consumed = new HashSet<int>();
+        int sourceWidth = source != null && source.Count > 0 ? source.Max(row => row.Count) : 0;
+
+        for (int r = 0; r < sheet.Rows.Count; r++)
+        {
+            var row = sheet.Rows[r];
+            int sourceRow = FindBestSourceRow(source, consumed, row, columns, sourceWidth);
+
+            for (int c = 0; c < columns.Count; c++)
+            {
+                var text = row.Values.TryGetValue(columns[c], out var value) ? value ?? "" : "";
+                var cell = ws.Cell(r + 2, c + 1);
+
+                bool hasSource = sourceRow >= 0 && typed != null && c < sourceWidth;
+                if (hasSource && SourceTextAt(source!, sourceRow, c) == text)
+                {
+                    WriteTypedCell(cell, typed![sourceRow][c],
+                        formats != null && sourceRow < formats.Count && c < formats[sourceRow].Count
+                            ? formats[sourceRow][c]
+                            : null);
+                }
+                else
+                {
+                    cell.Value = text;
+                }
+            }
+        }
+
+        ws.Columns().AdjustToContents();
+    }
+
+    /// <summary>
+    /// Cari baris sumber yang paling mirip dengan baris sesi (belum dipakai baris
+    /// lain). Baris yang cocok penuh = tidak diubah; baris dengan sebagian sel sama
+    /// tetap dipakai supaya sel yang TIDAK diubah dalam baris yang diedit tetap
+    /// mempertahankan tipe/format aslinya. Ambang: minimal separuh sel berisi sumber
+    /// cocok, jadi baris baru yang kebetulan mirip tidak mencuri tipe. Tanpa
+    /// kecocokan mengembalikan -1 (semua sel ditulis sebagai teks).
+    /// </summary>
+    private static int FindBestSourceRow(
+        List<List<object?>>? source,
+        HashSet<int> consumed,
+        TableDataRow row,
+        List<string> columns,
+        int sourceWidth)
+    {
+        if (source == null || sourceWidth == 0) return -1;
+
+        int best = -1;
+        int bestScore = 0;
+        int bestNonEmpty = 0;
+
+        for (int i = 0; i < source.Count; i++)
+        {
+            if (consumed.Contains(i)) continue;
+
+            int score = 0;
+            int nonEmpty = 0;
+            for (int c = 0; c < sourceWidth && c < columns.Count; c++)
+            {
+                var sourceText = SourceTextAt(source, i, c);
+                if (string.IsNullOrEmpty(sourceText)) continue;
+                nonEmpty++;
+                var cellText = row.Values.TryGetValue(columns[c], out var value) ? value ?? "" : "";
+                if (cellText == sourceText) score++;
+            }
+
+            if (score > bestScore)
+            {
+                bestScore = score;
+                bestNonEmpty = nonEmpty;
+                best = i;
+            }
+        }
+
+        if (best >= 0 && bestScore > 0 && bestScore * 2 >= bestNonEmpty)
+        {
+            consumed.Add(best);
+            return best;
+        }
+        return -1;
+    }
+
+    private static string SourceTextAt(List<List<object?>> source, int row, int col)
+        => row < source.Count && col < source[row].Count ? source[row][col]?.ToString() ?? "" : "";
+
+    private static void WriteTypedCell(IXLCell cell, object? typed, string? format)
+    {
+        switch (typed)
+        {
+            case DateTime dateTime:
+                cell.Value = dateTime;
+                break;
+            case double number:
+                cell.Value = number;
+                break;
+            case bool flag:
+                cell.Value = flag;
+                break;
+            case string text:
+                cell.Value = text;
+                break;
+            default:
+                return; // sel kosong: biarkan kosong
+        }
+
+        if (!string.IsNullOrEmpty(format) && !format.Equals("General", StringComparison.OrdinalIgnoreCase))
+            cell.Style.NumberFormat.Format = format;
     }
 }

@@ -1,8 +1,9 @@
 <local:MantraDialogBase xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="using:BMachine.UI.Localization"
         xmlns:local="using:BMachine.UI.Views.Dialogs.MantraData"
         x:Class="BMachine.UI.Views.Dialogs.MantraData.ProcessPsdWindow"
-        Title="Proses Rendering Photoshop"
+        Title="{loc:Loc Key=mantraview.process.title}"
         Width="820" Height="680"
         MinWidth="700" MinHeight="580"
         CanResize="True"
@@ -59,7 +60,7 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
-            <TextBlock Grid.Column="0" Text="{Binding $parent[Window].Title, FallbackValue=Proses Rendering Photoshop}"
+            <TextBlock Grid.Column="0" Text="{Binding $parent[Window].Title, FallbackValue=Photoshop Rendering}"
                        VerticalAlignment="Center" Margin="16,0,0,0" FontWeight="SemiBold"
                        FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" IsHitTestVisible="False"/>
 
@@ -74,8 +75,8 @@
         <Grid RowDefinitions="Auto, *, Auto">
             <!-- 1. Header -->
             <StackPanel Grid.Row="0" Margin="0,0,0,16">
-                <TextBlock Text="Proses Rendering Photoshop" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                <TextBlock Text="Pilih folder template PSD dan folder foto siswa yang akan dirender."
+                <TextBlock Text="{loc:Loc Key=mantraview.process.title}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                <TextBlock Text="{loc:Loc Key=workflow.processIntro}"
                            FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,4,0,0"/>
             </StackPanel>
 
@@ -83,32 +84,37 @@
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                 <StackPanel Spacing="12">
                     <!-- Mode toggle -->
-                    <CheckBox x:Name="ChkRevision" Content="Mode Revisi — perbarui kolom terpilih tanpa mengganti foto"
+                    <CheckBox x:Name="ChkRevision" Content="{loc:Loc Key=mantraview.process.revision}"
                               FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" IsChecked="False"
                               Checked="OnRevisionModeChanged" Unchecked="OnRevisionModeChanged"/>
+
+                    <CheckBox x:Name="ChkDirectRender" Content="{loc:Loc Key=mantracontrolsmsg.process.directRender}"
+                              FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" IsChecked="True"
+                              Click="OnDirectModeChanged"
+                              ToolTip.Tip="{loc:Loc Key=mantracontrolsmsg.process.directRenderHelp}"/>
 
                     <!-- Zone 1: Folder Template PSD -->
                     <Border x:Name="DropZonePsd" Background="{DynamicResource BgInputBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="14"
                             DragDrop.AllowDrop="True" DragDrop.DragEnter="OnPsdDragEnter" DragDrop.DragOver="OnPsdDragOver" DragDrop.DragLeave="OnPsdDragLeave" DragDrop.Drop="OnPsdDrop">
                         <StackPanel Spacing="8">
                             <Grid ColumnDefinitions="*, Auto">
-                                <TextBlock Grid.Column="0" Text="Folder Template PSD" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Grid.Column="0" Text="{loc:Loc Key=mantraview.process.templateFolder}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                 <Border x:Name="BadgePsd" Grid.Column="1" Background="{DynamicResource BgHoverBrush}" CornerRadius="{DynamicResource RadiusLg}" Padding="8,2">
-                                    <TextBlock x:Name="TxtBadgePsd" Text="Belum Dipilih" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                    <TextBlock x:Name="TxtBadgePsd" Text="{loc:Loc Key=mantraview.process.notSelected}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                 </Border>
                             </Grid>
 
                             <StackPanel Spacing="2">
-                                <TextBlock x:Name="TxtPsdFolderName" Text="Tarik &amp; lepas folder PSD ke sini atau klik untuk browse"
+                                <TextBlock x:Name="TxtPsdFolderName" Text="{loc:Loc Key=mantraview.process.dropPsd}"
                                            FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
-                                <TextBlock x:Name="TxtPsdPath" Text="Mendukung folder berisikan file dokumen .psd"
+                                <TextBlock x:Name="TxtPsdPath" Text="{loc:Loc Key=mantraview.process.psdSupport}"
                                            FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
 
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-                                <Button x:Name="BtnClearPsd" Classes="SmallBtn" Content="Reset"
+                                <Button x:Name="BtnClearPsd" Classes="SmallBtn" Content="{loc:Loc Key=workflow.reset}"
                                         IsVisible="False" Click="OnClearPsdClick"/>
-                                <Button Classes="SmallBtn" Content="Pilih Folder PSD" Click="OnBrowsePsdClick"/>
+                                <Button Classes="SmallBtn" Content="{loc:Loc Key=mantraview.process.choosePsd}" Click="OnBrowsePsdClick"/>
                             </StackPanel>
                         </StackPanel>
                     </Border>
@@ -118,23 +124,23 @@
                             DragDrop.AllowDrop="True" DragDrop.DragEnter="OnPhotoDragEnter" DragDrop.DragOver="OnPhotoDragOver" DragDrop.DragLeave="OnPhotoDragLeave" DragDrop.Drop="OnPhotoDrop">
                         <StackPanel Spacing="8">
                             <Grid ColumnDefinitions="*, Auto">
-                                <TextBlock Grid.Column="0" Text="Folder Foto Siswa / Objek" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Grid.Column="0" Text="{loc:Loc Key=mantraview.process.photoFolder}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                 <Border x:Name="BadgePhoto" Grid.Column="1" Background="{DynamicResource BgHoverBrush}" CornerRadius="{DynamicResource RadiusLg}" Padding="8,2">
-                                    <TextBlock x:Name="TxtBadgePhoto" Text="Belum Dipilih" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                    <TextBlock x:Name="TxtBadgePhoto" Text="{loc:Loc Key=mantraview.process.notSelected}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                 </Border>
                             </Grid>
 
                             <StackPanel Spacing="2">
-                                <TextBlock x:Name="TxtPhotoFolderName" Text="Tarik &amp; lepas folder foto ke sini atau klik untuk browse"
+                                <TextBlock x:Name="TxtPhotoFolderName" Text="{loc:Loc Key=mantraview.process.dropPhoto}"
                                            FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
-                                <TextBlock x:Name="TxtPhotoPath" Text="Mendukung file foto format .png, .jpg, .jpeg, atau .psd"
+                                <TextBlock x:Name="TxtPhotoPath" Text="{loc:Loc Key=mantraview.process.photoSupport}"
                                            FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
 
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-                                <Button x:Name="BtnClearPhoto" Classes="SmallBtn" Content="Reset"
+                                <Button x:Name="BtnClearPhoto" Classes="SmallBtn" Content="{loc:Loc Key=workflow.reset}"
                                         IsVisible="False" Click="OnClearPhotoClick"/>
-                                <Button Classes="SmallBtn" Content="Pilih Folder Foto" Click="OnBrowsePhotoClick"/>
+                                <Button Classes="SmallBtn" Content="{loc:Loc Key=mantraview.process.choosePhoto}" Click="OnBrowsePhotoClick"/>
                             </StackPanel>
                         </StackPanel>
                     </Border>
@@ -143,10 +149,10 @@
                     <Border x:Name="PanelRevision" Background="{DynamicResource BgInputBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="14" IsVisible="False">
                         <StackPanel Spacing="8">
                             <Grid ColumnDefinitions="*, Auto">
-                                <TextBlock Grid.Column="0" Text="Kolom yang ingin diperbarui" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                <Button Grid.Column="1" Classes="SmallBtn" Content="Kosongkan Pilihan" Click="OnClearRevisionFieldsClick"/>
+                                <TextBlock Grid.Column="0" Text="{loc:Loc Key=mantraview.process.columns}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <Button Grid.Column="1" Classes="SmallBtn" Content="{loc:Loc Key=mantraview.process.clearSelection}" Click="OnClearRevisionFieldsClick"/>
                             </Grid>
-                            <TextBlock Text="Hanya teks pada kolom yang dicentang akan diperbarui. Foto tidak dimasukkan ulang."
+                            <TextBlock Text="{loc:Loc Key=mantraview.process.revisionHelp}"
                                        FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                             <WrapPanel x:Name="RevFieldsWrap"/>
                         </StackPanel>
@@ -156,9 +162,9 @@
                     <Border Background="{DynamicResource BgInputBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="12,10">
                         <Grid ColumnDefinitions="*, Auto">
                             <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="3">
-                                <TextBlock x:Name="TxtSummaryTitle" Text="Status Verifikasi"
+                                <TextBlock x:Name="TxtSummaryTitle" Text="{loc:Loc Key=mantraview.process.verification}"
                                            FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}"/>
-                                <TextBlock x:Name="TxtSummaryMessage" Text="Menunggu pemilihan folder..."
+                                <TextBlock x:Name="TxtSummaryMessage" Text="{loc:Loc Key=mantraview.process.waiting}"
                                            FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                             </StackPanel>
 
@@ -167,7 +173,7 @@
                                     <TextBlock x:Name="TxtPillPsd" Text="PSD: -" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                 </Border>
                                 <Border x:Name="PillPhotoReady" CornerRadius="{DynamicResource RadiusLg}" Background="{DynamicResource BgHoverBrush}" Padding="8,2">
-                                    <TextBlock x:Name="TxtPillPhoto" Text="Foto: -" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                    <TextBlock x:Name="TxtPillPhoto" Text="{loc:Loc Key=mantraview.process.photoLabel}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                 </Border>
                             </StackPanel>
                         </Grid>
@@ -177,8 +183,8 @@
 
             <!-- 3. Bottom Action Buttons -->
             <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,16,0,0">
-                <Button Classes="Muted" Content="Batal" MinWidth="90" Click="OnCancelClick"/>
-                <Button x:Name="BtnSubmit" Classes="Action" Content="Mulai" MinWidth="180"
+                <Button Classes="Muted" Content="{loc:Loc Key=mantraview.common.cancel}" MinWidth="90" Click="OnCancelClick"/>
+                <Button x:Name="BtnSubmit" Classes="Action" Content="{loc:Loc Key=mantraview.process.start}" MinWidth="180"
                         Click="OnSubmitClick" IsEnabled="False"/>
             </StackPanel>
         </Grid>

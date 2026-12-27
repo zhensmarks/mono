@@ -9,6 +9,7 @@ using Avalonia.Threading;
 using BMachine.SDK;
 using BMachine.UI.Models;
 using BMachine.UI.Models.MantraData;
+using BMachine.UI.Services;
 using BMachine.UI.Services.MantraData;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -17,10 +18,81 @@ namespace BMachine.UI.ViewModels;
 
 public partial class MantraDataViewModel : ObservableObject
 {
+    private static string WorkflowText(string key, string fallback, params object[] args)
+    {
+        var language = LocalizationRuntime.Current;
+        var text = language?.GetString(key, fallback) ?? fallback;
+        return args.Length == 0
+            ? text
+            : string.Format(language?.CurrentLanguage ?? CultureInfo.GetCultureInfo("en-US"), text, args);
+    }
+
     private static int ExtractLeadingFileNumber(string fileName)
     {
         var match = System.Text.RegularExpressions.Regex.Match(fileName ?? string.Empty, @"^\s*\(\s*(\d+)\s*\)");
         return match.Success && int.TryParse(match.Groups[1].Value, out var number) ? number : int.MaxValue;
+    }
+
+    private static readonly string[] NameHeaders =
+    {
+        "NAMA", "NAMA LENGKAP", "NAMA SISWA", "NAMA GURU", "NAMA PESERTA DIDIK", "STUDENT NAME"
+    };
+
+    private static bool IsPsdFile(string file) =>
+        file.EndsWith(".psd", StringComparison.OrdinalIgnoreCase) ||
+        file.EndsWith(".psb", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsPhotoDisplayFile(string file)
+    {
+        var ext = Path.GetExtension(file);
+        return string.Equals(ext, ".jpg", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(ext, ".jpeg", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(ext, ".png", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Photo inventory predicate per DATER format (Semua also accepts .psd as a photo source).</summary>
+    private static bool IsPhotoFileForFormat(string file, PairPhotoFormat format)
+    {
+        var ext = Path.GetExtension(file);
+        if (format == PairPhotoFormat.Png) return string.Equals(ext, ".png", StringComparison.OrdinalIgnoreCase);
+        if (format == PairPhotoFormat.Jpg)
+            return string.Equals(ext, ".jpg", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(ext, ".jpeg", StringComparison.OrdinalIgnoreCase);
+        if (format == PairPhotoFormat.Psd) return string.Equals(ext, ".psd", StringComparison.OrdinalIgnoreCase);
+        return string.Equals(ext, ".jpg", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(ext, ".jpeg", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(ext, ".png", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(ext, ".psd", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Recursive enumeration that never throws: an unreadable sub-folder stops the walk and
+    /// whatever was collected so far is returned. Call from a background task, not the UI thread.
+    /// </summary>
+    private static List<string> EnumerateFilesSafe(string folder, Func<string, bool> predicate)
+    {
+        var list = new List<string>();
+        if (string.IsNullOrWhiteSpace(folder)) return list;
+        try
+        {
+            if (!Directory.Exists(folder)) return list;
+            foreach (var file in Directory.EnumerateFiles(folder, "*.*", SearchOption.AllDirectories))
+            {
+                if (predicate(file)) list.Add(file);
+            }
+        }
+        catch (Exception)
+        {
+            // Unauthorized / vanished folder: keep the files enumerated so far.
+        }
+        return list;
+    }
+
+    private static string NormalizePath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return string.Empty;
+        try { return Path.GetFullPath(path); }
+        catch (Exception) { return path; }
     }
 
     private readonly MantraDataSettings _settings;
@@ -28,6 +100,7 @@ public partial class MantraDataViewModel : ObservableObject
     private readonly WordParserService _wordService;
     private readonly PhotoMatcherService _photoService;
     private readonly PhotoshopBridgeService _psBridge;
+    private readonly DuxRenderService _duxRenderService = new();
     private readonly TransformService _transformService;
     private readonly LocalAIService _aiService;
     private readonly IDatabase? _database;
@@ -48,40 +121,108 @@ public partial class MantraDataViewModel : ObservableObject
     [ObservableProperty]
     private int _photoFileCount;
 
+    /// <summary>Format foto yang dipakai saat memindai pasangan (Semua/PNG/JPG/PSD).</summary>
+    [ObservableProperty]
+    private PairPhotoFormat _photoFormat = PairPhotoFormat.Semua;
+
     public string MasterPsdStatus => string.IsNullOrWhiteSpace(MasterPsdFolderPath)
-        ? "Belum dipilih"
-        : $"{MasterPsdFileCount} PSD siap";
+        ? WorkflowText("workflowops.status.process.psdFolderMissing", "No PSD folder selected")
+        : WorkflowText("workflowops.status.process.psdFolderReady", "{0} PSD files ready", MasterPsdFileCount);
 
     public string PhotoFolderStatus => string.IsNullOrWhiteSpace(PhotoFolderPath)
-        ? "Belum ada folder"
-        : $"{PhotoFileCount} JPG";
+        ? WorkflowText("workflowops.status.process.photoFolderMissing", "No photo folder selected")
+        : WorkflowText("workflowops.status.process.photoFolderReady", "{0} JPG files", PhotoFileCount);
 
-    public void SetMasterPsdFolder(string path)
+    // ---- Pairing scan state (folder counting + ScanPairingAsync coordination) ----
+    private int _masterPsdCountVersion;
+    private int _photoCountVersion;
+    private int _pairingScanVersion;
+    private bool _pairingScanRunning;
+    private bool _pairingScanPending;
+    private bool _hasScanResults;
+    private List<string> _cachedPhotoFiles = new();
+    private List<string> _cachedPsdFiles = new();
+
+    partial void OnPhotoFormatChanged(PairPhotoFormat value)
     {
-        MasterPsdFolderPath = path ?? string.Empty;
-        MasterPsdFileCount = Directory.Exists(MasterPsdFolderPath)
-            ? Directory.EnumerateFiles(MasterPsdFolderPath, "*.*", SearchOption.AllDirectories)
-                .Count(f => f.EndsWith(".psd", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".psb", StringComparison.OrdinalIgnoreCase))
-            : 0;
-        _settings.LastPsdFolder = MasterPsdFolderPath;
+        QueuePairingScan();
+    }
+
+    public void SetMasterPsdFolder(string path) => SetMasterPsdFolderCore(path, triggerScan: true);
+
+    private void SetMasterPsdFolderCore(string path, bool triggerScan)
+    {
+        var folder = path ?? string.Empty;
+        MasterPsdFolderPath = folder;
+        _settings.LastPsdFolder = folder;
         _settings.Save();
+
+        var version = ++_masterPsdCountVersion;
         OnPropertyChanged(nameof(MasterPsdStatus));
+
+        if (string.IsNullOrWhiteSpace(folder))
+        {
+            MasterPsdFileCount = 0;
+            OnPropertyChanged(nameof(MasterPsdStatus));
+        }
+        else
+        {
+            // Recursive enumeration can sit on a network share for seconds: never on the UI thread.
+            _ = CountFolderFilesAsync(folder, version, psdFolder: true, triggerAutoMatch: false);
+        }
+
+        if (triggerScan) QueuePairingScan();
     }
 
     public void SetPhotoFolder(string path)
     {
-        PhotoFolderPath = path ?? string.Empty;
-        PhotoFileCount = Directory.Exists(PhotoFolderPath)
-            ? Directory.EnumerateFiles(PhotoFolderPath, "*.*", SearchOption.AllDirectories)
-                .Count(f => new[] { ".jpg", ".jpeg" }.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase))
-            : 0;
-        _settings.LastPhotoFolder = PhotoFolderPath;
+        var folder = path ?? string.Empty;
+        PhotoFolderPath = folder;
+        _settings.LastPhotoFolder = folder;
         _settings.Save();
+
+        var version = ++_photoCountVersion;
         OnPropertyChanged(nameof(PhotoFolderStatus));
 
-        if (PhotoFileCount > 0 && Rows.Count > 0)
+        if (string.IsNullOrWhiteSpace(folder))
         {
-            _ = AutoMatchPhotosAsync();
+            PhotoFileCount = 0;
+            OnPropertyChanged(nameof(PhotoFolderStatus));
+        }
+        else
+        {
+            _ = CountFolderFilesAsync(folder, version, psdFolder: false, triggerAutoMatch: true);
+        }
+
+        QueuePairingScan();
+    }
+
+    private async Task CountFolderFilesAsync(string folder, int version, bool psdFolder, bool triggerAutoMatch)
+    {
+        var count = await Task.Run(() =>
+        {
+            Func<string, bool> predicate = psdFolder ? IsPsdFile : IsPhotoDisplayFile;
+            return EnumerateFilesSafe(folder, predicate).Count;
+        });
+
+        if (psdFolder)
+        {
+            if (version != _masterPsdCountVersion) return;
+            if (!string.Equals(folder, MasterPsdFolderPath, StringComparison.OrdinalIgnoreCase)) return;
+            MasterPsdFileCount = count;
+            OnPropertyChanged(nameof(MasterPsdStatus));
+            return;
+        }
+
+        if (version != _photoCountVersion) return;
+        if (!string.Equals(folder, PhotoFolderPath, StringComparison.OrdinalIgnoreCase)) return;
+        PhotoFileCount = count;
+        OnPropertyChanged(nameof(PhotoFolderStatus));
+
+        if (triggerAutoMatch && count > 0 && Rows.Count > 0)
+        {
+            // Pairing scan is the single source of photo matching; do not race it with legacy fuzzy auto-match.
+            QueuePairingScan();
         }
     }
 
@@ -95,15 +236,33 @@ public partial class MantraDataViewModel : ObservableObject
         if (!Directory.Exists(PhotoFolderPath)) return;
 
         IsLoading = true;
-        StatusMessage = "Mencocokkan foto dengan data...";
+        StatusMessage = WorkflowText("workflowops.status.static.01", "Matching photos to the data…");
 
         var rowsSnapshot = Rows.ToList();
+        var columnsSnapshot = Columns.ToList();
         var photoDir = PhotoFolderPath;
+
+        // Baris yang sudah dipilih manual/terkonfirmasi atau dilewati tidak boleh ditimpa
+        // auto-match, dan fotonya tidak boleh dipakai baris lain.
+        var locked = new bool[rowsSnapshot.Count];
+        var claimedPhotos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < rowsSnapshot.Count; i++)
+        {
+            var lockedRow = rowsSnapshot[i];
+            locked[i] = lockedRow.IsPairingSkipped || lockedRow.IsPhotoManual || lockedRow.IsForced
+                || lockedRow.Decision == MatchDecisionStatus.Confirmed;
+            if (!locked[i]) continue;
+            var lockedPath = lockedRow["_MATCHED_PHOTO_PATH"];
+            if (!string.IsNullOrWhiteSpace(lockedPath)) claimedPhotos.Add(NormalizePath(lockedPath));
+        }
 
         var results = await Task.Run(() =>
         {
-            var photos = _photoService.CollectPhotosRecursive(photoDir);
-            var nameHeaders = new[] { "NAMA", "NAMA LENGKAP", "NAMA SISWA", "NAMA GURU", "NAMA PESERTA DIDIK", "STUDENT NAME" };
+            var photos = new List<string>();
+            foreach (var photo in _photoService.CollectPhotosRecursive(photoDir))
+            {
+                if (!claimedPhotos.Contains(NormalizePath(photo))) photos.Add(photo);
+            }
             int threshold = _settings.PhotoMatchThreshold;
 
             // 1. Ambil nama tiap baris + daftar kandidat foto berperingkat.
@@ -111,10 +270,15 @@ public partial class MantraDataViewModel : ObservableObject
             for (int i = 0; i < rowsSnapshot.Count; i++)
             {
                 var row = rowsSnapshot[i];
-                var name = string.Empty;
-                foreach (var column in Columns)
+                if (locked[i])
                 {
-                    if (!nameHeaders.Contains(column.Trim(), StringComparer.OrdinalIgnoreCase)) continue;
+                    rowCandidates[i] = new List<(string, int)>();
+                    continue;
+                }
+                var name = string.Empty;
+                foreach (var column in columnsSnapshot)
+                {
+                    if (!NameHeaders.Contains(column.Trim(), StringComparer.OrdinalIgnoreCase)) continue;
                     var value = row[column];
                     if (!string.IsNullOrWhiteSpace(value))
                     {
@@ -166,6 +330,7 @@ public partial class MantraDataViewModel : ObservableObject
             var outResults = new List<(int idx, string path, string fileName, int score, bool matched, string status)>();
             for (int i = 0; i < rowsSnapshot.Count; i++)
             {
+                if (locked[i]) continue;
                 var top = rowCandidates[i].FirstOrDefault();
 
                 if (!assigned.TryGetValue(i, out var a))
@@ -190,12 +355,22 @@ public partial class MantraDataViewModel : ObservableObject
         foreach (var (idx, photoPath, fileName, score, matched, serviceStatus) in results)
         {
             var row = rowsSnapshot[idx];
-            row["_MATCHED_PHOTO_PATH"] = photoPath;
+            if (locked[idx]) continue;
+            row.Values["_MATCHED_PHOTO_PATH"] = photoPath;
             row.MatchedPhoto = fileName;
             row.MatchScore = score;
             row.IsPhotoMatched = matched;
 
-            row.MatchStatus = serviceStatus;
+            row.MatchStatus = serviceStatus switch
+            {
+                "NAMA KOSONG" => WorkflowText("workflowops.status.photo.nameMissing", "Name is missing"),
+                "TIDAK ADA" => WorkflowText("workflowops.status.photo.notFound", "No match found"),
+                "PERLU REVIEW" => WorkflowText("workflowops.status.photo.review", "Needs review"),
+                "AMBIGU" => WorkflowText("workflowops.status.photo.ambiguous", "Ambiguous"),
+                "PERSIS" => WorkflowText("workflowops.status.photo.exact", "Exact match"),
+                "COCOK" => WorkflowText("workflowops.status.photo.matched", "Matched"),
+                _ => serviceStatus
+            };
             row.MatchCandidate = fileName;
             row.NeedsConfirmation = !string.IsNullOrWhiteSpace(photoPath) && !matched;
             row.Decision = string.IsNullOrWhiteSpace(photoPath)
@@ -208,20 +383,23 @@ public partial class MantraDataViewModel : ObservableObject
             row.MatchNote = row.Decision switch
             {
                 MatchDecisionStatus.NotFound => string.Empty,
-                MatchDecisionStatus.Ambiguous => "Lebih dari satu data memiliki nama/foto serupa",
-                MatchDecisionStatus.Likely => "Foto cocok otomatis",
-                _ => "Kandidat terbaik, perlu konfirmasi"
+                MatchDecisionStatus.Ambiguous => WorkflowText("workflowops.status.photo.noteAmbiguous", "More than one record has a similar name/photo"),
+                MatchDecisionStatus.Likely => WorkflowText("workflowops.status.photo.noteAutoMatched", "Photo matched automatically"),
+                _ => WorkflowText("workflowops.status.photo.noteConfirm", "Best candidate; confirmation required")
             };
             row.NotifyPhotoPreviewChanged();
         }
 
 
-        MatchedPhotosCount = Rows.Count(r => !string.IsNullOrWhiteSpace(r["_MATCHED_PHOTO_PATH"]));
+        MatchedPhotosCount = CountMatchedPhotos();
         RefreshPhotoStatusCounts();
         IsLoading = false;
         StatusMessage = MatchedPhotosCount > 0
-            ? $"{MatchedPhotosCount} dari {Rows.Count} foto cocok."
-            : "Tidak ada foto yang cocok. Periksa folder atau pilih foto manual.";
+            ? WorkflowText("workflowops.status.photo.summaryMatched", "{0} of {1} photos matched.", MatchedPhotosCount, Rows.Count)
+            : WorkflowText("workflowops.status.photo.summaryNone", "No photos matched. Check the folder or choose a photo manually.");
+
+        // Pairing state has to follow the freshly matched photos.
+        QueuePairingScan();
     }
 
 
@@ -236,6 +414,19 @@ public partial class MantraDataViewModel : ObservableObject
 
     [ObservableProperty]
     private string _searchFilter = string.Empty;
+
+    /// <summary>Selected search scope: empty = all real data columns (+ row number), otherwise one column name.</summary>
+    [ObservableProperty]
+    private string _searchColumn = string.Empty;
+
+    /// <summary>0 = all columns, N = Columns[N - 1]. Bound to the search scope ComboBox.</summary>
+    [ObservableProperty]
+    private int _searchColumnIndex = 0;
+
+    /// <summary>Items for the search scope ComboBox; item 0 is the localized "All columns" label.</summary>
+    public ObservableCollection<string> SearchColumnItems { get; } = new();
+
+    private bool _updatingSearchColumns;
 
     [ObservableProperty]
     private int _totalRows = 0;
@@ -253,17 +444,48 @@ public partial class MantraDataViewModel : ObservableObject
     [ObservableProperty]
     private int _belumCount;
 
+    // DATER-style per-row pairing counters (single pass in RefreshPhotoStatusCounts).
+    [ObservableProperty]
+    private int _readyCount;
+    [ObservableProperty]
+    private int _manualCount;
+    [ObservableProperty]
+    private int _nameMismatchCount;
+    [ObservableProperty]
+    private int _bothMissingCount;
+    [ObservableProperty]
+    private int _photoMissingCount;
+    [ObservableProperty]
+    private int _psdMissingCount;
+    [ObservableProperty]
+    private int _duplicateCount;
+    [ObservableProperty]
+    private int _ambiguousFormatCount;
+    [ObservableProperty]
+    private int _countMismatchCount;
+    [ObservableProperty]
+    private int _fileMissingCount;
+    [ObservableProperty]
+    private int _emptyNameCount;
+    [ObservableProperty]
+    private int _skippedCount;
+
+    /// <summary>Rows the pairing engine considers runnable: Ready + Manual (skipped rows never count).</summary>
+    public int RunnableCount => ReadyCount + ManualCount;
+
     /// <summary>
-    /// Klasifikasi status pasangan foto sebuah baris:
+    /// Klasifikasi status pasangan foto sebuah baris (legacy):
     /// COCOK / REVIEW / GANDA (ambigu) / BELUM / HILANG.
     /// Sumber utama adalah MatchDecisionStatus (Decision) yang diisi konsisten
     /// oleh jalur auto-match maupun Proses Photoshop.
+    /// Existence comes from the pairing scan cache (PairingState.FileMissing) — this method
+    /// runs inside the live filter pass for every row and must never touch the disk.
     /// </summary>
     private static string ClassifyPhotoStatus(TableDataRow row)
     {
         var path = row["_MATCHED_PHOTO_PATH"];
         if (string.IsNullOrWhiteSpace(path)) return "BELUM";
-        if (!File.Exists(path)) return "HILANG";
+        if (row.PairingState == PairingRowState.FileMissing) return "HILANG";
 
         switch (row.Decision)
         {
@@ -283,27 +505,80 @@ public partial class MantraDataViewModel : ObservableObject
 
     public void RefreshPhotoStatusCounts()
     {
+        int ready = 0, manual = 0, nameMismatch = 0, bothMissing = 0, photoMissing = 0, psdMissing = 0,
+            duplicate = 0, ambiguousFormat = 0, countMismatch = 0, fileMissing = 0, emptyName = 0, skipped = 0;
         int review = 0, ganda = 0, cocok = 0, belum = 0;
+
         foreach (var row in Rows)
         {
-            switch (ClassifyPhotoStatus(row))
+            var state = row.PairingState;
+            if (state == PairingRowState.None)
             {
-                case "REVIEW":
-                case "HILANG":
+                // Row never evaluated by the pairing scan: legacy classification, cached existence.
+                switch (ClassifyPhotoStatus(row))
+                {
+                    case "COCOK": cocok++; break;
+                    case "GANDA": ganda++; break;
+                    case "HILANG": fileMissing++; belum++; break;
+                    case "REVIEW": review++; break;
+                    default: belum++; break;
+                }
+                continue;
+            }
+
+            switch (state)
+            {
+                case PairingRowState.Ready:
+                    ready++; cocok++; break;
+                case PairingRowState.Manual:
+                    manual++; cocok++; break;
+                case PairingRowState.NameMismatch:
+                    nameMismatch++; review++; break;
+                case PairingRowState.MissingBoth:
+                    bothMissing++; belum++; break;
+                case PairingRowState.MissingPhoto:
+                    photoMissing++; belum++; break;
+                case PairingRowState.MissingPsd:
+                    psdMissing++; belum++; break;
+                case PairingRowState.DuplicateFile:
+                    duplicate++; ganda++; break;
+                case PairingRowState.AmbiguousFormat:
+                    ambiguousFormat++; review++; break;
+                case PairingRowState.CountMismatch:
+                    countMismatch++; review++; break;
+                case PairingRowState.FileMissing:
+                    fileMissing++; belum++; break;
+                case PairingRowState.EmptyName:
+                    emptyName++; belum++; break;
+                case PairingRowState.Skipped:
+                    skipped++; break;
+                case PairingRowState.NeedsTarget:
                     review++; break;
-                case "GANDA":
-                    ganda++; break;
-                case "COCOK":
-                    cocok++; break;
-                default:
-                    belum++; break;
             }
         }
+
+        ReadyCount = ready;
+        ManualCount = manual;
+        NameMismatchCount = nameMismatch;
+        BothMissingCount = bothMissing;
+        PhotoMissingCount = photoMissing;
+        PsdMissingCount = psdMissing;
+        DuplicateCount = duplicate;
+        AmbiguousFormatCount = ambiguousFormat;
+        CountMismatchCount = countMismatch;
+        FileMissingCount = fileMissing;
+        EmptyNameCount = emptyName;
+        SkippedCount = skipped;
+
         ReviewCount = review;
         GandaCount = ganda;
         CocokCount = cocok;
         BelumCount = belum;
+        OnPropertyChanged(nameof(RunnableCount));
     }
+
+    private int CountMatchedPhotos() =>
+        Rows.Count(r => !string.IsNullOrWhiteSpace(r["_MATCHED_PHOTO_PATH"]));
 
     [ObservableProperty]
     private int _matchedPhotosCount = 0;
@@ -338,7 +613,7 @@ public partial class MantraDataViewModel : ObservableObject
     [ObservableProperty] private int _currentSheetIndex = -1;
 
     // Callbacks for View to present dialogs
-    public Func<Task<(string? PsdFolder, string? PhotoFolder, bool IsRevision, List<string> RevisionFields)>>? RequestProcessPsdDialogFunc { get; set; }
+    public Func<Task<(string? PsdFolder, string? PhotoFolder, bool IsRevision, List<string> RevisionFields, bool UseDirectRender)>>? RequestProcessPsdDialogFunc { get; set; }
     public Func<string, string, Task>? RequestAlertFunc { get; set; }
     public Func<string, string, Task<bool>>? RequestConfirmFunc { get; set; }
     public Func<string, string, string, Task<(bool Confirmed, string Value)>>? RequestInputFunc { get; set; }
@@ -348,6 +623,7 @@ public partial class MantraDataViewModel : ObservableObject
     public Func<List<string>, List<TableDataRow>, Task<TransformDialogResult>>? RequestTransformFunc { get; set; }
     public Func<List<DataCleaningSuggestion>, Task<CleanerDialogResult>>? RequestCleanerFunc { get; set; }
     public Func<TableDataRow, Task<string?>>? RequestManualPhotoFunc { get; set; }
+    public Func<TableDataRow, Task<string?>>? RequestManualPsdFunc { get; set; }
     public Func<Task<string?>>? RequestMasterPsdFolderFunc { get; set; }
     public Func<Task<string?>>? RequestPhotoFolderFunc { get; set; }
 
@@ -369,8 +645,16 @@ public partial class MantraDataViewModel : ObservableObject
 
     public ObservableCollection<string> Columns { get; } = new();
     public RangeObservableCollection<TableDataRow> Rows { get; } = new();
-    public ObservableCollection<TableDataRow> FilteredRows { get; } = new();
+    public RangeObservableCollection<TableDataRow> FilteredRows { get; } = new();
     public Dictionary<string, string> ColumnFormulas { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    // 150 ms -> one filter pass after typing settles; avoids clearing/refilling the grid per key.
+    private static readonly TimeSpan LiveFilterDelay = TimeSpan.FromMilliseconds(150);
+    private readonly UiDebouncedAction _liveFilterDebounce;
+
+    public bool HasActiveFilter =>
+        !string.IsNullOrWhiteSpace(SearchFilter)
+        || !string.Equals(PhotoStatusFilter, "SEMUA", StringComparison.OrdinalIgnoreCase);
 
     public IReadOnlyList<DataJobKind> JobKinds { get; } =
         Enum.GetValues<DataJobKind>().ToList();
@@ -391,10 +675,13 @@ public partial class MantraDataViewModel : ObservableObject
         _psBridge = new PhotoshopBridgeService(_settings);
         _transformService = new TransformService();
         _aiService = new LocalAIService { IsEnabled = _settings.AiEnabled };
+        _liveFilterDebounce = new UiDebouncedAction(RefreshFilteredRows, LiveFilterDelay);
 
         Rows.CollectionChanged += (s, e) => {
             if (!_isBulkLoadingRows) RefreshFilteredRows();
         };
+        Columns.CollectionChanged += (s, e) => RebuildSearchColumnItems();
+        RebuildSearchColumnItems();
     }
 
     private bool _isBulkLoadingRows = false;
@@ -403,111 +690,784 @@ public partial class MantraDataViewModel : ObservableObject
     {
         if (row == null || string.IsNullOrWhiteSpace(photoPath)) return;
 
-        row.MatchedPhoto = Path.GetFileName(photoPath);
+        if (!File.Exists(photoPath))
+        {
+            StatusMessage = WorkflowText("workflowops.status.pairing.fileNotFound", "The chosen file was not found: {0}", Path.GetFileName(photoPath));
+            return;
+        }
+        if (IsPhotoPathUsedByAnotherRow(row, photoPath))
+        {
+            RejectPairingAction(WorkflowText("workflowops.status.pairing.duplicatePhoto", "This photo is already used by another row. Clear or skip that row first."));
+            return;
+        }
+
+        var fileName = Path.GetFileName(photoPath);
+        row.MatchedPhoto = fileName;
         row.MatchScore = 1000;
         row.IsPhotoMatched = true;
-        row.MatchStatus = "DIPILIH MANUAL";
-        row.MatchNote = "Foto dipilih oleh pengguna";
-        row.MatchCandidate = Path.GetFileName(photoPath);
-        row.MatchReason = "Konfirmasi manual";
+        row.MatchStatus = WorkflowText("workflowops.status.photo.manual", "Selected manually");
+        row.MatchNote = WorkflowText("workflowops.status.photo.noteManual", "Photo selected by the user");
+        row.MatchCandidate = fileName;
+        row.MatchReason = WorkflowText("workflowops.status.photo.reasonManual", "Manual confirmation");
         row.Confidence = 100;
         row.Decision = MatchDecisionStatus.Confirmed;
         row.IsForced = true;
         row.NeedsConfirmation = false;
-        row["_MATCHED_PHOTO_PATH"] = photoPath;
+        row.Values["_MATCHED_PHOTO_PATH"] = photoPath;
+        row.IsPhotoManual = true;
+        row.IsPairingSkipped = false;
+        row.IsPairingSuggested = false;
         row.NotifyPhotoPreviewChanged();
-        MatchedPhotosCount = Rows.Count(r => !string.IsNullOrWhiteSpace(r["_MATCHED_PHOTO_PATH"]));
-        RefreshPhotoStatusCounts();
+        ReanalyzePairing();
     }
 
     public void SetManualPhotoMatch(string rowName, string photoPath)
     {
-        var row = Rows.FirstOrDefault(r => string.Equals(r["Nama"], rowName, StringComparison.OrdinalIgnoreCase));
+        var row = Rows.FirstOrDefault(r => string.Equals(r["Nama"], rowName, StringComparison.OrdinalIgnoreCase))
+            ?? Rows.FirstOrDefault(r => NameHeaders.Any(header =>
+                Columns.Contains(header) && string.Equals(r[header], rowName, StringComparison.OrdinalIgnoreCase)));
         if (row != null) SetManualPhotoMatch(row, photoPath);
     }
 
     /// <summary>Menyetujui foto kandidat yang sudah dipasangkan otomatis untuk baris ini,
     /// tanpa mengganti file. Menandai baris sebagai terkonfirmasi (COCOK).</summary>
-    public void AcceptPhotoMatch(TableDataRow? row)
-    {
-        if (row == null) return;
-        var path = row["_MATCHED_PHOTO_PATH"];
-        if (string.IsNullOrWhiteSpace(path) || !System.IO.File.Exists(path)) return;
-
-        row.IsPhotoMatched = true;
-        row.MatchScore = row.MatchScore > 0 ? row.MatchScore : 1000;
-        row.MatchStatus = "DITERIMA";
-        row.MatchNote = "Foto kandidat disetujui oleh pengguna";
-        row.Confidence = 100;
-        row.Decision = MatchDecisionStatus.Confirmed;
-        row.IsForced = true;
-        row.NeedsConfirmation = false;
-        row.NotifyPhotoPreviewChanged();
-        RefreshPhotoStatusCounts();
-    }
+    public void AcceptPhotoMatch(TableDataRow? row) => AcceptRowPairing(row);
 
     [RelayCommand]
     private void AcceptPhoto(TableDataRow? row) => AcceptPhotoMatch(row);
 
     [RelayCommand]
-    private async Task SelectManualPhotoAsync(TableDataRow? row)
+    private async Task SelectManualPhotoAsync(TableDataRow? row) => await PickRowPhotoAsync(row);
+
+    // ---------------------------------------------------------------------
+    // DATER-style per-row pairing actions
+    // ---------------------------------------------------------------------
+
+    /// <summary>DATER "✓ Gunakan": confirms the row's photo and/or PSD candidate as a manual choice.</summary>
+    [RelayCommand]
+    private void AcceptRowPairing(TableDataRow? row)
+    {
+        if (row == null) return;
+        if (row.PairingState == PairingRowState.EmptyName)
+        {
+            StatusMessage = WorkflowText("workflowops.status.pairing.nothingToAccept", "There is no valid photo or PSD to confirm for this row.");
+            return;
+        }
+
+        var photoPath = row["_MATCHED_PHOTO_PATH"] ?? string.Empty;
+        var psdPath = !string.IsNullOrWhiteSpace(row.MatchedPsdPath) ? row.MatchedPsdPath : row["_MATCHED_PSD_PATH"] ?? string.Empty;
+
+        var photoValid = !string.IsNullOrWhiteSpace(photoPath) && File.Exists(photoPath);
+        var psdValid = !string.IsNullOrWhiteSpace(psdPath) && File.Exists(psdPath);
+
+        if (!photoValid && !psdValid)
+        {
+            StatusMessage = WorkflowText("workflowops.status.pairing.nothingToAccept", "There is no valid photo or PSD to confirm for this row.");
+            return;
+        }
+        if (photoValid && IsPhotoPathUsedByAnotherRow(row, photoPath))
+        {
+            RejectPairingAction(WorkflowText("workflowops.status.pairing.duplicatePhoto", "This photo is already used by another row. Clear or skip that row first."));
+            return;
+        }
+        if (psdValid && IsPsdPathUsedByAnotherRow(row, psdPath))
+        {
+            RejectPairingAction(WorkflowText("workflowops.status.pairing.duplicatePsd", "This PSD is already used by another row. Clear or skip that row first."));
+            return;
+        }
+
+        if (photoValid)
+        {
+            var fileName = Path.GetFileName(photoPath);
+            row.Values["_MATCHED_PHOTO_PATH"] = photoPath;
+            row.MatchedPhoto = fileName;
+            row.MatchCandidate = fileName;
+            row.MatchScore = row.MatchScore > 0 ? row.MatchScore : 1000;
+            row.IsPhotoMatched = true;
+            row.MatchStatus = WorkflowText("workflowops.status.photo.accepted", "Accepted");
+            row.MatchNote = WorkflowText("workflowops.status.photo.noteAccepted", "Candidate photo approved by the user");
+            row.MatchReason = WorkflowText("workflowops.status.photo.reasonManual", "Manual confirmation");
+            row.Confidence = 100;
+            row.Decision = MatchDecisionStatus.Confirmed;
+            row.IsForced = true;
+            row.NeedsConfirmation = false;
+            row.IsPhotoManual = true;
+        }
+        if (psdValid)
+        {
+            var psdName = Path.GetFileName(psdPath);
+            row.Values["_MATCHED_PSD_PATH"] = psdPath;
+            row.Values["_MATCHED_PSD_FILE"] = psdName;
+            row.MatchedPsdPath = psdPath;
+            row.MatchedPsd = psdName;
+            row.IsPsdManual = true;
+        }
+
+        row.IsPairingSuggested = false;
+        row.IsPairingSkipped = false;
+        row.NotifyPhotoPreviewChanged();
+        ReanalyzePairing();
+    }
+
+    [RelayCommand]
+    private async Task PickRowPhotoAsync(TableDataRow? row)
     {
         if (row == null || RequestManualPhotoFunc == null) return;
         var path = await RequestManualPhotoFunc(row);
         if (!string.IsNullOrWhiteSpace(path)) SetManualPhotoMatch(row, path);
     }
 
-    public void RefreshFilteredRows()
+    [RelayCommand]
+    private async Task PickRowPsdAsync(TableDataRow? row)
     {
-        var term = (SearchFilter ?? string.Empty).Trim().ToLowerInvariant();
-        var filter = PhotoStatusFilter ?? "SEMUA";
+        if (row == null || RequestManualPsdFunc == null) return;
+        var path = await RequestManualPsdFunc(row);
+        if (!string.IsNullOrWhiteSpace(path)) SetManualPsdMatch(row, path);
+    }
 
-        FilteredRows.Clear();
-        foreach (var row in Rows)
+    /// <summary>Chooses a PSD for one row (exists + duplicate guarded); never clears the photo side.</summary>
+    public void SetManualPsdMatch(TableDataRow row, string psdPath)
+    {
+        if (row == null || string.IsNullOrWhiteSpace(psdPath)) return;
+
+        if (!File.Exists(psdPath))
         {
-            if (filter != "SEMUA" && !RowMatchesPhotoFilter(row, filter)) continue;
+            StatusMessage = WorkflowText("workflowops.status.pairing.fileNotFound", "The chosen file was not found: {0}", Path.GetFileName(psdPath));
+            return;
+        }
+        if (IsPsdPathUsedByAnotherRow(row, psdPath))
+        {
+            RejectPairingAction(WorkflowText("workflowops.status.pairing.duplicatePsd", "This PSD is already used by another row. Clear or skip that row first."));
+            return;
+        }
 
-            if (!string.IsNullOrEmpty(term))
-            {
-                if (!row.RowNumber.ToString().Contains(term))
-                {
-                    bool match = false;
-                    foreach (var val in row.Values.Values)
-                    {
-                        if (!string.IsNullOrEmpty(val) && val.ToLowerInvariant().Contains(term))
-                        {
-                            match = true;
-                            break;
-                        }
-                    }
-                    if (!match) continue;
-                }
-            }
-            FilteredRows.Add(row);
+        var psdName = Path.GetFileName(psdPath);
+        row.Values["_MATCHED_PSD_PATH"] = psdPath;
+        row.Values["_MATCHED_PSD_FILE"] = psdName;
+        row.MatchedPsdPath = psdPath;
+        row.MatchedPsd = psdName;
+        row.IsPsdManual = true;
+        row.IsPairingSkipped = false;
+        row.NotifyPairingChanged();
+        ReanalyzePairing();
+    }
+
+    /// <summary>Clears only the in-memory photo selection of a row; the file on disk is untouched.</summary>
+    [RelayCommand]
+    private void ClearRowPhoto(TableDataRow? row)
+    {
+        if (row == null) return;
+
+        row.Values["_MATCHED_PHOTO_PATH"] = string.Empty;
+        row.MatchedPhoto = "-";
+        row.MatchScore = 0;
+        row.IsPhotoMatched = false;
+        row.MatchCandidate = string.Empty;
+        row.MatchStatus = WorkflowText("workflowops.status.photo.notFound", "No match found");
+        row.MatchNote = string.Empty;
+        row.MatchReason = string.Empty;
+        row.Confidence = 0;
+        row.Decision = MatchDecisionStatus.NotFound;
+        row.IsForced = false;
+        row.NeedsConfirmation = false;
+        row.IsPhotoManual = false;
+        row.IsPairingSuggested = false;
+        row.NotifyPhotoPreviewChanged();
+        ReanalyzePairing();
+    }
+
+    /// <summary>Clears only the in-memory PSD selection of a row; the file on disk is untouched.</summary>
+    [RelayCommand]
+    private void ClearRowPsd(TableDataRow? row)
+    {
+        if (row == null) return;
+
+        row.Values["_MATCHED_PSD_PATH"] = string.Empty;
+        row.Values["_MATCHED_PSD_FILE"] = string.Empty;
+        row.MatchedPsdPath = string.Empty;
+        row.MatchedPsd = "-";
+        row.IsPsdManual = false;
+        row.NotifyPairingChanged();
+        ReanalyzePairing();
+    }
+
+    /// <summary>Toggles the DATER "Lewati / Lanjutkan" skip overlay for one row.</summary>
+    [RelayCommand]
+    private void ToggleRowSkip(TableDataRow? row)
+    {
+        if (row == null) return;
+        row.IsPairingSkipped = !row.IsPairingSkipped;
+        row.NotifyPairingChanged();
+        ReanalyzePairing();
+    }
+
+    private void RejectPairingAction(string message)
+    {
+        StatusMessage = message;
+        if (RequestAlertFunc != null)
+        {
+            _ = RequestAlertFunc(WorkflowText("workflowops.dialogvm.pairingBlockedTitle", "Action blocked"), message);
         }
     }
 
+    private bool IsPhotoPathUsedByAnotherRow(TableDataRow row, string photoPath)
+    {
+        var full = NormalizePath(photoPath);
+        foreach (var other in Rows)
+        {
+            if (ReferenceEquals(other, row) || other.IsPairingSkipped) continue;
+            var otherPath = other["_MATCHED_PHOTO_PATH"];
+            if (string.IsNullOrWhiteSpace(otherPath)) continue;
+            if (string.Equals(NormalizePath(otherPath), full, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
+    private bool IsPsdPathUsedByAnotherRow(TableDataRow row, string psdPath)
+    {
+        var full = NormalizePath(psdPath);
+        foreach (var other in Rows)
+        {
+            if (ReferenceEquals(other, row) || other.IsPairingSkipped) continue;
+            var otherPath = !string.IsNullOrWhiteSpace(other.MatchedPsdPath) ? other.MatchedPsdPath : other["_MATCHED_PSD_PATH"];
+            if (string.IsNullOrWhiteSpace(otherPath)) continue;
+            if (string.Equals(NormalizePath(otherPath), full, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
+    // ---------------------------------------------------------------------
+    // Pairing scan / apply
+    // ---------------------------------------------------------------------
+
+    /// <summary>Queues a background pairing scan; requests that arrive while a scan runs are coalesced.</summary>
+    public void QueuePairingScan()
+    {
+        _pairingScanVersion++; // invalidate any in-flight scan that used the previous folder/rows snapshot
+        _pairingScanPending = true;
+        if (_pairingScanRunning) return;
+        _ = DrainPairingScansAsync();
+    }
+
+    private async Task DrainPairingScansAsync()
+    {
+        if (_pairingScanRunning) return;
+        _pairingScanRunning = true;
+        try
+        {
+            while (_pairingScanPending)
+            {
+                _pairingScanPending = false;
+                await ScanPairingCoreAsync(_pairingScanVersion);
+            }
+        }
+        finally
+        {
+            _pairingScanRunning = false;
+        }
+    }
+
+    [RelayCommand]
+    public async Task ScanPairingAsync()
+    {
+        _pairingScanVersion++;
+        _pairingScanPending = false;
+        await ScanPairingCoreAsync(_pairingScanVersion);
+        if (_pairingScanPending && !_pairingScanRunning) QueuePairingScan();
+    }
+
+    private async Task ScanPairingCoreAsync(int version)
+    {
+        var rows = Rows.ToList();
+        var columns = Columns.ToList();
+        var photoDir = PhotoFolderPath;
+        var psdDir = MasterPsdFolderPath;
+        var format = PhotoFormat;
+
+        try
+        {
+            var scan = await Task.Run(() =>
+            {
+                var photos = EnumerateFilesSafe(photoDir, f => IsPhotoFileForFormat(f, format));
+                var psds = EnumerateFilesSafe(psdDir, IsPsdFile);
+                var result = PairingStateService.Analyze(columns, rows, photos, psds, format);
+                return (result, photos, psds);
+            });
+
+            // Stale-result guard: a newer scan (folder/format/rows change) started while this one ran.
+            if (version != _pairingScanVersion) return;
+
+            _cachedPhotoFiles = scan.photos;
+            _cachedPsdFiles = scan.psds;
+            _hasScanResults = true;
+            ApplyPairingResult(scan.result);
+
+            var runnable = RunnableCount;
+            var skipped = SkippedCount;
+            var attention = Math.Max(0, Rows.Count - runnable - skipped);
+            StatusMessage = WorkflowText("workflowops.status.pairing.summary",
+                "Pairing check: {0} ready, {1} need attention, {2} skipped.", runnable, attention, skipped);
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = WorkflowText("workflowops.status.pairing.failed", "Pairing check failed: {0}", ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Copies a pairing scan result onto the rows, then refreshes counts + the filtered view once.
+    /// Never raises per-row events in a loop: exactly one <see cref="TableDataRow.NotifyPairingChanged"/> per row.
+    /// </summary>
+    public void ApplyPairingResult(PairingScanResult? result)
+    {
+        if (result == null) return;
+
+        var hasPhotoFolder = !string.IsNullOrWhiteSpace(PhotoFolderPath);
+        var hasPsdFolder = !string.IsNullOrWhiteSpace(MasterPsdFolderPath);
+
+        foreach (var update in result.Rows)
+        {
+            if (update == null || update.Row == null) continue;
+            ApplyPairingRowUpdate(update.Row, update, hasPhotoFolder, hasPsdFolder);
+        }
+
+        MatchedPhotosCount = CountMatchedPhotos();
+        RefreshPhotoStatusCounts();
+        RefreshFilteredRows();
+    }
+
+    private void ApplyPairingRowUpdate(TableDataRow row, PairingRowUpdate update, bool hasPhotoFolder, bool hasPsdFolder)
+    {
+        // ---- Photo side ----
+        var previousPhoto = row["_MATCHED_PHOTO_PATH"] ?? string.Empty;
+        var photoPath = update.PhotoPath ?? string.Empty;
+        if (!string.IsNullOrWhiteSpace(photoPath))
+        {
+            var photoName = Path.GetFileName(photoPath);
+            var samePhoto = string.Equals(previousPhoto, photoPath, StringComparison.OrdinalIgnoreCase);
+            row.Values["_MATCHED_PHOTO_PATH"] = photoPath;
+            row.MatchedPhoto = photoName;
+            row.MatchCandidate = photoName;
+            if (!samePhoto && !row.IsPhotoManual && !row.IsForced && row.Decision != MatchDecisionStatus.Confirmed)
+            {
+                // Legacy matching fields follow the newly resolved path; confirmed/manual fields are left alone.
+                row.Decision = update.PhotoFileExists ? MatchDecisionStatus.Likely : MatchDecisionStatus.Review;
+                row.MatchScore = 0;
+                row.IsPhotoMatched = update.PhotoFileExists;
+                row.NeedsConfirmation = !update.PhotoFileExists;
+                row.MatchStatus = update.PhotoFileExists
+                    ? WorkflowText("workflowops.status.photo.matched", "Matched")
+                    : WorkflowText("workflowops.status.photo.review", "Needs review");
+                row.MatchNote = update.PhotoFileExists
+                    ? WorkflowText("workflowops.status.photo.noteAutoMatched", "Photo matched automatically")
+                    : WorkflowText("workflowops.status.photo.noteConfirm", "Best candidate; confirmation required");
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(previousPhoto) && (hasPhotoFolder || !File.Exists(previousPhoto)))
+        {
+            // Explicit clear: the scan resolved no photo for this row. Without a photo folder an
+            // existing file on disk is kept so an unrelated scan never wipes a valid selection.
+            row.Values["_MATCHED_PHOTO_PATH"] = string.Empty;
+            row.MatchedPhoto = "-";
+            row.MatchScore = 0;
+            row.IsPhotoMatched = false;
+            row.MatchCandidate = string.Empty;
+            row.NeedsConfirmation = false;
+            if (row.Decision is MatchDecisionStatus.Confirmed or MatchDecisionStatus.Likely
+                or MatchDecisionStatus.Review or MatchDecisionStatus.Ambiguous or MatchDecisionStatus.Conflict)
+            {
+                row.Decision = MatchDecisionStatus.NotFound;
+            }
+            row.MatchStatus = WorkflowText("workflowops.status.photo.notFound", "No match found");
+            row.MatchNote = string.Empty;
+        }
+
+        // ---- PSD side ----
+        var psdPath = update.PsdPath ?? string.Empty;
+        if (!string.IsNullOrWhiteSpace(psdPath))
+        {
+            var psdName = Path.GetFileName(psdPath);
+            row.Values["_MATCHED_PSD_PATH"] = psdPath;
+            row.Values["_MATCHED_PSD_FILE"] = psdName;
+            row.MatchedPsdPath = psdPath;
+            row.MatchedPsd = psdName;
+        }
+        else
+        {
+            var hasChosenPsdPath = !string.IsNullOrWhiteSpace(row.MatchedPsdPath)
+                || !string.IsNullOrWhiteSpace(row["_MATCHED_PSD_PATH"]);
+            var hasFileNameOnly = string.IsNullOrWhiteSpace(row["_MATCHED_PSD_PATH"])
+                && (!string.IsNullOrWhiteSpace(row["_MATCHED_PSD_FILE"])
+                    || (!string.IsNullOrEmpty(row.MatchedPsd) && row.MatchedPsd != "-"));
+            if (hasChosenPsdPath || (hasFileNameOnly && hasPsdFolder))
+            {
+                row.Values["_MATCHED_PSD_PATH"] = string.Empty;
+                row.Values["_MATCHED_PSD_FILE"] = string.Empty;
+                row.MatchedPsdPath = string.Empty;
+                row.MatchedPsd = "-";
+            }
+        }
+
+        // ---- Pairing state/flags ----
+        row.IsPhotoManual = update.IsPhotoManual;
+        row.IsPsdManual = update.IsPsdManual;
+        row.IsPairingSkipped = update.IsSkipped;
+        row.IsPairingSuggested = update.IsSuggested;
+        row.PhotoFileExists = update.PhotoFileExists;
+        row.PsdFileExists = update.PsdFileExists;
+        row.PairingState = update.State;
+        row.PairingDetailKey = update.DetailKey ?? string.Empty;
+        row.PairingDetail = PairingDetailLabel(update.DetailKey ?? string.Empty);
+        row.NotifyPairingChanged();
+    }
+
+    /// <summary>
+    /// Re-runs the pairing analysis in memory against the last folder inventory (no disk enumeration)
+    /// so manual/clear/skip actions update row state, counts and the filter immediately.
+    /// </summary>
+    private void ReanalyzePairing()
+    {
+        MatchedPhotosCount = CountMatchedPhotos();
+        if (Rows.Count == 0)
+        {
+            RefreshPhotoStatusCounts();
+            RefreshFilteredRows();
+            return;
+        }
+
+        var foldersConfigured = !string.IsNullOrWhiteSpace(PhotoFolderPath) || !string.IsNullOrWhiteSpace(MasterPsdFolderPath);
+        if (!_hasScanResults && foldersConfigured)
+        {
+            // Nothing inventoried yet: queue a real scan instead of judging rows against empty file lists.
+            QueuePairingScan();
+            return;
+        }
+
+        var result = PairingStateService.Analyze(Columns.ToList(), Rows.ToList(), _cachedPhotoFiles, _cachedPsdFiles, PhotoFormat);
+        ApplyPairingResult(result);
+    }
+
+    // ---------------------------------------------------------------------
+    // Labels (view + detail text)
+    // ---------------------------------------------------------------------
+
+    public string PairingStateLabel(PairingRowState state) => state switch
+    {
+        PairingRowState.Ready => WorkflowText("workflowops.view.pairStatusReady", "READY"),
+        PairingRowState.Manual => WorkflowText("workflowops.view.pairStatusManual", "CHOSEN MANUALLY"),
+        PairingRowState.Skipped => WorkflowText("workflowops.view.pairStatusSkipped", "SKIPPED"),
+        PairingRowState.NameMismatch => WorkflowText("workflowops.view.pairStatusNameMismatch", "NAME DOESN'T MATCH"),
+        PairingRowState.MissingBoth => WorkflowText("workflowops.view.pairStatusMissingBoth", "PHOTO + PSD MISSING"),
+        PairingRowState.MissingPhoto => WorkflowText("workflowops.view.pairStatusMissingPhoto", "PHOTO MISSING"),
+        PairingRowState.MissingPsd => WorkflowText("workflowops.view.pairStatusMissingPsd", "PSD MISSING"),
+        PairingRowState.DuplicateFile => WorkflowText("workflowops.view.pairStatusDuplicate", "DUPLICATE — PICK FILES"),
+        PairingRowState.AmbiguousFormat => WorkflowText("workflowops.view.pairStatusAmbiguousFormat", "PICK PHOTO FORMAT"),
+        PairingRowState.CountMismatch => WorkflowText("workflowops.view.pairStatusCountMismatch", "COUNTS DIFFER"),
+        PairingRowState.FileMissing => WorkflowText("workflowops.view.pairStatusFileMissing", "FILE NOT FOUND"),
+        PairingRowState.EmptyName => WorkflowText("workflowops.view.pairStatusEmptyName", "NAME EMPTY"),
+        PairingRowState.NeedsTarget => WorkflowText("workflowops.view.pairStatusNeedsTarget", "NEEDS TARGET"),
+        _ => WorkflowText("workflowops.view.pairStatusNone", "NOT CHECKED"),
+    };
+
+    public string PairingDetailLabel(string key)
+    {
+        var token = (key ?? string.Empty).Trim();
+        return token.ToLowerInvariant() switch
+        {
+            "emptyname" => WorkflowText("workflowops.view.pairDetailEmptyName", "Data name cannot be recognized."),
+            "namemismatch" => WorkflowText("workflowops.view.pairDetailNameMismatch", "File name differs from the data. Check it, then press ✓ Use."),
+            "missingboth" => WorkflowText("workflowops.view.pairDetailMissingBoth", "Photo and PSD have not been chosen."),
+            "missingphoto" => WorkflowText("workflowops.view.pairDetailMissingPhoto", "Photo has not been chosen."),
+            "missingpsd" => WorkflowText("workflowops.view.pairDetailMissingPsd", "PSD has not been chosen."),
+            "duplicatefile" => WorkflowText("workflowops.view.pairDetailDuplicate", "Pick photo and PSD manually so duplicate names are not swapped."),
+            "ambiguousformat" => WorkflowText("workflowops.view.pairDetailAmbiguousFormat", "More than one photo format for this name. Pick PNG/JPG/PSD or choose a photo for this row."),
+            "countmismatch" => WorkflowText("workflowops.view.pairDetailCountMismatch", "Data, photo, and PSD counts differ."),
+            "filemissing" => WorkflowText("workflowops.view.pairDetailFileMissing", "The chosen file is no longer at that path."),
+            "ready" => WorkflowText("workflowops.view.pairDetailReady", "Data, photo, and PSD match."),
+            "manual" => WorkflowText("workflowops.view.pairDetailManual", "Chosen files are ready. Click a file name to replace it or × to clear."),
+            "skipped" => WorkflowText("workflowops.view.pairDetailSkipped", "Skipped for this session."),
+            "needstarget" => WorkflowText("workflowops.view.pairDetailNeedsTarget", "Pick the photo target before continuing."),
+            _ => string.Empty,
+        };
+    }
+
+    public string PairingFilterLabel(string key)
+    {
+        var k = (key ?? string.Empty).Trim().ToUpperInvariant();
+        return k switch
+        {
+            "" or "SEMUA" => WorkflowText("workflow.view.filterAll", "All"),
+            "BISA_DIJALANKAN" => WorkflowText("workflow.view.filterRunnable", "Ready to run"),
+            "NAMA_BELUM_COCOK" => WorkflowText("workflow.view.filterNameMismatch", "Name doesn't match"),
+            "FOTO_PSD_HILANG" => WorkflowText("workflow.view.filterBothMissing", "No photo + PSD"),
+            "FOTO_HILANG" => WorkflowText("workflow.view.filterPhotoMissing", "No photo"),
+            "PSD_HILANG" => WorkflowText("workflow.view.filterPsdMissing", "No PSD"),
+            "DUPLIKAT" => WorkflowText("workflow.view.filterDuplicate", "Duplicate — pick files"),
+            "PILIH_FORMAT_FOTO" => WorkflowText("workflow.view.filterFormat", "Pick photo format"),
+            "JUMLAH_BERBEDA" => WorkflowText("workflow.view.filterCountMismatch", "Counts differ"),
+            "TIDAK_DITEMUKAN" => WorkflowText("workflow.view.filterFileMissing", "File not found"),
+            "NAMA_KOSONG" => WorkflowText("workflow.view.filterEmptyName", "Name empty"),
+            "DILEWATI" => WorkflowText("workflow.view.filterSkipped", "Skipped"),
+            "DIPILIH_MANUAL" => WorkflowText("workflow.view.filterManual", "Chosen manually"),
+            "GANDA" => WorkflowText("workflow.view.filterAmbiguous", "Ambiguous / duplicate"),
+            "REVIEW" => WorkflowText("workflow.view.filterReview", "Needs review"),
+            "COCOK" => WorkflowText("workflow.matched", "Matched"),
+            "BELUM" => WorkflowText("workflow.view.filterMissing", "No photo"),
+            _ => key ?? string.Empty,
+        };
+    }
+
+    // ---------------------------------------------------------------------
+    // Search column scope
+    // ---------------------------------------------------------------------
+
+    private void RebuildSearchColumnItems()
+    {
+        var items = new List<string>(Columns.Count + 1)
+        {
+            WorkflowText("workflow.view.searchAllColumns", "All columns")
+        };
+        items.AddRange(Columns);
+
+        _updatingSearchColumns = true;
+        try
+        {
+            var same = SearchColumnItems.Count == items.Count;
+            if (same)
+            {
+                for (var i = 0; i < items.Count; i++)
+                {
+                    if (!string.Equals(SearchColumnItems[i], items[i], StringComparison.Ordinal))
+                    {
+                        same = false;
+                        break;
+                    }
+                }
+            }
+            if (!same)
+            {
+                SearchColumnItems.Clear();
+                foreach (var item in items) SearchColumnItems.Add(item);
+            }
+
+            // Keep the previously selected column when it still exists in the (new) column list.
+            var index = 0;
+            if (Columns.Count > 0 && !string.IsNullOrEmpty(_searchColumn))
+            {
+                var colIndex = Columns.IndexOf(_searchColumn);
+                if (colIndex >= 0) index = colIndex + 1;
+            }
+
+            if (SearchColumnIndex != index)
+            {
+                _searchColumnIndex = index;
+                OnPropertyChanged(nameof(SearchColumnIndex));
+            }
+
+            // While Columns is temporarily empty (Clear + refill) keep the remembered name so a
+            // sheet switch can restore the selection once the columns are back.
+            if (Columns.Count > 0)
+            {
+                var resolved = index > 0 ? Columns[index - 1] : string.Empty;
+                if (!string.Equals(_searchColumn, resolved, StringComparison.Ordinal))
+                {
+                    _searchColumn = resolved;
+                    OnPropertyChanged(nameof(SearchColumn));
+                }
+            }
+        }
+        finally
+        {
+            _updatingSearchColumns = false;
+        }
+    }
+
+    partial void OnSearchColumnIndexChanged(int value)
+    {
+        if (_updatingSearchColumns) return;
+        var idx = value;
+        if (idx < 0 || idx > Columns.Count) idx = 0;
+        if (idx != value)
+        {
+            SearchColumnIndex = idx;
+            return;
+        }
+
+        var column = idx > 0 ? Columns[idx - 1] : string.Empty;
+        if (!string.Equals(_searchColumn, column, StringComparison.Ordinal))
+        {
+            _searchColumn = column;
+            OnPropertyChanged(nameof(SearchColumn));
+        }
+        RefreshFilteredRows();
+    }
+
+    partial void OnSearchColumnChanged(string value)
+    {
+        if (_updatingSearchColumns) return;
+        var idx = 0;
+        if (!string.IsNullOrWhiteSpace(value))
+        {
+            var colIndex = Columns.IndexOf(value);
+            if (colIndex >= 0) idx = colIndex + 1;
+        }
+        if (SearchColumnIndex != idx)
+        {
+            _updatingSearchColumns = true;
+            try { SearchColumnIndex = idx; }
+            finally { _updatingSearchColumns = false; }
+        }
+        if (idx == 0 && !string.IsNullOrWhiteSpace(value))
+        {
+            _searchColumn = string.Empty;
+            OnPropertyChanged(nameof(SearchColumn));
+        }
+        RefreshFilteredRows();
+    }
+
+
+    public void RefreshFilteredRows()
+    {
+        _liveFilterDebounce.Cancel();
+        var term = (SearchFilter ?? string.Empty).Trim();
+        var filter = PhotoStatusFilter ?? "SEMUA";
+        var matched = new List<TableDataRow>(Rows.Count);
+
+        foreach (var row in Rows)
+        {
+            if (filter != "SEMUA" && !RowMatchesPhotoFilter(row, filter)) continue;
+            if (!string.IsNullOrEmpty(term) && !RowMatchesSearch(row, term)) continue;
+            matched.Add(row);
+        }
+
+        // Avoid a full DataGrid reset when the visible row references did not change.
+        if (FilteredRows.Count == matched.Count)
+        {
+            var unchanged = true;
+            for (var i = 0; i < matched.Count; i++)
+            {
+                if (!ReferenceEquals(FilteredRows[i], matched[i]))
+                {
+                    unchanged = false;
+                    break;
+                }
+            }
+            if (unchanged) return;
+        }
+
+        // One Reset notification instead of Clear + N Add events per keystroke.
+        FilteredRows.ReplaceAll(matched);
+    }
+
+    private bool RowMatchesSearch(TableDataRow row, string term)
+    {
+        var column = SearchColumn;
+        if (!string.IsNullOrEmpty(column) && Columns.Contains(column))
+        {
+            // Single-column scope: only the selected real data column (never hidden "_" keys, never RowNumber).
+            var cell = row[column];
+            return !string.IsNullOrEmpty(cell)
+                && cell.Contains(term, StringComparison.OrdinalIgnoreCase);
+        }
+
+        if (row.RowNumber.ToString(CultureInfo.InvariantCulture)
+            .Contains(term, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        // All-columns scope: row number + every real data column only; hidden pairing keys
+        // (_MATCHED_PHOTO_PATH, _MATCHED_PSD_FILE, ...) live in Values but are never searched.
+        var columns = Columns;
+        for (var i = 0; i < columns.Count; i++)
+        {
+            var val = row[columns[i]];
+            if (!string.IsNullOrEmpty(val)
+                && val.Contains(term, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Re-applies an active live filter after a two-way bound cell was edited.
+    /// No-op when no search/photo filter is active.
+    /// </summary>
+    public void ScheduleFilterRefresh()
+    {
+        if (HasActiveFilter) _liveFilterDebounce.Schedule();
+    }
+
+    /// <summary>
+    /// Filter key → row predicate. Uses only cached row state (PairingState + cached existence flags);
+    /// no File.Exists in this pass. Rows not yet evaluated by a scan fall back to legacy classification.
+    /// </summary>
     private static bool RowMatchesPhotoFilter(TableDataRow row, string filter)
     {
-        var st = ClassifyPhotoStatus(row);
-        switch (filter)
+        var key = (filter ?? "SEMUA").Trim().ToUpperInvariant();
+        if (key.Length == 0 || key == "SEMUA") return true;
+
+        var state = row.PairingState;
+        if (state == PairingRowState.None)
         {
-            case "REVIEW": return st == "REVIEW" || st == "HILANG";
-            case "GANDA": return st == "GANDA";
-            case "COCOK": return st == "COCOK";
-            case "BELUM": return st == "BELUM";
-            default: return true;
+            var legacy = ClassifyPhotoStatus(row);
+            return key switch
+            {
+                "REVIEW" => legacy is "REVIEW" or "HILANG",
+                "GANDA" => legacy == "GANDA",
+                "COCOK" => legacy == "COCOK",
+                "BELUM" => legacy == "BELUM",
+                "BISA_DIJALANKAN" => legacy == "COCOK",
+                "DUPLIKAT" => legacy == "GANDA",
+                "TIDAK_DITEMUKAN" or "HILANG" => legacy == "HILANG",
+                "DILEWATI" => row.IsPairingSkipped,
+                "NAMA_BELUM_COCOK" => legacy == "REVIEW",
+                "FOTO_PSD_HILANG" or "FOTO_HILANG" or "PSD_HILANG" or "NAMA_KOSONG" => legacy == "BELUM",
+                "PILIH_FORMAT_FOTO" or "JUMLAH_BERBEDA" => false,
+                _ => false,
+            };
         }
+
+        return key switch
+        {
+            "BISA_DIJALANKAN" => row.IsPairingRunnable,
+            "DIPILIH_MANUAL" => state == PairingRowState.Manual,
+            "NAMA_BELUM_COCOK" => state == PairingRowState.NameMismatch,
+            "FOTO_PSD_HILANG" => state == PairingRowState.MissingBoth,
+            "FOTO_HILANG" => state == PairingRowState.MissingPhoto,
+            "PSD_HILANG" => state == PairingRowState.MissingPsd,
+            "DUPLIKAT" => state == PairingRowState.DuplicateFile,
+            "PILIH_FORMAT_FOTO" => state == PairingRowState.AmbiguousFormat,
+            "JUMLAH_BERBEDA" => state == PairingRowState.CountMismatch,
+            "TIDAK_DITEMUKAN" or "HILANG" => state == PairingRowState.FileMissing,
+            "NAMA_KOSONG" => state == PairingRowState.EmptyName,
+            "DILEWATI" => state == PairingRowState.Skipped,
+            "REVIEW" => state is PairingRowState.NameMismatch or PairingRowState.AmbiguousFormat
+                or PairingRowState.CountMismatch or PairingRowState.MissingBoth
+                or PairingRowState.MissingPhoto or PairingRowState.MissingPsd
+                or PairingRowState.FileMissing or PairingRowState.EmptyName
+                or PairingRowState.NeedsTarget,
+            "GANDA" => state == PairingRowState.DuplicateFile,
+            "COCOK" => state is PairingRowState.Ready or PairingRowState.Manual,
+            "BELUM" => state is PairingRowState.EmptyName or PairingRowState.MissingBoth
+                or PairingRowState.MissingPhoto or PairingRowState.MissingPsd
+                or PairingRowState.FileMissing,
+            _ => false,
+        };
     }
 
     partial void OnPhotoStatusFilterChanged(string value)
     {
+        OnPropertyChanged(nameof(HasActiveFilter));
         RefreshFilteredRows();
     }
 
     partial void OnSearchFilterChanged(string value)
     {
-        RefreshFilteredRows();
+        // Keep the TextBox binding immediate, but coalesce the expensive grid refresh.
+        // Clearing the query applies at once so removing the last character feels instant.
+        if (string.IsNullOrWhiteSpace(value))
+            RefreshFilteredRows();
+        else
+            _liveFilterDebounce.Schedule();
     }
 
     partial void OnCurrentSheetIndexChanged(int value)
@@ -542,12 +1502,13 @@ public partial class MantraDataViewModel : ObservableObject
         _activeSheetIndex = index;
 
         TotalRows = Rows.Count; HasData = Rows.Count > 0;
-        StatusMessage = "Menampilkan sheet: " + target.Name + " (" + TotalRows + " baris)";
+        StatusMessage = WorkflowText("workflowops.status.dynamic.17", "Displaying sheet: {0} ({1} rows)", target.Name, TotalRows);
+        RefreshPhotoStatusCounts();
         RefreshFilteredRows();
 
-        if (!string.IsNullOrWhiteSpace(PhotoFolderPath) && Directory.Exists(PhotoFolderPath))
+        if (!string.IsNullOrWhiteSpace(PhotoFolderPath) || !string.IsNullOrWhiteSpace(MasterPsdFolderPath))
         {
-            _ = AutoMatchPhotosAsync();
+            QueuePairingScan();
         }
     }
 
@@ -565,29 +1526,9 @@ public partial class MantraDataViewModel : ObservableObject
         CurrentSheetIndex = (CurrentSheetIndex - 1 + SheetNames.Count) % SheetNames.Count;
     }
 
-    private static TableDataRow CloneSheetRow(TableDataRow source) => new()
-    {
-        RowNumber = source.RowNumber,
-        IsSelected = source.IsSelected,
-        TagColor = source.TagColor,
-        MatchedPhoto = source.MatchedPhoto,
-        MatchScore = source.MatchScore,
-        IsPhotoMatched = source.IsPhotoMatched,
-        MatchStatus = source.MatchStatus,
-        MatchNote = source.MatchNote,
-        MatchCandidate = source.MatchCandidate,
-        IsForced = source.IsForced,
-        Status = source.Status,
-        Note = source.Note,
-        MatchReason = source.MatchReason,
-        Confidence = source.Confidence,
-        SourceRowId = source.SourceRowId,
-        RawName = source.RawName,
-        CleanName = source.CleanName,
-        Decision = source.Decision,
-        NeedsConfirmation = source.NeedsConfirmation,
-        Values = new Dictionary<string, string>(source.Values)
-    };
+    // Full row copy: keeps every legacy photo field AND every pairing-layer field so a
+    // sheet switch / undo never drops pairing metadata.
+    private static TableDataRow CloneSheetRow(TableDataRow source) => TableSnapshot.RowSnap.From(source).ToRow();
 
     public async Task LoadFileByPathAsync(string path)
     {
@@ -595,7 +1536,7 @@ public partial class MantraDataViewModel : ObservableObject
         if (IsLoading) return;
 
         IsLoading = true;
-        StatusMessage = $"Membaca {Path.GetFileName(path)}...";
+        StatusMessage = WorkflowText("workflowops.status.dynamic.18", "Reading {0}…", Path.GetFileName(path));
 
         try
         {
@@ -620,8 +1561,8 @@ public partial class MantraDataViewModel : ObservableObject
                     return $"• {sheet.Name}: {preview}";
                 }));
                 var decision = await RequestConfirmFunc(
-                    "Header belum dapat dipastikan",
-                    $"Header yang dapat dikenali tidak ditemukan pada sheet berikut:\n{examples}\n\nYa: gunakan baris pertama berisi sebagai header (baris tersebut tidak menjadi data).\nTidak: pilihan aman—pertahankan semua baris sebagai data dengan nama kolom generik.");
+                    WorkflowText("workflowops.dialogvm.unrecognizedHeadersTitle", "Headers need review"),
+                    WorkflowText("workflowops.dialogvm.unrecognizedHeadersBody", "No recognizable headers were found on these sheets:\n{0}\n\nYes: use the first non-empty row as the header (it will not be included as data).\nNo: keep every row as data and use generic column names.", examples));
                 if (decision)
                 {
                     choseHeaderForUnrecognizedSheets = true;
@@ -667,24 +1608,24 @@ public partial class MantraDataViewModel : ObservableObject
             TotalRows = Rows.Count;
             HasData = Rows.Count > 0;
             var reviewCount = _allSheets.Count(sheet => sheet.NeedsHeaderChoice);
-            StatusMessage = $"Berhasil memuat {TotalRows} baris dari {Path.GetFileName(path)}";
+            StatusMessage = WorkflowText("workflowops.status.dynamic.19", "Loaded {0} rows from {1}", TotalRows, Path.GetFileName(path));
             if (reviewCount > 0)
-                StatusMessage += $". Header belum dikenali pada {reviewCount} sheet; semua baris dipertahankan dengan kolom generik—periksa atau ganti nama kolom.";
+                StatusMessage += " " + WorkflowText("workflowops.status.dynamic.20", "Headers were not recognized on {0} sheets; all rows were kept with generic columns—review or rename the columns.", reviewCount);
             else if (choseHeaderForUnrecognizedSheets)
-                StatusMessage += ". Baris pertama digunakan sebagai header sesuai pilihan.";
+                StatusMessage += " " + WorkflowText("workflowops.status.dynamic.21", "The first row was used as the header as requested.");
             if (_allSheets.Any(sheet => sheet.Columns.Any(column => column.StartsWith("Catatan Impor", StringComparison.OrdinalIgnoreCase))))
-                StatusMessage += " Teks sebelum header disimpan di kolom Catatan Impor.";
+                StatusMessage += " " + WorkflowText("workflowops.status.dynamic.22", "Text before the header was saved in the Import Notes column.");
             RefreshFilteredRows();
             RefreshPhotoStatusCounts();
 
-            if (!string.IsNullOrWhiteSpace(PhotoFolderPath) && Directory.Exists(PhotoFolderPath))
-                _ = AutoMatchPhotosAsync();
+            if (!string.IsNullOrWhiteSpace(PhotoFolderPath) || !string.IsNullOrWhiteSpace(MasterPsdFolderPath))
+                QueuePairingScan();
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Gagal memuat file: {ex.Message}";
+            StatusMessage = WorkflowText("workflowops.status.dynamic.23", "Failed to load file: {0}", ex.Message);
             if (RequestAlertFunc != null)
-                await RequestAlertFunc("BDater Error", $"Error saat membuka file:\n{ex.Message}");
+                await RequestAlertFunc(WorkflowText("workflowops.dialogvm.loadErrorTitle", "File load error"), WorkflowText("workflowops.dialogvm.loadErrorBody", "Could not open the file:\n{0}", ex.Message));
         }
         finally
         {
@@ -698,21 +1639,37 @@ public partial class MantraDataViewModel : ObservableObject
         if (Rows.Count == 0 || string.IsNullOrEmpty(CurrentFilePath))
         {
             if (RequestAlertFunc != null)
-                await RequestAlertFunc("Peringatan", "Belum ada data tabel untuk diekspor.");
+                await RequestAlertFunc(WorkflowText("workflowops.dialogvm.noExportDataTitle", "No data to export"), WorkflowText("workflowops.dialogvm.noExportDataBody", "There is no table data to export yet."));
             return;
         }
 
         try
         {
-            var outPath = _excelService.ExportToDater(CurrentFilePath, Columns.ToList(), Rows.ToList());
-            StatusMessage = $"Data berhasil diekspor ke folder DATER: {Path.GetFileName(outPath)}";
+            var sheets = _allSheets.ToList();
+            if (sheets.Count == 0)
+            {
+                sheets.Add(new SheetResult("Sheet1", Columns.ToList(), Rows.Select(CloneSheetRow).ToList()));
+            }
+            else if (_activeSheetIndex >= 0 && _activeSheetIndex < sheets.Count)
+            {
+                // Flush the live active sheet (including edits not yet committed by a sheet switch)
+                // before writing every sheet to DATER/<name>-DATER.xlsx.
+                sheets[_activeSheetIndex] = sheets[_activeSheetIndex] with
+                {
+                    Columns = Columns.ToList(),
+                    Rows = Rows.Select(CloneSheetRow).ToList()
+                };
+            }
+
+            var outPath = _excelService.SaveToDater(CurrentFilePath, sheets);
+            StatusMessage = WorkflowText("workflowops.status.dynamic.24", "Data exported to the DATER folder: {0}", Path.GetFileName(outPath));
             if (RequestAlertFunc != null)
-                await RequestAlertFunc("Export DATER Sukses", $"Export berhasil disimpan ke:\n{outPath}");
+                await RequestAlertFunc(WorkflowText("workflowops.dialogvm.exportDaterSuccessTitle", "DATER export complete"), WorkflowText("workflowops.dialogvm.exportDaterSuccessBody", "The export was saved to:\n{0}", outPath));
         }
         catch (Exception ex)
         {
             if (RequestAlertFunc != null)
-                await RequestAlertFunc("Error Export", $"Gagal export ke DATER: {ex.Message}");
+                await RequestAlertFunc(WorkflowText("workflowops.dialogvm.exportDaterErrorTitle", "DATER export error"), WorkflowText("workflowops.dialogvm.exportDaterErrorBody", "Could not export to DATER: {0}", ex.Message));
         }
     }
 
@@ -734,14 +1691,14 @@ public partial class MantraDataViewModel : ObservableObject
                     _excelService.ExportToXlsx(savePath, Columns.ToList(), Rows.ToList());
                     break;
             }
-            StatusMessage = $"Export berhasil: {Path.GetFileName(savePath)}";
+            StatusMessage = WorkflowText("workflowops.status.dynamic.25", "Export complete: {0}", Path.GetFileName(savePath));
             if (RequestAlertFunc != null)
-                await RequestAlertFunc("Export Sukses", $"Data berhasil diekspor ke:\n{savePath}");
+                await RequestAlertFunc(WorkflowText("workflowops.dialogvm.exportSuccessTitle", "Export complete"), WorkflowText("workflowops.dialogvm.exportSuccessBody", "The data was exported to:\n{0}", savePath));
         }
         catch (Exception ex)
         {
             if (RequestAlertFunc != null)
-                await RequestAlertFunc("Error Export", $"Gagal melakukan export:\n{ex.Message}");
+                await RequestAlertFunc(WorkflowText("workflowops.dialogvm.exportErrorTitle", "Export error"), WorkflowText("workflowops.dialogvm.exportErrorBody", "Could not export the data:\n{0}", ex.Message));
         }
     }
 
@@ -765,7 +1722,7 @@ public partial class MantraDataViewModel : ObservableObject
                 }
             }
         }
-        StatusMessage = $"Mengubah {list.Count} baris ke Title Case.";
+        StatusMessage = WorkflowText("workflowops.status.dynamic.26", "Converting {0} rows to title case.", list.Count);
     }
 
     public void TransformCells(IEnumerable<(TableDataRow Row, string Column)> cells, Func<string, string, string> transform, string doneMessage)
@@ -792,7 +1749,7 @@ public partial class MantraDataViewModel : ObservableObject
     {
         if (Rows.Count == 0)
         {
-            StatusMessage = "Belum ada data untuk dirapikan.";
+            StatusMessage = WorkflowText("workflowops.status.static.02", "There is no data to clean up yet.");
             return;
         }
 
@@ -840,7 +1797,7 @@ public partial class MantraDataViewModel : ObservableObject
             _skipUndo = false;
         }
 
-        StatusMessage = $"Seluruh data dirapikan untuk {DataJobKindInfo.Label(JobKind)}." +
+        StatusMessage = WorkflowText("workflowops.status.dynamic.27", "All data was cleaned up for {0}.", DataJobKindInfo.Label(JobKind)) +
             (mappingWarning.Length > 0 ? $" {mappingWarning}" : string.Empty);
         RefreshFilteredRows();
     }
@@ -861,7 +1818,7 @@ public partial class MantraDataViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(targetColumn) || !Columns.Contains(targetColumn))
         {
-            StatusMessage = "Pilih kolom tujuan transformasi terlebih dahulu.";
+            StatusMessage = WorkflowText("workflowops.status.static.03", "Choose a target column for the transformation first.");
             return new QuickTransformResult(0, 0);
         }
 
@@ -884,7 +1841,7 @@ public partial class MantraDataViewModel : ObservableObject
                 row[targetColumn] = value;
         }
 
-        StatusMessage = $"{label} ({targetColumn}): {updates.Count} diubah, {skipped} dilewati (kosong/tidak cocok).";
+        StatusMessage = WorkflowText("workflowops.status.dynamic.28", "{0} ({1}): {2} changed, {3} skipped (empty/no match).", label, targetColumn, updates.Count, skipped);
         return new QuickTransformResult(updates.Count, skipped);
     }
 
@@ -898,7 +1855,7 @@ public partial class MantraDataViewModel : ObservableObject
         {
             row[targetColumn] = ExcelParserService.FormatIndonesianDate(row[targetColumn], formatType);
         }
-        StatusMessage = $"Format tanggal ({formatType}) diterapkan pada kolom {targetColumn}.";
+        StatusMessage = WorkflowText("workflowops.status.dynamic.29", "Date format ({0}) applied to column {1}.", formatType, targetColumn);
     }
 
     public void ApplyPhonePrefix(IEnumerable<TableDataRow> selectedRows, string targetColumn)
@@ -909,7 +1866,7 @@ public partial class MantraDataViewModel : ObservableObject
         PushUndo();
         foreach (var row in list)
             row[targetColumn] = YearbookLayoutService.CleanPhone(row[targetColumn]);
-        StatusMessage = $"Nomor HP dirapikan di kolom {targetColumn}.";
+        StatusMessage = WorkflowText("workflowops.status.dynamic.30", "Phone numbers cleaned in column {0}.", targetColumn);
     }
 
     public void CustomMergeColumns(IReadOnlyList<string> cols, string mergeFormat, string separator, string newColName, bool deleteSource = true)
@@ -968,7 +1925,7 @@ public partial class MantraDataViewModel : ObservableObject
         }
 
         var srcLabel = string.Join(" + ", cols);
-        StatusMessage = $"Kolom '{newColName}' berhasil digabungkan dari: {srcLabel}.";
+        StatusMessage = WorkflowText("workflowops.status.dynamic.31", "Column '{0}' was merged from: {1}.", newColName, srcLabel);
         RefreshFilteredRows();
     }
 
@@ -978,7 +1935,7 @@ public partial class MantraDataViewModel : ObservableObject
         if (Rows.Count == 0 || Columns.Count == 0)
         {
             if (RequestAlertFunc != null)
-                await RequestAlertFunc("Info", "Tidak ada data untuk ditransformasi. Buka file terlebih dahulu.");
+                await RequestAlertFunc(WorkflowText("workflowops.dialogvm.noTransformDataTitle", "No data"), WorkflowText("workflowops.dialogvm.noTransformDataBody", "There is no data to transform. Open a file first."));
             return;
         }
 
@@ -1013,12 +1970,12 @@ public partial class MantraDataViewModel : ObservableObject
                 result.Layers);
             ReplaceTable(newHeaders, newRows);
             var names = string.Join(", ", result.Layers.Select(l => l.Name));
-            StatusMessage = $"Kolom hasil diterapkan: {names}. {newRows.Count} baris hasil.";
+            StatusMessage = WorkflowText("workflowops.status.dynamic.32", "Result columns applied: {0}. {1} result rows.", names, newRows.Count);
         }
         catch (Exception ex)
         {
             if (RequestAlertFunc != null)
-                await RequestAlertFunc("Error", $"Error transformasi: {ex.Message}");
+                await RequestAlertFunc(WorkflowText("workflowops.dialogvm.transformErrorTitle", "Transformation error"), WorkflowText("workflowops.dialogvm.transformErrorBody", "The transformation failed: {0}", ex.Message));
         }
     }
 
@@ -1028,7 +1985,7 @@ public partial class MantraDataViewModel : ObservableObject
         if (Rows.Count == 0)
         {
             if (RequestAlertFunc != null)
-                await RequestAlertFunc("Info", "Tidak ada data untuk dibersihkan. Buka file terlebih dahulu.");
+                await RequestAlertFunc(WorkflowText("workflowops.dialogvm.noCleanupDataTitle", "No data"), WorkflowText("workflowops.dialogvm.noCleanupDataBody", "There is no data to clean up. Open a file first."));
             return;
         }
 
@@ -1079,13 +2036,13 @@ public partial class MantraDataViewModel : ObservableObject
                 r.RowNumber = num++;
 
             TotalRows = Rows.Count; HasData = Rows.Count > 0;
-            StatusMessage = $"Pembersihan data diterapkan: {result.SelectedCodes.Count} tindakan.";
+            StatusMessage = WorkflowText("workflowops.status.dynamic.33", "Data cleanup applied: {0} actions.", result.SelectedCodes.Count);
             RefreshFilteredRows();
         }
         catch (Exception ex)
         {
             if (RequestAlertFunc != null)
-                await RequestAlertFunc("Error", $"Error pembersihan: {ex.Message}");
+                await RequestAlertFunc(WorkflowText("workflowops.dialogvm.cleanupErrorTitle", "Cleanup error"), WorkflowText("workflowops.dialogvm.cleanupErrorBody", "Cleanup failed: {0}", ex.Message));
         }
     }
 
@@ -1098,9 +2055,12 @@ public partial class MantraDataViewModel : ObservableObject
 
         // RangeObservableCollection: Bulk replace (single notification)
         Rows.ReplaceAll(newRows);
+        _hasScanResults = false;
+        _pairingScanVersion++; // in-flight scan results reference the old row objects
 
         TotalRows = Rows.Count;
         HasData = Rows.Count > 0;
+        RefreshPhotoStatusCounts();
         RefreshFilteredRows();
     }
 
@@ -1152,17 +2112,13 @@ public partial class MantraDataViewModel : ObservableObject
         _transformPreviewBase = null;
         TotalRows = Rows.Count;
         HasData = Rows.Count > 0;
+        RefreshPhotoStatusCounts();
         RefreshFilteredRows();
     }
 
     private static (List<string> Headers, List<TableDataRow> Rows) SnapshotToTable(TableSnapshot snapshot)
     {
-        var rows = snapshot.Rows.Select(s => new TableDataRow
-        {
-            RowNumber = s.RowNumber,
-            TagColor = s.TagColor,
-            Values = new Dictionary<string, string>(s.Values)
-        }).ToList();
+        var rows = snapshot.Rows.Select(s => s.ToRow()).ToList();
         return (snapshot.Columns.ToList(), rows);
     }
 
@@ -1173,7 +2129,7 @@ public partial class MantraDataViewModel : ObservableObject
         if (Columns.Contains(newColName))
         {
             if (RequestAlertFunc != null)
-                _ = RequestAlertFunc("Perhatian", $"Kolom dengan nama '{newColName}' sudah ada.");
+                _ = RequestAlertFunc(WorkflowText("workflowops.dialogvm.duplicateColumnTitle", "Column already exists"), WorkflowText("workflowops.dialogvm.duplicateColumnBody", "A column named '{0}' already exists.", newColName));
             return;
         }
 
@@ -1193,7 +2149,7 @@ public partial class MantraDataViewModel : ObservableObject
             row[newColName] = string.Empty;
         }
 
-        StatusMessage = $"Kolom '{newColName}' berhasil ditambahkan.";
+        StatusMessage = WorkflowText("workflowops.status.dynamic.34", "Column '{0}' added.", newColName);
     }
 
     public void MoveColumn(string colName, int direction)
@@ -1207,7 +2163,7 @@ public partial class MantraDataViewModel : ObservableObject
 
         PushUndo();
         Columns.Move(curIdx, newIdx);
-        StatusMessage = $"Kolom '{colName}' dipindahkan ke posisi {newIdx + 1}.";
+        StatusMessage = WorkflowText("workflowops.status.dynamic.35", "Column '{0}' moved to position {1}.", colName, newIdx + 1);
     }
 
     public void ReorderColumns(IEnumerable<string> newOrder)
@@ -1254,7 +2210,7 @@ public partial class MantraDataViewModel : ObservableObject
             row[newName] = val;
         }
 
-        StatusMessage = $"Kolom '{oldName}' diubah menjadi '{newName}'.";
+        StatusMessage = WorkflowText("workflowops.status.dynamic.36", "Column '{0}' renamed to '{1}'.", oldName, newName);
     }
 
     public void DeleteColumn(string colName)
@@ -1269,7 +2225,7 @@ public partial class MantraDataViewModel : ObservableObject
             row.Values.Remove(colName);
         }
 
-        StatusMessage = $"Kolom '{colName}' berhasil dihapus.";
+        StatusMessage = WorkflowText("workflowops.status.dynamic.37", "Column '{0}' deleted.", colName);
     }
 
     public void SetRowHighlight(IEnumerable<TableDataRow> selectedRows, string colorHex)
@@ -1279,7 +2235,7 @@ public partial class MantraDataViewModel : ObservableObject
         {
             row.TagColor = colorHex;
         }
-        StatusMessage = $"{list.Count} baris diberi tanda warna.";
+        StatusMessage = WorkflowText("workflowops.status.dynamic.38", "Color highlight applied to {0} rows.", list.Count);
     }
 
     public void ClearRowHighlight(IEnumerable<TableDataRow> selectedRows)
@@ -1289,7 +2245,7 @@ public partial class MantraDataViewModel : ObservableObject
         {
             row.TagColor = "#00000000";
         }
-        StatusMessage = $"Warna sorotan dibersihkan dari {list.Count} baris.";
+        StatusMessage = WorkflowText("workflowops.status.dynamic.39", "Color highlights cleared from {0} rows.", list.Count);
     }
 
     public void DeleteRows(IEnumerable<TableDataRow> selectedRows)
@@ -1310,7 +2266,9 @@ public partial class MantraDataViewModel : ObservableObject
         }
 
         TotalRows = Rows.Count; HasData = Rows.Count > 0;
-        StatusMessage = $"{list.Count} baris dihapus dari tabel.";
+        StatusMessage = WorkflowText("workflowops.status.dynamic.40", "{0} rows deleted from the table.", list.Count);
+        MatchedPhotosCount = CountMatchedPhotos();
+        RefreshPhotoStatusCounts();
         RefreshFilteredRows();
     }
 
@@ -1320,13 +2278,14 @@ public partial class MantraDataViewModel : ObservableObject
         if (Rows.Count == 0)
         {
             if (RequestAlertFunc != null)
-                await RequestAlertFunc("Peringatan", "Data tabel masih kosong.");
+                await RequestAlertFunc(WorkflowText("workflowops.dialogvm.emptyTableTitle", "No data"), WorkflowText("workflowops.dialogvm.emptyTableBody", "The table is empty."));
             return;
         }
 
         string psdDir = string.Empty;
         string photoDir = string.Empty;
         bool isRevision = false;
+        bool useDirectRender = false;
         List<string> revisionFields = new();
 
         if (RequestProcessPsdDialogFunc != null)
@@ -1337,6 +2296,7 @@ public partial class MantraDataViewModel : ObservableObject
 
             psdDir = res.PsdFolder;
             isRevision = res.IsRevision;
+            useDirectRender = res.UseDirectRender;
             revisionFields = res.RevisionFields ?? new List<string>();
 
             if (isRevision)
@@ -1362,6 +2322,12 @@ public partial class MantraDataViewModel : ObservableObject
         }
         _settings.Save();
 
+        if (!isRevision && useDirectRender)
+        {
+            await ProcessDirectRenderAsync(psdDir, photoDir);
+            return;
+        }
+
         IsLoading = true;
         StatusMessage = isRevision
             ? "Menganalisis template PSD untuk revisi..."
@@ -1376,6 +2342,7 @@ public partial class MantraDataViewModel : ObservableObject
         {
             // Snapshot Rows ke list lokal agar aman diakses dari background thread
             var rowsSnapshot = Rows.ToList();
+            var columnsSnapshot = Columns.ToList();
 
             // Semua kalkulasi matching di background thread — JANGAN set ObservableProperty dari sini
                 var matchResults = await Task.Run(() =>
@@ -1392,13 +2359,12 @@ public partial class MantraDataViewModel : ObservableObject
 
                 int matchCount = 0;
                     var results = new List<(int idx, string matchedPhoto, int matchScore, bool isPassed, string matchedPhotoPath, string status, string note, string candidate, MatchDecisionStatus decision)>(rowsSnapshot.Count);
-                var nameHeaders = new[] { "NAMA", "NAMA LENGKAP", "NAMA SISWA", "NAMA GURU", "NAMA PESERTA DIDIK", "STUDENT NAME" };
 
                 string ExtractRowName(TableDataRow r)
                 {
-                    foreach (var column in Columns)
+                    foreach (var column in columnsSnapshot)
                     {
-                        if (!nameHeaders.Contains(column.Trim(), StringComparer.OrdinalIgnoreCase)) continue;
+                        if (!NameHeaders.Contains(column.Trim(), StringComparer.OrdinalIgnoreCase)) continue;
                         var value = r[column];
                         if (!string.IsNullOrWhiteSpace(value))
                             return PhotoMatcherService.ExtractNameFromCell(value);
@@ -1406,13 +2372,37 @@ public partial class MantraDataViewModel : ObservableObject
                     return string.Empty;
                 }
 
+                // PSD manual/terkonfirmasi yang masih ada dan berada di folder PSD yang dipilih:
+                // jangan ditimpa heuristik, dan file-nya tidak boleh diberikan ke baris lain.
+                // (JSX mencocokkan _MATCHED_PSD_FILE di dalam psd_dir, jadi hanya pilihan dari folder ini yang berlaku.)
+                var manualPsdByRow = new Dictionary<int, string>();
+                var reservedPsdNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                for (int i = 0; i < rowsSnapshot.Count; i++)
+                {
+                    var r = rowsSnapshot[i];
+                    if (r.IsPairingSkipped) continue;
+                    if (!r.IsPsdManual && r.Decision != MatchDecisionStatus.Confirmed) continue;
+                    var chosenPsd = !string.IsNullOrWhiteSpace(r.MatchedPsdPath) ? r.MatchedPsdPath : r["_MATCHED_PSD_PATH"] ?? string.Empty;
+                    if (string.IsNullOrWhiteSpace(chosenPsd) || !File.Exists(chosenPsd)) continue;
+                    var chosenName = Path.GetFileName(chosenPsd);
+                    if (!psdFiles.Any(p => string.Equals(Path.GetFileName(p), chosenName, StringComparison.OrdinalIgnoreCase))) continue;
+                    manualPsdByRow[i] = chosenPsd;
+                    reservedPsdNames.Add(chosenName);
+                }
+
                 for (int i = 0; i < rowsSnapshot.Count; i++)
                 {
                     var row = rowsSnapshot[i];
-                    var name = string.Empty;
-                    foreach (var column in Columns)
+                    if (row.IsPairingSkipped)
                     {
-                        if (!nameHeaders.Contains(column.Trim(), StringComparer.OrdinalIgnoreCase)) continue;
+                        // Baris dilewati: salin apa adanya, tanpa penugasan foto/PSD.
+                        results.Add((i, row.MatchedPhoto, row.MatchScore, row.IsPhotoMatched, row["_MATCHED_PHOTO_PATH"], row.MatchStatus, row.MatchNote, row.MatchCandidate, row.Decision));
+                        continue;
+                    }
+                    var name = string.Empty;
+                    foreach (var column in columnsSnapshot)
+                    {
+                        if (!NameHeaders.Contains(column.Trim(), StringComparer.OrdinalIgnoreCase)) continue;
                         var value = row[column];
                         if (!string.IsNullOrWhiteSpace(value))
                         {
@@ -1436,13 +2426,15 @@ public partial class MantraDataViewModel : ObservableObject
                         matchScore = row.MatchScore > 0 ? row.MatchScore : 100;
                     }
 
-                    var matchedPsd = psdFiles
-                        .Select(p => new { Path = p, Score = _photoService.MatchDataRowToPsd(name, Path.GetFileName(p)) })
-                        .Where(x => x.Score >= 300)
-                        .OrderByDescending(x => x.Score)
-                        .ThenBy(x => x.Path, StringComparer.OrdinalIgnoreCase)
-                        .Select(x => x.Path)
-                        .FirstOrDefault();
+                    var matchedPsd = manualPsdByRow.TryGetValue(i, out var manualPsdPath)
+                        ? manualPsdPath
+                        : psdFiles
+                            .Select(p => new { Path = p, Score = _photoService.MatchDataRowToPsd(name, Path.GetFileName(p)) })
+                            .Where(x => x.Score >= 300)
+                            .OrderByDescending(x => x.Score)
+                            .ThenBy(x => x.Path, StringComparer.OrdinalIgnoreCase)
+                            .Select(x => x.Path)
+                            .FirstOrDefault();
 
                     if (matchedPhotoPath == null && !string.IsNullOrEmpty(name))
                     {
@@ -1477,8 +2469,14 @@ public partial class MantraDataViewModel : ObservableObject
                                     || row.Decision == MatchDecisionStatus.Likely);
                     bool isPassed = photoOk;
                     if (isPassed) matchCount++;
-                    var status = string.IsNullOrEmpty(name) ? "NAMA KOSONG" : (isPassed ? "SIAP PROSES" : "PERLU REVIEW");
-                    var note = isPassed ? "Kandidat ditemukan" : "Tidak ada kandidat aman";
+                    var status = string.IsNullOrEmpty(name)
+                        ? WorkflowText("workflowops.status.photo.nameMissing", "Name is missing")
+                        : (isPassed
+                            ? WorkflowText("workflowops.status.photo.ready", "Ready to process")
+                            : WorkflowText("workflowops.status.photo.review", "Needs review"));
+                    var note = isPassed
+                        ? WorkflowText("workflowops.status.photo.noteCandidateFound", "Candidate found")
+                        : WorkflowText("workflowops.status.photo.noteNoSafeCandidate", "No safe candidate found");
                     var decision = !string.IsNullOrEmpty(matchedPhotoPath)
                         ? (row.IsForced
                             ? MatchDecisionStatus.Confirmed
@@ -1491,12 +2489,27 @@ public partial class MantraDataViewModel : ObservableObject
                 //    nama foto/data baris) yang dipasangkan. Baris tanpa pasangan
                 //    persis dibiarkan kosong supaya tidak diproses secara acak.
                 var psdAssignments = new Dictionary<int, string>(); // rowIdx -> psdFileName
+                var psdFullPaths = new Dictionary<int, string>(); // rowIdx -> full PSD path
                 var usedPsds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var reserved in reservedPsdNames) usedPsds.Add(reserved);
+                foreach (var kv in manualPsdByRow)
+                {
+                    psdAssignments[kv.Key] = Path.GetFileName(kv.Value);
+                    psdFullPaths[kv.Key] = kv.Value;
+                }
+
+                var psdPathByName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var psd in psdFiles)
+                {
+                    var psdFileName = Path.GetFileName(psd);
+                    if (!psdPathByName.ContainsKey(psdFileName)) psdPathByName[psdFileName] = psd;
+                }
 
                 var pairScores = new List<(int rowIdx, string psdFile, int score, int rowMatchScore)>();
                 for (int rIdx = 0; rIdx < rowsSnapshot.Count; rIdx++)
                 {
                     var r = rowsSnapshot[rIdx];
+                    if (r.IsPairingSkipped || manualPsdByRow.ContainsKey(rIdx)) continue;
                     var rName = ExtractRowName(r);
 
                     // Anchor foto HANYA dipakai kalau pasangan foto baris ini benar-benar
@@ -1512,6 +2525,7 @@ public partial class MantraDataViewModel : ObservableObject
                     foreach (var psd in psdFiles)
                     {
                         var psdName = Path.GetFileName(psd);
+                        if (reservedPsdNames.Contains(psdName)) continue;
                         var psdClean = PhotoMatcherService.CleanFileNameForMatch(psdName);
                         if (string.IsNullOrEmpty(psdClean)) continue;
 
@@ -1546,6 +2560,8 @@ public partial class MantraDataViewModel : ObservableObject
                     {
                         psdAssignments[pair.rowIdx] = pair.psdFile;
                         usedPsds.Add(pair.psdFile);
+                        if (psdPathByName.TryGetValue(pair.psdFile, out var fullPsdPath))
+                            psdFullPaths[pair.rowIdx] = fullPsdPath;
                     }
                 }
 
@@ -1553,7 +2569,7 @@ public partial class MantraDataViewModel : ObservableObject
                 // Agar aman, kita tulis ke r["_MATCHED_PSD_FILE"] langsung karena r adalah reference,
                 // ATAU lebih aman kita pass keluar via dictionary psdAssignments.
 
-                int psdReady = psdFiles.Count(psd =>
+                int readyCount = psdFiles.Count(psd =>
                 {
                     var pName = Path.GetFileName(psd);
                     var matchedPair = psdAssignments.FirstOrDefault(x => string.Equals(x.Value, pName, StringComparison.OrdinalIgnoreCase));
@@ -1562,12 +2578,13 @@ public partial class MantraDataViewModel : ObservableObject
                     return !string.IsNullOrWhiteSpace(rPhoto) && File.Exists(rPhoto);
                 });
 
-                return (results, matchCount, psdReady, psdTotal: psdFiles.Count, psdAssignments);
+                return (results, matchCount, psdReady: readyCount, psdTotal: psdFiles.Count, psdAssignments, psdFullPaths);
             });
 
             foreach (var (idx, matchedPhoto, matchScore, isPassed, matchedPhotoPath, status, note, candidate, decision) in matchResults.results)
             {
                 var row = rowsSnapshot[idx];
+                if (row.IsPairingSkipped) continue; // skipped rows keep their photo/PSD fields untouched
                 row.MatchedPhoto = matchedPhoto;
                 row.MatchScore = matchScore;
                 row.IsPhotoMatched = isPassed;
@@ -1576,15 +2593,27 @@ public partial class MantraDataViewModel : ObservableObject
                 row.MatchCandidate = candidate;
                 row.Decision = decision;
                 row.NeedsConfirmation = !isPassed && !string.IsNullOrWhiteSpace(matchedPhotoPath);
-                row["_MATCHED_PHOTO_PATH"] = matchedPhotoPath;
-                if (matchResults.psdAssignments.TryGetValue(idx, out var assignedPsd))
+                row.Values["_MATCHED_PHOTO_PATH"] = matchedPhotoPath;
+                if (matchResults.psdAssignments.TryGetValue(idx, out var assignedPsd) && !string.IsNullOrWhiteSpace(assignedPsd))
                 {
-                    row["_MATCHED_PSD_FILE"] = assignedPsd;
+                    row.Values["_MATCHED_PSD_FILE"] = assignedPsd;
+                    row.MatchedPsd = assignedPsd;
+                    if (matchResults.psdFullPaths.TryGetValue(idx, out var assignedPsdPath))
+                    {
+                        row.Values["_MATCHED_PSD_PATH"] = assignedPsdPath;
+                        row.MatchedPsdPath = assignedPsdPath;
+                    }
                 }
-                else
+                else if (!row.IsPsdManual)
                 {
-                    row["_MATCHED_PSD_FILE"] = string.Empty;
+                    // Non-manual rows follow this run's heuristic result: clear a stale PSD choice.
+                    // Manual picks are never overwritten (they are reserved earlier in the scan).
+                    row.Values["_MATCHED_PSD_FILE"] = string.Empty;
+                    row.Values["_MATCHED_PSD_PATH"] = string.Empty;
+                    row.MatchedPsd = "-";
+                    row.MatchedPsdPath = string.Empty;
                 }
+                row.NotifyPairingChanged();
             }
 
             // Jaga-jaga: bila satu file foto tetap dipakai >1 baris (mis. hasil
@@ -1593,6 +2622,7 @@ public partial class MantraDataViewModel : ObservableObject
             var procBest = new Dictionary<string, (int idx, int score)>(StringComparer.OrdinalIgnoreCase);
             for (int r = 0; r < rowsSnapshot.Count; r++)
             {
+                if (rowsSnapshot[r].IsPairingSkipped) continue;
                 var p = rowsSnapshot[r]["_MATCHED_PHOTO_PATH"];
                 if (string.IsNullOrWhiteSpace(p)) continue;
                 var sc = rowsSnapshot[r].MatchScore;
@@ -1602,13 +2632,14 @@ public partial class MantraDataViewModel : ObservableObject
             for (int r = 0; r < rowsSnapshot.Count; r++)
             {
                 var row = rowsSnapshot[r];
+                if (row.IsPairingSkipped) continue;
                 var p = row["_MATCHED_PHOTO_PATH"];
                 if (string.IsNullOrWhiteSpace(p)) continue;
                 if (procBest.TryGetValue(p, out var best) && best.idx != r && row.Decision != MatchDecisionStatus.Confirmed)
                 {
                     row.Decision = MatchDecisionStatus.Conflict;
-                    row.MatchStatus = "AMBIGU";
-                    row.MatchNote = "Foto yang sama dipakai lebih dari satu data";
+                    row.MatchStatus = WorkflowText("workflowops.status.photo.ambiguous", "Ambiguous");
+                    row.MatchNote = WorkflowText("workflowops.status.photo.noteDuplicateUse", "The same photo is used by more than one record");
                     row.NeedsConfirmation = true;
                     row.IsPhotoMatched = false;
                 }
@@ -1622,50 +2653,39 @@ public partial class MantraDataViewModel : ObservableObject
         string confirmMsg;
         if (isRevision)
         {
-            confirmMsg = $"Siap merevisi data pada template PSD:\n\n" +
-                         $"• Kolom Diperbarui: {string.Join(", ", revisionFields)}\n" +
-                         $"• Jumlah Siswa: {Rows.Count}\n" +
-                         $"• Folder PSD: {Path.GetFileName(psdDir)}\n\n" +
-                         $"Foto tidak dimasukkan ulang. Lanjutkan proses revisi ke Photoshop?";
+            confirmMsg = WorkflowText("workflowops.dialogvm.photoshopRevisionConfirmBody", "Ready to update data in the PSD template:\n\nUpdated columns: {0}\nRows: {1}\nPSD folder: {2}\n\nPhotos will not be added again. Continue with the Photoshop update?", string.Join(", ", revisionFields), Rows.Count, Path.GetFileName(psdDir));
         }
         else
         {
-            confirmMsg = $"Siap memproses data ke Photoshop:\n\n" +
-                         $"• Data: {Rows.Count} baris\n" +
-                         $"• Template PSD: {psdTotal} file\n" +
-                         $"• Siap terpasang (data + foto): {psdReady} dari {psdTotal}\n" +
-                         $"• Foto cocok di tabel: {MatchedPhotosCount} dari {Rows.Count}\n" +
-                         $"• Folder PSD: {Path.GetFileName(psdDir)}\n\n" +
-                         (psdTotal > 0 && psdReady < psdTotal
-                             ? $"Perhatian: {psdTotal - psdReady} template PSD belum punya pasangan data/foto dan akan dilewati.\n\n"
-                             : "") +
-                         "Lanjutkan proses rendering otomatis ke Photoshop?";
+            confirmMsg = WorkflowText("workflowops.dialogvm.photoshopFullConfirmBody", "Ready to process data in Photoshop:\n\nRows: {0}\nPSD templates: {1}\nReady (data + photo): {2} of {3}\nPhotos matched in the table: {4} of {0}\nPSD folder: {5}\n\n{6}Continue with automatic rendering in Photoshop?", Rows.Count, psdTotal, psdReady, psdTotal, MatchedPhotosCount, Path.GetFileName(psdDir), psdTotal > 0 && psdReady < psdTotal ? WorkflowText("workflowops.dialogvm.photoshopSkippedWarning", "Warning: {0} PSD templates have no matching data/photo and will be skipped.\n\n", psdTotal - psdReady) : string.Empty);
         }
 
         if (RequestConfirmFunc != null)
         {
-            var confirmRes = await RequestConfirmFunc("Konfirmasi Proses Photoshop", confirmMsg);
+            var confirmTitle = WorkflowText("workflowops.dialogvm.photoshopConfirmTitle", "Confirm Photoshop processing");
+            var confirmRes = await RequestConfirmFunc(confirmTitle, confirmMsg);
             if (!confirmRes)
             {
                 IsLoading = false;
                 StatusMessage = isRevision
-                    ? "Proses revisi Photoshop dibatalkan oleh pengguna."
-                    : "Proses Photoshop dibatalkan oleh pengguna.";
+                    ? WorkflowText("workflowops.status.photoshop.01", "Photoshop revision was canceled by the user.")
+                    : WorkflowText("workflowops.status.photoshop.02", "Photoshop processing was canceled by the user.");
                 return;
             }
         }
 
         // Segarkan state folder VM (tanpa memicu matching ulang) supaya prefill dialog
         // dan status toolbar di run berikutnya memakai folder yang baru dipilih.
-        SetMasterPsdFolder(psdDir);
+        // triggerScan: false — a pairing scan here would race the payload written below.
+        SetMasterPsdFolderCore(psdDir, triggerScan: false);
         if (!isRevision)
         {
             PhotoFolderPath = photoDir;
-            PhotoFileCount = Directory.Exists(photoDir)
-                ? Directory.EnumerateFiles(photoDir, "*.*", SearchOption.AllDirectories)
-                    .Count(f => new[] { ".jpg", ".jpeg", ".png" }.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase))
-                : 0;
             OnPropertyChanged(nameof(PhotoFolderStatus));
+            if (!string.IsNullOrWhiteSpace(photoDir))
+            {
+                _ = CountFolderFilesAsync(photoDir, ++_photoCountVersion, psdFolder: false, triggerAutoMatch: false);
+            }
         }
 
         var daterDir = Path.Combine(Path.GetDirectoryName(CurrentFilePath) ?? Environment.CurrentDirectory, "DATER");
@@ -1678,8 +2698,9 @@ public partial class MantraDataViewModel : ObservableObject
             rows = Rows.Select(r =>
             {
                 var dict = Columns.ToDictionary(c => c, c => r[c]);
-                dict["_MATCHED_PHOTO_PATH"] = isRevision ? "" : r["_MATCHED_PHOTO_PATH"];
-                dict["_MATCHED_PSD_FILE"] = r["_MATCHED_PSD_FILE"];
+                // Skipped rows are blanked so the strict JSX mapping never picks them up.
+                dict["_MATCHED_PHOTO_PATH"] = (isRevision || r.IsPairingSkipped) ? "" : r["_MATCHED_PHOTO_PATH"];
+                dict["_MATCHED_PSD_FILE"] = r.IsPairingSkipped ? "" : r["_MATCHED_PSD_FILE"];
                 return dict;
             }).ToList()
         };
@@ -1694,25 +2715,204 @@ public partial class MantraDataViewModel : ObservableObject
 
             var unresolvedPsd = Math.Max(0, psdTotal - report.RowsProcessed);
             StatusMessage = isRevision
-                ? $"Proses revisi selesai. {report.RowsProcessed} data diperbarui, {unresolvedPsd} belum diproses."
-                : $"Proses Photoshop selesai. {report.RowsProcessed} dari {psdTotal} template PSD terpasang, {unresolvedPsd} dilewati (tidak punya pasangan data/foto).";
+                ? WorkflowText("workflowops.status.photoshop.03", "Revision complete. {0} records updated; {1} not processed.", report.RowsProcessed, unresolvedPsd)
+                : WorkflowText("workflowops.status.photoshop.04", "Photoshop processing complete. {0} of {1} PSD templates processed; {2} skipped (no matching data/photo).", report.RowsProcessed, psdTotal, unresolvedPsd);
             if (RequestAlertFunc != null)
-                await RequestAlertFunc("Hasil Proses Photoshop",
-                    (isRevision
-                        ? $"Total data: {Rows.Count}\nData diperbarui: {report.RowsProcessed}\nBelum diproses: {unresolvedPsd}"
-                        : $"Total data: {Rows.Count}\nTemplate PSD: {psdTotal}\nTerpasang lengkap: {report.RowsProcessed}\nDilewati (tidak punya pasangan data/foto): {unresolvedPsd}") +
-                    "\n\nPeriksa PSD yang dilewati: cocokkan namanya dengan data, atau pakai tombol Pilih Foto di baris yang bersangkutan.");
+                await RequestAlertFunc(WorkflowText("workflowops.dialogvm.photoshopResultTitle", "Photoshop processing results"),
+                    isRevision
+                        ? WorkflowText("workflowops.dialogvm.photoshopRevisionResultBody", "Total rows: {0}\nRows updated: {1}\nNot processed: {2}\n\nCheck skipped PSD files: match their names to the data, or use Choose photo on the relevant row.", Rows.Count, report.RowsProcessed, unresolvedPsd)
+                        : WorkflowText("workflowops.dialogvm.photoshopFullResultBody", "Total rows: {0}\nPSD templates: {1}\nFully matched: {2}\nSkipped (no matching data/photo): {3}\n\nCheck skipped PSD files: match their names to the data, or use Choose photo on the relevant row.", Rows.Count, psdTotal, report.RowsProcessed, unresolvedPsd));
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Error proses Photoshop: {ex.Message}";
+            StatusMessage = WorkflowText("workflowops.status.dynamic.41", "Photoshop processing error: {0}", ex.Message);
             if (RequestAlertFunc != null)
-                await RequestAlertFunc("Error Photoshop", $"Gagal menjalankan proses Photoshop:\n{ex.Message}");
+                await RequestAlertFunc(WorkflowText("workflowops.dialogvm.photoshopErrorTitle", "Photoshop error"), WorkflowText("workflowops.dialogvm.photoshopErrorBody", "Photoshop processing failed:\n{0}", ex.Message));
+        }
+        finally
+        {
+            IsLoading = false;
+            if (!string.IsNullOrWhiteSpace(psdDir) || !string.IsNullOrWhiteSpace(PhotoFolderPath))
+                QueuePairingScan();
+        }
+    }
+
+    /// <summary>
+    /// DUX-style direct render path: no Photoshop window/COM. Uses the pairing scan as the source of
+    /// truth for photo/PSD per row, then calls the bundled Python helper (psd-tools + Pillow) to
+    /// produce JPG output for every runnable row into &lt;data folder&gt;/DATER/DirectRender.
+    /// </summary>
+    private async Task ProcessDirectRenderAsync(string psdDir, string photoDir)
+    {
+        IsLoading = true;
+        try
+        {
+            if (!Directory.Exists(psdDir) || !Directory.Exists(photoDir))
+            {
+                if (RequestAlertFunc != null)
+                    await RequestAlertFunc(
+                        WorkflowText("workflowops.dialogvm.directRenderTitle", "Direct render"),
+                        WorkflowText("workflowops.dialogvm.dirMissingBody", "The PSD or photo folder does not exist."));
+                return;
+            }
+
+            if (!_duxRenderService.IsAvailable)
+            {
+                if (RequestAlertFunc != null)
+                    await RequestAlertFunc(
+                        WorkflowText("workflowops.dialogvm.directRenderTitle", "Direct render"),
+                        WorkflowText("workflowops.dialogvm.directRenderUnavailableBody",
+                            "Direct render helper or Python is not available. Expected Scripts/DuxRender/dux_render.py and Python 3 with psd-tools + Pillow."));
+                return;
+            }
+
+            MasterPsdFolderPath = psdDir;
+            PhotoFolderPath = photoDir;
+            _settings.LastPsdFolder = psdDir;
+            _settings.LastPhotoFolder = photoDir;
+            _settings.Save();
+
+            StatusMessage = WorkflowText("workflowops.status.directRenderScan", "Preparing direct render — scanning photo and PSD pairs...");
+            var columnsSnapshot = Columns.ToList();
+            var rowsSnapshot = Rows.ToList();
+            var scan = await Task.Run(() =>
+            {
+                var photos = EnumerateFilesSafe(photoDir, f => IsPhotoFileForFormat(f, PhotoFormat));
+                var psds = EnumerateFilesSafe(psdDir, IsPsdFile);
+                return PairingStateService.Analyze(columnsSnapshot, rowsSnapshot, photos, psds, PhotoFormat);
+            });
+            ApplyPairingResult(scan);
+
+            var runnable = rowsSnapshot
+                .Where(r => r.IsPairingRunnable && !r.IsPairingSkipped)
+                .ToList();
+            if (runnable.Count == 0)
+            {
+                StatusMessage = WorkflowText("workflowops.status.directRenderNoRows", "Direct render: no runnable rows. Fix photo/PSD pairing first.");
+                RefreshPhotoStatusCounts();
+                RefreshFilteredRows();
+                if (RequestAlertFunc != null)
+                    await RequestAlertFunc(
+                        WorkflowText("workflowops.dialogvm.directRenderTitle", "Direct render"),
+                        WorkflowText("workflowops.dialogvm.directRenderNoRowsBody",
+                            "No runnable rows. Check the pairing status (missing photo/PSD, duplicate, or name mismatch) before rendering."));
+                return;
+            }
+
+            var dataDir = Path.GetDirectoryName(CurrentFilePath);
+            if (string.IsNullOrWhiteSpace(dataDir)) dataDir = Environment.CurrentDirectory;
+            var outputDir = Path.Combine(dataDir, "DATER", "DirectRender");
+            Directory.CreateDirectory(outputDir);
+
+            int ok = 0, qc = 0, failed = 0;
+            var errors = new List<string>();
+            int index = 0;
+            foreach (var row in runnable)
+            {
+                index++;
+                var master = row.MatchedPsdPath;
+                if (string.IsNullOrWhiteSpace(master) || !File.Exists(master))
+                {
+                    var psdName = row.MatchedPsd;
+                    if (string.IsNullOrWhiteSpace(psdName)) psdName = row["_MATCHED_PSD_FILE"];
+                    if (!string.IsNullOrWhiteSpace(psdName))
+                    {
+                        var candidate = Path.Combine(psdDir, psdName);
+                        if (File.Exists(candidate)) master = candidate;
+                    }
+                }
+                var photo = row["_MATCHED_PHOTO_PATH"];
+                if (string.IsNullOrWhiteSpace(photo)) photo = row.MatchedPhoto;
+                if (string.IsNullOrWhiteSpace(master) || !File.Exists(master)
+                    || string.IsNullOrWhiteSpace(photo) || !File.Exists(photo))
+                {
+                    failed++;
+                    errors.Add($"#{row.RowNumber}: file not found");
+                    continue;
+                }
+
+                var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var col in columnsSnapshot)
+                    values[col] = row[col] ?? string.Empty;
+
+                var displayName = values.FirstOrDefault(kv => NameHeaders.Contains(kv.Key.Trim(), StringComparer.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(kv.Value)).Value;
+                if (string.IsNullOrWhiteSpace(displayName)) displayName = row.RawName;
+                if (string.IsNullOrWhiteSpace(displayName)) displayName = "card";
+                var safe = SanitizeFileName(displayName);
+                var baseName = $"{row.RowNumber:000}_{safe}";
+                int suffix = 1;
+                while (Directory.EnumerateFiles(outputDir, baseName + "*").Any())
+                {
+                    suffix++;
+                    baseName = $"{row.RowNumber:000}_{safe}_{suffix}";
+                }
+
+                StatusMessage = WorkflowText("workflowops.status.directRenderProgress",
+                    "Direct render {0}/{1}: {2}", index, runnable.Count, displayName);
+                var result = await _duxRenderService.RenderAsync(new DuxRenderRequest
+                {
+                    MasterPath = master,
+                    PhotoPath = photo,
+                    Columns = values,
+                    ColumnOrder = columnsSnapshot,
+                    OutputDirectory = outputDir,
+                    BaseName = baseName,
+                    Overwrite = false
+                });
+
+                if (result.Ok)
+                {
+                    ok++;
+                    if (result.NeedsQc) qc++;
+                }
+                else
+                {
+                    failed++;
+                    errors.Add($"#{row.RowNumber} {displayName}: {result.Error}");
+                }
+            }
+
+            StatusMessage = WorkflowText("workflowops.status.directRenderDone",
+                "Direct render complete: {0}/{1} cards{2}. Output: {3}",
+                ok, runnable.Count,
+                qc > 0 ? $", {qc} need QC" : string.Empty,
+                outputDir);
+            RefreshPhotoStatusCounts();
+            RefreshFilteredRows();
+
+            if (RequestAlertFunc != null)
+            {
+                var body = WorkflowText("workflowops.dialogvm.directRenderDoneBody",
+                    "Rendered: {0}/{1}\nNeed QC: {2}\nFailed: {3}\nOutput folder: {4}",
+                    ok, runnable.Count, qc, failed, outputDir);
+                if (errors.Count > 0)
+                    body += "\n\n" + string.Join("\n", errors.Take(6));
+                await RequestAlertFunc(WorkflowText("workflowops.dialogvm.directRenderTitle", "Direct render"), body);
+            }
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = WorkflowText("workflowops.status.directRenderError", "Direct render error: {0}", ex.Message);
+            if (RequestAlertFunc != null)
+                await RequestAlertFunc(
+                    WorkflowText("workflowops.dialogvm.directRenderTitle", "Direct render"),
+                    WorkflowText("workflowops.dialogvm.directRenderErrorBody", "Direct render failed:\n{0}", ex.Message));
         }
         finally
         {
             IsLoading = false;
         }
+    }
+
+    private static string SanitizeFileName(string name)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        var chars = (name ?? string.Empty).Trim()
+            .Select(c => invalid.Contains(c) || c == '\\' || c == '/' || c == ':' ? '_' : c)
+            .ToArray();
+        var result = new string(chars).Trim(' ', '.');
+        if (result.Length == 0) result = "card";
+        return result.Length > 80 ? result[..80] : result;
     }
 
     public void PushUndo()
@@ -1748,7 +2948,9 @@ public partial class MantraDataViewModel : ObservableObject
         TotalRows = Rows.Count; HasData = Rows.Count > 0;
         CanUndo = _undoStack.Count > 0;
         CanRedo = _redoStack.Count > 0;
-        StatusMessage = "Urungkan: langkah terakhir dibatalkan.";
+        StatusMessage = WorkflowText("workflowops.status.static.05", "Undo: the last step was reverted.");
+        MatchedPhotosCount = CountMatchedPhotos();
+        RefreshPhotoStatusCounts();
         RefreshFilteredRows();
     }
 
@@ -1826,7 +3028,7 @@ public partial class MantraDataViewModel : ObservableObject
     {
         if (ColumnFormulas.Count == 0)
         {
-            StatusMessage = "Belum ada rumus kolom yang disimpan.";
+            StatusMessage = WorkflowText("workflowops.status.static.06", "There are no saved column formulas.");
             return;
         }
 
@@ -1848,7 +3050,7 @@ public partial class MantraDataViewModel : ObservableObject
                 }
             }
         }
-        StatusMessage = err == 0 ? "Semua rumus kolom dihitung ulang." : $"Hitung ulang selesai dengan {err} error.";
+        StatusMessage = err == 0 ? WorkflowText("workflowops.status.static.07", "All column formulas have been recalculated.") : WorkflowText("workflowops.status.dynamic.42", "Recalculation finished with {0} errors.", err);
         RefreshFilteredRows();
     }
 
@@ -1858,7 +3060,7 @@ public partial class MantraDataViewModel : ObservableObject
         PushUndo();
         foreach (var cell in cellsByColumnTop)
             cell.Row[cell.Column] = cell.Value;
-        StatusMessage = $"Isi ke bawah: {cellsByColumnTop.Count} sel.";
+        StatusMessage = WorkflowText("workflowops.status.dynamic.43", "Fill down: {0} cells.", cellsByColumnTop.Count);
         RefreshFilteredRows();
     }
 
@@ -1872,7 +3074,7 @@ public partial class MantraDataViewModel : ObservableObject
             row[column] = n.ToString(CultureInfo.InvariantCulture);
             n++;
         }
-        StatusMessage = $"Nomor urut {startAt}-{n - 1} di kolom {column}.";
+        StatusMessage = WorkflowText("workflowops.status.dynamic.44", "Numbered {0}–{1} in column {2}.", startAt, n - 1, column);
         RefreshFilteredRows();
     }
 
@@ -1919,7 +3121,7 @@ public partial class MantraDataViewModel : ObservableObject
             }
         }
 
-        StatusMessage = $"Cari & ganti: {count} sel diubah.";
+        StatusMessage = WorkflowText("workflowops.status.dynamic.45", "Find and replace: {0} cells changed.", count);
         RefreshFilteredRows();
         return count;
     }
@@ -1961,7 +3163,7 @@ public partial class MantraDataViewModel : ObservableObject
         if (deleteSource && source != colA && source != colB)
             DeleteColumnInternal(source);
 
-        StatusMessage = $"Kolom {source} dipisah ke {colA} dan {colB}.";
+        StatusMessage = WorkflowText("workflowops.status.dynamic.46", "Column {0} split into {1} and {2}.", source, colA, colB);
         RefreshFilteredRows();
     }
 
@@ -1983,7 +3185,7 @@ public partial class MantraDataViewModel : ObservableObject
             row[tgl] = b;
         }
 
-        StatusMessage = "TTL dipisah otomatis ke TEMPAT LAHIR dan TGL LAHIR.";
+        StatusMessage = WorkflowText("workflowops.status.static.08", "The birth details were split into TEMPAT LAHIR and TGL LAHIR automatically.");
         RefreshFilteredRows();
     }
 
@@ -2001,7 +3203,9 @@ public partial class MantraDataViewModel : ObservableObject
         snap.Restore(Columns, Rows, ColumnFormulas);
         TotalRows = Rows.Count; HasData = Rows.Count > 0;
         CanRedo = _redoStack.Count > 0;
-        StatusMessage = "Ulangi (Redo): perubahan diterapkan kembali.";
+        StatusMessage = WorkflowText("workflowops.status.static.09", "Redo: the changes have been applied again.");
+        MatchedPhotosCount = CountMatchedPhotos();
+        RefreshPhotoStatusCounts();
         RefreshFilteredRows();
     }
 
@@ -2024,9 +3228,17 @@ public partial class MantraDataViewModel : ObservableObject
         TotalRows = 0;
         HasData = false;
         SearchFilter = string.Empty;
+        SearchColumn = string.Empty;
+        SearchColumnIndex = 0;
+        _cachedPhotoFiles = new List<string>();
+        _cachedPsdFiles = new List<string>();
+        _hasScanResults = false;
+        _pairingScanVersion++; // drop any in-flight scan that still references the old rows
+        MatchedPhotosCount = 0;
         ReplaceText = string.Empty;
         IsAdvancedSearchOpen = false;
-        StatusMessage = "Data telah ditutup. Siap membuka file data baru.";
+        StatusMessage = WorkflowText("workflowops.status.static.10", "The data is closed. You can now open another data file.");
+        RefreshPhotoStatusCounts();
         RefreshFilteredRows();
     }
 
@@ -2041,7 +3253,7 @@ public partial class MantraDataViewModel : ObservableObject
     {
         if (string.IsNullOrEmpty(SearchFilter))
         {
-            if (RequestAlertFunc != null) _ = RequestAlertFunc("Peringatan", "Masukkan teks yang ingin dicari terlebih dahulu.");
+            if (RequestAlertFunc != null) _ = RequestAlertFunc(WorkflowText("workflowops.dialogvm.findTextMissingTitle", "Search text required"), WorkflowText("workflowops.dialogvm.findTextMissingBody", "Enter the text you want to find first."));
             return;
         }
         var pattern = System.Text.RegularExpressions.Regex.Escape(SearchFilter);
@@ -2063,18 +3275,16 @@ public partial class MantraDataViewModel : ObservableObject
 
         if (count == 0)
         {
-            StatusMessage = "Cari & Ganti: tidak ada nilai yang cocok.";
-            if (RequestAlertFunc != null) _ = RequestAlertFunc("Cari & Ganti", $"Tidak ada nilai sel yang cocok dengan '{SearchFilter}'.");
+            StatusMessage = WorkflowText("workflowops.status.static.11", "Find and replace found no matching values.");
+            if (RequestAlertFunc != null) _ = RequestAlertFunc(WorkflowText("workflowops.dialogvm.noSearchMatchTitle", "No matches"), WorkflowText("workflowops.dialogvm.noSearchMatchBody", "No cell values match '{0}'.", SearchFilter));
             return;
         }
 
-        string preview = count > 5
-            ? $"Ditemukan {count} nilai sel yang cocok dengan '{SearchFilter}'.\n\n5 contoh nilai yang akan diganti:\n" + string.Join("\n", previewValues.Select(v => $"- {v}"))
-            : $"Ditemukan {count} nilai sel yang cocok dengan '{SearchFilter}'.\n\nSemua nilai yang akan diganti:\n" + string.Join("\n", previewValues.Select(v => $"- {v}"));
+        string preview = WorkflowText("workflowops.dialogvm.findReplacePreview", "Found {0} cell values matching '{1}'.\n\nValues to be replaced:\n{2}", count, SearchFilter, string.Join("\n", previewValues.Select(v => $"- {v}")));
 
         if (RequestConfirmFunc != null)
         {
-            var ok = await RequestConfirmFunc("Konfirmasi Cari & Ganti", $"{preview}\n\nLanjutkan mengganti semua dengan '{ReplaceText ?? string.Empty}'?");
+            var ok = await RequestConfirmFunc(WorkflowText("workflowops.dialogvm.findReplaceConfirmTitle", "Confirm find and replace"), WorkflowText("workflowops.dialogvm.findReplaceConfirmBody", "{0}\n\nReplace all matches with '{1}'?", preview, ReplaceText ?? string.Empty));
             if (!ok) return;
         }
 
@@ -2092,7 +3302,7 @@ public partial class MantraDataViewModel : ObservableObject
                 }
             }
         }
-        StatusMessage = $"Cari & Ganti selesai: {applied} nilai sel diperbarui.";
+        StatusMessage = WorkflowText("workflowops.status.dynamic.47", "Find and replace complete: {0} cell values updated.", applied);
         RefreshFilteredRows();
     }
 
@@ -2119,7 +3329,7 @@ public partial class MantraDataViewModel : ObservableObject
         var tgl = Columns.FirstOrDefault(c => YearbookLayoutService.CanonicalName(c) == "TGL LAHIR") ?? "TGL LAHIR";
         if (!Columns.Contains(tempat) || !Columns.Contains(tgl))
         {
-            StatusMessage = "Butuh kolom TEMPAT LAHIR dan TGL LAHIR untuk merakit TTL.";
+            StatusMessage = WorkflowText("workflowops.status.static.12", "The TEMPAT LAHIR and TGL LAHIR columns are required to build TTL.");
             return;
         }
 
@@ -2136,7 +3346,7 @@ public partial class MantraDataViewModel : ObservableObject
             else row["TTL"] = $"{a}, {b}";
         }
         ColumnFormulas["TTL"] = "=TTL([TEMPAT LAHIR],[TGL LAHIR])";
-        StatusMessage = "Kolom TTL diisi dari tempat + tanggal lahir.";
+        StatusMessage = WorkflowText("workflowops.status.static.13", "The TTL column was filled from the birthplace and birth date.");
         RefreshFilteredRows();
     }
 
@@ -2153,7 +3363,7 @@ public partial class MantraDataViewModel : ObservableObject
                 row[col] = string.Join(' ', v.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
             }
         }
-        StatusMessage = "Spasi berlebih di seluruh sel dirapikan.";
+        StatusMessage = WorkflowText("workflowops.status.static.14", "Extra spaces were removed from all cells.");
         RefreshFilteredRows();
     }
 
@@ -2164,14 +3374,14 @@ public partial class MantraDataViewModel : ObservableObject
             col = Columns.FirstOrDefault(c => YearbookLayoutService.CanonicalName(c) == "JK");
         if (string.IsNullOrEmpty(col) || !Columns.Contains(col))
         {
-            StatusMessage = "Kolom jenis kelamin (JK) tidak ditemukan.";
+            StatusMessage = WorkflowText("workflowops.status.static.15", "The gender column (JK) was not found.");
             return;
         }
 
         PushUndo();
         foreach (var row in Rows)
             row[col] = YearbookLayoutService.NormalizeGender(row[col]);
-        StatusMessage = $"Jenis kelamin dinormalisasi ke L / P di kolom {col}.";
+        StatusMessage = WorkflowText("workflowops.status.dynamic.48", "Gender normalized to L / P in column {0}.", col);
         RefreshFilteredRows();
     }
 
@@ -2285,7 +3495,7 @@ public partial class MantraDataViewModel : ObservableObject
             mappingNotes.Add($"Sumber dengan nilai bertentangan dipertahankan: {string.Join(", ", conflictingSources)}.");
         if (retainedAmbiguousSources.Count > 0)
             mappingNotes.Add($"Header gabungan disalin ke kolom keluaran tetapi sumber asli tetap dipertahankan; periksa apakah ID adalah NISN atau NIP: {string.Join(", ", retainedAmbiguousSources)}.");
-        StatusMessage = $"Susunan kolom: {DataJobKindInfo.Label(JobKind)}." +
+        StatusMessage = WorkflowText("workflowops.status.dynamic.49", "Column layout: {0}.", DataJobKindInfo.Label(JobKind)) +
             (mappingNotes.Count > 0 ? " " + string.Join(" ", mappingNotes) : string.Empty);
         RefreshFilteredRows();
     }
@@ -2328,7 +3538,8 @@ public partial class MantraDataViewModel : ObservableObject
         foreach (var r in Rows)
             r.RowNumber = num++;
         TotalRows = Rows.Count; HasData = Rows.Count > 0;
-        StatusMessage = "Baris baru disisipkan.";
+        StatusMessage = WorkflowText("workflowops.status.static.16", "A new row was inserted.");
+        RefreshPhotoStatusCounts();
         RefreshFilteredRows();
     }
 
@@ -2339,7 +3550,7 @@ public partial class MantraDataViewModel : ObservableObject
         PushUndo();
         foreach (var (row, col) in list)
             row[col] = string.Empty;
-        StatusMessage = $"{list.Count} sel dikosongkan.";
+        StatusMessage = WorkflowText("workflowops.status.dynamic.50", "{0} cells cleared.", list.Count);
         RefreshFilteredRows();
     }
 
@@ -2351,8 +3562,8 @@ public partial class MantraDataViewModel : ObservableObject
             if (RequestConfirmFunc != null)
             {
                 var ask = await RequestConfirmFunc(
-                    "Tabel baru",
-                    "Buat tabel kosong sesuai jenis pekerjaan? Data yang sedang terbuka akan diganti.");
+                    WorkflowText("workflowops.dialogvm.newTableTitle", "Create a new table?"),
+                    WorkflowText("workflowops.dialogvm.newTableBody", "Create an empty table for this job type? The currently open data will be replaced."));
                 if (!ask) return;
             }
         }
@@ -2379,7 +3590,13 @@ public partial class MantraDataViewModel : ObservableObject
                 ? "idcard_baru.xlsx"
                 : "buku_tahunan_baru.xlsx");
         TotalRows = 1;
-        StatusMessage = $"Tabel baru: {DataJobKindInfo.Label(JobKind)}. Isi data atau tempel dari Excel.";
+        _cachedPhotoFiles = new List<string>();
+        _cachedPsdFiles = new List<string>();
+        _hasScanResults = false;
+        _pairingScanVersion++;
+        MatchedPhotosCount = 0;
+        StatusMessage = WorkflowText("workflowops.status.dynamic.51", "New table: {0}. Enter data or paste from Excel.", DataJobKindInfo.Label(JobKind));
+        RefreshPhotoStatusCounts();
         RefreshFilteredRows();
     }
 
@@ -2436,12 +3653,7 @@ public partial class MantraDataViewModel : ObservableObject
             {
                 Columns = columns.ToList(),
                 Formulas = new Dictionary<string, string>(formulas, StringComparer.OrdinalIgnoreCase),
-                Rows = rows.Select(r => new RowSnap
-                {
-                    RowNumber = r.RowNumber,
-                    TagColor = r.TagColor,
-                    Values = new Dictionary<string, string>(r.Values)
-                }).ToList()
+                Rows = rows.Select(RowSnap.From).ToList()
             };
         }
 
@@ -2459,21 +3671,123 @@ public partial class MantraDataViewModel : ObservableObject
             rows.Clear();
             foreach (var s in Rows)
             {
-                var row = new TableDataRow
-                {
-                    RowNumber = s.RowNumber,
-                    TagColor = s.TagColor,
-                    Values = new Dictionary<string, string>(s.Values)
-                };
-                rows.Add(row);
+                rows.Add(s.ToRow());
             }
         }
 
+        /// <summary>
+        /// Complete copy of a row: cell values + hidden pairing keys PLUS every legacy photo
+        /// field and every pairing-layer field. Used by undo/redo, transform snapshots and
+        /// sheet cloning so no pairing metadata is dropped on restore.
+        /// </summary>
         public sealed class RowSnap
         {
             public int RowNumber { get; set; }
+            public bool IsSelected { get; set; }
             public string TagColor { get; set; } = "#00000000";
+
+            // Legacy photo-matching metadata
+            public string MatchedPhoto { get; set; } = "-";
+            public int MatchScore { get; set; }
+            public bool IsPhotoMatched { get; set; }
+            public string MatchStatus { get; set; } = "BELUM DIPERIKSA";
+            public string MatchNote { get; set; } = string.Empty;
+            public string MatchCandidate { get; set; } = string.Empty;
+            public bool IsForced { get; set; }
+            public string Status { get; set; } = string.Empty;
+            public string Note { get; set; } = string.Empty;
+            public string MatchReason { get; set; } = string.Empty;
+            public int Confidence { get; set; }
+            public string SourceRowId { get; set; } = string.Empty;
+            public string RawName { get; set; } = string.Empty;
+            public string CleanName { get; set; } = string.Empty;
+            public MatchDecisionStatus Decision { get; set; } = MatchDecisionStatus.NotFound;
+            public bool NeedsConfirmation { get; set; } = true;
+
+            // Pairing layer
+            public PairingRowState PairingState { get; set; } = PairingRowState.None;
+            public string PairingDetail { get; set; } = string.Empty;
+            public string PairingDetailKey { get; set; } = string.Empty;
+            public bool IsPhotoManual { get; set; }
+            public bool IsPsdManual { get; set; }
+            public bool IsPairingSkipped { get; set; }
+            public bool IsPairingSuggested { get; set; }
+            public string MatchedPsd { get; set; } = "-";
+            public string MatchedPsdPath { get; set; } = string.Empty;
+            public bool PhotoFileExists { get; set; }
+            public bool PsdFileExists { get; set; }
+
             public Dictionary<string, string> Values { get; set; } = new();
+
+            public static RowSnap From(TableDataRow r) => new()
+            {
+                RowNumber = r.RowNumber,
+                IsSelected = r.IsSelected,
+                TagColor = r.TagColor,
+                MatchedPhoto = r.MatchedPhoto,
+                MatchScore = r.MatchScore,
+                IsPhotoMatched = r.IsPhotoMatched,
+                MatchStatus = r.MatchStatus,
+                MatchNote = r.MatchNote,
+                MatchCandidate = r.MatchCandidate,
+                IsForced = r.IsForced,
+                Status = r.Status,
+                Note = r.Note,
+                MatchReason = r.MatchReason,
+                Confidence = r.Confidence,
+                SourceRowId = r.SourceRowId,
+                RawName = r.RawName,
+                CleanName = r.CleanName,
+                Decision = r.Decision,
+                NeedsConfirmation = r.NeedsConfirmation,
+                PairingState = r.PairingState,
+                PairingDetail = r.PairingDetail,
+                PairingDetailKey = r.PairingDetailKey,
+                IsPhotoManual = r.IsPhotoManual,
+                IsPsdManual = r.IsPsdManual,
+                IsPairingSkipped = r.IsPairingSkipped,
+                IsPairingSuggested = r.IsPairingSuggested,
+                MatchedPsd = r.MatchedPsd,
+                MatchedPsdPath = r.MatchedPsdPath,
+                PhotoFileExists = r.PhotoFileExists,
+                PsdFileExists = r.PsdFileExists,
+                Values = new Dictionary<string, string>(r.Values)
+            };
+
+            public TableDataRow ToRow() => new()
+            {
+                RowNumber = RowNumber,
+                IsSelected = IsSelected,
+                TagColor = TagColor,
+                MatchedPhoto = MatchedPhoto,
+                MatchScore = MatchScore,
+                IsPhotoMatched = IsPhotoMatched,
+                MatchStatus = MatchStatus,
+                MatchNote = MatchNote,
+                MatchCandidate = MatchCandidate,
+                IsForced = IsForced,
+                Status = Status,
+                Note = Note,
+                MatchReason = MatchReason,
+                Confidence = Confidence,
+                SourceRowId = SourceRowId,
+                RawName = RawName,
+                CleanName = CleanName,
+                Decision = Decision,
+                NeedsConfirmation = NeedsConfirmation,
+                PairingState = PairingState,
+                PairingDetail = PairingDetail,
+                PairingDetailKey = PairingDetailKey,
+                IsPhotoManual = IsPhotoManual,
+                IsPsdManual = IsPsdManual,
+                IsPairingSkipped = IsPairingSkipped,
+                IsPairingSuggested = IsPairingSuggested,
+                MatchedPsd = MatchedPsd,
+                MatchedPsdPath = MatchedPsdPath,
+                PhotoFileExists = PhotoFileExists,
+                PsdFileExists = PsdFileExists,
+                Values = new Dictionary<string, string>(Values)
+            };
         }
     }
 }
