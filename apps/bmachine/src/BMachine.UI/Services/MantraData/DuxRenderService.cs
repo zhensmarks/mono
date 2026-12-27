@@ -37,6 +37,13 @@ public sealed class DuxRenderResult
     public string RawJson { get; init; } = string.Empty;
 }
 
+/// <summary>One item in a direct-render batch. Id is echoed back by the helper.</summary>
+public sealed class DuxRenderBatchRequest
+{
+    public string Id { get; init; } = string.Empty;
+    public DuxRenderRequest Request { get; init; } = new();
+}
+
 /// <summary>
 /// Runs <c>Scripts/DuxRender/dux_render.py</c> outside the UI thread and returns its JSON result.
 /// The helper is a pragmatic port of DUX's direct render pipeline (psd-tools + Pillow): it writes
@@ -83,20 +90,7 @@ public sealed class DuxRenderService
 
         try
         {
-            var payload = new Dictionary<string, object?>
-            {
-                ["master"] = request.MasterPath,
-                ["photo"] = request.PhotoPath ?? string.Empty,
-                ["columns"] = request.Columns ?? new Dictionary<string, string>(),
-                ["column_order"] = request.ColumnOrder ?? new List<string>(),
-                ["output_dir"] = request.OutputDirectory,
-                ["base_name"] = string.IsNullOrWhiteSpace(request.BaseName) ? "card" : request.BaseName,
-                ["options"] = new Dictionary<string, object?>
-                {
-                    ["overwrite"] = request.Overwrite,
-                    ["save_psd"] = request.SavePsd
-                }
-            };
+            var payload = BuildPayload(request);
             await File.WriteAllTextAsync(requestPath, JsonSerializer.Serialize(payload), new UTF8Encoding(false), cancellationToken);
 
             var psi = new ProcessStartInfo
@@ -150,6 +144,155 @@ public sealed class DuxRenderService
         {
             try { Directory.Delete(tempRoot, recursive: true); } catch { }
         }
+    }
+
+    /// <summary>
+    /// Renders many cards in one Python process (helper --batch JSONL): one Python start,
+    /// shared font catalog, and parsed-master reuse for rows that share the same PSD.
+    /// </summary>
+    public async Task<Dictionary<string, DuxRenderResult>> RenderBatchAsync(
+        IReadOnlyList<DuxRenderBatchRequest> requests,
+        CancellationToken cancellationToken = default)
+    {
+        var results = new Dictionary<string, DuxRenderResult>(StringComparer.Ordinal);
+        if (requests == null || requests.Count == 0) return results;
+
+        var script = ResolveScriptPath();
+        if (string.IsNullOrWhiteSpace(script) || !File.Exists(script))
+            return FailAll(requests, $"Direct render helper not found: {script ?? "(null)"}");
+
+        var python = ResolvePython();
+        if (string.IsNullOrWhiteSpace(python))
+            return FailAll(requests, "Python is required for direct rendering. Install Python 3 with psd-tools and Pillow.");
+
+        var tempRoot = Path.Combine(Path.GetTempPath(), "bmachine-dux-batch-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempRoot);
+        var batchPath = Path.Combine(tempRoot, "batch.jsonl");
+        var resultPath = Path.Combine(tempRoot, "results.jsonl");
+
+        try
+        {
+            var lines = new StringBuilder();
+            foreach (var item in requests)
+            {
+                if (item?.Request == null) continue;
+                var id = string.IsNullOrWhiteSpace(item.Id) ? Guid.NewGuid().ToString("N") : item.Id;
+                lines.Append(JsonSerializer.Serialize(new Dictionary<string, object?>
+                {
+                    ["id"] = id,
+                    ["request"] = BuildPayload(item.Request)
+                })).Append('\n');
+            }
+            await File.WriteAllTextAsync(batchPath, lines.ToString(), new UTF8Encoding(false), cancellationToken);
+
+            var psi = new ProcessStartInfo
+            {
+                FileName = python,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                WorkingDirectory = Path.GetDirectoryName(script) ?? Environment.CurrentDirectory
+            };
+            if (string.Equals(Path.GetFileNameWithoutExtension(python), "py", StringComparison.OrdinalIgnoreCase))
+                psi.ArgumentList.Add("-3");
+            psi.ArgumentList.Add(script);
+            psi.ArgumentList.Add("--batch");
+            psi.ArgumentList.Add(batchPath);
+            psi.ArgumentList.Add("--result");
+            psi.ArgumentList.Add(resultPath);
+            psi.Environment["PYTHONIOENCODING"] = "utf-8";
+            psi.Environment["PYTHONUTF8"] = "1";
+
+            using var process = new Process { StartInfo = psi };
+            if (!process.Start())
+                return FailAll(requests, "Could not start Python for direct rendering.");
+
+            var stdoutTask = process.StandardOutput.ReadToEndAsync();
+            var stderrTask = process.StandardError.ReadToEndAsync();
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromMinutes(30));
+            try
+            {
+                await process.WaitForExitAsync(timeout.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { }
+                return FailAll(requests, "Direct render batch timed out.");
+            }
+
+            var stdout = await stdoutTask;
+            var stderr = await stderrTask;
+            if (!File.Exists(resultPath))
+            {
+                var detail = string.IsNullOrWhiteSpace(stderr) ? stdout : stderr;
+                return FailAll(requests, $"Direct render batch produced no results (exit {process.ExitCode}). {detail}".Trim());
+            }
+
+            foreach (var line in await File.ReadAllLinesAsync(resultPath, cancellationToken))
+            {
+                if (string.IsNullOrWhiteSpace(line)) continue;
+                try
+                {
+                    using var doc = JsonDocument.Parse(line);
+                    var root = doc.RootElement;
+                    var id = GetString(root, "id");
+                    if (string.IsNullOrWhiteSpace(id)) continue;
+                    var exitCode = root.TryGetProperty("exit_code", out var exitEl) && exitEl.TryGetInt32(out var ec) ? ec : 0;
+                    var rawResult = root.TryGetProperty("result", out var resultEl)
+                        ? resultEl.GetRawText()
+                        : string.Empty;
+                    results[id] = ParseResult(rawResult, exitCode, stderr, stdout);
+                }
+                catch
+                {
+                    // one malformed result line must not discard the rest of the batch
+                }
+            }
+
+            foreach (var item in requests)
+            {
+                if (item == null || string.IsNullOrWhiteSpace(item.Id)) continue;
+                if (!results.ContainsKey(item.Id))
+                    results[item.Id] = Failed("Direct render batch returned no result for this item.");
+            }
+            return results;
+        }
+        catch (Exception ex)
+        {
+            return FailAll(requests, $"Direct render batch failed: {ex.Message}");
+        }
+        finally
+        {
+            try { Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
+    }
+
+    private static Dictionary<string, object?> BuildPayload(DuxRenderRequest request) => new()
+    {
+        ["master"] = request.MasterPath,
+        ["photo"] = request.PhotoPath ?? string.Empty,
+        ["columns"] = request.Columns ?? new Dictionary<string, string>(),
+        ["column_order"] = request.ColumnOrder ?? new List<string>(),
+        ["output_dir"] = request.OutputDirectory,
+        ["base_name"] = string.IsNullOrWhiteSpace(request.BaseName) ? "card" : request.BaseName,
+        ["options"] = new Dictionary<string, object?>
+        {
+            ["overwrite"] = request.Overwrite,
+            ["save_psd"] = request.SavePsd
+        }
+    };
+
+    private static Dictionary<string, DuxRenderResult> FailAll(IEnumerable<DuxRenderBatchRequest> requests, string error)
+    {
+        var results = new Dictionary<string, DuxRenderResult>(StringComparer.Ordinal);
+        foreach (var item in requests)
+        {
+            if (item == null || string.IsNullOrWhiteSpace(item.Id)) continue;
+            results[item.Id] = Failed(error);
+        }
+        return results;
     }
 
     private static DuxRenderResult ParseResult(string raw, int exitCode, string stderr, string stdout)

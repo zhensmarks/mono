@@ -257,6 +257,7 @@
   "workflowops.dialogvm.directRenderDoneBody": "Rendered: {0}/{1}\nNeed QC: {2}\nFailed: {3}\nOutput folder: {4}",
   "workflowops.dialogvm.directRenderErrorBody": "Direct render failed:\n{0}",
   "workflowops.status.directRenderScan": "Preparing direct render — scanning photo and PSD pairs...",
+  "workflowops.status.directRenderBatch": "Direct render: processing {0} cards in one batch...",
   "workflowops.status.directRenderNoRows": "Direct render: no runnable rows. Fix photo/PSD pairing first.",
   "workflowops.status.directRenderProgress": "Direct render {0}/{1}: {2}",
   "workflowops.status.directRenderDone": "Direct render complete: {0}/{1} cards{2}. Output: {3}",

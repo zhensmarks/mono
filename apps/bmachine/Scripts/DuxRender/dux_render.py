@@ -52,6 +52,7 @@ Exit codes: 0 = OK, 3 = Perlu QC (outputs exist, read warnings/reason), 2 = erro
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import os
 import re
@@ -73,7 +74,7 @@ try:
 except Exception as _exc:  # pragma: no cover - only hit on a broken install
     _IMPORT_ERROR = _exc
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 EXIT_OK = 0
 EXIT_ERROR = 2
@@ -110,6 +111,68 @@ FONT_FALLBACKS = (
 DEFAULT_SELFTEST_MASTER = "D:/#DATA ABENG/MASTER/PLAKAT/WISUDA/PLW-001.psd"
 DEFAULT_SELFTEST_PHOTO = "D:/#DATA ABENG/DUX/_internal/assets/front.png"
 DEFAULT_SELFTEST_ADJUSTMENTS = "D:/#DATA ABENG/MASTER/default_adjustments.psd"
+
+
+@dataclass
+class RenderContext:
+    """Reusable state for --batch: parsed master PSDs (cloned per card) + font catalog."""
+    masters: dict[str, tuple[tuple[int, int], Any]] = field(default_factory=dict)
+    font_catalog: Any = None
+    cache_hits: int = 0
+    cache_misses: int = 0
+
+    def get_font_catalog(self) -> Any:
+        if self.font_catalog is None:
+            self.font_catalog = FontCatalog()
+        return self.font_catalog
+
+
+def _open_master_for_render(master: Path, context: RenderContext | None) -> Any:
+    """Open a master PSD; in batch mode clone a cached parsed tree when file is unchanged."""
+    if context is None:
+        return PSDImage.open(str(master))
+    key = str(master.resolve()).casefold()
+    try:
+        st = master.stat()
+        sig = (int(st.st_size), int(st.st_mtime_ns))
+    except OSError:
+        sig = (0, 0)
+    entry = context.masters.get(key)
+    if entry is not None and entry[0] == sig:
+        try:
+            clone = copy.deepcopy(entry[1])
+            context.cache_hits += 1
+            return clone
+        except Exception:
+            context.masters.pop(key, None)
+    psd = PSDImage.open(str(master))
+    try:
+        context.masters[key] = (sig, psd)
+        context.cache_misses += 1
+        return copy.deepcopy(psd)
+    except Exception:
+        context.cache_misses += 1
+        return psd
+
+
+def load_photo(path: str, target_size: tuple[int, int] | None = None, zoom: float = 1.0) -> Any:
+    p = Path(path)
+    if not p.is_file():
+        raise FileNotFoundError("foto tidak ditemukan: %s" % p)
+    with Image.open(p) as im:
+        # JPEG-only draft decode: keep a 2x margin for crop/zoom/rotation instead of
+        # decoding the full 12+ MP camera image just to fill a ~300x400 slot.
+        if target_size and im.format == "JPEG":
+            try:
+                scale = max(1.0, min(8.0, float(zoom or 1.0))) * 2.0
+                tw = max(64, int(int(target_size[0]) * scale))
+                th = max(64, int(int(target_size[1]) * scale))
+                im.draft("RGB", (tw, th))
+            except Exception:
+                pass
+        im.load()
+        work = ImageOps.exif_transpose(im)
+        return work.convert("RGBA")
 
 
 # --------------------------------------------------------------------------- #
@@ -935,16 +998,6 @@ def order_artboards(
 # photo fitting
 # --------------------------------------------------------------------------- #
 
-def load_photo(path: str) -> Any:
-    p = Path(path)
-    if not p.is_file():
-        raise FileNotFoundError("foto tidak ditemukan: %s" % p)
-    with Image.open(p) as im:
-        im.load()
-        work = ImageOps.exif_transpose(im)
-        return work.convert("RGBA")
-
-
 def fit_photo(image: Any, size: tuple[int, int], adjust: Mapping[str, Any] | None = None) -> Any:
     """Fit/crop `image` into an RGBA frame of `size` (cover or whole, zoom, pan, rotation)."""
     adjust = adjust or {}
@@ -1221,16 +1274,34 @@ def export_jpg(image: Any, target: Path, quality: int) -> dict:
     }
 
 
-def export_psd(psd: Any, target: Path) -> tuple[dict[str, Any], Any]:
+def export_psd(psd: Any, target: Path, preview_canvas: Any = None) -> tuple[dict[str, Any], Any]:
     """Save the modified psd-tools tree atomically as a layered PSD and verify it reopens.
 
-    Returns (info, reopened_composite). The reopened composite is used as the source for
-    JPG export so PSD and JPG show the same pixels.
+    When `preview_canvas` is given for an 8-bit RGB PSD, its pixels are encoded as the
+    merged preview so psd.save() does not run an extra full composite just to refresh
+    the preview (the biggest single cost on large masters). Returns (info, reopened
+    composite). The reopened composite is used as the source for JPG export so PSD
+    and JPG show the same pixels.
     """
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.parent / (".%s.%s.tmp" % (target.name, uuid.uuid4().hex[:10]))
     reopened = None
+    fast_preview = False
     try:
+        if preview_canvas is not None:
+            try:
+                import numpy as np
+                from psd_tools.api import numpy_io
+
+                if int(psd._record.header.depth) == 8 and int(psd.color_mode) == int(ColorMode.RGB):
+                    rgba = np.asarray(preview_canvas.convert("RGBA"), dtype=np.float32) / 255.0
+                    planes = numpy_io.encode_image_data(psd, rgba[:, :, :3], rgba[:, :, 3:4])
+                    psd._record.image_data.set_data(planes, psd._record.header)
+                    # Preview is now current: skip psd.save()'s expensive _update_preview().
+                    psd._updated = False
+                    fast_preview = True
+            except Exception:
+                psd.mark_updated()
         psd.save(str(tmp))
         if not tmp.is_file() or tmp.stat().st_size < 1024:
             raise RuntimeError("PSD tersimpan kosong/terlalu kecil: %s" % target)
@@ -1257,6 +1328,7 @@ def export_psd(psd: Any, target: Path) -> tuple[dict[str, Any], Any]:
         "layers": sum(1 for _ in reopened.descendants()),
         "dux_layers": dux_layers,
         "verified": True,
+        "fast_preview": bool(fast_preview),
     }
     return info, comp
 
@@ -1285,6 +1357,72 @@ def _write_json_atomic(path: Path, payload: Any) -> None:
                 tmp.unlink()
             except OSError:
                 pass
+
+
+def _write_text_atomic(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.parent / (".%s.%s.tmp" % (path.name, uuid.uuid4().hex[:10]))
+    try:
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+
+
+def _batch_error_result(exc: Exception) -> dict[str, Any]:
+    return {
+        "ok": False,
+        "status": STATUS_ERROR,
+        "files": [],
+        "reason": "%s: %s" % (type(exc).__name__, exc),
+        "master": _empty_master_info(),
+        "error": {"type": type(exc).__name__, "message": str(exc)},
+    }
+
+
+def run_batch_file(batch_path: Path, result_path: Path) -> int:
+    """Render a JSONL batch in one process: one RenderContext (master cache + font catalog)."""
+    try:
+        text = Path(batch_path).read_text(encoding="utf-8-sig")
+    except Exception as exc:
+        try:
+            _write_json_atomic(result_path, _batch_error_result(exc))
+        except Exception:
+            pass
+        print("dux_render: gagal membaca batch: %s" % exc, file=sys.stderr)
+        return EXIT_ERROR
+
+    context = RenderContext()
+    results: list[dict[str, Any]] = []
+    lines = [line for line in text.splitlines() if line.strip()]
+    for index, line in enumerate(lines):
+        rid = str(index)
+        try:
+            obj = json.loads(line)
+            if isinstance(obj, Mapping) and isinstance(obj.get("request"), Mapping):
+                rid = str(obj.get("id", index))
+                req = obj["request"]
+            elif isinstance(obj, Mapping):
+                rid = str(obj.get("id", index))
+                req = obj
+            else:
+                raise ValueError("baris batch harus objek JSON")
+            res, code = run_request(req, context=context)
+        except Exception as exc:
+            res, code = _batch_error_result(exc), EXIT_ERROR
+        results.append({"id": rid, "exit_code": int(code), "result": res})
+
+    payload = "".join(json.dumps(item, ensure_ascii=False, separators=(",", ":")) + "\n" for item in results)
+    try:
+        _write_text_atomic(result_path, payload)
+    except Exception as exc:
+        print("dux_render: gagal menulis hasil batch: %s" % exc, file=sys.stderr)
+        return EXIT_ERROR
+    return EXIT_OK
 
 
 def _safe_base_name(base_name: Any, master: Path) -> str:
@@ -1316,7 +1454,7 @@ def build_targets(sides: Sequence[str], output_dir: Path, base_name: str) -> lis
 # main pipeline
 # --------------------------------------------------------------------------- #
 
-def run_request(req: Mapping[str, Any]) -> tuple[dict[str, Any], int]:
+def run_request(req: Mapping[str, Any], context: RenderContext | None = None) -> tuple[dict[str, Any], int]:
     t0 = time.time()
     warnings: list[str] = []
     notes: list[str] = []
@@ -1361,7 +1499,7 @@ def run_request(req: Mapping[str, Any]) -> tuple[dict[str, Any], int]:
 
         cols, order = _norm_columns(req.get("columns"), req.get("column_order"))
 
-        psd = PSDImage.open(str(master))
+        psd = _open_master_for_render(master, context)
         W, H = int(psd.size[0]), int(psd.size[1])
         master_info["width"], master_info["height"] = W, H
         if int(psd.color_mode) != int(ColorMode.RGB):
@@ -1389,7 +1527,10 @@ def run_request(req: Mapping[str, Any]) -> tuple[dict[str, Any], int]:
         text_renders: list[tuple[str, TextSpec, Any, Any]] = []
         drawn_keys: list[str] = []
         if edits:
-            fonts = FontResolver(FontCatalog(), font_overrides)
+            fonts = FontResolver(
+                context.get_font_catalog() if context is not None else FontCatalog(),
+                font_overrides,
+            )
             for key, (col, value) in edits.items():
                 spec = specs[key]
                 adj = text_adjust.get(spec.key)
@@ -1455,7 +1596,15 @@ def run_request(req: Mapping[str, Any]) -> tuple[dict[str, Any], int]:
         photo_path = str(req.get("photo") or "").strip()
         if photo_path:
             photo_info["source"] = photo_path
-            photo_im = load_photo(photo_path)
+            if target is not None and target.region is not None:
+                _reg = target.region
+                photo_im = load_photo(
+                    photo_path,
+                    (_reg[2] - _reg[0], _reg[3] - _reg[1]),
+                    photo_adjust.get("zoom", 1.0),
+                )
+            else:
+                photo_im = load_photo(photo_path)
             if target is None:
                 warnings.append(
                     "master tidak punya grup FOTO atau smart object; foto diabaikan dan komposit master dipakai"
@@ -1517,7 +1666,7 @@ def run_request(req: Mapping[str, Any]) -> tuple[dict[str, Any], int]:
         psd_info: dict[str, Any] | None = None
         source_canvas = canvas
         if save_psd and psd_path is not None:
-            psd_info, reopened_canvas = export_psd(psd, psd_path)
+            psd_info, reopened_canvas = export_psd(psd, psd_path, preview_canvas=canvas)
             diff = _mean_diff(canvas, reopened_canvas)
             psd_info["composite_diff"] = round(float(diff), 4)
             if diff > 2.0:
@@ -1591,7 +1740,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         description="Direct DUX-style JPG renderer (psd-tools + Pillow, no Photoshop).",
     )
     parser.add_argument("--request", help="path to request JSON")
-    parser.add_argument("--result", help="path to result JSON")
+    parser.add_argument("--result", help="path to result JSON (or JSONL when --batch is used)")
+    parser.add_argument("--batch", help="path to JSONL batch: one request per line; renders all in one process")
     parser.add_argument("--self-test", action="store_true", help="run the built-in self-test harness")
     parser.add_argument("--self-test-dir", default=None, help="working directory for --self-test")
     parser.add_argument("--self-test-master", default=None, help="real master PSD for --self-test")
@@ -1601,6 +1751,13 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.self_test:
         return run_self_test(args)
+
+    if args.batch:
+        if not args.result:
+            parser.print_usage(sys.stderr)
+            print("dux_render: --result wajib diisi saat memakai --batch", file=sys.stderr)
+            return EXIT_ERROR
+        return run_batch_file(Path(args.batch), Path(args.result))
 
     if not args.request or not args.result:
         parser.print_usage(sys.stderr)
@@ -1792,6 +1949,13 @@ def run_self_test(args: argparse.Namespace) -> int:
                 if "2025 - 2026" in [l.name for l in rp.descendants()]:
                     old = [l for l in rp.descendants() if l.name == "2025 - 2026"]
                     check(case, "original text layer hidden after DUX raster insert", all(not l.visible for l in old))
+                if expect_dux and size and size[0] * size[1] <= 1_000_000:
+                    try:
+                        forced = rp.composite(force=True).convert("RGB")
+                        fd = _mean_abs_diff(forced, comp)
+                        check(case, "forced layer composite matches stored preview (mean|diff|=%.2f < 2.0)" % fd, fd < 2.0)
+                    except Exception as exc:
+                        check(case, "forced layer composite (%s: %s)" % (type(exc).__name__, exc), False)
         except Exception as exc:
             check(case, "layered PSD reopens with psd-tools (%s: %s)" % (type(exc).__name__, exc), False)
 
@@ -1951,7 +2115,47 @@ def run_self_test(args: argparse.Namespace) -> int:
                                 "checks": [{"check": "adjustments PSD not found: %s" % adjust_master, "ok": True}],
                                 "passed": True})
 
-    # ---- Case 6: column -> layer mapping rules (pure function, no I/O) ------
+    # ---- Case 6: batch CLI (one process, two cards) --------------------------
+    batch_dir = base / "batch_mode"
+    batch_dir.mkdir(parents=True, exist_ok=True)
+    batch_path = batch_dir / "requests.jsonl"
+    batch_result = batch_dir / "results.jsonl"
+    batch_items = []
+    for bi in (1, 2):
+        batch_items.append({
+            "id": "b%d" % bi,
+            "request": {
+                "master": str(syn).replace("\\", "/"),
+                "photo": str(photo).replace("\\", "/"),
+                "columns": {}, "column_order": [],
+                "output_dir": str(batch_dir / "out").replace("\\", "/"),
+                "base_name": "selftest-batch-%d" % bi,
+                "options": {"overwrite": True},
+            },
+        })
+    batch_path.write_text("\n".join(json.dumps(x) for x in batch_items) + "\n", encoding="utf-8")
+    batch_case = {"name": "batch_mode", "checks": [], "passed": False}
+    report["cases"].append(batch_case)
+    bcode = main(["--batch", str(batch_path), "--result", str(batch_result)])
+    check(batch_case, "batch exit code 0", bcode == EXIT_OK)
+    blines = []
+    if batch_result.is_file():
+        blines = [json.loads(x) for x in batch_result.read_text(encoding="utf-8").splitlines() if x.strip()]
+    check(batch_case, "batch returned 2 results", len(blines) == 2)
+    for bi, bline in zip((1, 2), blines):
+        check(batch_case, "batch id b%d present" % bi, bline.get("id") == "b%d" % bi)
+        bres = bline.get("result") or {}
+        check(batch_case, "batch b%d ok + status OK" % bi, bres.get("ok") is True and bres.get("status") == STATUS_OK)
+        bp = Path((bres.get("psd") or {}).get("path") or "")
+        check(batch_case, "batch b%d PSD exists" % bi, bp.is_file())
+    if blines:
+        bres0 = blines[0].get("result") or {}
+        check(batch_case, "batch first PSD has DUX render layer",
+              "DUX - render" in ((bres0.get("psd") or {}).get("dux_layers") or []))
+        check(batch_case, "batch first PSD used fast preview",
+              (bres0.get("psd") or {}).get("fast_preview") is True)
+
+    # ---- Case 7: column -> layer mapping rules (pure function, no I/O) ------
     def _fake_specs(keys: Sequence[str]) -> dict[str, TextSpec]:
         return {
             k: TextSpec(key=k, layer_name=k, layer=None, bbox=(0, 0, 1, 1), font_names=[], font_ps="",

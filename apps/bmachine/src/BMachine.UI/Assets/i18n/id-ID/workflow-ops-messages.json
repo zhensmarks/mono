@@ -257,6 +257,7 @@
   "workflowops.dialogvm.directRenderDoneBody": "Berhasil dirender: {0}/{1}\nPerlu QC: {2}\nGagal: {3}\nFolder hasil: {4}",
   "workflowops.dialogvm.directRenderErrorBody": "Render langsung gagal:\n{0}",
   "workflowops.status.directRenderScan": "Menyiapkan render langsung — memindai pasangan foto dan PSD...",
+  "workflowops.status.directRenderBatch": "Render langsung: memproses {0} kartu dalam satu batch...",
   "workflowops.status.directRenderNoRows": "Render langsung: belum ada baris yang bisa dirender. Perbaiki pasangan foto/PSD dulu.",
   "workflowops.status.directRenderProgress": "Render langsung {0}/{1}: {2}",
   "workflowops.status.directRenderDone": "Render langsung selesai: {0}/{1} kartu{2}. Hasil: {3}",

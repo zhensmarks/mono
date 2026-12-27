@@ -48,4 +48,57 @@ public sealed class DuxRenderServiceTests
             try { Directory.Delete(dir, recursive: true); } catch { }
         }
     }
+
+    [Fact]
+    public async Task RenderBatchAsync_RendersTwoCardsInOneProcess_WithVerifiedPsd()
+    {
+        var master = @"D:\#DATA ABENG\MASTER\PLAKAT\WISUDA\PLW-001.psd";
+        var photo = @"D:\#DATA ABENG\DUX\_internal\assets\front.png";
+        if (!File.Exists(master) || !File.Exists(photo))
+            return;
+
+        var service = new DuxRenderService();
+        var dir = Path.Combine(Path.GetTempPath(), "bm-dux-batch-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var batch = new List<DuxRenderBatchRequest>();
+            for (int i = 0; i < 2; i++)
+            {
+                batch.Add(new DuxRenderBatchRequest
+                {
+                    Id = "card-" + i,
+                    Request = new DuxRenderRequest
+                    {
+                        MasterPath = master,
+                        PhotoPath = photo,
+                        Columns = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                        {
+                            ["2025 - 2026"] = "2026 - 2027"
+                        },
+                        ColumnOrder = new List<string> { "2025 - 2026" },
+                        OutputDirectory = dir,
+                        BaseName = "batch-" + i,
+                        Overwrite = false
+                    }
+                });
+            }
+
+            var results = await service.RenderBatchAsync(batch);
+            Assert.Equal(2, results.Count);
+            foreach (var item in batch)
+            {
+                Assert.True(results.TryGetValue(item.Id, out var result), item.Id);
+                Assert.True(result!.Ok, item.Id + ": " + result.Error + " | " + result.Reason);
+                Assert.True(result.PsdVerified, item.Id + ": PSD not verified");
+                Assert.True(File.Exists(result.PsdPath), result.PsdPath);
+                Assert.Single(result.Files);
+                Assert.True(File.Exists(result.Files[0]), result.Files[0]);
+            }
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch { }
+        }
+    }
 }

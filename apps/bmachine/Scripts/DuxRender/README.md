@@ -4,7 +4,11 @@
 **psd-tools + Pillow**: composite the PSD, optionally drop a photo into the `FOTO`
 region, optionally redraw the editable text layers from data columns, save the modified
 tree as a verified layered PSD, then export JPG q95 (4:4:4, 300 dpi) from the reopened
-PSD composite. The master PSD is never modified; no Photoshop / COM / JSX is used.
+PSD preview. The master PSD is never modified; no Photoshop / COM / JSX is used.
+
+v1.2 adds **batch mode** (one Python process for all cards: shared font catalog, cached
+parsed masters cloned per card), a **fast preview write** (one composite per card instead
+of three), and JPEG **draft decode** for large photos.
 
 Adapted as a pragmatic subset of DUX's preview + beta writer pipeline (see
 `Temp/re/dater/findings/06_dux_direct_render.md` §3–§7, §8.3). Public psd-tools APIs only.
@@ -19,11 +23,33 @@ effects make `psd.composite()` raise, which is reported as an error (exit 2).
 
 ```bash
 py -3 dux_render.py --request req.json --result res.json
+py -3 dux_render.py --batch requests.jsonl --result results.jsonl
 py -3 dux_render.py --self-test [--self-test-dir DIR] [--self-test-master PSD] [--self-test-photo IMG]
 ```
 
-Exit codes: `0` = OK, `3` = Perlu QC (outputs exist — read `warnings` / `reason`), `2` = error
-(`res.json` still written with `ok:false` + `error`).
+Exit codes for `--request`: `0` = OK, `3` = Perlu QC (outputs exist — read `warnings` / `reason`),
+`2` = error (`res.json` still written with `ok:false` + `error`). `--batch` returns `0` when the
+result JSONL is written; each line carries its own `exit_code` (`0`/`3`/`2`) and full `result`.
+
+### Batch mode (`--batch`)
+
+Input JSONL, one request per line:
+
+```json
+{"id":"card-0","request":{"master":"D:/.../MASTER.psd","photo":"D:/.../foto.jpg","columns":{},"output_dir":"D:/.../out","base_name":"001_A","options":{"overwrite":false}}}
+{"id":"card-1","request":{"master":"D:/.../MASTER.psd","photo":"D:/.../foto2.jpg","columns":{},"output_dir":"D:/.../out","base_name":"002_B","options":{"overwrite":false}}}
+```
+
+Output JSONL, one result per input id in the same order:
+
+```json
+{"id":"card-0","exit_code":0,"result":{"ok":true,"status":"OK","files":["D:/.../001_A.jpg"],"psd":{"path":"D:/.../001_A.psd","verified":true,"fast_preview":true,"dux_layers":["DUX - render"]},...}}
+```
+
+A bare request object per line is also accepted (id defaults to the line index). One bad line
+produces an error result for that id without aborting the rest. Reusable state: the parsed master
+PSD is cached per path + size/mtime and deep-cloned per card, and the installed-font catalog is
+built once.
 
 ## Request
 
@@ -69,7 +95,7 @@ Exit codes: `0` = OK, `3` = Perlu QC (outputs exist — read `warnings` / `reaso
   "all_files": ["D:/.../base-front.jpg", "D:/.../base-back.jpg", "D:/.../base.psd"],
   "psd": {"path": "D:/.../base.psd", "bytes": 2749240, "width": 900, "height": 500,
           "layers": 20, "dux_layers": ["DUX - NAMA", "DUX - render"],
-          "verified": true, "composite_diff": 0.01},
+          "verified": true, "fast_preview": true, "composite_diff": 0.01},
   "reason": "", "master": {"width": 900, "height": 500, "text_layers": ["NAMA", "DATA1"], "artboards": 2},
   "sides": {"front": "D:/.../base-front.jpg", "back": "D:/.../base-back.jpg"},
   "outputs": [{"side": "front", "path": "D:/.../base-front.jpg", "width": 450, "height": 500, "bytes": 366754}],
@@ -82,8 +108,9 @@ Exit codes: `0` = OK, `3` = Perlu QC (outputs exist — read `warnings` / `reaso
 * `files` — exported JPG paths in export order (`sides` maps side → path).
 * `all_files` — JPG paths + the layered PSD path when `save_psd` is true.
 * `psd` — `path`, byte size, canvas size, total layer count, `dux_layers` names, `verified`
-  (reopened with psd-tools), and `composite_diff` (mean abs diff between in-memory composite
-  and reopened PSD composite; > 2.0 adds a `Perlu QC` warning).
+  (reopened with psd-tools), `fast_preview` (preview encoded from the working composite instead of
+  a second composite inside `psd.save`), and `composite_diff` (mean abs diff between the working
+  composite and the reopened PSD preview; > 2.0 adds a `Perlu QC` warning).
 * `master` — required keys `width`, `height`, `text_layers` (editable layers found, document order),
   `artboards` (count); extras: `artboard_names`, `mapping` (layer → column).
 * `warnings` — every item flips `status` to `Perlu QC` (exit 3); `reason` is `"; ".join(warnings)`.
@@ -117,13 +144,20 @@ Exit codes: `0` = OK, `3` = Perlu QC (outputs exist — read `warnings` / `reaso
    target. A box covering ≥ 90 % of the canvas is rejected. With a valid region placeholder smart
    objects and `DUX - *` children are hidden and a `PixelLayer` named `DUX - render` is inserted
    above the smart object in the same parent. With no usable region the photo is skipped and a
-   warning → `Perlu QC`.
-7. **Composite** — `psd.composite()` on the modified tree. With `save_psd`:
+   warning → `Perlu QC`. For JPEG sources in a valid region, Pillow `draft("RGB", region*2*zoom)`
+   decodes a reduced draft (2× region margin, up to 8× zoom) instead of the full camera image.
+7. **Composite** — `psd.composite()` on the modified tree (one composite per card). With `save_psd`:
    - target list (JPGs + `<base>.psd`) checked for overwrite before anything is written;
-   - tree saved atomically via `psd.save(tmp)` → reopened with `PSDImage.open(tmp)` → size and
-     composite checked → `os.replace(tmp, <base>.psd)`;
-   - reopened composite is compared with the working composite; if `mean|diff| > 2.0` a warning
-     is added; otherwise JPGs are cropped/exported from the reopened composite so PSD and JPG match.
+   - for 8-bit RGB masters the working composite is encoded into the PSD merged-image preview via
+     `numpy_io.encode_image_data`, then `_updated = False` so `psd.save()` skips its own expensive
+     `_update_preview()` (the single biggest cost on large masters); other modes fall back to
+     normal `psd.save()`;
+   - tree saved atomically via `psd.save(tmp)` → reopened with `PSDImage.open(tmp)` → size, layer
+     names and stored preview checked → `os.replace(tmp, <base>.psd)`;
+   - reopened preview is compared with the working composite; if `mean|diff| > 2.0` a warning
+     is added; otherwise JPGs are cropped/exported from that preview so PSD and JPG match.
+   - `--batch` reuses one `RenderContext`: parsed masters cached by path + size/mtime and
+     deep-cloned per card, plus one shared `FontCatalog`.
 8. **Export** — artboards (`kind == "artboard"`, top level) are cropped from the composite;
    order: explicit `depan`/`front` first, `belakang`/`back` second, rest by position, else the
    artboard holding the photo region first. Sides `front`, `back`, `extra_3`… → files
@@ -151,7 +185,7 @@ Not supported (becomes `Perlu QC` or exit 2):
 
 ## Verified on this machine (2026-12-27)
 
-`py -3 dux_render.py --self-test` → exit 0, **6/6 cases passed** (54 checks in 5 I/O cases + 7 unit checks):
+`py -3 dux_render.py --self-test` → exit 0, **7/7 cases passed** (66 checks in 6 I/O cases + 7 unit checks):
 
 | case | master | expect | result |
 | --- | --- | --- | --- |
@@ -160,9 +194,15 @@ Not supported (becomes `Perlu QC` or exit 2):
 | `overwrite_guard` | same target, `overwrite` omitted | exit 2 | `FileExistsError`, no file touched (JPG or PSD) |
 | `synthetic_artboards` | generated 900×500 PSD, artboards `depan`/`belakang`, `FOTO` in `depan` | exit 0 | `selftest-ab-front.jpg` + `selftest-ab-back.jpg` 450×500 + one 900×500 layered PSD; PSD crops match both JPGs |
 | `real_adjustments` | `MASTER/default_adjustments.psd`, no text, no FOTO, no photo | exit 0 | JPG 2953×4488 + layered PSD 2953×4488, verified |
+| `batch_mode` | two cards on `synthetic_foto.psd` via `--batch` | exit 0 | 2 JSONL results, both OK, both PSD verified, `DUX - render` present, fast preview used |
 | `mapping_rules` | pure function | — | exact match, `NAMA` fallback, `DATA1..` sequencing, empty values skipped |
 
 Known caveats on the real PSDs:
+* Performance measured on `PLW-001.psd` (3 cards, same master, 1299×1772, Win11/Python 3.13):
+  before v1.2 a single card took **7.31 s**; v1.2 single card **4.49 s** (~1.6×) and 3-card batch
+  **11.70 s** (~1.9× vs 3 serial v1.1 calls), because `psd.save()`'s internal preview composite and
+  the second reopened composite were removed. A 12 MP JPEG test photo rendered through
+  `synthetic_foto.psd` in **1.59 s** (`draft` decode) with `status OK`.
 * `PLW-001.psd` is not a DUX master: no artboards, `FOTO` group + smart object `XL` have zero
   bbox (placeholder PNG is fully transparent), so the photo is **not** applied; the outputs are the
   poster composite with redrawn text. Its `REDAKSI SEKOLAH` group carries a 7 px white `Stroke`

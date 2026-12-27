@@ -2806,6 +2806,8 @@ public partial class MantraDataViewModel : ObservableObject
 
             int ok = 0, qc = 0, failed = 0, psdSaved = 0;
             var errors = new List<string>();
+            var batchRequests = new List<DuxRenderBatchRequest>();
+            var batchMeta = new Dictionary<string, (int RowNumber, string DisplayName)>(StringComparer.Ordinal);
             int index = 0;
             foreach (var row in runnable)
             {
@@ -2847,29 +2849,46 @@ public partial class MantraDataViewModel : ObservableObject
                     baseName = $"{row.RowNumber:000}_{safe}_{suffix}";
                 }
 
-                StatusMessage = WorkflowText("workflowops.status.directRenderProgress",
-                    "Direct render {0}/{1}: {2}", index, runnable.Count, displayName);
-                var result = await _duxRenderService.RenderAsync(new DuxRenderRequest
+                var id = index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                batchRequests.Add(new DuxRenderBatchRequest
                 {
-                    MasterPath = master,
-                    PhotoPath = photo,
-                    Columns = values,
-                    ColumnOrder = columnsSnapshot,
-                    OutputDirectory = outputDir,
-                    BaseName = baseName,
-                    Overwrite = false
+                    Id = id,
+                    Request = new DuxRenderRequest
+                    {
+                        MasterPath = master,
+                        PhotoPath = photo,
+                        Columns = values,
+                        ColumnOrder = columnsSnapshot,
+                        OutputDirectory = outputDir,
+                        BaseName = baseName,
+                        Overwrite = false
+                    }
                 });
+                batchMeta[id] = (row.RowNumber, displayName);
+            }
 
-                if (result.Ok)
+            if (batchRequests.Count > 0)
+            {
+                StatusMessage = WorkflowText("workflowops.status.directRenderBatch",
+                    "Direct render: processing {0} cards in one batch...", batchRequests.Count);
+                var batchResults = await _duxRenderService.RenderBatchAsync(batchRequests);
+                foreach (var item in batchRequests)
                 {
-                    ok++;
-                    if (result.NeedsQc) qc++;
-                    if (result.PsdVerified) psdSaved++;
-                }
-                else
-                {
-                    failed++;
-                    errors.Add($"#{row.RowNumber} {displayName}: {result.Error}");
+                    var result = batchResults.TryGetValue(item.Id, out var found)
+                        ? found
+                        : new DuxRenderResult { Ok = false, Error = "No result returned for batch item." };
+                    var meta = batchMeta[item.Id];
+                    if (result.Ok)
+                    {
+                        ok++;
+                        if (result.NeedsQc) qc++;
+                        if (result.PsdVerified) psdSaved++;
+                    }
+                    else
+                    {
+                        failed++;
+                        errors.Add($"#{meta.RowNumber} {meta.DisplayName}: {result.Error}");
+                    }
                 }
             }
 
