@@ -172,10 +172,12 @@
                             BorderBrush="{DynamicResource NavigationDividerBrush}" BorderThickness="1">
                         <Panel>
                             <views:PanelNavigationGrid x:Name="PanelTabsGrid" HorizontalAlignment="Stretch" ColumnDefinitions="Auto,Auto,*,*,*,*">
-                                    <RadioButton x:Name="ExplorerPanelTab" Grid.Column="0" Classes="TrelloBoardTab navIconTab LogPanelTab" GroupName="LogPanelTabs" Margin="1,0"
+                                    <RadioButton x:Name="ExplorerPanelTab" Grid.Column="0" Classes="TrelloBoardTab LogPanelTab" GroupName="LogPanelTabs" Margin="1,0"
                                                  IsChecked="{Binding IsExplorerPanelSelected}" IsVisible="{Binding IsOutputExplorerVisible}"
                                                  Click="OnExplorerTabClick" ToolTip.Tip="{loc:Loc Key=logpanel.tab.explorer}">
-                                        <PathIcon Classes="navIcon" Data="{StaticResource IconFolder}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        <Viewbox Stretch="Uniform" StretchDirection="DownOnly" Margin="1,1" HorizontalAlignment="Stretch" VerticalAlignment="Center">
+                                            <TextBlock Text="{loc:Loc Key=logpanel.tab.explorerShort}" Classes="navLabel" TextWrapping="NoWrap" VerticalAlignment="Center"/>
+                                        </Viewbox>
                                     </RadioButton>
                                     <RadioButton Grid.Column="2" Classes="TrelloBoardTab LogPanelTab" GroupName="LogPanelTabs" Margin="1,0" Click="OnConsoleTabClick" ToolTip.Tip="{loc:Loc Key=logpanel.tab.log}">
                                         <RadioButton.IsChecked>
@@ -470,10 +472,7 @@
              defensive fallback, not the compact-layout strategy. -->
         <Style Selector="RadioButton.LogPanelTab:not(.navIconTab)">
             <Setter Property="MaxWidth" Value="Infinity"/>
-            <Setter Property="Padding" Value="0,2"/>
-        </Style>
-        <Style Selector="RadioButton.LogPanelTab TextBlock.navLabel">
-            <Setter Property="FontSize" Value="8"/>
+            <Setter Property="Padding" Value="3,2"/>
         </Style>
         <Style Selector="TreeViewItem:pointerover /template/ Border#PART_LayoutRoot">
             <Setter Property="Background" Value="{DynamicResource BgHoverBrush}"/>

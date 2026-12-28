@@ -57,12 +57,13 @@ public class NavigationNoIconsRegressionTests
 
         Assert.Equal(new[]
         {
+            "{loc:Loc Key=logpanel.tab.explorerShort}",
             "{loc:Loc Key=logpanel.tab.log}",
             "{loc:Loc Key=logpanel.tab.master}",
             "{loc:Loc Key=logpanel.tab.documentShort}",
             "{loc:Loc Key=logpanel.tab.toneShort}"
         }, tabs.Where(tab => TextLabels(tab).Any()).Select(tab => Assert.Single(TextLabels(tab))));
-        Assert.Single(tabs.Where(tab => !TextLabels(tab).Any()));
+        Assert.Empty(tabs.Where(tab => !TextLabels(tab).Any()));
         foreach (var tab in tabs)
         {
             Assert.Equal("LogPanelTab", Attribute(tab, "Classes")?.Split(' ').Last());

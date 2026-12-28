@@ -52,7 +52,7 @@ public class DashboardNavigationTemporalTests
                 .Where(tab => tab.IsEffectivelyVisible && (tab.Classes.Contains("CompactTab") ||
                     (tab.Classes.Contains("LogPanelTab") && !tab.Classes.Contains("navIconTab")))).ToArray();
             Assert.True(tabs.Count(tab => tab.Classes.Contains("CompactTab")) >= 2);
-            Assert.Equal(3, tabs.Count(tab => tab.Classes.Contains("LogPanelTab")));
+            Assert.Equal(4, tabs.Count(tab => tab.Classes.Contains("LogPanelTab")));
             var top = tabs[0].TranslatePoint(default, view)!.Value.Y;
             var tabHeight = tabs[0].Bounds.Height;
             var dashboardFont = tabs[0].GetVisualDescendants().OfType<TextBlock>().Single(t => t.Classes.Contains("navLabel")).FontSize;
