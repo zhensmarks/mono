@@ -57,20 +57,14 @@
 
     </StackPanel>
     <Grid Grid.Row="1" RowDefinitions="Auto,*,Auto" IsVisible="True" Margin="8,6,8,0">
-      <Grid ColumnDefinitions="0.8*,0.8*,2*" Margin="5,0,5,4">
-        <TextBlock Text="{loc:Loc Key=ftui.month}" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}"/>
-        <TextBlock Grid.Column="1" Text="{loc:Loc Key=ftui.marketing}" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}"/>
-        <TextBlock Grid.Column="2" Text="{loc:Loc Key=ftui.school}" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}"/>
+      <Grid Margin="5,0,5,4">
+        <TextBlock Text="{loc:Loc Key=ftui.school}" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}"/>
       </Grid>
       <ListBox Grid.Row="1" x:Name="SchoolList" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow, Mode=TwoWay}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
         <ListBox.ItemTemplate><DataTemplate x:DataType="s:ForjaSchoolRow">
-          <Grid ColumnDefinitions="0.8*,0.8*,2*" MinHeight="28">
-            <TextBlock Text="{Binding BulanLabel}" ToolTip.Tip="{Binding Bulan}" FontSize="10" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,4"/>
-            <TextBlock Grid.Column="1" Text="{Binding MarketingLabel}" ToolTip.Tip="{Binding MarketingLabel}" FontSize="10" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,4"/>
-            <Border Grid.Column="2" Background="Transparent" DoubleTapped="OnSchoolDoubleTapped" Cursor="Hand">
-              <TextBlock Text="{Binding Sekolah}" ToolTip.Tip="{Binding Sekolah}" FontSize="11" FontWeight="Bold" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,4"/>
-            </Border>
-          </Grid>
+          <Border Background="Transparent" MinHeight="28" DoubleTapped="OnSchoolDoubleTapped" Cursor="Hand" ToolTip.Tip="{Binding DisplayTooltip}">
+            <TextBlock Text="{Binding Sekolah}" FontSize="11" FontWeight="Bold" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,4"/>
+          </Border>
         </DataTemplate></ListBox.ItemTemplate>
       </ListBox>
       <!-- Hitungan selalu tampil di bawah tabel: "Total data: N folder sekolah" /

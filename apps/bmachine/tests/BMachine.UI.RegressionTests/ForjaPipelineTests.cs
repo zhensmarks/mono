@@ -40,8 +40,9 @@ public class ForjaPipelineTests
             host.Show(); host.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             var texts = view.GetVisualDescendants().OfType<TextBlock>().Select(x=>x.Text).ToArray();
             Assert.Contains("9_TKIT INSAN MULIA", texts);
-            Assert.Contains("DESEMBER 2026", texts);
-            Assert.Contains("BEKASI (HALED)", texts);
+            Assert.Contains(view.GetVisualDescendants().OfType<Border>(), row =>
+                ToolTip.GetTip(row) is string tip && tip == "DESEMBER 2026 / BEKASI (HALED) / 9_TKIT INSAN MULIA");
+            Assert.DoesNotContain("BEKASI (HALED)", texts);
             // Even after the scan clears the incomplete cached inventory, local output identity remains usable.
             scanner.Months.SetResult(new() { ["06 DESEMBER 2026"] = 1 });
             await vm.InitializationTask;

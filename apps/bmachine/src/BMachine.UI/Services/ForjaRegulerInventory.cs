@@ -15,6 +15,9 @@ public sealed record ForjaSchoolRow(string Bulan, string Marketing, string Sekol
     /// <summary>Readable month for the table; the academic ordinal prefix ("06 ") is display-only.
     /// <see cref="Bulan"/> keeps the full folder name because it is the selection identity.</summary>
     public string BulanLabel => MonthLabel(Bulan);
+    /// <summary>Full context stays available without occupying table columns.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string DisplayTooltip => $"{BulanLabel} / {MarketingLabel} / {Sekolah}";
     public static string MonthLabel(string? bulan)
     {
         var t = (bulan ?? "").Trim();
