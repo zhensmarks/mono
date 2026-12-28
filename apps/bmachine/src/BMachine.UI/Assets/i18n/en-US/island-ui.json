@@ -192,5 +192,9 @@
   "islandui.transfer.added": "{0} files ready for phone download",
   "islandui.water.widgetOff": "The water reminder widget is off. Enable it in Settings → Widgets.",
   "islandui.files.widgetOff": "The Files widgets are off. Enable them in Settings → Widgets.",
-  "islandui.media.widgetOff": "The Media widgets are off. Enable them in Settings → Widgets."
+  "islandui.media.widgetOff": "The Media widgets are off. Enable them in Settings → Widgets.",
+  "islandui.settings.lyricOffsetHeading": "GLOBAL LYRIC OFFSET",
+  "islandui.settings.lyricOffsetHelp": "Applies to every song. Per-track offset still applies on the Media page.",
+  "islandui.settings.lyricOffsetReset": "Zero",
+  "islandui.settings.lyricOffsetResetTip": "Reset the global offset to 0"
 }

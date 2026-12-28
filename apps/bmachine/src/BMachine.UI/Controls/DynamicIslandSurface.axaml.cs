@@ -409,6 +409,21 @@ public partial class DynamicIslandSurface : UserControl
     private void OnLyricOffsetMinus(object? sender, RoutedEventArgs e) => _vm?.AdjustLyricOffset(-0.2);
     private void OnLyricOffsetPlus(object? sender, RoutedEventArgs e) => _vm?.AdjustLyricOffset(0.2);
     private void OnLyricVersionCycle(object? sender, RoutedEventArgs e) => _vm?.CycleLyricVersion();
+    private async void OnGlobalLyricOffsetMinus(object? sender, RoutedEventArgs e) => await ShiftGlobalLyricOffsetAsync(-0.2);
+    private async void OnGlobalLyricOffsetPlus(object? sender, RoutedEventArgs e) => await ShiftGlobalLyricOffsetAsync(0.2);
+    private async void OnGlobalLyricOffsetReset(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is not { } vm) return;
+        vm.ResetLyricGlobalOffset();
+        await DynamicIslandService.Current.SetLyricGlobalOffsetAsync(0);
+    }
+
+    private async Task ShiftGlobalLyricOffsetAsync(double delta)
+    {
+        if (_vm is not { } vm) return;
+        vm.AdjustLyricGlobalOffset(delta);
+        await DynamicIslandService.Current.SetLyricGlobalOffsetAsync(vm.LyricGlobalOffset);
+    }
     private void OnAudioOutputCycle(object? sender, RoutedEventArgs e) => _vm?.CycleAudioOutput();
     private void OnPhoneTransferToggle(object? sender, RoutedEventArgs e) => _vm?.TogglePhoneTransfer();
     private void OnPhoneResetPairing(object? sender, RoutedEventArgs e) => _vm?.ResetPhonePairing();

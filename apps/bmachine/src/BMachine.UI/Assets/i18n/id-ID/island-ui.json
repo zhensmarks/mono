@@ -192,5 +192,9 @@
   "islandui.transfer.added": "{0} file siap diunduh HP",
   "islandui.water.widgetOff": "Widget pengingat minum dimatikan. Nyalakan di Pengaturan → Widget.",
   "islandui.files.widgetOff": "Widget halaman File dimatikan. Nyalakan di Pengaturan → Widget.",
-  "islandui.media.widgetOff": "Widget halaman Media dimatikan. Nyalakan di Pengaturan → Widget."
+  "islandui.media.widgetOff": "Widget halaman Media dimatikan. Nyalakan di Pengaturan → Widget.",
+  "islandui.settings.lyricOffsetHeading": "OFFSET LIRIK GLOBAL",
+  "islandui.settings.lyricOffsetHelp": "Berlaku untuk semua lagu. Offset per lagu tetap dipakai di halaman Media.",
+  "islandui.settings.lyricOffsetReset": "Nol",
+  "islandui.settings.lyricOffsetResetTip": "Kembalikan offset global ke 0"
 }

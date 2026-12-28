@@ -38,6 +38,67 @@ public sealed class IslandLyricSyncUpgradeTests
     }
 
     [Fact]
+    public void GlobalOffsetShiftsLyricsForEveryTrackAndClampsToFiveSeconds()
+    {
+        var vm = new DynamicIslandViewModel();
+        vm.Track = new IslandTrack("global-1", "Global One", "Artist", TimeSpan.Zero, TimeSpan.FromMinutes(1),
+            false, false, true, false, true);
+        Assert.True(vm.ImportLyrics("[00:02.00]First\n[00:10.00]Second"));
+        vm.AdjustLyricGlobalOffset(3);
+        Assert.Equal(3, vm.LyricGlobalOffset);
+        Assert.True(vm.HasLyricGlobalOffset);
+        Assert.Equal("+3.0s", vm.LyricGlobalOffsetLabel);
+
+        // Lagu lain mewarisi offset global yang sama (tidak direset saat ganti lagu).
+        vm.Track = new IslandTrack("global-2", "Global Two", "Artist", TimeSpan.FromSeconds(5), TimeSpan.FromMinutes(1),
+            false, false, true, false, true);
+        Assert.Equal(3, vm.LyricGlobalOffset);
+
+        vm.AdjustLyricGlobalOffset(99);
+        Assert.Equal(5, vm.LyricGlobalOffset);
+        Assert.Equal("+5.0s", vm.LyricGlobalOffsetLabel);
+        vm.AdjustLyricGlobalOffset(-99);
+        Assert.Equal(-5, vm.LyricGlobalOffset);
+        Assert.Equal("-5.0s", vm.LyricGlobalOffsetLabel);
+
+        vm.ResetLyricGlobalOffset();
+        Assert.Equal(0, vm.LyricGlobalOffset);
+        Assert.False(vm.HasLyricGlobalOffset);
+        Assert.Equal("", vm.LyricGlobalOffsetLabel);
+    }
+
+    [Fact]
+    public void GlobalOffsetIsNormalizedAndIndependentFromPerTrackOffset()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "bm-lyric-global-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            LyricSyncStore.ResetForTests(dir);
+            var vm = new DynamicIslandViewModel();
+            var track = new IslandTrack("stack", "Stack", "Artist", TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1),
+                false, false, true, false, true);
+            vm.Track = track;
+            Assert.True(vm.ImportLyrics("[00:02.00]A\n[00:20.00]B"));
+            vm.AdjustLyricGlobalOffset(1.5);
+            vm.AdjustLyricOffset(0.4);
+
+            // Offset per lagu tersimpan terpisah dan tidak menimpa offset global.
+            Assert.Equal(0.4, LyricSyncStore.GetOffset("Stack", "Artist"));
+            Assert.Equal(1.5, vm.LyricGlobalOffset);
+            Assert.Equal(0.4, vm.LyricOffset);
+            Assert.Equal(2.0, LyricSyncStore.NormalizeGlobalOffset(2.04));
+            Assert.Equal(-5.0, LyricSyncStore.NormalizeGlobalOffset(-40));
+            Assert.Equal(0.0, LyricSyncStore.NormalizeGlobalOffset(double.NaN));
+        }
+        finally
+        {
+            LyricSyncStore.ResetForTests(null);
+            try { Directory.Delete(dir, true); } catch { }
+        }
+    }
+
+    [Fact]
     public async Task LyricVersionsCycleAndPersistSelectionWithOffset()
     {
         var dir = Path.Combine(Path.GetTempPath(), "bm-lyric-versions-" + Guid.NewGuid().ToString("N"));

@@ -83,12 +83,20 @@ public partial class DynamicIslandViewModel
     partial void OnLyricProgressChanged(double value) => OnPropertyChanged(nameof(PillLyricProgress));
     [ObservableProperty] private double _lyricOffset;
     public bool HasLyricOffset => Math.Abs(LyricOffset) >= 0.05;
-    public string LyricOffsetLabel => HasLyricOffset ? $"{LyricOffset:+0.0;-0.0}s" : "";
+    public string LyricOffsetLabel => HasLyricOffset ? LyricOffset.ToString("+0.0;-0.0", System.Globalization.CultureInfo.InvariantCulture) + "s" : "";
     private string? _lyricOffsetKey;
     partial void OnLyricOffsetChanged(double value)
     {
         OnPropertyChanged(nameof(HasLyricOffset));
         OnPropertyChanged(nameof(LyricOffsetLabel));
+    }
+    [ObservableProperty] private double _lyricGlobalOffset;
+    public bool HasLyricGlobalOffset => Math.Abs(LyricGlobalOffset) >= 0.05;
+    public string LyricGlobalOffsetLabel => HasLyricGlobalOffset ? LyricGlobalOffset.ToString("+0.0;-0.0", System.Globalization.CultureInfo.InvariantCulture) + "s" : "";
+    partial void OnLyricGlobalOffsetChanged(double value)
+    {
+        OnPropertyChanged(nameof(HasLyricGlobalOffset));
+        OnPropertyChanged(nameof(LyricGlobalOffsetLabel));
     }
     [ObservableProperty] private double _musicBarOneHeight = 4;
     [ObservableProperty] private double _musicBarTwoHeight = 7;
@@ -234,6 +242,21 @@ public partial class DynamicIslandViewModel
         if (Track is not { } track) return;
         LyricOffset = 0;
         LyricSyncStore.SetOffset(track.Title, track.Artist, 0);
+        RefreshLyrics(DateTimeOffset.Now);
+    }
+
+    /// <summary>Offset global untuk semua lagu (clamp ±5 dtk); disimpan terpisah dari offset per lagu.</summary>
+    public void AdjustLyricGlobalOffset(double deltaSeconds)
+    {
+        var next = LyricSyncStore.NormalizeGlobalOffset(LyricGlobalOffset + deltaSeconds);
+        if (Math.Abs(next - LyricGlobalOffset) < 0.001) return;
+        LyricGlobalOffset = next;
+        RefreshLyrics(DateTimeOffset.Now);
+    }
+
+    public void ResetLyricGlobalOffset()
+    {
+        LyricGlobalOffset = 0;
         RefreshLyrics(DateTimeOffset.Now);
     }
 
@@ -485,7 +508,7 @@ public partial class DynamicIslandViewModel
     /// <summary>Waktu untuk lirik = posisi putar + offset per lagu (tidak menggeser cincin progres lagu).</summary>
     private TimeSpan ProjectedLyricPosition(DateTimeOffset now)
     {
-        var position = ProjectedPosition(now) + TimeSpan.FromSeconds(LyricOffset);
+        var position = ProjectedPosition(now) + TimeSpan.FromSeconds(LyricOffset + LyricGlobalOffset);
         if (Track is { } track && track.Duration > TimeSpan.Zero && position > track.Duration) position = track.Duration;
         if (position < TimeSpan.Zero) position = TimeSpan.Zero;
         return position;

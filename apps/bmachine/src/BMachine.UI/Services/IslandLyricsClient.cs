@@ -271,6 +271,32 @@ public static class IslandLyricsClient
         }
     }
 
+    /// <summary>Kandidat versi lirik dari semua provider (LRCLIB multi-varian, NetEase, QQ Music).</summary>
+    public static async Task<IReadOnlyList<IslandLyricsResult>> FetchCandidatesAsync(IslandTrack track)
+    {
+        if (string.IsNullOrWhiteSpace(track.Title)) return [];
+        var lrclib = Task.Run(() => FetchLrclibCandidatesAsync(track));
+        var netease = Task.Run(async () =>
+        {
+            var result = await RunProviderAsync("NetEase", () => TryNetEaseAsync(track)).ConfigureAwait(false);
+            return result is null ? (IReadOnlyList<IslandLyricsResult>)[] : [result];
+        });
+        var qq = Task.Run(async () =>
+        {
+            var result = await RunProviderAsync("QQ Music", () => TryQqMusicAsync(track)).ConfigureAwait(false);
+            return result is null ? (IReadOnlyList<IslandLyricsResult>)[] : [result];
+        });
+        var groups = await Task.WhenAll(lrclib, netease, qq).ConfigureAwait(false);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var candidates = new List<IslandLyricsResult>();
+        foreach (var candidate in groups.SelectMany(group => group))
+        {
+            if (string.IsNullOrWhiteSpace(candidate.Text) || !seen.Add(candidate.Text)) continue;
+            candidates.Add(candidate);
+        }
+        return candidates.Take(8).ToList();
+    }
+
     /// <summary>Kandidat versi lirik LRCLIB (exact + search); dipakai untuk tombol ganti versi di halaman Media.</summary>
     public static async Task<IReadOnlyList<IslandLyricsResult>> FetchLrclibCandidatesAsync(IslandTrack track)
     {

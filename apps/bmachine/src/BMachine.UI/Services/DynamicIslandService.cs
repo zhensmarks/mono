@@ -36,7 +36,7 @@ public sealed class DynamicIslandService :
 
     private DynamicIslandService()
     {
-        _vm.LyricCandidatesFetcher = IslandLyricsClient.FetchLrclibCandidatesAsync;
+        _vm.LyricCandidatesFetcher = IslandLyricsClient.FetchCandidatesAsync;
         _vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(DynamicIslandViewModel.IsEnabled)
@@ -96,6 +96,10 @@ var autoHideDelay = DynamicIslandAppearance.ParseAutoHideDelay(await database.Ge
 var interactionMode = DynamicIslandAppearance.NormalizeInteractionMode(await database.GetAsync<string>(DynamicIslandAppearance.InteractionModeKey));
 var fullscreenAutoHide = DynamicIslandAppearance.ParseFullscreenAutoHide(await database.GetAsync<string>(DynamicIslandAppearance.FullscreenAutoHideKey));
 var opacity = DynamicIslandAppearance.ParseOpacity(await database.GetAsync<string>(DynamicIslandAppearance.OpacityKey));
+var globalOffsetRaw = await database.GetAsync<string>(LyricSyncStore.GlobalOffsetKey);
+var globalOffset = LyricSyncStore.NormalizeGlobalOffset(
+    double.TryParse(globalOffsetRaw, System.Globalization.NumberStyles.Float,
+        System.Globalization.CultureInfo.InvariantCulture, out var parsedOffset) ? parsedOffset : 0);
 
         await Dispatcher.UIThread.InvokeAsync(() =>
         {
@@ -107,6 +111,7 @@ _vm.AutoHideDelaySeconds = autoHideDelay;
 _vm.InteractionMode = interactionMode;
 _vm.FullscreenAutoHide = fullscreenAutoHide;
 _vm.Opacity = opacity;
+_vm.LyricGlobalOffset = globalOffset;
 _vm.ApplyHiddenWidgets(widgets);
 _vm.ApplyPinnedPages(pinnedPages);
 _vm.IsSakuga = Application.Current?.Resources["SakugaEnabled"] is true;
@@ -120,6 +125,15 @@ _vm.IsSakuga = Application.Current?.Resources["SakugaEnabled"] is true;
     {
         if (_database is not null) await _database.SetAsync(LyricFolderKey, folder);
         _vm.LyricFolder = folder;
+    }
+
+    public async Task SetLyricGlobalOffsetAsync(double seconds)
+    {
+        var normalized = LyricSyncStore.NormalizeGlobalOffset(seconds);
+        if (_database is not null)
+            await _database.SetAsync(LyricSyncStore.GlobalOffsetKey,
+                normalized.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
+        _vm.LyricGlobalOffset = normalized;
     }
 
     public async Task SetEnabledAsync(bool value)

@@ -22,6 +22,13 @@ public sealed class LyricSyncEntry
 /// </summary>
 public static class LyricSyncStore
 {
+    /// <summary>Offset global (semua lagu), clamp ±5 dtk seperti Luna Land <c>lyric_global_offset</c>.</summary>
+    public const string GlobalOffsetKey = "Settings.DynamicIsland.LyricGlobalOffset";
+    public const double GlobalOffsetLimit = 5;
+
+    public static double NormalizeGlobalOffset(double value) =>
+        double.IsFinite(value) ? Math.Round(Math.Clamp(value, -GlobalOffsetLimit, GlobalOffsetLimit), 1) : 0;
+
     private sealed class StoreFile
     {
         [JsonPropertyName("entries")] public Dictionary<string, LyricSyncEntry> Entries { get; set; } = new();

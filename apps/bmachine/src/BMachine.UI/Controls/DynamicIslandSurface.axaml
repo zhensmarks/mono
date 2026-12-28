@@ -821,6 +821,27 @@
                                 </Border>
                                 <Border Classes="islandCard" Padding="10">
                                     <StackPanel Spacing="6">
+                                        <TextBlock Classes="islandLabel" Text="{loc:Loc Key=islandui.settings.lyricOffsetHeading}"/>
+                                        <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="4">
+                                            <TextBlock Text="{loc:Loc Key=islandui.settings.lyricOffsetHelp}" Classes="islandMuted" FontSize="8"
+                                                       TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                            <Button Grid.Column="1" x:Name="Part_GlobalOffsetMinus" Classes="islandChip" Width="24" Height="22" MinWidth="24"
+                                                    Click="OnGlobalLyricOffsetMinus" ToolTip.Tip="{loc:Loc Key=islandui.lyrics.offsetEarlier}"
+                                                    AutomationProperties.Name="{loc:Loc Key=islandui.lyrics.offsetEarlier}" Content="−"/>
+                                            <TextBlock Grid.Column="2" x:Name="Part_GlobalOffsetLabel" Text="{Binding LyricGlobalOffsetLabel}"
+                                                       FontSize="9" MinWidth="34" TextAlignment="Center" VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource AccentColorBrush}"/>
+                                            <Button Grid.Column="3" x:Name="Part_GlobalOffsetPlus" Classes="islandChip" Width="24" Height="22" MinWidth="24"
+                                                    Click="OnGlobalLyricOffsetPlus" ToolTip.Tip="{loc:Loc Key=islandui.lyrics.offsetLater}"
+                                                    AutomationProperties.Name="{loc:Loc Key=islandui.lyrics.offsetLater}" Content="+"/>
+                                            <Button Grid.Column="4" x:Name="Part_GlobalOffsetReset" Classes="islandChip" Height="22" MinHeight="0" Padding="6,0"
+                                                    Click="OnGlobalLyricOffsetReset" Content="{loc:Loc Key=islandui.settings.lyricOffsetReset}"
+                                                    ToolTip.Tip="{loc:Loc Key=islandui.settings.lyricOffsetResetTip}"/>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                                <Border Classes="islandCard" Padding="10">
+                                    <StackPanel Spacing="6">
                                         <TextBlock Classes="islandLabel" Text="{loc:Loc Key=islandui.page.widgetHeading}"/>
                                         <ItemsControl ItemsSource="{Binding WidgetToggles}">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
