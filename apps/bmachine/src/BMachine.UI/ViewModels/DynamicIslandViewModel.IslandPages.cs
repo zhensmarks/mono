@@ -49,6 +49,18 @@ public partial class DynamicIslandViewModel
         OnPropertyChanged(nameof(AvailablePages));
         OnPropertyChanged(nameof(FocusCustomLabel));
         OnPropertyChanged(nameof(PhoneFilesSummary));
+        OnPropertyChanged(nameof(AutoHideActionLabel));
+        OnPropertyChanged(nameof(StatusBadge));
+        OnPropertyChanged(nameof(PhoneTransferToggleLabel));
+        OnPropertyChanged(nameof(VoiceActionLabel));
+        OnPropertyChanged(nameof(PhoneTransferHint));
+        OnPropertyChanged(nameof(AutoHideLabel));
+        OnPropertyChanged(nameof(DelayLabel));
+        OnPropertyChanged(nameof(PinnedPages));
+        Tools.RefreshLocalization();
+        RefreshProcessLocalization();
+        if (Track is null) MediaStatus = LocText("islandui.media.empty", "No active media session in Windows.");
+        if (IsPhoneTransferSupported) RefreshPhoneTransfer();
         OnPropertyChanged(nameof(CalendarMonthLabel));
         OnPropertyChanged(nameof(CalendarTodayLabel));
         OnPropertyChanged(nameof(CalendarTodayMonth));

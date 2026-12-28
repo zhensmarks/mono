@@ -28,8 +28,8 @@ public partial class DynamicIslandViewModel
     public bool HasPhoneQr => PhoneQrBitmap is not null;
     public bool IsPhoneTransferSupported => OperatingSystem.IsWindows();
     public string PhoneTransferToggleLabel => IsPhoneTransferActive
-        ? LocText("islandui.transfer.disable", "Matikan")
-        : LocText("islandui.transfer.enable", "Aktifkan");
+        ? LocText("islandui.transfer.disable", "Disable")
+        : LocText("islandui.transfer.enable", "Enable");
 
     partial void OnIsPhoneTransferActiveChanged(bool value) => OnPropertyChanged(nameof(PhoneTransferToggleLabel));
     partial void OnPhoneQrBitmapChanged(Bitmap? oldValue, Bitmap? newValue) => OnPropertyChanged(nameof(HasPhoneQr));
@@ -54,7 +54,7 @@ public partial class DynamicIslandViewModel
         }
         PhoneTransferHint = IsPhoneTransferActive
             ? LocText("islandui.transfer.scanHint", "Scan QR dari kamera HP")
-            : LocText("islandui.transfer.offHint", "Aktifkan untuk kirim file lewat Wi-Fi");
+            : LocText("islandui.transfer.offHint", "Enable to send files over Wi-Fi");
         PhoneFiles.Clear();
         if (IsPhoneTransferActive)
         {
@@ -62,10 +62,10 @@ public partial class DynamicIslandViewModel
             var inbox = service.ListInbox();
             foreach (var file in shelf.Take(40))
                 PhoneFiles.Add(new IslandPhoneFile(file.Name,
-                    $"{FormatSize(file.Size)} · {LocText("islandui.transfer.fileShared", "Siap diunduh")}", false));
+                    $"{FormatSize(file.Size)} · {LocText("islandui.transfer.fileShared", "Ready to download")}", false));
             foreach (var file in inbox.Take(40))
                 PhoneFiles.Add(new IslandPhoneFile(file.Name,
-                    $"{FormatSize(file.Size)} · {LocText("islandui.transfer.fileFromPhone", "Dari HP")}", true));
+                    $"{FormatSize(file.Size)} · {LocText("islandui.transfer.fileFromPhone", "From phone")}", true));
         }
         OnPropertyChanged(nameof(HasPhoneFiles));
         OnPropertyChanged(nameof(PhoneFilesSummary));

@@ -63,6 +63,37 @@ public sealed partial class DynamicIslandTools : ObservableObject
         }
     }
 
+    private string _focusPhaseKind = "focus";
+
+    /// <summary>Render ulang semua teks turunan setelah bahasa UI berganti.</summary>
+    public void RefreshLocalization()
+    {
+        OnPropertyChanged(nameof(FocusIntervalLabel));
+        OnPropertyChanged(nameof(FocusActionLabel));
+        OnPropertyChanged(nameof(WaterIntervalLabel));
+        FocusPhase = _focusPhaseKind switch
+        {
+            "readyBreak" => Text("islandui.tools.focus.readyBreak", "Session complete · ready for a break"),
+            "readyFocus" => Text("islandui.tools.focus.readyFocus", "Break complete · ready to focus"),
+            _ => Copy("islandui.tools.phase", "Focus · {0} minutes", FocusIntervalMinutes)
+        };
+        if (WaterPending && _waterDue is { } due)
+        {
+            WaterStatus = Copy("islandui.tools.water.next", "Next reminder at {0:HH:mm}", due.ToLocalTime());
+            Refresh(DateTimeOffset.Now);
+        }
+        else if (WaterReminderDue)
+        {
+            WaterStatus = Text("islandui.tools.water.due", "Time for a water break");
+            WaterRemainingText = Text("islandui.tools.water.shortBreak", "Time for a short break");
+        }
+        else
+        {
+            WaterStatus = Text("islandui.tools.water.unscheduled", "No reminder scheduled");
+            WaterRemainingText = Text("islandui.tools.water.notSet", "Not set");
+        }
+    }
+
     public void SetFocusMinutes(int minutes)
     {
         var value = Math.Clamp(minutes, 5, 120);
@@ -72,6 +103,7 @@ public sealed partial class DynamicIslandTools : ObservableObject
         FocusIntervalMinutes = value;
         FocusTime = $"{value:00}:00";
         FocusProgress = 1;
+        _focusPhaseKind = "focus";
         FocusPhase = Copy("islandui.tools.phase", "Focus · {0} minutes", value);
         FocusRunning = false;
     }
@@ -114,7 +146,8 @@ public sealed partial class DynamicIslandTools : ObservableObject
             {
                 _focusEnd = null;
                 _isBreak = !_isBreak;
-                _remaining = TimeSpan.FromMinutes(_isBreak ? 5 : 25);
+                _remaining = TimeSpan.FromMinutes(_isBreak ? 5 : FocusIntervalMinutes);
+                _focusPhaseKind = _isBreak ? "readyBreak" : "readyFocus";
                 FocusPhase = Text(_isBreak ? "islandui.tools.focus.readyBreak" : "islandui.tools.focus.readyFocus", _isBreak ? "Session complete · ready for a break" : "Break complete · ready to focus");
                 FocusRunning = false;
             }

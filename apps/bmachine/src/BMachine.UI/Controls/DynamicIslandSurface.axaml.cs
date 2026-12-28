@@ -450,7 +450,7 @@ public partial class DynamicIslandSurface : UserControl
         ScheduleIdle();
         try
         {
-            var files = await provider.OpenFilePickerAsync(new FilePickerOpenOptions { AllowMultiple = true, Title = Text("islandui.transfer.addFile", "Tambah file ke rak HP") });
+            var files = await provider.OpenFilePickerAsync(new FilePickerOpenOptions { AllowMultiple = true, Title = Text("islandui.transfer.addFile", "Add file to phone shelf") });
             var added = 0;
             foreach (var file in files)
             {
@@ -458,7 +458,7 @@ public partial class DynamicIslandSurface : UserControl
                 if (PhoneTransferService.Current.AddToShelf(path) is not null) added++;
             }
             vm.RefreshPhoneTransfer();
-            if (added > 0) vm.ShowAgentToast("HP", LocalizationRuntime.Current?.Format("islandui.transfer.added", added) ?? $"{added} file siap diunduh HP");
+            if (added > 0) vm.ShowAgentToast("HP", LocalizationRuntime.Current?.Format("islandui.transfer.added", added) ?? $"{added} files ready for phone download");
         }
         finally { _pickingLyrics = false; ScheduleIdle(); }
     }

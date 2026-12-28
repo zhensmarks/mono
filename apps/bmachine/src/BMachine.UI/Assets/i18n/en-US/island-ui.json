@@ -210,5 +210,9 @@
   "islandui.island.autoHideOn": "Auto hide: ON",
   "islandui.island.autoHideOff": "Auto hide: OFF",
   "islandui.island.delay": "Close: {0}s",
-  "islandui.process.runningNamed": "Running {0}"
+  "islandui.process.runningNamed": "Running {0}",
+  "islandui.settings.autoHide.turnOff": "Turn off",
+  "islandui.settings.autoHide.turnOn": "Turn on",
+  "islandui.status.running": "RUNNING",
+  "islandui.status.ready": "READY"
 }

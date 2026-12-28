@@ -210,5 +210,9 @@
   "islandui.island.autoHideOn": "Sembunyi otomatis: AKTIF",
   "islandui.island.autoHideOff": "Sembunyi otomatis: NONAKTIF",
   "islandui.island.delay": "Tutup: {0}s",
-  "islandui.process.runningNamed": "Menjalankan {0}"
+  "islandui.process.runningNamed": "Menjalankan {0}",
+  "islandui.settings.autoHide.turnOff": "Matikan",
+  "islandui.settings.autoHide.turnOn": "Aktifkan",
+  "islandui.status.running": "JALAN",
+  "islandui.status.ready": "SIAP"
 }

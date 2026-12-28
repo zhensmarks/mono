@@ -27,9 +27,6 @@ public partial class DynamicIslandViewModel
     partial void OnIsVoiceRecordingChanged(bool value) => OnPropertyChanged(nameof(VoiceActionLabel));
     partial void OnIsVoiceBusyChanged(bool value) => OnPropertyChanged(nameof(VoiceActionLabel));
 
-    private static string LocText(string key, string fallback) =>
-        LocalizationRuntime.Current?.GetString(key, fallback) ?? fallback;
-
     public void RefreshVoiceState()
     {
         if (!IsVoiceSupported) return;
@@ -44,18 +41,18 @@ public partial class DynamicIslandViewModel
         if (!IsVoiceReady)
         {
             IsVoiceBusy = true;
-            VoiceStatus = LocText("islandui.voice.installing", "Menginstal…");
+            VoiceStatus = LocText("islandui.voice.installing", "Installing…");
             try
             {
                 await VoiceTypeService.InstallAsync(new Progress<int>(p =>
-                    Dispatcher.UIThread.Post(() => VoiceStatus = $"{LocText("islandui.voice.installing", "Menginstal")} {p}%")));
+                    Dispatcher.UIThread.Post(() => VoiceStatus = $"{LocText("islandui.voice.installing", "Installing")} {p}%")));
                 IsVoiceReady = VoiceTypeService.IsReady;
-                VoiceStatus = IsVoiceReady ? LocText("islandui.voice.ready", "Voice siap") : LocText("islandui.voice.failed", "Gagal install");
+                VoiceStatus = IsVoiceReady ? LocText("islandui.voice.ready", "Voice ready") : LocText("islandui.voice.failed", "Failed");
             }
             catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException or System.Net.Http.HttpRequestException or TaskCanceledException or PlatformNotSupportedException)
             {
                 IsVoiceReady = false;
-                VoiceStatus = LocText("islandui.voice.failed", "Gagal install");
+                VoiceStatus = LocText("islandui.voice.failed", "Failed");
             }
             finally { IsVoiceBusy = false; }
             OnPropertyChanged(nameof(VoiceActionLabel));
@@ -67,30 +64,30 @@ public partial class DynamicIslandViewModel
             if (!VoiceTypeService.StartRecording())
             {
                 IsVoiceRecording = false;
-                VoiceStatus = LocText("islandui.voice.micUnavailable", "Mic tidak tersedia");
+                VoiceStatus = LocText("islandui.voice.micUnavailable", "Microphone unavailable");
                 return;
             }
             IsVoiceRecording = true;
-            VoiceStatus = LocText("islandui.voice.recording", "Merekam…");
+            VoiceStatus = LocText("islandui.voice.recording", "Recording…");
             return;
         }
 
         IsVoiceRecording = false;
         IsVoiceBusy = true;
-        VoiceStatus = LocText("islandui.voice.processing", "Memproses…");
+        VoiceStatus = LocText("islandui.voice.processing", "Processing…");
         var wav = VoiceTypeService.StopRecording();
         try
         {
             if (wav is null)
             {
-                VoiceStatus = LocText("islandui.voice.empty", "Tidak ada rekaman");
+                VoiceStatus = LocText("islandui.voice.empty", "No recording");
                 return;
             }
             var text = await VoiceTypeService.TranscribeFileAsync(wav);
             try { System.IO.File.Delete(wav); } catch { }
             if (string.IsNullOrWhiteSpace(text))
             {
-                VoiceStatus = LocText("islandui.voice.empty", "Tidak ada suara");
+                VoiceStatus = LocText("islandui.voice.empty", "No speech detected");
                 return;
             }
             ConversationDraft = string.IsNullOrWhiteSpace(ConversationDraft) ? text : ConversationDraft.TrimEnd() + " " + text;
@@ -98,7 +95,7 @@ public partial class DynamicIslandViewModel
         }
         catch (Exception ex) when (ex is InvalidOperationException or OperationCanceledException or TimeoutException or System.IO.IOException)
         {
-            VoiceStatus = LocText("islandui.voice.failed", "Transkripsi gagal");
+            VoiceStatus = LocText("islandui.voice.failed", "Transcription failed");
             if (wav is not null) { try { System.IO.File.Delete(wav); } catch { } }
         }
         finally { IsVoiceBusy = false; }

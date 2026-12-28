@@ -225,10 +225,7 @@ public async Task SetOpacityAsync(double value)
     {
         Dispatcher.UIThread.Post(() =>
         {
-            _vm.IsProcessing = isProcessing;
-            _vm.ProcessText = text ?? (isProcessing
-                ? LocalizationRuntime.Current?.GetString("islandui.process.running", "Process running") ?? "Process running"
-                : LocalizationRuntime.Current?.GetString("islandui.process.ready", "Ready") ?? "Ready");
+            _vm.UpdateProcessStatus(isProcessing, text);
         });
     }
 

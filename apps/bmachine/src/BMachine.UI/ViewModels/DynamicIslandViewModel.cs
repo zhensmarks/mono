@@ -56,7 +56,9 @@ public partial class DynamicIslandViewModel : ObservableObject
     public bool IsDelay3 => AutoHideDelaySeconds == 3;
     public bool IsDelay5 => AutoHideDelaySeconds == 5;
     public bool IsDelay10 => AutoHideDelaySeconds == 10;
-    public string AutoHideActionLabel => AutoHide ? "Matikan" : "Aktifkan";
+    public string AutoHideActionLabel => AutoHide
+        ? LocText("islandui.settings.autoHide.turnOff", "Turn off")
+        : LocText("islandui.settings.autoHide.turnOn", "Turn on");
     public bool ShowStats => Content != DynamicIslandAppearance.ContentMinimal;
     public bool IsOneColumn => Content == DynamicIslandAppearance.ContentMinimal;
     public bool IsTwoColumns => Content == DynamicIslandAppearance.ContentStats;
@@ -143,7 +145,9 @@ public partial class DynamicIslandViewModel : ObservableObject
         : IsLine ? 2 : Math.Min(12, Math.Round(SurfaceHeight / 3));
     public double TopMargin => Metrics.TopMargin;
     public string PositionLabel => DynamicIslandAppearance.DescribePosition(Position);
-    public string StatusBadge => IsProcessing ? "JALAN" : "SIAP";
+    public string StatusBadge => IsProcessing
+        ? LocText("islandui.status.running", "RUNNING")
+        : LocText("islandui.status.ready", "READY");
     // Only surface process activity while something is actually running; idle "Siap" is noise.
     public bool HasProcessStatus => IsProcessing && !string.IsNullOrWhiteSpace(ProcessText);
 
@@ -269,6 +273,27 @@ public partial class DynamicIslandViewModel : ObservableObject
         OnPropertyChanged(nameof(IsPositionTopRight));
         OnPropertyChanged(nameof(IsPositionBottomCenter));
     }
+    private string? _processTextCustom;
+
+    /// <summary>Update status proses sambil menyimpan teks kustom agar bisa dirender ulang saat bahasa berganti.</summary>
+    public void UpdateProcessStatus(bool isProcessing, string? text = null)
+    {
+        if (text is not null) _processTextCustom = text;
+        IsProcessing = isProcessing;
+        ProcessText = _processTextCustom ?? LocText(isProcessing ? "islandui.process.running" : "islandui.process.ready",
+            isProcessing ? "Process running" : "Ready");
+    }
+
+    public void RefreshProcessLocalization()
+    {
+        if (_processTextCustom is not null) return;
+        ProcessText = LocText(IsProcessing ? "islandui.process.running" : "islandui.process.ready",
+            IsProcessing ? "Process running" : "Ready");
+    }
+
+    private static string LocText(string key, string fallback) =>
+        LocalizationRuntime.Current?.GetString(key, fallback) ?? fallback;
+
     partial void OnIsProcessingChanged(bool value)
     {
         OnPropertyChanged(nameof(StatusBadge));
@@ -292,10 +317,11 @@ public partial class DynamicIslandViewModel : ObservableObject
     public void PointerEntered(DateTime now)
     {
         if (!IsEnabled) return;
-        IsPointerInside = true;
-        _pointerExitedAt = null;
         UpdateClock(now);
         if (IsLine) return; // Until explicitly clicked, a hidden line stays a line.
+        if (IsClickMode) return; // Click mode: hover must never widen or reveal controls.
+        IsPointerInside = true;
+        _pointerExitedAt = null;
         if (MuteAlerts) return; // Do not disturb: a click can still open the island.
         // Pill saat lagu diputar: hover hanya menampilkan kontrol di pill (melebar), tidak
         // langsung expand. Expand lewat klik di area kosong pill.
