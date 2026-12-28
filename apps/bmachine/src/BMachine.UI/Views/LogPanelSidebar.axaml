@@ -184,7 +184,7 @@
                                                 <Binding Path="!IsExplorerPanelSelected"/>
                                             </MultiBinding>
                                         </RadioButton.IsChecked>
-                                        <Viewbox Stretch="Uniform" StretchDirection="DownOnly" Margin="5,2" HorizontalAlignment="Stretch" VerticalAlignment="Center">
+                                        <Viewbox Stretch="Uniform" StretchDirection="DownOnly" Margin="1,1" HorizontalAlignment="Stretch" VerticalAlignment="Center">
                                             <TextBlock Text="{loc:Loc Key=logpanel.tab.log}" Classes="navLabel" TextWrapping="NoWrap" VerticalAlignment="Center"/>
                                         </Viewbox>
                                     </RadioButton>
@@ -195,7 +195,7 @@
                                                 <Binding Path="!IsExplorerPanelSelected"/>
                                             </MultiBinding>
                                         </RadioButton.IsChecked>
-                                        <Viewbox Stretch="Uniform" StretchDirection="DownOnly" Margin="5,2" HorizontalAlignment="Stretch" VerticalAlignment="Center">
+                                        <Viewbox Stretch="Uniform" StretchDirection="DownOnly" Margin="1,1" HorizontalAlignment="Stretch" VerticalAlignment="Center">
                                             <TextBlock Text="{loc:Loc Key=logpanel.tab.master}" Classes="navLabel" TextWrapping="NoWrap" VerticalAlignment="Center"/>
                                         </Viewbox>
                                     </RadioButton>
@@ -208,7 +208,7 @@
                                                 <Binding Path="!IsExplorerPanelSelected"/>
                                             </MultiBinding>
                                         </RadioButton.IsChecked>
-                                        <Viewbox Stretch="Uniform" StretchDirection="DownOnly" Margin="5,2" HorizontalAlignment="Stretch" VerticalAlignment="Center">
+                                        <Viewbox Stretch="Uniform" StretchDirection="DownOnly" Margin="1,1" HorizontalAlignment="Stretch" VerticalAlignment="Center">
                                             <TextBlock Text="{loc:Loc Key=logpanel.tab.documentShort}" Classes="navLabel" TextWrapping="NoWrap" VerticalAlignment="Center"/>
                                         </Viewbox>
                                     </RadioButton>
@@ -223,7 +223,7 @@
                                         <RadioButton.ContextMenu>
                                             <ContextMenu><MenuItem Header="{loc:Loc Key=logpanel.tone.openWindow}" Click="OnDetachToneClick"/></ContextMenu>
                                         </RadioButton.ContextMenu>
-                                        <Viewbox Stretch="Uniform" StretchDirection="DownOnly" Margin="5,2" HorizontalAlignment="Stretch" VerticalAlignment="Center">
+                                        <Viewbox Stretch="Uniform" StretchDirection="DownOnly" Margin="1,1" HorizontalAlignment="Stretch" VerticalAlignment="Center">
                                             <TextBlock Text="{loc:Loc Key=logpanel.tab.toneShort}" Classes="navLabel" TextWrapping="NoWrap" VerticalAlignment="Center"/>
                                         </Viewbox>
                                     </RadioButton>
@@ -382,7 +382,7 @@
             </Grid>
             
             <!-- FOOTER (Row 2) : Floating Minimalist Status Bar -->
-            <Border Grid.Row="2" Background="{DynamicResource CardBackgroundBrush}" Margin="10,2,10,10" Padding="10,4"
+            <Border Grid.Row="2" Background="{DynamicResource CardBackgroundBrush}" Margin="8,1,8,6" Padding="8,2"
                     BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}">
                 <Border.IsVisible>
                     <MultiBinding Converter="{x:Static BoolConverters.And}">
@@ -472,6 +472,9 @@
             <Setter Property="MaxWidth" Value="Infinity"/>
             <Setter Property="Padding" Value="0,2"/>
         </Style>
+        <Style Selector="RadioButton.LogPanelTab TextBlock.navLabel">
+            <Setter Property="FontSize" Value="8"/>
+        </Style>
         <Style Selector="TreeViewItem:pointerover /template/ Border#PART_LayoutRoot">
             <Setter Property="Background" Value="{DynamicResource BgHoverBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource BorderHoverBrush}"/>
@@ -545,7 +548,7 @@
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
             <Setter Property="CornerRadius" Value="{DynamicResource RadiusXs}"/>
-            <Setter Property="Padding" Value="4"/>
+            <Setter Property="Padding" Value="3"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Transitions">
                 <Transitions>

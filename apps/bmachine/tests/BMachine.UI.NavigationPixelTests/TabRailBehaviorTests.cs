@@ -40,6 +40,8 @@ public class TabRailBehaviorTests
             var bounds = visible.Select(t => TabRailPixels.Bounds(t, window)).ToArray();
             for (var i = 1; i < bounds.Length; i++)
                 Assert.InRange(bounds[i].Left - bounds[i - 1].Right, 1.5, 2.5);
+            for (var i = 1; i < bounds.Length; i++)
+                Assert.InRange(bounds[i].Width, bounds[0].Width - 1.1, bounds[0].Width + 1.1);
             tabs[1].IsChecked = true; Flush(window);
             var rail = grid.GetVisualAncestors().OfType<Border>().Single(b => b.Classes.Contains("outlinedNavigation"));
             TabRailPixels.Shot(window, "log-compact-220", rail);

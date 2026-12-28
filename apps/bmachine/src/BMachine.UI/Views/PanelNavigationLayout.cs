@@ -55,17 +55,16 @@ public sealed class PanelNavigationGrid : Grid
         foreach (var row in Rows(finalSize.Width))
         {
             var height = row.Max(c => c.DesiredSize.Height);
-            var elastic = row.Count(IsTextTab);
-            var spare = Math.Max(0, finalSize.Width - row.Sum(c => c.DesiredSize.Width));
-            double x = 0;
-            foreach (var child in row)
+            // Equal slots shared by every visible chip. If a label cannot fit
+            // its slot without down-scaling, Rows() wraps instead.
+            var uniform = finalSize.Width / row.Count;
+            for (var i = 0; i < row.Count; i++)
             {
-                var width = child.DesiredSize.Width + (IsTextTab(child) && elastic > 0 ? spare / elastic : 0);
+                var start = Math.Round(i * uniform);
+                var end = i == row.Count - 1 ? Math.Round(finalSize.Width) : Math.Round((i + 1) * uniform);
                 // Round cumulative edges, not independent widths: otherwise two
                 // half-DIP rounds can push the final face a pixel out of the band.
-                var start = Math.Round(x);
-                child.Arrange(new Rect(start, y, Math.Round(x + width) - start, height));
-                x += width;
+                row[i].Arrange(new Rect(start, y, end - start, height));
             }
             y += height + RowGap;
         }
@@ -79,7 +78,8 @@ public sealed class PanelNavigationGrid : Grid
         var items = Children.Where(c => c.IsVisible).ToList();
         if (items.Count == 0) return new();
         var total = items.Sum(c => c.DesiredSize.Width);
-        if (total <= width || !double.IsFinite(width)) return new() { items };
+        var uniformFits = double.IsFinite(width) && width / items.Count >= items.Max(c => c.DesiredSize.Width) + 4;
+        if ((total <= width && uniformFits) || !double.IsFinite(width)) return new() { items };
 
         // Balanced contiguous split; keep Explorer and its divider together.
         int split = -1;
