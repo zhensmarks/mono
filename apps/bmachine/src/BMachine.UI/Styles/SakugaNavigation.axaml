@@ -197,10 +197,11 @@
     </Style>
 
 
-    <!-- Sakuga segmented pill: band paints the track, only the selected tab carries a face. -->
+    <!-- Manga panels: each tab has an ink frame and offset print shadow;
+         selection adds a restrained accent face and a short page marker. -->
     <Style Selector="Border.outlinedNavigation RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]">
-        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
-        <Setter Property="CornerRadius" Value="9"/>
+        <Setter Property="Foreground" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="CornerRadius" Value="4"/>
         <Setter Property="FocusAdorner" Value="{x:Null}"/>
         <Setter Property="tabs:SakugaInteraction.Enabled" Value="False"/>
         <Setter Property="tabs:SakugaWebInteraction.Enabled" Value="False"/>
@@ -212,49 +213,44 @@
         </Style>
         <Style Selector="^ /template/ Border#PART_Inner">
             <Setter Property="Margin" Value="0"/>
-            <Setter Property="CornerRadius" Value="9"/>
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="CornerRadius" Value="4"/>
+            <Setter Property="Background" Value="{DynamicResource SakugaPaperBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource SakugaInkBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="BoxShadow" Value="{DynamicResource SakugaButtonShadow}"/>
             <Setter Property="Opacity" Value="1"/>
             <Setter Property="Transitions">
                 <Transitions>
                     <BrushTransition Property="Background" Duration="0:0:0.12"/>
-                    <DoubleTransition Property="Opacity" Duration="0:0:0.12"/>
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.12"/>
                 </Transitions>
             </Setter>
         </Style>
         <Style Selector="^:pointerover /template/ Border#PART_Inner">
-            <Setter Property="Background" Value="{DynamicResource BgHoverBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource AccentSubtleHoverBrush}"/>
         </Style>
         <Style Selector="^:pressed /template/ Border#PART_Inner">
             <Setter Property="Background" Value="{DynamicResource ButtonSecondaryPressedBrush}"/>
+            <Setter Property="BoxShadow" Value="{DynamicResource SakugaButtonPressedShadow}"/>
         </Style>
         <Style Selector="^:checked /template/ Border#PART_Inner">
-            <Setter Property="Background" Value="{DynamicResource AccentColorBrush}"/>
-            <Setter Property="Opacity" Value="1"/>
+            <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
         </Style>
         <Style Selector="^:checked:pointerover /template/ Border#PART_Inner">
-            <Setter Property="Background" Value="{DynamicResource ButtonPrimaryHoverBrush}"/>
-        </Style>
-        <Style Selector="^:focus-visible:not(:pressed) /template/ Border#PART_Inner, ^:checked:focus-visible:not(:pressed) /template/ Border#PART_Inner">
             <Setter Property="Background" Value="{DynamicResource AccentSubtleHoverBrush}"/>
-            <Setter Property="Opacity" Value="1"/>
+        </Style>
+        <Style Selector="^:focus-visible /template/ Border#PART_Inner, ^:checked:focus-visible /template/ Border#PART_Inner">
             <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
-            <Setter Property="BorderThickness" Value="1"/>
         </Style>
-        <Style Selector="^:focus-visible TextBlock.navLabel, ^:pointerover TextBlock.navLabel">
-            <Setter Property="Foreground" Value="{DynamicResource SakugaInkBrush}"/>
-        </Style>
-        <Style Selector="^:checked TextBlock.navLabel">
-            <Setter Property="Foreground" Value="{DynamicResource ButtonPrimaryForegroundBrush}"/>
-        </Style>
-        <Style Selector="^:checked:focus-visible TextBlock.navLabel">
-            <Setter Property="Foreground" Value="{DynamicResource SakugaInkBrush}"/>
-        </Style>
-        <!-- The pill carries the selection; the legacy underline stays hidden. -->
-        <Style Selector="^ /template/ Border#PART_Indicator, ^:checked /template/ Border#PART_Indicator">
+        <Style Selector="^ /template/ Border#PART_Indicator">
             <Setter Property="Opacity" Value="0"/>
+        </Style>
+        <Style Selector="^:checked /template/ Border#PART_Indicator">
+            <Setter Property="Width" Value="20"/>
+            <Setter Property="Height" Value="2"/>
+            <Setter Property="Margin" Value="0,0,0,4"/>
+            <Setter Property="Background" Value="{DynamicResource AccentColorBrush}"/>
+            <Setter Property="Opacity" Value="1"/>
         </Style>
     </Style>
 

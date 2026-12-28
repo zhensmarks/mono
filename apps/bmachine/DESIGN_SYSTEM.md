@@ -800,21 +800,23 @@ rating/swipe/hold/dial yang belum punya fitur native.
 Jangan menambah hold-confirm pada aksi destruktif atau mengganti OTP enam digit
 menjadi empat hanya karena demonstrasi web. Semua pintasan/drag/perintah tetap.
 
-### Sakuga Tabs — rail horizontal
+### Sakuga Tabs — Panel Manga
 
-Uji coba `flatSakugaRail` hanya berlaku untuk navigasi Dashboard, LogPanel, dan
-Unified Trello dalam gaya Sakuga. Setiap baris memakai satu bidang `SakugaPaperBrush`
-radius 8 DIP, outline 1 DIP dengan tinta 20%, dan isian pilihan dari `AccentColorBrush`
-28% dengan inset 2,5 DIP. Tab idle hanya menampilkan label/ikon; tidak ada divider,
-underline, kotak per tab, atau flap. Fokus keyboard mengikuti tab yang difokuskan,
-bukan isian pilihan. Ukuran hit target, posisi label, label utuh, dan jarak 4 DIP
-antarbaris LogPanel pada lebar 180 DIP tetap dipertahankan.
+Berlaku pada rail navigasi Dashboard (HOME/BATCH/LOCKER), LogPanel
+(EXPLORER/LOG/MASTER/DOC), dan Unified Trello (EDITING/REVISI/SUSULAN),
+hanya saat tema Sakuga aktif. Setiap tab menjadi panel kertas `SakugaPaperBrush`
+dengan frame tinta `SakugaInkBrush` 1 DIP, radius 4 DIP, inset 2 DIP, dan
+bayangan cetak offset `SakugaButtonShadow`. Tab aktif mendapat wash
+`AccentSubtleBrush` serta garis halaman tengah 20×2 DIP berwarna aksen; label
+manga tetap tegas dan utuh. Hover memakai `AccentSubtleHoverBrush`, tekan
+mengurangi bayangan, dan fokus keyboard menegaskan frame dengan `AccentColorBrush`.
+Pertahankan ukuran hit target, posisi label, perintah native, lebar tab responsif,
+dan jarak 4 DIP antarbaris LogPanel pada lebar 180 DIP.
 
-Hanya Full yang menggeser isian di dalam baris yang sama (maks. 220 ms). Pindah
-antarbaris, Off/Lite, dan reduced motion langsung memakai posisi akhir. Animasi
-tidak menunda pemilihan native atau perintah tab. Explorer Settings, Settings
-Light/Dark, sheet workbook, dan `TabControl` atas tetap memakai rail lama.
-Default/Ink, nav radial, toolbar Forja, dan tombol aksi tidak ikut uji coba ini.
+Tidak memakai segmented pill, garis aksen penuh, kotak besar di belakang setiap
+menu, atau gerak yang mengubah layout. Pemilihan/fokus/perintah tetap native dan
+langsung. Explorer Settings, Settings Light/Dark, workbook sheet, `TabControl`
+atas, Default/Ink, nav radial, toolbar Forja, dan tombol aksi tidak berubah.
 
 ## Logout — tiga aksi langsung terlihat
 

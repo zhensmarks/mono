@@ -99,6 +99,7 @@ internal static class TabRailPixels
     }
 
     internal static Color Resource(string name) => Assert.IsAssignableFrom<ISolidColorBrush>(Application.Current!.FindResource(name)).Color;
+    internal static object ResourceObject(string name) => Application.Current!.FindResource(name)!;
 
     internal static void CheckContinuousCrown(Window window, Control first, Control last)
     {
@@ -134,20 +135,18 @@ internal static class TabRailPixels
             Assert.Equal(new Thickness(0), face.BorderThickness);
             Assert.Equal(0, Assert.IsAssignableFrom<ISolidColorBrush>(face.Background).Color.A);
             var pill = Bounds(inner, window);
-            Assert.True(box.Inflate(1).Contains(pill), $"Pill face must sit inside the tab: {pill} vs {box}.");
-            // Sakuga segmented pill: the underline stays hidden, the selected tab carries an accent pill.
-            Assert.Equal(0, indicator.Opacity);
-            var fill = Assert.IsAssignableFrom<ISolidColorBrush>(inner.Background).Color;
+            Assert.True(box.Inflate(1).Contains(pill), $"Manga panel must stay inside the tab: {pill} vs {box}.");
+            Assert.Equal(1, inner.BorderThickness.Left);
+            Assert.Equal(Resource("SakugaInkBrush"), Assert.IsAssignableFrom<ISolidColorBrush>(inner.BorderBrush).Color);
+            Assert.Equal(Resource("SakugaPaperBrush"), Assert.IsAssignableFrom<ISolidColorBrush>(inner.Background).Color);
+            Assert.Equal(ResourceObject("SakugaButtonShadow"), inner.BoxShadow);
+            Assert.Equal(tab == selected ? 1 : 0, indicator.Opacity);
             if (tab == selected)
             {
-                Assert.Equal(accent, fill);
-                Assert.True(inner.Opacity > 0.2, $"Selected pill opacity {inner.Opacity} is too faint.");
-                Assert.True(pill.Width > 8 && pill.Height > 8, $"Selected pill collapsed: {pill}.");
-            }
-            else
-            {
-                Assert.Equal(0, fill.A);
-                Assert.Equal(1, inner.Opacity);
+                Assert.Equal(20, indicator.Width);
+                Assert.Equal(2, indicator.Height);
+                Assert.Equal(accent, Assert.IsAssignableFrom<ISolidColorBrush>(indicator.Background).Color);
+                Assert.True(pill.Width > 8 && pill.Height > 8, $"Selected manga panel collapsed: {pill}.");
             }
         }
     }

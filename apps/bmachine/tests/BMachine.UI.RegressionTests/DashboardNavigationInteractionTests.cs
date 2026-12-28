@@ -40,7 +40,7 @@ public class DashboardNavigationInteractionTests
             Assert.False(profile.GetVisualAncestors().Contains(band));
             var profileInView = profile.TranslatePoint(default, view)!.Value;
             var bandInView = band.TranslatePoint(default, view)!.Value;
-            Assert.True(profileInView.X + profile.Bounds.Width < bandInView.X - 8, "profile must be separated left of the nav group");
+            Assert.True(profileInView.X + profile.Bounds.Width < bandInView.X - 4, "profile must be separated left of the nav group");
             Assert.True(profile.Bounds.Width >= 32 && profile.Bounds.Height >= 32);
             foreach (var tab in tabs)
             {

@@ -60,6 +60,7 @@ public class TabRailBehaviorTests
             Assert.Equal(new Thickness(0), face.BorderThickness);
             Assert.Equal(TabRailPixels.Resource("AccentSubtleHoverBrush"), ((ISolidColorBrush)inner.Background!).Color);
             Assert.Equal(TabRailPixels.Resource("AccentColorBrush"), ((ISolidColorBrush)inner.BorderBrush!).Color);
+            Assert.Equal(1, tabs[^1].GetVisualDescendants().OfType<Border>().Single(b => b.Name == "PART_Indicator").Opacity);
             tabs[^1].IsChecked = false;
             window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
             window.KeyReleaseQwerty(PhysicalKey.Space, RawInputModifiers.None);
