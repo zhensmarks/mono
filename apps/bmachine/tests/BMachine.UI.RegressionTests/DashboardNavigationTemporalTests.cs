@@ -28,7 +28,7 @@ public class DashboardNavigationTemporalTests
     }
 
     [AvaloniaTheory]
-    [InlineData(551, 275, 44)]
+    [InlineData(551, 275, 40)]
     [InlineData(880, 480, 48)]
     [InlineData(1200, 800, 52)]
     public void DashboardAndLogTextTabsShareTypographyHeightAndReadableContainedLayout(int width, int height, int tabWidth)

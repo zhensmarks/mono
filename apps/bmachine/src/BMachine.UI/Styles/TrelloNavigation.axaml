@@ -356,6 +356,23 @@
         <Setter Property="FontSize" Value="9" />
     </Style>
 
+    <!-- Extra-small window variant: follow real narrow host widths. -->
+    <Style Selector=".NavXxs RadioButton.LogPanelTab, .NavXxs RadioButton.CompactTab, .NavXxs Button.navChip">
+        <Setter Property="Height" Value="24" />
+        <Setter Property="MinHeight" Value="24" />
+        <Setter Property="FontSize" Value="8" />
+    </Style>
+    <Style Selector=".NavXxs RadioButton.LogPanelTab:not(.navIconTab)">
+        <Setter Property="MaxWidth" Value="40" />
+    </Style>
+    <Style Selector=".NavXxs Border.navBand RadioButton.CompactTab">
+        <Setter Property="Width" Value="40" />
+        <Setter Property="Padding" Value="2,3" />
+    </Style>
+    <Style Selector=".NavXxs RadioButton TextBlock.navLabel, .NavXxs Button.navChip TextBlock.navLabel">
+        <Setter Property="FontSize" Value="8" />
+    </Style>
+
     <!-- Active underline follows the tab size (14x3 base) -->
     <Style Selector=".NavSm RadioButton.TrelloBoardTab /template/ Border#PART_Indicator">
         <Setter Property="Width" Value="12" />

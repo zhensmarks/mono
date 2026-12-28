@@ -306,6 +306,7 @@ public partial class DashboardView : UserControl
         var root = this.FindControl<Control>("Root");
         if (root is null) return;
         root.Classes.Set("NavXs", hostWidth < 760);
+        root.Classes.Set("NavXxs", hostWidth < 620);
         root.Classes.Set("NavSm", hostWidth >= 760 && hostWidth < 1000);
     }
 

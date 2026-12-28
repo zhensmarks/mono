@@ -71,6 +71,7 @@ public partial class ToolboxWindow : Window
         var width = Bounds.Width;
         var compact = width > 0 && width < 640;
         Classes.Set("NavXs", width > 0 && width < 760);
+        Classes.Set("NavXxs", width > 0 && width < 620);
         Classes.Set("NavSm", width >= 760 && width < 1000);
         if (this.FindControl<ItemsControl>("LauncherModules")?.ItemsPanelRoot is LauncherTilePanel tiles)
             tiles.Columns = Bounds.Width < 760 ? 1 : 2;
