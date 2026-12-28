@@ -57,8 +57,9 @@ public class TabRailBehaviorTests
             var face = tabs[^1].GetVisualDescendants().OfType<Border>().Single(b => b.Name == "PART_Root");
             var inner = tabs[^1].GetVisualDescendants().OfType<Border>().Single(b => b.Name == "PART_Inner");
             Assert.Null(tabs[^1].FocusAdorner);
-            Assert.Equal(TabRailPixels.Resource("SakugaInkBrush"), ((ISolidColorBrush)face.BorderBrush!).Color);
+            Assert.Equal(new Thickness(0), face.BorderThickness);
             Assert.Equal(TabRailPixels.Resource("AccentSubtleHoverBrush"), ((ISolidColorBrush)inner.Background!).Color);
+            Assert.Equal(TabRailPixels.Resource("AccentColorBrush"), ((ISolidColorBrush)inner.BorderBrush!).Color);
             tabs[^1].IsChecked = false;
             window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
             window.KeyReleaseQwerty(PhysicalKey.Space, RawInputModifiers.None);

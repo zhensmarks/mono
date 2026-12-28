@@ -124,7 +124,6 @@ internal static class TabRailPixels
     {
         using var image = compositor ? CompositorRaster(window) : Raster(window);
         Assert.IsAssignableFrom<ISolidColorBrush>(band.Background);
-        var ink = Resource("SakugaInkBrush");
         var accent = Resource("AccentColorBrush");
         foreach (var tab in tabs)
         {
@@ -132,27 +131,25 @@ internal static class TabRailPixels
             var inner = tab.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "PART_Inner");
             var indicator = tab.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "PART_Indicator");
             var box = Bounds(face, window);
-            var line = Bounds(indicator, window);
-            Assert.Equal(new Thickness(1), face.BorderThickness);
-            Assert.Equal(ink, Assert.IsAssignableFrom<ISolidColorBrush>(face.BorderBrush).Color);
+            Assert.Equal(new Thickness(0), face.BorderThickness);
             Assert.Equal(0, Assert.IsAssignableFrom<ISolidColorBrush>(face.Background).Color.A);
-            Assert.True(box.Deflate(2.5).Contains(Bounds(inner, window)), "Decorative inner face must sit inside the outer outline.");
-            Assert.Equal(tab == selected, Assert.IsAssignableFrom<ISolidColorBrush>(inner.Background).Color.A > 0);
-            AssertPixel(ink, box.Center.X, box.Top, box.Top + 1);
-            AssertPixel(ink, box.Center.X, box.Bottom - 1, box.Bottom - 2);
-            Assert.Equal(tab == selected ? 1 : 0, indicator.Opacity);
+            var pill = Bounds(inner, window);
+            Assert.True(box.Inflate(1).Contains(pill), $"Pill face must sit inside the tab: {pill} vs {box}.");
+            // Sakuga segmented pill: the underline stays hidden, the selected tab carries an accent pill.
+            Assert.Equal(0, indicator.Opacity);
+            var fill = Assert.IsAssignableFrom<ISolidColorBrush>(inner.Background).Color;
             if (tab == selected)
             {
-                Assert.InRange(line.Width, 8, Math.Min(18, box.Width - 6));
-                Assert.InRange(line.Height, 1, 3);
-                Assert.True(box.Deflate(1).Contains(line));
-                AssertPixel(accent, line.Center.X, line.Center.Y, line.Center.Y - 1);
+                Assert.Equal(accent, fill);
+                Assert.True(inner.Opacity > 0.2, $"Selected pill opacity {inner.Opacity} is too faint.");
+                Assert.True(pill.Width > 8 && pill.Height > 8, $"Selected pill collapsed: {pill}.");
+            }
+            else
+            {
+                Assert.Equal(0, fill.A);
+                Assert.Equal(1, inner.Opacity);
             }
         }
-
-        void AssertPixel(Color expected, double x, params double[] ys) =>
-            Assert.True(ys.Any(y => Distance(image.GetPixel((int)x, (int)y), expected) <= 30),
-                $"Expected {expected} at x={x}, y={string.Join('/', ys)}; actual {string.Join('/', ys.Select(y => image.GetPixel((int)x, (int)y)))}.");
     }
 
     private static int Distance(SKColor actual, Color expected) =>

@@ -87,25 +87,32 @@ public class SakugaNavigationTests
                             Assert.False(SakugaInteraction.GetEnabled(tab));
                             Assert.False(SakugaWebInteraction.GetEnabled(tab));
                             var face = tab.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "PART_Root");
+                            var pill = tab.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "PART_Inner");
                             var resting = face.Bounds;
-                            Assert.Equal(TabRailPixels.Resource("SakugaInkBrush"), ColorOf(face.BorderBrush));
-                            Assert.Equal(new Thickness(1), face.BorderThickness);
+                            Assert.Equal(new Thickness(0), face.BorderThickness);
+                            Assert.Equal(0, ColorOf(face.Background).A);
+                            Assert.Equal(0, ColorOf(pill.Background).A);
                             var center = tab.TranslatePoint(new Point(tab.Bounds.Width / 2, tab.Bounds.Height / 2), w)!.Value;
                             w.MouseMove(center); Flush(w); Assert.True(tab.IsPointerOver, $"{tab.GroupName}/{string.Join(',', tab.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text))}: {center}, bounds {tab.Bounds}, visible {tab.IsEffectivelyVisible}, enabled {tab.IsEffectivelyEnabled}");
-                            Assert.Equal(TabRailPixels.Resource("SakugaInkBrush"), ColorOf(face.BorderBrush));
+                            Assert.Equal(TabRailPixels.Resource("BgHoverBrush"), ColorOf(pill.Background));
                             w.MouseDown(center, MouseButton.Left); Flush(w); Assert.True(tab.IsPressed);
                             w.MouseUp(center, MouseButton.Left); Flush(w); Assert.True(tab.IsChecked);
                             if (isBoardTab) Assert.Equal(clicks + 1, boardCalls[tab]);
                             Assert.False(SakugaTravel.GetSelected(tab));
-                            // Selection uses the native short underline without replacing the individual frame.
-                            Assert.Equal(TabRailPixels.Resource("SakugaInkBrush"), ColorOf(face.BorderBrush));
-                            Assert.Equal(1, tab.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "PART_Indicator").Opacity);
+                            // Selection is a solid accent pill; the legacy underline stays hidden.
+                            var accentFill = ColorOf(pill.Background);
+                            Assert.True(accentFill == TabRailPixels.Resource("AccentColorBrush") || accentFill == TabRailPixels.Resource("ButtonPrimaryHoverBrush"),
+                                $"Selected pill fill {accentFill} is not the accent tone.");
+                            Assert.Equal(1, pill.Opacity);
+                            Assert.Equal(0, tab.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "PART_Indicator").Opacity);
                             Assert.Equal(resting, face.Bounds);
                             // Real native keyboard activation, not a raised Click or replaced template.
                             tab.IsChecked = false; group.First(t => t != tab).Focus(NavigationMethod.Tab); Assert.True(tab.Focus(NavigationMethod.Tab)); Flush(w);
-                            Assert.Equal(TabRailPixels.Resource("SakugaInkBrush"), ColorOf(face.BorderBrush));
+                            Assert.Equal(new Thickness(0), face.BorderThickness);
                             Assert.Null(tab.FocusAdorner);
-                            Assert.Equal(TabRailPixels.Resource("AccentSubtleHoverBrush"), ColorOf(tab.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "PART_Inner").Background));
+                            Assert.Equal(TabRailPixels.Resource("AccentSubtleHoverBrush"), ColorOf(pill.Background));
+                            Assert.Equal(TabRailPixels.Resource("AccentColorBrush"), ColorOf(pill.BorderBrush));
+                            Assert.Equal(1, pill.Opacity);
                             Shot(w, $"focus-{light}-{width}-{tab.GroupName}");
                             w.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None); w.KeyReleaseQwerty(PhysicalKey.Space, RawInputModifiers.None); Flush(w); Assert.True(tab.IsChecked);
                             if (isBoardTab) Assert.Equal(clicks + 2, boardCalls[tab]);

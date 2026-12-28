@@ -356,9 +356,9 @@
                   Background="Transparent" Cursor="SizeAll"
                   AutomationProperties.Name="{loc:Loc Key=dashboardui.dragWindow}"
                   PointerPressed="OnDashboardWindowDragPressed">
-            <Border Background="{DynamicResource CardBackgroundBrush}"
+            <Border Background="{DynamicResource BorderDefaultBrush}"
                     BorderBrush="{DynamicResource NavigationDividerBrush}" BorderThickness="1"
-                    CornerRadius="{DynamicResource RadiusMd}"
+                    CornerRadius="12"
                     Classes="navBand outlinedNavigation"
                     HorizontalAlignment="Center" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
