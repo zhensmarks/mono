@@ -810,6 +810,7 @@ bayangan cetak offset `SakugaButtonShadow`. Tab aktif mendapat wash
 `AccentSubtleBrush` serta garis halaman tengah 20×2 DIP berwarna aksen; label
 manga tetap tegas dan utuh. Hover memakai `AccentSubtleHoverBrush`, tekan
 mengurangi bayangan, dan fokus keyboard menegaskan frame dengan `AccentColorBrush`.
+Label ringkas di rail LogPanel: `LOG`, `MASTER`, `DOC`, `TONE`; nama lengkap tetap di tooltip.
 Pertahankan ukuran hit target, posisi label, perintah native, lebar tab responsif,
 dan jarak 4 DIP antarbaris LogPanel pada lebar 180 DIP.
 

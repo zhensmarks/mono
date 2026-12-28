@@ -4,6 +4,8 @@
   "logpanel.tab.master": "MASTER",
   "logpanel.tab.document": "DOCUMENT",
   "logpanel.tab.tone": "TONE (PHOTOSHOP ADJUSTMENT LAYER)",
+  "logpanel.tab.documentShort": "DOC",
+  "logpanel.tab.toneShort": "TONE",
   "logpanel.tone.openWindow": "Tone — Open in new window",
   "logpanel.target.label": "TARGET:"
 }

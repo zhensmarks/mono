@@ -4,6 +4,8 @@
   "logpanel.tab.master": "MASTER",
   "logpanel.tab.document": "DOKUMEN",
   "logpanel.tab.tone": "TONE (LAYER PENYESUAIAN PHOTOSHOP)",
+  "logpanel.tab.documentShort": "DOC",
+  "logpanel.tab.toneShort": "TONE",
   "logpanel.tone.openWindow": "Tone — Buka di jendela baru",
   "logpanel.target.label": "TARGET:"
 }

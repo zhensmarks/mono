@@ -59,8 +59,8 @@ public class NavigationNoIconsRegressionTests
         {
             "{loc:Loc Key=logpanel.tab.log}",
             "{loc:Loc Key=logpanel.tab.master}",
-            "{loc:Loc Key=logpanel.tab.document}",
-            "{loc:Loc Key=logpanel.tab.tone}"
+            "{loc:Loc Key=logpanel.tab.documentShort}",
+            "{loc:Loc Key=logpanel.tab.toneShort}"
         }, tabs.Where(tab => TextLabels(tab).Any()).Select(tab => Assert.Single(TextLabels(tab))));
         Assert.Single(tabs.Where(tab => !TextLabels(tab).Any()));
         foreach (var tab in tabs)

@@ -211,7 +211,7 @@
                                             </MultiBinding>
                                         </RadioButton.IsChecked>
                                         <Viewbox Stretch="Uniform" StretchDirection="DownOnly" Margin="5,2" HorizontalAlignment="Stretch" VerticalAlignment="Center">
-                                            <TextBlock Text="{loc:Loc Key=logpanel.tab.document}" Classes="navLabel" TextWrapping="NoWrap" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{loc:Loc Key=logpanel.tab.documentShort}" Classes="navLabel" TextWrapping="NoWrap" VerticalAlignment="Center"/>
                                         </Viewbox>
                                     </RadioButton>
                                     <RadioButton x:Name="TonePanelTab" Grid.Column="5" Classes="TrelloBoardTab LogPanelTab" GroupName="LogPanelTabs" Margin="0"
@@ -226,7 +226,7 @@
                                             <ContextMenu><MenuItem Header="{loc:Loc Key=logpanel.tone.openWindow}" Click="OnDetachToneClick"/></ContextMenu>
                                         </RadioButton.ContextMenu>
                                         <Viewbox Stretch="Uniform" StretchDirection="DownOnly" Margin="5,2" HorizontalAlignment="Stretch" VerticalAlignment="Center">
-                                            <TextBlock Text="{loc:Loc Key=logpanel.tab.tone}" Classes="navLabel" TextWrapping="NoWrap" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{loc:Loc Key=logpanel.tab.toneShort}" Classes="navLabel" TextWrapping="NoWrap" VerticalAlignment="Center"/>
                                         </Viewbox>
                                     </RadioButton>
                             </views:PanelNavigationGrid>

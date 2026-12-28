@@ -19,6 +19,31 @@ namespace BMachine.UI.NavigationPixelTests;
 
 public class TabRailBehaviorTests
 {
+    [AvaloniaFact]
+    public async Task CompactLogPanelKeepsExplorerLogMasterAndDocOnOneRow()
+    {
+        await WithSakuga((window, _) =>
+        {
+            var sidebar = new LogPanelSidebar();
+            window.Content = sidebar;
+            window.Width = 220;
+            window.Show(); Flush(window);
+            var grid = sidebar.FindControl<Grid>("PanelTabsGrid")!;
+            var tabs = grid.Children.OfType<RadioButton>().OrderBy(Grid.GetColumn).ToArray();
+            for (var i = 0; i < tabs.Length; i++) tabs[i].IsVisible = i < 4;
+            sidebar.FindControl<Border>("ExplorerLogSeparator")!.IsVisible = true;
+            Flush(window);
+            var visible = tabs.Take(4).ToArray();
+            Assert.Equal(new[] { "LOG", "MASTER", "DOC" }, visible.Skip(1).Select(t =>
+                t.GetVisualDescendants().OfType<TextBlock>().Single(label => label.Classes.Contains("navLabel")).Text));
+            Assert.Single(visible.Select(t => TabRailPixels.Bounds(t, window).Top).Distinct());
+            tabs[1].IsChecked = true; Flush(window);
+            var rail = grid.GetVisualAncestors().OfType<Border>().Single(b => b.Classes.Contains("outlinedNavigation"));
+            TabRailPixels.Shot(window, "log-compact-220", rail);
+            return Task.CompletedTask;
+        }, light: false);
+    }
+
     [AvaloniaTheory]
     [InlineData(false)] [InlineData(true)]
     public async Task WrappedLogPanelKeepsDistinctOutlinesAndImmediateKeyboardSelection(bool light)

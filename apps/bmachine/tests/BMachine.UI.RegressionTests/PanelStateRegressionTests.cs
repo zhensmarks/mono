@@ -135,10 +135,10 @@ public class NavigationVisualRegressionTests
         Assert.Contains("Classes=\"navigationSeparator\"", view);
         Assert.Contains("IsVisible=\"{Binding IsOutputExplorerVisible}\"", view);
         Assert.Contains("x:Name=\"DocPanelTab\"", view);
-        Assert.Contains("Text=\"{loc:Loc Key=logpanel.tab.document}\" Classes=\"navLabel\"", view);
+        Assert.Contains("Text=\"{loc:Loc Key=logpanel.tab.documentShort}\" Classes=\"navLabel\"", view);
         // TONE duduk tepat di sebelah DOC.
         Assert.Contains("x:Name=\"TonePanelTab\"", view);
-        Assert.Contains("Text=\"{loc:Loc Key=logpanel.tab.tone}\" Classes=\"navLabel\"", view);
+        Assert.Contains("Text=\"{loc:Loc Key=logpanel.tab.toneShort}\" Classes=\"navLabel\"", view);
         Assert.Contains("<Binding Path=\"!BatchVM.IsDocFloating\"/>", view);
         Assert.Contains("<Binding Path=\"IsDocTabEnabled\"/>", view);
     }
@@ -242,7 +242,7 @@ public class NavigationVisualRegressionTests
 
         Assert.Contains("Text=\"{loc:Loc Key=logpanel.tab.log}\" Classes=\"navLabel\"", sidebar);
         Assert.Contains("Text=\"{loc:Loc Key=logpanel.tab.master}\" Classes=\"navLabel\"", sidebar);
-        Assert.Contains("Text=\"{loc:Loc Key=logpanel.tab.document}\" Classes=\"navLabel\"", sidebar);
+        Assert.Contains("Text=\"{loc:Loc Key=logpanel.tab.documentShort}\" Classes=\"navLabel\"", sidebar);
         Assert.Contains("Classes=\"TrelloBoardTab CompactTab\"", dashboard);
         Assert.Contains("BorderBrush=\"{DynamicResource NavigationDividerBrush}\"", dashboard);
         Assert.Contains("x:Name=\"LogPanelResizeHandle\"", dashboard);
