@@ -1196,10 +1196,24 @@ public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mv
         {
             var desktop = Application.Current?.ApplicationLifetime as
                 Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime;
-            var window = desktop?.Windows.OfType<Views.ToolboxWindow>().FirstOrDefault()
-                ?? new Views.ToolboxWindow();
-            if (target is { } module && window.DataContext is ToolboxViewModel vm)
-                vm.OpenModuleByTab(module);
+            Views.ToolboxWindow window;
+            if (target is { } module)
+            {
+                // Modul dari radial: buka jendela mandiri khusus modul itu (satu window per modul),
+                // tanpa launcher dan tanpa nav tab Toolbox.
+                window = desktop?.Windows.OfType<Views.ToolboxWindow>()
+                    .FirstOrDefault(w => w.IsStandalone && w.StandaloneModule == module)
+                    ?? new Views.ToolboxWindow(module);
+                if (window.DataContext is ToolboxViewModel standaloneVm && module == standaloneVm.StandaloneModule)
+                    window.RestoreFromMini();
+            }
+            else
+            {
+                // Script launcher / toolbox group tanpa modul target tetap membuka launcher Toolbox biasa.
+                window = desktop?.Windows.OfType<Views.ToolboxWindow>()
+                    .FirstOrDefault(w => !w.IsStandalone)
+                    ?? new Views.ToolboxWindow();
+            }
             if (window.WindowState == Avalonia.Controls.WindowState.Minimized)
                 window.WindowState = Avalonia.Controls.WindowState.Normal;
             var wasTopmost = window.Topmost;

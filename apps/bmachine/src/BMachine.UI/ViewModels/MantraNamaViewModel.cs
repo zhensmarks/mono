@@ -943,7 +943,7 @@ public partial class MantraNamaViewModel : ObservableObject
         return operations;
     }
 
-    private static List<AdvancedRenameUndo> ExecuteTwoPhaseRename(IReadOnlyList<PlannedRenameOperation> operations)
+    private static List<AdvancedRenameUndo> ExecuteTwoPhaseRename(IReadOnlyList<PlannedRenameOperation> operations, Func<bool>? isCancelled = null)
     {
         var inspection = InspectRenamePlan(operations);
         if (inspection.GlobalError != null || inspection.PairErrors.Count > 0)
@@ -954,6 +954,7 @@ public partial class MantraNamaViewModel : ObservableObject
         {
             foreach (var operation in operations)
             {
+                if (isCancelled?.Invoke() == true) throw new OperationCanceledException();
                 var directory = Path.GetDirectoryName(operation.SourcePath) ?? throw new IOException("Folder sumber tidak valid.");
                 string temporaryPath;
                 do { temporaryPath = Path.Combine(directory, $".bmachine-rename-{Guid.NewGuid():N}.tmp"); }
@@ -963,6 +964,7 @@ public partial class MantraNamaViewModel : ObservableObject
             }
             for (var index = 0; index < staged.Count; index++)
             {
+                if (isCancelled?.Invoke() == true) throw new OperationCanceledException();
                 var entry = staged[index];
                 if (File.Exists(entry.Operation.DestinationPath) || Directory.Exists(entry.Operation.DestinationPath))
                     throw new IOException($"Tujuan muncul saat proses berjalan: {entry.Operation.DestinationPath}");
@@ -1030,10 +1032,11 @@ public partial class MantraNamaViewModel : ObservableObject
         }
 
         IsProcessing = true;
+        _isCancelled = false;
         StatusText = Format("applyingPairs", "Safely applying {0} reviewed pairs…", ready.Count);
         try
         {
-            var undoBatch = await Task.Run(() => ExecuteTwoPhaseRename(operations));
+            var undoBatch = await Task.Run(() => ExecuteTwoPhaseRename(operations, () => _isCancelled));
             foreach (var pair in ready) AdvancedPairs.Remove(pair);
             _undoStack.Push(undoBatch);
             RefreshUndoLabel();
@@ -1046,6 +1049,11 @@ public partial class MantraNamaViewModel : ObservableObject
             var sidecars = Math.Max(0, undoBatch.Count - ready.Count);
             var extra = sidecars > 0 ? Format("renameSidecars", ", including {0} companion files", sidecars) : "";
             StatusText = Format("renameComplete", "Done: {0} pairs renamed{1}; {2} not reviewed and {3} conflicts remain. Undo is available.", ready.Count, extra, notReviewed, remainingConflicts);
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = Text("stopped", "Rename stopped.");
+            RefreshPairStatuses();
         }
         catch (Exception ex)
         {
@@ -1062,11 +1070,12 @@ public partial class MantraNamaViewModel : ObservableObject
         if (_undoStack.Count == 0 || IsProcessing) return;
         var batch = _undoStack.Peek();
         IsProcessing = true;
+        _isCancelled = false;
         StatusText = Text("undoing", "Undoing rename…");
         try
         {
             var operations = batch.Select(x => new PlannedRenameOperation(null, x.NewPath, x.OldPath)).ToList();
-            await Task.Run(() => ExecuteTwoPhaseRename(operations));
+            await Task.Run(() => ExecuteTwoPhaseRename(operations, () => _isCancelled));
             _undoStack.Pop();
             RefreshUndoLabel();
             OnPropertyChanged(nameof(CanUndo));
@@ -1074,6 +1083,10 @@ public partial class MantraNamaViewModel : ObservableObject
             RefreshPendingTargetChoices();
             RefreshPairStatuses();
             StatusText = Format("undoComplete", "Undo complete: {0} files restored.", batch.Count);
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = Text("stopped", "Rename stopped.");
         }
         catch (Exception ex)
         {
@@ -1115,11 +1128,22 @@ public partial class MantraNamaViewModel : ObservableObject
     [ObservableProperty]
     private bool _isProcessing = false;
 
+    private volatile bool _isCancelled;
+
     [ObservableProperty]
     private bool _isOptionsExpanded = false;
 
     [RelayCommand]
     public void ToggleOptions() => IsOptionsExpanded = !IsOptionsExpanded;
+
+    /// <summary>Hentikan proses rename yang sedang berjalan (dipakai mini window / Stop &amp; Close).</summary>
+    [RelayCommand]
+    public void StopProcessing()
+    {
+        if (!IsProcessing) return;
+        _isCancelled = true;
+        StatusText = Text("stopping", "Stopping…");
+    }
 
     [ObservableProperty]
     private string _statusText = Text("readyStatus", "Ready to rename files.");
@@ -1294,6 +1318,7 @@ public partial class MantraNamaViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(SourceDirectory) || string.IsNullOrEmpty(FindText) || IsProcessing) return;
 
         IsProcessing = true;
+        _isCancelled = false;
         StatusText = Text("processing", "Renaming…");
 
         await Task.Run(() =>
@@ -1306,6 +1331,7 @@ public partial class MantraNamaViewModel : ObservableObject
 
                 foreach (var item in itemsToProcess)
                 {
+                    if (_isCancelled) break;
                     if (item.OriginalName == item.NewName) continue;
                     
                     var oldPath = item.OriginalPath;
@@ -1326,7 +1352,9 @@ public partial class MantraNamaViewModel : ObservableObject
                         item.OriginalPath = newPath;
                         item.OriginalName = item.NewName;
                     }
-                    StatusText = Format("filesRenamed", "Done. Renamed {0} files.", count);
+                    StatusText = _isCancelled
+                        ? Text("stopped", "Rename stopped.")
+                        : Format("filesRenamed", "Done. Renamed {0} files.", count);
                     RefreshPreview();
                 });
             }

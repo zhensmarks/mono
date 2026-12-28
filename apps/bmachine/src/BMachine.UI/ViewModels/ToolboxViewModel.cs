@@ -168,6 +168,7 @@ public partial class ToolboxViewModel : ObservableObject
     private readonly ToolboxModule _bucinCard;
     private readonly ToolboxModule _namaCard;
     private readonly ToolboxModule _gandaCard;
+    private LanguageService? _language;
 
     public ToolboxViewModel()
     {
@@ -185,7 +186,10 @@ public partial class ToolboxViewModel : ObservableObject
         _namaCard = Modules.Single(module => module.TargetTab == ToolboxTab.MantraNama);
         _gandaCard = Modules.Single(module => module.TargetTab == ToolboxTab.MantraGanda);
         if (LocalizationRuntime.Current is { } language)
+        {
+            _language = language;
             language.PropertyChanged += OnLanguageChanged;
+        }
 
         // Propagasi IsBreadcrumbVisible saat manual mode berubah
         PsdBucinVM.PropertyChanged += (_, e) =>
@@ -215,6 +219,12 @@ public partial class ToolboxViewModel : ObservableObject
             {
                 _bucinCard.ProgressMax = Math.Max(1, PsdBucinVM.ProgressMaximum);
             }
+            if (e.PropertyName is nameof(PsdBucinViewModel.IsProcessing)
+                or nameof(PsdBucinViewModel.ProgressValue)
+                or nameof(PsdBucinViewModel.ProgressMaximum)
+                or nameof(PsdBucinViewModel.StatusText)
+                or nameof(PsdBucinViewModel.ProgressText))
+                NotifyStandaloneStateChanged();
         };
 
         MantraGandaVM.PropertyChanged += (_, e) =>
@@ -234,6 +244,11 @@ public partial class ToolboxViewModel : ObservableObject
             {
                 _gandaCard.ProgressMax = Math.Max(1, MantraGandaVM.ProgressMaximum);
             }
+            if (e.PropertyName is nameof(MantraGandaViewModel.IsProcessing)
+                or nameof(MantraGandaViewModel.ProgressValue)
+                or nameof(MantraGandaViewModel.ProgressMaximum)
+                or nameof(MantraGandaViewModel.StatusText))
+                NotifyStandaloneStateChanged();
         };
 
         MantraNamaVM.PropertyChanged += (_, e) =>
@@ -244,6 +259,9 @@ public partial class ToolboxViewModel : ObservableObject
                 OnPropertyChanged(nameof(IsAnyRunning));
                 OnPropertyChanged(nameof(BackgroundSummary));
             }
+            if (e.PropertyName is nameof(MantraNamaViewModel.IsProcessing)
+                or nameof(MantraNamaViewModel.StatusText))
+                NotifyStandaloneStateChanged();
         };
     }
 
@@ -368,6 +386,116 @@ public partial class ToolboxViewModel : ObservableObject
         IsOverlayOpen = false;
     }
 
+    // -- Mode jendela modul mandiri (dibuka dari radial) --
+
+    /// <summary>True saat window hanya menampilkan satu modul tanpa launcher/header popup.</summary>
+    public bool IsStandaloneMode { get; private set; }
+
+    /// <summary>Tab modul yang ditampilkan oleh window mandiri ini.</summary>
+    public ToolboxTab? StandaloneModule { get; private set; }
+
+    /// <summary>Launcher grid hanya tampil di mode Toolbox normal.</summary>
+    public bool IsLauncherVisible => !IsStandaloneMode;
+
+    /// <summary>Scrim + breadcrumb + tombol tutup popup hanya tampil di mode Toolbox normal.</summary>
+    public bool IsStandaloneChromeVisible => !IsStandaloneMode;
+
+    /// <summary>Konten modul tampil saat overlay aktif dan tidak sedang mengecil ke mini.</summary>
+    public bool IsModuleSurfaceVisible => IsOverlayOpen && !IsMiniMode;
+
+    /// <summary>Jendela mandiri sedang menyusut jadi mini status view.</summary>
+    [ObservableProperty]
+    private bool _isMiniMode;
+
+    public bool IsStandaloneModuleBusy => StandaloneModule switch
+    {
+        ToolboxTab.PsdBucin => PsdBucinVM.IsProcessing,
+        ToolboxTab.MantraNama => MantraNamaVM.IsProcessing,
+        ToolboxTab.MantraGanda => MantraGandaVM.IsProcessing,
+        _ => false
+    };
+
+    public bool StandaloneHasProgress => StandaloneModule is ToolboxTab.PsdBucin or ToolboxTab.MantraGanda;
+
+    public int StandaloneProgressValue => StandaloneModule switch
+    {
+        ToolboxTab.PsdBucin => PsdBucinVM.ProgressValue,
+        ToolboxTab.MantraGanda => MantraGandaVM.ProgressValue,
+        _ => 0
+    };
+
+    public int StandaloneProgressMaximum => StandaloneModule switch
+    {
+        ToolboxTab.PsdBucin => Math.Max(1, PsdBucinVM.ProgressMaximum),
+        ToolboxTab.MantraGanda => Math.Max(1, MantraGandaVM.ProgressMaximum),
+        _ => 1
+    };
+
+    public string StandaloneStatusText => StandaloneModule switch
+    {
+        ToolboxTab.PsdBucin => PsdBucinVM.IsProcessing && !string.IsNullOrWhiteSpace(PsdBucinVM.ProgressText)
+            ? PsdBucinVM.ProgressText
+            : PsdBucinVM.StatusText,
+        ToolboxTab.MantraNama => MantraNamaVM.StatusText,
+        ToolboxTab.MantraGanda => MantraGandaVM.StatusText,
+        _ => string.Empty
+    };
+
+    /// <summary>
+    /// Masuk mode jendela modul mandiri: hanya tab terpilih yang tampil,
+    /// tanpa launcher, nav tab, scrim, atau header popup.
+    /// </summary>
+    internal void EnterStandalone(ToolboxTab tab)
+    {
+        StandaloneModule = tab;
+        IsStandaloneMode = true;
+        OnPropertyChanged(nameof(IsStandaloneMode));
+        OnPropertyChanged(nameof(StandaloneModule));
+        OnPropertyChanged(nameof(IsLauncherVisible));
+        OnPropertyChanged(nameof(IsStandaloneChromeVisible));
+        CurrentTab = tab;
+        IsOverlayOpen = true;
+        NotifyStandaloneStateChanged();
+    }
+
+    /// <summary>
+    /// Hentikan proses modul mandiri yang sedang berjalan lewat perintah stop/cancel milik modul.
+    /// </summary>
+    public void CancelStandaloneModule()
+    {
+        switch (StandaloneModule)
+        {
+            case ToolboxTab.PsdBucin:
+                PsdBucinVM.ExitManualModeCommand.Execute(null);
+                break;
+            case ToolboxTab.MantraNama:
+                MantraNamaVM.StopProcessingCommand.Execute(null);
+                break;
+            case ToolboxTab.MantraGanda:
+                MantraGandaVM.StopDuplicateCommand.Execute(null);
+                break;
+        }
+        NotifyStandaloneStateChanged();
+    }
+
+    private void NotifyStandaloneStateChanged()
+    {
+        OnPropertyChanged(nameof(IsStandaloneModuleBusy));
+        OnPropertyChanged(nameof(StandaloneStatusText));
+        OnPropertyChanged(nameof(StandaloneProgressValue));
+        OnPropertyChanged(nameof(StandaloneProgressMaximum));
+        OnPropertyChanged(nameof(StandaloneHasProgress));
+    }
+
+    internal void Dispose()
+    {
+        if (_language is not null)
+        {
+            _language.PropertyChanged -= OnLanguageChanged;
+            _language = null;
+        }
+    }
+
     /// <summary>Judul modul yang tampil di header popup.</summary>
     public string CurrentModuleTitle => CurrentTab switch
     {
@@ -395,8 +523,14 @@ public partial class ToolboxViewModel : ObservableObject
     partial void OnIsOverlayOpenChanged(bool value)
     {
         OnPropertyChanged(nameof(IsBreadcrumbVisible));
+        OnPropertyChanged(nameof(IsModuleSurfaceVisible));
         IsHomeVisible = !value;
         OnPropertyChanged(nameof(IsBucinManualViewerVisible));
+    }
+
+    partial void OnIsMiniModeChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsModuleSurfaceVisible));
     }
 
     partial void OnIsHomeVisibleChanged(bool value)

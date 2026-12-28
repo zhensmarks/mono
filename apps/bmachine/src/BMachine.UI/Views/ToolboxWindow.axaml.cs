@@ -17,15 +17,34 @@ namespace BMachine.UI.Views;
 public partial class ToolboxWindow : Window
 {
     private readonly string _settingsPath;
+    private readonly bool _isStandalone;
+    private bool _allowClose;
+    private double _savedWidth;
+    private double _savedHeight;
+    private double _savedMinWidth;
+    private double _savedMinHeight;
+    private Avalonia.PixelPoint? _savedPosition;
     private Avalonia.Point _advancedDragStartPoint;
     private RenamePreviewItem? _advancedDragTarget;
     private bool _advancedDragCandidate;
 
-    public ToolboxWindow()
+    /// <summary>True untuk jendela modul mandiri (dibuka dari radial, tanpa launcher/nav).</summary>
+    public bool IsStandalone => _isStandalone;
+
+    /// <summary>Tab modul yang ditampilkan jendela mandiri ini.</summary>
+    public ToolboxTab? StandaloneModule { get; }
+
+    public ToolboxWindow() : this(null)
+    {
+    }
+
+    public ToolboxWindow(ToolboxTab? standaloneModule)
     {
         InitializeComponent();
         var vm = new ToolboxViewModel();
         DataContext = vm;
+        StandaloneModule = standaloneModule;
+        _isStandalone = standaloneModule.HasValue;
         var advancedTargetPanel = this.FindControl<Control>("NamaAdvancedTargetPanel");
         advancedTargetPanel?.AddHandler(InputElement.PointerPressedEvent, OnAdvancedTargetPointerPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
         advancedTargetPanel?.AddHandler(InputElement.PointerMovedEvent, OnAdvancedTargetPointerMoved, RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -61,9 +80,97 @@ public partial class ToolboxWindow : Window
         // Window state memory
         var bmachineDir = BMachine.Core.Platform.PlatformServiceFactory.Get().GetAppDataDirectory();
         _settingsPath = Path.Combine(bmachineDir, "ToolboxWindowState.json");
-        LoadWindowState();
+        if (standaloneModule is { } standaloneTab)
+        {
+            vm.EnterStandalone(standaloneTab);
+            ApplyStandaloneChrome(vm, standaloneTab);
+        }
+        else
+        {
+            LoadWindowState();
+        }
         SizeChanged += (_, _) => UpdateResponsiveLayout();
         Opened += (_, _) => UpdateResponsiveLayout();
+    }
+
+    private void ApplyStandaloneChrome(ToolboxViewModel vm, ToolboxTab tab)
+    {
+        Classes.Set("Standalone", true);
+        Title = vm.CurrentModuleTitle;
+        var (width, height) = tab switch
+        {
+            ToolboxTab.PsdBucin => (1024d, 730d),
+            ToolboxTab.MantraNama => (1100d, 760d),
+            ToolboxTab.MantraGanda => (920d, 730d),
+            ToolboxTab.MantraData => (1120d, 760d),
+            _ => (1024d, 730d)
+        };
+        Width = width;
+        Height = height;
+        MinWidth = 520;
+        MinHeight = 380;
+        this.FindControl<Border>("ModuleSurface")?.Classes.Add("standalone");
+        this.FindControl<Grid>("ModuleContentGrid")?.Classes.Add("standalone");
+        this.FindControl<Grid>("ManualViewerGrid")?.Classes.Add("standalone");
+        this.FindControl<Grid>("ModuleOverlayHeader")?.Classes.Add("standalone");
+    }
+
+    private void EnterMiniMode(ToolboxViewModel vm)
+    {
+        _savedWidth = Width;
+        _savedHeight = Height;
+        _savedMinWidth = MinWidth;
+        _savedMinHeight = MinHeight;
+        _savedPosition = Position;
+        vm.IsMiniMode = true;
+        Classes.Set("Mini", true);
+        MinWidth = 300;
+        MinHeight = 100;
+        Width = 340;
+        Height = vm.StandaloneHasProgress ? 132 : 118;
+        if (WindowState != WindowState.Normal) WindowState = WindowState.Normal;
+        UpdateResponsiveLayout();
+    }
+
+    /// <summary>Pulihkan jendela modul mandiri dari mini status view ke ukuran penuh.</summary>
+    public void RestoreFromMini()
+    {
+        if (DataContext is not ToolboxViewModel vm || !vm.IsMiniMode) return;
+        // Tombol tutup header di mode mandiri memanggil CloseOverlayCommand lebih dulu;
+        // pastikan permukaan modul kembali tampil setelah restore.
+        if (vm.IsStandaloneMode) vm.IsOverlayOpen = true;
+        vm.IsMiniMode = false;
+        Classes.Set("Mini", false);
+        MinWidth = _savedMinWidth > 0 ? _savedMinWidth : 520;
+        MinHeight = _savedMinHeight > 0 ? _savedMinHeight : 380;
+        Width = _savedWidth > 0 ? _savedWidth : 1024;
+        Height = _savedHeight > 0 ? _savedHeight : 730;
+        if (_savedPosition is { } saved)
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Position = saved;
+        }
+        if (WindowState != WindowState.Normal) WindowState = WindowState.Normal;
+        UpdateResponsiveLayout();
+    }
+
+    private void OnPopupCloseButtonClick(object? sender, RoutedEventArgs e)
+    {
+        // Di mode mandiri, tombol tutup header menutup window modul (atau menyusut ke mini saat proses jalan).
+        if (_isStandalone) this.Close();
+    }
+
+    private void OnMiniRestoreClick(object? sender, RoutedEventArgs e)
+    {
+        RestoreFromMini();
+    }
+
+    private void OnMiniStopCloseClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is ToolboxViewModel vm && vm.IsStandaloneModuleBusy)
+            vm.CancelStandaloneModule();
+        _allowClose = true;
+        this.Close();
     }
 
     private void UpdateResponsiveLayout()
@@ -171,8 +278,32 @@ public partial class ToolboxWindow : Window
 
     protected override void OnClosing(WindowClosingEventArgs e)
     {
+        if (_isStandalone && !_allowClose && DataContext is ToolboxViewModel vm)
+        {
+            if (vm.IsMiniMode && vm.IsStandaloneModuleBusy)
+            {
+                // Tutup paksa dari mini = hentikan proses lalu tutup, tanpa meninggalkan proses yatim.
+                vm.CancelStandaloneModule();
+                _allowClose = true;
+            }
+            else if (!vm.IsMiniMode && vm.IsStandaloneModuleBusy)
+            {
+                // Proses masih jalan: jangan tutup, susutkan ke mini status view.
+                e.Cancel = true;
+                EnterMiniMode(vm);
+                base.OnClosing(e);
+                return;
+            }
+        }
         base.OnClosing(e);
-        SaveWindowState();
+        if (!_isStandalone) SaveWindowState();
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        if (_isStandalone && DataContext is ToolboxViewModel vm)
+            vm.Dispose();
+        base.OnClosed(e);
     }
 
     protected override void OnKeyDown(KeyEventArgs e)

@@ -122,6 +122,7 @@
   "toolboxui.module.MantraData.details": "BATCH · MANIFEST · EKSPOR",
   "toolboxui.floatingWidget.selectCategory": "Pilih Kategori",
   "toolboxui.floatingWidget.menuError": "Kesalahan Menu",
-  "toolboxui.floatingWidget.listError": "Kesalahan Daftar"
-
+  "toolboxui.floatingWidget.listError": "Kesalahan Daftar",
+  "toolbox.miniRestore": "PULIHKAN",
+  "toolbox.miniStopClose": "HENTIKAN & TUTUP"
 }

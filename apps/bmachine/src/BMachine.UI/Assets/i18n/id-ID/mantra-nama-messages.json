@@ -64,5 +64,7 @@
   "mantranamamsg.unmatchedNoneSummary": "Tidak ada file tersisa tanpa pasangan.",
   "mantranamamsg.folderFileCount": "{0} file",
   "mantranamamsg.undoLabel": "Urungkan penggantian nama ({0} file)",
-  "mantranamamsg.renameSidecars": ", termasuk {0} file pendamping"
+  "mantranamamsg.renameSidecars": ", termasuk {0} file pendamping",
+  "mantranamamsg.stopping": "Menghentikan…",
+  "mantranamamsg.stopped": "Penamaan dihentikan."
 }

@@ -64,5 +64,7 @@
   "mantranamamsg.unmatchedNoneSummary": "No unpaired files remain.",
   "mantranamamsg.folderFileCount": "{0} files",
   "mantranamamsg.undoLabel": "Undo rename ({0} files)",
-  "mantranamamsg.renameSidecars": ", including {0} companion files"
+  "mantranamamsg.renameSidecars": ", including {0} companion files",
+  "mantranamamsg.stopping": "Stopping…",
+  "mantranamamsg.stopped": "Rename stopped."
 }

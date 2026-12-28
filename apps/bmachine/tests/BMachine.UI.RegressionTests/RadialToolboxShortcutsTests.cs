@@ -69,8 +69,12 @@ public sealed class RadialToolboxShortcutsTests
             Dispatcher.UIThread.RunJobs();
             Assert.Equal(1, closeCount);
             Assert.NotNull(opened);
-            var toolbox = Assert.IsType<ToolboxViewModel>(opened!.DataContext);
+            Assert.True(opened!.IsStandalone);
+            Assert.Equal(target, opened.StandaloneModule);
+            var toolbox = Assert.IsType<ToolboxViewModel>(opened.DataContext);
+            Assert.True(toolbox.IsStandaloneMode);
             Assert.True(toolbox.IsOverlayOpen);
+            Assert.False(toolbox.IsLauncherVisible);
             Assert.Equal(target, toolbox.CurrentTab);
             Assert.Empty(radial.SubmenuItems);
         }

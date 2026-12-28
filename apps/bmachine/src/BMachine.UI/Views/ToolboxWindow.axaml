@@ -598,12 +598,31 @@
             <Setter Property="Foreground" Value="{DynamicResource StatusWarningBrush}"/>
         </Style>
 
+        <!-- MODE MANDIRI (dibuka dari radial): panel modul mengisi window tanpa popup chrome -->
+        <Style Selector="Border#ModuleSurface.standalone">
+            <Setter Property="Margin" Value="0"/>
+            <Setter Property="CornerRadius" Value="0"/>
+            <Setter Property="BorderThickness" Value="0"/>
+        </Style>
+        <Style Selector="Grid#ModuleContentGrid.standalone">
+            <Setter Property="Margin" Value="16,8,16,16"/>
+        </Style>
+        <Style Selector="Grid#ManualViewerGrid.standalone">
+            <Setter Property="Margin" Value="16,8,16,16"/>
+        </Style>
+        <Style Selector="Grid#ModuleOverlayHeader.standalone">
+            <Setter Property="Margin" Value="16,10,14,6"/>
+        </Style>
+        <Style Selector="Grid#LauncherRoot.standalone">
+            <Setter Property="IsVisible" Value="False"/>
+        </Style>
+
     </Window.Styles>
 
     <Grid>
         <Grid>
         <!-- ═══ LAUNCHER (layar depan: pilih modul) ═══ -->
-        <Grid Margin="20,14,20,20">
+        <Grid x:Name="LauncherRoot" Margin="20,14,20,20" IsVisible="{Binding IsLauncherVisible}">
             <Grid RowDefinitions="Auto,*,Auto">
 
                 <!-- Launcher title and window close; job status stays with the cards and footer. -->
@@ -724,13 +743,14 @@
 
         <!-- ═══ MODUL OVERLAY: popup terapung di atas launcher ═══
              Ditutup kapan saja; proses yang sedang jalan TIDAK ikut berhenti. -->
-        <Grid Grid.Row="1" IsVisible="{Binding IsOverlayOpen}" ZIndex="20">
+        <Grid x:Name="ModuleOverlayGrid" Grid.Row="1" IsVisible="{Binding IsModuleSurfaceVisible}" ZIndex="20">
 
             <!-- Scrim: lapar klik di luar popup -> tutup popup (proses tetap jalan) -->
-            <Border Background="{DynamicResource ScrimSoftBrush}"/>
+            <Border x:Name="OverlayScrim" Background="{DynamicResource ScrimSoftBrush}"
+                    IsVisible="{Binding IsStandaloneChromeVisible}"/>
 
             <!-- Permukaan popup -->
-            <Border Margin="26,18" CornerRadius="{DynamicResource RadiusLg}"
+            <Border x:Name="ModuleSurface" Margin="26,18" CornerRadius="{DynamicResource RadiusLg}"
                     Background="{DynamicResource AppBackgroundBrush}"
                     BorderBrush="{DynamicResource BorderDefaultBrush}"
                     BorderThickness="1" ClipToBounds="True">
@@ -739,6 +759,7 @@
                     <!-- Header popup: kembali + judul modul + tombol tutup -->
                     <Grid x:Name="ModuleOverlayHeader" Grid.Row="0" Margin="14,10,12,6" ColumnDefinitions="Auto,Auto,*,Auto">
                         <Button Grid.Column="0" Classes="breadcrumb"
+                                IsVisible="{Binding IsStandaloneChromeVisible}"
                                 Command="{Binding CloseOverlayCommand}"
                                 VerticalAlignment="Center"
                                 ToolTip.Tip="{loc:Loc Key=toolbox.back}">
@@ -748,12 +769,15 @@
                             </StackPanel>
                         </Button>
                         <Rectangle Grid.Column="1" Width="1" Height="12" Margin="12,0"
+                                   IsVisible="{Binding IsStandaloneChromeVisible}"
                                    Fill="{DynamicResource SeparatorBrush}" VerticalAlignment="Center"/>
                         <TextBlock Grid.Column="2" Classes="Section"
+                                   Background="Transparent" PointerPressed="OnTitleBarPointerPressed"
                                    Text="{Binding CurrentModuleTitle}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding CurrentModuleTitle}"
                                    VerticalAlignment="Center"/>
                         <Button Grid.Column="3" Classes="popupClose"
                                 Command="{Binding CloseOverlayCommand}"
+                                Click="OnPopupCloseButtonClick"
                                 VerticalAlignment="Center"
                                 ToolTip.Tip="{loc:Loc Key=toolbox.closePopup}">
                             <PathIcon Width="12" Height="12" Data="{StaticResource IconX}"/>
@@ -761,7 +785,7 @@
                     </Grid>
 
                     <!-- ═══ CONTENT ═══ -->
-                    <Grid Grid.Row="1" ZIndex="0"
+                    <Grid x:Name="ModuleContentGrid" Grid.Row="1" ZIndex="0"
                           Margin="20,4,20,18"
                           IsVisible="{Binding !IsBucinManualViewerVisible}">
             <Grid>
@@ -1417,7 +1441,7 @@
             </Grid>
 
         <!-- VIEWER VIEW (manual) — di dalam popup, baris konten -->
-        <Grid Grid.Row="1" Margin="20,4,20,18" RowDefinitions="Auto,*,Auto" IsVisible="{Binding IsBucinManualViewerVisible}" MinHeight="0">
+        <Grid x:Name="ManualViewerGrid" Grid.Row="1" Margin="20,4,20,18" RowDefinitions="Auto,*,Auto" IsVisible="{Binding IsBucinManualViewerVisible}" MinHeight="0">
 
             <!-- Top bar -->
             <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,14,Auto,8,Auto" Margin="0,0,0,14">
@@ -1528,6 +1552,31 @@
                     </Grid>
                 </Grid>
             </Border>
+        </Grid>
+
+        <!-- ═══ MINI STATUS VIEW: muncul saat window modul ditutup ketika proses masih jalan ═══ -->
+        <Grid x:Name="MiniView" IsVisible="{Binding IsMiniMode}" ZIndex="40" Margin="14,10,14,12"
+              RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6">
+            <Grid ColumnDefinitions="*,Auto" Background="Transparent" PointerPressed="OnTitleBarPointerPressed">
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Ellipse Width="6" Height="6" Fill="{DynamicResource StatusSuccessBrush}" VerticalAlignment="Center"/>
+                    <TextBlock Classes="Section" Text="{Binding CurrentModuleTitle}" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Grid>
+            <TextBlock Grid.Row="1" Classes="Body" Text="{Binding StandaloneStatusText}"
+                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StandaloneStatusText}"/>
+            <ProgressBar Grid.Row="2" Classes="Bar" Minimum="0"
+                         Maximum="{Binding StandaloneProgressMaximum}"
+                         Value="{Binding StandaloneProgressValue}"
+                         IsVisible="{Binding StandaloneHasProgress}"/>
+            <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                <Button x:Name="MiniRestoreButton" Grid.Column="1" Classes="Muted"
+                        Content="{loc:Loc Key=toolbox.miniRestore}"
+                        Click="OnMiniRestoreClick"/>
+                <Button x:Name="MiniStopCloseButton" Grid.Column="2" Classes="Warn"
+                        Content="{loc:Loc Key=toolbox.miniStopClose}"
+                        Click="OnMiniStopCloseClick"/>
+            </Grid>
         </Grid>
 
         </Grid>

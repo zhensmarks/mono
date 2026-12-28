@@ -122,6 +122,7 @@
   "toolboxui.module.MantraData.details": "BATCH · MANIFEST · EXPORT",
   "toolboxui.floatingWidget.selectCategory": "Select Category",
   "toolboxui.floatingWidget.menuError": "Menu Error",
-  "toolboxui.floatingWidget.listError": "List Error"
-
+  "toolboxui.floatingWidget.listError": "List Error",
+  "toolbox.miniRestore": "RESTORE",
+  "toolbox.miniStopClose": "STOP & CLOSE"
 }
