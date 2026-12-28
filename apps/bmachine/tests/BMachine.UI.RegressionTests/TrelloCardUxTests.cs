@@ -52,9 +52,9 @@ public class TrelloCardUxTests
             Assert.Contains("<Setter Property=\"Opacity\" Value=\"0\"/>", xaml);
         }
         var helper = File.ReadAllText(RepoPath("apps/bmachine/src/BMachine.UI/Views/CardContextMenuHelper.cs"));
-        Assert.Contains("Buka Detail", helper);
-        Assert.Contains("Duplicate Checklist", helper);
-        Assert.Contains("Buka ID di Spreadsheet", helper);
-        Assert.Contains("Move Batch (Shift+Klik)", helper);
+        Assert.Contains("trellomsg.ctx.openDetail", helper);
+        Assert.Contains("trellomsg.ctx.duplicateChecklist", helper);
+        Assert.Contains("trellomsg.ctx.openIdInSheet", helper);
+        Assert.Contains("trellomsg.ctx.moveBatch", helper);
     }
 }

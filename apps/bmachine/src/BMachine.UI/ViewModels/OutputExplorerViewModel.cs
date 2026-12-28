@@ -2250,7 +2250,7 @@ try {{
                 else if (GroupBy == ExplorerGroupBy.Date)
                 {
                     // Date Grouping (OS Explorer order): Today, Yesterday, Earlier this week, Last week, Earlier this month, Last month, A long time ago
-                    var dateGroupOrder = new[] { "Today", "Yesterday", "Earlier this week", "Last week", "Earlier this month", "Last month", "A long time ago" };
+                    var dateGroupOrder = new[] { DateGroupToday, DateGroupYesterday, DateGroupEarlierWeek, DateGroupLastWeek, DateGroupEarlierMonth, DateGroupLastMonth, DateGroupLongAgo };
                     var grouped = baseItems
                         .GroupBy(x => GetDateGroupHeader(x.DateModified))
                         .OrderBy(g => Array.IndexOf(dateGroupOrder, g.Key) >= 0 ? Array.IndexOf(dateGroupOrder, g.Key) : dateGroupOrder.Length);
@@ -2577,6 +2577,14 @@ try {{
         });
     }
 
+    private static string DateGroupToday => L("explorermsg.dateGroup.today", "Today");
+    private static string DateGroupYesterday => L("explorermsg.dateGroup.yesterday", "Yesterday");
+    private static string DateGroupEarlierWeek => L("explorermsg.dateGroup.earlierWeek", "Earlier this week");
+    private static string DateGroupLastWeek => L("explorermsg.dateGroup.lastWeek", "Last week");
+    private static string DateGroupEarlierMonth => L("explorermsg.dateGroup.earlierMonth", "Earlier this month");
+    private static string DateGroupLastMonth => L("explorermsg.dateGroup.lastMonth", "Last month");
+    private static string DateGroupLongAgo => L("explorermsg.dateGroup.longAgo", "A long time ago");
+
     private string GetDateGroupHeader(System.DateTime date)
     {
         var now = System.DateTime.Now;
@@ -2587,14 +2595,14 @@ try {{
         var startOfMonth = new System.DateTime(today.Year, today.Month, 1);
         var startOfLastMonth = startOfMonth.AddMonths(-1);
 
-        if (date.Date == today) return "Today";
-        if (date.Date == yesterday) return "Yesterday";
-        if (date.Date >= startOfWeek) return "Earlier this week";
-        if (date.Date >= startOfLastWeek) return "Last week";
-        if (date.Date >= startOfMonth) return "Earlier this month";
-        if (date.Date >= startOfLastMonth) return "Last month";
+        if (date.Date == today) return DateGroupToday;
+        if (date.Date == yesterday) return DateGroupYesterday;
+        if (date.Date >= startOfWeek) return DateGroupEarlierWeek;
+        if (date.Date >= startOfLastWeek) return DateGroupLastWeek;
+        if (date.Date >= startOfMonth) return DateGroupEarlierMonth;
+        if (date.Date >= startOfLastMonth) return DateGroupLastMonth;
 
-        return "A long time ago";
+        return DateGroupLongAgo;
     }
 
     /// <summary>Sort-by-type key (Explorer-style: Shortcut, extension groups, etc.).</summary>
@@ -3143,7 +3151,7 @@ try {{
     [RelayCommand]
     public async Task CreateFolderShortcut()
     {
-        string baseName = "New Folder";
+        string baseName = L("explorermsg.newFolderDefault", "New Folder");
         string name = baseName;
         int i = 2;
         while (Directory.Exists(Path.Combine(CurrentPath, name)))
@@ -3184,7 +3192,7 @@ try {{
     [RelayCommand]
     public void OpenNewFolderPopup()
     {
-        NewItemName = "New Folder";
+        NewItemName = L("explorermsg.newFolderDefault", "New Folder");
         IsNewFolderVisible = true;
     }
 

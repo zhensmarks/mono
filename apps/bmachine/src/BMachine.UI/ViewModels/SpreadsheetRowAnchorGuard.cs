@@ -1,5 +1,7 @@
 namespace BMachine.UI.ViewModels;
 
+using BMachine.UI.Services;
+
 /// <summary>
 /// Jangkar identitas satu baris: nomor baris sheet, sidik jari seluruh baris saat dimuat,
 /// dan nilai tampilan (untuk pesan ke pengguna).
@@ -63,11 +65,11 @@ internal static class SpreadsheetRowAnchorGuard
     public static string Describe(IReadOnlyList<SpreadsheetAnchorMismatch> mismatches)
     {
         var first = mismatches[0];
-        var more = mismatches.Count > 1 ? $" (dan {mismatches.Count - 1} baris lain)" : string.Empty;
-        return $"Data di sheet sudah berubah sejak terakhir dimuat{more}: " +
-               $"baris {first.SheetRowNumber} di sheet berisi '{first.ActualDisplay}', " +
-               $"sedangkan yang dimuat '{first.ExpectedDisplay}'. " +
-               "Simpan dibatalkan agar data tidak salah baris — klik Refresh; " +
-               "edit Anda tetap tersimpan sebagai draft dan dipulihkan setelah muat ulang.";
+        var runtime = LocalizationRuntime.Current;
+        var more = mismatches.Count > 1
+            ? runtime?.Format("sheet.anchorGuard.more", mismatches.Count - 1) ?? $" (and {mismatches.Count - 1} more rows)"
+            : string.Empty;
+        var fallback = $"The sheet data changed since it was last loaded{more}: sheet row {first.SheetRowNumber} shows '{first.ActualDisplay}', while the loaded data expected '{first.ExpectedDisplay}'. Save was cancelled so rows are not written to the wrong place — click Refresh; your edits stay saved as a draft and come back after reload.";
+        return runtime?.Format("sheet.anchorGuard.message", more, first.SheetRowNumber, first.ActualDisplay, first.ExpectedDisplay) ?? fallback;
     }
 }

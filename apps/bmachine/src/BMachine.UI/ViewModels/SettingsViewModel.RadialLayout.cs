@@ -2,6 +2,7 @@ using System.IO;
 using Avalonia;
 using BMachine.UI.Messages;
 using BMachine.UI.Models;
+using BMachine.UI.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Messaging;
 
@@ -19,11 +20,15 @@ public partial class SettingsViewModel
     private static List<string> ScriptToolboxFiles() => RadialLayout.ScriptToolboxFiles(Directory.Exists(RadialActionPath)
         ? Directory.EnumerateFiles(RadialActionPath, "*.jsx") : Array.Empty<string>());
 
-    private static readonly RadialSubmenuParent NoSubmenu = new("", "Tombol induk saja");
+    private static string RadialText(string key, string fallback) =>
+        LocalizationRuntime.Current?.GetString(key, fallback) ?? fallback;
+
+    private static RadialSubmenuParent NoSubmenu =>
+        new("", RadialText("settingsradial.parentOnly", "Parent button only"));
     [ObservableProperty] private IReadOnlyList<RadialSubmenuParent> _radialSubmenuParents = new[] { NoSubmenu };
     [ObservableProperty] private RadialSubmenuParent? _selectedRadialSubmenuParent = NoSubmenu;
     [ObservableProperty] private IReadOnlyList<RadialOuterEditorSlot> _radialOuterSlots = Array.Empty<RadialOuterEditorSlot>();
-    [ObservableProperty] private string _radialLayoutHint = "Geser tombol induk untuk mengubah urutan.";
+    [ObservableProperty] private string _radialLayoutHint = RadialText("settingsradial.hint.dragParent", "Drag a parent button to change the order.");
     [ObservableProperty] private double _radialSelectionX;
     [ObservableProperty] private double _radialSelectionY;
     [ObservableProperty] private bool _hasRadialSubmenuSelection;
@@ -66,7 +71,7 @@ public partial class SettingsViewModel
         if (owner?.Script is not { } script)
         {
             RadialOuterSlots = Array.Empty<RadialOuterEditorSlot>();
-            RadialLayoutHint = "Geser tombol induk. Klik grup atau pilih submenu untuk melihat cincin luar.";
+            RadialLayoutHint = RadialText("settingsradial.hint.pickSubmenu", "Drag a parent button. Click a group or pick a submenu to see the outer ring.");
             return;
         }
 
@@ -85,9 +90,9 @@ public partial class SettingsViewModel
         }).ToArray();
         RadialLayoutHint = choices.Length switch
         {
-            0 => "Tidak ada cincin luar saat ini. Pilihan DOC muncul jika minimal dua tab tersedia.",
-            1 => "Cincin luar berisi satu item.",
-            _ => "Geser item cincin luar ke item lain untuk menukar posisi. Esc untuk membatalkan."
+            0 => RadialText("settingsradial.hint.emptyOuter", "There is no outer ring right now. DOC options appear when at least two tabs are available."),
+            1 => RadialText("settingsradial.hint.singleOuter", "The outer ring holds one item."),
+            _ => RadialText("settingsradial.hint.swapOuter", "Drag an outer-ring item onto another to swap positions. Esc cancels."),
         };
     }
 
@@ -162,7 +167,7 @@ public partial class SettingsViewModel
             if (previous != null) _scriptAliases[key] = previous;
             else _scriptAliases.Remove(key);
             RadialOuterSlots = drag.Original;
-            RadialLayoutHint = "Urutan tidak dapat disimpan. Posisi awal dipulihkan.";
+            RadialLayoutHint = RadialText("settingsradial.hint.saveFailed", "The order could not be saved. The previous positions were restored.");
         }
     }
 }

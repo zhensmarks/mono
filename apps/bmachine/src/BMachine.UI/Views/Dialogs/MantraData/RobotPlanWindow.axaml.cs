@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using BMachine.UI.Services;
 using BMachine.UI.Services.MantraData;
 using BMachine.UI.ViewModels;
 
@@ -47,7 +48,9 @@ public partial class RobotPlanWindow : MantraDialogBase
 
     private async void OnPickPsdFolder(object? sender, RoutedEventArgs e)
     {
-        var path = await PickFolderAsync("Pilih folder template PSD");
+        var title = LocalizationRuntime.Current?.GetString("workflowpresetmsg.robot.pickPsdFolder", "Choose the PSD template folder")
+            ?? "Choose the PSD template folder";
+        var path = await PickFolderAsync(title);
         if (string.IsNullOrWhiteSpace(path) || Vm is null) return;
         Vm.RobotPsdFolder = path;
         PsdBox.Text = path;
@@ -55,7 +58,9 @@ public partial class RobotPlanWindow : MantraDialogBase
 
     private async void OnPickPhotoFolder(object? sender, RoutedEventArgs e)
     {
-        var path = await PickFolderAsync("Pilih folder foto siswa");
+        var title = LocalizationRuntime.Current?.GetString("workflowpresetmsg.robot.pickPhotoFolder", "Choose the student photo folder")
+            ?? "Choose the student photo folder";
+        var path = await PickFolderAsync(title);
         if (string.IsNullOrWhiteSpace(path) || Vm is null) return;
         Vm.RobotPhotoFolder = path;
         PhotoBox.Text = path;

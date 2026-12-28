@@ -3,11 +3,18 @@ using CommunityToolkit.Mvvm.Input;
 using System.Collections.ObjectModel;
 using Avalonia.Media.Imaging;
 using System.IO;
+using BMachine.UI.Services;
 
 namespace BMachine.UI.ViewModels;
 
 public partial class AvatarSelectionViewModel : ObservableObject
 {
+    private static string AvatarText(string key, string fallback) =>
+        LocalizationRuntime.Current?.GetString(key, fallback) ?? fallback;
+
+    private static string AvatarFormat(string key, string fallback, params object[] args) =>
+        LocalizationRuntime.Current?.Format(key, args) ?? string.Format(fallback, args);
+
     public class AvatarItem : ObservableObject
     {
         public string Source { get; set; } = ""; // "preset:file.png"
@@ -15,7 +22,7 @@ public partial class AvatarSelectionViewModel : ObservableObject
         private bool _isSelected;
         public bool IsSelected { get => _isSelected; set => SetProperty(ref _isSelected, value); }
         public string DisplayName => Source == "preset:avatar_ink.png" ? "Inkfolk · Default" :
-            $"Inkfolk · {Path.GetFileNameWithoutExtension(Source.Replace("preset:", "")).Replace("avatar_", "Portrait ")}";
+            $"Inkfolk · {Path.GetFileNameWithoutExtension(Source.Replace("preset:", "")).Replace("avatar_", AvatarText("avatar.portraitPrefix", "Portrait ") ?? "Portrait ")}";
     }
 
     [ObservableProperty]
@@ -41,9 +48,12 @@ public partial class AvatarSelectionViewModel : ObservableObject
     }
 
     public string PreviewTitle => SelectedAvatar?.DisplayName.Replace("Inkfolk · ", "") ??
-        (SelectedSource.StartsWith("custom:") ? "Your photo" : "Preview");
-    public string PreviewCaption => SelectedAvatar != null ? "Selected portrait" :
-        (SelectedSource.StartsWith("custom:") ? "Custom image selected." : "Choose a portrait from the gallery.");
+        (SelectedSource.StartsWith("custom:") ? AvatarText("avatar.preview.yourPhoto", "Your photo") : AvatarText("avatar.preview.title", "Preview"));
+    public string PreviewCaption => SelectedAvatar != null
+        ? AvatarText("avatar.preview.selectedPortrait", "Selected portrait")
+        : (SelectedSource.StartsWith("custom:")
+            ? AvatarText("avatar.preview.customSelected", "Custom image selected.")
+            : AvatarText("avatar.preview.choosePortrait", "Choose a portrait from the gallery."));
 
     partial void OnPreviewImageChanged(Bitmap? value)
     {

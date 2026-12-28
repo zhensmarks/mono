@@ -202,5 +202,13 @@
   "islandui.focus.preset50": "50m",
   "islandui.focus.preset15.accessibility": "Focus 15 minutes",
   "islandui.focus.preset25.accessibility": "Focus 25 minutes",
-  "islandui.focus.preset50.accessibility": "Focus 50 minutes"
+  "islandui.focus.preset50.accessibility": "Focus 50 minutes",
+  "islandui.position.topLeft": "Top left",
+  "islandui.position.topRight": "Top right",
+  "islandui.position.bottomCenter": "Bottom center",
+  "islandui.position.topCenter": "Top center",
+  "islandui.island.autoHideOn": "Auto hide: ON",
+  "islandui.island.autoHideOff": "Auto hide: OFF",
+  "islandui.island.delay": "Close: {0}s",
+  "islandui.process.runningNamed": "Running {0}"
 }

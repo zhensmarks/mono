@@ -72,5 +72,7 @@
   "workflowpresetmsg.robot.statusMissingPsd": "PSD missing",
   "workflowpresetmsg.robot.statusNeedsManualPsd": "Choose PSD manually",
   "workflowpresetmsg.robot.statusConflict": "Asset conflict",
-  "workflowpresetmsg.robot.statusEmptyName": "Name is empty"
+  "workflowpresetmsg.robot.statusEmptyName": "Name is empty",
+  "workflowpresetmsg.robot.pickPsdFolder": "Choose the PSD template folder",
+  "workflowpresetmsg.robot.pickPhotoFolder": "Choose the student photo folder"
 }

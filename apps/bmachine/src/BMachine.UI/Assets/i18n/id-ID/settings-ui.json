@@ -39,7 +39,7 @@
   "settingsui.appearance.theme.dark": "Gelap",
   "settingsui.appearance.accent.section": "WARNA AKSEN",
   "settingsui.appearance.accent.title": "Warna aksen",
-  "settingsui.appearance.accent.help": "Dipakai untuk pilihan aktif dan tindakan utama.",
+  "settingsui.appearance.accent.help": "Warna ini dipakai pada tombol, tautan, dan indikator status.",
   "settingsui.appearance.style_motion.section": "GAYA & GERAKAN",
   "settingsui.appearance.style.title": "Gaya aplikasi",
   "settingsui.appearance.style.help": "Sakuga perlu diaktifkan di PC ini.",
@@ -75,7 +75,6 @@
   "settingsui.appearance.background.section": "LATAR BELAKANG",
   "settingsui.appearance.background.title": "Latar aplikasi",
   "settingsui.appearance.background.help": "Atur warna latar utama aplikasi untuk tema gelap dan terang.",
-  "settingsui.appearance.accent.help": "Warna ini dipakai pada tombol, tautan, dan indikator status.",
   "settingsui.appearance.widget.motif": "Motif",
   "settingsui.appearance.widget.surface": "Permukaan",
   "settingsui.appearance.widget.help": "Outline: transparan tanpa bayangan. Solid, Gradient, dan Glass hanya berlaku saat dipilih; Gauge mengikuti nilai tertinggi dari empat widget.",
@@ -180,5 +179,12 @@
   "settingsui.account.refresh.editing": "Board Editing",
   "settingsui.account.refresh.revision": "Board Revisi",
   "settingsui.account.refresh.late": "Board Terlambat",
-  "settingsui.account.refresh.points": "Poin (Sheet)"
+  "settingsui.account.refresh.points": "Poin (Sheet)",
+  "settingsradial.parentOnly": "Tombol induk saja",
+  "settingsradial.hint.dragParent": "Geser tombol induk untuk mengubah urutan.",
+  "settingsradial.hint.pickSubmenu": "Geser tombol induk. Klik grup atau pilih submenu untuk melihat cincin luar.",
+  "settingsradial.hint.emptyOuter": "Tidak ada cincin luar saat ini. Pilihan DOC muncul jika minimal dua tab tersedia.",
+  "settingsradial.hint.singleOuter": "Cincin luar berisi satu item.",
+  "settingsradial.hint.swapOuter": "Geser item cincin luar ke item lain untuk menukar posisi. Esc untuk membatalkan.",
+  "settingsradial.hint.saveFailed": "Urutan tidak dapat disimpan. Posisi awal dipulihkan."
 }

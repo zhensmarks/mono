@@ -87,5 +87,13 @@
   "explorermsg.allFiles": "Semua file",
   "explorermsg.pathUpdated": "Path {0} diperbarui.",
   "explorermsg.showInFinder": "Tampilkan di Finder",
-  "explorermsg.showInExplorer": "Tampilkan di Explorer"
+  "explorermsg.showInExplorer": "Tampilkan di Explorer",
+  "explorermsg.dateGroup.today": "Hari ini",
+  "explorermsg.dateGroup.yesterday": "Kemarin",
+  "explorermsg.dateGroup.earlierWeek": "Awal minggu ini",
+  "explorermsg.dateGroup.lastWeek": "Minggu lalu",
+  "explorermsg.dateGroup.earlierMonth": "Awal bulan ini",
+  "explorermsg.dateGroup.lastMonth": "Bulan lalu",
+  "explorermsg.dateGroup.longAgo": "Sudah lama",
+  "explorermsg.newFolderDefault": "Folder Baru"
 }

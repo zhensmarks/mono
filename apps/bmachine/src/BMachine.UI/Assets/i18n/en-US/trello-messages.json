@@ -48,5 +48,15 @@
   "trellomsg.activity.checklistAdded": "{0} added a checklist to this card",
   "trellomsg.activity.checkItemCompleted": "{0} completed \"{1}\" on this card",
   "trellomsg.activity.cardCreated": "{0} created this card",
-  "trellomsg.activity.unknown": "{0} {1}"
+  "trellomsg.activity.unknown": "{0} {1}",
+  "trello.pull.refreshing": "Refreshing…",
+  "trello.pull.release": "Release to refresh",
+  "trello.pull.keepPulling": "Keep pulling ↓",
+  "trello.pull.pullToRefresh": "Pull to refresh ↓",
+  "trello.pull.refreshHintSuffix": " · or use the Refresh button",
+  "trellomsg.ctx.openDetail": "Open Details",
+  "trellomsg.ctx.duplicateChecklist": "Duplicate Checklist",
+  "trellomsg.ctx.openIdInSheet": "Open ID in Spreadsheet",
+  "trellomsg.ctx.move": "Move…",
+  "trellomsg.ctx.moveBatch": "Move Batch (Shift+Click)"
 }

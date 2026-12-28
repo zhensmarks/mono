@@ -154,9 +154,9 @@ public static class DynamicIslandAppearance
 
     public static string DescribePosition(string? position) => NormalizePosition(position) switch
     {
-        TopLeft => "Atas kiri",
-        TopRight => "Atas kanan",
-        BottomCenter => "Bawah tengah",
-        _ => "Atas tengah"
+        TopLeft => LocalizationRuntime.Current?.GetString("islandui.position.topLeft", "Top left") ?? "Top left",
+        TopRight => LocalizationRuntime.Current?.GetString("islandui.position.topRight", "Top right") ?? "Top right",
+        BottomCenter => LocalizationRuntime.Current?.GetString("islandui.position.bottomCenter", "Bottom center") ?? "Bottom center",
+        _ => LocalizationRuntime.Current?.GetString("islandui.position.topCenter", "Top center") ?? "Top center"
     };
 }

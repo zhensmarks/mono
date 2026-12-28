@@ -374,6 +374,44 @@ public sealed class LocalizationCoverageTests : LocalizationRuntimeTestBase
         await service.SetLanguageAsync("en-US");
         Assert.Equal("Copying photo.png…", string.Format(service.CurrentLanguage, service["workflowmsg.batch.copying"], "photo.png"));
     }
+
+    [AvaloniaFact]
+    public async Task DialogExplorerAndTrelloUiCopyIsInBothCatalogues()
+    {
+        var service = new LanguageService(new FakeDatabase());
+        LocalizationRuntime.SetCurrent(service);
+        var expected = new (string Key, string Id, string En)[]
+        {
+            ("islandui.position.topLeft", "Atas kiri", "Top left"),
+            ("islandui.island.autoHideOn", "Sembunyi otomatis: AKTIF", "Auto hide: ON"),
+            ("islandui.island.delay", "Tutup: {0}s", "Close: {0}s"),
+            ("settingsradial.hint.swapOuter", "Geser item cincin luar ke item lain untuk menukar posisi. Esc untuk membatalkan.", "Drag an outer-ring item onto another to swap positions. Esc cancels."),
+            ("explorermsg.dateGroup.earlierWeek", "Awal minggu ini", "Earlier this week"),
+            ("explorermsg.newFolderDefault", "Folder Baru", "New Folder"),
+            ("trello.pull.release", "Lepas untuk menyegarkan", "Release to refresh"),
+            ("trellomsg.ctx.openDetail", "Buka Detail", "Open Details"),
+            ("avatar.cue.scroll", "Gulir untuk melihat ↓", "Scroll to explore ↓"),
+            ("comment.composer.write", "Tulis komentar", "Write a comment"),
+            ("sheet.anchorGuard.more", " (dan {0} baris lain)", " (and {0} more rows)"),
+            ("sheet.fill.allCols", "semua kolom", "all cols"),
+            ("workflowpresetmsg.robot.pickPsdFolder", "Pilih folder template PSD", "Choose the PSD template folder"),
+            ("mantractxmenu.cat.tableSelection", "Tabel & Seleksi", "Table & Selection"),
+            ("mantractxmenu.item.GenderTransform", "L/P → Jenis Kelamin", "M/F → Gender"),
+        };
+
+        await service.SetLanguageAsync("id-ID");
+        foreach (var (key, id, _) in expected) Assert.Equal(id, service[key]);
+
+        await service.SetLanguageAsync("en-US");
+        foreach (var (key, _, en) in expected) Assert.Equal(en, service[key]);
+
+        await service.SetLanguageAsync("id-ID");
+        Assert.Equal("Tutup: 3s", service.Format("islandui.island.delay", 3));
+        Assert.Equal(" (dan 2 baris lain)", service.Format("sheet.anchorGuard.more", 2));
+        await service.SetLanguageAsync("en-US");
+        Assert.Equal("Close: 3s", service.Format("islandui.island.delay", 3));
+        Assert.Equal(" (and 2 more rows)", service.Format("sheet.anchorGuard.more", 2));
+    }
 }
 
 [Collection("Localization runtime")]

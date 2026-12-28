@@ -303,8 +303,10 @@ case DynamicIslandAppearance.InteractionModeKey: await SetInteractionModeAsync(m
 
     public void Receive(ProcessStatusMessage message)
         => UpdateProcess(message.Value, message.Value
-            ? (string.IsNullOrEmpty(message.ProcessName) ? "Proses berjalan" : $"Menjalankan {message.ProcessName}")
-            : "Siap");
+            ? (string.IsNullOrEmpty(message.ProcessName)
+                ? LocalizationRuntime.Current?.GetString("islandui.process.running", "Process running") ?? "Process running"
+                : LocalizationRuntime.Current?.Format("islandui.process.runningNamed", message.ProcessName) ?? $"Running {message.ProcessName}")
+            : LocalizationRuntime.Current?.GetString("islandui.process.ready", "Ready") ?? "Ready");
 
     public void Receive(DashboardVisibilityChangedMessage message)
     {

@@ -36,5 +36,18 @@
   "miscmsg.dashboard.missingDocxContent": "DOCX tidak valid: document.xml tidak ditemukan",
   "miscmsg.dashboard.todayAt": "Hari ini, {0}",
   "miscmsg.dashboard.yesterdayAt": "Kemarin, {0}",
-  "miscmsg.dashboard.dateAt": "{0}, {1}"
+  "miscmsg.dashboard.dateAt": "{0}, {1}",
+  "avatar.cue.allExplored": "Semua potret sudah dilihat",
+  "avatar.cue.scroll": "Gulir untuk melihat ↓",
+  "avatar.portraitPrefix": "Potret ",
+  "avatar.preview.yourPhoto": "Foto Anda",
+  "avatar.preview.title": "Pratinjau",
+  "avatar.preview.selectedPortrait": "Potret terpilih",
+  "avatar.preview.customSelected": "Gambar kustom terpilih.",
+  "avatar.preview.choosePortrait": "Pilih potret dari galeri.",
+  "comment.composer.hide": "Sembunyikan kotak komentar",
+  "comment.composer.write": "Tulis komentar",
+  "sheet.anchorGuard.more": " (dan {0} baris lain)",
+  "sheet.anchorGuard.message": "Data di sheet sudah berubah sejak terakhir dimuat{0}: baris {1} di sheet berisi '{2}', sedangkan yang dimuat '{3}'. Simpan dibatalkan agar data tidak salah baris — klik Refresh; edit Anda tetap tersimpan sebagai draft dan dipulihkan setelah muat ulang.",
+  "sheet.fill.allCols": "semua kolom"
 }

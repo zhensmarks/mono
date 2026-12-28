@@ -48,5 +48,15 @@
   "trellomsg.activity.checklistAdded": "{0} menambahkan checklist ke kartu ini",
   "trellomsg.activity.checkItemCompleted": "{0} menyelesaikan \"{1}\" pada kartu ini",
   "trellomsg.activity.cardCreated": "{0} membuat kartu ini",
-  "trellomsg.activity.unknown": "{0} {1}"
+  "trellomsg.activity.unknown": "{0} {1}",
+  "trello.pull.refreshing": "Menyegarkan…",
+  "trello.pull.release": "Lepas untuk menyegarkan",
+  "trello.pull.keepPulling": "Tarik terus ↓",
+  "trello.pull.pullToRefresh": "Tarik untuk menyegarkan ↓",
+  "trello.pull.refreshHintSuffix": " · atau klik tombol Segarkan",
+  "trellomsg.ctx.openDetail": "Buka Detail",
+  "trellomsg.ctx.duplicateChecklist": "Duplikat Checklist",
+  "trellomsg.ctx.openIdInSheet": "Buka ID di Spreadsheet",
+  "trellomsg.ctx.move": "Pindah…",
+  "trellomsg.ctx.moveBatch": "Pindah Batch (Shift+Klik)"
 }

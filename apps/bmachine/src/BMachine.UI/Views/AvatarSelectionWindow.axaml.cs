@@ -2,6 +2,7 @@ using System;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using BMachine.UI.Services;
 using BMachine.UI.ViewModels;
 
 namespace BMachine.UI.Views;
@@ -42,7 +43,8 @@ public partial class AvatarSelectionWindow : Window
         thumb.Height = thumbHeight;
         thumb.Margin = new Avalonia.Thickness(0, (height - thumbHeight) * scroll.Offset.Y / Math.Max(1, scroll.Extent.Height - scroll.Viewport.Height), 0, 0);
         this.FindControl<TextBlock>("ScrollCue")!.Text = scroll.Offset.Y + scroll.Viewport.Height >= scroll.Extent.Height - 1
-            ? "All portraits explored" : "Scroll to explore ↓";
+            ? LocalizationRuntime.Current?.GetString("avatar.cue.allExplored", "All portraits explored") ?? "All portraits explored"
+            : LocalizationRuntime.Current?.GetString("avatar.cue.scroll", "Scroll to explore ↓") ?? "Scroll to explore ↓";
     }
 
     protected override void OnOpened(EventArgs e)

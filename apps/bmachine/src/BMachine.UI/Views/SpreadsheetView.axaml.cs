@@ -725,7 +725,7 @@ public partial class SpreadsheetView : UserControl
         }
         else
         {
-            columnName = "all cols";
+            columnName = LocalizationRuntime.Current?.GetString("sheet.fill.allCols", "all cols") ?? "all cols";
         }
         vm.StatusText = SpreadsheetViewModel.Msg("spreadsheetmsg.filledRows", "Filled {0} rows from sheet row {1} to [{2}] ({3}){4}", count, sourceRow.SheetRowNumber, string.Join(",", targetIndices), columnName, sourceVal);
     }

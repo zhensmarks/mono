@@ -87,5 +87,13 @@
   "explorermsg.allFiles": "All files",
   "explorermsg.pathUpdated": "{0} path updated.",
   "explorermsg.showInFinder": "Show in Finder",
-  "explorermsg.showInExplorer": "Show in Explorer"
+  "explorermsg.showInExplorer": "Show in Explorer",
+  "explorermsg.dateGroup.today": "Today",
+  "explorermsg.dateGroup.yesterday": "Yesterday",
+  "explorermsg.dateGroup.earlierWeek": "Earlier this week",
+  "explorermsg.dateGroup.lastWeek": "Last week",
+  "explorermsg.dateGroup.earlierMonth": "Earlier this month",
+  "explorermsg.dateGroup.lastMonth": "Last month",
+  "explorermsg.dateGroup.longAgo": "A long time ago",
+  "explorermsg.newFolderDefault": "New Folder"
 }

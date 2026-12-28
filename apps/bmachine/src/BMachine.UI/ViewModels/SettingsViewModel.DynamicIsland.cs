@@ -56,14 +56,8 @@ public partial class SettingsViewModel
         set => DynamicIslandOpacity = System.Math.Clamp(value / 100, 0.6, 1.0);
     }
 
-    public string DynamicIslandPositionLabel => DynamicIslandPositions[
-        System.Math.Clamp(DynamicIslandPositionIndex, 0, DynamicIslandPositions.Length - 1)] switch
-    {
-        DynamicIslandAppearance.TopLeft => "Atas kiri",
-        DynamicIslandAppearance.TopRight => "Atas kanan",
-        DynamicIslandAppearance.BottomCenter => "Bawah tengah",
-        _ => "Atas tengah"
-    };
+    public string DynamicIslandPositionLabel => DynamicIslandAppearance.DescribePosition(
+        DynamicIslandPositions[System.Math.Clamp(DynamicIslandPositionIndex, 0, DynamicIslandPositions.Length - 1)]);
 
     partial void OnIsDynamicIslandEnabledChanged(bool value)
     {

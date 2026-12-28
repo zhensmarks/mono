@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using BMachine.UI.Controls;
+using BMachine.UI.Services;
 using System.Windows.Input;
 using Avalonia;
 using Avalonia.Automation;
@@ -17,7 +18,15 @@ public sealed class TrelloPullHeader : Control
     public static readonly StyledProperty<bool> IsRefreshingProperty = AvaloniaProperty.Register<TrelloPullHeader, bool>(nameof(IsRefreshing));
     public ICommand? Command { get => GetValue(CommandProperty); set => SetValue(CommandProperty, value); }
     public bool IsRefreshing { get => GetValue(IsRefreshingProperty); set => SetValue(IsRefreshingProperty, value); }
-    public string PullHint => IsRefreshing ? "Refreshing…" : _pull >= Threshold ? "Release to refresh" : _pull > 0 ? "Keep pulling ↓" : "Pull to refresh ↓";
+    private static string PullText(string key, string fallback) =>
+        LocalizationRuntime.Current?.GetString(key, fallback) ?? fallback;
+    public string PullHint => IsRefreshing
+        ? PullText("trello.pull.refreshing", "Refreshing…")
+        : _pull >= Threshold
+            ? PullText("trello.pull.release", "Release to refresh")
+            : _pull > 0
+                ? PullText("trello.pull.keepPulling", "Keep pulling ↓")
+                : PullText("trello.pull.pullToRefresh", "Pull to refresh ↓");
     private IPointer? _pointer;
     private double _start, _pull;
     private const double Threshold = 52;
@@ -80,7 +89,7 @@ public sealed class TrelloPullHeader : Control
     private void UpdateHint()
     {
         AutomationProperties.SetName(this, PullHint);
-        ToolTip.SetTip(this, PullHint + " · or use the Refresh button");
+        ToolTip.SetTip(this, PullHint + PullText("trello.pull.refreshHintSuffix", " · or use the Refresh button"));
         InvalidateVisual();
     }
     protected override void OnKeyDown(KeyEventArgs e)

@@ -202,5 +202,13 @@
   "islandui.focus.preset50": "50 mnt",
   "islandui.focus.preset15.accessibility": "Fokus 15 menit",
   "islandui.focus.preset25.accessibility": "Fokus 25 menit",
-  "islandui.focus.preset50.accessibility": "Fokus 50 menit"
+  "islandui.focus.preset50.accessibility": "Fokus 50 menit",
+  "islandui.position.topLeft": "Atas kiri",
+  "islandui.position.topRight": "Atas kanan",
+  "islandui.position.bottomCenter": "Bawah tengah",
+  "islandui.position.topCenter": "Atas tengah",
+  "islandui.island.autoHideOn": "Sembunyi otomatis: AKTIF",
+  "islandui.island.autoHideOff": "Sembunyi otomatis: NONAKTIF",
+  "islandui.island.delay": "Tutup: {0}s",
+  "islandui.process.runningNamed": "Menjalankan {0}"
 }

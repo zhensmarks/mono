@@ -36,5 +36,18 @@
   "miscmsg.dashboard.missingDocxContent": "Invalid DOCX: missing document.xml",
   "miscmsg.dashboard.todayAt": "Today, {0}",
   "miscmsg.dashboard.yesterdayAt": "Yesterday, {0}",
-  "miscmsg.dashboard.dateAt": "{0}, {1}"
+  "miscmsg.dashboard.dateAt": "{0}, {1}",
+  "avatar.cue.allExplored": "All portraits explored",
+  "avatar.cue.scroll": "Scroll to explore ↓",
+  "avatar.portraitPrefix": "Portrait ",
+  "avatar.preview.yourPhoto": "Your photo",
+  "avatar.preview.title": "Preview",
+  "avatar.preview.selectedPortrait": "Selected portrait",
+  "avatar.preview.customSelected": "Custom image selected.",
+  "avatar.preview.choosePortrait": "Choose a portrait from the gallery.",
+  "comment.composer.hide": "Hide composer",
+  "comment.composer.write": "Write a comment",
+  "sheet.anchorGuard.more": " (and {0} more rows)",
+  "sheet.anchorGuard.message": "The sheet data changed since it was last loaded{0}: sheet row {1} shows '{2}', while the loaded data expected '{3}'. Save was cancelled so rows are not written to the wrong place — click Refresh; your edits stay saved as a draft and come back after reload.",
+  "sheet.fill.allCols": "all cols"
 }

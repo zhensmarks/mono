@@ -72,5 +72,7 @@
   "workflowpresetmsg.robot.statusMissingPsd": "PSD tidak ada",
   "workflowpresetmsg.robot.statusNeedsManualPsd": "Pilih PSD manual",
   "workflowpresetmsg.robot.statusConflict": "Konflik aset",
-  "workflowpresetmsg.robot.statusEmptyName": "Nama kosong"
+  "workflowpresetmsg.robot.statusEmptyName": "Nama kosong",
+  "workflowpresetmsg.robot.pickPsdFolder": "Pilih folder template PSD",
+  "workflowpresetmsg.robot.pickPhotoFolder": "Pilih folder foto siswa"
 }

@@ -86,6 +86,21 @@ public partial class MantraContextMenuSettingsViewModel : ObservableObject
         LoadFromSettings();
     }
 
+    private static string Ctx(string key, string fallback) =>
+        Services.LocalizationRuntime.Current?.GetString(key, fallback) ?? fallback;
+
+    private static string CategorySlug(string category) => category switch
+    {
+        "Tabel & Seleksi" => "tableSelection",
+        "Kelola Baris" => "manageRows",
+        "Tanda Warna" => "colorTag",
+        "Transformasi & Format" => "transform",
+        "Olah Data Lanjutan" => "advancedData",
+        "Kelola Kolom" => "manageColumns",
+        "Hapus Data" => "deleteData",
+        _ => category
+    };
+
     public void LoadFromSettings()
     {
         Items.Clear();
@@ -93,7 +108,11 @@ public partial class MantraContextMenuSettingsViewModel : ObservableObject
         {
             bool isVis = _settings.GetMenuVisibility(def.Key);
             string sc = _settings.GetMenuShortcut(def.Key);
-            Items.Add(new MantraContextMenuItemConfig(def.Key, def.Name, def.Category, isVis, sc, def.ParentKey));
+            Items.Add(new MantraContextMenuItemConfig(
+                def.Key,
+                Ctx("mantractxmenu.item." + def.Key, def.Name),
+                Ctx("mantractxmenu.cat." + CategorySlug(def.Category), def.Category),
+                isVis, sc, def.ParentKey));
         }
     }
 

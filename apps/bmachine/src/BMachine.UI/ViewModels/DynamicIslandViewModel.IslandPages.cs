@@ -162,8 +162,11 @@ public partial class DynamicIslandViewModel
 
     [ObservableProperty] private bool _muteAlerts;
 
-    public string AutoHideLabel => AutoHide ? "Auto hide: ON" : "Auto hide: OFF";
-    public string DelayLabel => $"Tutup: {AutoHideDelaySeconds}s";
+    public string AutoHideLabel => AutoHide
+        ? LocalizationRuntime.Current?.GetString("islandui.island.autoHideOn", "Auto hide: ON") ?? "Auto hide: ON"
+        : LocalizationRuntime.Current?.GetString("islandui.island.autoHideOff", "Auto hide: OFF") ?? "Auto hide: OFF";
+    public string DelayLabel => LocalizationRuntime.Current?.Format("islandui.island.delay", AutoHideDelaySeconds)
+        ?? $"Close: {AutoHideDelaySeconds}s";
 
     public bool HasIslandAlerts => Tools.WaterReminderDue || Tools.FocusRunning || IsTrackPlaying;
 
