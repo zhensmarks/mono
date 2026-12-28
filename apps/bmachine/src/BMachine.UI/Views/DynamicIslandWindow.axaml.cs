@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
@@ -48,6 +49,40 @@ public partial class DynamicIslandWindow : Window
         _clockTimer.Tick += OnClockTick;
         _layoutTimer.Tick += OnLayoutTick;
         _fullscreenTimer.Tick += OnFullscreenTick;
+        try { Avalonia.Controls.Win32Properties.AddWndProcHookCallback(this, OnWin32WndProc); }
+        catch (Exception) { /* non-Windows atau platform tanpa dukungan hook */ }
+    }
+
+    private const uint WmNcHitTest = 0x0084;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Win32Rect { public int Left, Top, Right, Bottom; }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr hWnd, out Win32Rect rect);
+
+    /// <summary>
+    /// Windows mengunci tinggi minimum window top-level (~39 px walau Height=4 DIP). Di mode
+    /// garis, area di bawah garis 4 px harus click-through supaya klik di aplikasi lain tidak
+    /// ikut membuka island — kembalikan HTTRANSPARENT untuk semua titik di luar garis.
+    /// </summary>
+    private IntPtr OnWin32WndProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg != WmNcHitTest || _vm is not { IsLine: true }) return IntPtr.Zero;
+        var lp = lParam.ToInt64();
+        var sx = unchecked((short)(lp & 0xFFFF));
+        var sy = unchecked((short)((lp >> 16) & 0xFFFF));
+        if (!GetWindowRect(hWnd, out var rect)) return IntPtr.Zero;
+        var scaling = RenderScaling <= 0 ? 1.0 : RenderScaling;
+        var lineHeight = Math.Max(1, (int)Math.Ceiling(DynamicIslandMetrics.LineHeight * scaling));
+        var relX = sx - rect.Left;
+        var relY = sy - rect.Top;
+        if (relX < 0 || relX >= rect.Right - rect.Left || relY < 0 || relY >= lineHeight)
+        {
+            handled = true;
+            return (IntPtr)(-1); // HTTRANSPARENT
+        }
+        return IntPtr.Zero;
     }
 
     private void OnScreensChanged(object? sender, EventArgs e) => Dispatcher.UIThread.Post(() => { if (IsVisible) ApplyLayout(); });

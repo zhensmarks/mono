@@ -113,11 +113,13 @@
     </UserControl.Styles>
 
     <Grid Background="Transparent" ClipToBounds="True">
-        <!-- Non-zero alpha keeps the narrow reveal target interactive on layered windows. -->
+        <!-- Non-zero alpha keeps the narrow reveal target interactive on layered windows.
+             Tinggi dikunci 4 px (sama dengan garis yang digambar) supaya area transparan di
+             bawahnya tetap click-through walau window OS dipaksa tinggi minimumnya. -->
         <Border IsVisible="{Binding IsLine}" Background="{DynamicResource CardBackgroundBrush}"
-                Opacity="0.02" IsHitTestVisible="False"/>
+                Opacity="0.02" IsHitTestVisible="False" Height="4" VerticalAlignment="Top"/>
         <Button x:Name="Part_Line" IsVisible="{Binding IsLine}"
-                HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Padding="0" Margin="0" Cursor="Hand"
+                HorizontalAlignment="Stretch" VerticalAlignment="Top" Padding="0" Margin="0" Cursor="Hand"
                 Height="4" MinHeight="0" MinWidth="0"
                 ToolTip.Tip="{loc:Loc Key=islandui.line.show}" AutomationProperties.Name="{loc:Loc Key=islandui.line.show}" Click="OnRevealLine">
             <Button.Template>

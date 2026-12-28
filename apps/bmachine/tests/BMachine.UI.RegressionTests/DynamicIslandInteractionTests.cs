@@ -1088,6 +1088,17 @@ public sealed class DynamicIslandInteractionTests : LocalizationRuntimeTestBase
             Assert.True(line.IsEffectivelyVisible);
             Assert.Equal(44, line.Bounds.Width);
             Assert.Equal(4, line.Bounds.Height);
+            Assert.Equal(0, line.TranslatePoint(default, surface)!.Value.Y);
+
+            // Windows mengunci tinggi minimum window (~39 px) di mode garis: area di bawah
+            // garis 4 px harus tetap transparan, bukan tombol yang melar mengisi window.
+            surface.Height = 39;
+            window.UpdateLayout();
+            Assert.Equal(44, line.Bounds.Width);
+            Assert.Equal(4, line.Bounds.Height);
+            Assert.Equal(0, line.TranslatePoint(default, surface)!.Value.Y);
+            Assert.Equal(4, painted.Bounds.Height);
+            Assert.Equal(0, painted.TranslatePoint(default, surface)!.Value.Y);
         }
         finally { window.Close(); }
     }
