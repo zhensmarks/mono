@@ -22,8 +22,8 @@ public sealed class DynamicIslandMetrics
     /// <summary>Faktor skala ukuran island (Compact 0.88, Normal 1.0, Large 1.12).</summary>
     public double Scale { get; init; } = 1.0;
     public double CornerRadius { get; init; } = 18;
-    /// <summary>Area garis saat island mode Garis: selebar garis yang terlihat (44 px) dengan toleransi klik 2 px atas/bawah (tinggi 8 px).</summary>
-    public const double LineHeight = 8;
+    /// <summary>Area klik saat island mode Garis: tepat selebar dan setinggi garis yang terlihat (44 x 4 px), tanpa toleransi ekstra di atas/bawah.</summary>
+    public const double LineHeight = 4;
     public const double LineWidth = 44;
     public double TopMargin { get; init; } = 10;
     public double ScreenWidth { get; init; } = 0;

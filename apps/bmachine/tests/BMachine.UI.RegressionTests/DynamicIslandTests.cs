@@ -65,7 +65,7 @@ public sealed class DynamicIslandTests
             0, workTop, 1920, 1040, 10, isLine: true);
         Assert.Equal(workTop, y);
         Assert.Equal(44, DynamicIslandMetrics.LineWidth);
-        Assert.Equal(8, DynamicIslandMetrics.LineHeight);
+        Assert.Equal(4, DynamicIslandMetrics.LineHeight);
     }
 
     [AvaloniaFact]

@@ -28,6 +28,8 @@ public partial class DynamicIslandSurface : UserControl
     private bool _pickingLyrics, _readingMedia, _refreshAfterRead;
     private string? _lastTrackId;
     private DateTimeOffset _lastWheel;
+    private int _lyricScrollRetries;
+    private bool _lyricScrollSettling;
 
     public DynamicIslandSurface()
     {
@@ -218,7 +220,11 @@ public partial class DynamicIslandSurface : UserControl
         if (e.PropertyName == nameof(DynamicIslandViewModel.Track)) { ScheduleIdle(); UpdateToolsTimer(); UpdateLyricTimer(); }
         if (e.PropertyName is nameof(DynamicIslandViewModel.HasPlayableLyric) or nameof(DynamicIslandViewModel.IsTrackPlaying)) UpdateLyricTimer();
         if (e.PropertyName is nameof(DynamicIslandViewModel.DailyPage) or nameof(DynamicIslandViewModel.IsExpanded))
+        {
             UpdateLyricTimer();
+            // Buka halaman Media saat baris aktif sudah ditentukan: pusatkan lagi setelah layout terukur.
+            Dispatcher.UIThread.Post(ScrollActiveLyric, DispatcherPriority.Background);
+        }
         if (e.PropertyName == nameof(DynamicIslandViewModel.LyricActiveIndex)) ScrollActiveLyric();
     }
 
@@ -559,9 +565,40 @@ public partial class DynamicIslandSurface : UserControl
 
     private void ScrollActiveLyric()
     {
-        if (_vm is not { LyricActiveIndex: >= 0 } vm) return;
-        var container = Part_LyricList.ContainerFromIndex(vm.LyricActiveIndex) as Control;
-        container?.BringIntoView();
+        if (_vm is not { LyricActiveIndex: >= 0 } vm) { _lyricScrollRetries = 0; _lyricScrollSettling = false; return; }
+        var scroll = Part_LyricScroll;
+        var list = Part_LyricList;
+        if (scroll is null || list is null) return;
+
+        var container = list.ContainerFromIndex(vm.LyricActiveIndex) as Control;
+        var viewport = scroll.Viewport.Height;
+        if (container is null || container.Bounds.Height <= 0 || viewport <= 0)
+        {
+            // Layout belum selesai: tunggu satu pass, dibatasi 2 percobaan agar tidak berputar.
+            if (_lyricScrollRetries >= 2) return;
+            _lyricScrollRetries++;
+            Dispatcher.UIThread.Post(ScrollActiveLyric, DispatcherPriority.Background);
+            return;
+        }
+        _lyricScrollRetries = 0;
+
+        var extent = scroll.Extent.Height;
+        var target = extent <= viewport ? 0 : CenterActiveLine(container, list, viewport, extent);
+        if (Math.Abs(target - scroll.Offset.Y) < 0.01) { _lyricScrollSettling = false; return; }
+        scroll.Offset = new Vector(scroll.Offset.X, target);
+
+        // Gaya baris aktif mengubah ukuran font, jadi layout baru selesai setelah perubahan properti ini.
+        // Satu pass latar belakang menyetel ulang pusat baris setelah layout selesai.
+        if (_lyricScrollSettling) { _lyricScrollSettling = false; return; }
+        _lyricScrollSettling = true;
+        Dispatcher.UIThread.Post(ScrollActiveLyric, DispatcherPriority.Background);
+    }
+
+    private static double CenterActiveLine(Control container, ItemsControl list, double viewport, double extent)
+    {
+        var activeTop = container.TranslatePoint(new Point(0, 0), list)?.Y ?? container.Bounds.Y;
+        var max = Math.Max(0, extent - viewport);
+        return Math.Clamp(activeTop + container.Bounds.Height / 2 - viewport / 2, 0, max);
     }
 
     private void OnCalendarPrevious(object? sender, RoutedEventArgs e) => _vm?.PreviousCalendarMonth();

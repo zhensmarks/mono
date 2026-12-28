@@ -101,7 +101,7 @@ public sealed class DynamicIslandInteractionTests : LocalizationRuntimeTestBase
             window.UpdateLayout();
             var painted = surface.FindControl<Border>("Part_PaintedLine")!;
             Assert.InRange(painted.TranslatePoint(default, surface)!.Value.Y, 0, 0.5);
-            var linePoint = line.TranslatePoint(new Point(10, 5), window)!.Value;
+            var linePoint = line.TranslatePoint(new Point(10, 2), window)!.Value;
             window.MouseMove(linePoint);
             Assert.True(vm.IsLine);
             window.MouseDown(linePoint, MouseButton.Left);
@@ -1061,10 +1061,35 @@ public sealed class DynamicIslandInteractionTests : LocalizationRuntimeTestBase
         Assert.Equal(DynamicIslandMetrics.LineWidth, vm.SurfaceWidth);
         Assert.Equal(DynamicIslandMetrics.LineHeight, vm.SurfaceHeight);
         Assert.Equal(44, vm.SurfaceWidth);
-        Assert.Equal(8, vm.SurfaceHeight);
+        Assert.Equal(4, vm.SurfaceHeight);
         vm.PointerEntered(Now);
         Assert.True(vm.IsLine);
         Assert.False(vm.IsExpanded);
+    }
+
+    [AvaloniaFact]
+    public void HiddenLineSurfaceHitAreaEqualsPaintedLineBounds()
+    {
+        var vm = new DynamicIslandViewModel { IsLine = true };
+        var surface = new DynamicIslandSurface { DataContext = vm, Width = 44, Height = 4 };
+        var host = new Panel { Children = { surface } };
+        var window = new Window { Content = host, Width = 200, Height = 100 };
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+
+            var painted = surface.FindControl<Border>("Part_PaintedLine")!;
+            Assert.True(painted.IsEffectivelyVisible);
+            Assert.Equal(44, painted.Bounds.Width);
+            Assert.Equal(4, painted.Bounds.Height);
+
+            var line = surface.FindControl<Button>("Part_Line")!;
+            Assert.True(line.IsEffectivelyVisible);
+            Assert.Equal(44, line.Bounds.Width);
+            Assert.Equal(4, line.Bounds.Height);
+        }
+        finally { window.Close(); }
     }
 
     [Fact]
