@@ -31,12 +31,15 @@ public class TabRailBehaviorTests
             var grid = sidebar.FindControl<Grid>("PanelTabsGrid")!;
             var tabs = grid.Children.OfType<RadioButton>().OrderBy(Grid.GetColumn).ToArray();
             for (var i = 0; i < tabs.Length; i++) tabs[i].IsVisible = i < 4;
-            sidebar.FindControl<Border>("ExplorerLogSeparator")!.IsVisible = true;
             Flush(window);
             var visible = tabs.Take(4).ToArray();
             Assert.Equal(new[] { "LOG", "MASTER", "DOC" }, visible.Skip(1).Select(t =>
                 t.GetVisualDescendants().OfType<TextBlock>().Single(label => label.Classes.Contains("navLabel")).Text));
             Assert.Single(visible.Select(t => TabRailPixels.Bounds(t, window).Top).Distinct());
+            Assert.Null(sidebar.FindControl<Border>("ExplorerLogSeparator"));
+            var bounds = visible.Select(t => TabRailPixels.Bounds(t, window)).ToArray();
+            for (var i = 1; i < bounds.Length; i++)
+                Assert.InRange(bounds[i].Left - bounds[i - 1].Right, 1.5, 2.5);
             tabs[1].IsChecked = true; Flush(window);
             var rail = grid.GetVisualAncestors().OfType<Border>().Single(b => b.Classes.Contains("outlinedNavigation"));
             TabRailPixels.Shot(window, "log-compact-220", rail);
@@ -58,7 +61,6 @@ public class TabRailBehaviorTests
             var grid = sidebar.FindControl<Grid>("PanelTabsGrid")!;
             var tabs = grid.Children.OfType<RadioButton>().ToArray();
             foreach (var tab in tabs) tab.IsVisible = true;
-            sidebar.FindControl<Border>("ExplorerLogSeparator")!.IsVisible = true;
             Flush(window);
             var rail = grid.GetVisualAncestors().OfType<Border>().Single(b => b.Classes.Contains("outlinedNavigation"));
             var rows = tabs.GroupBy(t => TabRailPixels.Bounds(t, window).Top).Select(group => group.ToArray()).ToArray();

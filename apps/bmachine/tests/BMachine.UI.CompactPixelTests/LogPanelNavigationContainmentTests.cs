@@ -61,7 +61,6 @@ public class LogPanelNavigationContainmentTests
                     bool explorer = (flags & 1) != 0, master = (flags & 2) != 0, doc = (flags & 4) != 0, tone = (flags & 8) != 0;
                     var visible = new[] { explorer, true, master, doc, tone };
                     for (int i = 0; i < tabs.Length; i++) tabs[i].IsVisible = visible[i];
-                    sidebar.FindControl<Border>("ExplorerLogSeparator")!.IsVisible = explorer;
                     var widths = PanelNavigationLayout.GetColumnWidths(explorer, doc, master, tone);
                     for (int i = 0; i < widths.Length; i++) grid.ColumnDefinitions[i].Width = widths[i];
                     // Growing then shrinking the SAME compiled view catches stale desired-size caches.

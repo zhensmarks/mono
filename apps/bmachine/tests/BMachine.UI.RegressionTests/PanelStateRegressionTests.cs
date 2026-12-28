@@ -123,7 +123,7 @@ public class NavigationVisualRegressionTests
     }
 
     [Fact]
-    public void LogPanelRetainsVisibleOnlyExplorerDividerAndOutlinedNavigationContainer()
+    public void LogPanelKeepsOutlinedNavigationContainerWithoutInternalDivider()
     {
         var view = ReadRepoFile("apps/bmachine/src/BMachine.UI/Views/LogPanelSidebar.axaml");
 
@@ -131,8 +131,8 @@ public class NavigationVisualRegressionTests
         Assert.Contains("ColumnDefinitions=\"Auto,Auto,*,*,*,*\"", view);
         Assert.DoesNotContain("MinWidth=\"336\"", view);
         Assert.DoesNotContain("ScrollViewer HorizontalScrollBarVisibility=\"Auto\"", view);
-        Assert.Contains("x:Name=\"ExplorerLogSeparator\"", view);
-        Assert.Contains("Classes=\"navigationSeparator\"", view);
+        Assert.DoesNotContain("ExplorerLogSeparator", view);
+        Assert.DoesNotContain("Classes=\"navigationSeparator\"", view);
         Assert.Contains("IsVisible=\"{Binding IsOutputExplorerVisible}\"", view);
         Assert.Contains("x:Name=\"DocPanelTab\"", view);
         Assert.Contains("Text=\"{loc:Loc Key=logpanel.tab.documentShort}\" Classes=\"navLabel\"", view);

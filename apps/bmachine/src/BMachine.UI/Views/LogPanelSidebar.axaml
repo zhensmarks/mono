@@ -172,14 +172,12 @@
                             BorderBrush="{DynamicResource NavigationDividerBrush}" BorderThickness="1">
                         <Panel>
                             <views:PanelNavigationGrid x:Name="PanelTabsGrid" HorizontalAlignment="Stretch" ColumnDefinitions="Auto,Auto,*,*,*,*">
-                                    <RadioButton x:Name="ExplorerPanelTab" Grid.Column="0" Classes="TrelloBoardTab navIconTab LogPanelTab" GroupName="LogPanelTabs" Margin="0"
+                                    <RadioButton x:Name="ExplorerPanelTab" Grid.Column="0" Classes="TrelloBoardTab navIconTab LogPanelTab" GroupName="LogPanelTabs" Margin="1,0"
                                                  IsChecked="{Binding IsExplorerPanelSelected}" IsVisible="{Binding IsOutputExplorerVisible}"
                                                  Click="OnExplorerTabClick" ToolTip.Tip="{loc:Loc Key=logpanel.tab.explorer}">
                                         <PathIcon Classes="navIcon" Data="{StaticResource IconFolder}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                     </RadioButton>
-                                    <Border x:Name="ExplorerLogSeparator" Grid.Column="1" Classes="navigationSeparator"
-                                            IsVisible="{Binding IsOutputExplorerVisible}"/>
-                                    <RadioButton Grid.Column="2" Classes="TrelloBoardTab LogPanelTab" GroupName="LogPanelTabs" Margin="0" Click="OnConsoleTabClick" ToolTip.Tip="{loc:Loc Key=logpanel.tab.log}">
+                                    <RadioButton Grid.Column="2" Classes="TrelloBoardTab LogPanelTab" GroupName="LogPanelTabs" Margin="1,0" Click="OnConsoleTabClick" ToolTip.Tip="{loc:Loc Key=logpanel.tab.log}">
                                         <RadioButton.IsChecked>
                                             <MultiBinding Converter="{x:Static BoolConverters.And}">
                                                 <Binding Path="BatchVM.IsConsoleVisible"/>
@@ -190,7 +188,7 @@
                                             <TextBlock Text="{loc:Loc Key=logpanel.tab.log}" Classes="navLabel" TextWrapping="NoWrap" VerticalAlignment="Center"/>
                                         </Viewbox>
                                     </RadioButton>
-                                    <RadioButton Grid.Column="3" Classes="TrelloBoardTab LogPanelTab" GroupName="LogPanelTabs" Margin="0" IsVisible="{Binding IsMasterTabEnabled}" Click="OnMasterTabClick" ToolTip.Tip="{loc:Loc Key=logpanel.tab.master}">
+                                    <RadioButton Grid.Column="3" Classes="TrelloBoardTab LogPanelTab" GroupName="LogPanelTabs" Margin="1,0" IsVisible="{Binding IsMasterTabEnabled}" Click="OnMasterTabClick" ToolTip.Tip="{loc:Loc Key=logpanel.tab.master}">
                                         <RadioButton.IsChecked>
                                             <MultiBinding Converter="{x:Static BoolConverters.And}">
                                                 <Binding Path="BatchVM.IsMasterVisible"/>
@@ -201,7 +199,7 @@
                                             <TextBlock Text="{loc:Loc Key=logpanel.tab.master}" Classes="navLabel" TextWrapping="NoWrap" VerticalAlignment="Center"/>
                                         </Viewbox>
                                     </RadioButton>
-                                    <RadioButton x:Name="DocPanelTab" Grid.Column="4" Classes="TrelloBoardTab LogPanelTab" GroupName="LogPanelTabs" Margin="0"
+                                    <RadioButton x:Name="DocPanelTab" Grid.Column="4" Classes="TrelloBoardTab LogPanelTab" GroupName="LogPanelTabs" Margin="1,0"
                                                  Click="OnDocTabClick" ToolTip.Tip="{loc:Loc Key=logpanel.tab.document}">
                                         <RadioButton.IsVisible><MultiBinding Converter="{x:Static BoolConverters.And}"><Binding Path="IsDocTabEnabled"/><Binding Path="!BatchVM.IsDocFloating"/></MultiBinding></RadioButton.IsVisible>
                                         <RadioButton.IsChecked>
@@ -214,7 +212,7 @@
                                             <TextBlock Text="{loc:Loc Key=logpanel.tab.documentShort}" Classes="navLabel" TextWrapping="NoWrap" VerticalAlignment="Center"/>
                                         </Viewbox>
                                     </RadioButton>
-                                    <RadioButton x:Name="TonePanelTab" Grid.Column="5" Classes="TrelloBoardTab LogPanelTab" GroupName="LogPanelTabs" Margin="0"
+                                    <RadioButton x:Name="TonePanelTab" Grid.Column="5" Classes="TrelloBoardTab LogPanelTab" GroupName="LogPanelTabs" Margin="1,0"
                                                  IsChecked="{Binding BatchVM.IsToneVisible, Mode=OneWay}" Click="OnToneTabClick" ToolTip.Tip="{loc:Loc Key=logpanel.tab.tone}">
                                         <RadioButton.IsVisible>
                                             <MultiBinding Converter="{x:Static BoolConverters.And}">
