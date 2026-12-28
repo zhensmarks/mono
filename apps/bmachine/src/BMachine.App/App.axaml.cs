@@ -478,8 +478,9 @@ public partial class App : Application,
         }
         catch (Exception ex)
         {
-             Log($"[CRITICAL ERROR] App launch failed ({ex.GetType().Name}).");
-             Console.WriteLine($"[CRITICAL ERROR] App launch failed ({ex.GetType().Name}).");
+             Log($"[CRITICAL ERROR] App launch failed: {ex}");
+             Console.Error.WriteLine($"[CRITICAL ERROR] App launch failed: {ex}");
+             Environment.ExitCode = 1;
              splashWindow.Close();
         }
     }

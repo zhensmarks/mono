@@ -13,6 +13,19 @@ if (-not (Test-Path $projectPath)) {
     Write-Error "Project file not found at $projectPath"
 }
 
+# A missing indexed catalogue prevents the app from opening. Check before replacing output.
+$localizationRoot = Join-Path $PSScriptRoot 'src\BMachine.UI\Assets\i18n'
+foreach ($locale in @('en-US', 'id-ID')) {
+    $folder = Join-Path $localizationRoot $locale
+    $catalogues = Get-Content -Raw -LiteralPath (Join-Path $folder 'index.json') | ConvertFrom-Json
+    foreach ($catalogue in $catalogues) {
+        $path = Join-Path $folder "$catalogue.json"
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+            throw "Localization catalogue missing: $locale/$catalogue.json"
+        }
+    }
+}
+
 $preserveDir = Join-Path $MONO ".publish-preserve\bmachine"
 
 # ---------------------------------------------------------------------------

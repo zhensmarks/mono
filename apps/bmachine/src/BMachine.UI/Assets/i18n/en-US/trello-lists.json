@@ -1,7 +1,7 @@
 {
-  "trellolists.tab.editing": "Editing",
-  "trellolists.tab.revision": "Revision",
-  "trellolists.tab.late": "Follow-up",
+  "trellolists.tab.editing": "EDITING",
+  "trellolists.tab.revision": "REVISION",
+  "trellolists.tab.late": "FOLLOW-UP",
   "trellolists.selection.all": "Select all",
   "trellolists.selection.count": "Selected: {0}",
   "trellolists.action.unlink": "Unlink",

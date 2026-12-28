@@ -1,7 +1,7 @@
 {
-  "trellolists.tab.editing": "Pengerjaan",
-  "trellolists.tab.revision": "Revisi",
-  "trellolists.tab.late": "Tindak lanjut",
+  "trellolists.tab.editing": "PENGERJAAN",
+  "trellolists.tab.revision": "REVISI",
+  "trellolists.tab.late": "TINDAK LANJUT",
   "trellolists.selection.all": "Pilih semua",
   "trellolists.selection.count": "Dipilih: {0}",
   "trellolists.action.unlink": "Putus tautan",

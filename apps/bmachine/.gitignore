@@ -82,6 +82,9 @@ publish/
 
 # User settings & API keys
 settings.json
+# UI string catalogues are source, not user settings.
+!src/BMachine.UI/Assets/i18n/en-US/settings.json
+!src/BMachine.UI/Assets/i18n/id-ID/settings.json
 trello_config.json
 *_settings.json
 
