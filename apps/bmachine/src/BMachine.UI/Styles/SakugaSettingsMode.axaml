@@ -1,0 +1,31 @@
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:appearance="using:BMachine.UI.Services" xmlns:tabs="using:BMachine.UI.Controls">
+    <!-- Settings' native Light/Dark radios remain the input owners. Only this
+         surface borrows Tabs' shared paper rail and attached raised active face. -->
+    <Style Selector="Border.settingsModeRail">
+        <Setter Property="appearance:ApplicationAppearance.SakugaActive" Value="{DynamicResource SakugaEnabled}"/>
+        <Setter Property="tabs:SakugaTabChrome.Enabled" Value="{DynamicResource SakugaEnabled}"/>
+        <Setter Property="tabs:SakugaTabChrome.Paper" Value="{DynamicResource SakugaPaperBrush}"/>
+        <Setter Property="tabs:SakugaTabChrome.Ink" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="tabs:SakugaTabChrome.Shadow" Value="{DynamicResource SakugaShadowBrush}"/>
+        <Setter Property="tabs:SakugaTabChrome.Accent" Value="{DynamicResource AccentColorBrush}"/>
+    </Style>
+    <Style Selector="Border.settingsModeRail[(appearance|ApplicationAppearance.SakugaActive)=True] RadioButton.Segmented, Border.settingsModeRail[(appearance|ApplicationAppearance.SakugaActive)=True] RadioButton.Segmented:checked, Border.settingsModeRail[(appearance|ApplicationAppearance.SakugaActive)=True] RadioButton.Segmented:pointerover, Border.settingsModeRail[(appearance|ApplicationAppearance.SakugaActive)=True] RadioButton.Segmented:checked:pointerover, Border.settingsModeRail[(appearance|ApplicationAppearance.SakugaActive)=True] RadioButton.Segmented:pressed, Border.settingsModeRail[(appearance|ApplicationAppearance.SakugaActive)=True] RadioButton.Segmented:focus">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="Transitions" Value="{x:Null}"/>
+        <Setter Property="FocusAdorner" Value="{x:Null}"/>
+        <Setter Property="tabs:SakugaInteraction.Enabled" Value="False"/>
+        <Setter Property="tabs:SakugaWebInteraction.Enabled" Value="False"/>
+        <Setter Property="tabs:SakugaTravel.Selected" Value="False"/>
+    </Style>
+    <Style Selector="Border.settingsModeRail[(appearance|ApplicationAppearance.SakugaActive)=True] RadioButton.Segmented:pointerover">
+        <Setter Property="tabs:SakugaTabChrome.Cue" Value="Hover"/>
+    </Style>
+    <Style Selector="Border.settingsModeRail[(appearance|ApplicationAppearance.SakugaActive)=True] RadioButton.Segmented:pressed">
+        <Setter Property="tabs:SakugaTabChrome.Cue" Value="Press"/>
+    </Style>
+    <Style Selector="Border.settingsModeRail[(appearance|ApplicationAppearance.SakugaActive)=True] RadioButton.Segmented:focus-visible:not(:pressed)">
+        <Setter Property="tabs:SakugaTabChrome.Cue" Value="Focus"/>
+    </Style>
+</Styles>

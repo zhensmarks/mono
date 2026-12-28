@@ -1,8 +1,9 @@
 <local:MantraDialogBase xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="using:BMachine.UI.Views.Dialogs.MantraData"
+        xmlns:loc="using:BMachine.UI.Localization"
         x:Class="BMachine.UI.Views.Dialogs.MantraData.FindReplaceWindow"
-        Title="Cari dan Ganti"
+        Title="{loc:Loc Key=dialogs.findReplace.title}"
         Width="480" Height="420"
         MinWidth="480" MinHeight="420"
         CanResize="False"
@@ -41,30 +42,30 @@
             <Border Grid.Row="1" Margin="16" Padding="20" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusLg}">
                 <Grid RowDefinitions="Auto, *, Auto">
                     <StackPanel Grid.Row="0" Margin="0,0,0,16">
-                        <TextBlock Text="Cari dan Ganti" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                        <TextBlock Text="Ganti teks di seluruh tabel atau satu kolom saja." FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,4,0,0"/>
+                        <TextBlock Text="{loc:Loc Key=dialogs.findReplace.title}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <TextBlock Text="{loc:Loc Key=dialogs.findReplace.help}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,4,0,0"/>
                     </StackPanel>
 
                     <StackPanel Grid.Row="1" Spacing="8">
-                        <TextBlock Text="Cari" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        <TextBlock Text="{loc:Loc Key=dialogs.findReplace.find}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}"/>
                         <TextBox x:Name="TxtFind" Height="34" FontSize="12.5" VerticalContentAlignment="Center"
                                  Background="{DynamicResource BgInputBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Padding="10,0"/>
 
-                        <TextBlock Text="Ganti dengan" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0"/>
+                        <TextBlock Text="{loc:Loc Key=dialogs.findReplace.replaceWith}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0"/>
                         <TextBox x:Name="TxtReplace" Height="34" FontSize="12.5" VerticalContentAlignment="Center"
                                  Background="{DynamicResource BgInputBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Padding="10,0"/>
 
-                        <TextBlock Text="Lingkup kolom" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0"/>
+                        <TextBlock Text="{loc:Loc Key=dialogs.findReplace.columnScope}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0"/>
                         <ComboBox x:Name="CmbColumn" HorizontalAlignment="Stretch" Height="34" FontSize="12"
                                   VerticalContentAlignment="Center" Padding="10,0,8,0"
                                   Background="{DynamicResource BgInputBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}"/>
 
-                        <CheckBox x:Name="ChkMatchCase" Content="Cocokkan huruf besar/kecil" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,6,0,0"/>
+                        <CheckBox x:Name="ChkMatchCase" Content="{loc:Loc Key=dialogs.findReplace.matchCase}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,6,0,0"/>
                     </StackPanel>
 
                     <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,16,0,0">
-                        <Button Classes="Muted" Content="Batal" MinWidth="90" Click="OnCancelClick"/>
-                        <Button Classes="Action" Content="Ganti Semua" MinWidth="130" Click="OnOkClick"/>
+                        <Button Classes="Muted" Content="{loc:Loc Key=dialogs.common.cancel}" MinWidth="90" Click="OnCancelClick"/>
+                        <Button Classes="Action" Content="{loc:Loc Key=dialogs.findReplace.replaceAll}" MinWidth="130" Click="OnOkClick"/>
                     </StackPanel>
                 </Grid>
             </Border>

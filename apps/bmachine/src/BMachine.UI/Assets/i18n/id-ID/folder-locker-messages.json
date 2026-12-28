@@ -1,0 +1,14 @@
+{
+  "lockermsg.lockerPasswordRequired": "Isi kedua kolom dengan kata sandi yang sama.",
+  "lockermsg.lockerSetupSaved": "Penyiapan tersimpan. Pindai kode QR dengan aplikasi autentikator.",
+  "lockermsg.lockerReady": "Siap",
+  "lockermsg.lockerFilesLocked": "Selesai. Semua file di folder yang dipilih telah dikunci.",
+  "lockermsg.lockerFilesUnlocked": "Selesai. Semua file di folder yang dipilih telah dibuka.",
+  "lockermsg.operationCancelled": "Dibatalkan.",
+  "lockermsg.enterAuthenticatorCode": "Masukkan kode dari aplikasi autentikator.",
+  "lockermsg.qrError": "Error kode QR: {0}",
+  "lockermsg.setupError": "Error penyiapan: {0}",
+  "lockermsg.operationError": "Error: {0}",
+  "lockermsg.chooseFolder": "Pilih folder",
+  "lockermsg.additionalFiles": "... dan {0} file lainnya"
+}

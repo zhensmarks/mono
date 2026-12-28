@@ -1,5 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:appearance="using:BMachine.UI.Services"
+             appearance:ApplicationAppearance.SakugaActive="{DynamicResource SakugaEnabled}"
              x:Class="BMachine.UI.Views.Controls.InAppToast">
     <UserControl.Styles>
         <Style Selector="Border.ToastContainer">
@@ -32,8 +34,10 @@
             <Setter Property="BorderBrush" Value="{DynamicResource AccentBlueBrush}"/>
             <Setter Property="BorderThickness" Value="2"/>
         </Style>
+        <StyleInclude Source="avares://BMachine.UI/Styles/SakugaToastSurface.axaml"/>
     </UserControl.Styles>
     
+    <Grid x:Name="NotificationHost">
     <Border Name="ToastBorder" Classes="ToastContainer" IsVisible="{Binding IsVisible}">
         <DockPanel>
             <PathIcon DockPanel.Dock="Left" Width="18" Height="18" 
@@ -47,4 +51,5 @@
                        VerticalAlignment="Center"/>
         </DockPanel>
     </Border>
+    </Grid>
 </UserControl>

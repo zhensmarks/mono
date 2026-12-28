@@ -38,9 +38,9 @@ public partial class EditingCardListViewModel : BaseTrelloListViewModel, Communi
     // Timer for Auto-Refresh
     private Avalonia.Threading.DispatcherTimer? _timer;
 
-    public void StartAutoRefresh()
+    public void StartAutoRefresh(bool refreshNow = true)
     {
-        RefreshCommand.Execute(null);
+        if (refreshNow) RefreshCommand.Execute(null);
         if (_timer == null)
         {
             _timer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
@@ -84,11 +84,11 @@ public partial class EditingCardListViewModel : BaseTrelloListViewModel, Communi
         
         if (isFirstLoad) 
         {
-             StatusMessage = "Memuat data...";
+             StatusMessage = L("trellolistmsg.loading", "Loading cards…");
         }
         else
         {
-             StatusMessage = "Refreshing...";
+             StatusMessage = L("trellolistmsg.refreshing", "Refreshing cards…");
         }
         
         try 
@@ -99,7 +99,7 @@ public partial class EditingCardListViewModel : BaseTrelloListViewModel, Communi
 
             if (string.IsNullOrEmpty(apiKey) || string.IsNullOrEmpty(token) || string.IsNullOrEmpty(listId))
             {
-                StatusMessage = "Config missing.";
+                StatusMessage = L("trellolistmsg.configMissing", "Trello is not fully configured. Check your settings.");
                 IsRefreshing = false;
                 return;
             }
@@ -189,11 +189,11 @@ public partial class EditingCardListViewModel : BaseTrelloListViewModel, Communi
 
             UpdateCardsCollection(allCards);
             
-            StatusMessage = $"Dimuat {Cards.Count(c => !c.IsSeparator)} card";
+            StatusMessage = CountMessage("trellolistmsg.cardsLoaded", "{0} card loaded", "{0} cards loaded", Cards.Count(c => !c.IsSeparator), "{0} kartu dimuat");
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Error: {ex.Message}";
+            StatusMessage = L("trellolistmsg.error", "Could not load cards: {0}", ex.Message);
         }
         finally
         {
@@ -283,16 +283,16 @@ public partial class EditingCardListViewModel : BaseTrelloListViewModel, Communi
             
             if (failedCount > 0)
             {
-                StatusMessage = $"Ditambahkan {addedCount} card, {failedCount} gagal.";
+                StatusMessage = L("trellolistmsg.manualAddedWithFailures", "Added {0} cards; {1} could not be added.", addedCount, failedCount);
             }
             else
             {
-                StatusMessage = $"Ditambahkan {addedCount} card.";
+                StatusMessage = L("trellolistmsg.manualAdded", "Added {0} cards.", addedCount);
             }
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Error: {ex.Message}";
+            StatusMessage = L("trellolistmsg.error", "Could not load cards: {0}", ex.Message);
         }
         finally
         {
@@ -341,12 +341,12 @@ public partial class EditingCardListViewModel : BaseTrelloListViewModel, Communi
                     IsDetailPanelOpen = false;
                 }
                 
-                StatusMessage = "Manual card removed.";
+                StatusMessage = L("trellolistmsg.manualRemoved", "Manual card removed.");
             }
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Error removing card: {ex.Message}";
+            StatusMessage = L("trellolistmsg.removeError", "Could not remove the card: {0}", ex.Message);
         }
     }
 
@@ -374,7 +374,7 @@ public partial class EditingCardListViewModel : BaseTrelloListViewModel, Communi
             if (removedCount > 0)
             {
                 await _database.SetAsync("ManualCards.Editing", manualIds);
-                StatusMessage = $"{removedCount} manual cards unlinked.";
+                StatusMessage = L("trellolistmsg.manualUnlinked", "Unlinked {0} manual cards.", removedCount);
                 // Clear selection if needed, or check if any selected remain
                 HasSelectedCards = Cards.Any(c => c.IsSelected);
                 HasSelectedManualCards = Cards.Any(c => c.IsSelected && c.IsManual);
@@ -382,7 +382,7 @@ public partial class EditingCardListViewModel : BaseTrelloListViewModel, Communi
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Error batch unlink: {ex.Message}";
+            StatusMessage = L("trellolistmsg.batchUnlinkError", "Could not unlink the selected cards: {0}", ex.Message);
         }
     }
 
@@ -400,7 +400,7 @@ public partial class EditingCardListViewModel : BaseTrelloListViewModel, Communi
 
             if (string.IsNullOrEmpty(apiKey) || string.IsNullOrEmpty(token) || string.IsNullOrEmpty(accBoardId) || string.IsNullOrEmpty(accListId))
             {
-                StatusMessage = "Trello ACC target not configured in Settings.";
+                StatusMessage = L("trellolistmsg.accTargetMissing", "The Trello approval destination is not set up. Check your settings.");
                 return;
             }
 
@@ -433,7 +433,7 @@ public partial class EditingCardListViewModel : BaseTrelloListViewModel, Communi
             if (movedCount > 0)
             {
                 await _database.SetAsync("ManualCards.Acc", accIds);
-                StatusMessage = $"{movedCount} cards sent to ACC.";
+                StatusMessage = L("trellolistmsg.cardsSentToAcc", "Sent {0} cards to approval.", movedCount);
                 await Refresh(); // Reload list to apply IsAcc
                 
                 // Track activity
@@ -441,7 +441,7 @@ public partial class EditingCardListViewModel : BaseTrelloListViewModel, Communi
             }
             if (failedCount > 0)
             {
-                StatusMessage = $"Sent {movedCount} cards to ACC, {failedCount} failed.";
+                StatusMessage = L("trellolistmsg.cardsSentToAccWithFailures", "Sent {0} cards to approval; {1} failed.", movedCount, failedCount);
             }
 
             // Clear Selection
@@ -449,7 +449,7 @@ public partial class EditingCardListViewModel : BaseTrelloListViewModel, Communi
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Error Batch ACC: {ex.Message}";
+            StatusMessage = L("trellolistmsg.batchAccError", "Could not send cards for approval: {0}", ex.Message);
         }
     }
 
@@ -595,5 +595,25 @@ public partial class EditingCardListViewModel : BaseTrelloListViewModel, Communi
             System.Diagnostics.Debug.WriteLine($"Trello card fetch failed: {ex.GetType().Name}");
             return null; // Card not found/Error
         }
+    }
+
+    private static string L(string key, string fallback, params object?[] args)
+    {
+        var language = global::BMachine.UI.Services.LocalizationRuntime.Current;
+        return language is null
+            ? string.Format(System.Globalization.CultureInfo.GetCultureInfo("en-US"), fallback, args)
+            : language.Format(key, args);
+    }
+
+    private static string CountMessage(string key, string oneFallback, string otherFallback, int count, string indonesianFallback)
+    {
+        var language = global::BMachine.UI.Services.LocalizationRuntime.Current;
+        if (language is null)
+        {
+            var fallback = count == 1 ? oneFallback : otherFallback;
+            return string.Format(System.Globalization.CultureInfo.GetCultureInfo("en-US"), fallback, count);
+        }
+        var category = language.CurrentLanguage.Name == "id-ID" ? "other" : count == 1 ? "one" : "other";
+        return language.Format($"{key}.{category}", count);
     }
 }

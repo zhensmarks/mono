@@ -8,6 +8,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
+using BMachine.UI.Services;
 using BMachine.UI.ViewModels;
 using CommunityToolkit.Mvvm.Messaging;
 
@@ -32,6 +33,12 @@ public partial class ToolboxWindow : Window
         advancedPairList?.AddHandler(DragDrop.DragOverEvent, OnAdvancedPairDragOver, RoutingStrategies.Bubble, handledEventsToo: true);
         advancedPairList?.AddHandler(DragDrop.DropEvent, OnAdvancedPairDrop, RoutingStrategies.Bubble, handledEventsToo: true);
 
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(ToolboxViewModel.CurrentTab) or nameof(ToolboxViewModel.IsOverlayOpen))
+                UpdateResponsiveLayout();
+        };
+
         vm.PsdBucinVM.OnTypingModeExecuted += () =>
         {
             Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(async () =>
@@ -52,18 +59,60 @@ public partial class ToolboxWindow : Window
         DragDrop.SetAllowDrop(this, true);
 
         // Window state memory
-        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        var bmachineDir = Path.Combine(appData, "BMachine");
-        Directory.CreateDirectory(bmachineDir);
+        var bmachineDir = BMachine.Core.Platform.PlatformServiceFactory.Get().GetAppDataDirectory();
         _settingsPath = Path.Combine(bmachineDir, "ToolboxWindowState.json");
         LoadWindowState();
-        SizeChanged += (_, _) => UpdateGandaResponsiveLayout();
-        Opened += (_, _) => UpdateGandaResponsiveLayout();
+        SizeChanged += (_, _) => UpdateResponsiveLayout();
+        Opened += (_, _) => UpdateResponsiveLayout();
+    }
+
+    private void UpdateResponsiveLayout()
+    {
+        var width = Bounds.Width;
+        var compact = width > 0 && width < 640;
+        Classes.Set("NavXs", width > 0 && width < 760);
+        Classes.Set("NavSm", width >= 760 && width < 1000);
+        if (this.FindControl<ItemsControl>("LauncherModules")?.ItemsPanelRoot is LauncherTilePanel tiles)
+            tiles.Columns = Bounds.Width < 760 ? 1 : 2;
+
+        // Mantra Bucin setup: landscape pakai dua kartu kiri-kanan; viewport sempit
+        // atau portrait pakai atas-bawah. Kedua dropzone tetap mengisi sel grid.
+        var bucinCards = this.FindControl<Grid>("BucinSetupCards");
+        if (bucinCards is not null)
+        {
+            var stackBucin = Bounds.Width < 720 || Bounds.Height < 500 || Bounds.Height > Bounds.Width * 1.15;
+            bucinCards.ColumnDefinitions = new ColumnDefinitions(stackBucin ? "*" : "*,*");
+            bucinCards.RowDefinitions = new RowDefinitions(stackBucin ? "*,*" : "*");
+            bucinCards.ColumnSpacing = stackBucin ? 0 : 12;
+            bucinCards.RowSpacing = stackBucin ? 8 : 0;
+            Grid.SetRow(this.FindControl<Control>("MasterDropZone")!, 0);
+            Grid.SetColumn(this.FindControl<Control>("MasterDropZone")!, 0);
+            Grid.SetRow(this.FindControl<Control>("PhotoDropZone")!, stackBucin ? 1 : 0);
+            Grid.SetColumn(this.FindControl<Control>("PhotoDropZone")!, stackBucin ? 0 : 1);
+        }
+
+        // Mantra Nama normal: preview dan konfigurasi berbagi viewport dalam dua
+        // kolom; window sempit/portrait mengalihkan panel ke susunan atas-bawah.
+        var namaGrid = this.FindControl<Grid>("NamaNormalGrid");
+        if (namaGrid is not null)
+        {
+            var stackNama = Bounds.Width < 900 || Bounds.Height < 500 || Bounds.Height > Bounds.Width * 1.15;
+            namaGrid.ColumnDefinitions = new ColumnDefinitions(stackNama ? "*" : "*,*");
+            namaGrid.RowDefinitions = new RowDefinitions(stackNama ? "*,*" : "*");
+            namaGrid.ColumnSpacing = stackNama ? 0 : 12;
+            namaGrid.RowSpacing = stackNama ? 12 : 0;
+            var preview = this.FindControl<Border>("NamaPreviewCard");
+            var config = this.FindControl<Border>("NamaConfigCard");
+            if (preview is not null) { Grid.SetRow(preview, 0); Grid.SetColumn(preview, 0); }
+            if (config is not null) { Grid.SetRow(config, stackNama ? 1 : 0); Grid.SetColumn(config, stackNama ? 0 : 1); }
+        }
+
+        UpdateGandaResponsiveLayout(compact);
     }
 
     // Di lebar kecil, dua kolom konfigurasi menjadi satu kolom agar label dan stepper tidak bertabrakan.
     // Pada lebar normal susunan dua kolom dipulihkan; semua kontrol tetap berada di form yang sama.
-    private void UpdateGandaResponsiveLayout()
+    private void UpdateGandaResponsiveLayout(bool compact)
     {
         var fields = this.FindControl<Grid>("GandaConfigurationFields");
         var duplicateCount = this.FindControl<StackPanel>("GandaDuplicateCountField");
@@ -74,23 +123,23 @@ public partial class ToolboxWindow : Window
         if (fields is null || duplicateCount is null || startNumber is null || separator is null || baseName is null)
             return;
 
-        // Overlay, margin, dan padding mengurangi lebar form sekitar 90 px.
-        // Ambang 920 membuat isi 863 px pada screenshot juga masuk mode lega satu kolom.
-        var compact = Bounds.Width > 0 && Bounds.Width < 920;
+        // Ruang form lebih sempit daripada window karena padding overlay dan kartu.
         if (compact)
         {
             fields.ColumnDefinitions = new ColumnDefinitions("*");
-            fields.RowDefinitions = new RowDefinitions("Auto,12,Auto,12,Auto");
+            fields.RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto");
+            fields.RowSpacing = 8;
 
             Grid.SetRow(duplicateCount, 0); Grid.SetColumn(duplicateCount, 0);
-            Grid.SetRow(startNumber, 2); Grid.SetColumn(startNumber, 0);
-            Grid.SetRow(separator, 4); Grid.SetColumn(separator, 0);
-            Grid.SetRow(baseName, 4); Grid.SetColumn(baseName, 0);
+            Grid.SetRow(startNumber, 1); Grid.SetColumn(startNumber, 0);
+            Grid.SetRow(separator, 2); Grid.SetColumn(separator, 0);
+            Grid.SetRow(baseName, 3); Grid.SetColumn(baseName, 0);
             return;
         }
 
         fields.ColumnDefinitions = new ColumnDefinitions("*,16,*");
         fields.RowDefinitions = new RowDefinitions("Auto,12,Auto");
+        fields.RowSpacing = 0;
         Grid.SetRow(duplicateCount, 0); Grid.SetColumn(duplicateCount, 0);
         Grid.SetRow(startNumber, 0); Grid.SetColumn(startNumber, 2);
         Grid.SetRow(separator, 2); Grid.SetColumn(separator, 0);
@@ -249,7 +298,7 @@ public partial class ToolboxWindow : Window
         catch (Exception ex)
         {
             if (DataContext is ToolboxViewModel vm)
-                vm.MantraNamaVM.StatusText = $"Seret foto gagal: {ex.Message}";
+                vm.MantraNamaVM.StatusText = LocalizationRuntime.Current?.FormatWithFallback("mantracontrolsmsg.toolbox.dragPhotoFailed", "Photo drag failed: {0}", ex.Message) ?? $"Photo drag failed: {ex.Message}";
         }
         finally { _advancedDragTarget = null; }
     }
@@ -371,7 +420,7 @@ public partial class ToolboxWindow : Window
     {
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = "Pilih Folder Master PSD",
+            Title = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.picker.masterPsdFolder", "Select Master PSD Folder") ?? "Select Master PSD Folder",
             AllowMultiple = false
         });
 
@@ -385,7 +434,7 @@ public partial class ToolboxWindow : Window
     {
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = "Pilih Folder Foto JPG (Otomatis)",
+            Title = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.picker.photoJpgFolderAuto", "Select JPG Photo Folder (Automatic)") ?? "Select JPG Photo Folder (Automatic)",
             AllowMultiple = false
         });
 
@@ -399,7 +448,7 @@ public partial class ToolboxWindow : Window
     {
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Pilih Foto-foto JPG (Mode Manual)",
+            Title = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.picker.jpgPhotosManual", "Select JPG Photos (Manual Mode)") ?? "Select JPG Photos (Manual Mode)",
             AllowMultiple = true
         });
 
@@ -414,7 +463,7 @@ public partial class ToolboxWindow : Window
     {
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = "Pilih Folder Target",
+            Title = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.picker.targetFolder", "Select Target Folder") ?? "Select Target Folder",
             AllowMultiple = false
         });
 
@@ -427,7 +476,7 @@ public partial class ToolboxWindow : Window
     {
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = "Pilih Folder Referensi",
+            Title = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.picker.referenceFolder", "Select Reference Folder") ?? "Select Reference Folder",
             AllowMultiple = false
         });
 
@@ -441,7 +490,7 @@ public partial class ToolboxWindow : Window
     {
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = "Pilih Folder Target Advanced",
+            Title = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.picker.advancedTargetFolder", "Select Advanced Target Folder") ?? "Select Advanced Target Folder",
             AllowMultiple = false
         });
 
@@ -455,7 +504,7 @@ public partial class ToolboxWindow : Window
     {
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Pilih File Master",
+            Title = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.picker.masterFile", "Select Master File") ?? "Select Master File",
             AllowMultiple = false
         });
 
@@ -469,7 +518,7 @@ public partial class ToolboxWindow : Window
     {
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = "Pilih Folder Data",
+            Title = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.picker.dataFolder", "Select Data Folder") ?? "Select Data Folder",
             AllowMultiple = false
         });
 

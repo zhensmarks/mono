@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.IO;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -10,6 +11,7 @@ using System.Text.Json.Serialization;
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using BMachine.UI.Services;
 using System.Linq;
 using ImageMagick;
 using NaturalSort.Extension;
@@ -97,13 +99,74 @@ public class AdvancedRenamePair : ObservableObject
     }
     private bool _isSelectedForBulkReview = false;
     public bool IsSelectedForBulkReview { get => _isSelectedForBulkReview; set => SetProperty(ref _isSelectedForBulkReview, value); }
-    public string ReviewStateLabel => IsReviewed ? "SUDAH DITINJAU" : "BELUM DITINJAU";
-    private string _status = "Siap";
+    public string ReviewStateLabel => IsReviewed
+        ? MantraNamaViewModel.Text("reviewStateReviewed", "REVIEWED")
+        : MantraNamaViewModel.Text("reviewStateNotReviewed", "NOT REVIEWED");
+    private string _status = MantraNamaViewModel.Text("pairStatusReady", "Ready");
+    private string? _statusKey = "pairStatusReady";
+    private string _statusFallback = "Ready";
+    private object?[] _statusArgs = Array.Empty<object?>();
+    private bool _isConflict;
+    private bool _isReady;
+    private string? _planIssue;
+    public bool IsConflict { get => _isConflict; private set => SetProperty(ref _isConflict, value); }
+    public bool IsReady { get => _isReady; private set => SetProperty(ref _isReady, value); }
     public string Status
     {
         get => _status;
-        set => SetProperty(ref _status, value);
+        set
+        {
+            _statusKey = null;
+            _planIssue = null;
+            IsConflict = false;
+            IsReady = false;
+            SetProperty(ref _status, value);
+        }
     }
+    public void SetStatus(string key, string fallback, bool isConflict = false, params object?[] args)
+    {
+        _statusKey = key;
+        _statusFallback = fallback;
+        _statusArgs = args;
+        _planIssue = null;
+        IsConflict = isConflict;
+        IsReady = string.Equals(key, "pairStatusReady", StringComparison.Ordinal);
+        var copy = args.Length == 0
+            ? MantraNamaViewModel.Text(key, fallback)
+            : MantraNamaViewModel.Format(key, fallback, args);
+        SetProperty(ref _status, copy, nameof(Status));
+    }
+    public void SetPlanIssue(string reason)
+    {
+        _planIssue = reason;
+        _statusKey = "pairStatusConflict";
+        _statusFallback = "Conflict: {0}";
+        _statusArgs = new object?[] { MantraNamaViewModel.PlanIssueText(reason) };
+        IsConflict = true;
+        IsReady = false;
+        SetProperty(ref _status, MantraNamaViewModel.PlanConflictStatus(reason), nameof(Status));
+    }
+    public void RefreshLocalizedStatus()
+    {
+        if (_planIssue != null)
+        {
+            _statusArgs = new object?[] { MantraNamaViewModel.PlanIssueText(_planIssue) };
+            SetProperty(ref _status, MantraNamaViewModel.PlanConflictStatus(_planIssue), nameof(Status));
+        }
+        else if (_statusKey != null)
+        {
+            var copy = _statusArgs.Length == 0
+                ? MantraNamaViewModel.Text(_statusKey, _statusFallback)
+                : MantraNamaViewModel.Format(_statusKey, _statusFallback, _statusArgs);
+            SetProperty(ref _status, copy, nameof(Status));
+        }
+    }
+    internal void RefreshLocalization()
+    {
+        OnPropertyChanged(nameof(ReviewStateLabel));
+        RefreshLocalizedStatus();
+    }
+
     public event Action<AdvancedRenamePair>? TargetChanged;
     public event Action<AdvancedRenamePair>? ReviewChanged;
 }
@@ -115,6 +178,91 @@ public record AdvancedRenameUndo(string OldPath, string NewPath);
 
 public partial class MantraNamaViewModel : ObservableObject
 {
+    internal static string Text(string key, string fallback) => LocalizationRuntime.Current?.GetString("mantranamamsg." + key, fallback) ?? fallback;
+    internal static string Format(string key, string fallback, params object?[] args) => string.Format(LocalizationRuntime.Current?.CurrentLanguage ?? System.Globalization.CultureInfo.GetCultureInfo("en-US"), Text(key, fallback), args);
+
+    private static string PairFilterLabel(string key) => key switch
+    {
+        "filterPairsUnreviewed" => Text(key, "Unreviewed / uncertain"),
+        "filterPairsConflict" => Text(key, "Conflicts"),
+        "filterPairsUnmatched" => Text(key, "Unpaired"),
+        _ => Text("filterPairsAll", "All suggestions")
+    };
+
+    private static string PairFilterKey(string value)
+    {
+        foreach (var key in new[] { "filterPairsAll", "filterPairsUnreviewed", "filterPairsConflict", "filterPairsUnmatched" })
+        {
+            var label = PairFilterLabel(key);
+            if (string.Equals(value, label, StringComparison.Ordinal)
+                || string.Equals(value, EnglishPairFilterLabel(key), StringComparison.Ordinal)
+                || string.Equals(value, IndonesianPairFilterLabel(key), StringComparison.Ordinal)) return key;
+        }
+        return "filterPairsAll";
+    }
+
+    private static string EnglishPairFilterLabel(string key) => key switch
+    {
+        "filterPairsUnreviewed" => "Unreviewed / uncertain",
+        "filterPairsConflict" => "Conflicts",
+        "filterPairsUnmatched" => "Unpaired",
+        _ => "All suggestions"
+    };
+
+    private static string IndonesianPairFilterLabel(string key) => key switch
+    {
+        "filterPairsUnreviewed" => "Belum ditinjau / ragu",
+        "filterPairsConflict" => "Konflik",
+        "filterPairsUnmatched" => "Tanpa pasangan",
+        _ => "Semua usulan"
+    };
+
+    private static bool IsAllImagesLabel(string value) =>
+        string.Equals(value, Text("filterImagesAll", "All images"), StringComparison.Ordinal)
+        || string.Equals(value, "All images", StringComparison.Ordinal)
+        || string.Equals(value, "Semua gambar", StringComparison.Ordinal);
+
+    private void OnLanguageChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(LanguageService.CurrentLanguage) && !string.IsNullOrEmpty(e.PropertyName)) return;
+
+        var pairFilterKey = PairFilterKey(AdvancedPairFilter);
+        var referenceFilter = IsAllImagesLabel(AdvancedReferenceFilter);
+        var targetFilter = IsAllImagesLabel(AdvancedTargetFilter);
+        var referenceSortKey = SortByKey(AdvancedReferenceSortBy);
+        var targetSortKey = SortByKey(AdvancedTargetSortBy);
+        OnPropertyChanged(nameof(AdvancedPairFilterOptions));
+        OnPropertyChanged(nameof(AdvancedFileFilters));
+        OnPropertyChanged(nameof(SortOptions));
+        _isUpdatingLocalizedSelections = true;
+        try
+        {
+            AdvancedPairFilter = PairFilterLabel(pairFilterKey);
+            AdvancedReferenceSortBy = Text(referenceSortKey, "Name / No.");
+            AdvancedTargetSortBy = Text(targetSortKey, "Name / No.");
+            if (referenceFilter) AdvancedReferenceFilter = Text("filterImagesAll", "All images");
+            if (targetFilter) AdvancedTargetFilter = Text("filterImagesAll", "All images");
+        }
+        finally { _isUpdatingLocalizedSelections = false; }
+        foreach (var pair in AdvancedPairs) pair.RefreshLocalization();
+        RefreshUnmatchedFiles();
+        RefreshFolderHeaders();
+        RefreshUndoLabel();
+    }
+
+    internal static string PlanIssueText(string reason) => reason switch
+    {
+        "satu file sumber dipakai lebih dari sekali" => Text("planIssueDuplicateSource", "One source file is used more than once"),
+        "beberapa file memiliki nama tujuan yang sama" => Text("planIssueDuplicateDestination", "Several files have the same destination name"),
+        "file sumber tidak ditemukan" => Text("planIssueSourceMissing", "The source file was not found"),
+        "nama tujuan sudah digunakan oleh file yang tidak ikut dipindahkan" => Text("planIssueDestinationUsed", "The destination name is already in use by a file that will not be moved"),
+        _ => reason
+    };
+
+    internal static string PlanConflictStatus(string reason) =>
+        Format("pairStatusConflict", "Conflict: {0}", PlanIssueText(reason));
+
+
     private static readonly string SettingsPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "BMachine", "mantra-nama-settings.json");
@@ -147,6 +295,8 @@ public partial class MantraNamaViewModel : ObservableObject
 
     public MantraNamaViewModel()
     {
+        if (LocalizationRuntime.Current is { } language)
+            language.PropertyChanged += OnLanguageChanged;
         var loaded = LoadSettings();
         UseRegex = loaded.UseRegex;
         CaseSensitive = loaded.CaseSensitive;
@@ -162,17 +312,23 @@ public partial class MantraNamaViewModel : ObservableObject
     [ObservableProperty] private int _advancedTargetColumns = 2;
     // Grouping per folder saat subfolder aktif
     [ObservableProperty] private bool _advancedGroupByFolder = true;
-    // Urutan (sort) TERPISAH per panel: "Nama / No" atau "Tipe"
-    [ObservableProperty] private string _advancedReferenceSortBy = "Nama / No";
-    [ObservableProperty] private string _advancedTargetSortBy = "Nama / No";
+    // Urutan tetap memakai label lokal, tetapi pemilahan memakai key semantik.
+    [ObservableProperty] private string _advancedReferenceSortBy = Text("sortByName", "Name / No.");
+    [ObservableProperty] private string _advancedTargetSortBy = Text("sortByName", "Name / No.");
     // Backward-compat alias (dipakai di beberapa tempat lama)
     public string AdvancedSortBy
     {
         get => AdvancedReferenceSortBy;
         set { AdvancedReferenceSortBy = value; AdvancedTargetSortBy = value; }
     }
-    public IReadOnlyList<string> SortOptions { get; } = new[] { "Nama / No", "Tipe" };
+    public IReadOnlyList<string> SortOptions => new[] { Text("sortByName", "Name / No."), Text("sortByType", "Type") };
     public IReadOnlyList<int> ColumnOptions { get; } = new[] { 1, 2, 3, 4 };
+
+    private static string SortByKey(string value) =>
+        string.Equals(value, Text("sortByType", "Type"), StringComparison.Ordinal)
+        || string.Equals(value, "Type", StringComparison.Ordinal)
+        || string.Equals(value, "Tipe", StringComparison.Ordinal)
+            ? "sortByType" : "sortByName";
 
     // Counter per panel
     [ObservableProperty] private int _advancedReferenceCount;
@@ -182,6 +338,9 @@ public partial class MantraNamaViewModel : ObservableObject
     // Undo stack
     private readonly Stack<List<AdvancedRenameUndo>> _undoStack = new();
     public bool CanUndo => _undoStack.Count > 0;
+    private static string UndoLabelForCount(int count) => Format("undoLabel", "Undo rename ({0} files)", count);
+    private void RefreshUndoLabel() => UndoLabel = CanUndo ? UndoLabelForCount(_undoStack.Peek().Count) : "";
+
     [ObservableProperty] private string _undoLabel = "";
     public bool IsListMode
     {
@@ -190,26 +349,27 @@ public partial class MantraNamaViewModel : ObservableObject
     }
     [ObservableProperty] private string _advancedReferenceDirectory = string.Empty;
     [ObservableProperty] private string _advancedTargetDirectory = string.Empty;
-    [ObservableProperty] private string _advancedReferenceFilter = "Semua gambar";
-    [ObservableProperty] private string _advancedTargetFilter = "Semua gambar";
+    [ObservableProperty] private string _advancedReferenceFilter = Text("filterImagesAll", "All images");
+    [ObservableProperty] private string _advancedTargetFilter = Text("filterImagesAll", "All images");
     [ObservableProperty] private bool _advancedIncludeSubfolders;
     [ObservableProperty] private string _advancedReferenceSearch = string.Empty;
     [ObservableProperty] private string _advancedTargetSearch = string.Empty;
     [ObservableProperty] private RenamePreviewItem? _selectedAdvancedReference;
     [ObservableProperty] private RenamePreviewItem? _selectedAdvancedTarget;
-    [ObservableProperty] private string _advancedPairFilter = "Semua usulan";
+    [ObservableProperty] private string _advancedPairFilter = Text("filterPairsAll", "All suggestions");
     public ObservableCollection<RenamePreviewItem> AdvancedReferenceFiles { get; } = new();
     public ObservableCollection<RenamePreviewItem> AdvancedTargetFiles { get; } = new();
     public ObservableCollection<AdvancedRenamePair> AdvancedPairs { get; } = new();
     public ObservableCollection<AdvancedRenamePair> VisibleAdvancedPairs { get; } = new();
     public ObservableCollection<AdvancedUnmatchedFile> AdvancedUnmatchedFiles { get; } = new();
-    public IReadOnlyList<string> AdvancedPairFilterOptions { get; } = new[] { "Semua usulan", "Belum ditinjau / ragu", "Konflik", "Tanpa pasangan" };
-    public bool ShowUnmatchedFiles => string.Equals(AdvancedPairFilter, "Tanpa pasangan", StringComparison.Ordinal);
+    public IReadOnlyList<string> AdvancedPairFilterOptions => new[] { Text("filterPairsAll", "All suggestions"), Text("filterPairsUnreviewed", "Unreviewed / uncertain"), Text("filterPairsConflict", "Conflicts"), Text("filterPairsUnmatched", "Unpaired") };
+    public bool ShowUnmatchedFiles => string.Equals(PairFilterKey(AdvancedPairFilter), "filterPairsUnmatched", StringComparison.Ordinal);
     public bool ShowPairList => !ShowUnmatchedFiles;
-    public IReadOnlyList<string> AdvancedFileFilters { get; } = new[] { "Semua gambar", "JPG / JPEG", "PNG", "WEBP", "BMP", "GIF" };
+    public IReadOnlyList<string> AdvancedFileFilters => new[] { Text("filterImagesAll", "All images"), "JPG / JPEG", "PNG", "WEBP", "BMP", "GIF" };
     private List<RenamePreviewItem> _advancedReferenceMaster = new();
     private List<RenamePreviewItem> _advancedTargetMaster = new();
     private bool _isRefreshingAdvancedTargetChoices;
+    private bool _isUpdatingLocalizedSelections;
     partial void OnAdvancedReferenceSearchChanged(string value) => RefreshAdvancedReferenceList();
     partial void OnAdvancedTargetSearchChanged(string value) => RefreshAdvancedTargetList();
     partial void OnAdvancedPairFilterChanged(string value)
@@ -220,12 +380,14 @@ public partial class MantraNamaViewModel : ObservableObject
     }
     partial void OnAdvancedReferenceFilterChanged(string value)
     {
+        if (_isUpdatingLocalizedSelections) return;
         _advancedReferenceMaster = LoadAdvancedFiles(AdvancedReferenceDirectory, value, AdvancedReferenceSortBy);
         RefreshAdvancedReferenceList();
         if (!IsThumbnailMode && AutoPairEnabled) AutoPairByOrder();
     }
     partial void OnAdvancedTargetFilterChanged(string value)
     {
+        if (_isUpdatingLocalizedSelections) return;
         _advancedTargetMaster = LoadAdvancedFiles(AdvancedTargetDirectory, value, AdvancedTargetSortBy);
         RefreshAdvancedTargetList();
         if (!IsThumbnailMode && AutoPairEnabled) AutoPairByOrder();
@@ -268,7 +430,7 @@ public partial class MantraNamaViewModel : ObservableObject
     private static bool SupportedImage(string path) => new[] { ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif" }.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
     private static bool MatchesFilter(string path, string filter)
     {
-        if (string.IsNullOrWhiteSpace(filter) || string.Equals(filter, "Semua gambar", StringComparison.OrdinalIgnoreCase)) return true;
+        if (string.IsNullOrWhiteSpace(filter) || IsAllImagesLabel(filter)) return true;
         var ext = Path.GetExtension(path).TrimStart('.').ToLowerInvariant();
         if (filter.Contains("JPG", StringComparison.OrdinalIgnoreCase) || filter.Contains("JPEG", StringComparison.OrdinalIgnoreCase))
         {
@@ -288,7 +450,7 @@ public partial class MantraNamaViewModel : ObservableObject
                 .Take(10000)
                 .ToList();
             bool group = AdvancedIncludeSubfolders && AdvancedGroupByFolder;
-            bool byType = string.Equals(sortBy ?? AdvancedReferenceSortBy, "Tipe", StringComparison.OrdinalIgnoreCase);
+            bool byType = SortByKey(sortBy ?? AdvancedReferenceSortBy) == "sortByType";
             if (group)
             {
                 var grouped = files.OrderBy(f => RelativeFolder(directory, f), StringComparer.OrdinalIgnoreCase.WithNaturalSort());
@@ -328,6 +490,18 @@ public partial class MantraNamaViewModel : ObservableObject
         }
         catch { return Path.GetFileName(Path.GetDirectoryName(file) ?? ""); }
     }
+    private static string FolderCountLabel(int count) => Format("folderFileCount", "{0} files", count);
+    private void RefreshFolderHeaders()
+    {
+        RefreshFolderHeaders(AdvancedReferenceFiles, _advancedReferenceMaster);
+        RefreshFolderHeaders(AdvancedTargetFiles, _advancedTargetMaster);
+    }
+    private static void RefreshFolderHeaders(IEnumerable<RenamePreviewItem> displayed, List<RenamePreviewItem> master)
+    {
+        foreach (var header in displayed.Where(item => item.IsHeader))
+            header.NewName = FolderCountLabel(master.Count(file => string.Equals(file.FolderName, header.FolderName, StringComparison.OrdinalIgnoreCase)));
+    }
+
     private List<RenamePreviewItem> BuildDisplayList(List<RenamePreviewItem> master, string search, int max)
     {
         var filtered = master.Where(x => string.IsNullOrWhiteSpace(search) || x.OriginalName.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -346,7 +520,7 @@ public partial class MantraNamaViewModel : ObservableObject
             {
                 last = item.FolderName;
                 var count = filtered.Count(x => string.Equals(x.FolderName, item.FolderName, StringComparison.OrdinalIgnoreCase));
-                result.Add(new RenamePreviewItem { IsHeader = true, FolderLabel = item.FolderLabel, OriginalName = item.FolderLabel, NewName = $"{count} file" });
+                result.Add(new RenamePreviewItem { IsHeader = true, FolderName = item.FolderName, FolderLabel = item.FolderLabel, OriginalName = item.FolderLabel, NewName = FolderCountLabel(count) });
             }
             if (shown >= max) break;
             result.Add(item);
@@ -453,8 +627,8 @@ public partial class MantraNamaViewModel : ObservableObject
         RefreshPairStatuses();
         LoadAdvancedPairThumbnails();
         StatusText = count > 0
-            ? $"Draf awal dibuat: {count} pasangan BELUM DITINJAU. Urutan hanya saran awal—bukan pengenalan identitas visual. Periksa thumbnail dan koreksi target sebelum menandai ditinjau."
-            : "Tidak ada file untuk dibuatkan usulan";
+            ? Format("draftCreated", "Initial draft created: {0} pairs NOT REVIEWED. Order is only a starting suggestion—not visual identity recognition. Check thumbnails and correct targets before marking pairs reviewed.", count)
+            : Text("noFilesToSuggest", "No files available to suggest pairs for.");
     }
     private void RefreshUnmatchedFiles()
     {
@@ -463,13 +637,13 @@ public partial class MantraNamaViewModel : ObservableObject
         var unmatchedReferences = _advancedReferenceMaster.Where(file => !referencesInPairs.Contains(file.OriginalPath)).ToList();
         var unmatchedTargets = _advancedTargetMaster.Where(file => !targetsInPairs.Contains(file.OriginalPath)).ToList();
         AdvancedUnmatchedFiles.Clear();
-        foreach (var file in unmatchedReferences) AdvancedUnmatchedFiles.Add(new AdvancedUnmatchedFile("Referensi", file.OriginalName));
-        foreach (var file in unmatchedTargets) AdvancedUnmatchedFiles.Add(new AdvancedUnmatchedFile("Foto", file.OriginalName));
+        foreach (var file in unmatchedReferences) AdvancedUnmatchedFiles.Add(new AdvancedUnmatchedFile(Text("unmatchedReferenceSide", "Reference"), file.OriginalName));
+        foreach (var file in unmatchedTargets) AdvancedUnmatchedFiles.Add(new AdvancedUnmatchedFile(Text("unmatchedTargetSide", "Photo"), file.OriginalName));
         var summary = new List<string>();
-        if (unmatchedReferences.Count > 0) summary.Add($"referensi tanpa pasangan ({unmatchedReferences.Count}): {string.Join(", ", unmatchedReferences.Take(4).Select(file => file.OriginalName))}");
-        if (unmatchedTargets.Count > 0) summary.Add($"foto tanpa pasangan ({unmatchedTargets.Count}): {string.Join(", ", unmatchedTargets.Take(4).Select(file => file.OriginalName))}");
-        if (_advancedReferenceMaster.Count > 500 || _advancedTargetMaster.Count > 500) summary.Add("daftar usulan dibatasi 500 file per sisi");
-        AdvancedUnmatchedSummary = summary.Count == 0 ? "Tidak ada file tersisa tanpa pasangan." : string.Join(" · ", summary);
+        if (unmatchedReferences.Count > 0) summary.Add(Format("unmatchedReferenceSummary", "Unpaired references ({0}): {1}", unmatchedReferences.Count, string.Join(", ", unmatchedReferences.Take(4).Select(file => file.OriginalName))));
+        if (unmatchedTargets.Count > 0) summary.Add(Format("unmatchedTargetSummary", "Unpaired photos ({0}): {1}", unmatchedTargets.Count, string.Join(", ", unmatchedTargets.Take(4).Select(file => file.OriginalName))));
+        if (_advancedReferenceMaster.Count > 500 || _advancedTargetMaster.Count > 500) summary.Add(Text("unmatchedLimitSummary", "Suggestions are limited to 500 files per side"));
+        AdvancedUnmatchedSummary = summary.Count == 0 ? Text("unmatchedNoneSummary", "No unpaired files remain.") : string.Join(" · ", summary);
     }
     private AdvancedRenamePair CreateAdvancedPair(RenamePreviewItem reference, RenamePreviewItem target)
     {
@@ -512,19 +686,19 @@ public partial class MantraNamaViewModel : ObservableObject
 
         foreach (var pair in pairs)
         {
-            if (pair.SelectedTargetItem == null || string.IsNullOrWhiteSpace(pair.TargetPath)) { pair.Status = "Target belum dipilih"; continue; }
-            if (!File.Exists(pair.TargetPath)) { pair.Status = "Target tidak ditemukan"; continue; }
-            if (duplicateTargets.Contains(pair)) { pair.Status = "Konflik: target ganda"; continue; }
-            if (duplicateDestinations.Contains(pair)) { pair.Status = "Konflik: nama tujuan ganda"; continue; }
+            if (pair.SelectedTargetItem == null || string.IsNullOrWhiteSpace(pair.TargetPath)) { pair.SetStatus("pairStatusTargetNotSelected", "Target not selected"); continue; }
+            if (!File.Exists(pair.TargetPath)) { pair.SetStatus("pairStatusTargetNotFound", "Target not found"); continue; }
+            if (duplicateTargets.Contains(pair)) { pair.SetStatus("pairStatusDuplicateTarget", "Conflict: duplicate target", isConflict: true); continue; }
+            if (duplicateDestinations.Contains(pair)) { pair.SetStatus("pairStatusDuplicateDestination", "Conflict: duplicate destination name", isConflict: true); continue; }
             if (string.IsNullOrWhiteSpace(pair.ResultName) || Path.GetFileName(pair.ResultName) != pair.ResultName || pair.ResultName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
-            { pair.Status = "Konflik: nama tidak valid"; continue; }
+            { pair.SetStatus("pairStatusInvalidName", "Conflict: invalid name", isConflict: true); continue; }
             var destination = Path.Combine(Path.GetDirectoryName(pair.TargetPath) ?? "", pair.ResultName);
             if (string.Equals(destination, pair.TargetPath, StringComparison.OrdinalIgnoreCase))
-            { pair.Status = pair.IsReviewed ? "Tidak berubah" : "Belum ditinjau"; continue; }
+            { pair.SetStatus(pair.IsReviewed ? "pairStatusUnchanged" : "pairStatusNotReviewed", pair.IsReviewed ? "Unchanged" : "Not reviewed"); continue; }
             if ((File.Exists(destination) || Directory.Exists(destination)) && !reviewedSources.Contains(destination))
-            { pair.Status = "Konflik: tujuan sudah ada"; continue; }
-            if (!pair.IsReviewed) { pair.Status = "Belum ditinjau"; continue; }
-            pair.Status = "Siap";
+            { pair.SetStatus("pairStatusDestinationExists", "Conflict: destination already exists", isConflict: true); continue; }
+            if (!pair.IsReviewed) { pair.SetStatus("pairStatusNotReviewed", "Not reviewed"); continue; }
+            pair.SetStatus("pairStatusReady", "Ready");
         }
         RefreshVisibleAdvancedPairs();
     }
@@ -532,10 +706,11 @@ public partial class MantraNamaViewModel : ObservableObject
     {
         VisibleAdvancedPairs.Clear();
         IEnumerable<AdvancedRenamePair> visible = AdvancedPairs;
-        if (string.Equals(AdvancedPairFilter, "Belum ditinjau / ragu", StringComparison.Ordinal))
-            visible = visible.Where(pair => !pair.IsReviewed || pair.Status.StartsWith("Konflik", StringComparison.Ordinal));
-        else if (string.Equals(AdvancedPairFilter, "Konflik", StringComparison.Ordinal))
-            visible = visible.Where(pair => pair.Status.StartsWith("Konflik", StringComparison.Ordinal));
+        var filterKey = PairFilterKey(AdvancedPairFilter);
+        if (filterKey == "filterPairsUnreviewed")
+            visible = visible.Where(pair => !pair.IsReviewed || pair.IsConflict);
+        else if (filterKey == "filterPairsConflict")
+            visible = visible.Where(pair => pair.IsConflict);
         foreach (var pair in visible) VisibleAdvancedPairs.Add(pair);
     }
     private void LoadAdvancedPairThumbnails()
@@ -587,7 +762,7 @@ public partial class MantraNamaViewModel : ObservableObject
         var selected = VisibleAdvancedPairs.Where(pair => pair.IsSelectedForBulkReview).ToList();
         if (selected.Count == 0)
         {
-            StatusText = "Tidak ada pasangan terlihat yang dipilih. Centang baris yang sudah diperiksa secara visual terlebih dahulu.";
+            StatusText = Text("reviewNone", "Select the visible pairs you have checked.");
             return;
         }
         foreach (var pair in selected)
@@ -596,7 +771,7 @@ public partial class MantraNamaViewModel : ObservableObject
             pair.IsSelectedForBulkReview = false;
         }
         RefreshPairStatuses();
-        StatusText = $"{selected.Count} pasangan terlihat yang dipilih ditandai sudah ditinjau. Konflik tetap terblokir sampai diperbaiki.";
+        StatusText = Format("reviewMarked", "{0} selected visible pairs marked as reviewed. Conflicts remain blocked until fixed.", selected.Count);
     }
     private void RefreshAdvancedReferenceList()
     {
@@ -631,12 +806,14 @@ public partial class MantraNamaViewModel : ObservableObject
     partial void OnAdvancedGroupByFolderChanged(bool value) => ReloadAdvancedFiles();
     partial void OnAdvancedReferenceSortByChanged(string value)
     {
+        if (_isUpdatingLocalizedSelections) return;
         _advancedReferenceMaster = LoadAdvancedFiles(AdvancedReferenceDirectory, AdvancedReferenceFilter, value);
         RefreshAdvancedReferenceList();
         if (!IsThumbnailMode && AutoPairEnabled) AutoPairByOrder();
     }
     partial void OnAdvancedTargetSortByChanged(string value)
     {
+        if (_isUpdatingLocalizedSelections) return;
         _advancedTargetMaster = LoadAdvancedFiles(AdvancedTargetDirectory, AdvancedTargetFilter, value);
         RefreshAdvancedTargetList();
         if (!IsThumbnailMode && AutoPairEnabled) AutoPairByOrder();
@@ -645,32 +822,32 @@ public partial class MantraNamaViewModel : ObservableObject
     {
         if (SelectedAdvancedReference == null && SelectedAdvancedTarget == null)
         {
-            StatusText = "Pilih satu file referensi di kiri dan satu file target di kanan";
+            StatusText = Text("chooseBoth", "Choose one reference file on the left and one target file on the right.");
             return;
         }
         if (SelectedAdvancedReference == null)
         {
-            StatusText = "Pilih file referensi di panel kiri terlebih dahulu";
+            StatusText = Text("chooseReference", "Choose a reference file in the left panel first.");
             return;
         }
         if (SelectedAdvancedTarget == null)
         {
-            StatusText = "Pilih file target di panel kanan terlebih dahulu";
+            StatusText = Text("chooseTarget", "Choose a target file in the right panel first.");
             return;
         }
         if (SelectedAdvancedReference.IsHeader || SelectedAdvancedTarget.IsHeader)
         {
-            StatusText = "Header folder tidak bisa dipasangkan, pilih file di bawahnya";
+            StatusText = Text("headerNotPairable", "Folder headers cannot be paired. Choose a file below.");
             return;
         }
         if (AdvancedPairs.Any(x => string.Equals(x.TargetPath, SelectedAdvancedTarget.OriginalPath, StringComparison.OrdinalIgnoreCase)))
         {
-            StatusText = "File target tersebut sudah memiliki pasangan";
+            StatusText = Text("targetAlreadyPaired", "That target file already has a pair.");
             return;
         }
         if (AdvancedPairs.Any(x => string.Equals(x.ReferencePath, SelectedAdvancedReference.OriginalPath, StringComparison.OrdinalIgnoreCase)))
         {
-            StatusText = "File referensi tersebut sudah memiliki pasangan";
+            StatusText = Text("referenceAlreadyPaired", "That reference file already has a pair.");
             return;
         }
         var pair = CreateAdvancedPair(SelectedAdvancedReference, SelectedAdvancedTarget);
@@ -679,7 +856,7 @@ public partial class MantraNamaViewModel : ObservableObject
         RefreshUnmatchedFiles();
         LoadAdvancedPairThumbnails();
         RefreshPairedFlags();
-        StatusText = $"Pasangan ditambahkan: {SelectedAdvancedTarget.OriginalName} → {pair.ResultName}. Tandai sudah ditinjau setelah memeriksa gambar.";
+        StatusText = Format("pairAdded", "Pair added: {0} → {1}. Review it after checking the images.", SelectedAdvancedTarget.OriginalName, pair.ResultName);
     }
  
     [RelayCommand] private void RemoveAdvancedPair(AdvancedRenamePair? pair)
@@ -696,7 +873,7 @@ public partial class MantraNamaViewModel : ObservableObject
         var target = pair.TargetOptions.FirstOrDefault(item => string.Equals(item.OriginalPath, targetPath, StringComparison.OrdinalIgnoreCase));
         if (target == null) return false;
         pair.SelectedTargetItem = target;
-        StatusText = $"Target untuk {pair.ReferenceName} diubah menjadi {target.OriginalName}. Usulan kembali belum ditinjau.";
+        StatusText = Format("targetChanged", "Target for {0} changed to {1}. The suggestion is no longer reviewed.", pair.ReferenceName, target.OriginalName);
         return true;
     }
  
@@ -823,24 +1000,24 @@ public partial class MantraNamaViewModel : ObservableObject
         var reviewed = AdvancedPairs.Where(x => x.IsReviewed).ToList();
         if (reviewed.Count == 0)
         {
-            StatusText = "Belum ada pasangan yang ditinjau. Periksa gambar, koreksi usulan, lalu tandai pasangan yang sudah dicek.";
+            StatusText = Text("noReviewedPairs", "No pairs have been reviewed yet. Check the images, correct suggestions, then mark verified pairs.");
             return;
         }
-        var ready = reviewed.Where(x => x.Status == "Siap").ToList();
+        var ready = reviewed.Where(x => x.IsReady).ToList();
         if (ready.Count == 0)
         {
-            StatusText = "Tidak ada pasangan siap. Perbaiki konflik tujuan atau tandai pasangan yang sudah diverifikasi.";
+            StatusText = Text("noReadyPairs", "No pairs are ready. Resolve destination conflicts or review verified pairs.");
             return;
         }
 
         List<PlannedRenameOperation> operations;
         try { operations = BuildRenameOperations(ready); }
-        catch (Exception ex) { StatusText = $"Rencana rename dibatalkan: {ex.Message}"; return; }
+        catch (Exception ex) { StatusText = Format("renamePlanCancelled", "Rename plan canceled: {0}", ex.Message); return; }
         var inspection = InspectRenamePlan(operations);
-        foreach (var issue in inspection.PairErrors) issue.Key.Status = $"Konflik: {issue.Value}";
+        foreach (var issue in inspection.PairErrors) issue.Key.SetPlanIssue(issue.Value);
         if (inspection.GlobalError != null)
         {
-            StatusText = $"Rencana rename dibatalkan tanpa perubahan: {inspection.GlobalError}.";
+            StatusText = Format("renamePlanNoChanges", "Rename plan canceled without changes: {0}.", inspection.GlobalError);
             return;
         }
         var blocked = inspection.PairErrors.Keys.ToHashSet();
@@ -848,32 +1025,32 @@ public partial class MantraNamaViewModel : ObservableObject
         operations = operations.Where(x => x.Pair == null || !blocked.Contains(x.Pair)).ToList();
         if (operations.Count == 0)
         {
-            StatusText = "Tidak ada perubahan yang perlu diterapkan; semua pasangan yang dipilih sudah sama atau mengalami konflik.";
+            StatusText = Text("nothingToApply", "Nothing to apply. The selected pairs are unchanged or have conflicts.");
             return;
         }
 
         IsProcessing = true;
-        StatusText = $"Menerapkan {ready.Count} pasangan yang sudah ditinjau secara aman...";
+        StatusText = Format("applyingPairs", "Safely applying {0} reviewed pairs…", ready.Count);
         try
         {
             var undoBatch = await Task.Run(() => ExecuteTwoPhaseRename(operations));
             foreach (var pair in ready) AdvancedPairs.Remove(pair);
             _undoStack.Push(undoBatch);
-            UndoLabel = $"Batalkan rename ({undoBatch.Count} file)";
+            RefreshUndoLabel();
             OnPropertyChanged(nameof(CanUndo));
             ReloadAdvancedFiles();
             RefreshPendingTargetChoices();
             RefreshPairStatuses();
             var notReviewed = AdvancedPairs.Count(x => !x.IsReviewed);
-            var remainingConflicts = AdvancedPairs.Count(x => x.Status.StartsWith("Konflik", StringComparison.Ordinal));
+            var remainingConflicts = AdvancedPairs.Count(x => x.IsConflict);
             var sidecars = Math.Max(0, undoBatch.Count - ready.Count);
-            var extra = sidecars > 0 ? $", termasuk {sidecars} file pendamping" : "";
-            StatusText = $"Selesai: {ready.Count} pasangan diubah{extra}; {notReviewed} belum ditinjau, {remainingConflicts} konflik tersisa. Undo tersedia.";
+            var extra = sidecars > 0 ? Format("renameSidecars", ", including {0} companion files", sidecars) : "";
+            StatusText = Format("renameComplete", "Done: {0} pairs renamed{1}; {2} not reviewed and {3} conflicts remain. Undo is available.", ready.Count, extra, notReviewed, remainingConflicts);
         }
         catch (Exception ex)
         {
-            foreach (var pair in ready) pair.Status = "Konflik: transaksi dibatalkan";
-            StatusText = $"Rename dibatalkan tanpa overwrite. Periksa sumber/tujuan dan coba lagi: {ex.Message}";
+            foreach (var pair in ready) pair.SetStatus("pairStatusTransactionCancelled", "Conflict: transaction cancelled", isConflict: true);
+            StatusText = Format("renameFailed", "Rename canceled without overwriting. Check the source and destination, then try again: {0}", ex.Message);
             RefreshPairStatuses();
         }
         finally { IsProcessing = false; }
@@ -885,22 +1062,22 @@ public partial class MantraNamaViewModel : ObservableObject
         if (_undoStack.Count == 0 || IsProcessing) return;
         var batch = _undoStack.Peek();
         IsProcessing = true;
-        StatusText = "Membatalkan rename...";
+        StatusText = Text("undoing", "Undoing rename…");
         try
         {
             var operations = batch.Select(x => new PlannedRenameOperation(null, x.NewPath, x.OldPath)).ToList();
             await Task.Run(() => ExecuteTwoPhaseRename(operations));
             _undoStack.Pop();
-            UndoLabel = _undoStack.Count > 0 ? $"Batalkan rename ({_undoStack.Peek().Count} file)" : "";
+            RefreshUndoLabel();
             OnPropertyChanged(nameof(CanUndo));
             ReloadAdvancedFiles();
             RefreshPendingTargetChoices();
             RefreshPairStatuses();
-            StatusText = $"Undo selesai: {batch.Count} file dikembalikan.";
+            StatusText = Format("undoComplete", "Undo complete: {0} files restored.", batch.Count);
         }
         catch (Exception ex)
         {
-            StatusText = $"Undo dibatalkan tanpa overwrite. File mungkin telah berubah sejak rename: {ex.Message}";
+            StatusText = Format("undoFailed", "Undo canceled without overwriting. Files may have changed since the rename: {0}", ex.Message);
         }
         finally { IsProcessing = false; }
     }
@@ -945,7 +1122,7 @@ public partial class MantraNamaViewModel : ObservableObject
     public void ToggleOptions() => IsOptionsExpanded = !IsOptionsExpanded;
 
     [ObservableProperty]
-    private string _statusText = "Siap untuk merename";
+    private string _statusText = Text("readyStatus", "Ready to rename files.");
 
     [RelayCommand]
     public void ClearList()
@@ -953,7 +1130,7 @@ public partial class MantraNamaViewModel : ObservableObject
         _masterList.Clear();
         PreviewList.Clear();
         SourceDirectory = string.Empty;
-        StatusText = "List dibersihkan";
+        StatusText = Text("listCleared", "List cleared.");
     }
 
     private List<RenamePreviewItem> _masterList = new();
@@ -979,10 +1156,12 @@ public partial class MantraNamaViewModel : ObservableObject
     [RelayCommand]
     public void RemoveParentheses()
     {
-        FindText = @"\(\s*\)|\([^)]*\)";
+        FindText = @"[()]";
         ReplaceText = "";
+        MatchAllOccurrences = true;
         UseRegex = true;
-        StatusText = "Siap hapus semua kurung (1) → 1 | (teks) → kosong";
+        RefreshPreview();
+        StatusText = Text("removeParentheses", "Only the parentheses are removed; their contents stay: (1).jpg → 1.jpg");
     }
 
     public void AddFromDirectory(string directory)
@@ -1044,13 +1223,13 @@ public partial class MantraNamaViewModel : ObservableObject
     {
         if (PreviewList.Count == 0)
         {
-            StatusText = "Pilih file atau folder sumber terlebih dahulu";
+            StatusText = Text("chooseFiles", "Choose source files or a folder first.");
             return;
         }
 
         if (string.IsNullOrEmpty(FindText))
         {
-            StatusText = "Masukkan teks yang ingin dicari";
+            StatusText = Text("enterSearch", "Enter the text to find.");
             foreach (var item in PreviewList) item.NewName = item.OriginalName;
             return;
         }
@@ -1067,7 +1246,7 @@ public partial class MantraNamaViewModel : ObservableObject
             }
             catch
             {
-                StatusText = "Regex tidak valid";
+                StatusText = Text("invalidRegex", "The regular expression is invalid.");
                 foreach (var item in PreviewList) item.NewName = item.OriginalName;
                 return;
             }
@@ -1106,7 +1285,7 @@ public partial class MantraNamaViewModel : ObservableObject
             if (item.NewName != item.OriginalName) changedCount++;
         }
 
-        StatusText = $"{changedCount} file akan diubah";
+        StatusText = Format("filesWillChange", "{0} files will be renamed.", changedCount);
     }
 
     [RelayCommand]
@@ -1115,7 +1294,7 @@ public partial class MantraNamaViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(SourceDirectory) || string.IsNullOrEmpty(FindText) || IsProcessing) return;
 
         IsProcessing = true;
-        StatusText = "Memproses...";
+        StatusText = Text("processing", "Renaming…");
 
         await Task.Run(() =>
         {
@@ -1147,13 +1326,13 @@ public partial class MantraNamaViewModel : ObservableObject
                         item.OriginalPath = newPath;
                         item.OriginalName = item.NewName;
                     }
-                    StatusText = $"Selesai. {count} file berhasil direname.";
+                    StatusText = Format("filesRenamed", "Done. Renamed {0} files.", count);
                     RefreshPreview();
                 });
             }
             catch (Exception ex)
             {
-                Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => StatusText = $"Error: {ex.Message}");
+                Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => StatusText = Format("error", "Error: {0}", ex.Message));
             }
         });
 

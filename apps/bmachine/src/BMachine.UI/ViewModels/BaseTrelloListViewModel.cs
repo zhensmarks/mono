@@ -10,6 +10,17 @@ namespace BMachine.UI.ViewModels;
 
 public abstract partial class BaseTrelloListViewModel : ObservableObject
 {
+    private static string TrelloMessage(string key, string fallback, params object?[] args)
+    {
+        var format = BMachine.UI.Services.LocalizationRuntime.Current?.GetString($"trellomsg.{key}", fallback) ?? fallback;
+        return args.Length == 0 ? format : (BMachine.UI.Services.LocalizationRuntime.Current?.Format($"trellomsg.{key}", args) ?? string.Format(BMachine.UI.Services.LocalizationRuntime.Current?.CurrentLanguage ?? System.Globalization.CultureInfo.GetCultureInfo("en-US"), format, args));
+    }
+
+    private static string TrelloBaseMessage(string key, string fallback, params object?[] args)
+    {
+        var format = BMachine.UI.Services.LocalizationRuntime.Current?.GetString($"trellobase.{key}", fallback) ?? fallback;
+        return args.Length == 0 ? format : (BMachine.UI.Services.LocalizationRuntime.Current?.Format($"trellobase.{key}", args) ?? string.Format(BMachine.UI.Services.LocalizationRuntime.Current?.CurrentLanguage ?? System.Globalization.CultureInfo.GetCultureInfo("en-US"), format, args));
+    }
     protected readonly IDatabase _database;
     protected readonly INotificationService? _notificationService;
     protected readonly IActivityService? _activityService;
@@ -341,7 +352,6 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
         if (_lastLoadedCommentsCardId != card.Id || Comments.Count == 0)
         {
             await LoadComments(card.Id);
-            _lastLoadedCommentsCardId = card.Id;
         }
     }
 
@@ -358,7 +368,6 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
         if (_lastLoadedCommentsCardId != card.Id || Comments.Count == 0)
         {
             await LoadComments(card.Id);
-            _lastLoadedCommentsCardId = card.Id;
         }
     }
 
@@ -430,7 +439,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
             try
             {
                 await clipboard.SetTextAsync(id);
-                StatusMessage = "ID Copied!";
+                StatusMessage = TrelloMessage("idCopied", "ID copied.");
                 await LogActivity("System", "Copied", id);
                 return;
             }
@@ -454,11 +463,11 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
             ps.Start();
             await ps.WaitForExitAsync();
             ps.Dispose();
-            StatusMessage = "ID Copied!";
+            StatusMessage = TrelloMessage("idCopied", "ID copied.");
         }
         catch (Exception fallbackEx)
         {
-            StatusMessage = $"Copy failed: {fallbackEx.Message}";
+            StatusMessage = TrelloBaseMessage("copyIdFailed", "Could not copy the ID: {0}", fallbackEx.Message);
         }
     }
 
@@ -470,8 +479,8 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
         var link = target?.Url ?? "";
         if (string.IsNullOrEmpty(link))
         {
-            StatusMessage = "Card link unavailable.";
-            BMachine.UI.Services.ToastNotificationService.Instance.ShowWarning("Card link tidak tersedia.");
+            StatusMessage = TrelloBaseMessage("cardLinkUnavailable", "The card link is unavailable.");
+            BMachine.UI.Services.ToastNotificationService.Instance.ShowWarning(TrelloBaseMessage("cardLinkUnavailableToast", "The card link is unavailable."));
             return;
         }
 
@@ -481,8 +490,8 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
             try
             {
                 await clipboard.SetTextAsync(link);
-                StatusMessage = "Card link copied!";
-                BMachine.UI.Services.ToastNotificationService.Instance.ShowSuccess("Link kartu dicopy", link);
+                StatusMessage = TrelloBaseMessage("cardLinkCopied", "Card link copied!");
+                BMachine.UI.Services.ToastNotificationService.Instance.ShowSuccess(TrelloBaseMessage("cardLinkCopiedToast", "Card link copied."), link);
                 await LogActivity("System", "CopiedCardLink", link);
                 return;
             }
@@ -505,13 +514,13 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
             ps.Start();
             await ps.WaitForExitAsync();
             ps.Dispose();
-            StatusMessage = "Card link copied!";
-            BMachine.UI.Services.ToastNotificationService.Instance.ShowSuccess("Link kartu dicopy", link);
+            StatusMessage = TrelloBaseMessage("cardLinkCopied", "Card link copied!");
+            BMachine.UI.Services.ToastNotificationService.Instance.ShowSuccess(TrelloBaseMessage("cardLinkCopiedToast", "Card link copied."), link);
         }
         catch (Exception fallbackEx)
         {
-            StatusMessage = $"Copy link failed: {fallbackEx.Message}";
-            BMachine.UI.Services.ToastNotificationService.Instance.ShowError("Gagal copy link kartu.");
+            StatusMessage = TrelloBaseMessage("copyLinkFailed", "Could not copy the card link: {0}", fallbackEx.Message);
+            BMachine.UI.Services.ToastNotificationService.Instance.ShowError(TrelloBaseMessage("copyLinkFailedToast", "Could not copy the card link."));
         }
     }
 
@@ -523,21 +532,21 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
         var link = target?.Url ?? "";
         if (string.IsNullOrEmpty(link))
         {
-            StatusMessage = "Card link unavailable.";
-            BMachine.UI.Services.ToastNotificationService.Instance.ShowWarning("Card link tidak tersedia.");
+            StatusMessage = TrelloBaseMessage("cardLinkUnavailable", "The card link is unavailable.");
+            BMachine.UI.Services.ToastNotificationService.Instance.ShowWarning(TrelloBaseMessage("cardLinkUnavailableToast", "The card link is unavailable."));
             return;
         }
 
         try
         {
             _platformService.OpenUrl(link);
-            StatusMessage = "Opening card in browser...";
-            BMachine.UI.Services.ToastNotificationService.Instance.ShowInfo("Membuka kartu di browser", link);
+            StatusMessage = TrelloBaseMessage("openingCardInBrowser", "Opening the card in your browser…");
+            BMachine.UI.Services.ToastNotificationService.Instance.ShowInfo(TrelloBaseMessage("openingCardInBrowserToast", "Opening the card in your browser."), link);
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Open card failed: {ex.Message}";
-            BMachine.UI.Services.ToastNotificationService.Instance.ShowError("Gagal membuka browser.");
+            StatusMessage = TrelloBaseMessage("openCardFailed", "Could not open the card in your browser: {0}", ex.Message);
+            BMachine.UI.Services.ToastNotificationService.Instance.ShowError(TrelloBaseMessage("openCardFailedToast", "Could not open the card in your browser."));
         }
     }
 
@@ -641,7 +650,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
                 }
                 else
                 {
-                    StatusMessage = "Failed to send comment.";
+                    StatusMessage = TrelloBaseMessage("sendCommentFailed", "Could not send the comment.");
                 }
             }
 
@@ -649,7 +658,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Error sending comment: {ex.Message}";
+            StatusMessage = TrelloBaseMessage("sendCommentError", "Could not send the comment: {0}", ex.Message);
         }
     }
 
@@ -707,9 +716,17 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
         return string.IsNullOrWhiteSpace(text) ? md : text.TrimEnd() + "\n\n" + md;
     }
 
+    private long _commentsRequest;
+
     protected async Task LoadComments(string cardId)
                 {
-        if (Comments.Count == 0) IsLoadingComments = true;
+        var request = ++_commentsRequest;
+        if (_lastLoadedCommentsCardId != cardId)
+        {
+            Comments.Clear();
+            _lastLoadedCommentsCardId = null;
+        }
+        IsLoadingComments = Comments.Count == 0;
         
         try
         {
@@ -804,6 +821,8 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
                 fetchedComments.Add(comment);
             }
 
+            if (request != _commentsRequest || SelectedCard?.Id != cardId) return;
+            _lastLoadedCommentsCardId = cardId;
             // Sync/Merge Logic
             // 1. Remove comments that are no longer present
             var fetchedIds = new HashSet<string>(fetchedComments.Select(c => c.Id));
@@ -852,11 +871,11 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Error loading comments: {ex.Message}";
+            StatusMessage = TrelloBaseMessage("loadCommentsError", "Could not load comments: {0}", ex.Message);
         }
         finally
         {
-            IsLoadingComments = false;
+            if (request == _commentsRequest) IsLoadingComments = false;
         }
     }
 
@@ -944,19 +963,19 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
 
         return type switch
         {
-            "updateCard" when listBefore != "" && listAfter != "" => $"{who} moved this card from {listBefore} to {listAfter}",
-            "updateCard" when data.ValueKind == System.Text.Json.JsonValueKind.Object && data.TryGetProperty("closed", out _) => $"{who} archived/unarchived this card",
-            "updateCard" => $"{who} updated this card",
-            "copyCard" => $"{who} copied this card",
-            "moveCardToBoard" => $"{who} moved this card to another board",
-            "addMemberToCard" => $"{who} added {member} to this card",
-            "removeMemberFromCard" => $"{who} removed {member} from this card",
-            "addAttachmentToCard" => $"{who} added an attachment to this card",
-            "deleteAttachmentFromCard" => $"{who} removed an attachment from this card",
-            "addChecklistToCard" => $"{who} added a checklist to this card",
-            "updateCheckItemStateOnCard" => $"{who} completed \"{check}\" on this card",
-            "createCard" => $"{who} created this card",
-            _ => $"{who} {type}"
+            "updateCard" when listBefore != "" && listAfter != "" => TrelloMessage("activity.movedList", "{0} moved this card from {1} to {2}", who, listBefore, listAfter),
+            "updateCard" when data.ValueKind == System.Text.Json.JsonValueKind.Object && data.TryGetProperty("closed", out _) => TrelloMessage("activity.archiveToggle", "{0} archived or unarchived this card", who),
+            "updateCard" => TrelloMessage("activity.updatedCard", "{0} updated this card", who),
+            "copyCard" => TrelloMessage("activity.copiedCard", "{0} copied this card", who),
+            "moveCardToBoard" => TrelloMessage("activity.movedBoard", "{0} moved this card to another board", who),
+            "addMemberToCard" => TrelloMessage("activity.memberAdded", "{0} added {1} to this card", who, member),
+            "removeMemberFromCard" => TrelloMessage("activity.memberRemoved", "{0} removed {1} from this card", who, member),
+            "addAttachmentToCard" => TrelloMessage("activity.attachmentAdded", "{0} added an attachment to this card", who),
+            "deleteAttachmentFromCard" => TrelloMessage("activity.attachmentRemoved", "{0} removed an attachment from this card", who),
+            "addChecklistToCard" => TrelloMessage("activity.checklistAdded", "{0} added a checklist to this card", who),
+            "updateCheckItemStateOnCard" => TrelloMessage("activity.checkItemCompleted", "{0} completed \"{1}\" on this card", who, check),
+            "createCard" => TrelloMessage("activity.cardCreated", "{0} created this card", who),
+            _ => TrelloMessage("activity.unknown", "{0} {1}", who, type)
         };
     }
 
@@ -1001,12 +1020,12 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
             }
             else
             {
-                StatusMessage = "Failed to edit comment.";
+                StatusMessage = TrelloBaseMessage("editCommentFailed", "Could not save the comment.");
             }
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Error editing comment: {ex.Message}";
+            StatusMessage = TrelloBaseMessage("editCommentError", "Could not save the comment: {0}", ex.Message);
         }
     }
 
@@ -1033,12 +1052,12 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
             }
             else
             {
-                StatusMessage = "Failed to delete comment.";
+                StatusMessage = TrelloBaseMessage("deleteCommentFailed", "Could not delete the comment.");
             }
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Error deleting comment: {ex.Message}";
+            StatusMessage = TrelloBaseMessage("deleteCommentError", "Could not delete the comment: {0}", ex.Message);
         }
     }
 
@@ -1194,7 +1213,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
             var createRes = await client.PostAsync(createUrl, null);
             if (!createRes.IsSuccessStatusCode)
             {
-                 StatusMessage = "Failed to create duplicate checklist.";
+                 StatusMessage = TrelloBaseMessage("duplicateChecklistFailed", "Could not duplicate the checklist.");
                  return;
             }
             
@@ -1239,7 +1258,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Error duplicating: {ex.Message}";
+            StatusMessage = TrelloBaseMessage("duplicateChecklistError", "Could not duplicate the checklist: {0}", ex.Message);
         }
         finally
         {
@@ -1273,12 +1292,12 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
             }
             else
             {
-                StatusMessage = "Failed to delete checklist.";
+                StatusMessage = TrelloBaseMessage("deleteChecklistFailed", "Could not delete the checklist.");
             }
         }
         catch
         {
-             StatusMessage = "Error deleting checklist.";
+             StatusMessage = TrelloBaseMessage("deleteChecklistError", "Could not delete the checklist.");
         }
         finally
         {
@@ -1343,7 +1362,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
         catch (Exception ex)
         {
             // Offline / gagal: pertahankan data lama, jangan kosongkan panel.
-            if (!hasData) StatusMessage = $"Error loading checklists: {ex.Message}";
+            if (!hasData) StatusMessage = TrelloBaseMessage("loadChecklistsError", "Could not load checklists: {0}", ex.Message);
         }
         finally
         {
@@ -1460,6 +1479,52 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
     }
     
     [RelayCommand]
+    private async Task AddCheckItem(TrelloChecklist? checklist)
+    {
+        if (checklist == null || string.IsNullOrWhiteSpace(checklist.NewItemText)) return;
+        var name = checklist.NewItemText.Trim();
+        try
+        {
+            var apiKey = await _database.GetAsync<string>("Trello.ApiKey");
+            var token = await _database.GetAsync<string>("Trello.Token");
+            if (string.IsNullOrEmpty(apiKey) || string.IsNullOrEmpty(token)) return;
+
+            using var client = BMachine.UI.Services.TrelloRequestSecurity.CreateApiClient(apiKey, token);
+            var url = $"https://api.trello.com/1/checklists/{checklist.Id}/checkItems?name={Uri.EscapeDataString(name)}";
+            using var response = await client.PostAsync(url, null);
+            if (!response.IsSuccessStatusCode)
+            {
+                StatusMessage = TrelloBaseMessage("addChecklistItemFailed", "Could not add the checklist item.");
+                return;
+            }
+
+            var json = await response.Content.ReadAsStringAsync();
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            var id = doc.RootElement.TryGetProperty("id", out var idEl) ? idEl.GetString() ?? "" : "";
+            checklist.Items.Add(new TrelloChecklistItem { Id = id, Name = name, State = "incomplete" });
+            checklist.NewItemText = "";
+            checklist.RefreshProgress();
+            SyncSelectedCardChecklistBadge();
+            _lastChecklistsSyncUtc = DateTime.UtcNow;
+            await LogActivity("Checklist", "Added Item", $"{name} on {checklist.Name}");
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = TrelloBaseMessage("addChecklistItemError", "Could not add the checklist item: {0}", ex.Message);
+        }
+    }
+
+    [RelayCommand]
+    private async Task DuplicateChecklistQuick(TrelloChecklist? checklist)
+    {
+        if (checklist == null || SelectedCard == null) return;
+        SelectedSourceChecklist = checklist;
+        var userName = await _database.GetAsync<string>("User.Name") ?? "";
+        DuplicateChecklistName = $"#EDITING {userName.ToUpperInvariant()}";
+        await DuplicateChecklist();
+    }
+
+    [RelayCommand]
     private async Task ToggleCheckItem(TrelloChecklistItem item)
     {
         if (item == null || SelectedCard == null) return;
@@ -1476,7 +1541,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
              if (!response.IsSuccessStatusCode)
              {
                  item.IsChecked = !item.IsChecked; 
-                 StatusMessage = "Failed to update item state.";
+                 StatusMessage = TrelloBaseMessage("updateChecklistItemFailed", "Could not update the checklist item.");
              }
               else
               {
@@ -1599,7 +1664,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Error loading attachments: {ex.Message}";
+            StatusMessage = TrelloBaseMessage("loadAttachmentsError", "Could not load attachments: {0}", ex.Message);
         }
         finally
         {
@@ -1620,7 +1685,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
             var bytes = await BMachine.UI.Services.TrelloRequestSecurity.DownloadMediaAsync(card.CoverUrl, apiKey, token);
             if (bytes is null)
             {
-                StatusMessage = "Cover image unavailable.";
+                StatusMessage = TrelloBaseMessage("coverUnavailable", "The cover image is unavailable.");
                 return;
             }
 
@@ -1630,7 +1695,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusMessage = "Cover image unavailable.";
+            StatusMessage = TrelloBaseMessage("coverUnavailable", "The cover image is unavailable.");
             System.Diagnostics.Debug.WriteLine($"[LoadCardCover] {ex.GetType().Name}");
         }
     }
@@ -1659,7 +1724,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
         if (att == null) return;
         if (!BMachine.UI.Services.TrelloRequestSecurity.TryNormalizeMediaUri(att.Url, out var safeUri))
         {
-            StatusMessage = "Attachment link is unavailable.";
+            StatusMessage = TrelloBaseMessage("attachmentLinkUnavailable", "The attachment link is unavailable.");
             return;
         }
 
@@ -1687,7 +1752,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
                 catch (Exception ex)
                 {
                     System.Diagnostics.Debug.WriteLine($"[Lightbox] {ex.GetType().Name}");
-                    StatusMessage = "Could not open image.";
+                    StatusMessage = TrelloBaseMessage("openImageFailed", "Could not open the image.");
                 }
             });
         }
@@ -1725,13 +1790,13 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
             if (data is null) throw new InvalidOperationException("Attachment could not be downloaded safely.");
 
             await System.IO.File.WriteAllBytesAsync(filePath, data);
-            StatusMessage = $"Downloaded: {fileName}";
+            StatusMessage = TrelloBaseMessage("downloaded", "Downloaded: {0}", fileName);
             await LogActivity("Attachment", "Downloaded", $"{fileName} from {SelectedCard.Name}");
             _platformService.RevealFileInExplorer(filePath);
         }
         catch (Exception ex)
         {
-            StatusMessage = "Download failed. Verify the attachment is available.";
+            StatusMessage = TrelloBaseMessage("downloadFailed", "Download failed. Check that the attachment is still available.");
             System.Diagnostics.Debug.WriteLine($"[DownloadAttachment] {ex.GetType().Name}");
         }
         finally
@@ -1877,6 +1942,34 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
         }
     }
 
+    internal string? DefaultMoveBoardId { get; set; }
+
+    /// <summary>
+    /// Saat field board difokuskan dan yang terpilih adalah board default dari pengaturan,
+    /// kosongkan pilihan + teks supaya user bisa langsung mengetik board tujuan lain.
+    /// </summary>
+    public void BeginMoveBoardSearch()
+    {
+        if (SelectedMoveBoard == null || SelectedMoveBoard.Id != DefaultMoveBoardId) return;
+        SelectedMoveBoard = null;
+        MoveBoardSearchText = "";
+        MoveListSearchText = "";
+    }
+
+    /// <summary>Jika user keluar dari field tanpa memilih board, pulihkan board default pengaturan.</summary>
+    public void RestoreDefaultMoveBoardIfUnselected()
+    {
+        if (SelectedMoveBoard != null) return;
+        var fallback = AvailableBoards.FirstOrDefault(board => board.Id == DefaultMoveBoardId);
+        if (fallback == null)
+        {
+            MoveBoardSearchText = "";
+            return;
+        }
+        SelectedMoveBoard = fallback;
+        MoveBoardSearchText = fallback.Name;
+    }
+
     [RelayCommand]
     private void ClearMoveBoard()
     {
@@ -1943,7 +2036,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
          }
          catch(Exception ex) 
          {
-             StatusMessage = $"Error moving card: {ex.Message}";
+             StatusMessage = TrelloBaseMessage("moveCardError", "Could not move the card: {0}", ex.Message);
              return false;
          }
     }
@@ -1990,7 +2083,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
             
             if (matchedList != null) 
             {
-                return await DataMoveCard(card, qcBoardId, matchedList.Id, $"Moved to QC: {matchedList.Name}");
+                return await DataMoveCard(card, qcBoardId, matchedList.Id, TrelloBaseMessage("movedToQc", "Moved to QC: {0}", matchedList.Name));
             }
             return false;
         }
@@ -2030,6 +2123,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
             var apiKey = await _database.GetAsync<string>("Trello.ApiKey");
             var token = await _database.GetAsync<string>("Trello.Token");
             var qcBoardId = await _database.GetAsync<string>("Trello.QcBoardId");
+            DefaultMoveBoardId = string.IsNullOrWhiteSpace(qcBoardId) ? null : qcBoardId;
             
             if (string.IsNullOrEmpty(apiKey) || string.IsNullOrEmpty(token)) return;
 
@@ -2056,12 +2150,13 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
                 if (match != null)
                 {
                     SelectedMoveBoard = match;
+                    MoveBoardSearchText = match.Name;
                 }
             }
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Error loading boards: {ex.Message}";
+            StatusMessage = TrelloBaseMessage("loadBoardsError", "Could not load boards: {0}", ex.Message);
         }
         finally
         {
@@ -2100,7 +2195,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            if (loadVersion == _moveListsLoadVersion) StatusMessage = $"Error loading lists: {ex.Message}";
+            if (loadVersion == _moveListsLoadVersion) StatusMessage = TrelloBaseMessage("loadListsError", "Could not load lists: {0}", ex.Message);
         }
         finally
         {
@@ -2129,7 +2224,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
                  
                  foreach(var card in selectedCards)
                  {
-                     StatusMessage = $"Moving {card.Name} ({successCount + 1}/{total})...";
+                     StatusMessage = TrelloBaseMessage("movingCardProgress", "Moving {0} ({1}/{2})…", card.Name, successCount + 1, total);
                      // pass isBatchMode = true to prevent panel from closing and data from clearing
                      bool success = await DataMoveCard(card, SelectedMoveBoard.Id, SelectedMoveList.Id, "", true);
                      if (success) successCount++;
@@ -2138,20 +2233,20 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
                  // Cache name BEFORE closing panel (which clears SelectedMoveList)
                  var targetListName = SelectedMoveList.Name;
                  CloseMovePanel();
-                 StatusMessage = $"Moved {successCount} of {total} cards to {targetListName}";
+                 StatusMessage = TrelloBaseMessage("batchMoveComplete", "Moved {0} of {1} cards to {2}.", successCount, total, targetListName);
                  HasSelectedCards = false; // Reset selection visibility
                  HasSelectedManualCards = false;
                  RequestRefresh(); // Auto refresh
              }
              else if (SelectedCard != null)
              {
-                 await DataMoveCard(SelectedCard, SelectedMoveBoard.Id, SelectedMoveList.Id, $"Moved to {SelectedMoveList.Name}", false);
+                 await DataMoveCard(SelectedCard, SelectedMoveBoard.Id, SelectedMoveList.Id, TrelloBaseMessage("movedToList", "Moved to {0}.", SelectedMoveList.Name), false);
                  RequestRefresh(); // Auto refresh
              }
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Batch move failed: {ex.Message}";
+            StatusMessage = TrelloBaseMessage("batchMoveFailed", "Could not move the selected cards: {0}", ex.Message);
         }
         finally
         {
@@ -2177,12 +2272,12 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
             var response = await client.PutAsync(url, null);
             if (!response.IsSuccessStatusCode)
             {
-                StatusMessage = $"Failed to update pos: {response.StatusCode}";
+                StatusMessage = TrelloBaseMessage("updatePositionFailed", "Could not update the card position: {0}", response.StatusCode);
             }
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Pos Update Error: {ex.Message}";
+            StatusMessage = TrelloBaseMessage("updatePositionError", "Could not update the card position: {0}", ex.Message);
         }
     }
 
@@ -2427,7 +2522,7 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-             StatusMessage = $"Parse Error: {ex.Message}";
+             StatusMessage = TrelloBaseMessage("parseCardsError", "Could not read the card data: {0}", ex.Message);
         }
 
         return results;
@@ -2521,5 +2616,135 @@ public abstract partial class BaseTrelloListViewModel : ObservableObject
         {
             return false;
         }
+    }
+
+    // --- Context menu actions & in-card search ---
+    [RelayCommand]
+    protected async Task DuplicateChecklistForCard(TrelloCard? card)
+    {
+        if (card == null) return;
+        try
+        {
+            SelectedCard = card;
+            await SyncChecklists(card.Id);
+            var source = Checklists.FirstOrDefault(c => !c.Name.StartsWith("#EDITING", StringComparison.OrdinalIgnoreCase))
+                         ?? Checklists.FirstOrDefault();
+            if (source == null)
+            {
+                StatusMessage = TrelloBaseMessage("noChecklistToDuplicate", "There is no checklist to duplicate.");
+                return;
+            }
+            var userName = await _database.GetAsync<string>("User.Name") ?? "";
+            SelectedSourceChecklist = source;
+            DuplicateChecklistName = $"#EDITING {userName.ToUpperInvariant()}";
+            await DuplicateChecklist();
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = TrelloBaseMessage("duplicateChecklistContextError", "Could not duplicate the checklist: {0}", ex.Message);
+        }
+    }
+
+    [RelayCommand]
+    protected async Task StartBatchMoveForCard(TrelloCard? card)
+    {
+        if (card == null) return;
+        if (!card.IsSelected)
+        {
+            foreach (var c in Cards) c.IsSelected = false;
+            card.IsSelected = true;
+        }
+        SelectionChanged();
+        if (Cards.Any(c => c.IsSelected)) await ShowBatchMovePanel();
+    }
+
+    [ObservableProperty] private bool _isCardSearchOpen;
+    [ObservableProperty] private string _cardSearchText = "";
+    [ObservableProperty] private string _cardSearchStatus = "";
+
+    private readonly List<string> _cardSearchSections = new();
+    private int _cardSearchSectionIndex;
+
+    partial void OnCardSearchTextChanged(string value) => RefreshCardSearch();
+
+    [RelayCommand]
+    private void ToggleCardSearch()
+    {
+        IsCardSearchOpen = !IsCardSearchOpen;
+        if (!IsCardSearchOpen)
+        {
+            CardSearchText = "";
+            CardSearchStatus = "";
+        }
+    }
+
+    [RelayCommand]
+    private void CloseCardSearch()
+    {
+        IsCardSearchOpen = false;
+        CardSearchText = "";
+        CardSearchStatus = "";
+    }
+
+    public void RefreshCardSearch()
+    {
+        _cardSearchSections.Clear();
+        _cardSearchSectionIndex = 0;
+        var q = CardSearchText?.Trim() ?? "";
+        if (string.IsNullOrEmpty(q) || SelectedCard == null)
+        {
+            CardSearchStatus = "";
+            return;
+        }
+
+        bool Has(string? text) => !string.IsNullOrEmpty(text) && text.Contains(q, StringComparison.OrdinalIgnoreCase);
+        int CountIn(string? text)
+        {
+            if (string.IsNullOrEmpty(text)) return 0;
+            int n = 0, i = 0;
+            while ((i = text.IndexOf(q, i, StringComparison.OrdinalIgnoreCase)) >= 0) { n++; i += q.Length; }
+            return n;
+        }
+
+        var parts = new List<string>();
+        int total = 0;
+        int descCount = CountIn(SelectedCard.Description);
+        if (descCount > 0) { _cardSearchSections.Add("Description"); parts.Add(TrelloBaseMessage("searchDescription", "Description ({0})", descCount)); total += descCount; }
+        int titleCount = CountIn(SelectedCard.Name);
+        if (titleCount > 0) { parts.Add(TrelloBaseMessage("searchTitle", "Title ({0})", titleCount)); total += titleCount; }
+        int commentCount = Comments.Sum(c => CountIn(c.Text) + CountIn(c.ActivityText));
+        if (commentCount > 0) { _cardSearchSections.Add("Comments"); parts.Add(TrelloBaseMessage("searchComments", "Comments ({0})", commentCount)); total += commentCount; }
+        int checklistCount = Checklists.Sum(cl => CountIn(cl.Name) + cl.Items.Sum(it => CountIn(it.Name)));
+        if (checklistCount > 0) { _cardSearchSections.Add("Checklist"); parts.Add(TrelloBaseMessage("searchChecklists", "Checklists ({0})", checklistCount)); total += checklistCount; }
+        int attCount = Attachments.Sum(a => CountIn(a.Name));
+        if (attCount > 0) { _cardSearchSections.Add("Attachments"); parts.Add(TrelloBaseMessage("searchAttachments", "Attachments ({0})", attCount)); total += attCount; }
+
+        CardSearchStatus = total == 0 ? TrelloBaseMessage("searchNoResults", "No results.") : TrelloBaseMessage("searchResults", "{0} matches — {1}", total, string.Join(", ", parts));
+    }
+
+    [RelayCommand]
+    private async Task NextCardSearchResult()
+    {
+        RefreshCardSearch();
+        if (SelectedCard == null || _cardSearchSections.Count == 0) return;
+        var section = _cardSearchSections[_cardSearchSectionIndex % _cardSearchSections.Count];
+        _cardSearchSectionIndex++;
+        switch (section)
+        {
+            case "Comments":
+                await ShowComments(SelectedCard);
+                break;
+            case "Checklist":
+                await ShowChecklists(SelectedCard);
+                break;
+            case "Attachments":
+                await ShowAttachments(SelectedCard);
+                break;
+            default:
+                CloseAllSidePanels();
+                IsDetailPanelOpen = true;
+                break;
+        }
+        CardSearchStatus = TrelloBaseMessage("searchSectionPosition", "→ {0} ({1}/{2})", section, _cardSearchSectionIndex, _cardSearchSections.Count);
     }
 }

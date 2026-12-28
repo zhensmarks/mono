@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+<UserControl xmlns:loc="using:BMachine.UI.Localization" xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -73,10 +73,12 @@
             <Setter Property="IsHitTestVisible" Value="True"/>
         </Style>
 
-        <!-- Address box: fixed height, must NOT grow on focus -->
+        <!-- Two-line address viewport stays finite; longer content scrolls. -->
         <Style Selector="TextBox.autoExpand">
-            <Setter Property="MinHeight" Value="36"/>
-            <Setter Property="MaxHeight" Value="36"/>
+            <Setter Property="MinHeight" Value="56"/>
+            <Setter Property="MaxHeight" Value="56"/>
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto"/>
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
         </Style>
 
         <!-- DOC TAB STRIP: chip kotak kecil bernomor (1, 2, 3, +) -->
@@ -116,73 +118,85 @@
         <!-- ========================================== -->
         <!-- 1. SIDEBAR LAYOUT (Default, Non-Floating)  -->
         <!-- ========================================== -->
-        <Grid Grid.Row="0" IsVisible="{Binding !BatchVM.IsDocFloating}" RowDefinitions="Auto, *" Margin="10,0,10,0">
+        <!-- Sidebar layout scrolls when the dock is too short, so the logo row
+             and the tab chip strip never overlap. -->
+        <ScrollViewer Grid.Row="0"
+                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <!-- Visibility lives on the content grid (inside the ScrollViewer):
+                 an invisible ScrollViewer never applies its template, which would
+                 leave this subtree visually detached from the panel. -->
+            <Grid IsVisible="{Binding !BatchVM.IsDocFloating}">
+            <Grid RowDefinitions="Auto, Auto" Margin="10,0,10,0">
             <StackPanel Grid.Row="0" Spacing="6" Margin="0,10,0,10">
-                <Grid ColumnDefinitions="*, Auto, Auto, Auto, Auto">
-                        <TextBlock Grid.Column="0" Text="INSTAN REDAKSI" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center"/>
-                        <Button Grid.Column="1" Classes="docTool" Click="OnOpenDocSettingsClick" ToolTip.Tip="Pengaturan Teks DOC (Nama &amp; Alamat yang dicari)"
+                <Grid ColumnDefinitions="*, Auto, Auto, Auto">
+                        <TextBlock Grid.Column="0" Text="{loc:Loc Key=doc.header}" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center"/>
+                        <Button Grid.Column="1" Classes="docTool" Click="OnOpenDocSettingsClick" ToolTip.Tip="{loc:Loc Key=doc.settings.tip}"
                                 Margin="0,0,4,0">
                             <PathIcon Data="{StaticResource IconSettings}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
                         </Button>
-                        <Button Grid.Column="2" Classes="docTool" Command="{Binding BatchVM.ToggleDocFloatingCommand}" ToolTip.Tip="Buka di Jendela Baru / Pop Out"
-                                Margin="0,0,4,0">
-                            <PathIcon Data="{StaticResource IconExternalLink}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                        </Button>
-                        <Button Grid.Column="3" Classes="docTool" Command="{Binding BatchVM.ToggleSecondLogoCommand}" ToolTip.Tip="Tambah / Hapus Logo Alternatif"
+                        <Button Grid.Column="2" Classes="docTool" Command="{Binding BatchVM.ToggleSecondLogoCommand}" ToolTip.Tip="{loc:Loc Key=doc.logo.alternate.tip}"
                                 Margin="0,0,4,0">
                             <PathIcon Data="{StaticResource IconCirclePlus}" Width="14" Height="14" Foreground="{DynamicResource AccentBlueBrush}"/>
                         </Button>
-                        <Button Grid.Column="4" Command="{Binding BatchVM.ResetDocCommand}" ToolTip.Tip="Reset Semua (Nama, Alamat, Logo)"
+                        <Button Grid.Column="3" Command="{Binding BatchVM.ResetDocCommand}" ToolTip.Tip="{loc:Loc Key=doc.reset.tip}"
                                 Classes="docTool danger">
                             <PathIcon Data="{StaticResource IconTrash}" Width="14" Height="14" Foreground="{DynamicResource ButtonDangerForegroundBrush}"/>
                         </Button>
                     </Grid>
                     
             <Grid Classes="hoverGroup">
-                <TextBox Classes="docField" Text="{Binding BatchVM.SchoolName, Mode=TwoWay}" Watermark="Nama Kelompok / Sekolah" FontSize="12" CornerRadius="{DynamicResource RadiusSm}" Padding="6,6,40,6" Margin="0" VerticalAlignment="Stretch"/>
+                <TextBox Classes="docField" Text="{Binding BatchVM.SchoolName, Mode=TwoWay}" Watermark="{loc:Loc Key=doc.school.watermark}" FontSize="12" CornerRadius="{DynamicResource RadiusSm}" Padding="6,6,40,6" Margin="0" VerticalAlignment="Stretch"/>
                 <StackPanel Classes="hoverActions" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="4" Margin="0,0,4,0">
-                    <Button Classes="iconBtn" Command="{Binding BatchVM.PasteTextFromPSCommand}" CommandParameter="name" ToolTip.Tip="Ambil Teks dari Layer Photoshop">
+                    <Button Classes="iconBtn" Command="{Binding BatchVM.PasteTextFromPSCommand}" CommandParameter="name" ToolTip.Tip="{loc:Loc Key=doc.paste.photoshop.tip}">
                         <PathIcon Data="{StaticResource IconClipboard}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
                     </Button>
-                    <Button Classes="iconBtn" Command="{Binding BatchVM.CopySchoolNameCommand}" ToolTip.Tip="Copy Nama">
+                    <Button Classes="iconBtn sakugaNativeCopy" Command="{Binding BatchVM.CopySchoolNameCommand}" ToolTip.Tip="{loc:Loc Key=doc.copy.name.tip}">
                         <PathIcon Data="{StaticResource IconCopy}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
                     </Button>
                 </StackPanel>
             </Grid>
 
             <Grid Classes="hoverGroup">
-                <TextBox Classes="autoExpand docField" Text="{Binding BatchVM.SchoolAddress, Mode=TwoWay}" Watermark="Alamat Lengkap" FontSize="12" CornerRadius="{DynamicResource RadiusSm}" AcceptsReturn="True" TextWrapping="Wrap" Padding="6,6,40,6" Margin="0" VerticalAlignment="Stretch"/>
+                <TextBox Classes="docField" Text="{Binding BatchVM.SchoolAddress, Mode=TwoWay}" Watermark="{loc:Loc Key=doc.address.watermark}" FontSize="12" CornerRadius="{DynamicResource RadiusSm}" TextWrapping="NoWrap" Padding="6,6,40,6" Margin="0" VerticalAlignment="Stretch"/>
                 <StackPanel Classes="hoverActions" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0" Spacing="4">
-                    <Button Classes="iconBtn" Command="{Binding BatchVM.PasteTextFromPSCommand}" CommandParameter="address" ToolTip.Tip="Ambil Teks dari Layer Photoshop">
+                    <Button Classes="iconBtn" Command="{Binding BatchVM.PasteTextFromPSCommand}" CommandParameter="address" ToolTip.Tip="{loc:Loc Key=doc.paste.photoshop.tip}">
                         <PathIcon Data="{StaticResource IconClipboard}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
                     </Button>
-                    <Button Classes="iconBtn" Command="{Binding BatchVM.CopySchoolAddressCommand}" ToolTip.Tip="Copy Alamat">
+                    <Button Classes="iconBtn sakugaNativeCopy" Command="{Binding BatchVM.CopySchoolAddressCommand}" ToolTip.Tip="{loc:Loc Key=doc.copy.address.tip}">
                         <PathIcon Data="{StaticResource IconCopy}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
                     </Button>
                 </StackPanel>
             </Grid>
         </StackPanel>
         
-        <Grid Grid.Row="1">
+        <Grid Grid.Row="1" Margin="0,0,0,8">
             <!-- SLOT 1 ONLY -->
             <Grid ColumnDefinitions="*" IsVisible="{Binding !BatchVM.IsSecondLogoVisible}">
                 <Grid Grid.Column="0" Classes="hoverGroup">
-                    <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Padding="4" MinHeight="100"
-                            Classes="logoDrop" Focusable="True" DragDrop.AllowDrop="True" DragDrop.Drop="OnLogo1Drop" DragDrop.DragOver="OnDragOver" ToolTip.Tip="Logo Utama (Drag &amp; Drop)">
-                         <Grid>
-                             <TextBlock Text="[Logo Utama]&#xa;Drop Di Sini" TextAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding BatchVM.SchoolLogoImage, Converter={x:Static ObjectConverters.IsNull}}"/>
-                             <Image Source="{Binding BatchVM.SchoolLogoImage}" Stretch="Uniform" Margin="4"/>
-                         </Grid>
+                    <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Padding="6" MinHeight="48" VerticalAlignment="Center"
+                            Classes="logoDrop" Focusable="True" DragDrop.AllowDrop="True" DragDrop.Drop="OnLogo1Drop" DragDrop.DragOver="OnDragOver" ToolTip.Tip="{loc:Loc Key=doc.logo.drag}">
+                        <Grid ColumnDefinitions="Auto,*" VerticalAlignment="Center">
+                            <Border Grid.Column="0" Width="46" Height="46" CornerRadius="{DynamicResource RadiusXs}" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" ClipToBounds="True" VerticalAlignment="Center">
+                                <Grid>
+                                    <TextBlock Text="+" FontSize="16" TextAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding BatchVM.SchoolLogoImage, Converter={x:Static ObjectConverters.IsNull}}"/>
+                                    <Image Source="{Binding BatchVM.SchoolLogoImage}" Stretch="Uniform" Margin="3"/>
+                                </Grid>
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center" Spacing="2">
+                                <TextBlock Text="{loc:Loc Key=doc.logo.primary}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{loc:Loc Key=doc.logo.dragpaste}" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}" Opacity="0.65" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </Grid>
                     </Border>
                     <Border Classes="hoverActions" Background="{DynamicResource HoverOverlayBrush}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
-                            <Button Classes="logoAction" Command="{Binding BatchVM.PasteLogoCommand}" CommandParameter="1" ToolTip.Tip="Paste Logo"  Padding="6" CornerRadius="{DynamicResource RadiusXs}" Cursor="Hand">
+                            <Button Classes="logoAction" Command="{Binding BatchVM.PasteLogoCommand}" CommandParameter="1" ToolTip.Tip="{loc:Loc Key=doc.logo.paste}" Padding="6" CornerRadius="{DynamicResource RadiusXs}" Cursor="Hand">
                                 <PathIcon Data="{StaticResource IconClipboard}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
                             </Button>
-                            <Button Classes="logoAction" Command="{Binding BatchVM.CopySchoolLogoCommand}" CommandParameter="1" ToolTip.Tip="Copy Logo"  Padding="6" CornerRadius="{DynamicResource RadiusXs}" Cursor="Hand">
+                            <Button Classes="logoAction sakugaNativeCopy" Command="{Binding BatchVM.CopySchoolLogoCommand}" CommandParameter="1" ToolTip.Tip="{loc:Loc Key=doc.logo.copy}" Padding="6" CornerRadius="{DynamicResource RadiusXs}" Cursor="Hand">
                                 <PathIcon Data="{StaticResource IconCopy}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
                             </Button>
-                            <Button Classes="logoAction" Command="{Binding BatchVM.SendLogoToPhotoshopCommand}" CommandParameter="1" ToolTip.Tip="Kirim ke Photoshop"  Padding="6" CornerRadius="{DynamicResource RadiusXs}" Cursor="Hand">
+                            <Button Classes="logoAction" Command="{Binding BatchVM.SendLogoToPhotoshopCommand}" CommandParameter="1" ToolTip.Tip="{loc:Loc Key=doc.logo.send.photoshop}" Padding="6" CornerRadius="{DynamicResource RadiusXs}" Cursor="Hand">
                                 <PathIcon Data="{StaticResource IconSend}" Width="14" Height="14" Foreground="{DynamicResource AccentBlueBrush}"/>
                             </Button>
                         </StackPanel>
@@ -193,52 +207,70 @@
             <!-- 2 Column Mode -->
             <Grid ColumnDefinitions="*,10,*" IsVisible="{Binding BatchVM.IsSecondLogoVisible}">
                 <Grid Grid.Column="0" Classes="hoverGroup">
-                    <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Padding="4" MinHeight="80"
-                            Classes="logoDrop" Focusable="True" DragDrop.AllowDrop="True" DragDrop.Drop="OnLogo1Drop" DragDrop.DragOver="OnDragOver" ToolTip.Tip="Logo 1 (Drag &amp; Drop)">
-                         <Grid>
-                             <TextBlock Text="[Logo Utama]&#xa;Drop Di Sini" TextAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding BatchVM.SchoolLogoImage, Converter={x:Static ObjectConverters.IsNull}}"/>
-                             <Image Source="{Binding BatchVM.SchoolLogoImage}" Stretch="Uniform" Margin="4"/>
-                         </Grid>
+                    <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Padding="6" MinHeight="46" VerticalAlignment="Center"
+                            Classes="logoDrop" Focusable="True" DragDrop.AllowDrop="True" DragDrop.Drop="OnLogo1Drop" DragDrop.DragOver="OnDragOver" ToolTip.Tip="{loc:Loc Key=doc.logo.drag}">
+                        <Grid ColumnDefinitions="Auto,*" VerticalAlignment="Center">
+                            <Border Grid.Column="0" Width="46" Height="46" CornerRadius="{DynamicResource RadiusXs}" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" ClipToBounds="True" VerticalAlignment="Center">
+                                <Grid>
+                                    <TextBlock Text="+" FontSize="16" TextAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding BatchVM.SchoolLogoImage, Converter={x:Static ObjectConverters.IsNull}}"/>
+                                    <Image Source="{Binding BatchVM.SchoolLogoImage}" Stretch="Uniform" Margin="3"/>
+                                </Grid>
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center" Spacing="2">
+                                <TextBlock Text="{loc:Loc Key=doc.logo.1}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{loc:Loc Key=doc.logo.dragpaste}" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}" Opacity="0.65" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </Grid>
                     </Border>
                     <Border Classes="hoverActions" Background="{DynamicResource HoverOverlayBrush}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4">
-                            <Button Classes="logoAction" Command="{Binding BatchVM.PasteLogoCommand}" CommandParameter="1" ToolTip.Tip="Paste Logo 1"  Padding="6" CornerRadius="{DynamicResource RadiusXs}" Cursor="Hand">
+                            <Button Classes="logoAction" Command="{Binding BatchVM.PasteLogoCommand}" CommandParameter="1" ToolTip.Tip="{loc:Loc Key=doc.logo.paste}" Padding="6" CornerRadius="{DynamicResource RadiusXs}" Cursor="Hand">
                                 <PathIcon Data="{StaticResource IconClipboard}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
                             </Button>
-                            <Button Classes="logoAction" Command="{Binding BatchVM.CopySchoolLogoCommand}" CommandParameter="1" ToolTip.Tip="Copy Logo 1"  Padding="6" CornerRadius="{DynamicResource RadiusXs}" Cursor="Hand">
+                            <Button Classes="logoAction sakugaNativeCopy" Command="{Binding BatchVM.CopySchoolLogoCommand}" CommandParameter="1" ToolTip.Tip="{loc:Loc Key=doc.logo.copy}" Padding="6" CornerRadius="{DynamicResource RadiusXs}" Cursor="Hand">
                                 <PathIcon Data="{StaticResource IconCopy}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
                             </Button>
-                            <Button Classes="logoAction" Command="{Binding BatchVM.SendLogoToPhotoshopCommand}" CommandParameter="1" ToolTip.Tip="Kirim ke Photoshop (Logo 1)"  Padding="6" CornerRadius="{DynamicResource RadiusXs}" Cursor="Hand">
+                            <Button Classes="logoAction" Command="{Binding BatchVM.SendLogoToPhotoshopCommand}" CommandParameter="1" ToolTip.Tip="{loc:Loc Key=doc.logo.send.photoshop}" Padding="6" CornerRadius="{DynamicResource RadiusXs}" Cursor="Hand">
                                 <PathIcon Data="{StaticResource IconSend}" Width="14" Height="14" Foreground="{DynamicResource AccentBlueBrush}"/>
                             </Button>
                         </StackPanel>
                     </Border>
                 </Grid>
                 <Grid Grid.Column="2" Classes="hoverGroup">
-                    <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Padding="4" MinHeight="80"
-                            Classes="logoDrop" Focusable="True" DragDrop.AllowDrop="True" DragDrop.Drop="OnLogo2Drop" DragDrop.DragOver="OnDragOver" ToolTip.Tip="Logo 2 (Drag &amp; Drop)">
-                         <Grid>
-                             <TextBlock Text="[Logo Alternatif]&#xa;Drop Di Sini" TextAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding BatchVM.SchoolLogoImage2, Converter={x:Static ObjectConverters.IsNull}}"/>
-                             <Image Source="{Binding BatchVM.SchoolLogoImage2}" Stretch="Uniform" Margin="4"/>
-                         </Grid>
+                    <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Padding="6" MinHeight="46" VerticalAlignment="Center"
+                            Classes="logoDrop" Focusable="True" DragDrop.AllowDrop="True" DragDrop.Drop="OnLogo2Drop" DragDrop.DragOver="OnDragOver" ToolTip.Tip="{loc:Loc Key=doc.logo.drag}">
+                        <Grid ColumnDefinitions="Auto,*" VerticalAlignment="Center">
+                            <Border Grid.Column="0" Width="46" Height="46" CornerRadius="{DynamicResource RadiusXs}" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" ClipToBounds="True" VerticalAlignment="Center">
+                                <Grid>
+                                    <TextBlock Text="+" FontSize="16" TextAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding BatchVM.SchoolLogoImage2, Converter={x:Static ObjectConverters.IsNull}}"/>
+                                    <Image Source="{Binding BatchVM.SchoolLogoImage2}" Stretch="Uniform" Margin="3"/>
+                                </Grid>
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center" Spacing="2">
+                                <TextBlock Text="{loc:Loc Key=doc.logo.2}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{loc:Loc Key=doc.logo.dragpaste}" FontSize="9" Foreground="{DynamicResource TextSecondaryBrush}" Opacity="0.65" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </Grid>
                     </Border>
                     <Border Classes="hoverActions" Background="{DynamicResource HoverOverlayBrush}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4">
-                            <Button Classes="logoAction" Command="{Binding BatchVM.PasteLogoCommand}" CommandParameter="2" ToolTip.Tip="Paste Logo 2"  Padding="6" CornerRadius="{DynamicResource RadiusXs}" Cursor="Hand">
+                            <Button Classes="logoAction" Command="{Binding BatchVM.PasteLogoCommand}" CommandParameter="2" ToolTip.Tip="{loc:Loc Key=doc.logo.paste}" Padding="6" CornerRadius="{DynamicResource RadiusXs}" Cursor="Hand">
                                 <PathIcon Data="{StaticResource IconClipboard}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
                             </Button>
-                            <Button Classes="logoAction" Command="{Binding BatchVM.CopySchoolLogoCommand}" CommandParameter="2" ToolTip.Tip="Copy Logo 2"  Padding="6" CornerRadius="{DynamicResource RadiusXs}" Cursor="Hand">
+                            <Button Classes="logoAction sakugaNativeCopy" Command="{Binding BatchVM.CopySchoolLogoCommand}" CommandParameter="2" ToolTip.Tip="{loc:Loc Key=doc.logo.copy}" Padding="6" CornerRadius="{DynamicResource RadiusXs}" Cursor="Hand">
                                 <PathIcon Data="{StaticResource IconCopy}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
                             </Button>
-                            <Button Classes="logoAction" Command="{Binding BatchVM.SendLogoToPhotoshopCommand}" CommandParameter="2" ToolTip.Tip="Kirim ke Photoshop (Logo 2)"  Padding="6" CornerRadius="{DynamicResource RadiusXs}" Cursor="Hand">
+                            <Button Classes="logoAction" Command="{Binding BatchVM.SendLogoToPhotoshopCommand}" CommandParameter="2" ToolTip.Tip="{loc:Loc Key=doc.logo.send.photoshop}" Padding="6" CornerRadius="{DynamicResource RadiusXs}" Cursor="Hand">
                                 <PathIcon Data="{StaticResource IconSend}" Width="14" Height="14" Foreground="{DynamicResource AccentBlueBrush}"/>
                             </Button>
                         </StackPanel>
                     </Border>
                 </Grid>
             </Grid>
-            </Grid>
         </Grid>
+        </Grid>
+        </Grid>
+        </ScrollViewer>
 
         <!-- ========================================== -->
         <!-- 2. FLOATING LAYOUT (Minimalist Hover)      -->
@@ -256,18 +288,18 @@
                         <!-- SLOT 1 -->
                         <Grid Classes="hoverGroup">
                             <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Padding="4" Width="90" Height="90"
-                                    Classes="logoDrop" Focusable="True" DragDrop.AllowDrop="True" DragDrop.Drop="OnLogo1Drop" DragDrop.DragOver="OnDragOver" ToolTip.Tip="Logo Utama (Drag &amp; Drop)">
+                                    Classes="logoDrop" Focusable="True" DragDrop.AllowDrop="True" DragDrop.Drop="OnLogo1Drop" DragDrop.DragOver="OnDragOver" ToolTip.Tip="{loc:Loc Key=doc.logo.drag}">
                                  <Grid>
-                                     <TextBlock Text="[Logo 1]" TextAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding BatchVM.SchoolLogoImage, Converter={x:Static ObjectConverters.IsNull}}"/>
+                                     <TextBlock Text="{loc:Loc Key=doc.logo.primary.placeholder}" TextAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding BatchVM.SchoolLogoImage, Converter={x:Static ObjectConverters.IsNull}}"/>
                                      <Image Source="{Binding BatchVM.SchoolLogoImage}" Stretch="Uniform" Margin="4"/>
                                  </Grid>
                             </Border>
                             <Border Classes="hoverActions" Background="{DynamicResource HoverOverlayBrush}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
                                 <StackPanel Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="2">
-                                    <Button Classes="logoAction" Command="{Binding BatchVM.PasteLogoCommand}" CommandParameter="1" ToolTip.Tip="Paste Logo 1"  Padding="4" CornerRadius="{DynamicResource RadiusXs}" Cursor="Hand">
+                                    <Button Classes="logoAction" Command="{Binding BatchVM.PasteLogoCommand}" CommandParameter="1" ToolTip.Tip="{loc:Loc Key=doc.logo.paste1}"  Padding="4" CornerRadius="{DynamicResource RadiusXs}" Cursor="Hand">
                                         <PathIcon Data="{StaticResource IconClipboard}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                     </Button>
-                                    <Button Classes="logoAction" Command="{Binding BatchVM.SendLogoToPhotoshopCommand}" CommandParameter="1" ToolTip.Tip="Kirim ke Photoshop"  Padding="4" CornerRadius="{DynamicResource RadiusXs}" Cursor="Hand">
+                                    <Button Classes="logoAction" Command="{Binding BatchVM.SendLogoToPhotoshopCommand}" CommandParameter="1" ToolTip.Tip="{loc:Loc Key=doc.logo.send.photoshop}"  Padding="4" CornerRadius="{DynamicResource RadiusXs}" Cursor="Hand">
                                         <PathIcon Data="{StaticResource IconSend}" Width="14" Height="14" Foreground="{DynamicResource AccentBlueBrush}"/>
                                     </Button>
                                 </StackPanel>
@@ -278,24 +310,24 @@
                     <!-- Text Column (Right) -->
                     <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Top">
                         <Grid Classes="hoverGroup">
-                            <TextBox Text="{Binding BatchVM.SchoolName, Mode=TwoWay}" Watermark="Nama Kelompok / Sekolah" FontSize="12" CornerRadius="{DynamicResource RadiusSm}" Padding="8,8,44,8" Margin="0" Height="36"/>
+                            <TextBox Text="{Binding BatchVM.SchoolName, Mode=TwoWay}" Watermark="{loc:Loc Key=doc.school.watermark}" FontSize="12" CornerRadius="{DynamicResource RadiusSm}" Padding="8,8,44,8" Margin="0" Height="36"/>
                             <StackPanel Classes="hoverActions" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="4" Margin="0,0,6,0">
-                                <Button Classes="iconBtn" Command="{Binding BatchVM.PasteTextFromPSCommand}" CommandParameter="name" ToolTip.Tip="Ambil Teks dari Layer Photoshop">
+                                <Button Classes="iconBtn" Command="{Binding BatchVM.PasteTextFromPSCommand}" CommandParameter="name" ToolTip.Tip="{loc:Loc Key=doc.paste.photoshop.tip}">
                                     <PathIcon Data="{StaticResource IconClipboard}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                 </Button>
-                                <Button Classes="iconBtn" Command="{Binding BatchVM.CopySchoolNameCommand}" ToolTip.Tip="Copy Nama">
+                                <Button Classes="iconBtn sakugaNativeCopy" Command="{Binding BatchVM.CopySchoolNameCommand}" ToolTip.Tip="{loc:Loc Key=doc.copy.name.tip}">
                                     <PathIcon Data="{StaticResource IconCopy}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                 </Button>
                             </StackPanel>
                         </Grid>
 
                         <Grid Classes="hoverGroup">
-                            <TextBox Text="{Binding BatchVM.SchoolAddress, Mode=TwoWay}" Watermark="Alamat Lengkap" FontSize="12" CornerRadius="{DynamicResource RadiusSm}" AcceptsReturn="True" TextWrapping="Wrap" Height="50" Padding="8,8,44,8" Margin="0"/>
+                            <TextBox Text="{Binding BatchVM.SchoolAddress, Mode=TwoWay}" Watermark="{loc:Loc Key=doc.address.watermark}" FontSize="12" CornerRadius="{DynamicResource RadiusSm}" TextWrapping="NoWrap" Padding="8,8,44,8" Margin="0" Height="36"/>
                             <StackPanel Classes="hoverActions" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,6,6,0" Spacing="4">
-                                <Button Classes="iconBtn" Command="{Binding BatchVM.PasteTextFromPSCommand}" CommandParameter="address" ToolTip.Tip="Ambil Teks dari Layer Photoshop">
+                                <Button Classes="iconBtn" Command="{Binding BatchVM.PasteTextFromPSCommand}" CommandParameter="address" ToolTip.Tip="{loc:Loc Key=doc.paste.photoshop.tip}">
                                     <PathIcon Data="{StaticResource IconClipboard}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                 </Button>
-                                <Button Classes="iconBtn" Command="{Binding BatchVM.CopySchoolAddressCommand}" ToolTip.Tip="Copy Alamat">
+                                <Button Classes="iconBtn sakugaNativeCopy" Command="{Binding BatchVM.CopySchoolAddressCommand}" ToolTip.Tip="{loc:Loc Key=doc.copy.address.tip}">
                                     <PathIcon Data="{StaticResource IconCopy}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                 </Button>
                             </StackPanel>
@@ -308,18 +340,18 @@
                     <!-- Row 0: Logos -->
                     <Grid Grid.Row="0" Grid.Column="0" Margin="0,0,6,10" Classes="hoverGroup">
                         <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Padding="4" Height="90"
-                                Classes="logoDrop" Focusable="True" DragDrop.AllowDrop="True" DragDrop.Drop="OnLogo1Drop" DragDrop.DragOver="OnDragOver" ToolTip.Tip="Logo Utama (Drag &amp; Drop)">
+                                Classes="logoDrop" Focusable="True" DragDrop.AllowDrop="True" DragDrop.Drop="OnLogo1Drop" DragDrop.DragOver="OnDragOver" ToolTip.Tip="{loc:Loc Key=doc.logo.drag}">
                              <Grid>
-                                 <TextBlock Text="[Logo 1]" TextAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding BatchVM.SchoolLogoImage, Converter={x:Static ObjectConverters.IsNull}}"/>
+                                 <TextBlock Text="{loc:Loc Key=doc.logo.primary.placeholder}" TextAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding BatchVM.SchoolLogoImage, Converter={x:Static ObjectConverters.IsNull}}"/>
                                  <Image Source="{Binding BatchVM.SchoolLogoImage}" Stretch="Uniform" Margin="4"/>
                              </Grid>
                         </Border>
                         <Border Classes="hoverActions" Background="{DynamicResource HoverOverlayBrush}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
                             <StackPanel Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="2">
-                                <Button Classes="logoAction" Command="{Binding BatchVM.PasteLogoCommand}" CommandParameter="1" ToolTip.Tip="Paste Logo 1"  Padding="4" CornerRadius="{DynamicResource RadiusXs}" Cursor="Hand">
+                                <Button Classes="logoAction" Command="{Binding BatchVM.PasteLogoCommand}" CommandParameter="1" ToolTip.Tip="{loc:Loc Key=doc.logo.paste1}"  Padding="4" CornerRadius="{DynamicResource RadiusXs}" Cursor="Hand">
                                     <PathIcon Data="{StaticResource IconClipboard}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                 </Button>
-                                <Button Classes="logoAction" Command="{Binding BatchVM.SendLogoToPhotoshopCommand}" CommandParameter="1" ToolTip.Tip="Kirim ke Photoshop"  Padding="4" CornerRadius="{DynamicResource RadiusXs}" Cursor="Hand">
+                                <Button Classes="logoAction" Command="{Binding BatchVM.SendLogoToPhotoshopCommand}" CommandParameter="1" ToolTip.Tip="{loc:Loc Key=doc.logo.send.photoshop}"  Padding="4" CornerRadius="{DynamicResource RadiusXs}" Cursor="Hand">
                                     <PathIcon Data="{StaticResource IconSend}" Width="14" Height="14" Foreground="{DynamicResource AccentBlueBrush}"/>
                                 </Button>
                             </StackPanel>
@@ -328,18 +360,18 @@
 
                     <Grid Grid.Row="0" Grid.Column="1" Margin="6,0,0,10" Classes="hoverGroup">
                         <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Padding="4" Height="90"
-                                Classes="logoDrop" Focusable="True" DragDrop.AllowDrop="True" DragDrop.Drop="OnLogo2Drop" DragDrop.DragOver="OnDragOver" ToolTip.Tip="Logo 2 (Drag &amp; Drop)">
+                                Classes="logoDrop" Focusable="True" DragDrop.AllowDrop="True" DragDrop.Drop="OnLogo2Drop" DragDrop.DragOver="OnDragOver" ToolTip.Tip="{loc:Loc Key=doc.logo.drag}">
                              <Grid>
-                                 <TextBlock Text="[Logo 2]" TextAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding BatchVM.SchoolLogoImage2, Converter={x:Static ObjectConverters.IsNull}}"/>
+                                 <TextBlock Text="{loc:Loc Key=doc.logo.secondary.placeholder}" TextAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding BatchVM.SchoolLogoImage2, Converter={x:Static ObjectConverters.IsNull}}"/>
                                  <Image Source="{Binding BatchVM.SchoolLogoImage2}" Stretch="Uniform" Margin="4"/>
                              </Grid>
                         </Border>
                         <Border Classes="hoverActions" Background="{DynamicResource HoverOverlayBrush}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
                             <StackPanel Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="2">
-                                <Button Classes="logoAction" Command="{Binding BatchVM.PasteLogoCommand}" CommandParameter="2" ToolTip.Tip="Paste Logo 2"  Padding="4" CornerRadius="{DynamicResource RadiusXs}" Cursor="Hand">
+                                <Button Classes="logoAction" Command="{Binding BatchVM.PasteLogoCommand}" CommandParameter="2" ToolTip.Tip="{loc:Loc Key=doc.logo.paste2}"  Padding="4" CornerRadius="{DynamicResource RadiusXs}" Cursor="Hand">
                                     <PathIcon Data="{StaticResource IconClipboard}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                 </Button>
-                                <Button Classes="logoAction" Command="{Binding BatchVM.SendLogoToPhotoshopCommand}" CommandParameter="2" ToolTip.Tip="Kirim ke Photoshop"  Padding="4" CornerRadius="{DynamicResource RadiusXs}" Cursor="Hand">
+                                <Button Classes="logoAction" Command="{Binding BatchVM.SendLogoToPhotoshopCommand}" CommandParameter="2" ToolTip.Tip="{loc:Loc Key=doc.logo.send.photoshop}"  Padding="4" CornerRadius="{DynamicResource RadiusXs}" Cursor="Hand">
                                     <PathIcon Data="{StaticResource IconSend}" Width="14" Height="14" Foreground="{DynamicResource AccentBlueBrush}"/>
                                 </Button>
                             </StackPanel>
@@ -348,18 +380,18 @@
 
                     <!-- Row 1: TextBoxes -->
                     <Grid Grid.Row="1" Grid.Column="0" Margin="0,0,6,0" Classes="hoverGroup">
-                        <TextBox Text="{Binding BatchVM.SchoolName, Mode=TwoWay}" Watermark="Nama Sekolah" FontSize="12" CornerRadius="{DynamicResource RadiusSm}" Padding="8,8,44,8" Margin="0" Height="36"/>
+                        <TextBox Text="{Binding BatchVM.SchoolName, Mode=TwoWay}" Watermark="{loc:Loc Key=doc.school.watermark}" FontSize="12" CornerRadius="{DynamicResource RadiusSm}" Padding="8,8,44,8" Margin="0" Height="36"/>
                         <StackPanel Classes="hoverActions" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="4" Margin="0,0,6,0">
-                            <Button Classes="iconBtn" Command="{Binding BatchVM.PasteTextFromPSCommand}" CommandParameter="name" ToolTip.Tip="Ambil Teks dari Layer Photoshop">
+                            <Button Classes="iconBtn" Command="{Binding BatchVM.PasteTextFromPSCommand}" CommandParameter="name" ToolTip.Tip="{loc:Loc Key=doc.paste.photoshop.tip}">
                                 <PathIcon Data="{StaticResource IconClipboard}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
                             </Button>
                         </StackPanel>
                     </Grid>
 
                     <Grid Grid.Row="1" Grid.Column="1" Margin="6,0,0,0" Classes="hoverGroup">
-                        <TextBox Text="{Binding BatchVM.SchoolAddress, Mode=TwoWay}" Watermark="Alamat Lengkap" FontSize="12" CornerRadius="{DynamicResource RadiusSm}" AcceptsReturn="True" TextWrapping="Wrap" Height="46" Padding="8,8,44,8" Margin="0"/>
+                        <TextBox Text="{Binding BatchVM.SchoolAddress, Mode=TwoWay}" Watermark="{loc:Loc Key=doc.address.watermark}" FontSize="12" CornerRadius="{DynamicResource RadiusSm}" TextWrapping="NoWrap" Padding="8,8,44,8" Margin="0" Height="36"/>
                         <StackPanel Classes="hoverActions" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,6,6,0" Spacing="4">
-                            <Button Classes="iconBtn" Command="{Binding BatchVM.PasteTextFromPSCommand}" CommandParameter="address" ToolTip.Tip="Ambil Teks dari Layer Photoshop">
+                            <Button Classes="iconBtn" Command="{Binding BatchVM.PasteTextFromPSCommand}" CommandParameter="address" ToolTip.Tip="{loc:Loc Key=doc.paste.photoshop.tip}">
                                 <PathIcon Data="{StaticResource IconClipboard}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
                             </Button>
                         </StackPanel>
@@ -373,10 +405,13 @@
         <!-- ========================================== -->
         <!-- 3. DOC TAB STRIP (chip kecil, tanpa border) -->
         <!-- ========================================== -->
-        <Border Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center"
-                Margin="0,2,0,6" Padding="2"
-                Background="Transparent" BorderThickness="0">
-            <StackPanel Orientation="Horizontal" Spacing="4">
+        <Border Grid.Row="1" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                Margin="14,14,14,12" Padding="0,8,0,4"
+                Background="Transparent" BorderBrush="#1FFFFFFF" BorderThickness="0,1,0,0">
+            <ScrollViewer x:Name="TabStripScroll" HorizontalScrollBarVisibility="Auto"
+                          VerticalScrollBarVisibility="Disabled" HorizontalAlignment="Stretch"
+                          HorizontalContentAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center">
                 <ItemsControl ItemsSource="{Binding BatchVM.DocTabs}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
@@ -385,7 +420,8 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border Classes="docChip" PointerPressed="OnDocChipPressed"
+                            <Border Classes="docChip" Classes.docTabActive="{Binding IsActive}"
+                                    PointerPressed="OnDocChipPressed"
                                     ToolTip.Tip="{Binding TabTooltip}">
                                 <TextBlock Text="{Binding NumberText}"/>
                             </Border>
@@ -393,12 +429,13 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <Border Classes="docChip docAddChip" PointerPressed="OnDocAddChipPressed"
-                        ToolTip.Tip="Tambah tab redaksi baru (kosong)">
+                        ToolTip.Tip="{loc:Loc Key=doc.tabs.add.tip}">
                     <PathIcon Data="{StaticResource IconPlus}" Width="11" Height="11"
                               Foreground="{DynamicResource AccentBlueBrush}"
                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
             </StackPanel>
+            </ScrollViewer>
         </Border>
     </Grid>
 </UserControl>

@@ -101,6 +101,10 @@ public partial class StatWidget : UserControl
     // Calculated property for Arc SweepAngle
     public double SweepAngle => Percentage * 360;
 
+    public static readonly StyledProperty<double> GaugeRatioProperty =
+        AvaloniaProperty.Register<StatWidget, double>(nameof(GaugeRatio), 0);
+    public double GaugeRatio { get => GetValue(GaugeRatioProperty); set => SetValue(GaugeRatioProperty, value); }
+
     // Animation Duration Property
     public static readonly StyledProperty<TimeSpan> AnimationDurationProperty =
         AvaloniaProperty.Register<StatWidget, TimeSpan>(nameof(AnimationDuration), TimeSpan.FromSeconds(1.5));
@@ -114,16 +118,24 @@ public partial class StatWidget : UserControl
     private Avalonia.Controls.Shapes.Arc? _progressArc;
     private TextBlock? _barValue;
     private TextBlock? _barSuffix;
+    public static readonly StyledProperty<string> WidgetSurfaceProperty =
+        AvaloniaProperty.Register<StatWidget,string>(nameof(WidgetSurface), "Outline");
+    public string WidgetSurface { get => GetValue(WidgetSurfaceProperty); set => SetValue(WidgetSurfaceProperty,value); }
 
     public StatWidget()
     {
         InitializeComponent();
+
         Loaded += OnStatWidgetLoaded;
         SizeChanged += OnStatWidgetSizeChanged;
         
         // Update SweepAngle when Percentage changes
         PropertyChanged += (sender, e) => 
         {
+            if (e.Property == WidgetSurfaceProperty)
+            {
+                UpdateBarTypography(Bounds.Size);
+            }
             if (e.Property == PercentageProperty)
             {
                 RaisePropertyChanged(SweepAngleProperty, 0, SweepAngle);
@@ -163,10 +175,22 @@ public partial class StatWidget : UserControl
         _barSuffix ??= this.FindControl<TextBlock>("PART_BarSuffix");
         if (_barValue == null) return;
 
-        double valueFont = Math.Clamp(Math.Min(size.Height * 0.35, size.Width * 0.25), 16, 48);
-        double suffixFont = Math.Clamp(valueFont * 0.35, 8, 14);
+        var gauge = WidgetSurface == "Gauge";
+        var compact = size.Height <= 220 && !gauge;
+        double valueFont = Math.Clamp(Math.Min(size.Height * (compact ? .42 : .35), size.Width * (compact ? .30 : .25)), 16, 72);
+        if (gauge) valueFont *= .62;
+        var host = this.FindControl<StatValuePanel>("PART_BarHost");
+        if (host != null)
+        {
+            // Keep the header and the arrow hit target aligned; compact the gap below them.
+            host.VerticalAlignment = compact ? Avalonia.Layout.VerticalAlignment.Top : Avalonia.Layout.VerticalAlignment.Bottom;
+            host.CenterValue = gauge;
+            host.PreferredFontSize = valueFont;
+        }
+        var labelScale = Math.Clamp(Math.Min(size.Height * .35, size.Width * .25), 16, 72) * (gauge ? .62 : 1);
+        double suffixFont = Math.Clamp(labelScale * (gauge ? .25 : .30), 11, 18);
 
-        _barValue.FontSize = valueFont;
+        StatLabel.FontSize = Math.Clamp(labelScale * .25, 11, 16);
         if (_barSuffix != null)
             _barSuffix.FontSize = suffixFont;
     }

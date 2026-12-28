@@ -3,6 +3,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:BMachine.UI.ViewModels"
+             xmlns:loc="using:BMachine.UI.Localization"
              xmlns:converters="using:BMachine.UI.Converters"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
              x:Class="BMachine.UI.Views.PathSettingsView" Focusable="True"
@@ -16,39 +17,48 @@
 
     <ScrollViewer x:Name="PathScrollViewer">
         <StackPanel Spacing="20" Margin="20">
-            <TextBlock Text="Explorer &amp; Paths Configuration" FontSize="20" FontWeight="Bold" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}"/>
-            <TextBlock Text="Set default locations for Local Output, Photoshop, and Master Design assets." 
+            <TextBlock Text="{loc:Loc Key=explorerview.explorerPaths}" FontSize="20" FontWeight="Bold" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}"/>
+            <TextBlock Text="{loc:Loc Key=explorerview.pathsHelp}" 
                        FontSize="14" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}" Opacity="0.7"/>
 
             <Border Classes="Card">
                 <StackPanel Spacing="10">
-                    <TextBlock Text="Explorer Defaults" FontWeight="SemiBold" FontSize="16"/>
+                    <TextBlock TextWrapping="Wrap" Text="{loc:Loc Key=explorerview.explorerDefaults}" FontWeight="SemiBold" FontSize="16"/>
+                    <TextBlock Text="{loc:Loc Key=explorerview.rootHierarchy}" TextWrapping="Wrap"/>
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBox x:Name="RegularRootPath" Text="{Binding PathFolderReguler, Mode=TwoWay}" Watermark="{loc:Loc Key=explorerview.rootFolder}" Margin="0,0,8,0">
+                            <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding SaveFolderRegulerCommand}"/></TextBox.KeyBindings>
+                        </TextBox>
+                        <Button Grid.Column="1" Content="{loc:Loc Key=explorerview.browse}" Command="{Binding BrowseFolderRegulerCommand}" Classes="secondary"/>
+                    </Grid>
+                    <Button Content="{loc:Loc Key=explorerview.saveRoot}" Command="{Binding SaveFolderRegulerCommand}" Classes="secondary"/>
+                    <TextBlock Text="{Binding FolderRegulerNotice}" FontSize="11" TextWrapping="Wrap"/>
                     
                     <Grid ColumnDefinitions="*, Auto" RowDefinitions="Auto, Auto">
                         <StackPanel Grid.Row="0" Grid.Column="0" Spacing="2" Margin="0,0,0,6">
-                            <TextBlock Text="Default Local Output (Optional)" VerticalAlignment="Center" TextWrapping="Wrap"/>
-                            <TextBlock Text="If set, you only need to pick Input folder." FontSize="10" Opacity="0.6" TextWrapping="Wrap"/>
+                            <TextBlock Text="{loc:Loc Key=explorerview.optionalOutput}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                            <TextBlock Text="{loc:Loc Key=explorerview.outputHelp}" FontSize="10" Opacity="0.6" TextWrapping="Wrap"/>
                         </StackPanel>
-                        <TextBox Grid.Row="1" Grid.Column="0" Text="{Binding PathLocalOutput}" Watermark="Auto-Ask if empty" Margin="0,0,10,0"/>
-                        <Button Grid.Row="1" Grid.Column="1" Content="Browse" Command="{Binding BrowsePathCommand}" CommandParameter="LocalOutput" Classes="secondary"/>
+                        <TextBox Grid.Row="1" Grid.Column="0" Text="{Binding PathLocalOutput}" Watermark="{loc:Loc Key=explorerview.autoAskEmpty}" Margin="0,0,10,0"/>
+                        <Button Grid.Row="1" Grid.Column="1" Content="{loc:Loc Key=explorerview.browse}" Command="{Binding BrowsePathCommand}" CommandParameter="LocalOutput" Classes="secondary"/>
                     </Grid>
 
                     <Grid ColumnDefinitions="*, Auto" RowDefinitions="Auto, Auto">
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Master OKE BASE (Optional)" VerticalAlignment="Center" Margin="0,0,0,5"/>
-                        <TextBox Grid.Row="1" Grid.Column="0" Text="{Binding PathOkeBase}" Watermark="Not Set (Fitur OKE BASE Non-aktif)" Margin="0,0,10,0"/>
-                        <Button Grid.Row="1" Grid.Column="1" Content="Browse" Command="{Binding BrowsePathCommand}" CommandParameter="OkeBase" Classes="secondary"/>
+                        <TextBlock TextWrapping="Wrap" Grid.Row="0" Grid.Column="0" Text="{loc:Loc Key=explorerview.okeBaseOptional}" VerticalAlignment="Center" Margin="0,0,0,5"/>
+                        <TextBox Grid.Row="1" Grid.Column="0" Text="{Binding PathOkeBase}" Watermark="{loc:Loc Key=explorerview.notSetOke}" Margin="0,0,10,0"/>
+                        <Button Grid.Row="1" Grid.Column="1" Content="{loc:Loc Key=explorerview.browse}" Command="{Binding BrowsePathCommand}" CommandParameter="OkeBase" Classes="secondary"/>
                     </Grid>
 
                     <Grid ColumnDefinitions="*, Auto, Auto" RowDefinitions="Auto, Auto">
                         <StackPanel Grid.Row="0" Grid.Column="0" Spacing="2" Margin="0,0,0,6">
-                            <TextBlock Text="Photoshop Executable (.exe / .app)" VerticalAlignment="Center" TextWrapping="Wrap"/>
-                            <TextBlock Text="Required for JSX Scripts" FontSize="10" Opacity="0.6" TextWrapping="Wrap"/>
+                            <TextBlock Text="{loc:Loc Key=explorerview.photoshopExecutable}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                            <TextBlock Text="{loc:Loc Key=explorerview.jsxRequired}" FontSize="10" Opacity="0.6" TextWrapping="Wrap"/>
                         </StackPanel>
-                        <TextBox Grid.Row="1" Grid.Column="0" Text="{Binding PathPhotoshop}" Watermark="Select Photoshop.exe or .app" Margin="0,0,10,0"/>
-                        <Button Grid.Row="1" Grid.Column="1" Content="Browse" Command="{Binding BrowseFileCommand}" CommandParameter="Photoshop" Classes="secondary" Margin="0,0,6,0"/>
+                        <TextBox Grid.Row="1" Grid.Column="0" Text="{Binding PathPhotoshop}" Watermark="{loc:Loc Key=explorerview.selectPhotoshop}" Margin="0,0,10,0"/>
+                        <Button Grid.Row="1" Grid.Column="1" Content="{loc:Loc Key=explorerview.browse}" Command="{Binding BrowseFileCommand}" CommandParameter="Photoshop" Classes="secondary" Margin="0,0,6,0"/>
                         <Button Grid.Row="1" Grid.Column="2" Command="{Binding FixPhotoshopWarningCommand}"
                                 Classes="Warn" Padding="8" CornerRadius="{DynamicResource RadiusSm}"
-                                ToolTip.Tip="Fix PS Warning: Automatically suppress the Photoshop script security warning by writing to PSUserConfig.txt">
+                                ToolTip.Tip="{loc:Loc Key=explorerview.fixPsWarning}">
                             <PathIcon Data="{StaticResource IconBolt}" Width="16" Height="16" Foreground="{DynamicResource TextPrimaryBrush}" />
                         </Button>
                     </Grid>
@@ -59,10 +69,10 @@
             <Border Classes="Card" Background="{DynamicResource CardBackgroundBrush}" CornerRadius="{DynamicResource RadiusMd}" Padding="15">
                 <Expander IsExpanded="False" Background="Transparent" BorderThickness="0" Padding="0">
                     <Expander.Header>
-                        <TextBlock Text="TAMBAHAN MASTER" FontWeight="SemiBold" FontSize="16" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <TextBlock TextWrapping="Wrap" Text="{loc:Loc Key=explorerview.additionalMaster}" FontWeight="SemiBold" FontSize="16" Foreground="{DynamicResource TextPrimaryBrush}"/>
                     </Expander.Header>
                     <StackPanel Spacing="10" Margin="0,10,0,0">
-                         <TextBlock Text="Folder master tambahan yang akan muncul di Master File Browser." 
+                         <TextBlock TextWrapping="Wrap" Text="{loc:Loc Key=explorerview.masterHelp}"
                                     FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" Opacity="0.7"/>
                         
                         <!-- List of Paths -->
@@ -79,7 +89,7 @@
                                             <Grid Grid.Row="0" ColumnDefinitions="Auto, *, Auto, Auto, Auto" Margin="0">
                                                 <!-- Root Icon PREVIEW (ikut pilihan warna + ikon user) -->
                                                 <Panel Grid.Column="0" Width="15" Height="15" VerticalAlignment="Center" Margin="0,0,8,0">
-                                                    <PathIcon Data="{Binding EffectiveIcon, Converter={StaticResource IconConverter}}"
+                                                    <PathIcon Classes="fixedGlyph" Data="{Binding EffectiveIcon, Converter={StaticResource IconConverter}}"
                                                               Width="15" Height="15"
                                                               Foreground="{Binding EffectiveColor, Converter={StaticResource HexToBrushConverter}}"/>
                                                     <PathIcon Data="{StaticResource IconFolder}" Width="15" Height="15"
@@ -92,36 +102,36 @@
                                                     <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" FontSize="13"
                                                                VerticalAlignment="Center" Padding="4,4" TextTrimming="CharacterEllipsis"
                                                                IsVisible="{Binding !IsEditingName}"
-                                                               ToolTip.Tip="{Binding Path, StringFormat='Path: {0}'}"/>
+                                                               ToolTip.Tip="{Binding Path}"/>
                                                     <TextBox Text="{Binding Name, Mode=TwoWay}" Watermark="{Binding AutoDetectedName}"
                                                              FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"
                                                              Background="Transparent" BorderThickness="0" Padding="4,4" Margin="0"
                                                              IsVisible="{Binding IsEditingName}"
                                                              LostFocus="OnMasterNameLostFocus" KeyDown="OnMasterNameKeyDown"
-                                                             ToolTip.Tip="{Binding Path, StringFormat='Path: {0}'}"/>
+                                                             ToolTip.Tip="{Binding Path}"/>
                                                 </Grid>
 
                                                 <!-- Toggle Edit Link Button -->
                                                 <Button Grid.Column="2" Command="{Binding ToggleEditPathCommand}"
                                                         Classes="secondary" Margin="4,0" Padding="6,4" CornerRadius="{DynamicResource RadiusSm}"
-                                                        ToolTip.Tip="Tampilkan / Edit Link Path Manual">
+                                                        ToolTip.Tip="{loc:Loc Key=explorerview.editLinkTip}">
                                                     <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                                                         <PathIcon Data="{StaticResource IconEdit}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                                        <TextBlock Text="Edit Link" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                                        <TextBlock TextWrapping="Wrap" Text="{loc:Loc Key=explorerview.editLink}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
                                                     </StackPanel>
                                                 </Button>
 
                                                 <!-- Browse Button -->
                                                 <Button Grid.Column="3" Command="{Binding $parent[UserControl].DataContext.BrowseEditMasterPathCommand}"
                                                         CommandParameter="{Binding}"
-                                                        Classes="secondary" Margin="2,0" Padding="6,4" CornerRadius="{DynamicResource RadiusSm}" ToolTip.Tip="Pilih Folder Baru (Browse)">
+                                                        Classes="secondary" Margin="2,0" Padding="6,4" CornerRadius="{DynamicResource RadiusSm}" ToolTip.Tip="{loc:Loc Key=explorerview.chooseNewFolder}">
                                                      <PathIcon Data="{StaticResource IconFolder}" Width="14" Height="14" Foreground="{DynamicResource AccentBlueBrush}" Opacity="0.9"/>
                                                 </Button>
                                                 
                                                 <!-- Remove Button -->
                                                 <Button Grid.Column="4" Command="{Binding $parent[UserControl].DataContext.RemoveMasterPathCommand}"
                                                         CommandParameter="{Binding}"
-                                                        Classes="danger" Margin="2,0" Padding="6,4" CornerRadius="{DynamicResource RadiusSm}" ToolTip.Tip="Hapus Folder">
+                                                        Classes="danger" Margin="2,0" Padding="6,4" CornerRadius="{DynamicResource RadiusSm}" ToolTip.Tip="{loc:Loc Key=explorerview.removeFolder}">
                                                      <PathIcon Data="{StaticResource IconTrash}" Width="14" Height="14" Foreground="{DynamicResource StatusDangerBrush}"/>
                                                 </Button>
                                             </Grid>
@@ -134,7 +144,7 @@
                                                 <Grid ColumnDefinitions="Auto, *, Auto">
                                                     <!-- Icon palette (klik untuk pilih) -->
                                                     <StackPanel Grid.Column="0" Spacing="4" Margin="0,0,10,0">
-                                                        <TextBlock Text="Ikon Root" FontSize="11" FontWeight="SemiBold"
+                                                        <TextBlock TextWrapping="Wrap" Text="{loc:Loc Key=explorerview.rootIcon}" FontSize="11" FontWeight="SemiBold"
                                                                    Foreground="{DynamicResource TextSecondaryBrush}"/>
                                                         <ItemsControl ItemsSource="{x:Static vm:EditablePathItem.AvailableIcons}">
                                                             <ItemsControl.ItemsPanel>
@@ -159,7 +169,7 @@
 
                                                     <!-- Colour picker -->
                                                     <StackPanel Grid.Column="1" Spacing="4">
-                                                        <TextBlock Text="Warna Root" FontSize="11" FontWeight="SemiBold"
+                                                        <TextBlock TextWrapping="Wrap" Text="{loc:Loc Key=explorerview.rootColor}" FontSize="11" FontWeight="SemiBold"
                                                                    Foreground="{DynamicResource TextSecondaryBrush}"/>
                                                         <ColorPicker Color="{Binding Color, Mode=TwoWay, Converter={StaticResource HexToColorConverter}}"
                                                                      HorizontalAlignment="Left"/>
@@ -167,9 +177,9 @@
 
                                                     <!-- Reset visual keys -->
                                                     <Button Grid.Column="2" Classes="secondary" Padding="6,4" VerticalAlignment="Bottom"
-                                                            ToolTip.Tip="Reset warna &amp; ikon ke default"
+                                                            ToolTip.Tip="{loc:Loc Key=explorerview.resetVisual}"
                                                             Command="{Binding ResetVisualCommand}">
-                                                        <TextBlock Text="Reset" FontSize="11" FontWeight="SemiBold"
+                                                        <TextBlock TextWrapping="Wrap" Text="{loc:Loc Key=explorerview.reset}" FontSize="11" FontWeight="SemiBold"
                                                                    Foreground="{DynamicResource TextSecondaryBrush}"/>
                                                     </Button>
                                                 </Grid>
@@ -185,13 +195,13 @@
                                                     Padding="10,6" 
                                                     Margin="23,4,0,2">
                                                 <Grid ColumnDefinitions="Auto, *, Auto">
-                                                    <TextBlock Grid.Column="0" Text="Lokasi Path:" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                    <TextBlock TextWrapping="Wrap" Grid.Column="0" Text="{loc:Loc Key=explorerview.pathLocation}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                                     <TextBox Grid.Column="1" Text="{Binding Path, Mode=TwoWay}" FontSize="12" VerticalAlignment="Center" 
                                                              Background="Transparent" BorderThickness="0" Padding="2"
-                                                             Watermark="Masukkan path folder manual..."/>
+                                                             Watermark="{loc:Loc Key=explorerview.manualFolderPath}"/>
                                                     <Button Grid.Column="2" Command="{Binding ToggleEditPathCommand}"
-                                                            Classes="secondary" Padding="6,2" Margin="4,0,0,0" ToolTip.Tip="Selesai Edit Link">
-                                                        <TextBlock Text="Selesai" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentBlueBrush}"/>
+                                                            Classes="secondary" Padding="6,2" Margin="4,0,0,0" ToolTip.Tip="{loc:Loc Key=explorerview.finishEditingTip}">
+                                                        <TextBlock TextWrapping="Wrap" Text="{loc:Loc Key=explorerview.finishEditing}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentBlueBrush}"/>
                                                     </Button>
                                                 </Grid>
                                             </Border>
@@ -209,7 +219,7 @@
                          <Button Command="{Binding AddMasterPathCommand}" Classes="secondary" HorizontalAlignment="Left" Height="34" Padding="12,0" Margin="0,5,0,0">
                              <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                  <PathIcon Data="{StaticResource IconPlus}" Width="14" Height="14" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
-                                 <TextBlock Text="Tambah Folder Master" FontFamily="{DynamicResource FontPrimary}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                                 <TextBlock TextWrapping="Wrap" Text="{loc:Loc Key=explorerview.addMasterFolder}" FontFamily="{DynamicResource FontPrimary}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                              </StackPanel>
                          </Button>
                     </StackPanel>
@@ -220,10 +230,10 @@
             <Border Classes="Card">
                 <Expander IsExpanded="False" Background="Transparent" BorderThickness="0" Padding="0">
                     <Expander.Header>
-                        <TextBlock Text="TAMBAHAN PHOTOSHOP" FontWeight="SemiBold" FontSize="16" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <TextBlock TextWrapping="Wrap" Text="{loc:Loc Key=explorerview.additionalPhotoshop}" FontWeight="SemiBold" FontSize="16" Foreground="{DynamicResource TextPrimaryBrush}"/>
                     </Expander.Header>
                     <StackPanel Spacing="10" Margin="0,10,0,0">
-                         <TextBlock Text="Folder khusus gambar (jpg/png) yang akan muncul di tab PHOTOSHOP." 
+                         <TextBlock TextWrapping="Wrap" Text="{loc:Loc Key=explorerview.photoshopHelp}"
                                     FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" Opacity="0.7"/>
                         
                         <!-- List of Paths -->
@@ -238,12 +248,12 @@
                                                 <StackPanel Grid.Column="0" Orientation="Vertical" VerticalAlignment="Center" Margin="0,0,8,0" Spacing="2">
                                                     <Button Command="{Binding $parent[UserControl].DataContext.MovePhotoshopPathUpCommand}" 
                                                             CommandParameter="{Binding}"
-                                                            Classes="Clear" Padding="3" ToolTip.Tip="Move Up">
+                                                            Classes="Clear" Padding="3" ToolTip.Tip="{loc:Loc Key=explorerview.moveUp}">
                                                          <PathIcon Data="{StaticResource IconArrowUp}" Width="10" Height="10" Foreground="{DynamicResource AccentBlueBrush}"/>
                                                     </Button>
                                                     <Button Command="{Binding $parent[UserControl].DataContext.MovePhotoshopPathDownCommand}" 
                                                             CommandParameter="{Binding}"
-                                                            Classes="Clear" Padding="3" ToolTip.Tip="Move Down">
+                                                            Classes="Clear" Padding="3" ToolTip.Tip="{loc:Loc Key=explorerview.moveDown}">
                                                          <PathIcon Data="{StaticResource IconArrowDown}" Width="10" Height="10" Foreground="{DynamicResource AccentBlueBrush}"/>
                                                     </Button>
                                                 </StackPanel>
@@ -257,29 +267,29 @@
                                                          FontWeight="SemiBold" FontSize="13" 
                                                          VerticalAlignment="Center" 
                                                          Background="Transparent" BorderThickness="0" Padding="4,4" Margin="0"
-                                                         ToolTip.Tip="{Binding Path, StringFormat='Path: {0}'}"/>
+                                                         ToolTip.Tip="{Binding Path}"/>
 
                                                 <!-- Toggle Edit Link Button -->
                                                 <Button Grid.Column="3" Command="{Binding ToggleEditPathCommand}"
                                                         Classes="secondary" Margin="4,0" Padding="6,4" CornerRadius="{DynamicResource RadiusSm}"
-                                                        ToolTip.Tip="Tampilkan / Edit Link Path Manual">
+                                                        ToolTip.Tip="{loc:Loc Key=explorerview.editLinkTip}">
                                                     <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                                                         <PathIcon Data="{StaticResource IconEdit}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                                        <TextBlock Text="Edit Link" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                                        <TextBlock TextWrapping="Wrap" Text="{loc:Loc Key=explorerview.editLink}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
                                                     </StackPanel>
                                                 </Button>
 
                                                 <!-- Browse Button -->
                                                 <Button Grid.Column="4" Command="{Binding $parent[UserControl].DataContext.BrowseEditPhotoshopPathCommand}" 
                                                         CommandParameter="{Binding}"
-                                                        Classes="secondary" Margin="2,0" Padding="6,4" CornerRadius="{DynamicResource RadiusSm}" ToolTip.Tip="Pilih Folder Baru (Browse)">
+                                                        Classes="secondary" Margin="2,0" Padding="6,4" CornerRadius="{DynamicResource RadiusSm}" ToolTip.Tip="{loc:Loc Key=explorerview.chooseNewFolder}">
                                                      <PathIcon Data="{StaticResource IconFolder}" Width="14" Height="14" Foreground="{DynamicResource AccentBlueBrush}" Opacity="0.9"/>
                                                 </Button>
                                                 
                                                 <!-- Remove Button -->
                                                 <Button Grid.Column="5" Command="{Binding $parent[UserControl].DataContext.RemovePhotoshopPathCommand}" 
                                                         CommandParameter="{Binding}"
-                                                        Classes="danger" Margin="2,0" Padding="6,4" CornerRadius="{DynamicResource RadiusSm}" ToolTip.Tip="Hapus Folder">
+                                                        Classes="danger" Margin="2,0" Padding="6,4" CornerRadius="{DynamicResource RadiusSm}" ToolTip.Tip="{loc:Loc Key=explorerview.removeFolder}">
                                                      <PathIcon Data="{StaticResource IconTrash}" Width="14" Height="14" Foreground="{DynamicResource StatusDangerBrush}"/>
                                                 </Button>
                                             </Grid>
@@ -293,13 +303,13 @@
                                                     Padding="10,6" 
                                                     Margin="26,6,0,2">
                                                 <Grid ColumnDefinitions="Auto, *, Auto">
-                                                    <TextBlock Grid.Column="0" Text="Lokasi Path:" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                                    <TextBlock TextWrapping="Wrap" Grid.Column="0" Text="{loc:Loc Key=explorerview.pathLocation}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                                     <TextBox Grid.Column="1" Text="{Binding Path, Mode=TwoWay}" FontSize="12" VerticalAlignment="Center" 
                                                              Background="Transparent" BorderThickness="0" Padding="2"
-                                                             Watermark="Masukkan path folder manual..."/>
+                                                             Watermark="{loc:Loc Key=explorerview.manualFolderPath}"/>
                                                     <Button Grid.Column="2" Command="{Binding ToggleEditPathCommand}"
-                                                            Classes="secondary" Padding="6,2" Margin="4,0,0,0" ToolTip.Tip="Selesai Edit Link">
-                                                        <TextBlock Text="Selesai" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentBlueBrush}"/>
+                                                            Classes="secondary" Padding="6,2" Margin="4,0,0,0" ToolTip.Tip="{loc:Loc Key=explorerview.finishEditingTip}">
+                                                        <TextBlock TextWrapping="Wrap" Text="{loc:Loc Key=explorerview.finishEditing}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentBlueBrush}"/>
                                                     </Button>
                                                 </Grid>
                                             </Border>
@@ -313,7 +323,7 @@
                          <Button Command="{Binding AddPhotoshopPathCommand}" Classes="secondary" HorizontalAlignment="Left" Height="34" Padding="12,0" Margin="0,5,0,0">
                              <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                  <PathIcon Data="{StaticResource IconPlus}" Width="14" Height="14" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
-                                 <TextBlock Text="Tambah Folder Photoshop" FontFamily="{DynamicResource FontPrimary}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                                 <TextBlock TextWrapping="Wrap" Text="{loc:Loc Key=explorerview.addPhotoshopFolder}" FontFamily="{DynamicResource FontPrimary}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                              </StackPanel>
                          </Button>
                     </StackPanel>
@@ -323,14 +333,14 @@
             <!-- Storage Settings -->
             <Border Classes="Card">
                 <StackPanel Spacing="10">
-                    <TextBlock Text="Storage Settings" FontWeight="SemiBold" FontSize="16"/>
+                    <TextBlock TextWrapping="Wrap" Text="{loc:Loc Key=explorerview.storageSettings}" FontWeight="SemiBold" FontSize="16"/>
                     <Grid ColumnDefinitions="*, Auto" RowDefinitions="Auto, Auto">
                         <StackPanel Grid.Row="0" Grid.Column="0" Spacing="2" Margin="0,0,0,6">
-                            <TextBlock Text="Attachment Download Path" VerticalAlignment="Center" TextWrapping="Wrap"/>
-                            <TextBlock Text="Files from Trello attachments will be saved here." FontSize="10" Opacity="0.6" TextWrapping="Wrap"/>
+                            <TextBlock Text="{loc:Loc Key=explorerview.attachmentPath}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                            <TextBlock Text="{loc:Loc Key=explorerview.attachmentHelp}" FontSize="10" Opacity="0.6" TextWrapping="Wrap"/>
                         </StackPanel>
-                        <TextBox Grid.Row="1" Grid.Column="0" Text="{Binding OfflineStoragePath}" Watermark="Select Download Folder" Margin="0,0,10,0"/>
-                        <Button Grid.Row="1" Grid.Column="1" Content="Browse" Command="{Binding BrowsePathCommand}" CommandParameter="OfflineStorage" Classes="secondary"/>
+                        <TextBox Grid.Row="1" Grid.Column="0" Text="{Binding OfflineStoragePath}" Watermark="{loc:Loc Key=explorerview.downloadFolder}" Margin="0,0,10,0"/>
+                        <Button Grid.Row="1" Grid.Column="1" Content="{loc:Loc Key=explorerview.browse}" Command="{Binding BrowsePathCommand}" CommandParameter="OfflineStorage" Classes="secondary"/>
                     </Grid>
                 </StackPanel>
             </Border>
@@ -338,24 +348,24 @@
             <!-- Profesi Group -->
             <Border Classes="Card">
                 <StackPanel Spacing="10">
-                    <TextBlock Text="Profesi &amp; Sporty" FontWeight="SemiBold" FontSize="16"/>
+                    <TextBlock TextWrapping="Wrap" Text="{loc:Loc Key=explorerview.path.professionSport}" FontWeight="SemiBold" FontSize="16"/>
                     
                     <Grid ColumnDefinitions="*, Auto" RowDefinitions="Auto, Auto">
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Master Profesi 10RP (Biasa)" VerticalAlignment="Center" Margin="0,0,0,5"/>
-                        <TextBox Grid.Row="1" Grid.Column="0" Text="{Binding PathProfesi}" Watermark="Not Set" Margin="0,0,10,0"/>
-                        <Button Grid.Row="1" Grid.Column="1" Content="Browse" Command="{Binding BrowsePathCommand}" CommandParameter="Profesi" Classes="secondary"/>
+                        <TextBlock TextWrapping="Wrap" Grid.Row="0" Grid.Column="0" Text="{loc:Loc Key=explorerview.path.profession10rp}" VerticalAlignment="Center" Margin="0,0,0,5"/>
+                        <TextBox Grid.Row="1" Grid.Column="0" Text="{Binding PathProfesi}" Watermark="{loc:Loc Key=explorerview.notSet}" Margin="0,0,10,0"/>
+                        <Button Grid.Row="1" Grid.Column="1" Content="{loc:Loc Key=explorerview.browse}" Command="{Binding BrowsePathCommand}" CommandParameter="Profesi" Classes="secondary"/>
                     </Grid>
 
                     <Grid ColumnDefinitions="*, Auto" RowDefinitions="Auto, Auto">
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Master Profesi 8R" VerticalAlignment="Center" Margin="0,0,0,5"/>
-                        <TextBox Grid.Row="1" Grid.Column="0" Text="{Binding PathProfesi8R}" Watermark="Not Set" Margin="0,0,10,0"/>
-                        <Button Grid.Row="1" Grid.Column="1" Content="Browse" Command="{Binding BrowsePathCommand}" CommandParameter="Profesi8R" Classes="secondary"/>
+                        <TextBlock TextWrapping="Wrap" Grid.Row="0" Grid.Column="0" Text="{loc:Loc Key=explorerview.path.profession8r}" VerticalAlignment="Center" Margin="0,0,0,5"/>
+                        <TextBox Grid.Row="1" Grid.Column="0" Text="{Binding PathProfesi8R}" Watermark="{loc:Loc Key=explorerview.notSet}" Margin="0,0,10,0"/>
+                        <Button Grid.Row="1" Grid.Column="1" Content="{loc:Loc Key=explorerview.browse}" Command="{Binding BrowsePathCommand}" CommandParameter="Profesi8R" Classes="secondary"/>
                     </Grid>
 
                     <Grid ColumnDefinitions="*, Auto" RowDefinitions="Auto, Auto">
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Master Sporty" VerticalAlignment="Center" Margin="0,0,0,5"/>
-                        <TextBox Grid.Row="1" Grid.Column="0" Text="{Binding PathSporty}" Watermark="Not Set" Margin="0,0,10,0"/>
-                        <Button Grid.Row="1" Grid.Column="1" Content="Browse" Command="{Binding BrowsePathCommand}" CommandParameter="Sporty" Classes="secondary"/>
+                        <TextBlock TextWrapping="Wrap" Grid.Row="0" Grid.Column="0" Text="{loc:Loc Key=explorerview.path.sportyMaster}" VerticalAlignment="Center" Margin="0,0,0,5"/>
+                        <TextBox Grid.Row="1" Grid.Column="0" Text="{Binding PathSporty}" Watermark="{loc:Loc Key=explorerview.notSet}" Margin="0,0,10,0"/>
+                        <Button Grid.Row="1" Grid.Column="1" Content="{loc:Loc Key=explorerview.browse}" Command="{Binding BrowsePathCommand}" CommandParameter="Sporty" Classes="secondary"/>
                     </Grid>
                 </StackPanel>
             </Border>
@@ -363,18 +373,18 @@
             <!-- Manasik Group -->
             <Border Classes="Card">
                 <StackPanel Spacing="10">
-                    <TextBlock Text="Manasik" FontWeight="SemiBold" FontSize="16"/>
+                    <TextBlock TextWrapping="Wrap" Text="{loc:Loc Key=explorerview.path.manasik}" FontWeight="SemiBold" FontSize="16"/>
 
                     <Grid ColumnDefinitions="*, Auto" RowDefinitions="Auto, Auto">
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Master Manasik 10RP" VerticalAlignment="Center" Margin="0,0,0,5"/>
-                        <TextBox Grid.Row="1" Grid.Column="0" Text="{Binding PathManasik10RP}" Watermark="Not Set" Margin="0,0,10,0"/>
-                        <Button Grid.Row="1" Grid.Column="1" Content="Browse" Command="{Binding BrowsePathCommand}" CommandParameter="Manasik10RP" Classes="secondary"/>
+                        <TextBlock TextWrapping="Wrap" Grid.Row="0" Grid.Column="0" Text="{loc:Loc Key=explorerview.path.manasik10rp}" VerticalAlignment="Center" Margin="0,0,0,5"/>
+                        <TextBox Grid.Row="1" Grid.Column="0" Text="{Binding PathManasik10RP}" Watermark="{loc:Loc Key=explorerview.notSet}" Margin="0,0,10,0"/>
+                        <Button Grid.Row="1" Grid.Column="1" Content="{loc:Loc Key=explorerview.browse}" Command="{Binding BrowsePathCommand}" CommandParameter="Manasik10RP" Classes="secondary"/>
                     </Grid>
 
                     <Grid ColumnDefinitions="*, Auto" RowDefinitions="Auto, Auto">
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Master Manasik 8R" VerticalAlignment="Center" Margin="0,0,0,5"/>
-                        <TextBox Grid.Row="1" Grid.Column="0" Text="{Binding PathManasik8R}" Watermark="Not Set" Margin="0,0,10,0"/>
-                        <Button Grid.Row="1" Grid.Column="1" Content="Browse" Command="{Binding BrowsePathCommand}" CommandParameter="Manasik8R" Classes="secondary"/>
+                        <TextBlock TextWrapping="Wrap" Grid.Row="0" Grid.Column="0" Text="{loc:Loc Key=explorerview.path.manasik8r}" VerticalAlignment="Center" Margin="0,0,0,5"/>
+                        <TextBox Grid.Row="1" Grid.Column="0" Text="{Binding PathManasik8R}" Watermark="{loc:Loc Key=explorerview.notSet}" Margin="0,0,10,0"/>
+                        <Button Grid.Row="1" Grid.Column="1" Content="{loc:Loc Key=explorerview.browse}" Command="{Binding BrowsePathCommand}" CommandParameter="Manasik8R" Classes="secondary"/>
                     </Grid>
                 </StackPanel>
             </Border>
@@ -382,18 +392,18 @@
             <!-- Wisuda Group -->
             <Border Classes="Card">
                 <StackPanel Spacing="10">
-                    <TextBlock Text="Wisuda" FontWeight="SemiBold" FontSize="16"/>
+                    <TextBlock TextWrapping="Wrap" Text="{loc:Loc Key=explorerview.path.graduation}" FontWeight="SemiBold" FontSize="16"/>
 
                     <Grid ColumnDefinitions="*, Auto" RowDefinitions="Auto, Auto">
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Master Wisuda 10RP" VerticalAlignment="Center" Margin="0,0,0,5"/>
-                        <TextBox Grid.Row="1" Grid.Column="0" Text="{Binding PathWisuda10RP}" Watermark="Not Set" Margin="0,0,10,0"/>
-                        <Button Grid.Row="1" Grid.Column="1" Content="Browse" Command="{Binding BrowsePathCommand}" CommandParameter="Wisuda10RP" Classes="secondary"/>
+                        <TextBlock TextWrapping="Wrap" Grid.Row="0" Grid.Column="0" Text="{loc:Loc Key=explorerview.path.graduation10rp}" VerticalAlignment="Center" Margin="0,0,0,5"/>
+                        <TextBox Grid.Row="1" Grid.Column="0" Text="{Binding PathWisuda10RP}" Watermark="{loc:Loc Key=explorerview.notSet}" Margin="0,0,10,0"/>
+                        <Button Grid.Row="1" Grid.Column="1" Content="{loc:Loc Key=explorerview.browse}" Command="{Binding BrowsePathCommand}" CommandParameter="Wisuda10RP" Classes="secondary"/>
                     </Grid>
 
                     <Grid ColumnDefinitions="*, Auto" RowDefinitions="Auto, Auto">
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Master Wisuda 8R" VerticalAlignment="Center" Margin="0,0,0,5"/>
-                        <TextBox Grid.Row="1" Grid.Column="0" Text="{Binding PathWisuda8R}" Watermark="Not Set" Margin="0,0,10,0"/>
-                        <Button Grid.Row="1" Grid.Column="1" Content="Browse" Command="{Binding BrowsePathCommand}" CommandParameter="Wisuda8R" Classes="secondary"/>
+                        <TextBlock TextWrapping="Wrap" Grid.Row="0" Grid.Column="0" Text="{loc:Loc Key=explorerview.path.graduation8r}" VerticalAlignment="Center" Margin="0,0,0,5"/>
+                        <TextBox Grid.Row="1" Grid.Column="0" Text="{Binding PathWisuda8R}" Watermark="{loc:Loc Key=explorerview.notSet}" Margin="0,0,10,0"/>
+                        <Button Grid.Row="1" Grid.Column="1" Content="{loc:Loc Key=explorerview.browse}" Command="{Binding BrowsePathCommand}" CommandParameter="Wisuda8R" Classes="secondary"/>
                     </Grid>
                 </StackPanel>
             </Border>
@@ -401,12 +411,12 @@
             <!-- Pas Foto Group -->
             <Border Classes="Card">
                 <StackPanel Spacing="10">
-                    <TextBlock Text="Pas Foto" FontWeight="SemiBold" FontSize="16"/>
+                    <TextBlock TextWrapping="Wrap" Text="{loc:Loc Key=explorerview.path.idPhoto}" FontWeight="SemiBold" FontSize="16"/>
 
                     <Grid ColumnDefinitions="*, Auto" RowDefinitions="Auto, Auto">
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Master Pas Foto" VerticalAlignment="Center" Margin="0,0,0,5"/>
-                        <TextBox Grid.Row="1" Grid.Column="0" Text="{Binding PathPasFoto}" Watermark="Not Set" Margin="0,0,10,0"/>
-                        <Button Grid.Row="1" Grid.Column="1" Content="Browse" Command="{Binding BrowsePathCommand}" CommandParameter="PasFoto" Classes="secondary"/>
+                        <TextBlock TextWrapping="Wrap" Grid.Row="0" Grid.Column="0" Text="{loc:Loc Key=explorerview.path.idPhotoMaster}" VerticalAlignment="Center" Margin="0,0,0,5"/>
+                        <TextBox Grid.Row="1" Grid.Column="0" Text="{Binding PathPasFoto}" Watermark="{loc:Loc Key=explorerview.notSet}" Margin="0,0,10,0"/>
+                        <Button Grid.Row="1" Grid.Column="1" Content="{loc:Loc Key=explorerview.browse}" Command="{Binding BrowsePathCommand}" CommandParameter="PasFoto" Classes="secondary"/>
                     </Grid>
                 </StackPanel>
             </Border>

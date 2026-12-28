@@ -261,5 +261,6 @@
   "workflowops.status.directRenderNoRows": "Render langsung: belum ada baris yang bisa dirender. Perbaiki pasangan foto/PSD dulu.",
   "workflowops.status.directRenderProgress": "Render langsung {0}/{1}: {2}",
   "workflowops.status.directRenderDone": "Render langsung selesai: {0}/{1} kartu{2}. Hasil: {3}",
-  "workflowops.status.directRenderError": "Error render langsung: {0}"
+  "workflowops.status.directRenderError": "Error render langsung: {0}",
+  "workflowops.status.static.00": "Siap. Buka file data atau tarik spreadsheet ke sini."
 }

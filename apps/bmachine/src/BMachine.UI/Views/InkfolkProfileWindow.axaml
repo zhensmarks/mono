@@ -1,0 +1,104 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="using:BMachine.UI.Localization"
+        x:Class="BMachine.UI.Views.InkfolkProfileWindow" Title="{loc:Loc Key=identity.profile.studio}"
+        Width="1040" Height="790" MinWidth="360" MinHeight="300" WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBackgroundBrush}">
+    <Grid RowDefinitions="Auto,*,Auto" Margin="{DynamicResource SpaceLg}" RowSpacing="16">
+        <StackPanel Spacing="4">
+            <TextBlock Text="{loc:Loc Key=identity.profile.studio}" Classes="h1"/>
+            <TextBlock Text="{loc:Loc Key=identity.profile.intro}" Classes="body" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+        </StackPanel>
+        <ScrollViewer x:Name="WorkspaceScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <Grid x:Name="EditorBody" ColumnDefinitions="*,388" RowDefinitions="Auto,Auto" ColumnSpacing="24" RowSpacing="16">
+                <StackPanel Spacing="12">
+                    <Border x:Name="PortraitSection" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource SeparatorBrush}"
+                            BorderThickness="1" CornerRadius="{DynamicResource RadiusLg}">
+                        <Grid RowDefinitions="Auto,*,Auto" MinHeight="300" Margin="16" RowSpacing="12">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <TextBlock Text="{loc:Loc Key=identity.profile.preview}" Classes="h3"/>
+                                <TextBlock x:Name="StyleName" Grid.Column="1" Classes="caption"/>
+                            </Grid>
+                            <Border x:Name="PortraitFrame" Grid.Row="1" Width="320" Height="320" HorizontalAlignment="Center"
+                                    VerticalAlignment="Center" CornerRadius="{DynamicResource RadiusLg}" ClipToBounds="True"
+                                    Background="{DynamicResource BgInputBrush}">
+                                <Image x:Name="Portrait" Stretch="Uniform" AutomationProperties.Name="{loc:Loc Key=identity.profile.avatarAccessible}"/>
+                            </Border>
+                            <TextBlock x:Name="PreviewName" Grid.Row="2" Classes="h3" TextWrapping="Wrap" TextAlignment="Center"/>
+                        </Grid>
+                    </Border>
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{loc:Loc Key=identity.profile.variations}" Classes="h3"/>
+                        <TextBlock Text="{loc:Loc Key=identity.profile.variationsHint}" Classes="caption" TextWrapping="Wrap"/>
+                        <WrapPanel x:Name="VariantPicker" Margin="0,4,0,0"/>
+                    </StackPanel>
+                    <Expander Header="{loc:Loc Key=identity.profile.identityAndPhoto}" HorizontalAlignment="Stretch">
+                        <StackPanel Spacing="12" Margin="0,8,0,0">
+                            <Grid x:Name="IdentityGrid" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="8">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="{loc:Loc Key=identity.profile.workName}" Classes="h3"/>
+                                    <TextBox x:Name="WorkNameBox" IsReadOnly="True" AutomationProperties.Name="{loc:Loc Key=identity.profile.workName}"/>
+                                    <TextBlock Text="{loc:Loc Key=identity.profile.workNameHint}" Classes="caption" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <StackPanel x:Name="AliasPane" Grid.Column="1" Spacing="4">
+                                    <TextBlock Text="{loc:Loc Key=identity.profile.alias}" Classes="h3"/>
+                                    <TextBox x:Name="AliasBox" MaxLength="60" Watermark="{loc:Loc Key=identity.profile.optional}" AutomationProperties.Name="{loc:Loc Key=identity.profile.alias}"/>
+                                    <TextBlock Text="{loc:Loc Key=identity.profile.aliasHint}" Classes="caption" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Grid>
+                            <WrapPanel>
+                                <Button Classes="secondary" Margin="0,0,8,4" Content="{loc:Loc Key=identity.profile.uploadPhoto}" Click="OnUpload"/>
+                                <Button Classes="secondary" Margin="0,0,0,4" Content="{loc:Loc Key=identity.profile.choosePreset}" Click="OnPresets"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Expander>
+                </StackPanel>
+                <StackPanel x:Name="DetailPane" Grid.Column="1" Spacing="16">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="{loc:Loc Key=identity.profile.seed}" Classes="h3"/>
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <TextBox x:Name="SeedBox" MaxLength="128" AutomationProperties.Name="{loc:Loc Key=identity.profile.seedAccessible}"/>
+                            <Button x:Name="ShuffleButton" Grid.Column="1" Classes="secondary" Content="{loc:Loc Key=identity.profile.shuffle}" Click="OnShuffleSeed" IsEnabled="False"/>
+                        </Grid>
+                        <TextBlock Text="{loc:Loc Key=identity.profile.seedHint}" Classes="caption" TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="{loc:Loc Key=identity.profile.style}" Classes="h3"/>
+                        <WrapPanel x:Name="StylePicker"/>
+                    </StackPanel>
+                    <Border Height="1" Background="{DynamicResource SeparatorBrush}"/>
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="{loc:Loc Key=identity.profile.details}" Classes="h3"/>
+                        <WrapPanel x:Name="TraitsPanel" ItemWidth="176"/>
+                    </StackPanel>
+                    <Border Height="1" Background="{DynamicResource SeparatorBrush}"/>
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="{loc:Loc Key=identity.profile.backgroundColor}" Classes="h3"/>
+                        <WrapPanel x:Name="Palette"/>
+                        <TextBox x:Name="BackgroundBox" MaxLength="11" Watermark="{loc:Loc Key=identity.profile.customColor}" AutomationProperties.Name="{loc:Loc Key=identity.profile.backgroundAccessible}"/>
+                    </StackPanel>
+                    <StackPanel Spacing="4" x:Name="TransformPane" IsEnabled="False">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="{loc:Loc Key=identity.profile.scale}" Classes="h3"/>
+                            <TextBlock x:Name="ScaleValue" Grid.Column="1" Text="100%" Classes="caption"/>
+                        </Grid>
+                        <Slider x:Name="ScaleSlider" Minimum="50" Maximum="120" Value="100" TickFrequency="1" IsSnapToTickEnabled="True" AutomationProperties.Name="{loc:Loc Key=identity.profile.scaleAccessible}"/>
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="{loc:Loc Key=identity.profile.rotation}" Classes="h3"/>
+                            <TextBlock x:Name="RotateValue" Grid.Column="1" Text="0°" Classes="caption"/>
+                        </Grid>
+                        <Slider x:Name="RotateSlider" Minimum="-45" Maximum="45" Value="0" TickFrequency="1" IsSnapToTickEnabled="True" AutomationProperties.Name="{loc:Loc Key=identity.profile.rotationAccessible}"/>
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+        <StackPanel Grid.Row="2" Spacing="8">
+            <Border Height="1" Background="{DynamicResource SeparatorBrush}"/>
+            <TextBlock x:Name="Status" Classes="caption" TextWrapping="Wrap"/>
+            <WrapPanel HorizontalAlignment="Right">
+                <Button Classes="ghost" Margin="0,2,8,2" Content="{loc:Loc Key=identity.profile.cancel}" Click="OnCancel"/>
+                <Button x:Name="ResetButton" Classes="secondary" Margin="0,2,8,2" Content="{loc:Loc Key=identity.profile.resetStyle}" Click="OnReset"/>
+                <Button x:Name="CommitButton" Classes="primary" Margin="0,2" Content="{loc:Loc Key=identity.profile.save}" Click="OnSave"/>
+            </WrapPanel>
+        </StackPanel>
+    </Grid>
+</Window>

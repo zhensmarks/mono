@@ -1080,7 +1080,7 @@ public class ExplorerLogicTests : IDisposable
         System.Threading.Thread.Sleep(200);
 
         Assert.True(File.Exists(Path.Combine(_root, "keepMe.txt")), "Declining the confirmation must delete nothing.");
-        Assert.Contains(_notify.Confirms, m => m.Contains("permanen"));
+        Assert.Contains(_notify.Confirms, m => m.Contains("Permanently delete", StringComparison.OrdinalIgnoreCase));
 
         _notify.ConfirmResult = true;               // user confirms
         _vm.PermanentDeleteItemCommand.Execute(null);
@@ -1165,15 +1165,15 @@ public class ExplorerLogicTests : IDisposable
         _vm.SearchText = "pillHit";
         WaitFor(() => _vm.Items.OfType<ExplorerItemViewModel>().Count() == 2, 10_000);
         Assert.False(_vm.IsSearching, "IsSearching must be false once the walk finished.");
-        Assert.Equal("2 hasil", _vm.SearchResultSummary);
+        Assert.Equal("2 results", _vm.SearchResultSummary);
 
         _vm.SearchText = "pillHit1";
         WaitFor(() => _vm.Items.OfType<ExplorerItemViewModel>().Count() == 1, 10_000);
-        Assert.Equal("1 hasil", _vm.SearchResultSummary);
+        Assert.Equal("1 result", _vm.SearchResultSummary);
 
         _vm.SearchText = "pillHitTidakAda";
         WaitFor(() => _vm.IsEmpty && !_vm.IsSearching, 10_000);
-        Assert.Equal("Tidak ada hasil", _vm.SearchResultSummary);
+        Assert.Equal("No results", _vm.SearchResultSummary);
 
         _vm.CloseSearchCommand.Execute(null);
         Assert.Equal("", _vm.SearchResultSummary);
@@ -1251,17 +1251,17 @@ public class ExplorerLogicTests : IDisposable
     [AvaloniaFact]
     public void T48_EmptyStateText_IsSearchAware()
     {
-        Assert.Equal("Folder kosong.", _vm.EmptyStateText);
+        Assert.Equal("This folder is empty.", _vm.EmptyStateText);
         Assert.False(_vm.IsSearchActive);
 
         _vm.SearchText = "tidakAdaFileSepertiIni";
         WaitFor(() => _vm.IsEmpty && !_vm.IsSearching, 10_000);
 
         Assert.True(_vm.IsSearchActive);
-        Assert.Contains("Tidak ada hasil", _vm.EmptyStateText);
+        Assert.Contains("No results", _vm.EmptyStateText);
 
         _vm.CloseSearchCommand.Execute(null);
-        Assert.Equal("Folder kosong.", _vm.EmptyStateText);
+        Assert.Equal("This folder is empty.", _vm.EmptyStateText);
         _output.WriteLine("T48 PASS: empty state tells the user it was a search, not an empty folder.");
     }
     // ------------------------------------------------------------------

@@ -1,6 +1,7 @@
 using System;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.VisualTree;
 
 namespace BMachine.UI.Views;
 
@@ -23,6 +24,7 @@ public sealed class FloatingPanelHost : IDisposable
     private Window? _owner;
     private int _index;
     private bool _disposed;
+    private bool _pendingRestore;
     private PixelPoint? _position;
     private Size? _size;
     public PanelFloatingWindow? Window { get; private set; }
@@ -97,10 +99,53 @@ public sealed class FloatingPanelHost : IDisposable
         Window = null;
         if (_owner != null) _owner.Closed -= OnOwnerClosed;
         _owner = null;
-        if (!_home.Children.Contains(_content)) _home.Children.Insert(Math.Max(0, Math.Min(_index, _home.Children.Count)), _content);
-        _content.ClearValue(StyledElement.DataContextProperty);
         _setFloating(false);
         if (!_disposed) _restoreSelection();
+        if (_home.Children.Contains(_content))
+        {
+            _content.ClearValue(StyledElement.DataContextProperty);
+            return;
+        }
+        // Navigation can remove the whole dashboard subtree from the visual tree
+        // while a floating panel stays open. Re-inserting into an unrooted host is
+        // safe once the host is attached again; defer until then instead of
+        // throwing "Visual is attached to visual tree but root could not be found".
+        if (_home.GetVisualRoot() != null)
+        {
+            InsertRestoredContent();
+        }
+        else
+        {
+            _pendingRestore = true;
+            _home.AttachedToVisualTree -= OnHomeAttachedForRestore;
+            _home.AttachedToVisualTree += OnHomeAttachedForRestore;
+        }
+    }
+
+    private void OnHomeAttachedForRestore(object? sender, VisualTreeAttachmentEventArgs e)
+    {
+        if (!_pendingRestore) return;
+        _pendingRestore = false;
+        _home.AttachedToVisualTree -= OnHomeAttachedForRestore;
+        if (!_home.Children.Contains(_content)) InsertRestoredContent();
+    }
+
+    private void InsertRestoredContent()
+    {
+        try
+        {
+            if (!_home.Children.Contains(_content))
+                _home.Children.Insert(Math.Max(0, Math.Min(_index, _home.Children.Count)), _content);
+        }
+        catch (Avalonia.AvaloniaInternalException)
+        {
+            // Host root is mid-teardown; retry when it is attached again.
+            _pendingRestore = true;
+            _home.AttachedToVisualTree -= OnHomeAttachedForRestore;
+            _home.AttachedToVisualTree += OnHomeAttachedForRestore;
+            return;
+        }
+        _content.ClearValue(StyledElement.DataContextProperty);
     }
 
     private void OnOwnerClosed(object? sender, EventArgs e) => Dispose();
@@ -109,6 +154,8 @@ public sealed class FloatingPanelHost : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        _pendingRestore = false;
+        _home.AttachedToVisualTree -= OnHomeAttachedForRestore;
         Dock();
         if (_owner != null) _owner.Closed -= OnOwnerClosed;
         _owner = null;

@@ -1,5 +1,7 @@
 <Styles xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:sakuga="using:BMachine.UI.Controls"
+        xmlns:icons="using:BMachine.UI.Services">
     <!-- ================================================================ -->
     <!-- BMACHINE DESIGN SYSTEM v1.0                                      -->
     <!-- Aturan terpusat: font, warna, radius, hover, icon, spacing       -->
@@ -8,6 +10,9 @@
     <!-- ================================================================ -->
 
     <Styles.Resources>
+        <BoxShadows x:Key="SakugaWidgetShadow">none</BoxShadows>
+        <SolidColorBrush x:Key="SakugaWidgetSurface" Color="Transparent"/>
+        <icons:AppIconPresentationConverter x:Key="AppIconPresentation"/>
         <!-- ── Typography ── -->
         <FontFamily x:Key="FontPrimary">avares://BMachine.UI/Assets/Fonts#Inter</FontFamily>
         <FontFamily x:Key="FontMono">avares://BMachine.UI/Assets/Fonts#JetBrains Mono</FontFamily>
@@ -21,12 +26,23 @@
         <CornerRadius x:Key="RadiusXl">12</CornerRadius>
         <CornerRadius x:Key="RadiusPill">999</CornerRadius>
 
+        <BoxShadows x:Key="ApplicationSurfaceShadow">0 18 44 -16 #66000000</BoxShadows>
+        <Thickness x:Key="ApplicationControlOutline">1</Thickness>
+        <Thickness x:Key="ApplicationCardOutline">1</Thickness>
+
         <!-- ── Spacing scale ── -->
         <Thickness x:Key="SpaceXs">4</Thickness>
         <Thickness x:Key="SpaceSm">8</Thickness>
         <Thickness x:Key="SpaceMd">12</Thickness>
         <Thickness x:Key="SpaceLg">16</Thickness>
         <Thickness x:Key="SpaceXl">20</Thickness>
+        <!-- Compact Trello bulk row: reserve real spring/hover clearance, never clip actions. -->
+        <Thickness x:Key="TrelloBulkHeaderMargin">4,10,4,10</Thickness>
+        <Thickness x:Key="TrelloBulkNavigationMargin">16,0,16,10</Thickness>
+        <Thickness x:Key="TrelloBulkActionPadding">4,0</Thickness>
+        <Thickness x:Key="TrelloBulkMovePadding">8,0</Thickness>
+        <x:Double x:Key="TrelloBulkGroupGap">4</x:Double>
+        <x:Double x:Key="TrelloBulkSelectionGap">2</x:Double>
 
         <!-- ── Density (Compact / Normal / Comfortable) ──
              Nilai di sini = mode Normal. App.axaml.cs / UiDensityService menimpa via DynamicResource. -->
@@ -52,6 +68,8 @@
         <x:Double x:Key="IconMd">16</x:Double>
         <x:Double x:Key="IconLg">18</x:Double>
         <x:Double x:Key="IconXl">24</x:Double>
+        <x:Double x:Key="AppearanceThemeCardHeight">84</x:Double>
+        <x:Double x:Key="AppearanceSwatchSize">34</x:Double>
 
         <!-- Semantic color-state brushes are defined per mode in DarkTheme/LightTheme. -->
     </Styles.Resources>
@@ -113,26 +131,26 @@
     <!-- Radius 10, Padding 16-20, tanpa shadow/glow                      -->
     <!-- ================================================================ -->
     <Style Selector="Border.card">
-        <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}" />
+            <Setter Property="BorderThickness" Value="{DynamicResource ApplicationCardOutline}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource RadiusLg}" />
         <Setter Property="Padding" Value="16" />
         <Setter Property="ClipToBounds" Value="True" />
     </Style>
     <Style Selector="Border.cardSm">
-        <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}" />
+            <Setter Property="BorderThickness" Value="{DynamicResource ApplicationCardOutline}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource RadiusMd}" />
         <Setter Property="Padding" Value="12" />
     </Style>
 
     <Style Selector="Border.Card">
-        <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}" />
+            <Setter Property="BorderThickness" Value="{DynamicResource ApplicationCardOutline}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource RadiusLg}" />
         <Setter Property="Padding" Value="{StaticResource SpaceLg}" />
         <Setter Property="ClipToBounds" Value="True" />
     </Style>
@@ -149,7 +167,7 @@
         <Setter Property="FontFamily" Value="{DynamicResource FontPrimary}" />
         <Setter Property="FontSize" Value="{DynamicResource DensityBtnFont}" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}" />
         <Setter Property="Padding" Value="{DynamicResource DensityBtnPadding}" />
         <Setter Property="Height" Value="{DynamicResource DensityBtnHeight}" />
         <Setter Property="Cursor" Value="Hand" />
@@ -168,10 +186,12 @@
         <Setter Property="Height" Value="24" />
         <Setter Property="Padding" Value="8,2" />
     </Style>
-    <!-- StatWidget exception: allow auto height, not 36 -->
+    <!-- StatWidget exception: allow auto height, not 36. MinHeight stays 0: a forced
+         110 made compact grid cells (which can be smaller) overflow their row, so the
+         parent container clipped the card's rounded corners on short windows. -->
     <Style Selector="Button.StatBtn">
         <Setter Property="Height" Value="NaN" />
-        <Setter Property="MinHeight" Value="110" />
+        <Setter Property="MinHeight" Value="0" />
         <Setter Property="Padding" Value="16" />
         <Setter Property="VerticalAlignment" Value="Stretch" />
         <Setter Property="HorizontalAlignment" Value="Stretch" />
@@ -206,12 +226,12 @@
         <Setter Property="Background" Value="{DynamicResource ButtonSecondaryBackgroundBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource ButtonSecondaryForegroundBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource ButtonSecondaryBorderBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="{DynamicResource ApplicationControlOutline}" />
     </Style>
     <Style Selector="Button.secondary /template/ ContentPresenter, Button.Muted /template/ ContentPresenter, Button.secondary /template/ ContentPresenter#PART_ContentPresenter, Button.Muted /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource ButtonSecondaryBackgroundBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource ButtonSecondaryBorderBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="{DynamicResource ApplicationControlOutline}" />
         <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}" />
         <Setter Property="TextElement.Foreground" Value="{DynamicResource ButtonSecondaryForegroundBrush}" />
     </Style>
@@ -233,7 +253,7 @@
         <Setter Property="Background" Value="{DynamicResource ButtonSecondaryBackgroundBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource ButtonSecondaryForegroundBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource BorderDefaultBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="{DynamicResource ApplicationControlOutline}" />
         <Setter Property="Padding" Value="6" />
         <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}" />
         <Setter Property="Cursor" Value="Hand" />
@@ -276,7 +296,7 @@
         <Setter Property="Background" Value="{DynamicResource ButtonDangerBackgroundBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource ButtonDangerForegroundBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource ButtonDangerBorderBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="{DynamicResource ApplicationControlOutline}" />
     </Style>
     <Style Selector="Button.danger /template/ ContentPresenter, Button.Warn /template/ ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource ButtonDangerBackgroundBrush}" />
@@ -302,7 +322,7 @@
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{DynamicResource AccentColorBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="{DynamicResource ApplicationControlOutline}" />
     </Style>
     <Style Selector="Button.accent:pointerover /template/ Border#PART_Border, Button.Accent:pointerover /template/ Border#PART_Border">
         <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
@@ -335,7 +355,7 @@
     </Style>
     <Style Selector="TextBox /template/ Border#PART_BorderElement">
         <Setter Property="BorderBrush" Value="{DynamicResource BorderDefaultBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="{DynamicResource ApplicationControlOutline}" />
         <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}" />
     </Style>
     <Style Selector="TextBox:pointerover /template/ Border#PART_BorderElement">
@@ -361,7 +381,7 @@
         <Setter Property="Height" Value="36" />
         <Setter Property="Background" Value="{DynamicResource BgInputBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource BorderDefaultBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="{DynamicResource ApplicationControlOutline}" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
     <Style Selector="TextBox.search:pointerover /template/ Border#PART_BorderElement">
@@ -376,7 +396,7 @@
     <Style Selector="Border.searchBar">
         <Setter Property="Background" Value="{DynamicResource BgInputBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource BorderDefaultBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="{DynamicResource ApplicationControlOutline}" />
         <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}" />
         <Setter Property="Height" Value="28" />
     </Style>
@@ -396,7 +416,7 @@
         <Setter Property="Background" Value="{DynamicResource BgInputBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource BorderDefaultBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="{DynamicResource ApplicationControlOutline}" />
         <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}" />
         <Setter Property="Padding" Value="10,0,8,0" />
         <Setter Property="MinHeight" Value="36" />
@@ -497,7 +517,7 @@
         <Setter Property="Background" Value="{DynamicResource BgInputBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource BorderDefaultBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="{DynamicResource ApplicationControlOutline}" />
         <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}" />
         <Setter Property="Padding" Value="10,0" />
         <Setter Property="MinHeight" Value="36" />
@@ -512,7 +532,7 @@
         <Setter Property="Background" Value="{DynamicResource BgInputBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource BorderDefaultBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="{DynamicResource ApplicationControlOutline}" />
         <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}" />
         <Setter Property="MinHeight" Value="36" />
         <Setter Property="Padding" Value="8,0" />
@@ -540,7 +560,7 @@
         <Setter Property="Width" Value="16" />
         <Setter Property="Height" Value="16" />
         <Setter Property="CornerRadius" Value="4" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="{DynamicResource ApplicationControlOutline}" />
         <Setter Property="BorderBrush" Value="{DynamicResource BorderDefaultBrush}" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Transitions">
@@ -583,22 +603,38 @@
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
         <Setter Property="Template">
             <ControlTemplate>
-                <Path Data="{TemplateBinding Data}"
-                      Fill="Transparent"
-                      Stroke="{TemplateBinding Foreground}"
+                <Path Data="{Binding Geometry}" Fill="{Binding Fill}" Stroke="{Binding Stroke}"
                       StrokeThickness="{DynamicResource DensityIconStroke}"
                       StrokeLineCap="Round"
                       StrokeJoin="Round"
                       Margin="1"
                       Stretch="Uniform"
                       HorizontalAlignment="Stretch"
-                      VerticalAlignment="Stretch" />
+                      VerticalAlignment="Stretch">
+                    <Path.DataContext>
+                        <MultiBinding Converter="{StaticResource AppIconPresentation}">
+                            <Binding Path="Data" RelativeSource="{RelativeSource TemplatedParent}"/>
+                            <Binding Path="Pack" Source="{x:Static icons:AppIconAppearance.Current}"/>
+                            <Binding Path="Foreground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                            <Binding Path="Classes" RelativeSource="{RelativeSource TemplatedParent}"/>
+                        </MultiBinding>
+                    </Path.DataContext>
+                </Path>
             </ControlTemplate>
         </Setter>
         <Setter Property="Transitions">
             <Transitions>
                 <BrushTransition Property="Foreground" Duration="0:0:0.15" />
             </Transitions>
+        </Setter>
+    </Style>
+    <!-- Pack geometries already contain their full outline; draw as fill, not another stroke. -->
+    <Style Selector="PathIcon.iconPackGlyph">
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Path Data="{TemplateBinding Data}" Fill="{TemplateBinding Foreground}"
+                      Margin="1" Stretch="Uniform" />
+            </ControlTemplate>
         </Setter>
     </Style>
     <Style Selector="PathIcon.xs">
@@ -640,7 +676,7 @@
         <Setter Property="Padding" Value="6" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderBrush" Value="Transparent" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="{DynamicResource ApplicationControlOutline}" />
         <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}" />
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
         <Setter Property="Cursor" Value="Hand" />
@@ -753,7 +789,7 @@
     <Style Selector="Button.WindowClose:focus">
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource BorderFocusBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="{DynamicResource ApplicationControlOutline}" />
     </Style>
     <Style Selector="Button.WindowClose:disabled">
         <Setter Property="Cursor" Value="Arrow" />
@@ -770,6 +806,22 @@
     <Style Selector="Button.WindowClose PathIcon">
         <Setter Property="Width" Value="{StaticResource IconSm}" />
         <Setter Property="Height" Value="{StaticResource IconSm}" />
+    </Style>
+
+    <!-- Update actions follow density; busy state remains legible, with progress explaining it. -->
+    <Style Selector="Button.updateAction TextBlock">
+        <Setter Property="FontSize" Value="{Binding $parent[Button].FontSize}" />
+        <Setter Property="FontWeight" Value="{Binding $parent[Button].FontWeight}" />
+    </Style>
+    <Style Selector="Button.updateAction:disabled">
+        <Setter Property="Opacity" Value="0.8" />
+        <Setter Property="Foreground" Value="{DynamicResource ButtonSecondaryForegroundBrush}" />
+        <Setter Property="Background" Value="{DynamicResource ButtonSecondaryBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ButtonSecondaryBorderBrush}" />
+    </Style>
+    <Style Selector="Button.updateAction:disabled /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource ButtonSecondaryBackgroundBrush}" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource ButtonSecondaryForegroundBrush}" />
     </Style>
 
     <!-- Inline side-panel dismiss controls use one smaller, consistent hit target. -->
@@ -793,7 +845,7 @@
     </Style>
     <Style Selector="Button.PanelClose:focus">
         <Setter Property="BorderBrush" Value="{DynamicResource BorderFocusBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="{DynamicResource ApplicationControlOutline}" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
     </Style>
     <Style Selector="Button.PanelClose:pointerover /template/ ContentPresenter">
@@ -873,7 +925,7 @@
     <Style Selector="UserControl">
         <Setter Property="FontFamily" Value="{DynamicResource FontPrimary}" />
     </Style>
-    <Style Selector="ContextMenu">
+    <Style Selector="ContextMenu, MenuFlyoutPresenter">
         <Setter Property="FontFamily" Value="{DynamicResource FontPrimary}" />
     </Style>
     <Style Selector="MenuItem">
@@ -884,11 +936,19 @@
     <!-- ================================================================ -->
     <!-- TOOLTIP — selaras                                                -->
     <!-- ================================================================ -->
+    <Style Selector=":is(Control)">
+        <Setter Property="ToolTip.ShowDelay" Value="1400" />
+        <Setter Property="ToolTip.BetweenShowDelay" Value="-1" />
+        <Setter Property="ToolTip.Placement" Value="Bottom" />
+        <Setter Property="ToolTip.VerticalOffset" Value="8" />
+    </Style>
     <Style Selector="ToolTip">
+        <Setter Property="IsHitTestVisible" Value="False" />
+        <Setter Property="MaxWidth" Value="280" />
         <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="{DynamicResource ApplicationControlOutline}" />
         <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}" />
         <Setter Property="Padding" Value="8,6" />
         <Setter Property="FontSize" Value="11" />
@@ -962,6 +1022,29 @@
              Scroll roda/gesture tetap jalan karena diproses ScrollViewer. -->
         <Setter Property="IsHitTestVisible" Value="False" />
     </Style>
+    <Style Selector="Button, RadioButton.TrelloBoardTab">
+        <Setter Property="sakuga:SakugaInteraction.Enabled" Value="{DynamicResource SakugaEnabled}"/>
+    </Style>
+    <Style Selector="CheckBox, RadioButton, TextBox, Slider, NumericUpDown, Expander, TabControl, ProgressBar">
+        <Setter Property="sakuga:SakugaWebInteraction.Enabled" Value="{DynamicResource SakugaEnabled}"/>
+    </Style>
+    <Style Selector="Button:not(.ghost):not(.ghostIcon):not(.StatBtn):not(.statWindowBtn):not(.WindowClose):not(.PanelClose)">
+        <Setter Property="sakuga:SakugaPressVisual.Enabled" Value="{DynamicResource SakugaEnabled}"/>
+    </Style>
+    <Style Selector="ComboBox, MenuItem, FlyoutPresenter, MenuFlyoutPresenter, ContextMenu, ToolTip, :is(Window)">
+        <Setter Property="sakuga:SakugaPopupInteraction.Enabled" Value="{DynamicResource SakugaEnabled}"/>
+    </Style>
+    <Style Selector="Border#BatchDropZone, Border#MasterDropZone, Border#PhotoDropZone, Border#GandaMasterDropZone, Border#GandaDataDropZone, Border#NamaAdvancedReferenceDropZone, Border#NamaAdvancedTargetDropZone, Border#DropZonePsd, Border#DropZonePhoto">
+        <Setter Property="sakuga:SakugaDropInteraction.Enabled" Value="{DynamicResource SakugaEnabled}"/>
+    </Style>
+    <Style Selector="ToggleSwitch">
+        <Setter Property="sakuga:SakugaToggleVisual.Enabled" Value="{DynamicResource SakugaEnabled}"/>
+    </Style>
+    <StyleInclude Source="avares://BMachine.UI/Styles/SakugaSurfaces.axaml"/>
+    <StyleInclude Source="avares://BMachine.UI/Styles/SakugaNativeConcepts.axaml"/>
+    <StyleInclude Source="avares://BMachine.UI/Styles/SakugaTravel.axaml"/>
+    <StyleInclude Source="avares://BMachine.UI/Styles/SakugaAutocomplete.axaml"/>
+    <StyleInclude Source="avares://BMachine.UI/Styles/DynamicIsland.axaml"/>
     <Style Selector="TextBlock.navLabel">
         <Setter Property="FontFamily" Value="avares://BMachine.UI/Assets/Fonts#Inter ExtraBold" />
         <Setter Property="FontSize" Value="12" />

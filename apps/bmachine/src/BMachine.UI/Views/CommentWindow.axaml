@@ -1,5 +1,5 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:views="using:BMachine.UI.Views"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:loc="using:BMachine.UI.Localization" xmlns:appearance="using:BMachine.UI.Services"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="using:BMachine.UI.ViewModels"
@@ -8,7 +8,7 @@
         mc:Ignorable="d" d:DesignWidth="400" d:DesignHeight="600"
         x:Class="BMachine.UI.Views.CommentWindow"
         x:DataType="vm:BaseTrelloListViewModel"
-        Title="Comments"
+        Title="{loc:Loc Key=trello.comments.title}"
         Width="400" Height="600"
         WindowStartupLocation="CenterScreen"
         Topmost="True"
@@ -22,30 +22,32 @@
         <!-- Header -->
         <Grid Grid.Row="0" ColumnDefinitions="*, Auto" Margin="0,0,0,20" Background="Transparent" PointerPressed="Header_PointerPressed">
             <StackPanel Spacing="4" HorizontalAlignment="Left">
-                <TextBlock Text="Comments" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextAlignment="Left" HorizontalAlignment="Left"/>
+                <TextBlock Text="{loc:Loc Key=trello.comments.title}" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextAlignment="Left" HorizontalAlignment="Left"/>
                 <TextBlock Text="{Binding SelectedCard.Name}" FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="300" TextAlignment="Left" HorizontalAlignment="Left"/>
                     <Border Background="{DynamicResource CardBackgroundBrush}" BorderThickness="1" BorderBrush="{DynamicResource SeparatorBrush}" CornerRadius="{DynamicResource RadiusSm}" Padding="0,2" Margin="0,1,0,0" HorizontalAlignment="Left" IsVisible="{Binding SelectedCard.HasEventDate}">
                         <TextBlock Text="{Binding SelectedCard.EventDateText}" FontWeight="SemiBold" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
                     </Border>
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Top">
-                <Button Command="{Binding ToggleShowActivityCommand}" Classes="Muted" Height="32" Width="32" Padding="0" CornerRadius="{DynamicResource RadiusSm}" Cursor="Hand" VerticalAlignment="Center" ToolTip.Tip="Tampilkan / sembunyikan detail aktivitas">
+                <Button Command="{Binding ToggleShowActivityCommand}" Classes="Muted" Height="32" Width="32" Padding="0" CornerRadius="{DynamicResource RadiusSm}" Cursor="Hand" VerticalAlignment="Center" ToolTip.Tip="{loc:Loc Key=trello.activity.toggle}">
                     <Grid>
                         <PathIcon Data="{StaticResource IconEye}" Width="15" Height="15" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding ShowActivity}"/>
                         <PathIcon Data="{StaticResource IconEyeOff}" Width="15" Height="15" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding !ShowActivity}"/>
                     </Grid>
                 </Button>
-            <Button Classes="WindowClose" Click="CloseButton_Click" ToolTip.Tip="Close">
+            <Button Classes="WindowClose" Click="CloseButton_Click" ToolTip.Tip="{loc:Loc Key=trello.action.close}">
                 <PathIcon Data="{StaticResource IconX}"/>
             </Button>
             </StackPanel>
         </Grid>
 
         <!-- Comments List -->
-        <views:CommentListView Grid.Row="1"/>
+        <Grid x:Name="CommentsViewport" Grid.Row="1" Grid.RowSpan="2" RowDefinitions="*,Auto,Auto">
+            <views:CommentListView/>
 
         <!-- Input Area -->
-        <Grid Grid.Row="2" Margin="0,20,0,0">
+        <ScrollViewer x:Name="ComposerArea" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <Grid Margin="0,20,0,0">
             <StackPanel VerticalAlignment="Bottom" Spacing="8">
 
              <!-- Pending Attachments Preview Panel -->
@@ -53,7 +55,7 @@
                      CornerRadius="{DynamicResource RadiusXl}" Padding="12" Margin="0,0,0,8"
                      IsVisible="{Binding HasPendingAttachments}">
                  <StackPanel Spacing="6">
-                     <TextBlock Text="Attachments" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                     <TextBlock Text="{loc:Loc Key=trello.attachments.title}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}"/>
                      <ItemsControl ItemsSource="{Binding PendingAttachments}">
                          <ItemsControl.ItemsPanel>
                              <ItemsPanelTemplate>
@@ -96,7 +98,7 @@
                     CornerRadius="{DynamicResource RadiusXl}" Padding="12" Margin="0,0,0,8"
                     IsVisible="{Binding IsPresetPanelOpen}">
                 <StackPanel Spacing="8">
-                        <TextBlock Text="Quick Replies (Max 5)" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        <TextBlock Text="{loc:Loc Key=trello.replies.title}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}"/>
                         
                         <ItemsControl ItemsSource="{Binding CommentPresets}">
                             <ItemsControl.ItemTemplate>
@@ -118,14 +120,23 @@
 
                         <!-- Add New Preset -->
                         <Grid ColumnDefinitions="*, Auto" IsVisible="{Binding CommentPresets.Count, Converter={x:Static ObjectConverters.IsNotNull}}"> 
-                                <TextBox Text="{Binding NewPresetText}" Watermark="New preset... (Enter to save)" 
-                                        Background="Transparent" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="8" Margin="0,0,8,0">
+                                <TextBox Text="{Binding NewPresetText}" Watermark="{loc:Loc Key=trello.replies.new.watermark}"
+                                                                        Padding="8" Margin="0,0,8,0">
+                        <TextBox.Styles>
+                            <Style Selector="TextBox[(appearance|ApplicationAppearance.SakugaActive)=False]">
+                                <Setter Property="Background" Value="Transparent"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}"/>
+                                <Setter Property="BorderThickness" Value="1"/>
+                                <Setter Property="CornerRadius" Value="{DynamicResource RadiusMd}"/>
+                            </Style>
+                        </TextBox.Styles>
+
                                     <TextBox.KeyBindings>
                                         <KeyBinding Gesture="Enter" Command="{Binding AddCommentPresetCommand}"/>
                                     </TextBox.KeyBindings>
                                 </TextBox>
                                 <Button Classes="ghostIcon" Grid.Column="1" Command="{Binding AddCommentPresetCommand}"
-                                        Background="Transparent" BorderThickness="0" Padding="4" Cursor="Hand" ToolTip.Tip="Save Preset">
+                                        Background="Transparent" BorderThickness="0" Padding="4" Cursor="Hand" ToolTip.Tip="{loc:Loc Key=trello.replies.save}">
                                     <PathIcon Data="{StaticResource IconCheck}" Width="14" Height="14" Foreground="{DynamicResource StatusSuccessBrush}"/>
                                 </Button>
                         </Grid>
@@ -158,44 +169,36 @@
                 </ScrollViewer>
             </Border>
 
-            <Grid Margin="0,10,0,0">
-            <TextBox x:Name="Part_CommentTextBox"
-                     Text="{Binding NewCommentText}" Watermark="Write a comment... (@mention)" 
-                     Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="1" CornerRadius="20" Padding="12,10"
-                     Margin="0" AcceptsReturn="True" TextWrapping="Wrap"
-                     MinHeight="40" MaxHeight="120" FontSize="13">
-                <TextBox.KeyBindings>
-                    <KeyBinding Gesture="Enter" Command="{Binding SendCommentCommand}"/>
-                </TextBox.KeyBindings>
-                <TextBox.InnerLeftContent>
-                    <Button Classes="ghostIcon" x:Name="Part_AttachButton"
-                            Command="{Binding AddAttachmentCommand}"
-                            Background="Transparent" BorderThickness="0" Padding="10,0,0,0" Margin="0" Cursor="Hand"
-                            ToolTip.Tip="Attach Image" DragDrop.AllowDrop="True">
-                        <PathIcon Data="{StaticResource IconPaperclip}" Width="16" Height="16" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                    </Button>
-                </TextBox.InnerLeftContent>
-                <TextBox.InnerRightContent>
-                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,8,0" VerticalAlignment="Bottom">
-                        <Button Classes="ghostIcon" Command="{Binding TogglePresetPanelCommand}"
-                                Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand" ToolTip.Tip="Quick Replies"
-                                Width="32" Height="32" Margin="0,0,0,4">
-                            <Border Background="{DynamicResource SeparatorBrush}" CornerRadius="{DynamicResource RadiusPill}" Width="32" Height="32">
-                                <PathIcon Data="{StaticResource IconChevronUp}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                            </Border>
-                        </Button>
-                        <Button Classes="ghostIcon" Command="{Binding SendCommentCommand}"
-                                Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand" ToolTip.Tip="Send Comment"
-                                Width="32" Height="32" Margin="0,0,0,4">
-                            <Border Background="{DynamicResource AccentColorBrush}" CornerRadius="{DynamicResource RadiusPill}" Width="32" Height="32">
-                                <PathIcon Data="{StaticResource IconSend}" Width="14" Height="14" Foreground="White" Margin="2,0,0,0"/>
-                            </Border>
-                        </Button>
-                    </StackPanel>
-                </TextBox.InnerRightContent>
-            </TextBox>
-            </Grid>
+            <views:TrelloComposerFrame Margin="0,10,0,0">
+            <Grid ColumnDefinitions="*,36,36,36" ColumnSpacing="4" MinWidth="0" MinHeight="40">
+                                        <TextBox x:Name="Part_CommentTextBox" controls:SakugaWebInteraction.Enabled="False" Text="{Binding NewCommentText}" Watermark="{loc:Loc Key=trello.comment.watermark}" Padding="8,6" Margin="0" AcceptsReturn="True" TextWrapping="NoWrap" MinWidth="0" VerticalContentAlignment="Center" MinHeight="40" MaxHeight="120" FontSize="13">
+                                            <TextBox.Styles>
+                                                <Style Selector="TextBox[(appearance|ApplicationAppearance.SakugaActive)=False]">
+                                                    <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}"/>
+                                                    <Setter Property="BorderThickness" Value="1"/>
+                                                    <Setter Property="CornerRadius" Value="20"/>
+                                                </Style>
+                                            </TextBox.Styles>
+                                            <TextBox.KeyBindings>
+                                                <KeyBinding Gesture="Enter" Command="{Binding #Part_LaunchComment.LaunchCommand}"/>
+                                            </TextBox.KeyBindings>
+                                        </TextBox>
+                                            <Button Classes="ghostIcon" Grid.Column="1" x:Name="Part_AttachButton" Command="{Binding AddAttachmentCommand}" Background="Transparent" BorderThickness="0" Padding="0" Margin="0" HorizontalAlignment="Left" Width="36" Height="36" MinWidth="0" VerticalAlignment="Center" Cursor="Hand" ToolTip.Tip="{loc:Loc Key=trello.attachment.add}" DragDrop.AllowDrop="True">
+                                                <PathIcon Data="{StaticResource IconPaperclip}" Width="16" Height="16" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                            </Button>
+                                                <Button Classes="ghostIcon" Grid.Column="2" Command="{Binding TogglePresetPanelCommand}" Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand" ToolTip.Tip="{loc:Loc Key=trello.replies.quick}" Width="36" Height="36" MinWidth="0" VerticalAlignment="Center" Margin="0">
+                                                    <PathIcon Data="{StaticResource IconChevronUp}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                </Button>
+                                                <views:TrelloLaunchButton Grid.Column="3" x:Name="Part_LaunchComment" controls:SakugaInteraction.Enabled="False" Classes="primary" Command="{Binding SendCommentCommand}" Padding="0" Cursor="Hand" ToolTip.Tip="{loc:Loc Key=trello.comment.send}" Width="36" Height="36" MinWidth="0" VerticalAlignment="Center" Margin="0">
+                                                    <PathIcon Data="{StaticResource IconSend}" Width="14" Height="14" Margin="2,0,0,0"/>
+                                                </views:TrelloLaunchButton>
+                                    </Grid>
+            </views:TrelloComposerFrame>
             </StackPanel>
+        </Grid>
+        </ScrollViewer>
+        <Button x:Name="ComposerToggle" Grid.Row="2" Classes="secondary" HorizontalAlignment="Stretch" IsVisible="False" Content="{loc:Loc Key=trello.comment.write}"/>
         </Grid>
     </Grid>
     </Border>

@@ -1,23 +1,36 @@
-﻿<Window xmlns="https://github.com/avaloniaui"
+<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="using:BMachine.UI.Localization"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="using:BMachine.UI.ViewModels"
         xmlns:views="using:BMachine.UI.Views"
+        xmlns:toolboxFx="using:BMachine.UI.Controls"
         mc:Ignorable="d" d:DesignWidth="1024" d:DesignHeight="720"
         x:Class="BMachine.UI.Views.ToolboxWindow"
         x:DataType="vm:ToolboxViewModel"
-        Title="BMachine Toolbox"
+        Title="{loc:Loc Key=toolbox.windowTitle}"
         Width="1024" Height="730"
-        MinWidth="680" MinHeight="580"
+        MinWidth="520" MinHeight="240"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource AppBackgroundBrush}"
         Foreground="{DynamicResource TextPrimaryBrush}"
+        SystemDecorations="BorderOnly"
         ExtendClientAreaToDecorationsHint="True"
         ExtendClientAreaChromeHints="NoChrome"
         ExtendClientAreaTitleBarHeightHint="-1">
 
+    <Window.Resources>
+        <StreamGeometry x:Key="IconRenameLabels">M1,2 H10 L14,6 L10,10 H1 Z M4,5 H6 V7 H4 Z M10,14 H19 L23,18 L19,22 H10 Z M13,17 H15 V19 H13 Z M3,12 H5 V16 H7 V14 L10,17 L7,20 V18 H3 Z</StreamGeometry>
+    </Window.Resources>
+
     <Window.Styles>
+        <Style Selector="ScrollViewer#GandaScrollableBody">
+            <Setter Property="VerticalScrollBarVisibility" Value="Hidden"/>
+        </Style>
+        <Style Selector="ScrollViewer#GandaScrollableBody.folderMode">
+            <Setter Property="VerticalScrollBarVisibility" Value="Disabled"/>
+        </Style>
 
         <!-- ═══════════════════════════════════════════
              HYBRID MINIMALIST DARK
@@ -348,19 +361,46 @@
         ═══════════════════════════════════════════ -->
 
         <!-- KARTU MODUL: card 1px border, radius RadiusLg, hover border accent -->
+        <!-- Container kartu launcher: ikut STRETCH di dalam sel panel, supaya kartu
+             maintenance (MinHeight lebih kecil) tidak center-sendiri dan lebih pendek
+             dari tetangga satu barisnya (bounds kartu satu baris wajib sama). -->
+        <Style Selector="ItemsControl#LauncherModules ContentPresenter">
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="VerticalAlignment" Value="Stretch"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+        </Style>
         <Style Selector="Button.moduleCard">
+            <!-- Project cards use their stable native hit target, not generic button squash. -->
+            <Setter Property="toolboxFx:SakugaPressVisual.Enabled" Value="False"/>
+            <!-- Tinggi ISI baris panel launcher (bukan Height density tombol global):
+                 Height=36 global mematikan vertical stretch, sehingga kartu maintenance
+                 (MinHeight 100) tampil lebih pendek dan center di antara kartu aktif.
+                 NaN = auto, MinHeight yang mengendalikan, panel menyamakan bounds sebaris. -->
+            <Setter Property="Height" Value="NaN"/>
             <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="{DynamicResource RadiusLg}"/>
             <Setter Property="Padding" Value="20,18"/>
-            <Setter Property="MinHeight" Value="104"/>
+            <Setter Property="MinHeight" Value="100"/>
             <Setter Property="HorizontalAlignment" Value="Stretch"/>
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="Cursor" Value="Hand"/>
         </Style>
+        <Style Selector="Button.moduleCard.activeTile">
+            <Setter Property="MinHeight" Value="156"/>
+            <Setter Property="Padding" Value="16"/>
+        </Style>
+        <Style Selector=".NavXs Button.moduleCard.activeTile">
+            <Setter Property="MinHeight" Value="128"/>
+        </Style>
         <Style Selector="Button.moduleCard /template/ ContentPresenter">
+            <Setter Property="VerticalAlignment" Value="Stretch"/>
+            <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="Margin" Value="0"/>
             <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
@@ -386,42 +426,48 @@
             <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}"/>
         </Style>
 
-        <!-- KOTAK IKON MODUL: 44x44, tint per modul -->
-        <Style Selector="Border.moduleIcon">
-            <Setter Property="Width" Value="44"/>
-            <Setter Property="Height" Value="44"/>
-            <Setter Property="CornerRadius" Value="{DynamicResource RadiusLg}"/>
-            <Setter Property="Background" Value="{DynamicResource SurfaceElevatedBrush}"/>
+        <!-- Launcher illustration and type scale; the action stays in the copy column. -->
+        <Style Selector="TextBlock.moduleTitle">
+            <Setter Property="FontFamily" Value="{DynamicResource FontPrimary}"/>
+            <Setter Property="FontSize" Value="32"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
         </Style>
-        <Style Selector="Border.moduleIcon.blue">
-            <Setter Property="Background" Value="{DynamicResource ModuleBlueBgBrush}"/>
+        <Style Selector=".NavSm TextBlock.moduleTitle">
+            <Setter Property="FontSize" Value="23"/>
         </Style>
-        <Style Selector="Border.moduleIcon.teal">
-            <Setter Property="Background" Value="{DynamicResource ModuleTealBgBrush}"/>
+        <Style Selector=".NavXs TextBlock.moduleTitle">
+            <Setter Property="FontSize" Value="19"/>
         </Style>
-        <Style Selector="Border.moduleIcon.violet">
-            <Setter Property="Background" Value="{DynamicResource ModuleVioletBgBrush}"/>
-        </Style>
-        <Style Selector="Border.moduleIcon.gray">
-            <Setter Property="Background" Value="{DynamicResource SurfaceElevatedBrush}"/>
-        </Style>
-
-        <Style Selector="PathIcon.moduleGlyph">
-            <Setter Property="Width" Value="22"/>
-            <Setter Property="Height" Value="22"/>
+        <Style Selector="TextBlock.moduleEditorialMeta">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
         </Style>
-        <Style Selector="Border.moduleIcon.blue PathIcon.moduleGlyph">
-            <Setter Property="Foreground" Value="{DynamicResource ModuleBlueFgBrush}"/>
+        <Style Selector=".NavXs TextBlock.moduleEditorialMeta">
+            <Setter Property="IsVisible" Value="False"/>
         </Style>
-        <Style Selector="Border.moduleIcon.teal PathIcon.moduleGlyph">
-            <Setter Property="Foreground" Value="{DynamicResource ModuleTealFgBrush}"/>
+        <Style Selector="Border.moduleArtwork">
+            <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}"/>
+            <Setter Property="Background" Value="{DynamicResource TextSecondaryBrush}"/>
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource AppBackgroundBrush}"/>
         </Style>
-        <Style Selector="Border.moduleIcon.violet PathIcon.moduleGlyph">
-            <Setter Property="Foreground" Value="{DynamicResource ModuleVioletFgBrush}"/>
+        <Style Selector="Border.moduleArtwork.blue">
+            <Setter Property="Background" Value="{DynamicResource ModuleBlueFgBrush}"/>
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource ModuleBlueBgBrush}"/>
         </Style>
-        <Style Selector="Border.moduleIcon.gray PathIcon.moduleGlyph">
-            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+        <Style Selector="Border.moduleArtwork.teal">
+            <Setter Property="Background" Value="{DynamicResource ModuleTealFgBrush}"/>
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource ModuleTealBgBrush}"/>
+        </Style>
+        <Style Selector="Border.moduleArtwork.violet">
+            <Setter Property="Background" Value="{DynamicResource ModuleVioletFgBrush}"/>
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource ModuleVioletBgBrush}"/>
+        </Style>
+        <Style Selector="Border.moduleArtwork.data">
+            <Setter Property="Background" Value="{DynamicResource ModuleDataFgBrush}"/>
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource ModuleDataBgBrush}"/>
         </Style>
 
         <!-- PILL AKSI KARTU (OPEN / LOCKED) -->
@@ -554,85 +600,55 @@
 
     </Window.Styles>
 
-    <Grid RowDefinitions="Auto,*">
-        
-        <!-- ═══ WINDOW CHROME / TITLE BAR ═══ -->
-        <Grid Grid.Row="0" Height="40" Background="Transparent" PointerPressed="OnTitleBarPointerPressed">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            
-            <!-- Judul window sengaja kosong: header sudah tampil di konten (BMACHINE TOOLBOX), hindari header dobel -->
-            
-            <Button Grid.Column="1" Classes="WindowClose" Click="OnCloseButtonClick" ToolTip.Tip="Close Toolbox">
-                <PathIcon Data="{StaticResource IconX}"/>
-            </Button>
-            
-            <!-- Separator -->
-            <Rectangle Grid.ColumnSpan="3" Height="1" Fill="{DynamicResource SeparatorBrush}" VerticalAlignment="Bottom" />
-        </Grid>
-
-        <Grid Grid.Row="1">
-
-
+    <Grid>
+        <Grid>
         <!-- ═══ LAUNCHER (layar depan: pilih modul) ═══ -->
-        <Grid Grid.Row="1" Margin="20,22,20,20">
+        <Grid Margin="20,14,20,20">
             <Grid RowDefinitions="Auto,*,Auto">
 
-                <!-- Brand: tanpa ikon, dua teks berbagi satu baseline -->
-                <TextBlock Grid.Row="0" Margin="-1,0,0,20" LetterSpacing="1.2">
-                    <Run Text="BMACHINE" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                    <Run Text="   TOOLBOX" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextMutedBrush}"/>
-                </TextBlock>
+                <!-- Launcher title and window close; job status stays with the cards and footer. -->
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="0,0,0,14">
+                    <StackPanel Spacing="3" Background="Transparent" PointerPressed="OnTitleBarPointerPressed">
+                        <TextBlock Text="{loc:Loc Key=toolbox.brand}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}"/>
+                        <TextBlock x:Name="LauncherTitle" Text="{loc:Loc Key=toolbox.launcherTitle}" Classes="moduleTitle"/>
+                        <TextBlock Classes="moduleEditorialMeta" Text="{loc:Loc Key=toolbox.launcherHelp}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <Button Grid.Column="1" Classes="WindowClose" Click="OnCloseButtonClick" ToolTip.Tip="{loc:Loc Key=toolbox.close}"><PathIcon Data="{StaticResource IconX}"/></Button>
+                </Grid>
 
                 <!-- Kartu modul: data-driven dari ToolboxViewModel.Modules -->
-                <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                    <ItemsControl ItemsSource="{Binding Modules}" Margin="0,0,-14,-14" VerticalAlignment="Top">
+                <ScrollViewer x:Name="LauncherScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl x:Name="LauncherModules" ItemsSource="{Binding Modules}">
                         <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <UniformGrid Columns="2" VerticalAlignment="Top"/>
-                            </ItemsPanelTemplate>
+                            <ItemsPanelTemplate><views:LauncherTilePanel Columns="2"/></ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:ToolboxModule" x:CompileBindings="False">
-                                <Button Classes="moduleCard" Margin="0,0,14,14"
+                                <Button MaxHeight="Infinity" Margin="4" Padding="0" VerticalContentAlignment="Stretch" Classes="moduleCard" Classes.activeTile="{Binding IsEnabled}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                                         IsEnabled="{Binding IsEnabled}"
                                         Command="{Binding $parent[Window].DataContext.OpenModuleCommand}"
                                         CommandParameter="{Binding}">
-                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
-
-                                        <Border Grid.Column="0" Classes="moduleIcon" VerticalAlignment="Center"
-                                                Classes.blue="{Binding IsBlue}" Classes.teal="{Binding IsTeal}"
-                                                Classes.violet="{Binding IsViolet}" Classes.gray="{Binding IsGray}">
-                                            <Panel>
-                                                <PathIcon Classes="moduleGlyph" Data="{StaticResource IconLayers}" IsVisible="{Binding IsIconLayers}"/>
-                                                <PathIcon Classes="moduleGlyph" Data="{StaticResource IconType}" IsVisible="{Binding IsIconType}"/>
-                                                <PathIcon Classes="moduleGlyph" Data="{StaticResource IconCopy}" IsVisible="{Binding IsIconCopy}"/>
-                                                <PathIcon Classes="moduleGlyph" Data="{StaticResource IconDatabase}" IsVisible="{Binding IsIconDatabase}"/>
-                                            </Panel>
-                                        </Border>
-
-                                        <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
-                                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                                <TextBlock Classes="h3" Text="{Binding Name}" VerticalAlignment="Center"/>
+                                    <Grid ColumnDefinitions="1.3*,*" ColumnSpacing="4">
+                                        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="6" Margin="14,12">
+                                            <StackPanel Spacing="4">
+                                                <TextBlock Classes="moduleEditorialMeta" Text="{Binding LauncherCategory}"/>
+                                                <TextBlock Classes="moduleTitle" Text="{Binding Name}"/>
                                                 <!-- Badge MAINTENANCE (modul dinonaktifkan) -->
                                                 <Border Classes="maintenanceChip" VerticalAlignment="Center" IsVisible="{Binding IsMaintenance}">
-                                                    <TextBlock Text="MAINTENANCE"/>
+                                                    <TextBlock Text="{loc:Loc Key=toolbox.maintenance}"/>
                                                 </Border>
                                                 <!-- Badge RUNNING: proses jalan walau popup ditutup -->
                                                 <Border Classes="runningChip" VerticalAlignment="Center" IsVisible="{Binding IsRunning}">
                                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                                         <Ellipse Width="6" Height="6" VerticalAlignment="Center"
                                                                  Fill="{DynamicResource StatusSuccessBrush}"/>
-                                                        <TextBlock Text="BERJALAN" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="{loc:Loc Key=toolbox.running}" VerticalAlignment="Center"/>
                                                     </StackPanel>
                                                 </Border>
                                             </StackPanel>
-
-                                            <TextBlock Classes="body" Text="{Binding Description}" TextWrapping="Wrap"/>
-
+                                            <StackPanel Grid.Row="1" Spacing="5">
+                                                <TextBlock Classes="body" Text="{Binding Description}" TextWrapping="Wrap"/>
+                                                <TextBlock Classes="moduleEditorialMeta" Text="{Binding Details}" TextWrapping="Wrap"/>
                                             <!-- Progress bar tipis: hanya saat proses modul ini berjalan -->
                                             <Panel IsVisible="{Binding IsRunning}">
                                                 <ProgressBar Classes="Bar moduleProgressBar"
@@ -645,32 +661,41 @@
                                                              IsVisible="{Binding !HasNumericProgress}"
                                                              IsIndeterminate="True"/>
                                             </Panel>
-                                        </StackPanel>
-
-                                        <Panel Grid.Column="2" VerticalAlignment="Center">
+                                            </StackPanel>
+                                            <Panel Grid.Row="2" HorizontalAlignment="Left">
                                             <!-- OPEN saat idle -->
                                             <Border Classes="actionPill" IsVisible="{Binding ShowOpenPill}">
                                                 <StackPanel Orientation="Horizontal" Spacing="7">
-                                                    <TextBlock Text="OPEN" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{loc:Loc Key=toolbox.open}" VerticalAlignment="Center"/>
                                                     <PathIcon Classes="pillGlyph" Data="{StaticResource IconArrowRight}"/>
                                                 </StackPanel>
                                             </Border>
                                             <!-- LIHAT saat proses jalan di background -->
                                             <Border Classes="actionPill running" IsVisible="{Binding ShowRunningPill}">
                                                 <StackPanel Orientation="Horizontal" Spacing="7">
-                                                    <TextBlock Text="LIHAT" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{loc:Loc Key=toolbox.view}" VerticalAlignment="Center"/>
                                                     <PathIcon Classes="pillGlyph" Data="{StaticResource IconArrowRight}"/>
                                                 </StackPanel>
                                             </Border>
                                             <!-- LOCKED untuk modul maintenance -->
                                             <Border Classes="actionPill locked" IsVisible="{Binding ShowLockedPill}">
                                                 <StackPanel Orientation="Horizontal" Spacing="7">
-                                                    <TextBlock Text="LOCKED" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{loc:Loc Key=toolbox.locked}" VerticalAlignment="Center"/>
                                                     <PathIcon Classes="pillGlyph" Data="{StaticResource IconLock}"/>
                                                 </StackPanel>
                                             </Border>
-                                        </Panel>
-
+                                            </Panel>
+                                        </Grid>
+                                        <Border Grid.Column="1" Classes="moduleArtwork" Margin="0,6,6,6" IsHitTestVisible="False"
+                                                Classes.blue="{Binding IsBlue}" Classes.teal="{Binding IsTeal}"
+                                                Classes.violet="{Binding IsViolet}" Classes.data="{Binding IsIconDatabase}">
+                                            <Grid RowDefinitions="*,Auto" ClipToBounds="True">
+                                                <views:LauncherModuleArtwork Motif="{Binding Icon}" Ink="{Binding $parent[Border].(TextElement.Foreground)}"/>
+                                                <TextBlock Grid.Row="1" Classes="moduleEditorialMeta" Text="{Binding LauncherCaption}"
+                                                           Foreground="{Binding $parent[Border].(TextElement.Foreground)}"
+                                                           TextWrapping="Wrap" HorizontalAlignment="Right" Margin="6,0,8,8"/>
+                                            </Grid>
+                                        </Border>
                                     </Grid>
                                 </Button>
                             </DataTemplate>
@@ -681,16 +706,18 @@
                 <Border Grid.Row="2" Margin="0,16,0,0" Padding="0,10,0,0"
                         BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="0,1,0,0"
                         IsVisible="{Binding IsAnyRunning}">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                         <Ellipse Width="6" Height="6" VerticalAlignment="Center"
                                  Fill="{DynamicResource StatusSuccessBrush}"/>
-                        <TextBlock Text="{Binding BackgroundSummary}" VerticalAlignment="Center"
+                        <StackPanel Grid.Column="1" Spacing="3">
+                        <TextBlock TextWrapping="Wrap" Text="{Binding BackgroundSummary}" VerticalAlignment="Center"
                                    FontSize="11" FontWeight="SemiBold" LetterSpacing="1"
                                    Foreground="{DynamicResource TextSecondaryBrush}"/>
-                        <TextBlock Text="&#x2014; proses tetap jalan walau popup ditutup"
+                        <TextBlock TextWrapping="Wrap" Text="{loc:Loc Key=toolbox.backgroundHint}"
                                    VerticalAlignment="Center" FontSize="11"
                                    Foreground="{DynamicResource TextMutedBrush}"/>
-                    </StackPanel>
+                        </StackPanel>
+                    </Grid>
                 </Border>
             </Grid>
         </Grid>
@@ -710,25 +737,25 @@
                 <Grid RowDefinitions="Auto,*">
 
                     <!-- Header popup: kembali + judul modul + tombol tutup -->
-                    <Grid Grid.Row="0" Margin="14,10,12,6" ColumnDefinitions="Auto,Auto,*,Auto">
+                    <Grid x:Name="ModuleOverlayHeader" Grid.Row="0" Margin="14,10,12,6" ColumnDefinitions="Auto,Auto,*,Auto">
                         <Button Grid.Column="0" Classes="breadcrumb"
                                 Command="{Binding CloseOverlayCommand}"
                                 VerticalAlignment="Center"
-                                ToolTip.Tip="Kembali ke daftar modul - proses tetap jalan">
+                                ToolTip.Tip="{loc:Loc Key=toolbox.back}">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <PathIcon Width="12" Height="12" Data="{StaticResource IconArrowLeft}"/>
-                                <TextBlock Text="TOOLBOX" VerticalAlignment="Center"/>
+                                <TextBlock Text="{loc:Loc Key=toolbox.toolbox}" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
                         <Rectangle Grid.Column="1" Width="1" Height="12" Margin="12,0"
                                    Fill="{DynamicResource SeparatorBrush}" VerticalAlignment="Center"/>
                         <TextBlock Grid.Column="2" Classes="Section"
-                                   Text="{Binding CurrentModuleTitle}"
+                                   Text="{Binding CurrentModuleTitle}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding CurrentModuleTitle}"
                                    VerticalAlignment="Center"/>
                         <Button Grid.Column="3" Classes="popupClose"
                                 Command="{Binding CloseOverlayCommand}"
                                 VerticalAlignment="Center"
-                                ToolTip.Tip="Tutup popup - proses tetap jalan di background">
+                                ToolTip.Tip="{loc:Loc Key=toolbox.closePopup}">
                             <PathIcon Width="12" Height="12" Data="{StaticResource IconX}"/>
                         </Button>
                     </Grid>
@@ -736,61 +763,66 @@
                     <!-- ═══ CONTENT ═══ -->
                     <Grid Grid.Row="1" ZIndex="0"
                           Margin="20,4,20,18"
-                          IsVisible="{Binding !PsdBucinVM.IsManualModeActive}">
+                          IsVisible="{Binding !IsBucinManualViewerVisible}">
             <Grid>
 
                 <!-- ═══════════════════════
                      MANTRA BUCIN
                 ═══════════════════════ -->
-                <Grid IsVisible="{Binding IsPsdBucinVisible}" RowDefinitions="*,16,Auto" MinHeight="480">
+                <Grid IsVisible="{Binding IsPsdBucinVisible}" RowDefinitions="*,8,Auto" MinHeight="0">
 
                     <!-- SETUP VIEW -->
-                    <Grid Grid.Row="0" IsVisible="{Binding !PsdBucinVM.IsManualModeActive}" RowDefinitions="*,16,*,16,Auto">
+                    <Grid Grid.Row="0" x:Name="BucinSetupGrid" IsVisible="{Binding !PsdBucinVM.IsManualModeActive}" RowDefinitions="*,Auto">
+                    <ScrollViewer Grid.Row="0" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Hidden">
+                    <Grid x:Name="BucinSetupCards" RowDefinitions="*" ColumnDefinitions="*,*" ColumnSpacing="12">
 
                         <!-- Master PSD -->
-                        <Border Grid.Row="0" x:Name="MasterDropZone" Classes="Card" Padding="18,16" DragDrop.AllowDrop="True">
+                        <Border Grid.Row="0" Grid.Column="0" x:Name="MasterDropZone" Classes="Card" Padding="18,16" DragDrop.AllowDrop="True">
                             <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
                                 <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8">
                                     <PathIcon Width="14" Height="14" Data="{StaticResource IconLayers}" Foreground="{DynamicResource AccentColorBrush}"/>
-                                    <TextBlock Classes="Section" Text="MASTER &amp; OUTPUT" VerticalAlignment="Center"/>
+                                    <TextBlock Classes="Section" Text="{loc:Loc Key=toolbox.masterOutput}" VerticalAlignment="Center"/>
                                 </StackPanel>
                                 <Border Grid.Row="1" Classes="DropZoneBox">
                                     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="6">
                                         <PathIcon Width="20" Height="20" Data="{StaticResource IconFolderOpen}" Foreground="{DynamicResource AccentColorBrush}" HorizontalAlignment="Center"/>
-                                        <TextBlock Text="Seret (Drag &amp; Drop) folder template master PSD ke sini" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
+                                        <TextBlock TextWrapping="Wrap" Text="{loc:Loc Key=toolbox.dropMaster}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Border>
                                 <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                    <TextBox Grid.Column="0" Classes="Input" Text="{Binding PsdBucinVM.MasterDirectory}" Watermark="Path folder master PSD..." MinWidth="0" ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
-                                    <Button Grid.Column="1" Classes="Muted" Content="Pilih" Padding="14,0" VerticalAlignment="Stretch" VerticalContentAlignment="Center" Click="OnPsdSelectMasterClick"/>
+                                    <TextBox Grid.Column="0" Classes="Input" Text="{Binding PsdBucinVM.MasterDirectory}" Watermark="{loc:Loc Key=toolbox.masterPath}" MinWidth="0" ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+                                    <Button Grid.Column="1" Classes="Muted" Content="{loc:Loc Key=toolbox.choose}" Padding="14,0" VerticalAlignment="Stretch" VerticalContentAlignment="Center" Click="OnPsdSelectMasterClick"/>
                                 </Grid>
                             </Grid>
                         </Border>
 
                         <!-- Foto JPG -->
-                        <Border Grid.Row="2" x:Name="PhotoDropZone" Classes="Card" Padding="18,16" DragDrop.AllowDrop="True">
+                        <Border Grid.Row="0" Grid.Column="1" x:Name="PhotoDropZone" Classes="Card" Padding="18,16" DragDrop.AllowDrop="True">
                             <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
                                 <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8">
                                     <PathIcon Width="14" Height="14" Data="{StaticResource IconPhoto}" Foreground="{DynamicResource AccentColorBrush}"/>
-                                    <TextBlock Classes="Section" Text="INPUT FOTO" VerticalAlignment="Center"/>
+                                    <TextBlock Classes="Section" Text="{loc:Loc Key=toolbox.photoInput}" VerticalAlignment="Center"/>
                                 </StackPanel>
                                 <Border Grid.Row="1" Classes="DropZoneBox">
                                     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="6">
                                         <PathIcon Width="20" Height="20" Data="{StaticResource IconPhoto}" Foreground="{DynamicResource AccentColorBrush}" HorizontalAlignment="Center"/>
-                                        <TextBlock Text="Seret (Drag &amp; Drop) folder foto JPG sumber ke sini" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
+                                        <TextBlock TextWrapping="Wrap" Text="{loc:Loc Key=toolbox.dropPhotos}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Border>
                                 <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                    <TextBox Grid.Column="0" Classes="Input" Text="{Binding PsdBucinVM.PhotoDirectory}" Watermark="Path folder foto JPG..." MinWidth="0" ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
-                                    <Button Grid.Column="1" Classes="Muted" Content="Pilih" Padding="14,0" VerticalAlignment="Stretch" VerticalContentAlignment="Center" Click="OnPsdSelectPhotoClick"/>
+                                    <TextBox Grid.Column="0" Classes="Input" Text="{Binding PsdBucinVM.PhotoDirectory}" Watermark="{loc:Loc Key=toolbox.photoPath}" MinWidth="0" ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+                                    <Button Grid.Column="1" Classes="Muted" Content="{loc:Loc Key=toolbox.choose}" Padding="14,0" VerticalAlignment="Stretch" VerticalContentAlignment="Center" Click="OnPsdSelectPhotoClick"/>
                                 </Grid>
                             </Grid>
                         </Border>
 
+                    </Grid>
+                    </ScrollViewer>
+
                         <!-- Progress -->
-                        <Border Grid.Row="4" Classes="Card" IsVisible="{Binding PsdBucinVM.IsProcessing}">
+                        <Border Grid.Row="1" Classes="Card" IsVisible="{Binding PsdBucinVM.IsProcessing}">
                             <StackPanel Spacing="10">
-                                <TextBlock Classes="Section" Text="MEMPROSES"/>
+                                <TextBlock Classes="Section" Text="{loc:Loc Key=toolbox.processing}"/>
                                 <ProgressBar Classes="Bar"
                                              Minimum="0"
                                              Maximum="{Binding PsdBucinVM.ProgressMaximum}"
@@ -799,17 +831,16 @@
                             </StackPanel>
                         </Border>
                     </Grid>
-
                     <!-- Action Bar (Rata Bawah) -->
                     <Border Grid.Row="2" Classes="Card" Padding="18,14" IsVisible="{Binding !PsdBucinVM.IsProcessing}">
                         <Grid ColumnDefinitions="*,Auto,8,Auto">
                             <TextBlock Grid.Column="0" Classes="Body"
                                        Text="{Binding PsdBucinVM.StatusText}"
                                        VerticalAlignment="Center"
-                                       TextTrimming="CharacterEllipsis"/>
-                            <Button Grid.Column="1" Classes="Muted" Content="Clear" Margin="12,0,0,0"
+                                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding PsdBucinVM.StatusText}"/>
+                            <Button Grid.Column="1" Classes="Muted" Content="{loc:Loc Key=toolbox.clear}" Margin="12,0,0,0"
                                     Command="{Binding PsdBucinVM.ClearPathsCommand}"/>
-                            <Button Grid.Column="3" Classes="Action" Content="MULAI"
+                            <Button Grid.Column="3" Classes="Action" Content="{loc:Loc Key=toolbox.start}"
                                     Command="{Binding PsdBucinVM.StartManualViewerCommand}"/>
                         </Grid>
                     </Border>
@@ -818,7 +849,8 @@
                 <!-- ═══════════════════════
                      MANTRA NAMA
                 ═══════════════════════ -->
-                <Grid IsVisible="{Binding IsMantraNamaVisible}">
+                <Grid x:Name="NamaViewHost" IsVisible="{Binding IsMantraNamaVisible}">
+                <ScrollViewer x:Name="NamaFormScroll" IsVisible="{Binding MantraNamaVM.IsAdvancedMode}" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
                 <Border Classes="Card" IsVisible="{Binding MantraNamaVM.IsAdvancedMode}" Padding="20,18" ClipToBounds="True">
                     <Grid RowDefinitions="Auto,Auto,2*,3*,Auto,Auto" RowSpacing="12">
                         <!-- Header: Back + Title + Segmented Mode Switch -->
@@ -827,15 +859,15 @@
                                     Command="{Binding MantraNamaVM.ExitAdvancedModeCommand}"
                                     VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBlock Text="Kembali" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{loc:Loc Key=toolbox.backButton}" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
                             <StackPanel Grid.Column="2" Spacing="3" VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <TextBlock Text="&#x2728;" FontSize="14" VerticalAlignment="Center" Foreground="{DynamicResource AccentColorBrush}"/>
-                                    <TextBlock Classes="Section" Text="ADVANCED MODE" FontSize="12"/>
+                                    <TextBlock Classes="Section" Text="{loc:Loc Key=toolbox.advanced}" FontSize="12"/>
                                 </StackPanel>
-                                <TextBlock FontSize="11" Foreground="{DynamicResource TextFaintBrush}" Text="Samakan nama file: kiri = referensi, kanan = target"/>
+                                <TextBlock FontSize="11" Foreground="{DynamicResource TextFaintBrush}" Text="{loc:Loc Key=toolbox.pairHelp}"/>
                             </StackPanel>
                             <Border Grid.Column="3" Classes="SegWrap" VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal" Spacing="2">
@@ -843,14 +875,14 @@
                                             Command="{Binding MantraNamaVM.SetListModeCommand}">
                                         <StackPanel Orientation="Horizontal" Spacing="7">
                                             <TextBlock Text="&#x2630;" FontSize="12" VerticalAlignment="Center"/>
-                                            <TextBlock Text="List" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{loc:Loc Key=toolbox.list}" VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </Button>
                                     <Button Classes="Seg" Classes.on="{Binding MantraNamaVM.IsThumbnailMode}"
                                             Command="{Binding MantraNamaVM.SetThumbnailModeCommand}">
                                         <StackPanel Orientation="Horizontal" Spacing="7">
                                             <TextBlock Text="&#x25A6;" FontSize="12" VerticalAlignment="Center"/>
-                                            <TextBlock Text="Thumbnail" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{loc:Loc Key=toolbox.thumbnail}" VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </Button>
                                 </StackPanel>
@@ -859,25 +891,25 @@
                         <!-- Folder Inputs (whole card = drop zone) -->
                         <Grid Grid.Row="1" ColumnDefinitions="*,10,*">
                             <Border Grid.Column="0" x:Name="NamaAdvancedReferenceDropZone" Classes="DropCard"
-                                    DragDrop.AllowDrop="True" ToolTip.Tip="Seret folder atau file ke sini">
+                                    DragDrop.AllowDrop="True" ToolTip.Tip="{loc:Loc Key=toolbox.dropTip}">
                                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Background="Transparent" DragDrop.AllowDrop="True">
                                     <TextBlock Grid.Column="0" Text="&#x1F4C1;" FontSize="15" VerticalAlignment="Center" Foreground="{DynamicResource AccentColorBrush}"/>
                                     <TextBox Grid.Column="1" Background="Transparent" BorderThickness="0" Padding="2,0" DragDrop.AllowDrop="True"
                                              Text="{Binding MantraNamaVM.AdvancedReferenceDirectory}"
-                                             Watermark="Folder kiri: referensi (seret folder / file)"/>
-                                    <Button Grid.Column="2" Classes="Muted" Content="Pilih" Padding="12,0"
+                                             Watermark="{loc:Loc Key=toolbox.leftFolder}"/>
+                                    <Button Grid.Column="2" Classes="Muted" Content="{loc:Loc Key=toolbox.choose}" Padding="12,0"
                                             VerticalAlignment="Stretch" VerticalContentAlignment="Center"
                                             Click="OnNamaAdvancedReferenceFolderClick"/>
                                 </Grid>
                             </Border>
                             <Border Grid.Column="2" x:Name="NamaAdvancedTargetDropZone" Classes="DropCard"
-                                    DragDrop.AllowDrop="True" ToolTip.Tip="Seret folder atau file ke sini">
+                                    DragDrop.AllowDrop="True" ToolTip.Tip="{loc:Loc Key=toolbox.dropTip}">
                                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Background="Transparent" DragDrop.AllowDrop="True">
                                     <TextBlock Grid.Column="0" Text="&#x1F4C1;" FontSize="15" VerticalAlignment="Center" Foreground="{DynamicResource AccentColorBrush}"/>
                                     <TextBox Grid.Column="1" Background="Transparent" BorderThickness="0" Padding="2,0" DragDrop.AllowDrop="True"
                                              Text="{Binding MantraNamaVM.AdvancedTargetDirectory}"
-                                             Watermark="Folder kanan: target (seret folder / file)"/>
-                                    <Button Grid.Column="2" Classes="Muted" Content="Pilih" Padding="12,0"
+                                             Watermark="{loc:Loc Key=toolbox.rightFolder}"/>
+                                    <Button Grid.Column="2" Classes="Muted" Content="{loc:Loc Key=toolbox.choose}" Padding="12,0"
                                             VerticalAlignment="Stretch" VerticalContentAlignment="Center"
                                             Click="OnNamaAdvancedTargetFolderClick"/>
                                 </Grid>
@@ -889,16 +921,16 @@
                                 <Grid RowDefinitions="Auto,Auto,*">
                                     <Grid ColumnDefinitions="*,Auto,Auto,Auto">
                                         <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                            <TextBlock Classes="FieldLabel" Text="REFERENSI KIRI" VerticalAlignment="Center"/>
+                                            <TextBlock Classes="FieldLabel" Text="{loc:Loc Key=toolbox.leftReference}" VerticalAlignment="Center"/>
                                             <TextBlock Text="{Binding MantraNamaVM.AdvancedReferenceCount}" FontSize="10" Foreground="{DynamicResource TextFaintBrush}" VerticalAlignment="Center"/>
                                         </StackPanel>
-                                        <ComboBox Grid.Column="1" Width="96" ItemsSource="{Binding MantraNamaVM.SortOptions}" SelectedItem="{Binding MantraNamaVM.AdvancedSortBy}" ToolTip.Tip="Urutkan berdasarkan nama/nomor atau tipe"/>
+                                        <ComboBox Grid.Column="1" Width="96" ItemsSource="{Binding MantraNamaVM.SortOptions}" SelectedItem="{Binding MantraNamaVM.AdvancedSortBy}" ToolTip.Tip="{loc:Loc Key=toolbox.sortTip}"/>
                                         <ComboBox Grid.Column="2" Width="112" Margin="6,0,0,0" ItemsSource="{Binding MantraNamaVM.AdvancedFileFilters}" SelectedItem="{Binding MantraNamaVM.AdvancedReferenceFilter}"/>
                                         <ComboBox Grid.Column="3" Width="64" Margin="6,0,0,0" IsVisible="{Binding MantraNamaVM.IsThumbnailMode}"
                                                   ItemsSource="{Binding MantraNamaVM.ColumnOptions}" SelectedItem="{Binding MantraNamaVM.AdvancedReferenceColumns}"
-                                                  ToolTip.Tip="Jumlah kolom thumbnail"/>
+                                                  ToolTip.Tip="{loc:Loc Key=toolbox.columnsTip}"/>
                                     </Grid>
-                                    <TextBox Grid.Row="1" Classes="Input" Padding="10,7" FontSize="12" Text="{Binding MantraNamaVM.AdvancedReferenceSearch}" Watermark="Cari file..." Margin="0,6"/>
+                                    <TextBox Grid.Row="1" Classes="Input" Padding="10,7" FontSize="12" Text="{Binding MantraNamaVM.AdvancedReferenceSearch}" Watermark="{loc:Loc Key=toolbox.searchFile}" Margin="0,6"/>
                                     <ListBox Grid.Row="2" Classes="Adv" IsVisible="{Binding !MantraNamaVM.IsThumbnailMode}"
                                              ItemsSource="{Binding MantraNamaVM.AdvancedReferenceFiles}" SelectedItem="{Binding MantraNamaVM.SelectedAdvancedReference}"
                                              ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -911,8 +943,8 @@
                                                         <TextBlock Text="{Binding NewName}" FontSize="10" Foreground="{DynamicResource TextFaintBrush}" VerticalAlignment="Center"/>
                                                     </StackPanel>
                                                 </Border>
-                                                <TextBlock Grid.Column="0" IsVisible="{Binding !IsHeader}" Text="{Binding OriginalName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                                                <TextBlock Grid.Column="1" IsVisible="{Binding IsPaired}" Text="TERPASANG" FontSize="9" Foreground="{DynamicResource AccentColorBrush}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                                <TextBlock Grid.Column="0" IsVisible="{Binding !IsHeader}" Text="{Binding OriginalName}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding OriginalName}" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="1" IsVisible="{Binding IsPaired}" Text="{loc:Loc Key=toolbox.paired}" FontSize="9" Foreground="{DynamicResource AccentColorBrush}" VerticalAlignment="Center" Margin="8,0,0,0"/>
                                             </Grid>
                                         </DataTemplate></ListBox.ItemTemplate>
                                     </ListBox>
@@ -926,7 +958,7 @@
                                             <Grid Margin="3">
                                                 <Border IsVisible="{Binding IsHeader}" Background="{DynamicResource AccentSubtleBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Padding="8,6" VerticalAlignment="Top">
                                                     <StackPanel>
-                                                        <TextBlock Text="{Binding FolderLabel}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Text="{Binding FolderLabel}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding FolderLabel}"/>
                                                         <TextBlock Text="{Binding NewName}" FontSize="9" Foreground="{DynamicResource TextFaintBrush}"/>
                                                     </StackPanel>
                                                 </Border>
@@ -936,7 +968,7 @@
                                                             <Image Source="{Binding Thumbnail}" Stretch="Uniform"/>
                                                         </Border>
                                                     </Viewbox>
-                                                    <TextBlock Text="{Binding OriginalName}" FontSize="10" TextTrimming="CharacterEllipsis" TextAlignment="Center"/>
+                                                    <TextBlock Text="{Binding OriginalName}" FontSize="10" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding OriginalName}" TextAlignment="Center"/>
                                                 </StackPanel>
                                             </Grid>
                                         </DataTemplate></ListBox.ItemTemplate>
@@ -947,16 +979,16 @@
                                 <Grid RowDefinitions="Auto,Auto,*">
                                     <Grid ColumnDefinitions="*,Auto,Auto,Auto">
                                         <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                            <TextBlock Classes="FieldLabel" Text="TARGET KANAN" VerticalAlignment="Center"/>
+                                            <TextBlock Classes="FieldLabel" Text="{loc:Loc Key=toolbox.rightTarget}" VerticalAlignment="Center"/>
                                             <TextBlock Text="{Binding MantraNamaVM.AdvancedTargetCount}" FontSize="10" Foreground="{DynamicResource TextFaintBrush}" VerticalAlignment="Center"/>
                                         </StackPanel>
-                                        <ComboBox Grid.Column="1" Width="96" ItemsSource="{Binding MantraNamaVM.SortOptions}" SelectedItem="{Binding MantraNamaVM.AdvancedSortBy}" ToolTip.Tip="Urutkan berdasarkan nama/nomor atau tipe"/>
+                                        <ComboBox Grid.Column="1" Width="96" ItemsSource="{Binding MantraNamaVM.SortOptions}" SelectedItem="{Binding MantraNamaVM.AdvancedSortBy}" ToolTip.Tip="{loc:Loc Key=toolbox.sortTip}"/>
                                         <ComboBox Grid.Column="2" Width="112" Margin="6,0,0,0" ItemsSource="{Binding MantraNamaVM.AdvancedFileFilters}" SelectedItem="{Binding MantraNamaVM.AdvancedTargetFilter}"/>
                                         <ComboBox Grid.Column="3" Width="64" Margin="6,0,0,0" IsVisible="{Binding MantraNamaVM.IsThumbnailMode}"
                                                   ItemsSource="{Binding MantraNamaVM.ColumnOptions}" SelectedItem="{Binding MantraNamaVM.AdvancedTargetColumns}"
-                                                  ToolTip.Tip="Jumlah kolom thumbnail"/>
+                                                  ToolTip.Tip="{loc:Loc Key=toolbox.columnsTip}"/>
                                     </Grid>
-                                    <TextBox Grid.Row="1" Classes="Input" Padding="10,7" FontSize="12" Text="{Binding MantraNamaVM.AdvancedTargetSearch}" Watermark="Cari file..." Margin="0,6"/>
+                                    <TextBox Grid.Row="1" Classes="Input" Padding="10,7" FontSize="12" Text="{Binding MantraNamaVM.AdvancedTargetSearch}" Watermark="{loc:Loc Key=toolbox.searchFile}" Margin="0,6"/>
                                     <ListBox Grid.Row="2" Classes="Adv" IsVisible="{Binding !MantraNamaVM.IsThumbnailMode}"
                                              ItemsSource="{Binding MantraNamaVM.AdvancedTargetFiles}" SelectedItem="{Binding MantraNamaVM.SelectedAdvancedTarget}"
                                              ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -969,8 +1001,8 @@
                                                         <TextBlock Text="{Binding NewName}" FontSize="10" Foreground="{DynamicResource TextFaintBrush}" VerticalAlignment="Center"/>
                                                     </StackPanel>
                                                 </Border>
-                                                <TextBlock Grid.Column="0" IsVisible="{Binding !IsHeader}" Text="{Binding OriginalName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                                                <TextBlock Grid.Column="1" IsVisible="{Binding IsPaired}" Text="TERPASANG" FontSize="9" Foreground="{DynamicResource AccentColorBrush}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                                <TextBlock Grid.Column="0" IsVisible="{Binding !IsHeader}" Text="{Binding OriginalName}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding OriginalName}" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="1" IsVisible="{Binding IsPaired}" Text="{loc:Loc Key=toolbox.paired}" FontSize="9" Foreground="{DynamicResource AccentColorBrush}" VerticalAlignment="Center" Margin="8,0,0,0"/>
                                             </Grid>
                                         </DataTemplate></ListBox.ItemTemplate>
                                     </ListBox>
@@ -984,7 +1016,7 @@
                                             <Grid Margin="3">
                                                 <Border IsVisible="{Binding IsHeader}" Background="{DynamicResource AccentSubtleBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Padding="8,6" VerticalAlignment="Top">
                                                     <StackPanel>
-                                                        <TextBlock Text="{Binding FolderLabel}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Text="{Binding FolderLabel}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding FolderLabel}"/>
                                                         <TextBlock Text="{Binding NewName}" FontSize="9" Foreground="{DynamicResource TextFaintBrush}"/>
                                                     </StackPanel>
                                                 </Border>
@@ -994,7 +1026,7 @@
                                                             <Image Source="{Binding Thumbnail}" Stretch="Uniform"/>
                                                         </Border>
                                                     </Viewbox>
-                                                    <TextBlock Text="{Binding OriginalName}" FontSize="10" TextTrimming="CharacterEllipsis" TextAlignment="Center"/>
+                                                    <TextBlock Text="{Binding OriginalName}" FontSize="10" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding OriginalName}" TextAlignment="Center"/>
                                                 </StackPanel>
                                             </Grid>
                                         </DataTemplate></ListBox.ItemTemplate>
@@ -1007,16 +1039,16 @@
                             <Grid RowDefinitions="Auto,*">
                                 <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,0,0,6">
                                     <StackPanel Spacing="3">
-                                        <TextBlock Classes="FieldLabel" Text="USULAN PASANGAN — PERIKSA GAMBAR SEBELUM MENERAPKAN"/>
-                                        <TextBlock Text="Urutan hanya saran awal, bukan pengenalan identitas. Semua draf BELUM DITINJAU; bandingkan thumbnail sebelum memilih baris untuk ditinjau." FontSize="10" Foreground="{DynamicResource TextFaintBrush}" TextWrapping="Wrap"/>
+                                        <TextBlock Classes="FieldLabel" Text="{loc:Loc Key=toolbox.pairHeading}"/>
+                                        <TextBlock Text="{loc:Loc Key=toolbox.pairCaution}" FontSize="10" Foreground="{DynamicResource TextFaintBrush}" TextWrapping="Wrap"/>
                                         <TextBlock Text="{Binding MantraNamaVM.AdvancedUnmatchedSummary}" FontSize="9" Foreground="{DynamicResource TextFaintBrush}" TextWrapping="Wrap"/>
                                     </StackPanel>
                                     <ComboBox Grid.Column="1" Width="190" ItemsSource="{Binding MantraNamaVM.AdvancedPairFilterOptions}"
                                               SelectedItem="{Binding MantraNamaVM.AdvancedPairFilter}" VerticalAlignment="Center"
-                                              ToolTip.Tip="Filter usulan belum ditinjau, konflik, atau file tanpa pasangan."/>
-                                    <Button Grid.Column="2" Classes="Muted" Content="Tandai pilihan terlihat sudah ditinjau"
+                                              ToolTip.Tip="{loc:Loc Key=toolbox.pairFilterTip}"/>
+                                    <Button Grid.Column="2" Classes="Muted" Content="{loc:Loc Key=toolbox.markReviewed}"
                                             Command="{Binding MantraNamaVM.ReviewVisibleAdvancedPairsCommand}"
-                                            VerticalAlignment="Center" ToolTip.Tip="Pilih baris yang sudah dibandingkan secara visual, lalu tandai sekali. Konflik tetap diblokir."/>
+                                            VerticalAlignment="Center" ToolTip.Tip="{loc:Loc Key=toolbox.markReviewedTip}"/>
                                 </Grid>
                                 <ListBox x:Name="NamaAdvancedPairList" Grid.Row="1" Classes="Adv" IsVisible="{Binding MantraNamaVM.ShowPairList}" DragDrop.AllowDrop="True"
                                          ItemsSource="{Binding MantraNamaVM.VisibleAdvancedPairs}"
@@ -1029,29 +1061,29 @@
                                                     <Image Source="{Binding ReferencePreview.Thumbnail}" Stretch="Uniform"/>
                                                 </Border>
                                                 <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding ReferenceName}" FontSize="10" TextTrimming="CharacterEllipsis"/>
-                                                    <TextBlock Text="REFERENSI" FontSize="9" Foreground="{DynamicResource TextFaintBrush}"/>
+                                                    <TextBlock Text="{Binding ReferenceName}" FontSize="10" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ReferenceName}"/>
+                                                    <TextBlock Text="{loc:Loc Key=toolbox.reference}" FontSize="9" Foreground="{DynamicResource TextFaintBrush}"/>
                                                 </StackPanel>
                                                 <TextBlock Grid.Column="2" Text="&#x2192;" HorizontalAlignment="Center" Foreground="{DynamicResource TextFaintBrush}" VerticalAlignment="Center"/>
                                                 <Border Grid.Column="3" Width="38" Height="48" CornerRadius="{DynamicResource RadiusXs}" Background="{DynamicResource CardBackgroundBrush}" ClipToBounds="True" VerticalAlignment="Center">
                                                     <Image Source="{Binding SelectedTargetItem.Thumbnail}" Stretch="Uniform"/>
                                                 </Border>
                                                 <ComboBox Grid.Column="4" ItemsSource="{Binding TargetOptions}" SelectedItem="{Binding SelectedTargetItem}"
-                                                          MinWidth="150" ToolTip.Tip="Pilih ulang target untuk referensi ini; thumbnail akan berubah untuk ditinjau lagi.">
-                                                    <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding OriginalName}" TextTrimming="CharacterEllipsis"/></DataTemplate></ComboBox.ItemTemplate>
+                                                          MinWidth="150" ToolTip.Tip="{loc:Loc Key=toolbox.retargetTip}">
+                                                    <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding OriginalName}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding OriginalName}"/></DataTemplate></ComboBox.ItemTemplate>
                                                 </ComboBox>
                                                 <StackPanel Grid.Column="5" Spacing="2" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding ResultName}" FontSize="10" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                                    <TextBlock Text="{Binding Status}" FontSize="9" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextFaintBrush}"/>
+                                                    <TextBlock Text="{Binding ResultName}" FontSize="10" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ResultName}" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                    <TextBlock Text="{Binding Status}" FontSize="9" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Status}" Foreground="{DynamicResource TextFaintBrush}"/>
                                                 </StackPanel>
-                                                <CheckBox Grid.Column="6" Content="Pilih" IsChecked="{Binding IsSelectedForBulkReview}" VerticalAlignment="Center"
-                                                          ToolTip.Tip="Pilih baris ini setelah memastikan gambarnya secara visual."/>
+                                                <CheckBox Grid.Column="6" Content="{loc:Loc Key=toolbox.choose}" IsChecked="{Binding IsSelectedForBulkReview}" VerticalAlignment="Center"
+                                                          ToolTip.Tip="{loc:Loc Key=toolbox.selectPairTip}"/>
                                                 <StackPanel Grid.Column="7" Spacing="2" VerticalAlignment="Center">
-                                                    <CheckBox Content="Dicek" IsChecked="{Binding IsReviewed}" VerticalAlignment="Center"
-                                                              ToolTip.Tip="Tandai hanya setelah membandingkan thumbnail referensi dan target."/>
+                                                    <CheckBox Content="{loc:Loc Key=toolbox.reviewed}" IsChecked="{Binding IsReviewed}" VerticalAlignment="Center"
+                                                              ToolTip.Tip="{loc:Loc Key=toolbox.reviewTip}"/>
                                                     <TextBlock Text="{Binding ReviewStateLabel}" FontSize="8" Foreground="{DynamicResource TextFaintBrush}"/>
                                                 </StackPanel>
-                                                <Button Grid.Column="8" Content="Hapus" Classes="Muted" Padding="10,3" VerticalAlignment="Center"
+                                                <Button Grid.Column="8" Content="{loc:Loc Key=toolbox.remove}" Classes="Muted" Padding="10,3" VerticalAlignment="Center"
                                                         Command="{Binding $parent[Window].DataContext.MantraNamaVM.RemoveAdvancedPairCommand}" CommandParameter="{Binding}"/>
                                             </Grid>
                                         </DataTemplate>
@@ -1064,7 +1096,7 @@
                                         <DataTemplate>
                                             <Grid ColumnDefinitions="110,*" ColumnSpacing="10" Margin="0,3">
                                                 <TextBlock Text="{Binding Side}" FontSize="10" Foreground="{DynamicResource TextFaintBrush}"/>
-                                                <TextBlock Grid.Column="1" Text="{Binding FileName}" FontSize="10" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding FileName}" FontSize="10" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding FileName}"/>
                                             </Grid>
                                         </DataTemplate>
                                     </ListBox.ItemTemplate>
@@ -1080,57 +1112,59 @@
                                          Background="{DynamicResource BgHoverBrush}" Foreground="{DynamicResource AccentColorBrush}"/>
                         </Grid>
                         <!-- Actions -->
-                        <Grid Grid.Row="5" ColumnDefinitions="Auto,Auto,Auto,*,Auto,10,Auto">
-                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center" Margin="0,0,14,0">
-                                <CheckBox Classes="Option" Content="Sertakan subfolder"
-                                          IsChecked="{Binding MantraNamaVM.AdvancedIncludeSubfolders}"/>
-                                <CheckBox Classes="Option" Content="Kelompokkan per folder"
-                                          IsVisible="{Binding MantraNamaVM.AdvancedIncludeSubfolders}"
-                                          IsChecked="{Binding MantraNamaVM.AdvancedGroupByFolder}"
-                                          ToolTip.Tip="Urutkan dan kelompokkan file sesuai foldernya"/>
-                                <CheckBox Classes="Option" Content="Rename file kembar (nama sama beda tipe)"
-                                          IsChecked="{Binding MantraNamaVM.AdvancedRenameSiblings}"
-                                          ToolTip.Tip="Jika aktif, file di target dengan nama depan sama (misal .png) otomatis ikut direname"/>
-                            </StackPanel>
-                            <Button Grid.Column="1" Classes="Muted" Content="Hapus Semua"
-                                    Command="{Binding MantraNamaVM.ClearAdvancedPairsCommand}" VerticalAlignment="Center"/>
-                            <Button Grid.Column="2" Classes="Muted" Content="{Binding MantraNamaVM.UndoLabel}"
-                                    IsVisible="{Binding MantraNamaVM.CanUndo}" Margin="8,0,0,0"
-                                    Command="{Binding MantraNamaVM.UndoAdvancedRenameCommand}"
-                                    IsEnabled="{Binding !MantraNamaVM.IsProcessing}" VerticalAlignment="Center"/>
-                            <Button Grid.Column="4" Classes="Muted" Content="Pasangkan"
-                                    Command="{Binding MantraNamaVM.AddAdvancedPairCommand}"
-                                    IsVisible="{Binding MantraNamaVM.IsThumbnailMode}" VerticalAlignment="Center"/>
-                            <Button Grid.Column="4" Classes="Muted" Content="Buat usulan"
-                                    Command="{Binding MantraNamaVM.RefreshAutoPairCommand}"
-                                    VerticalAlignment="Center" ToolTip.Tip="Membuat draf menurut urutan tampilan; semua pasangan belum ditinjau dan tidak akan diterapkan otomatis."/>
-                            <Button Grid.Column="6" Classes="Action" Content="Terapkan yang dicek"
-                                    Command="{Binding MantraNamaVM.ExecuteAdvancedRenameCommand}"
-                                    IsEnabled="{Binding !MantraNamaVM.IsProcessing}" VerticalAlignment="Center"/>
-                        </Grid>
+                        <StackPanel Grid.Row="5" Spacing="8">
+                                                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <CheckBox Margin="0,0,8,6" Classes="Option" Content="{loc:Loc Key=toolbox.includeSubfolders}"
+                                                                  IsChecked="{Binding MantraNamaVM.AdvancedIncludeSubfolders}"/>
+                                                        <CheckBox Margin="0,0,8,6" Classes="Option" Content="{loc:Loc Key=toolbox.groupFolder}"
+                                                                  IsVisible="{Binding MantraNamaVM.AdvancedIncludeSubfolders}"
+                                                                  IsChecked="{Binding MantraNamaVM.AdvancedGroupByFolder}"
+                                                                  ToolTip.Tip="{loc:Loc Key=toolbox.groupTip}"/>
+                                                        <CheckBox Margin="0,0,8,6" Classes="Option" Content="{loc:Loc Key=toolbox.renameSiblings}"
+                                                                  IsChecked="{Binding MantraNamaVM.AdvancedRenameSiblings}"
+                                                                  ToolTip.Tip="{loc:Loc Key=toolbox.siblingsTip}"/>
+                                                    </WrapPanel>
+                                                    <WrapPanel Orientation="Horizontal">
+                                                    <Button Margin="0,0,8,6" Grid.Column="1" Classes="Muted" Content="{loc:Loc Key=toolbox.clearAll}"
+                                                            Command="{Binding MantraNamaVM.ClearAdvancedPairsCommand}" VerticalAlignment="Center"/>
+                                                    <Button Margin="0,0,8,6" Grid.Column="2" Classes="Muted" Content="{Binding MantraNamaVM.UndoLabel}"
+                                                            IsVisible="{Binding MantraNamaVM.CanUndo}"
+                                                            Command="{Binding MantraNamaVM.UndoAdvancedRenameCommand}"
+                                                            IsEnabled="{Binding !MantraNamaVM.IsProcessing}" VerticalAlignment="Center"/>
+                                                    <Button Margin="0,0,8,6" Grid.Column="4" Classes="Muted" Content="{loc:Loc Key=toolbox.pair}"
+                                                            Command="{Binding MantraNamaVM.AddAdvancedPairCommand}"
+                                                            IsVisible="{Binding MantraNamaVM.IsThumbnailMode}" VerticalAlignment="Center"/>
+                                                    <Button Margin="0,0,8,6" Grid.Column="4" Classes="Muted" Content="{loc:Loc Key=toolbox.suggest}"
+                                                            Command="{Binding MantraNamaVM.RefreshAutoPairCommand}"
+                                                            VerticalAlignment="Center" ToolTip.Tip="{loc:Loc Key=toolbox.suggestTip}"/>
+                                                    <Button Margin="0,0,8,6" Grid.Column="6" Classes="Action" Content="{loc:Loc Key=toolbox.applyReviewed}"
+                                                            Command="{Binding MantraNamaVM.ExecuteAdvancedRenameCommand}"
+                                                            IsEnabled="{Binding !MantraNamaVM.IsProcessing}" VerticalAlignment="Center"/>
+                                                    </WrapPanel>
+                                                </StackPanel>
                     </Grid>
                 </Border>
-                <Grid RowDefinitions="*,16,Auto" IsVisible="{Binding !MantraNamaVM.IsAdvancedMode}" MinHeight="480">
+                </ScrollViewer>
+                <ScrollViewer x:Name="NamaNormalScroll" IsVisible="{Binding !MantraNamaVM.IsAdvancedMode}" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+                <Grid x:Name="NamaNormalGrid" RowDefinitions="*" ColumnDefinitions="*,*" ColumnSpacing="12" IsVisible="{Binding !MantraNamaVM.IsAdvancedMode}" MinHeight="0">
 
                     <!-- Preview table (Atas - Fluid Height) -->
-                    <Border Grid.Row="0" Classes="Card">
-                        <Grid RowDefinitions="Auto,12,Auto,12,*">
-                            <Grid Grid.Row="0" ColumnDefinitions="*, Auto">
-                                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10">
-                                    <TextBlock Classes="Section" Text="PREVIEW HASIL (Drag &amp; Drop Folder Kesini)" VerticalAlignment="Center"/>
-                                    <Button Classes="Muted" Content="Advanced Mode" Command="{Binding MantraNamaVM.ToggleAdvancedModeCommand}"/>
-                                </StackPanel>
-                                <TextBox Grid.Column="1" Classes="Input" Width="200" Padding="8,4" FontSize="11" 
-                                         Watermark="Filter nama/ekstensi..." Text="{Binding MantraNamaVM.FilterText}"/>
+                    <Border x:Name="NamaPreviewCard" Grid.Row="0" Grid.Column="0" Classes="Card">
+                        <Grid RowDefinitions="Auto,Auto,12,Auto,12,*">
+                            <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+                                <TextBlock Classes="Section" Text="{loc:Loc Key=toolbox.preview}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                <Button Grid.Column="1" Classes="Muted" Content="{loc:Loc Key=toolbox.advancedButton}" Command="{Binding MantraNamaVM.ToggleAdvancedModeCommand}"/>
                             </Grid>
-                            <Rectangle Grid.Row="1" Classes="Divider" Margin="0"/>
+                            <TextBox Grid.Row="1" Classes="Input" Padding="8,4" FontSize="11"
+                                     Watermark="{loc:Loc Key=toolbox.filter}" Text="{Binding MantraNamaVM.FilterText}"/>
+                            <Rectangle Grid.Row="2" Classes="Divider" Margin="0"/>
                             <!-- Column headers -->
-                            <Grid Grid.Row="2" ColumnDefinitions="*,28,*">
-                                <TextBlock Grid.Column="0" Classes="FieldLabel" Text="Nama Asli" FontWeight="Medium"/>
-                                <TextBlock Grid.Column="2" Classes="FieldLabel" Text="Nama Baru" FontWeight="Medium"/>
+                            <Grid Grid.Row="3" ColumnDefinitions="*,28,*">
+                                <TextBlock Grid.Column="0" Classes="FieldLabel" Text="{loc:Loc Key=toolbox.originalName}" FontWeight="Medium"/>
+                                <TextBlock Grid.Column="2" Classes="FieldLabel" Text="{loc:Loc Key=toolbox.newName}" FontWeight="Medium"/>
                             </Grid>
                             <!-- Rows -->
-                            <ListBox Grid.Row="4" Classes="Preview"
+                            <ListBox Grid.Row="5" Classes="Preview"
                                      ScrollViewer.IsScrollChainingEnabled="False"
                                      ScrollViewer.IsScrollInertiaEnabled="False"
                                      ItemsSource="{Binding MantraNamaVM.PreviewList}">
@@ -1139,7 +1173,7 @@
                                         <Grid ColumnDefinitions="*,28,*,Auto" Margin="0,2">
                                             <TextBlock Grid.Column="0" Text="{Binding OriginalName}"
                                                        FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
-                                                       TextTrimming="CharacterEllipsis"
+                                                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding OriginalName}"
                                                        VerticalAlignment="Center"
                                                        FontFamily="{DynamicResource FontMono}"/>
                                             <TextBlock Grid.Column="1" Text="->"
@@ -1148,10 +1182,10 @@
                                             <TextBlock Grid.Column="2" Text="{Binding NewName}"
                                                        FontSize="12" Foreground="#9CA3AF"
                                                        FontWeight="Medium"
-                                                       TextTrimming="CharacterEllipsis"
+                                                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding NewName}"
                                                        VerticalAlignment="Center"
                                                        FontFamily="{DynamicResource FontMono}"/>
-                                            <Button Classes="ghost" Grid.Column="3" Content="X" Width="24" Height="24" 
+                                            <Button Classes="ghost" Grid.Column="3" Content="X" ToolTip.Tip="{loc:Loc Key=ftui.removeItem}" AutomationProperties.Name="{loc:Loc Key=ftui.removeItem}" Width="24" Height="24" 
                                                     Padding="0"  Foreground="{DynamicResource TextMutedBrush}"
                                                     Cursor="Hand" VerticalAlignment="Center" Margin="8,0,0,0"
                                                     Command="{Binding $parent[Window].DataContext.MantraNamaVM.RemoveItemCommand}"
@@ -1164,20 +1198,20 @@
                     </Border>
 
                     <!-- Konfigurasi & Action (Bawah - Fixed Height) -->
-                    <Border Grid.Row="2" Classes="Card">
+                    <Border x:Name="NamaConfigCard" Grid.Row="0" Grid.Column="1" Classes="Card">
                         <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto">
 
                                 <!-- Find / Replace row -->
                                 <Grid Grid.Row="0" ColumnDefinitions="*,10,*" Margin="0,0,0,12">
                                     <StackPanel Grid.Column="0" Spacing="5">
-                                        <TextBlock Classes="FieldLabel" Text="Cari"/>
+                                        <TextBlock Classes="FieldLabel" Text="{loc:Loc Key=toolbox.find}"/>
                                         <TextBox Classes="Input" Text="{Binding MantraNamaVM.FindText}"
-                                                 Watermark="teks atau regex"/>
+                                                 Watermark="{loc:Loc Key=toolbox.findWatermark}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Spacing="5">
-                                        <TextBlock Classes="FieldLabel" Text="Ganti dengan"/>
+                                        <TextBlock Classes="FieldLabel" Text="{loc:Loc Key=toolbox.replaceWith}"/>
                                         <TextBox Classes="Input" Text="{Binding MantraNamaVM.ReplaceText}"
-                                                 Watermark="teks pengganti"/>
+                                                 Watermark="{loc:Loc Key=toolbox.replaceWatermark}"/>
                                     </StackPanel>
                                 </Grid>
 
@@ -1186,20 +1220,20 @@
                                         Background="{DynamicResource BgInputBrush}" CornerRadius="7" Padding="14,12"
                                         BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" Margin="0,0,0,12">
                                     <WrapPanel Orientation="Horizontal">
-                                        <CheckBox Classes="Option" Content="Regex" Width="140"
+                                        <CheckBox Classes="Option" Content="{loc:Loc Key=toolbox.regex}" Width="140"
                                                   IsChecked="{Binding MantraNamaVM.UseRegex}" Margin="0,0,0,6"/>
-                                        <CheckBox Classes="Option" Content="Case Sensitive" Width="140"
+                                        <CheckBox Classes="Option" Content="{loc:Loc Key=toolbox.caseSensitive}" Width="140"
                                                   IsChecked="{Binding MantraNamaVM.CaseSensitive}" Margin="0,0,0,6"/>
-                                        <CheckBox Classes="Option" Content="Ganti Semua" Width="140"
+                                        <CheckBox Classes="Option" Content="{loc:Loc Key=toolbox.replaceAll}" Width="140"
                                                   IsChecked="{Binding MantraNamaVM.MatchAllOccurrences}" Margin="0,0,0,6"/>
-                                        <CheckBox Classes="Option" Content="Skip Ekstensi" Width="140"
+                                        <CheckBox Classes="Option" Content="{loc:Loc Key=toolbox.skipExtension}" Width="140"
                                                   IsChecked="{Binding MantraNamaVM.ExcludeExtension}" Margin="0,0,0,6"/>
                                     </WrapPanel>
                                 </Border>
 
                                 <Button Grid.Row="2" Classes="Muted" HorizontalAlignment="Center" Command="{Binding MantraNamaVM.ToggleOptionsCommand}" Margin="0,0,0,12">
                                     <Grid ColumnDefinitions="*,Auto">
-                                        <TextBlock Grid.Column="0" Text="Opsi Lanjutan" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                                        <TextBlock Grid.Column="0" Text="{loc:Loc Key=toolbox.options}" VerticalAlignment="Center" FontWeight="SemiBold"/>
                                         <TextBlock Grid.Column="1" Margin="8,0,0,0" FontSize="11"
                                                    Text=">" IsVisible="{Binding !MantraNamaVM.IsOptionsExpanded}"
                                                    VerticalAlignment="Center" Foreground="{DynamicResource TextFaintBrush}"/>
@@ -1211,9 +1245,9 @@
 
                                 <!-- Quick Presets Row -->
                                 <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="0,6,0,12">
-                                    <TextBlock Grid.Column="0" Text="Preset Cepat:" FontSize="11" Foreground="{DynamicResource TextFaintBrush}" VerticalAlignment="Center"/>
-                                    <Button Grid.Column="1" Classes="Muted" Content="Hapus Kurung" Padding="10,4" FontSize="11" Margin="8,0,0,0"
-                                            Command="{Binding MantraNamaVM.RemoveParenthesesCommand}" ToolTip.Tip="Ubah (1) -> 1 dan hapus teks dalam kurung"/>
+                                    <TextBlock Grid.Column="0" Text="{loc:Loc Key=toolbox.quickPreset}" FontSize="11" Foreground="{DynamicResource TextFaintBrush}" VerticalAlignment="Center"/>
+                                    <Button Grid.Column="1" Classes="Muted" Content="{loc:Loc Key=toolbox.removeParens}" Padding="10,4" FontSize="11" Margin="8,0,0,0"
+                                            Command="{Binding MantraNamaVM.RemoveParenthesesCommand}" ToolTip.Tip="{loc:Loc Key=toolbox.removeParensTip}"/>
                                 </Grid>
 
                                 <!-- Action row -->
@@ -1221,16 +1255,18 @@
                                     <TextBlock Grid.Column="0" Classes="Body"
                                                Text="{Binding MantraNamaVM.StatusText}"
                                                VerticalAlignment="Center"
-                                               TextTrimming="CharacterEllipsis"/>
-                                    <Button Grid.Column="1" Classes="Muted" Content="Clear" Margin="10,0,0,0"
+                                               TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding MantraNamaVM.StatusText}"/>
+                                    <Button Grid.Column="1" Classes="Muted" Content="{loc:Loc Key=toolbox.clear}" Margin="10,0,0,0"
                                             Command="{Binding MantraNamaVM.ClearListCommand}"/>
-                                    <Button Grid.Column="3" Classes="Action" Content="Eksekusi Rename"
+                                    <Button Grid.Column="3" Classes="Action" Content="{loc:Loc Key=toolbox.executeRename}"
                                             Command="{Binding MantraNamaVM.ExecuteRenameCommand}"/>
                                 </Grid>
 
                             </Grid>
                     </Border>
 
+                </Grid>
+                </ScrollViewer>
                 </Grid>
 
                 <!-- ═══════════════════════
@@ -1240,100 +1276,133 @@
                 <!-- Header popup dan footer aksi tetap terlihat; form di tengah yang scroll. -->
                 <Grid IsVisible="{Binding IsMantraGandaVisible}" RowDefinitions="*,Auto" MinHeight="0">
                     <ScrollViewer x:Name="GandaScrollableBody" Grid.Row="0"
+                                  Classes.folderMode="{Binding MantraGandaVM.IsFolderDataMode}"
                                   HorizontalScrollBarVisibility="Disabled"
-                                  VerticalScrollBarVisibility="Auto">
-                        <StackPanel Spacing="12">
+                                  HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                        <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="8">
                             <!-- Header selalu di atas drop target: tidak lagi tertutup. -->
                             <Border x:Name="GandaMasterDropZone" Classes="Card" Padding="16" DragDrop.AllowDrop="True">
                                 <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <PathIcon Width="14" Height="14" Data="{StaticResource IconCopy}" Foreground="{DynamicResource AccentColorBrush}"/>
-                                        <TextBlock Classes="Section" Text="FILE / FOLDER MASTER" VerticalAlignment="Center"/>
+                                        <TextBlock Classes="Section" Text="{loc:Loc Key=toolbox.masterFileFolder}" VerticalAlignment="Center"/>
                                     </StackPanel>
-                                    <Border Grid.Row="1" Classes="DropZoneBox">
+                                    <Border Grid.Row="1" Classes="DropZoneBox" IsVisible="{Binding MantraGandaVM.IsMasterPathEmpty}">
                                         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="4">
                                             <PathIcon Width="18" Height="18" Data="{StaticResource IconCopy}" Foreground="{DynamicResource AccentColorBrush}" HorizontalAlignment="Center"/>
-                                            <TextBlock Text="Seret (Drag &amp; Drop) file master template ke sini" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{loc:Loc Key=toolbox.dropMasterFile}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center" TextWrapping="Wrap"/>
                                         </StackPanel>
                                     </Border>
                                     <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                        <TextBox Grid.Column="0" Classes="Input" Text="{Binding MantraGandaVM.MasterPath}" Watermark="Path file atau folder master..." MinWidth="0" ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
-                                        <Button Grid.Column="1" Classes="Muted" Content="Pilih" Padding="14,0" VerticalAlignment="Stretch" VerticalContentAlignment="Center" Click="OnGandaSelectFileClick"/>
+                                        <TextBox Grid.Column="0" Classes="Input" Text="{Binding MantraGandaVM.MasterPath}" Watermark="{loc:Loc Key=toolbox.masterFilePath}" MinWidth="0" ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+                                        <Button Grid.Column="1" Classes="Muted" Content="{loc:Loc Key=toolbox.choose}" Padding="14,0" VerticalAlignment="Stretch" VerticalContentAlignment="Center" Click="OnGandaSelectFileClick"/>
                                     </Grid>
                                 </Grid>
                             </Border>
 
-                            <Border x:Name="GandaDataDropZone" Classes="Card" Padding="16" DragDrop.AllowDrop="True">
+                            <Border Grid.Row="1" x:Name="GandaDataDropZone" Classes="Card" Padding="16" DragDrop.AllowDrop="True">
                                 <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <PathIcon Width="14" Height="14" Data="{StaticResource IconFolderOpen}" Foreground="{DynamicResource AccentColorBrush}"/>
-                                        <TextBlock Classes="Section" Text="FOLDER DATA (OPSIONAL)" VerticalAlignment="Center"/>
+                                        <TextBlock Classes="Section" Text="{loc:Loc Key=toolbox.dataFolderOptional}" VerticalAlignment="Center"/>
                                     </StackPanel>
                                     <!-- Drop zone hanya muncul saat belum ada path folder data -->
                                     <Border Grid.Row="1" Classes="DropZoneBox"
-                                            IsVisible="{Binding MantraGandaVM.DataFolder, Converter={x:Static BoolConverters.Not}}">
+                                            IsVisible="{Binding !MantraGandaVM.IsFolderDataMode}">
                                         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="4">
                                             <PathIcon Width="18" Height="18" Data="{StaticResource IconFolderOpen}" Foreground="{DynamicResource AccentColorBrush}" HorizontalAlignment="Center"/>
-                                            <TextBlock Text="Seret (Drag &amp; Drop) folder sumber data bila diperlukan" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{loc:Loc Key=toolbox.dropData}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center" TextWrapping="Wrap"/>
                                         </StackPanel>
                                     </Border>
                                     <!-- Row 2: [path] [dropdown tipe file] [Pilih] -->
                                     <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                                        <TextBox Grid.Column="0" Classes="Input" Text="{Binding MantraGandaVM.DataFolder}" Watermark="Path folder data tambahan (opsional)..." MinWidth="0" ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+                                        <TextBox Grid.Column="0" Classes="Input" Text="{Binding MantraGandaVM.DataFolder}" Watermark="{loc:Loc Key=toolbox.dataPath}" MinWidth="0" ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
                                         <!-- Dropdown tipe file: selalu tampil di sebelah kiri tombol Pilih
                          saat master + folder data terisi, auto-detected dari isi folder -->
                                         <ComboBox Grid.Column="1" Classes="Input" Width="120"
                                                   ItemsSource="{Binding MantraGandaVM.DataFileFormatItems}"
                                                   SelectedIndex="{Binding MantraGandaVM.DataFileFormat}"
                                                   IsVisible="{Binding MantraGandaVM.IsDataFormatSelectorVisible}"/>
-                                        <Button Grid.Column="2" Classes="Muted" Content="Pilih" Padding="14,0" VerticalAlignment="Stretch" VerticalContentAlignment="Center" Click="OnGandaSelectDataFolderClick"/>
+                                        <Button Grid.Column="2" Classes="Muted" Content="{loc:Loc Key=toolbox.choose}" Padding="14,0" VerticalAlignment="Stretch" VerticalContentAlignment="Center" Click="OnGandaSelectDataFolderClick"/>
                                     </Grid>
                                 </Grid>
                             </Border>
 
-                            <Border Classes="Card" IsVisible="{Binding MantraGandaVM.IsProcessing}">
+                            <Border Grid.Row="2" Classes="Card" IsVisible="{Binding MantraGandaVM.IsProcessing}">
                                 <StackPanel Spacing="10">
-                                    <TextBlock Classes="Section" Text="MENGGANDAKAN"/>
+                                    <TextBlock Classes="Section" Text="{loc:Loc Key=toolbox.duplicating}"/>
                                     <ProgressBar Classes="Bar" Minimum="0" Maximum="{Binding MantraGandaVM.ProgressMaximum}" Value="{Binding MantraGandaVM.ProgressValue}"/>
                                     <TextBlock Classes="Body" Text="{Binding MantraGandaVM.StatusText}"/>
                                 </StackPanel>
                             </Border>
 
-                            <Border Classes="Card" IsVisible="{Binding MantraGandaVM.IsManualConfigVisible}">
-                                <Grid RowDefinitions="Auto,Auto,Auto">
-                                    <TextBlock Grid.Row="0" Classes="Section" Text="KONFIGURASI" Margin="0,0,0,10" IsVisible="{Binding MantraGandaVM.IsManualFieldsVisible}"/>
+                            <Border Grid.Row="3" Classes="Card" VerticalAlignment="Top" IsVisible="{Binding MantraGandaVM.IsManualFieldsVisible}">
+                                <Grid RowDefinitions="Auto,Auto,Auto,Auto">
+                                    <TextBlock Grid.Row="0" Classes="Section" Text="{loc:Loc Key=toolbox.configuration}" Margin="0,0,0,10" IsVisible="{Binding MantraGandaVM.IsManualFieldsVisible}"/>
                                     <Rectangle Grid.Row="1" Classes="Divider" Margin="0,0,0,10" IsVisible="{Binding MantraGandaVM.IsManualFieldsVisible}"/>
-                                    <Grid x:Name="GandaConfigurationFields" Grid.Row="2" RowDefinitions="Auto,12,Auto" ColumnDefinitions="*,16,*">
+                                    <StackPanel Grid.Row="2" Margin="0,0,0,12" Spacing="6">
+                                        <TextBlock Classes="FieldLabel" Text="{loc:Loc Key=toolbox.outputFormat}"/>
+                                        <CheckBox Classes="Option" Content="{loc:Loc Key=toolbox.numberOnly}"
+                                                  IsChecked="{Binding MantraGandaVM.IsNumberOnly, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                    <Grid x:Name="GandaConfigurationFields" Grid.Row="3" RowDefinitions="Auto,12,Auto" ColumnDefinitions="*,16,*">
                                         <StackPanel x:Name="GandaDuplicateCountField" Grid.Row="0" Grid.Column="0" Spacing="6" IsVisible="{Binding MantraGandaVM.IsManualFieldsVisible}">
-                                            <TextBlock Classes="FieldLabel" Text="Jumlah duplikat"/>
+                                            <TextBlock Classes="FieldLabel" Text="{loc:Loc Key=toolbox.duplicateCount}"/>
                                             <NumericUpDown Classes="Input" Value="{Binding MantraGandaVM.DuplicateCount}" Minimum="1" Maximum="10000"/>
                                         </StackPanel>
                                         <StackPanel x:Name="GandaStartNumberField" Grid.Row="0" Grid.Column="2" Spacing="6" IsVisible="{Binding MantraGandaVM.IsManualFieldsVisible}">
-                                            <TextBlock Classes="FieldLabel" Text="Mulai dari nomor"/>
+                                            <TextBlock Classes="FieldLabel" Text="{loc:Loc Key=toolbox.startNumber}"/>
                                             <NumericUpDown Classes="Input" Value="{Binding MantraGandaVM.StartNumber}" Minimum="0"/>
                                         </StackPanel>
-                                        <StackPanel x:Name="GandaSeparatorField" Grid.Row="2" Grid.Column="0" Spacing="6" IsVisible="{Binding MantraGandaVM.IsManualFieldsVisible}">
-                                            <TextBlock Classes="FieldLabel" Text="Pemisah (_, -, spasi)"/>
+                                        <StackPanel x:Name="GandaSeparatorField" Grid.Row="2" Grid.Column="0" Spacing="6" IsVisible="{Binding !MantraGandaVM.IsNumberOnly}">
+                                            <TextBlock Classes="FieldLabel" Text="{loc:Loc Key=toolbox.separator}"/>
                                             <TextBox Classes="Input" Text="{Binding MantraGandaVM.Separator}"/>
                                         </StackPanel>
-                                        <StackPanel x:Name="GandaBaseNameField" Grid.Row="2" Grid.Column="2" Spacing="6" IsVisible="{Binding MantraGandaVM.IsManualFieldsVisible}">
-                                            <TextBlock Classes="FieldLabel" Text="Nama Dasar (Opsional)"/>
-                                            <TextBox Classes="Input" Text="{Binding MantraGandaVM.CustomBaseName}" Watermark="kosong = nama asli"/>
+                                        <StackPanel x:Name="GandaBaseNameField" Grid.Row="2" Grid.Column="2" Spacing="6" IsVisible="{Binding !MantraGandaVM.IsNumberOnly}">
+                                            <TextBlock Classes="FieldLabel" Text="{loc:Loc Key=toolbox.baseName}"/>
+                                            <TextBox Classes="Input" Text="{Binding MantraGandaVM.CustomBaseName}" Watermark="{loc:Loc Key=toolbox.baseNameHint}"/>
                                         </StackPanel>
                                     </Grid>
                                 </Grid>
                             </Border>
-                        </StackPanel>
+                            <Border Grid.Row="3" x:Name="GandaFolderSummary" Classes="Card"
+                                    IsVisible="{Binding MantraGandaVM.IsFolderDataMode}">
+                                <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="8">
+                                    <TextBlock Classes="Section" Text="{loc:Loc Key=toolbox.fromDataFolder}"/>
+                                    <TextBlock Grid.Row="1" Classes="Body" TextWrapping="Wrap"
+                                               Text="{loc:Loc Key=toolbox.outputFromData}"/>
+                                    <TextBlock Grid.Row="2" Classes="FieldLabel" Text="{loc:Loc Key=toolbox.activity}"/>
+                                    <Border Grid.Row="3" x:Name="GandaActivityArea"
+                                            CornerRadius="{DynamicResource RadiusSm}"
+                                            Background="{DynamicResource BgInputBrush}">
+                                        <Panel>
+                                            <TextBlock Classes="Body" Text="{loc:Loc Key=toolbox.activityEmpty}"
+                                                       TextAlignment="Center" TextWrapping="Wrap" VerticalAlignment="Center"
+                                                       IsVisible="{Binding !MantraGandaVM.Logs.Count}"/>
+                                            <ListBox x:Name="GandaActivityList" ItemsSource="{Binding MantraGandaVM.Logs}"
+                                                     Background="Transparent" ScrollViewer.VerticalScrollBarVisibility="Hidden"
+                                                     IsVisible="{Binding MantraGandaVM.Logs.Count}"/>
+                                        </Panel>
+                                    </Border>
+                                </Grid>
+                            </Border>
+                        </Grid>
                     </ScrollViewer>
 
                     <!-- Aksi tidak ikut scroll supaya selalu terjangkau di window pendek. -->
                     <Border x:Name="GandaActionFooter" Grid.Row="1" Classes="Card" Padding="14,10" Margin="0,12,0,0"
                             BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="0,1,0,0">
-                        <Grid ColumnDefinitions="*,Auto,8,Auto,8,Auto">
-                            <TextBlock Grid.Column="0" Classes="Body" Text="{Binding MantraGandaVM.StatusText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                            <Button Grid.Column="1" Classes="Muted" Content="Clear" Margin="12,0,0,0" Command="{Binding MantraGandaVM.ClearPathsCommand}"/>
-                            <Button Grid.Column="3" Classes="Warn" Content="Stop" IsVisible="{Binding MantraGandaVM.IsProcessing}" Command="{Binding MantraGandaVM.StopDuplicateCommand}"/>
+                        <Grid RowDefinitions="Auto,Auto" RowSpacing="6">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" IsVisible="{Binding MantraGandaVM.IsManualFieldsVisible}">
+                            <TextBlock Classes="FieldLabel" Text="{loc:Loc Key=toolbox.namePreview}" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" Classes="Body" Text="{Binding MantraGandaVM.OutputNamePreview}" TextWrapping="Wrap"/>
+                        </Grid>
+                        <Grid Grid.Row="1" ColumnDefinitions="*,Auto,8,Auto,8,Auto">
+                            <TextBlock Grid.Column="0" Classes="Body" Text="{Binding MantraGandaVM.StatusText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding MantraGandaVM.StatusText}"/>
+                            <Button Grid.Column="1" Classes="Muted" Content="{loc:Loc Key=toolbox.clear}" Margin="12,0,0,0" Command="{Binding MantraGandaVM.ClearPathsCommand}"/>
+                            <Button Grid.Column="3" Classes="Warn" Content="{loc:Loc Key=toolbox.stop}" IsVisible="{Binding MantraGandaVM.IsProcessing}" Command="{Binding MantraGandaVM.StopDuplicateCommand}"/>
                             <Button Grid.Column="5" Classes="Action" Content="{Binding MantraGandaVM.ActionButtonText}" IsVisible="{Binding !MantraGandaVM.IsProcessing}" Command="{Binding MantraGandaVM.ExecuteDuplicateCommand}"/>
+                        </Grid>
                         </Grid>
                     </Border>
                 </Grid>
@@ -1346,26 +1415,25 @@
                 </Grid>
 
             </Grid>
-        </Grid>
 
         <!-- VIEWER VIEW (manual) — di dalam popup, baris konten -->
-        <Grid Grid.Row="1" Margin="20,4,20,18" RowDefinitions="Auto,*,Auto" IsVisible="{Binding PsdBucinVM.IsManualModeActive}" MinHeight="480">
+        <Grid Grid.Row="1" Margin="20,4,20,18" RowDefinitions="Auto,*,Auto" IsVisible="{Binding IsBucinManualViewerVisible}" MinHeight="0">
 
             <!-- Top bar -->
             <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,14,Auto,8,Auto" Margin="0,0,0,14">
                 <TextBlock Grid.Column="0" Classes="Section"
                            Text="{Binding PsdBucinVM.ManualProgressText}"
                            VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Classes="Path"
+                <TextBlock ToolTip.Tip="{Binding PsdBucinVM.ManualFilename}" Grid.Column="1" Classes="Path"
                            Text="{Binding PsdBucinVM.ManualFilename}"
                            VerticalAlignment="Center" Margin="14,0"/>
                 
-                <CheckBox Grid.Column="2" Classes="Option" Content="Mode Ketik"
+                <CheckBox Grid.Column="2" Classes="Option" Content="{loc:Loc Key=toolbox.typingMode}"
                           IsChecked="{Binding PsdBucinVM.IsTypingMode}" VerticalAlignment="Center"/>
 
-                <Button Grid.Column="4" Classes="Muted" Content="Skip (Esc)"
+                <Button Grid.Column="4" Classes="Muted" Content="{loc:Loc Key=toolbox.skip}"
                         Command="{Binding PsdBucinVM.SkipManualCommand}"/>
-                <Button Grid.Column="6" Classes="Warn" Content="Keluar"
+                <Button Grid.Column="6" Classes="Warn" Content="{loc:Loc Key=toolbox.exit}"
                         Command="{Binding PsdBucinVM.ExitManualModeCommand}"/>
             </Grid>
 
@@ -1387,12 +1455,12 @@
                     
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
                                 IsVisible="{Binding PsdBucinVM.IsLoadingImage}" Spacing="10">
-                        <TextBlock Text="Membuka gambar..." Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
+                        <TextBlock Text="{loc:Loc Key=toolbox.openingImage}" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
                     </StackPanel>
 
                     <Border Background="{DynamicResource ScrimSoftBrush}" IsVisible="{Binding PsdBucinVM.IsProcessing}">
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
-                            <TextBlock Text="Menyimpan..." Foreground="#FFFFFF" FontWeight="SemiBold" FontSize="16" HorizontalAlignment="Center"/>
+                            <TextBlock Text="{loc:Loc Key=toolbox.saving}" Foreground="#FFFFFF" FontWeight="SemiBold" FontSize="16" HorizontalAlignment="Center"/>
                         </StackPanel>
                     </Border>
                 </Grid>
@@ -1442,7 +1510,7 @@
                 <!-- Typing Mode -->
                 <StackPanel IsVisible="{Binding PsdBucinVM.IsTypingMode}" Spacing="10" HorizontalAlignment="Center">
                     <AutoCompleteBox Classes="Input" Width="400"
-                                     Watermark="Ketik nama template lalu tekan Enter..."
+                                     Watermark="{loc:Loc Key=toolbox.typingHint}"
                                      Text="{Binding PsdBucinVM.SearchQuery, Mode=TwoWay}"
                                      ItemsSource="{Binding PsdBucinVM.ManualPsdButtons}"
                                      SelectedItem="{Binding PsdBucinVM.SelectedPsdButton, Mode=TwoWay}"
@@ -1454,7 +1522,7 @@
                             <KeyBinding Gesture="Enter" Command="{Binding PsdBucinVM.ExecuteTypingModeCommand}"/>
                         </AutoCompleteBox.KeyBindings>
                     </AutoCompleteBox>
-                    <TextBlock Classes="Body" Text="Ketik nama atau shortcut lalu tekan Enter. Tekan Esc untuk skip." HorizontalAlignment="Center"/>
+                    <TextBlock Classes="Body" Text="{loc:Loc Key=toolbox.typingHelp}" TextWrapping="Wrap" TextAlignment="Center"/>
                 </StackPanel>
                 </Grid>
                     </Grid>

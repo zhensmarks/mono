@@ -89,7 +89,7 @@ public partial class ExplorerSettingsViewModel : ObservableObject
 
         var result = await storageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = "Select 7tsp / Icon Folder",
+            Title = Services.LocalizationRuntime.Current?.GetString("explorer.picker.iconFolder", "Select 7tsp / Icon Folder") ?? "Select 7tsp / Icon Folder",
             AllowMultiple = false
         });
 
@@ -109,7 +109,7 @@ public partial class ExplorerSettingsViewModel : ObservableObject
 
          var result = await storageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
          {
-             Title = "Select 7tsp Theme Package or Icon File",
+             Title = Services.LocalizationRuntime.Current?.GetString("explorer.picker.iconFile", "Select 7tsp Theme Package or Icon File") ?? "Select 7tsp Theme Package or Icon File",
              AllowMultiple = false,
              FileTypeFilter = new[]
              {
@@ -153,6 +153,8 @@ public partial class ExplorerSettingsViewModel : ObservableObject
             ContentZoom = Math.Clamp(ContentZoom + delta, 75, 200);
     }
 
+    private bool _isLoadingSettings;
+
     public ExplorerSettingsViewModel(IDatabase database)
     {
         _database = database;
@@ -161,6 +163,9 @@ public partial class ExplorerSettingsViewModel : ObservableObject
 
     private async Task LoadSettings()
     {
+        _isLoadingSettings = true;
+        try
+        {
         PathLocalOutput = await _database.GetAsync<string>("Configs.Path.LocalOutput") ?? "";
         DefaultExplorerPath = await _database.GetAsync<string>("Configs.Explorer.DefaultPath") ?? "";
         ShortcutNewFolder = await _database.GetAsync<string>("Configs.Explorer.ShortcutNewFolder") ?? "Ctrl+Shift+N";
@@ -196,6 +201,8 @@ public partial class ExplorerSettingsViewModel : ObservableObject
         UseSystemIcons = bool.TryParse(await _database.GetAsync<string>("Configs.Explorer.UseSystemIcons"), out var usi) && usi;
         CustomIconPath = await _database.GetAsync<string>("Configs.Explorer.CustomIconPath") ?? "";
         ExplorerFontFamily = await _database.GetAsync<string>("Configs.Explorer.FontFamily") ?? "";
+        }
+        finally { _isLoadingSettings = false; }
     }
 
     [RelayCommand]
@@ -247,27 +254,27 @@ public partial class ExplorerSettingsViewModel : ObservableObject
         RecordingForKey = "";
     }
 
-    partial void OnShortcutNewFolderChanged(string value) => _ = SaveShortcutAsync("Configs.Explorer.ShortcutNewFolder", value);
-    partial void OnShortcutNewFileChanged(string value) => _ = SaveShortcutAsync("Configs.Explorer.ShortcutNewFile", value);
-    partial void OnShortcutFocusSearchChanged(string value) => _ = SaveShortcutAsync("Configs.Explorer.ShortcutFocusSearch", value);
-    partial void OnShortcutDeleteChanged(string value) => _ = SaveShortcutAsync("Configs.Explorer.ShortcutDelete", value);
-    partial void OnShortcutNewWindowChanged(string value) => _ = SaveShortcutAsync("Configs.Explorer.ShortcutNewWindow", value);
-    partial void OnShortcutNewTabChanged(string value) => _ = SaveShortcutAsync("Configs.Explorer.ShortcutNewTab", value);
-    partial void OnShortcutCloseTabChanged(string value) => _ = SaveShortcutAsync("Configs.Explorer.ShortcutCloseTab", value);
-    partial void OnShortcutNavigateUpChanged(string value) => _ = SaveShortcutAsync("Configs.Explorer.ShortcutNavigateUp", value);
-    partial void OnShortcutBackChanged(string value) => _ = SaveShortcutAsync("Configs.Explorer.ShortcutBack", value);
-    partial void OnShortcutForwardChanged(string value) => _ = SaveShortcutAsync("Configs.Explorer.ShortcutForward", value);
-    partial void OnShortcutRenameChanged(string value) => _ = SaveShortcutAsync("Configs.Explorer.ShortcutRename", value);
-    partial void OnShortcutPermanentDeleteChanged(string value) => _ = SaveShortcutAsync("Configs.Explorer.ShortcutPermanentDelete", value);
-    partial void OnShortcutFocusSearchBoxChanged(string value) => _ = SaveShortcutAsync("Configs.Explorer.ShortcutFocusSearchBox", value);
-    partial void OnShortcutAddressBarChanged(string value) => _ = SaveShortcutAsync("Configs.Explorer.ShortcutAddressBar", value);
-    partial void OnShortcutAddressBar2Changed(string value) => _ = SaveShortcutAsync("Configs.Explorer.ShortcutAddressBar2", value);
-    partial void OnShortcutSwitchTabChanged(string value) => _ = SaveShortcutAsync("Configs.Explorer.ShortcutSwitchTab", value);
-    partial void OnShortcutCopyChanged(string value) => _ = SaveShortcutAsync("Configs.Explorer.ShortcutCopy", value);
-    partial void OnShortcutCutChanged(string value) => _ = SaveShortcutAsync("Configs.Explorer.ShortcutCut", value);
-    partial void OnShortcutPasteChanged(string value) => _ = SaveShortcutAsync("Configs.Explorer.ShortcutPaste", value);
-    partial void OnShortcutCopyPathChanged(string value) => _ = SaveShortcutAsync("Configs.Explorer.ShortcutCopyPath", value);
-    partial void OnShortcutPastePathChanged(string value) => _ = SaveShortcutAsync("Configs.Explorer.ShortcutPastePath", value);
+    partial void OnShortcutNewFolderChanged(string value) { if (!_isLoadingSettings) _ = SaveShortcutAsync("Configs.Explorer.ShortcutNewFolder", value); }
+    partial void OnShortcutNewFileChanged(string value) { if (!_isLoadingSettings) _ = SaveShortcutAsync("Configs.Explorer.ShortcutNewFile", value); }
+    partial void OnShortcutFocusSearchChanged(string value) { if (!_isLoadingSettings) _ = SaveShortcutAsync("Configs.Explorer.ShortcutFocusSearch", value); }
+    partial void OnShortcutDeleteChanged(string value) { if (!_isLoadingSettings) _ = SaveShortcutAsync("Configs.Explorer.ShortcutDelete", value); }
+    partial void OnShortcutNewWindowChanged(string value) { if (!_isLoadingSettings) _ = SaveShortcutAsync("Configs.Explorer.ShortcutNewWindow", value); }
+    partial void OnShortcutNewTabChanged(string value) { if (!_isLoadingSettings) _ = SaveShortcutAsync("Configs.Explorer.ShortcutNewTab", value); }
+    partial void OnShortcutCloseTabChanged(string value) { if (!_isLoadingSettings) _ = SaveShortcutAsync("Configs.Explorer.ShortcutCloseTab", value); }
+    partial void OnShortcutNavigateUpChanged(string value) { if (!_isLoadingSettings) _ = SaveShortcutAsync("Configs.Explorer.ShortcutNavigateUp", value); }
+    partial void OnShortcutBackChanged(string value) { if (!_isLoadingSettings) _ = SaveShortcutAsync("Configs.Explorer.ShortcutBack", value); }
+    partial void OnShortcutForwardChanged(string value) { if (!_isLoadingSettings) _ = SaveShortcutAsync("Configs.Explorer.ShortcutForward", value); }
+    partial void OnShortcutRenameChanged(string value) { if (!_isLoadingSettings) _ = SaveShortcutAsync("Configs.Explorer.ShortcutRename", value); }
+    partial void OnShortcutPermanentDeleteChanged(string value) { if (!_isLoadingSettings) _ = SaveShortcutAsync("Configs.Explorer.ShortcutPermanentDelete", value); }
+    partial void OnShortcutFocusSearchBoxChanged(string value) { if (!_isLoadingSettings) _ = SaveShortcutAsync("Configs.Explorer.ShortcutFocusSearchBox", value); }
+    partial void OnShortcutAddressBarChanged(string value) { if (!_isLoadingSettings) _ = SaveShortcutAsync("Configs.Explorer.ShortcutAddressBar", value); }
+    partial void OnShortcutAddressBar2Changed(string value) { if (!_isLoadingSettings) _ = SaveShortcutAsync("Configs.Explorer.ShortcutAddressBar2", value); }
+    partial void OnShortcutSwitchTabChanged(string value) { if (!_isLoadingSettings) _ = SaveShortcutAsync("Configs.Explorer.ShortcutSwitchTab", value); }
+    partial void OnShortcutCopyChanged(string value) { if (!_isLoadingSettings) _ = SaveShortcutAsync("Configs.Explorer.ShortcutCopy", value); }
+    partial void OnShortcutCutChanged(string value) { if (!_isLoadingSettings) _ = SaveShortcutAsync("Configs.Explorer.ShortcutCut", value); }
+    partial void OnShortcutPasteChanged(string value) { if (!_isLoadingSettings) _ = SaveShortcutAsync("Configs.Explorer.ShortcutPaste", value); }
+    partial void OnShortcutCopyPathChanged(string value) { if (!_isLoadingSettings) _ = SaveShortcutAsync("Configs.Explorer.ShortcutCopyPath", value); }
+    partial void OnShortcutPastePathChanged(string value) { if (!_isLoadingSettings) _ = SaveShortcutAsync("Configs.Explorer.ShortcutPastePath", value); }
 
     private async Task SaveShortcutAsync(string key, string value)
     {
@@ -284,7 +291,7 @@ public partial class ExplorerSettingsViewModel : ObservableObject
 
         var result = await storageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = "Select Folder",
+            Title = Services.LocalizationRuntime.Current?.GetString("explorer.picker.folder", "Select Folder") ?? "Select Folder",
             AllowMultiple = false
         });
 

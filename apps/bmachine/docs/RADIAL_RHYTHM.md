@@ -1,0 +1,9 @@
+# Sakuga live radial feedback
+
+The live wheel owns one noninteractive drawing layer. Full and Lite use the same compact strokes. A visible window opens with four pairs of rim marks (155 ms). The first populated petal of a new submenu owner starts a single directional stroke (180 ms). Empty pointer samples and hover re-entry do not start effects. The static hub, wedge selection and separator artwork stay in place. No new art appears in Default, Ink, motion Off or reduced motion.
+
+`ExecuteItem` notifies the layer of the accepted item after rejecting group owners/navigation and before any dispatch or fan clearing. This covers the inner native command, outer click and final-position trigger release. The mark (115 ms maximum) means **chosen**, never script success. A miss and Escape can hide the window but cannot emit a mark. The layer unsubscribes from the VM and leaves the shared scheduler on hide/detach; it never delays dispatch or owns window lifetime.
+
+**Compositor limit:** `OpenNativeToolbox` requests hide synchronously. A pick in this path can be accepted and the wheel can disappear before a visible impact frame is presented. We intentionally don't leave a second desktop overlay or hold the wheel open. The final test capture renders the production view synchronously just before hide; it is not a claim that Windows presented that frame.
+
+**Reproduce:** run `RadialRhythmTests` in `BMachine.UI.AvatarPixelTests` with `-m:1 -p:SkipBuleenNative=true` and a private artifacts directory. Set `BMACHINE_RADIAL_EVIDENCE` to save the four 320-DIP Skia frames. The fixture uses isolated appdata, a synthetic native Toolbox launcher and headless pointer/keyboard input; it never executes a script or registers a global hook. `RadialHoverTraversalTests` and `SakugaRadialVisualTests` cover the companion hover and resting geometry contracts.

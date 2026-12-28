@@ -138,7 +138,8 @@ public class HotUpdateTests
 
             Assert.False(info.IsUpdateAvailable);
             Assert.True(info.AlreadyAppliedWithoutRestart);
-            Assert.Contains("tanpa restart", status);
+            Assert.True(status.Contains("tanpa restart", StringComparison.OrdinalIgnoreCase)
+                || status.Contains("without restarting", StringComparison.OrdinalIgnoreCase));
         }
         finally
         {

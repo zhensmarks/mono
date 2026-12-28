@@ -1,8 +1,9 @@
 <local:MantraDialogBase xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="using:BMachine.UI.Views.Dialogs.MantraData"
+        xmlns:loc="using:BMachine.UI.Localization"
         x:Class="BMachine.UI.Views.Dialogs.MantraData.MantraAlertDialog"
-        Title="Pemberitahuan"
+        Title="{loc:Loc Key=mantraview.alert.windowTitle}"
         Width="500"
         MinWidth="500" MinHeight="220"
         MaxHeight="640"
@@ -24,16 +25,16 @@
             <Grid RowDefinitions="Auto,*,Auto">
                 <Border Grid.Row="0" Background="Transparent" PointerPressed="OnTitleBarPointerPressed" Margin="-22,-22,-22,0" Padding="22,8,22,12">
                     <Grid ColumnDefinitions="*,Auto">
-                        <TextBlock Grid.Column="0" x:Name="TxtTitle" Text="Perhatian" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
-                        <Button Grid.Column="1" Classes="WindowClose" Click="OnCloseButtonClick" ToolTip.Tip="Close">
+                        <TextBlock Grid.Column="0" x:Name="TxtTitle" Text="{loc:Loc Key=mantraview.alert.title}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                        <Button Grid.Column="1" Classes="WindowClose" Click="OnCloseButtonClick" ToolTip.Tip="{loc:Loc Key=common.action.close}">
                             <PathIcon Data="{StaticResource IconX}"/>
                         </Button>
                     </Grid>
                 </Border>
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                    <TextBlock x:Name="TxtMessage" Text="Pesan" FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="20"/>
+                    <TextBlock x:Name="TxtMessage" Text="{loc:Loc Key=mantraview.alert.message}" FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="20"/>
                 </ScrollViewer>
-                <Button Grid.Row="2" Classes="Action" Content="OK" MinWidth="110" HorizontalAlignment="Right" Margin="0,18,0,0" Click="OnOkClick"/>
+                <Button Grid.Row="2" Classes="Action" Content="{loc:Loc Key=common.action.ok}" MinWidth="110" HorizontalAlignment="Right" Margin="0,18,0,0" Click="OnOkClick"/>
             </Grid>
         </Border>
     </Border>

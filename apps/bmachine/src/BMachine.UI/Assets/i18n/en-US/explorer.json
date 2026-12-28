@@ -1,0 +1,15 @@
+{
+  "explorer.folder.choose": "Choose folder",
+  "explorer.picker.iconFolder": "Select 7tsp / Icon Folder",
+  "explorer.picker.iconFile": "Select 7tsp Theme Package or Icon File",
+  "explorer.picker.folder": "Select Folder",
+  "explorer.action.backupFiles": "Back up files",
+  "explorer.action.copyToClipboard": "Copy to clipboard",
+  "explorer.copy.success.one": "Copied {0} file",
+  "explorer.copy.success.other": "Copied {0} files",
+  "explorer.delete.confirm.title": "Move items to the Recycle Bin?",
+  "explorer.delete.confirm.body": "You can restore these items from the Recycle Bin.",
+  "explorer.empty.folder": "This folder is empty.",
+  "explorer.empty.search": "No files match your search.",
+  "explorer.loading.folder": "Loading folder…"
+}

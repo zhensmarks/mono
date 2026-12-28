@@ -19,6 +19,13 @@ public class FilePreviewItem
 
 public partial class FolderLockerViewModel : ObservableObject
 {
+    private static string L(string key, string fallback, params object?[] args)
+    {
+        var language = BMachine.UI.Services.LocalizationRuntime.Current;
+        var format = language?.GetString(key, fallback) ?? fallback;
+        return args.Length == 0 ? format : string.Format(language?.CurrentLanguage ?? System.Globalization.CultureInfo.GetCultureInfo("en-US"), format, args);
+    }
+
     private readonly FolderLockerService _service;
     private CancellationTokenSource? _cts;
 
@@ -132,7 +139,7 @@ public partial class FolderLockerViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusText = $"QR Error: {ex.Message}";
+            StatusText = L("lockermsg.qrError", "QR code error: {0}", ex.Message);
         }
     }
 
@@ -141,7 +148,7 @@ public partial class FolderLockerViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(SetupPassword) || SetupPassword != SetupConfirmPassword)
         {
-            StatusText = "Password tidak cocok / kosong!";
+            StatusText = L("lockermsg.lockerPasswordRequired", "Enter the same password in both fields.");
             return;
         }
 
@@ -163,7 +170,7 @@ public partial class FolderLockerViewModel : ObservableObject
 
             IsConfigured = true;
             IsSetupConfigured = true; // Switch view to QR only
-            StatusText = "Config Saved! Scan QR Code.";
+            StatusText = L("lockermsg.lockerSetupSaved", "Setup saved. Scan the QR code with your authenticator app.");
             
             // Re-evaluate CanLock/CanUnlock
             if (IsFolderSelected) SetFolder(FolderPath);
@@ -173,7 +180,7 @@ public partial class FolderLockerViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusText = $"Setup Error: {ex.Message}";
+            StatusText = L("lockermsg.setupError", "Setup error: {0}", ex.Message);
         }
     }
 
@@ -212,7 +219,7 @@ public partial class FolderLockerViewModel : ObservableObject
 
             var result = await topLevel.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
             {
-                Title = "Pilih Folder",
+                Title = L("lockermsg.chooseFolder", "Choose a folder"),
                 AllowMultiple = false
             });
 
@@ -258,7 +265,7 @@ public partial class FolderLockerViewModel : ObservableObject
         
         if (normal + locked > 10)
         {
-            FilePreviewList.Add(new FilePreviewItem { Name = $"... dan {normal + locked - 10} file lainnya", Icon = "" });
+            FilePreviewList.Add(new FilePreviewItem { Name = L("lockermsg.additionalFiles", "... and {0} more files", normal + locked - 10), Icon = "" });
         }
         
         CanLock = normal > 0 && IsConfigured;
@@ -280,7 +287,7 @@ public partial class FolderLockerViewModel : ObservableObject
         FilePreviewList.Clear();
         CanLock = false;
         CanUnlock = false;
-        StatusText = "Siap";
+        StatusText = L("lockermsg.lockerReady", "Ready");
         Progress = 0;
     }
 
@@ -304,18 +311,18 @@ public partial class FolderLockerViewModel : ObservableObject
             });
 
             await _service.LockFolderAsync(FolderPath, progress, _cts.Token);
-            StatusText = "Selesai! Semua file terkunci.";
+            StatusText = L("lockermsg.lockerFilesLocked", "Finished. All files in the selected folder are locked.");
             
             // Refresh counts
             SetFolder(FolderPath);
         }
         catch (OperationCanceledException)
         {
-            StatusText = "Dibatalkan.";
+            StatusText = L("lockermsg.operationCancelled", "Cancelled.");
         }
         catch (Exception ex)
         {
-            StatusText = $"Error: {ex.Message}";
+            StatusText = L("lockermsg.operationError", "Error: {0}", ex.Message);
         }
         finally
         {
@@ -336,7 +343,7 @@ public partial class FolderLockerViewModel : ObservableObject
     {
         IsUnlocking = true;
         OtpInput = "";
-        StatusText = "Enter Code from Authenticator App";
+        StatusText = L("lockermsg.enterAuthenticatorCode", "Enter the code from your authenticator app.");
     }
 
     [RelayCommand]
@@ -382,7 +389,7 @@ public partial class FolderLockerViewModel : ObservableObject
             });
 
             await _service.UnlockFolderAsync(FolderPath, otpCode, progress, _cts.Token);
-            StatusText = "Selesai! Semua file terbuka.";
+            StatusText = L("lockermsg.lockerFilesUnlocked", "Finished. All files in the selected folder are unlocked.");
             
             // Refresh counts
             SetFolder(FolderPath);
@@ -393,11 +400,11 @@ public partial class FolderLockerViewModel : ObservableObject
         }
         catch (OperationCanceledException)
         {
-            StatusText = "Dibatalkan.";
+            StatusText = L("lockermsg.operationCancelled", "Cancelled.");
         }
         catch (Exception ex)
         {
-            StatusText = $"Error: {ex.Message}";
+            StatusText = L("lockermsg.operationError", "Error: {0}", ex.Message);
         }
         finally
         {

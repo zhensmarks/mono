@@ -1,8 +1,10 @@
 using Avalonia.Threading;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia;
 using BMachine.UI.ViewModels;
+using BMachine.UI.Services;
 using Avalonia.VisualTree;
 using Avalonia.Interactivity;
 using Avalonia.Media;
@@ -13,6 +15,95 @@ namespace BMachine.UI.Views;
 public partial class SettingsView : UserControl
 {
     private bool _hasAppliedResponsiveLayout;
+    private double _sidebarWidth = 282;
+    private Point? _sidebarDragStart;
+    private double _sidebarDragWidth;
+    private SettingsViewModel? _subscribedVm;
+    private Window? _sizeHookWindow;
+    private EventHandler<SizeChangedEventArgs>? _windowSizeChangedHandler;
+
+    private void OnSidebarDividerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is not Control divider || DataContext is not SettingsViewModel { IsMobileView: false }
+            || !e.GetCurrentPoint(divider).Properties.IsLeftButtonPressed) return;
+        _sidebarDragStart = e.GetPosition(this);
+        _sidebarDragWidth = _sidebarWidth;
+        e.Pointer.Capture(divider);
+        e.Handled = true;
+    }
+
+    private void OnSidebarDividerMoved(object? sender, PointerEventArgs e)
+    {
+        if (_sidebarDragStart is not Point start || DataContext is not SettingsViewModel { IsMobileView: false }) return;
+        var grid = this.FindControl<Grid>("Part_RootGrid")!;
+        _sidebarWidth = Math.Clamp(_sidebarDragWidth + e.GetPosition(this).X - start.X, 64,
+            Math.Max(64, Math.Min(420, grid.Bounds.Width - 360)));
+        ((SettingsViewModel)DataContext).SidebarWidth = _sidebarWidth;
+        ApplySidebarWidth(grid);
+        UpdateRadialRowLayout();
+        e.Handled = true;
+    }
+
+    private void OnSidebarDividerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (_sidebarDragStart == null) return;
+        _sidebarDragStart = null;
+        e.Pointer.Capture(null);
+        if (DataContext is SettingsViewModel vm) _ = vm.SaveSidebarWidthAsync();
+        e.Handled = true;
+    }
+
+    private void OnSidebarDividerCaptureLost(object? sender, PointerCaptureLostEventArgs e) => _sidebarDragStart = null;
+
+    private void ApplySidebarWidth(Grid grid)
+    {
+        if (DataContext is SettingsViewModel vm) _sidebarWidth = vm.SidebarWidth;
+        var width = Math.Min(_sidebarWidth, Math.Max(64, grid.Bounds.Width - 360));
+        grid.ColumnDefinitions[0].Width = new GridLength(width);
+        SetSidebarCompact(width < 160);
+        this.FindControl<Border>("Part_Sidebar")!.Margin = new Thickness(0);
+    }
+
+    private void SetSidebarCompact(bool compact)
+    {
+        this.FindControl<Control>("SettingsSidebarGear")!.IsVisible = compact;
+        this.FindControl<Button>("SettingsSidebarSearchButton")!.IsVisible = compact;
+        // Avalonia IsVisible=false removes layout space (unlike Slint). Hide only
+        // rendering/hit testing so heading, search and categories retain their height.
+        foreach (var chrome in new Control[]
+        {
+            this.FindControl<TextBlock>("SettingsSidebarHeading")!,
+            this.FindControl<Border>("SettingsSidebarSearch")!
+        })
+        {
+            chrome.Opacity = compact ? 0 : 1;
+            chrome.IsHitTestVisible = !compact;
+            chrome.IsEnabled = !compact;
+        }
+        foreach (var item in this.FindControl<ListBox>("SettingsSectionList")!.Items.OfType<ListBoxItem>())
+        {
+            item.Classes.Set("compact", compact);
+            if (item.Content is StackPanel panel)
+            {
+                // Keep the expanded content origin, alignment and spacing on both axes.
+                foreach (var label in panel.Children.OfType<TextBlock>())
+                {
+                    label.Opacity = compact ? 0 : 1;
+                    label.IsHitTestVisible = !compact;
+                }
+            }
+        }
+    }
+
+
+    private void OnCompactSearchClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not SettingsViewModel vm) return;
+        vm.SidebarWidth = SettingsViewModel.DefaultSidebarWidth;
+        ApplySidebarWidth(this.FindControl<Grid>("Part_RootGrid")!);
+        _ = vm.SaveSidebarWidthAsync();
+        Dispatcher.UIThread.Post(() => this.FindControl<TextBox>("SettingsSidebarSearchInput")!.Focus());
+    }
 
     public SettingsView()
     {
@@ -47,14 +138,15 @@ public partial class SettingsView : UserControl
         this.AddHandler(PointerPressedEvent, OnRadialRootPointerPressed, Avalonia.Interactivity.RoutingStrategies.Tunnel, true);
         this.AddHandler(PointerMovedEvent, OnRadialRootPointerMoved, Avalonia.Interactivity.RoutingStrategies.Bubble, true);
         this.AddHandler(PointerReleasedEvent, OnRadialRootPointerReleased, Avalonia.Interactivity.RoutingStrategies.Bubble, true);
+        PointerCaptureLost += OnRadialPointerCaptureLost;
     }
 
     private void OnDataContextChanged(object? sender, EventArgs e)
     {
+        FinishRadialGesture(false);
+        UnsubscribeVm();
         if (DataContext is SettingsViewModel vm)
         {
-
-
             vm.PickScriptFileFunc = async () =>
             {
                 var topLevel = TopLevel.GetTopLevel(this);
@@ -62,21 +154,14 @@ public partial class SettingsView : UserControl
                 
                 var files = await topLevel.StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions
                 {
-                    Title = "Select Script File",
+                    Title = LocalizationRuntime.Current?.GetString("settingsmsg.script.filePicker", "Choose script file") ?? "Choose script file",
                     AllowMultiple = false
                 });
                 
                 return files.Count > 0 ? files[0].Path.LocalPath : null;
             };
 
-            vm.OpenAvatarSelectionRequested += () => OpenAvatarSelection(vm);
-            // Mode edit radial: layout baris (roda + panel detail) dihitung ulang saat panel
-            // dibuka/ditutup, supaya panel tidak pernah keluar dari lebar jendela.
-            vm.PropertyChanged += (_, args) =>
-            {
-                if (args.PropertyName == nameof(SettingsViewModel.IsSlotDetailsOpen))
-                    Avalonia.Threading.Dispatcher.UIThread.Post(UpdateRadialRowLayout);
-            };
+            SubscribeVm(vm);
             // Always start from the menu list on entry. The SettingsViewModel is cached
             // and survives across navigations; a stale IsMobileContentOpen=true from a
             // previous visit would open straight into a page instead of the menu.
@@ -91,13 +176,123 @@ public partial class SettingsView : UserControl
         }
     }
 
+    private void SubscribeVm(SettingsViewModel vm)
+    {
+        if (ReferenceEquals(_subscribedVm, vm)) return;
+        if (_subscribedVm != null) UnsubscribeVm();
+        _subscribedVm = vm;
+        vm.OpenAvatarSelectionRequested += OnOpenAvatarSelectionRequested;
+        vm.PropertyChanged += OnSettingsVmPropertyChanged;
+    }
+
+    private void UnsubscribeVm()
+    {
+        var vm = _subscribedVm;
+        if (vm == null) return;
+        _subscribedVm = null;
+        vm.OpenAvatarSelectionRequested -= OnOpenAvatarSelectionRequested;
+        vm.PropertyChanged -= OnSettingsVmPropertyChanged;
+    }
+
+    private void OnOpenAvatarSelectionRequested()
+    {
+        if (_subscribedVm is { } vm) OpenAvatarSelection(vm);
+    }
+
+    private void OnSettingsVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(() => OnSettingsVmPropertyChanged(sender, args));
+            return;
+        }
+        var vm = _subscribedVm;
+        if (vm == null || !ReferenceEquals(DataContext, vm)) return;
+        if (args.PropertyName == nameof(SettingsViewModel.SidebarWidth))
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (ReferenceEquals(_subscribedVm, vm) && ReferenceEquals(DataContext, vm) && !vm.IsMobileView
+                    && this.FindControl<Grid>("Part_RootGrid") is { } grid)
+                    ApplySidebarWidth(grid);
+            });
+        if (args.PropertyName == nameof(SettingsViewModel.IsSlotDetailsOpen))
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (ReferenceEquals(_subscribedVm, vm)) UpdateRadialRowLayout();
+            });
+        if (args.PropertyName is nameof(SettingsViewModel.AppearanceDraftAccentHex) or nameof(SettingsViewModel.AppearanceDraftThemeIndex))
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (ReferenceEquals(_subscribedVm, vm)) RefreshAppearanceSelection();
+            });
+    }
+
+    private void OnAppearanceAccentSwatchClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not SettingsViewModel vm || sender is not Button { Tag: string hex }) return;
+        vm.SelectAppearanceAccentCommand.Execute(hex);
+        RefreshAppearanceSelection();
+    }
+
+    private void RefreshAppearanceSelection()
+    {
+        if (DataContext is not SettingsViewModel vm) return;
+        foreach (var button in this.GetVisualDescendants().OfType<Button>().Where(button => button.Classes.Contains("appearanceSwatch")))
+            button.Classes.Set("active", button.Tag is string hex &&
+                string.Equals(hex, vm.AppearanceDraftAccentHex, StringComparison.OrdinalIgnoreCase));
+    }
+
+    protected override void OnAttachedToVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        if (DataContext is SettingsViewModel vm) SubscribeVm(vm);
+        HookWindowSizeChanged();
+    }
+
+    protected override void OnDetachedFromVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
+    {
+        FinishRadialGesture(false);
+        base.OnDetachedFromVisualTree(e);
+        UnsubscribeVm();
+        UnhookWindowSizeChanged();
+    }
+
+    private void HookWindowSizeChanged()
+    {
+        if (TopLevel.GetTopLevel(this) is not Window win) return;
+        if (ReferenceEquals(_sizeHookWindow, win) && _windowSizeChangedHandler != null) return;
+        UnhookWindowSizeChanged();
+        _sizeHookWindow = win;
+        _windowSizeChangedHandler = OnHostWindowSizeChanged;
+        win.SizeChanged += _windowSizeChangedHandler;
+    }
+
+    private void UnhookWindowSizeChanged()
+    {
+        if (_sizeHookWindow != null && _windowSizeChangedHandler != null)
+            _sizeHookWindow.SizeChanged -= _windowSizeChangedHandler;
+        _sizeHookWindow = null;
+        _windowSizeChangedHandler = null;
+    }
+
+    private void OnHostWindowSizeChanged(object? sender, SizeChangedEventArgs args)
+    {
+        var grid2 = this.FindControl<Grid>("Part_RootGrid");
+        if (grid2 is { } g && g.Bounds.Width > 0)
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                ApplyResponsiveLayout(g, g.Bounds.Width));
+    }
+
     private void OnViewLoaded(object? sender, RoutedEventArgs e)
     {
         if (this.FindControl<Grid>("Part_RootGrid") is not { } rootGrid)
             return;
 
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-            ApplyResponsiveLayout(rootGrid, Math.Max(rootGrid.Bounds.Width, Bounds.Width)));
+        {
+            ApplyResponsiveLayout(rootGrid, Math.Max(rootGrid.Bounds.Width, Bounds.Width));
+            RefreshAppearanceSelection();
+        });
 
         // Re-entering Settings must always land on the menu list (user expectation:
         // compact opens to the menu first, then a tap opens the chosen page).
@@ -112,17 +307,7 @@ public partial class SettingsView : UserControl
         // Resize compact -> desktop: reapply layout every time the window is resized.
         // SizeChanged on Part_RootGrid catches most cases; this guards against the
         // view being cached and the grid not receiving a fresh SizeChanged.
-        var topLevel = TopLevel.GetTopLevel(this);
-        if (topLevel is Window win)
-        {
-            win.SizeChanged += (_, args) =>
-            {
-                var grid2 = this.FindControl<Grid>("Part_RootGrid");
-                if (grid2 is { } g && g.Bounds.Width > 0)
-                    Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-                        ApplyResponsiveLayout(g, g.Bounds.Width));
-            };
-        }
+        HookWindowSizeChanged();
     }
 
     private async void OnBrowseCredsClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
@@ -132,7 +317,7 @@ public partial class SettingsView : UserControl
 
         var files = await topLevel.StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions
         {
-            Title = "Select Google Credentials JSON",
+            Title = LocalizationRuntime.Current?.GetString("settingsmsg.google.credentialsPicker", "Choose Google credentials JSON") ?? "Choose Google credentials JSON",
             AllowMultiple = false,
             FileTypeFilter = new[] { new Avalonia.Platform.Storage.FilePickerFileType("JSON Files") { Patterns = new[] { "*.json" } } }
         });
@@ -193,7 +378,9 @@ public partial class SettingsView : UserControl
                 this.FindControl<ListBoxItem>("SettingsItemExtensions"),
                 this.FindControl<ListBoxItem>("SettingsItemScriptManager"),
                 this.FindControl<ListBoxItem>("SettingsItemPaths"),
-                this.FindControl<ListBoxItem>("SettingsItemAbout")
+                this.FindControl<ListBoxItem>("SettingsItemAbout"),
+                this.FindControl<ListBoxItem>("SettingsItemShortcuts"),
+                this.FindControl<ListBoxItem>("SettingsItemDynamicIsland")
             };
 
             for (var index = 0; index < sectionItems.Length; index++)
@@ -249,6 +436,17 @@ public partial class SettingsView : UserControl
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+
+        // Native popup dismissal owns the first Escape. Only unhandled keys
+        // continue to Settings navigation/shortcut recording below.
+        if (e.Handled) return;
+
+        if (e.Key == Key.Escape && _radialPointer != null)
+        {
+            FinishRadialGesture(false);
+            e.Handled = true;
+            return;
+        }
 
         // Esc menutup mode edit radial (panel SLOT DETAILS) SEBELUM handler lain
         // (mis. KeyBinding Escape di DashboardView) sempat jalan.
@@ -372,7 +570,7 @@ public partial class SettingsView : UserControl
         }
 
         await vm.LoadAllScriptsAsync();
-        vm.StatusMessage = $"{files.Count} file(s) added to {targetType}!";
+        vm.StatusMessage = LocalizationRuntime.Current?.Format("settingsmsg.script.filesAdded", files.Count, targetType) ?? $"Added {files.Count} files to {targetType}.";
         vm.IsStatusVisible = true;
         await System.Threading.Tasks.Task.Delay(2000);
         vm.IsStatusVisible = false;
@@ -395,37 +593,39 @@ public partial class SettingsView : UserControl
 
     private async void OpenAvatarSelection(SettingsViewModel settingVm)
     {
-        var topLevel = TopLevel.GetTopLevel(this);
-        if (topLevel is not Window parentWindow) return;
+        if (TopLevel.GetTopLevel(this) is not Window parentWindow) return;
+        var editor = new InkfolkProfileWindow();
+        editor.Configure(settingVm.UserName, settingVm.ProfileAlias, settingVm.AvatarSource,
+            () => ChooseLegacyAvatarAsync(editor));
+        var result = await editor.ShowDialog<ProfileEditorResult?>(parentWindow);
+        if (result is null) return;
+        try
+        {
+            await settingVm.SaveProfileAliasAsync(result.Alias);
+            if (result.AvatarSource is { } source) settingVm.AvatarSource = source;
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceError("Gagal menyimpan profil: {0}", ex.Message);
+        }
+    }
 
+    private static async Task<string?> ChooseLegacyAvatarAsync(Window owner)
+    {
         var avatarVm = new AvatarSelectionViewModel();
-        
+        var dialog = new AvatarSelectionWindow { DataContext = avatarVm };
         avatarVm.PickCustomImageFunc = async () =>
         {
-             var files = await topLevel.StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions
-             {
-                 Title = "Select Avatar Image",
-                 AllowMultiple = false,
-                 FileTypeFilter = new[] { Avalonia.Platform.Storage.FilePickerFileTypes.ImageAll }
-             });
-             return files.Count > 0 ? files[0].Path.LocalPath : null;
+            var files = await dialog.StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions
+            {
+                Title = LocalizationRuntime.Current?.GetString("settingsmsg.profile.photoPicker", "Choose profile photo") ?? "Choose profile photo", AllowMultiple = false,
+                FileTypeFilter = new[] { Avalonia.Platform.Storage.FilePickerFileTypes.ImageAll }
+            });
+            return files.Count > 0 ? files[0].Path.LocalPath : null;
         };
-
-        avatarVm.OnAvatarSelected += (source) =>
-        {
-            settingVm.AvatarSource = source;
-            // Trigger preview update if needed
-        };
-        
-        var dialog = new AvatarSelectionWindow
-        {
-            DataContext = avatarVm
-        };
-        
-        avatarVm.OnAvatarSelected += _ => dialog.Close();
+        avatarVm.OnAvatarSelected += source => dialog.Close(source);
         avatarVm.OnCancel += () => dialog.Close();
-
-        await dialog.ShowDialog(parentWindow);
+        return await dialog.ShowDialog<string?>(owner);
     }
     private void OnSettingsMenuPointerPressed(object? sender, PointerPressedEventArgs e)
     {
@@ -448,6 +648,8 @@ public partial class SettingsView : UserControl
             "SettingsItemScriptManager" => 4,
             "SettingsItemPaths" => 5,
             "SettingsItemAbout" => 6,
+            "SettingsItemShortcuts" => 7,
+            "SettingsItemDynamicIsland" => 8,
             _ => -1
         };
         if (index < 0) return;
@@ -473,6 +675,8 @@ public partial class SettingsView : UserControl
 
         var sidebar = this.FindControl<Control>("Part_Sidebar");
         var contentWrapper = this.FindControl<Control>("Part_ContentWrapper");
+        var surface = this.FindControl<Control>("SettingsContentSurface")!;
+        var divider = this.FindControl<Control>("SettingsSidebarDivider")!;
         if (sidebar == null || contentWrapper == null) return;
 
         if (width <= 0)
@@ -491,10 +695,16 @@ public partial class SettingsView : UserControl
             if (!wasMobile)
                 vm.IsMobileContentOpen = _hasAppliedResponsiveLayout && vm.SelectedMenuIndex >= 0;
 
-            grid.ColumnDefinitions = new ColumnDefinitions("*");
+            grid.ColumnDefinitions = new ColumnDefinitions("*,0,0");
+            divider.IsVisible = false;
+            _sidebarDragStart = null;
+            SetSidebarCompact(false);
+            this.FindControl<TextBlock>("SettingsSidebarHeading")!.IsVisible = true;
+            this.FindControl<Border>("SettingsSidebarSearch")!.IsVisible = true;
             Grid.SetColumn(sidebar, 0);
             sidebar.Margin = new Thickness(0);
             Grid.SetColumn(contentWrapper, 0);
+            Grid.SetColumn(surface, 0);
         }
         else
         {
@@ -502,10 +712,13 @@ public partial class SettingsView : UserControl
             // SelectedMenuIndex tetap = halaman yang terakhir dibuka saat compact,
             // jadi pane kanan langsung menampilkan halaman itu.
             vm.IsMobileContentOpen = false;
-            grid.ColumnDefinitions = new ColumnDefinitions("300, *");
+            if (grid.ColumnDefinitions[1].Width.Value != 8)
+                grid.ColumnDefinitions = new ColumnDefinitions("282,8,*");
+            divider.IsVisible = true;
             Grid.SetColumn(sidebar, 0);
-            sidebar.Margin = new Thickness(0, 0, 30, 0);
-            Grid.SetColumn(contentWrapper, 1);
+            ApplySidebarWidth(grid);
+            Grid.SetColumn(contentWrapper, 2);
+            Grid.SetColumn(surface, 2);
         }
 
         _hasAppliedResponsiveLayout = true;
@@ -532,16 +745,16 @@ public partial class SettingsView : UserControl
         if (avail <= 0) avail = Math.Max(Bounds.Width - 330, 0);
         if (avail <= 0) return;
 
-        const double wheelW = 234;   // 200 (roda) + padding 16*2 + border 2
+        const double wheelW = 354;   // 320 (artboard) + padding 16*2 + border 2
         const double panelMin = 280; // MinWidth panel detail
         const double gap = 16;
 
         if (!open)
         {
-            row.ColumnDefinitions = new ColumnDefinitions("*, Auto, *");
+            row.ColumnDefinitions = new ColumnDefinitions("*");
             row.RowDefinitions = new RowDefinitions("Auto");
-            Grid.SetColumn(wheel, 1);
-            Grid.SetColumn(details, 2);
+            Grid.SetColumn(wheel, 0);
+            Grid.SetColumn(details, 0);
         }
         else if (avail >= wheelW + gap + panelMin + 8)
         {
@@ -560,7 +773,9 @@ public partial class SettingsView : UserControl
         }
 
         Grid.SetRow(wheel, 0);
-        wheel.Margin = open ? new Thickness(0, 0, gap, 16) : new Thickness(0, 0, 0, 16);
+        bool sideBySide = open && avail >= wheelW + gap + panelMin + 8;
+        wheel.HorizontalAlignment = sideBySide ? Avalonia.Layout.HorizontalAlignment.Left : Avalonia.Layout.HorizontalAlignment.Center;
+        wheel.Margin = sideBySide ? new Thickness(0, 0, gap, 16) : new Thickness(0, 0, 0, 16);
         details.Margin = new Thickness(0, 0, 0, 16);
     }
 
@@ -747,205 +962,6 @@ public partial class SettingsView : UserControl
 
     // ─── Radial Slot Drag & Drop ──────────────────────────────────────────────
     
-    private const double RadialDragThreshold = 8.0;
-    private const double RadialDropRadius = 25.0;
-    private const double RadialSlotHalf = 18.0;
-    private const double RadialHitRadius = 20.0;
-    private const int RadialPageSwitchDelayMs = 600;
-    private RadialSlotViewModel? _pressedRadialSlot;
-    private Button? _pressedRadialButton;
-    private int _pressedRadialClickCount;
-    private Avalonia.Point _radialPressPoint;
-    private RadialSlotViewModel? _radialDragSource;
-    private RadialSlotViewModel? _radialDropTarget;
-    private (int Page, int Index)? _radialPreviewKey;
-    private Button? _radialDragButton;
-    private DispatcherTimer? _radialPageTimer;
-    private bool _radialNavArmed = true;
-
-    private void OnRadialRootPointerPressed(object? sender, PointerPressedEventArgs e)
-    {
-        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || DataContext is not SettingsViewModel vm) return;
-
-        var local = e.GetPosition(RadialSlotsControl);
-        // Slot navigasi (MORE/BACK) IKUT dicatat supaya klik-nya bisa dipakai pindah halaman;
-        // drag-nya diblokir terpisah di OnRadialRootPointerMoved.
-        var slot = vm.RadialSlots.FirstOrDefault(s =>
-            !s.IsEmpty &&
-            Math.Sqrt(Math.Pow(local.X - (s.X + RadialSlotHalf), 2) + Math.Pow(local.Y - (s.Y + RadialSlotHalf), 2)) <= RadialHitRadius);
-        if (slot == null) return;
-
-        _pressedRadialSlot = slot;
-        _pressedRadialButton = RadialSlotsControl.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => ReferenceEquals(b.Tag, slot));
-        _radialPressPoint = e.GetPosition(this);
-        _pressedRadialClickCount = e.ClickCount;
-    }
-    private void OnRadialRootPointerMoved(object? sender, PointerEventArgs e)
-    {
-        if (_radialDragSource == null)
-        {
-            if (_pressedRadialSlot == null || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
-            // Slot navigasi tidak bisa di-drag (hanya diklik untuk pindah halaman).
-            if (_pressedRadialSlot.IsNavigationReserved) return;
-
-            var pos = e.GetPosition(this);
-            double dx = pos.X - _radialPressPoint.X;
-            double dy = pos.Y - _radialPressPoint.Y;
-            if (Math.Sqrt(dx * dx + dy * dy) < RadialDragThreshold) return;
-
-            StartRadialDrag(_pressedRadialSlot, _pressedRadialButton, e);
-        }
-
-        UpdateRadialDrag(e);
-    }
-
-    private void OnRadialRootPointerReleased(object? sender, PointerReleasedEventArgs e)
-    {
-        var clickedSlot = _pressedRadialSlot;
-        _pressedRadialSlot = null;
-        _pressedRadialButton = null;
-        if (_radialDragSource == null)
-        {
-            if (clickedSlot != null && DataContext is SettingsViewModel clickVm)
-            {
-                // Slot navigasi (MORE / BACK): KLIK = pindah halaman radial.
-                // Chevron < > sudah dihapus, dan sebelumnya slot ini hanya bereaksi ke dwell hover —
-                // jadi klik di MORE/BACK tidak melakukan apa-apa.
-                if (clickedSlot.IsNavigationReserved)
-                {
-                    var label = clickedSlot.NavigationLabel;
-                    if (!string.IsNullOrEmpty(label))
-                    {
-                        StopRadialPageTimer();
-                        _radialNavArmed = false;
-                        if (string.Equals(label, "BACK", StringComparison.OrdinalIgnoreCase))
-                            clickVm.SwitchToRadialPage1Command.Execute(null);
-                        else
-                            clickVm.SwitchToRadialPage2Command.Execute(null);
-                    }
-                }
-                else if (_pressedRadialClickCount == 2)
-                {
-                    clickVm.SelectRadialSlotCommand.Execute(clickedSlot);
-                }
-            }
-            return;
-        }
-
-        e.Pointer.Capture(null);
-        var target = _radialDropTarget;
-        ResetRadialDrag();
-
-        if (DataContext is SettingsViewModel vm)
-        {
-            if (target != null) vm.CommitRadialPreview();
-            else vm.CancelRadialPreview();
-        }
-    }
-
-    private void StartRadialDrag(RadialSlotViewModel slot, Button? button, PointerEventArgs e)
-    {
-        _pressedRadialSlot = null;
-        _pressedRadialButton = null;
-        _radialDragSource = slot;
-        _radialDragButton = button;
-        _radialNavArmed = true;
-        if (DataContext is SettingsViewModel vmStart) vmStart.BeginRadialPreview();
-
-        if (button != null)
-        {
-            RadialDragGhostText.Text = slot.Script?.ShortCode ?? "";
-            button.Opacity = 0.35;
-        }
-
-        RadialDragGhost.IsVisible = true;
-        e.Pointer.Capture(this);
-    }
-
-    private void UpdateRadialDrag(PointerEventArgs e)
-    {
-        if (DataContext is not SettingsViewModel vm || _radialDragSource == null) return;
-
-        var pos = e.GetPosition(RadialSlotsControl);
-        Canvas.SetLeft(RadialDragGhost, pos.X - RadialSlotHalf);
-        Canvas.SetTop(RadialDragGhost, pos.Y - RadialSlotHalf);
-
-        // Target = slot yang tombolnya paling dekat ke pointer (radius longgar 60 px), dihitung
-        // dari pusat tombol yang benar-benar dipakai menggambar. Versi lama memakai radius 25 px
-        // dari pusat tombol sehingga celah antar tombol (mis. jalur kiri-atas -> kanan-atas) mati.
-        var candidateSlots = vm.RadialSlots
-            .Where(s => !s.IsNavigationReserved && s.Script != null)
-            .ToList();
-        int hitIndex = BMachine.UI.Services.RadialSlotPicker.FindNearestForSlots(
-            candidateSlots.Select(s => (s.X, s.Y)).ToList(), pos.X, pos.Y);
-        RadialSlotViewModel? target = hitIndex >= 0 ? candidateSlots[hitIndex] : null;
-
-        _radialDropTarget = target;
-        var key = target == null ? ((int, int)?)null : (target.PageIndex, target.AbsoluteIndex);
-        if (key != _radialPreviewKey)
-        {
-            _radialPreviewKey = key;
-            vm.PreviewRadialSwap(_radialDragSource, target);
-        }
-        RadialDropHighlight.IsVisible = target != null;
-        if (target != null)
-        {
-            Canvas.SetLeft(RadialDropHighlight, target.X + RadialSlotHalf - 22);
-            Canvas.SetTop(RadialDropHighlight, target.Y + RadialSlotHalf - 22);
-        }
-
-        // Slot navigasi (MORE/BACK) tetap dideteksi terpisah supaya dwell pindah halaman jalan.
-        RadialSlotViewModel? navTarget = null;
-        var navSlot = vm.RadialSlots.FirstOrDefault(s => s.IsNavigationReserved && !string.IsNullOrEmpty(s.NavigationLabel));
-        if (navSlot != null &&
-            BMachine.UI.Services.RadialSlotPicker.FindNearestForSlots(
-                new List<(double, double)> { (navSlot.X, navSlot.Y) }, pos.X, pos.Y) == 0)
-        {
-            navTarget = navSlot;
-        }
-        UpdateRadialNavHover(vm, navTarget);
-    }
-
-    private void UpdateRadialNavHover(SettingsViewModel vm, RadialSlotViewModel? target)
-    {
-        bool onNav = target is { IsNavigationReserved: true } && !string.IsNullOrEmpty(target.NavigationLabel);
-        if (!onNav)
-        {
-            _radialNavArmed = true;
-            StopRadialPageTimer();
-            return;
-        }
-
-        if (!_radialNavArmed || _radialPageTimer != null) return;
-
-        _radialPageTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(RadialPageSwitchDelayMs) };
-        _radialPageTimer.Tick += (_, _) =>
-        {
-            StopRadialPageTimer();
-            _radialNavArmed = false;
-            if (vm.RadialEditorPage == 0) vm.SwitchToRadialPage2Command.Execute(null);
-            else vm.SwitchToRadialPage1Command.Execute(null);
-        };
-        _radialPageTimer.Start();
-    }
-
-    private void ResetRadialDrag()
-    {
-        StopRadialPageTimer();
-        RadialDragGhost.IsVisible = false;
-        RadialDropHighlight.IsVisible = false;
-        if (_radialDragButton != null) _radialDragButton.Opacity = 1;
-        _radialDragButton = null;
-        _radialDragSource = null;
-        _radialDropTarget = null;
-        _radialPreviewKey = null;
-    }
-
-    private void StopRadialPageTimer()
-    {
-        _radialPageTimer?.Stop();
-        _radialPageTimer = null;
-    }
     // Buka dialog "Lapork Bug". Event-handler code-behind (bukan ViewModel)
     // karena ini murni interaksi UI: menampilkan dialog modal. Logika kirim
     // ada di ReportBugDialog + shared BugReporter.

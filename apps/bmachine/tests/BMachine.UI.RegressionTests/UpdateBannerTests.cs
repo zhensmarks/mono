@@ -43,7 +43,7 @@ public class UpdateBannerTests
 
         Assert.Contains("LatestVersion", xaml);
         Assert.Contains("UpdateSizeText", xaml);
-        Assert.Contains("PEMBARUAN TERSEDIA", xaml);
+        Assert.Contains("{loc:Loc Key=update.title}", xaml);
     }
 
     [Fact]
@@ -73,9 +73,9 @@ public class UpdateBannerTests
         var xaml = Banner();
 
         Assert.Contains("ApplyUpdateCommand", xaml);
-        Assert.Contains("Perbarui sekarang", xaml);
+        Assert.Contains("{loc:Loc Key=update.apply}", xaml);
         Assert.Contains("DismissUpdateCommand", xaml);
-        Assert.Contains("Nanti", xaml);
+        Assert.Contains("{loc:Loc Key=update.later}", xaml);
         Assert.Contains("IconX", xaml);
     }
 
@@ -110,15 +110,11 @@ public class UpdateBannerTests
         Assert.NotNull(apply);
         Assert.NotNull(dismiss);
 
-        // DESIGN_SYSTEM.md §4: tombol pakai MinHeight 36 (BUKAN Height) + Padding 16,8.
-        var applyMinHeight = apply!.Attribute("MinHeight")?.Value
-            ?? throw new Xunit.Sdk.XunitException("Tombol Perbarui sekarang tanpa MinHeight eksplisit.");
-        var dismissMinHeight = dismiss!.Attribute("MinHeight")?.Value
-            ?? throw new Xunit.Sdk.XunitException("Tombol Nanti tanpa MinHeight eksplisit.");
-
-        Assert.Equal("36", applyMinHeight);
-        Assert.Equal(applyMinHeight, dismissMinHeight);
-        Assert.Equal(apply!.Attribute("Padding")?.Value, dismiss!.Attribute("Padding")?.Value);
+        // §17 density tokens replace the older fixed 36px dialog exception.
+        Assert.Equal("{DynamicResource DensityBtnHeight}", apply!.Attribute("MinHeight")?.Value);
+        Assert.Equal(apply.Attribute("MinHeight")?.Value, dismiss!.Attribute("MinHeight")?.Value);
+        Assert.Equal("{DynamicResource DensityBtnPadding}", apply.Attribute("Padding")?.Value);
+        Assert.Equal(apply.Attribute("Padding")?.Value, dismiss.Attribute("Padding")?.Value);
     }
 
     /// <summary>Keluhan: popup muncul di belakang jendela utama sehingga tombolnya tidak bisa diklik.</summary>
@@ -156,5 +152,37 @@ public class UpdateBannerTests
     public void SizeTextKosongKalauManifestTidakPunyaUkuran()
     {
         Assert.Equal("", new UpdateInfo().SizeText);
+    }
+
+    /// <summary>Penawaran update (tombol "Update sekarang" + catatan rilis) hanya boleh
+    /// lewat popup UpdateDialogWindow — tidak boleh dobel sebagai penawaran inline di
+    /// halaman Settings. Panel status Settings tetap boleh menampilkan status ringkas
+    /// (progress / no-update / error) dan tombol cek, plus akses "Buka folder".</summary>
+    [Fact]
+    public void SettingsTidakPunyaPenawaranUpdateInline()
+    {
+        var doc = ReadAxaml("apps/bmachine/src/BMachine.UI/Views/SettingsView.axaml");
+
+        var buttons = doc.Descendants().Where(e => e.Name.LocalName == "Button").ToList();
+        var texts = doc.Descendants().Where(e => e.Name.LocalName == "TextBlock").ToList();
+        var visibles = doc.Descendants()
+            .Where(e => e.Name.LocalName is "StackPanel" or "Border" or "Button" or "TextBlock")
+            .Where(e => (e.Attribute("IsVisible")?.Value ?? "").Contains("IsUpdateAvailable"))
+            .ToList();
+
+        // Tidak ada penawaran inline: tombol ApplyUpdate, catatan rilis, gate IsUpdateAvailable.
+        Assert.False(buttons.Any(b => b.Attribute("Command")?.Value.Contains("ApplyUpdateCommand") == true),
+            "Settings tidak boleh punya tombol ApplyUpdateCommand inline.");
+        Assert.False(texts.Any(t => t.Attribute("Text")?.Value.Contains("UpdateNotesText") == true),
+            "Settings tidak boleh menampilkan catatan rilis update inline.");
+        Assert.Empty(visibles);
+
+        // Status tetap: tombol cek, feedback status, dan akses buka folder/releases.
+        Assert.True(buttons.Any(b => b.Attribute("Command")?.Value.Contains("CheckForUpdatesCommand") == true),
+            "Tombol cek update harus tetap ada.");
+        Assert.True(texts.Any(t => t.Attribute("Text")?.Value == "{Binding UpdateStatusText}"),
+            "Feedback status ringkas harus tetap ada.");
+        Assert.True(buttons.Any(b => b.Attribute("Command")?.Value.Contains("OpenDownloadPageCommand") == true),
+            "Akses Buka folder/releases harus tetap ada.");
     }
 }

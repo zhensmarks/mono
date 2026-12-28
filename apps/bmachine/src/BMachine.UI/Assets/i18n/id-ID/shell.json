@@ -1,0 +1,11 @@
+{
+  "shell.exit.eyebrow": "KONFIRMASI TINDAKAN",
+  "shell.exit.title": "Keluar dari BMachine?",
+  "shell.exit.description": "BMachine akan ditutup. Proses yang masih berjalan bisa terhenti sebelum selesai.",
+  "shell.exit.action": "Keluar",
+  "shell.exit.restart": "Mulai ulang",
+  "shell.dashboard.loading": "Memuat dashboard…",
+  "shell.startup.dataDashboard": "Memuat data dan dashboard…",
+  "shell.startup.ready": "BMachine siap digunakan.",
+  "shell.startup.session": "MENYIAPKAN SESI"
+}

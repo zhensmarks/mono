@@ -1,8 +1,9 @@
 <local:MantraDialogBase xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="using:BMachine.UI.Views.Dialogs.MantraData"
+        xmlns:loc="using:BMachine.UI.Localization"
         x:Class="BMachine.UI.Views.Dialogs.MantraData.MantraConfirmDialog"
-        Title="Konfirmasi"
+        Title="{loc:Loc Key=mantraview.confirm.title}"
         Width="520"
         MinWidth="520" MinHeight="240"
         MaxHeight="720"
@@ -24,18 +25,18 @@
             <Grid RowDefinitions="Auto,*,Auto">
                 <Border Grid.Row="0" Background="Transparent" PointerPressed="OnTitleBarPointerPressed" Margin="-22,-22,-22,0" Padding="22,8,22,12">
                     <Grid ColumnDefinitions="*,Auto">
-                        <TextBlock Grid.Column="0" x:Name="TxtTitle" Text="Konfirmasi" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
-                        <Button Grid.Column="1" Classes="WindowClose" Click="OnCloseButtonClick" ToolTip.Tip="Close">
+                        <TextBlock Grid.Column="0" x:Name="TxtTitle" Text="{loc:Loc Key=mantraview.confirm.title}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                        <Button Grid.Column="1" Classes="WindowClose" Click="OnCloseButtonClick" ToolTip.Tip="{loc:Loc Key=common.action.close}">
                             <PathIcon Data="{StaticResource IconX}"/>
                         </Button>
                     </Grid>
                 </Border>
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                    <TextBlock x:Name="TxtMessage" Text="Apakah Anda yakin?" FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="20"/>
+                    <TextBlock x:Name="TxtMessage" Text="{loc:Loc Key=mantraview.confirm.question}" FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="20"/>
                 </ScrollViewer>
                 <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,18,0,0">
-                    <Button Classes="Muted" Content="Batal" MinWidth="100" Click="OnCancelClick"/>
-                    <Button Classes="Action" Content="Ya, Lanjutkan" MinWidth="130" Click="OnConfirmClick"/>
+                    <Button Classes="Muted" Content="{loc:Loc Key=mantraview.common.cancel}" MinWidth="100" Click="OnCancelClick"/>
+                    <Button Classes="Action" Content="{loc:Loc Key=mantraview.confirm.continue}" MinWidth="130" Click="OnConfirmClick"/>
                 </StackPanel>
             </Grid>
         </Border>

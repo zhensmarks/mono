@@ -324,9 +324,9 @@
 
                                     <Border Grid.Row="1" Classes="islandSegTrack">
                                         <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="2">
-                                            <Button x:Name="Part_FocusPreset15" Grid.Column="0" Classes="islandSeg" Classes.active="{Binding FocusPreset15Active}" Tag="15" Click="OnFocusPresetClick" Content="15m" AutomationProperties.Name="15 menit"/>
-                                            <Button x:Name="Part_FocusPreset25" Grid.Column="1" Classes="islandSeg" Classes.active="{Binding FocusPreset25Active}" Tag="25" Click="OnFocusPresetClick" Content="25m" AutomationProperties.Name="25 menit"/>
-                                            <Button x:Name="Part_FocusPreset50" Grid.Column="2" Classes="islandSeg" Classes.active="{Binding FocusPreset50Active}" Tag="50" Click="OnFocusPresetClick" Content="50m" AutomationProperties.Name="50 menit"/>
+                                            <Button x:Name="Part_FocusPreset15" Grid.Column="0" Classes="islandSeg" Classes.active="{Binding FocusPreset15Active}" Tag="15" Click="OnFocusPresetClick" Content="{loc:Loc Key=islandui.focus.preset15}" AutomationProperties.Name="{loc:Loc Key=islandui.focus.preset15.accessibility}"/>
+                                            <Button x:Name="Part_FocusPreset25" Grid.Column="1" Classes="islandSeg" Classes.active="{Binding FocusPreset25Active}" Tag="25" Click="OnFocusPresetClick" Content="{loc:Loc Key=islandui.focus.preset25}" AutomationProperties.Name="{loc:Loc Key=islandui.focus.preset25.accessibility}"/>
+                                            <Button x:Name="Part_FocusPreset50" Grid.Column="2" Classes="islandSeg" Classes.active="{Binding FocusPreset50Active}" Tag="50" Click="OnFocusPresetClick" Content="{loc:Loc Key=islandui.focus.preset50}" AutomationProperties.Name="{loc:Loc Key=islandui.focus.preset50.accessibility}"/>
                                             <Button x:Name="Part_FocusDurationButton" Grid.Column="3" Classes="islandSeg" Classes.active="{Binding FocusPresetCustomActive}" Click="OnFocusDurationClick"
                                                     AutomationProperties.Name="{loc:Loc Key=islandui.focus.duration.accessibility}">
                                                 <TextBlock x:Name="Part_FocusDurationLabel" Text="{Binding FocusCustomLabel}" FontSize="10"/>

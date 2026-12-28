@@ -1,10 +1,11 @@
 <local:MantraDialogBase xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="using:BMachine.UI.Views.Dialogs.MantraData"
+        xmlns:loc="using:BMachine.UI.Localization"
         xmlns:vm="using:BMachine.UI.ViewModels"
         x:Class="BMachine.UI.Views.Dialogs.MantraData.MantraContextMenuSettingsDialog"
         x:DataType="vm:MantraContextMenuSettingsViewModel"
-        Title="Atur Menu Klik Kanan"
+        Title="{loc:Loc Key=mantraview.context.title}"
         Width="540" Height="620"
         MinWidth="480" MinHeight="520"
         CanResize="True"
@@ -46,7 +47,7 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <TextBlock Grid.Column="0" Text="Atur Menu Klik Kanan"
+                <TextBlock Grid.Column="0" Text="{loc:Loc Key=mantraview.context.title}"
                            VerticalAlignment="Center" Margin="16,0,0,0" FontWeight="SemiBold"
                            FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" IsHitTestVisible="False"/>
 
@@ -58,9 +59,9 @@
             <!-- Main Content -->
             <Grid Grid.Row="1" Margin="20,0,20,16" RowDefinitions="Auto, *">
                 <StackPanel Grid.Row="0" Spacing="4" Margin="0,0,0,12">
-                    <TextBlock Text="MENU KONTEKS TABEL" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" LetterSpacing="2"/>
-                    <TextBlock Text="Kustomisasi Menu dan Pintasan Keyboard" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                    <TextBlock Text="Centang untuk menampilkan menu. Klik kotak pintasan lalu tekan tombol keyboard (misal: Ctrl+C, Delete, F2) untuk merekam pintasan baru. Tekan Backspace untuk menghapus."
+                    <TextBlock Text="{loc:Loc Key=mantraview.context.heading}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" LetterSpacing="2"/>
+                    <TextBlock Text="{loc:Loc Key=mantraview.context.subtitle}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    <TextBlock Text="{loc:Loc Key=mantraview.context.help}"
                                FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="16"/>
                 </StackPanel>
 
@@ -69,9 +70,9 @@
                         <!-- Table Column Headers -->
                         <Border Grid.Row="0" Background="{DynamicResource ButtonSecondaryBackgroundBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="0,0,0,1" Padding="12,8">
                             <Grid ColumnDefinitions="Auto, *, Auto">
-                                <TextBlock Grid.Column="0" Text="TAMPIL" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" Width="55"/>
-                                <TextBlock Grid.Column="1" Text="NAMA MENU" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}"/>
-                                <TextBlock Grid.Column="2" Text="PINTASAN KEYBOARD" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" Width="184" TextAlignment="Right"/>
+                                <TextBlock Grid.Column="0" Text="{loc:Loc Key=mantraview.context.visible}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" Width="55"/>
+                                <TextBlock Grid.Column="1" Text="{loc:Loc Key=mantraview.context.menuName}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                <TextBlock Grid.Column="2" Text="{loc:Loc Key=mantraview.context.shortcut}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" Width="184" TextAlignment="Right"/>
                             </Grid>
                         </Border>
 
@@ -102,13 +103,13 @@
                                                              BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusXs}"
                                                              VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
                                                              IsReadOnly="True" Cursor="Hand"
-                                                             Watermark="Klik &amp; tekan key..."
+                                                             Watermark="{loc:Loc Key=mantraview.context.shortcutWatermark}"
                                                              Text="{Binding ShortcutKey, Mode=TwoWay}"
                                                              GotFocus="OnShortcutGotFocus"
                                                              LostFocus="OnShortcutLostFocus"
                                                              KeyDown="OnShortcutKeyDown"/>
-                                                    <Button Classes="ToolBtn" Content="Hapus" Height="28" Padding="8,0"
-                                                            ToolTip.Tip="Hapus pintasan keyboard"
+                                                    <Button Classes="ToolBtn" Content="{loc:Loc Key=mantraview.context.clear}" Height="28" Padding="8,0"
+                                                            ToolTip.Tip="{loc:Loc Key=mantraview.context.clearTip}"
                                                             Click="OnClearShortcutClick"/>
                                                 </StackPanel>
                                             </Grid>
@@ -124,12 +125,12 @@
             <!-- Bottom Actions -->
             <Border Grid.Row="2" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="0,1,0,0" Padding="20,12">
                 <DockPanel LastChildFill="False">
-                    <Button DockPanel.Dock="Left" Classes="Muted" Content="Reset Default"
+                    <Button DockPanel.Dock="Left" Classes="Muted" Content="{loc:Loc Key=mantraview.context.reset}"
                             Command="{Binding ResetToDefaultsCommand}"/>
 
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
-                        <Button Classes="Muted" Content="Batal" Click="OnCancelClick"/>
-                        <Button Classes="Action" Content="Simpan" Click="OnSaveClick"/>
+                        <Button Classes="Muted" Content="{loc:Loc Key=mantraview.common.cancel}" Click="OnCancelClick"/>
+                        <Button Classes="Action" Content="{loc:Loc Key=mantraview.common.save}" Click="OnSaveClick"/>
                     </StackPanel>
                 </DockPanel>
             </Border>

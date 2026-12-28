@@ -28,13 +28,13 @@ public class RadialSettingsConsistencyTests
 
         // Duplikat Ord() juga hanya satu.
         Assert.Equal(1, CountOccurrences(vm,
-            "int Ord(ScriptItem s) => _scriptAliases.TryGetValue(s.OriginalName, out var c) ? c.Order : 9999;"));
+            "int Ord(ScriptItem s) => _scriptAliases.TryGetValue(s.OriginalName, out var c) ? c.Order"));
     }
 
     [Fact]
     public void DropOnAnotherItemSwapsPositions()
     {
-        var view = ReadRepoFile("apps/bmachine/src/BMachine.UI/Views/SettingsView.axaml.cs");
+        var view = ReadRepoFile("apps/bmachine/src/BMachine.UI/Views/SettingsView.RadialLayout.cs");
         var vm = ReadRepoFile("apps/bmachine/src/BMachine.UI/ViewModels/SettingsViewModel.cs");
 
         // Drag = TUKAR posisi dua item pada URUTAN TAMPIL (switch), bukan menggeser urutan.
@@ -57,7 +57,7 @@ public class RadialSettingsConsistencyTests
     [Fact]
     public void DropTargetUsesButtonDistanceNotCanvasCenter()
     {
-        var view = ReadRepoFile("apps/bmachine/src/BMachine.UI/Views/SettingsView.axaml.cs");
+        var view = ReadRepoFile("apps/bmachine/src/BMachine.UI/Views/SettingsView.RadialLayout.cs");
 
         Assert.Contains("RadialSlotPicker.FindNearestForSlots(", view);
         Assert.DoesNotContain("s.Angle).ToList(), pos.X, pos.Y);", view);
@@ -80,8 +80,27 @@ public class RadialSettingsConsistencyTests
         // Sidebar flush ke bawah grid; panel kolom kanan dulu punya margin bawah 20 sehingga
         // terlihat seperti ada footer dengan tinggi berbeda.
         Assert.Contains("x:Name=\"Part_Sidebar\"", xaml);
-        Assert.Contains("Margin=\"0,0,18,0\"", xaml);
+        Assert.Contains("Margin=\"0\" IsVisible=\"{Binding IsSidebarVisible}\"", xaml);
         Assert.DoesNotContain("Margin=\"0,0,14,20\"", xaml);
+    }
+
+    [Fact]
+    public void OuterRingWedgesKeepAnnularRadii()
+    {
+        var xaml = ReadRepoFile("apps/bmachine/src/BMachine.UI/Views/RadialMenuWindow.axaml");
+        // Both base and hover outer-ring wedges must use the outer annulus (104..152).
+        Assert.Equal(2, CountOccurrences(xaml, "InnerRadius=\"104\" OuterRadius=\"152\""));
+    }
+
+    [Fact]
+    public void HitTestingUsesTheSameSurfaceSizeAsPointerCoordinates()
+    {
+        var code = ReadRepoFile("apps/bmachine/src/BMachine.UI/Views/RadialMenuWindow.axaml.cs");
+        Assert.DoesNotContain("new Size(this.Width, this.Height)", code);
+        Assert.DoesNotContain("var w = this.Width;", code);
+        Assert.Contains("vm.UpdateHighlight(pos, Surface.Bounds.Size);", code);
+        Assert.Contains("vm.UpdateReleaseHighlight(e.GetPosition(Surface), Surface.Bounds.Size);", code);
+        Assert.Contains("this.FindControl<Grid>(\"RadialSurface\")", code);
     }
 
     private static int CountOccurrences(string haystack, string needle)

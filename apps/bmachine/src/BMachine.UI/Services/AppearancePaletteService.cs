@@ -18,11 +18,19 @@ public static class AppearancePaletteService
     private sealed class State
     {
         public AppearancePalette Palette = AppearancePalette.All[0];
+        public string DarkSakuga = ApplicationAppearance.NormalizePalette(null), LightSakuga = ApplicationAppearance.NormalizePalette(null);
+        public string ApplicationStyle = "Default";
         // Nilai Base (theme) per key yang Layer tulis — untuk menghapus layer.
         public Dictionary<string, (bool Existed, object? Value)> Base = new();
         // Manual override user + nilai layer saat di-capture (untuk restore saat layer recompute).
         public Dictionary<string, object> Manual = new();
         public Dictionary<string, object> ManualLayerValue = new();
+        // Dedupe: ActualThemeVariantChanged and the synchronous ApplyTheme path can both
+        // request a rebuild for the same variant. Rebuilding the whole resource layer twice
+        // in one click is what made the theme switch feel laggy.
+        public long Revision;
+        public long AppliedRevision = -1;
+        public ThemeVariant? AppliedVariant;
     }
     private static readonly ConditionalWeakTable<Application, State> States = new();
 
@@ -35,20 +43,55 @@ public static class AppearancePaletteService
     public static AppearancePalette Current => Application.Current is { } app
         ? GetState(app).Palette : AppearancePalette.All[0];
 
+    public static string CurrentApplicationStyle => Application.Current is { } app
+        ? GetState(app).ApplicationStyle : "Default";
+
     /// <summary>Ganti palette template; manual override user tetap bertahan di atasnya.</summary>
     public static void Select(string? id)
     {
         if (Application.Current is not { } app) return;
         var state = GetState(app);
-        state.Palette = AppearancePalette.Find(id);
+        var palette = AppearancePalette.Find(id);
+        if (state.Palette.Id == palette.Id) return;
+        state.Palette = palette;
+        state.Revision++;
         ApplyLayer(app, state);
+    }
+
+    internal static void SetSakugaPalette(bool light, string? name)
+    {
+        if (Application.Current is not { } app) return;
+        var state = GetState(app);
+        var normalized = ApplicationAppearance.NormalizePalette(name);
+        var current = light ? state.LightSakuga : state.DarkSakuga;
+        if (current == normalized) return;
+        if (light) state.LightSakuga = normalized;
+        else state.DarkSakuga = normalized;
+        if (state.ApplicationStyle == "Sakuga" && (app.ActualThemeVariant == ThemeVariant.Light) == light)
+        {
+            state.Revision++;
+            ApplyLayer(app, state);
+        }
+    }
+
+    internal static void SetApplicationStyle(string? value)
+    {
+        if (Application.Current is not { } app) return;
+        var state = GetState(app);
+        state.ApplicationStyle = ApplicationAppearance.Normalize(value);
+        state.Revision++;
+        ApplyCurrent();
     }
 
     /// <summary>Recompute layer (theme variant light/dark switch); manual tetap di atas.</summary>
     public static void ApplyCurrent()
     {
         if (Application.Current is not { } app) return;
-        ApplyLayer(app, GetState(app));
+        var state = GetState(app);
+        // Skip only the duplicate rebuild of the same already-applied revision; a variant
+        // change always rebuilds because light/dark tokens differ.
+        if (state.AppliedRevision == state.Revision && state.AppliedVariant == app.ActualThemeVariant) return;
+        ApplyLayer(app, state);
     }
 
     /// <summary>Catat manual override (widget color/accent/border/background) di atas layer.</summary>
@@ -64,8 +107,9 @@ public static class AppearancePaletteService
         if (Application.Current is not { } app) return;
         var state = GetState(app);
         if (!state.Manual.ContainsKey(key)) return;
+        state.Revision++;
         state.Manual[key] = value;
-        app.Resources[key] = value;
+        if (state.ApplicationStyle != "Sakuga" || !state.Base.ContainsKey(key)) app.Resources[key] = value;
     }
 
     /// <summary>Hapus manual override (reset ke bawaan template): resource kembali ke nilai layer.</summary>
@@ -74,6 +118,7 @@ public static class AppearancePaletteService
         if (Application.Current is not { } app) return;
         var state = GetState(app);
         if (state.Manual.Count == 0) return;
+        state.Revision++;
         foreach (var key in state.Manual.Keys)
             Restore(app, key, state.ManualLayerValue.TryGetValue(key, out var v) ? v : null);
         state.Manual.Clear();
@@ -82,10 +127,11 @@ public static class AppearancePaletteService
 
     private static void SetManual(Application app, State state, string key, object value)
     {
+        state.Revision++;
         if (!state.Manual.ContainsKey(key))
             state.ManualLayerValue[key] = Capture(app, key);
         state.Manual[key] = value;
-        app.Resources[key] = value;
+        if (state.ApplicationStyle != "Sakuga" || !state.Base.ContainsKey(key)) app.Resources[key] = value;
     }
 
     /// <summary>Rebuild layer dari Base, terapkan palette aktif, re-apply manual di atasnya.</summary>
@@ -107,12 +153,27 @@ public static class AppearancePaletteService
             else app.Resources.Remove(key);
         }
         state.Base.Clear();
+        app.Resources["SakugaEnabled"] = state.ApplicationStyle == "Sakuga";
+        DynamicIslandService.Current.UpdateSakuga(state.ApplicationStyle == "Sakuga");
         // 3. Terapkan layer palette (classic = tanpa layer)
-        if (state.Palette.Id != "classic")
+        if (state.ApplicationStyle != "Sakuga" && state.Palette.Id != "classic")
             WriteLayer(app, state, state.Palette);
+        // Application style sits above the palette, but below user custom colors.
+        if (state.ApplicationStyle is "Ink" or "Sakuga")
+            foreach (var (key, value) in state.ApplicationStyle == "Sakuga"
+                ? ApplicationAppearance.SakugaTokens(app.ActualThemeVariant == ThemeVariant.Light,
+                    app.ActualThemeVariant == ThemeVariant.Light ? state.LightSakuga : state.DarkSakuga)
+                : ApplicationAppearance.InkTokens(app.ActualThemeVariant == ThemeVariant.Light))
+            {
+                if (!state.Base.ContainsKey(key))
+                    state.Base[key] = (app.Resources.ContainsKey(key), Capture(app, key));
+                app.Resources[key] = value;
+            }
         // 4. Re-apply manual (capture nilai layer baru sebagai ManualLayerValue)
         foreach (var (key, value) in manual)
             SetManual(app, state, key, value);
+        state.AppliedRevision = state.Revision;
+        state.AppliedVariant = app.ActualThemeVariant;
     }
 
     private static void WriteLayer(Application app, State state, AppearancePalette palette)
@@ -169,7 +230,8 @@ public static class AppearancePaletteService
         Brushes(secondary, "AccentOrangeBrush");
         Brushes(Mix(background, ink, .17), "AccentSubtleBrush", "AccentLowOpacityBrush", "BgActiveBrush");
         Brushes(Mix(background, ink, .26), "AccentSubtleHoverBrush");
-        Brushes(hover, "BgHoverBrush", "MenuHoverBrush", "ButtonSecondaryHoverBrush");
+        Brushes(hover, "BgHoverBrush", "ButtonSecondaryHoverBrush");
+        Brushes(Mix(background, text, .22), "MenuHoverBrush");
         Brushes(Mix(surface, accent, .20), "ButtonSecondaryPressedBrush");
         Brushes(accent, "ButtonPrimaryBackgroundBrush");
         Brushes(Contrast(accent, Colors.Black) >= Contrast(accent, Colors.White) ? Colors.Black : Colors.White, "ButtonPrimaryForegroundBrush", "TextOnPrimaryBrush");

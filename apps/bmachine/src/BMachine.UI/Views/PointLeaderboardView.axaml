@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+<UserControl xmlns:loc="using:BMachine.UI.Localization" xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -9,10 +9,10 @@
         <Grid RowDefinitions="Auto, Auto, *">
             <!-- Header / Controls -->
             <Grid Grid.Row="0" ColumnDefinitions="*, Auto" Margin="20,0,20,5">
-                <TextBlock Text="Leaderboard" FontSize="20" FontWeight="Bold" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                <TextBlock Text="{loc:Loc Key=leader.title}" FontSize="20" FontWeight="Bold" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}"/>
                 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
-                    <Button Command="{Binding LoadDataCommand}" ToolTip.Tip="Refresh" Classes="plainLink">
+                    <Button Command="{Binding LoadDataCommand}" ToolTip.Tip="{loc:Loc Key=leader.refresh}" Classes="plainLink">
                         <PathIcon Data="{StaticResource IconReload}" Width="16" Height="16"/>
                     </Button>
                 </StackPanel>
@@ -25,15 +25,15 @@
                     BorderBrush="{DynamicResource NavigationDividerBrush}" BorderThickness="1"
                     Padding="4" Margin="20,0,20,8">
                 <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-                    <RadioButton Classes="TrelloBoardTab CompactTab" IsChecked="{Binding IsHarianSelected}" Command="{Binding SwitchToHarianCommand}"><TextBlock Text="HARIAN" Classes="navLabel" VerticalAlignment="Center"/></RadioButton>
-                    <RadioButton Classes="TrelloBoardTab CompactTab" IsChecked="{Binding IsBulananSelected}" Command="{Binding SwitchToBulananCommand}"><TextBlock Text="BULANAN" Classes="navLabel" VerticalAlignment="Center"/></RadioButton>
+                    <RadioButton Classes="TrelloBoardTab CompactTab" IsChecked="{Binding IsHarianSelected}" Command="{Binding SwitchToHarianCommand}"><TextBlock Text="{loc:Loc Key=leader.daily}" Classes="navLabel" VerticalAlignment="Center"/></RadioButton>
+                    <RadioButton Classes="TrelloBoardTab CompactTab" IsChecked="{Binding IsBulananSelected}" Command="{Binding SwitchToBulananCommand}"><TextBlock Text="{loc:Loc Key=leader.monthly}" Classes="navLabel" VerticalAlignment="Center"/></RadioButton>
                 </StackPanel>
             </Border>
 
             <!-- List Content -->
             <Border Grid.Row="2" Background="{DynamicResource CardBackgroundBrush}" CornerRadius="{DynamicResource RadiusSm}" ClipToBounds="True" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="1">
                 <Grid>
-                    <TextBlock Text="Loading..." HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsLoading}"/>
+                    <TextBlock Text="{loc:Loc Key=leader.loading}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsLoading}"/>
                     
                     <ListBox ItemsSource="{Binding ActiveItems}" Background="Transparent" IsVisible="{Binding !IsLoading}">
                         <ListBox.ItemTemplate>

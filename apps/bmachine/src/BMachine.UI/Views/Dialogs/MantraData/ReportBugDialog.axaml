@@ -1,8 +1,9 @@
 <local:MantraDialogBase xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="using:BMachine.UI.Views.Dialogs.MantraData"
+        xmlns:loc="using:BMachine.UI.Localization"
         x:Class="BMachine.UI.Views.Dialogs.MantraData.ReportBugDialog"
-        Title="Laporkan Bug"
+        Title="{loc:Loc Key=dialogs.reportBug.title}"
         Width="560"
         MinWidth="520" MinHeight="280"
         MaxHeight="680"
@@ -29,34 +30,34 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <Border Grid.Column="0" Background="Transparent" PointerPressed="OnTitleBarPointerPressed" Padding="22,8,0,12">
-                        <TextBlock Text="Laporkan Bug" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <TextBlock Text="{loc:Loc Key=dialogs.reportBug.title}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                     </Border>
                     <Button Grid.Column="1" Classes="WindowClose" Click="OnCloseButtonClick"
-                            Margin="0,4,10,0" ToolTip.Tip="Tutup">
+                            Margin="0,4,10,0" ToolTip.Tip="{loc:Loc Key=dialogs.common.close}" AutomationProperties.Name="{loc:Loc Key=dialogs.common.close}" >
                         <PathIcon Data="{StaticResource IconX}"/>
                     </Button>
                 </Grid>
 
-                <TextBlock Grid.Row="1" Text="Beri tahu kami apa yang terjadi. Laporan ini dikirim ke tim Project &amp; Bug."
+                <TextBlock Grid.Row="1" Text="{loc:Loc Key=dialogs.reportBug.intro}"
                            FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="18" Margin="0,0,0,14"/>
 
                 <!-- Ringkasan -->
-                <TextBlock Grid.Row="2" Text="Ringkasan" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,6"/>
+                <TextBlock Grid.Row="2" Text="{loc:Loc Key=dialogs.reportBug.summary}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,6"/>
                 <TextBox x:Name="SummaryBox" Grid.Row="3" Height="36" FontSize="13" VerticalContentAlignment="Center"
                          Background="{DynamicResource BgInputBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1"
-                         CornerRadius="{DynamicResource RadiusSm}" Padding="10,0" Watermark="Judul singkat: 'Tombol Ganti Semua tidak merespons'"/>
+                         CornerRadius="{DynamicResource RadiusSm}" Padding="10,0" Watermark="{loc:Loc Key=dialogs.reportBug.summaryHint}"/>
 
                 <!-- Detail -->
-                <TextBlock Grid.Row="4" Text="Detail" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,14,0,6"/>
+                <TextBlock Grid.Row="4" Text="{loc:Loc Key=dialogs.reportBug.details}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,14,0,6"/>
                 <TextBox x:Name="DetailBox" Grid.Row="5" Height="110" FontSize="13"
                          AcceptsReturn="True" TextWrapping="Wrap"
                          Background="{DynamicResource BgInputBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1"
-                         CornerRadius="{DynamicResource RadiusSm}" Padding="10,8" Watermark="Apa yang kamu lakukan sebelumnya? Apa yang seharusnya terjadi?"/>
+                         CornerRadius="{DynamicResource RadiusSm}" Padding="10,8" Watermark="{loc:Loc Key=dialogs.reportBug.detailsHint}"/>
 
                 <!-- Tombol -->
                 <StackPanel Grid.Row="6" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,18,0,0">
-                    <Button Classes="Muted" Content="Batal" MinWidth="90" Click="OnCloseButtonClick"/>
-                    <Button Classes="Action" Content="Kirim" MinWidth="110" Click="OnSendClick"/>
+                    <Button Classes="Muted" Content="{loc:Loc Key=dialogs.common.cancel}" MinWidth="90" Click="OnCloseButtonClick"/>
+                    <Button Classes="Action" Content="{loc:Loc Key=dialogs.reportBug.send}" MinWidth="110" Click="OnSendClick"/>
                 </StackPanel>
             </Grid>
     </Border>

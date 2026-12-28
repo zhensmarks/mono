@@ -1,0 +1,13 @@
+{
+  "utilityextra.tone.heading": "PENYESUAIAN TONE",
+  "utilityextra.tone.clearTip": "Kosongkan tab tone yang aktif",
+  "utilityextra.tone.addTabTip": "Tambah tab tone kosong",
+  "utilityextra.tone.pasteTip": "Rekam layer yang dipilih dari dokumen Photoshop aktif, beserta urutan dan pengaturannya.",
+  "utilityextra.tone.layerVisible": "Layer terlihat",
+  "utilityextra.tone.layerHidden": "Layer disembunyikan",
+  "utilityextra.tone.removeLayerTip": "Hapus layer ini dari tab",
+  "utilityextra.tone.paste": "TEMPEL TONE",
+  "utilityextra.tone.sendTip": "Ganti layer tone yang dipilih dengan konten cache (posisi dan clipping tetap sama)",
+  "utilityextra.tone.send": "KIRIM TONE",
+  "utilityextra.tone.emptyState": "Belum ada layer. Buka dokumen di Photoshop, lalu tekan TEMPEL TONE."
+}

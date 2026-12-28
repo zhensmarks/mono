@@ -9,4 +9,8 @@ public class ScriptConfig
     /// <summary>False = grup dinonaktifkan user lewat tombol "Hapus" di panel kelola grup.
     /// File fisik tidak dihapus — hanya disembunyikan dari radial menu.</summary>
     public bool Enabled { get; set; } = true;
+
+    /// <summary>Only used by radial-only metadata entries, not by the source catalogs.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? SubmenuOrder { get; set; }
 }

@@ -1,0 +1,7 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:loc="using:BMachine.UI.Localization" x:Class="BMachine.UI.Views.Controls.NotifyStack" MaxWidth="340" ClipToBounds="True" IsVisible="False">
+    <UserControl.Styles><StyleInclude Source="avares://BMachine.UI/Styles/SakugaNotifyStack.axaml"/></UserControl.Styles>
+    <Grid x:Name="LayoutRoot" RowDefinitions="*,Auto" Margin="4">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled"><StackPanel x:Name="Cards" Spacing="6"/></ScrollViewer>
+        <Button x:Name="ClearButton" Grid.Row="1" Content="{loc:Loc Key=systemextra.notifications.clearAll}" Classes="secondary" HorizontalAlignment="Right" Margin="0,5,0,0" Click="ClearAll" AutomationProperties.Name="{loc:Loc Key=systemextra.notifications.clearAll.accessibleName}"/>
+    </Grid>
+</UserControl>

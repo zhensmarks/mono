@@ -1,0 +1,4 @@
+Sakuga VFX by finktheartist, MIT
+https://github.com/finktheartist/sakuga-vfx
+Commit 7528b254aad27dbb60273ad37961457139da6680
+Vector word paths extracted without modification from core.js.

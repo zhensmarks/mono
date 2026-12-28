@@ -1,8 +1,9 @@
 <local:MantraDialogBase xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="using:BMachine.UI.Localization"
         xmlns:local="using:BMachine.UI.Views.Dialogs.MantraData"
         x:Class="BMachine.UI.Views.Dialogs.MantraData.CleanerWindow"
-        Title="Pembersihan Cepat"
+        Title="{loc:Loc Key=mantraview.cleaner.title}"
         Width="700" Height="550"
         CanResize="True"
         WindowStartupLocation="CenterOwner"
@@ -77,7 +78,7 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
-            <TextBlock Grid.Column="0" Text="{Binding $parent[Window].Title, FallbackValue=Pembersihan Cepat}"
+            <TextBlock Grid.Column="0" Text="{Binding $parent[Window].Title, FallbackValue={loc:Loc Key=mantraview.cleaner.title}}"
                        VerticalAlignment="Center" Margin="16,0,0,0" FontWeight="SemiBold"
                        FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" IsHitTestVisible="False"/>
 
@@ -92,8 +93,8 @@
 
         <!-- Header -->
         <StackPanel Grid.Row="0" Margin="0,0,0,12">
-            <TextBlock Text="Pembersihan Cepat Data" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-            <TextBlock Text="Asisten menganalisis data di komputer ini. Pilih perubahan yang akan diterapkan. Peringatan identitas tidak pernah diperbaiki otomatis. Semua tindakan dapat di-Undo."
+            <TextBlock Text="{loc:Loc Key=mantraview.cleaner.heading}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+            <TextBlock Text="{loc:Loc Key=mantraview.cleaner.intro}"
                        Foreground="{DynamicResource TextMutedBrush}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"/>
         </StackPanel>
 
@@ -134,9 +135,9 @@
                     <!-- Empty State -->
                     <StackPanel x:Name="EmptyStatePanel" IsVisible="False"
                                 HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
-                        <TextBlock Text="Tidak ada rekomendasi pembersihan." FontSize="14" FontWeight="SemiBold"
+                        <TextBlock Text="{loc:Loc Key=mantraview.cleaner.emptyTitle}" FontSize="14" FontWeight="SemiBold"
                                    Foreground="{DynamicResource ButtonSecondaryForegroundBrush}" HorizontalAlignment="Center"/>
-                        <TextBlock Text="Data sudah bersih, spasi rapi, dan tidak ada header berulang."
+                        <TextBlock Text="{loc:Loc Key=mantraview.cleaner.emptyDetail}"
                                    FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,6,0,0" TextWrapping="Wrap"
                                    HorizontalAlignment="Center" TextAlignment="Center"/>
                     </StackPanel>
@@ -146,9 +147,9 @@
 
         <!-- Actions -->
         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,16,0,0">
-            <Button Content="Terapkan yang dipilih" Classes="Apply"
+            <Button Content="{loc:Loc Key=mantraview.cleaner.apply}" Classes="Apply"
                     Cursor="Hand" Click="OnApplyClicked"/>
-            <Button Content="Batal" Classes="Cancel"
+            <Button Content="{loc:Loc Key=mantraview.common.cancel}" Classes="Cancel"
                     Cursor="Hand" Click="OnCancelClicked"/>
         </StackPanel>
         </Grid>

@@ -40,6 +40,7 @@ function placeFile(file) {
 
     if (!hasActiveDoc) {
         open(file);
+        app.activeDocument.activeLayer.name = "logo";
         return;
     }
 
@@ -54,6 +55,8 @@ function placeFile(file) {
         desc2.putEnumerated(idFTcs, idQCSt, idQcsa);
         // Offset logic omitted to place at center default
         executeAction(idOlac, desc2, DialogModes.NO);
+        // Keep unique cache filenames internal, never expose them as layer names.
+        app.activeDocument.activeLayer.name = "logo";
     } catch (e) {
         alert("Error placing file: " + e);
     }

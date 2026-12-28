@@ -1,8 +1,9 @@
 <local:MantraDialogBase xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="using:BMachine.UI.Views.Dialogs.MantraData"
+        xmlns:loc="using:BMachine.UI.Localization"
         x:Class="BMachine.UI.Views.Dialogs.MantraData.SplitColumnWindow"
-        Title="Pisah Kolom"
+        Title="{loc:Loc Key=dialogs.split.title}"
         Width="480" Height="460"
         MinWidth="480" MinHeight="460"
         CanResize="False"
@@ -41,34 +42,34 @@
     <Border Grid.Row="1" Margin="16" Padding="20" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusLg}">
         <Grid RowDefinitions="Auto, *, Auto">
             <StackPanel Grid.Row="0" Margin="0,0,0,16">
-                <TextBlock Text="Pisah Kolom" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                <TextBlock Text="Pecah isi satu kolom menjadi dua kolom dengan pemisah tertentu." FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,4,0,0"/>
+                <TextBlock Text="{loc:Loc Key=dialogs.split.title}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                <TextBlock Text="{loc:Loc Key=dialogs.split.help}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,4,0,0"/>
             </StackPanel>
 
             <StackPanel Grid.Row="1" Spacing="8">
-                <TextBlock Text="Kolom yang akan dipisah" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                <TextBlock Text="{loc:Loc Key=dialogs.split.sourceColumn}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 <ComboBox x:Name="CmbSource" HorizontalAlignment="Stretch" Height="34" FontSize="12"
                           VerticalContentAlignment="Center" Padding="10,0,8,0"
                           Background="{DynamicResource BgInputBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}"/>
 
-                <TextBlock Text="Karakter pemisah (koma, titik dua, strip, dll)" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0"/>
+                <TextBlock Text="{loc:Loc Key=dialogs.split.separator}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0"/>
                 <TextBox x:Name="TxtSeparator" Text="," Height="34" FontSize="12.5" VerticalContentAlignment="Center"
                          Background="{DynamicResource BgInputBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Padding="10,0"/>
 
-                <TextBlock Text="Nama kolom hasil 1" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0"/>
+                <TextBlock Text="{loc:Loc Key=dialogs.split.resultColumn1}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0"/>
                 <TextBox x:Name="TxtColA" Height="34" FontSize="12.5" VerticalContentAlignment="Center"
                          Background="{DynamicResource BgInputBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Padding="10,0"/>
 
-                <TextBlock Text="Nama kolom hasil 2" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0"/>
+                <TextBlock Text="{loc:Loc Key=dialogs.split.resultColumn2}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0"/>
                 <TextBox x:Name="TxtColB" Height="34" FontSize="12.5" VerticalContentAlignment="Center"
                          Background="{DynamicResource BgInputBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Padding="10,0"/>
 
-                <CheckBox x:Name="ChkDeleteSource" Content="Hapus kolom sumber setelah dipisah" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,6,0,0"/>
+                <CheckBox x:Name="ChkDeleteSource" Content="{loc:Loc Key=dialogs.split.deleteSource}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,6,0,0"/>
             </StackPanel>
 
             <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,16,0,0">
-                <Button Classes="Muted" Content="Batal" MinWidth="90" Click="OnCancelClick"/>
-                <Button Classes="Action" Content="Pisah Kolom" MinWidth="130" Background="{DynamicResource ButtonPrimaryBackgroundBrush}" Foreground="{DynamicResource ButtonPrimaryForegroundBrush}" Click="OnOkClick"/>
+                <Button Classes="Muted" Content="{loc:Loc Key=dialogs.common.cancel}" MinWidth="90" Click="OnCancelClick"/>
+                <Button Classes="Action" Content="{loc:Loc Key=dialogs.split.splitAction}" MinWidth="130" Background="{DynamicResource ButtonPrimaryBackgroundBrush}" Foreground="{DynamicResource ButtonPrimaryForegroundBrush}" Click="OnOkClick"/>
             </StackPanel>
         </Grid>
     </Border>

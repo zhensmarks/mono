@@ -3,6 +3,7 @@ using Avalonia.Input;
 using Avalonia.Markup.Xaml;
 using Avalonia.VisualTree;
 using BMachine.UI.ViewModels;
+using BMachine.UI.Services;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Linq;
@@ -129,13 +130,15 @@ public partial class TonePanelView : UserControl
 
         var info = new MenuItem
         {
-            Header = tab.Layers.Count == 0 ? "(tab kosong)" : $"{tab.Layers.Count} adjustment layer",
+            Header = tab.Layers.Count == 0
+                ? LocalizationRuntime.Current?.GetString("workflowextra.tone.emptyTab", "(empty tab)") ?? "(tab kosong)"
+                : LocalizationRuntime.Current?.Format("workflowextra.tone.adjustmentLayers", "{0} adjustment layers", tab.Layers.Count) ?? $"{tab.Layers.Count} adjustment layer",
             IsEnabled = false
         };
 
         var delete = new MenuItem
         {
-            Header = $"Hapus tab {tab.Number}",
+            Header = LocalizationRuntime.Current?.Format("workflowextra.tone.deleteTab", "Delete tab {0}", tab.Number) ?? $"Hapus tab {tab.Number}",
             IsEnabled = vm.ToneTabs.Count > 1
         };
         delete.Click += (_, _) => vm.CloseToneTabCommand.Execute(tab);

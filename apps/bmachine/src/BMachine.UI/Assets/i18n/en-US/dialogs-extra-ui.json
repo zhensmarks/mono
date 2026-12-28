@@ -1,0 +1,7 @@
+{
+  "dialogsextra.columnPreset.title": "Apply column preset",
+  "dialogsextra.columnPreset.help": "Choose a preset, review the preview for each sheet, then apply it to the selected sheets. Source columns are matched by header name.",
+  "dialogsextra.columnPreset.preset": "Preset",
+  "dialogsextra.columnPreset.overwrite": "Replace existing output columns (required for sheets that already have output columns)",
+  "dialogsextra.columnPreset.apply": "Apply"
+}

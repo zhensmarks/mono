@@ -1,0 +1,23 @@
+{
+  "startup.database.connect": "Menghubungkan database SQLite…",
+  "startup.settings.load": "Memuat pengaturan tema dan tampilan…",
+  "startup.theme.applied": "Tema siap digunakan.",
+  "startup.theme.warning": "Tema pilihan tidak dapat diterapkan.",
+  "startup.settings.preload": "Memuat pengaturan tersimpan…",
+  "startup.settings.cached": "Pengaturan siap digunakan.",
+  "startup.settings.warning": "Sebagian pengaturan tersimpan gagal dimuat.",
+  "startup.dependencies.check": "Memeriksa engine Python dan skrip…",
+  "startup.engine.ready": "Engine Python siap.",
+  "startup.qa.integrationsDisabled": "Mode QA: integrasi eksternal dan plugin dimatikan.",
+  "startup.services.prepare": "Menyiapkan layanan yang terhubung…",
+  "startup.services.ready": "Layanan siap digunakan.",
+  "startup.plugins.prepare": "Menyiapkan ekstensi…",
+  "startup.plugins.buildGraph": "Menyiapkan peta dependensi ekstensi…",
+  "startup.plugins.load": "Memuat ekstensi BMachine…",
+  "startup.plugins.loaded": "{0} ekstensi berhasil dimuat.",
+  "startup.plugins.warning": "Sebagian ekstensi gagal dimuat.",
+  "startup.ui.sync": "Menyelesaikan persiapan tampilan…",
+  "startup.ready": "Siap digunakan.",
+  "startup.loading": "Memuat…",
+  "startup.versionLabel": "VERSI"
+}

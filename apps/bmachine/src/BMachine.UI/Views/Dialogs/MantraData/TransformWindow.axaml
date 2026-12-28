@@ -1,9 +1,10 @@
 <local:MantraDialogBase xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="using:BMachine.UI.Localization"
         xmlns:local="using:BMachine.UI.Views.Dialogs.MantraData"
         xmlns:models="using:BMachine.UI.Models.MantraData"
         x:Class="BMachine.UI.Views.Dialogs.MantraData.TransformWindow"
-        Title="Atur Kolom"
+        Title="{loc:Loc Key=mantraview.transform.title}"
         Width="920" Height="660"
         MinWidth="800" MinHeight="600"
         CanResize="True"
@@ -115,7 +116,7 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
-            <TextBlock Grid.Column="0" Text="{Binding $parent[Window].Title, FallbackValue=Atur Kolom}"
+            <TextBlock Grid.Column="0" Text="{Binding $parent[Window].Title, FallbackValue=Arrange Columns}"
                        VerticalAlignment="Center" Margin="16,0,0,0" FontWeight="SemiBold"
                        FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" IsHitTestVisible="False"/>
 
@@ -131,16 +132,16 @@
 
                 <!-- 1. Header -->
                 <StackPanel Grid.Row="0" Margin="0,0,0,12">
-                    <TextBlock Text="Atur Kolom" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                    <TextBlock Text="Buat satu atau beberapa kolom hasil. Pilih hasil di kiri, lalu centang sumber, prefix, dan pemisahnya di kanan. Perubahan langsung terlihat pada grid utama."
+                    <TextBlock Text="{loc:Loc Key=mantraview.transform.heading}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    <TextBlock Text="{loc:Loc Key=mantraview.transform.intro}"
                                Foreground="{DynamicResource TextMutedBrush}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
 
                 <!-- 2. Mode row -->
                 <Grid Grid.Row="1" ColumnDefinitions="Auto, Auto, Auto, *" Margin="0,0,0,12">
-                    <TextBlock Text="Mode:" Classes="FieldLabel" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <Button Grid.Column="1" Classes="AiBtn" Content="Atur Sendiri" MinWidth="110" Margin="0,0,8,0" Click="OnArrangeManualClicked"/>
-                    <Button Grid.Column="2" x:Name="BtnAutoArrange" Classes="AiBtn" Content="Atur Otomatis dengan AI" MinWidth="170"
+                    <TextBlock Text="{loc:Loc Key=workflow.mode}" Classes="FieldLabel" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <Button Grid.Column="1" Classes="AiBtn" Content="{loc:Loc Key=mantraview.transform.manual}" MinWidth="110" Margin="0,0,8,0" Click="OnArrangeManualClicked"/>
+                    <Button Grid.Column="2" x:Name="BtnAutoArrange" Classes="AiBtn" Content="{loc:Loc Key=mantraview.transform.autoAi}" MinWidth="170"
                             Click="OnAutoArrangeClicked"/>
                 </Grid>
 
@@ -148,7 +149,7 @@
                 <Grid Grid.Row="2" ColumnDefinitions="230, 6, *" MinHeight="160">
                     <Border Grid.Column="0" Background="{DynamicResource BgInputBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" Padding="10">
                         <Grid RowDefinitions="Auto, *, Auto">
-                            <TextBlock Grid.Row="0" Text="Kolom hasil:" Classes="FieldLabel" Margin="0,0,0,6"/>
+                            <TextBlock Grid.Row="0" Text="{loc:Loc Key=mantraview.transform.outputColumns}" Classes="FieldLabel" Margin="0,0,0,6"/>
                             <ListBox x:Name="LstLayers" Grid.Row="1" Background="Transparent" BorderThickness="0"
                                      ItemsSource="{Binding}" SelectedIndex="0"
                                      SelectionChanged="OnLayerSelectionChanged"
@@ -160,8 +161,8 @@
                                 </ListBox.ItemTemplate>
                             </ListBox>
                             <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="6" Margin="0,8,0,0">
-                                <Button Classes="AiBtn" Content="Tambah Hasil" Click="OnAddLayerClicked"/>
-                                <Button Classes="AiBtn" Content="Hapus Hasil" Click="OnRemoveLayerClicked"/>
+                                <Button Classes="AiBtn" Content="{loc:Loc Key=mantraview.transform.add}" Click="OnAddLayerClicked"/>
+                                <Button Classes="AiBtn" Content="{loc:Loc Key=mantraview.transform.remove}" Click="OnRemoveLayerClicked"/>
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -172,11 +173,11 @@
                         <Grid RowDefinitions="Auto, *, Auto">
                             <!-- Layer editor form -->
                             <Grid Grid.Row="0" ColumnDefinitions="150, *" RowDefinitions="Auto, Auto" Margin="0,0,0,10">
-                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Nama header hasil:" Classes="FieldLabel" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="{loc:Loc Key=mantraview.transform.outputHeader}" Classes="FieldLabel" VerticalAlignment="Center"/>
                                 <TextBox Grid.Row="0" Grid.Column="1" x:Name="TxtLayerName" Height="32" VerticalContentAlignment="Center" Padding="10,0"
                                          Text="{Binding Name, Mode=TwoWay}"
                                          Background="{DynamicResource BgInputBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}"/>
-                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Pemisah default:" Classes="FieldLabel" VerticalAlignment="Center" Margin="0,8,0,0"/>
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="{loc:Loc Key=mantraview.transform.defaultSeparator}" Classes="FieldLabel" VerticalAlignment="Center" Margin="0,8,0,0"/>
                                 <ComboBox Grid.Row="1" Grid.Column="1" x:Name="CmbDefaultSeparator" Height="32" Margin="0,8,0,0" HorizontalAlignment="Stretch"
                                           VerticalContentAlignment="Center" Padding="10,0,8,0">
                                     <ComboBox.ItemTemplate>
@@ -189,27 +190,27 @@
 
                             <!-- Columns table for the active layer -->
                             <Grid Grid.Row="1" RowDefinitions="Auto, *" Margin="0,0,0,8">
-                                <TextBlock Grid.Row="0" Text="Isi kolom hasil aktif:" Classes="FieldLabel" Margin="0,0,0,6"/>
+                                <TextBlock Grid.Row="0" Text="{loc:Loc Key=mantraview.transform.activeContents}" Classes="FieldLabel" Margin="0,0,0,6"/>
                                 <DataGrid x:Name="DgEntries" Grid.Row="1" Background="{DynamicResource BgInputBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1"
                                           CanUserReorderColumns="False" CanUserSortColumns="False"
                                           GridLinesVisibility="Horizontal" HeadersVisibility="All"
                                           HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
                                           AutoGenerateColumns="False">
                                     <DataGrid.Columns>
-                                        <DataGridTemplateColumn Header="Pakai" Width="50">
+                                        <DataGridTemplateColumn Header="{loc:Loc Key=mantraview.transform.use}" Width="50">
                                             <DataGridTemplateColumn.CellTemplate>
                                                 <DataTemplate>
                                                     <CheckBox IsChecked="{Binding IsUsed, Mode=TwoWay}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                 </DataTemplate>
                                             </DataGridTemplateColumn.CellTemplate>
                                         </DataGridTemplateColumn>
-                                        <DataGridTextColumn Header="Kolom sumber" Width="0.9*" IsReadOnly="True" Binding="{Binding Header}"/>
-                                        <DataGridTemplateColumn Header="Prefix" Width="0.8*">
+                                        <DataGridTextColumn Header="{loc:Loc Key=mantraview.transform.sourceColumn}" Width="0.9*" IsReadOnly="True" Binding="{Binding Header}"/>
+                                        <DataGridTemplateColumn Header="{loc:Loc Key=workflow.prefix}" Width="0.8*">
                                             <DataGridTemplateColumn.CellTemplate>
                                                 <DataTemplate>
                                                     <TextBox Text="{Binding Prefix, Mode=TwoWay}"
          Classes="Input"
-         Watermark="(misal: NIS : )"
+         Watermark="{loc:Loc Key=mantraview.transform.prefixExample}"
          MinHeight="26"
          VerticalContentAlignment="Center"
          Background="Transparent" BorderThickness="0"
@@ -217,7 +218,7 @@
                                                 </DataTemplate>
                                             </DataGridTemplateColumn.CellTemplate>
                                         </DataGridTemplateColumn>
-                                        <DataGridTemplateColumn Header="Pemisah setelah" Width="1*">
+                                        <DataGridTemplateColumn Header="{loc:Loc Key=mantraview.transform.afterSeparator}" Width="1*">
                                             <DataGridTemplateColumn.CellTemplate>
                                                 <DataTemplate>
                                                     <ComboBox IsEditable="True" Text="{Binding Separator, Mode=TwoWay}"
@@ -234,9 +235,9 @@
 
                             <!-- Column actions + status -->
                             <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
-                                <Button x:Name="BtnSuggest" Classes="AiBtn" Content="Atur dengan AI"
+                                <Button x:Name="BtnSuggest" Classes="AiBtn" Content="{loc:Loc Key=mantraview.transform.aiArrange}"
                                         Click="OnSuggestClicked"/>
-                                <Button x:Name="BtnAiSettings" Classes="AiBtn" Content="Pengaturan AI" Click="OnAiSettingsClicked"/>
+                                <Button x:Name="BtnAiSettings" Classes="AiBtn" Content="{loc:Loc Key=mantraview.transform.aiSettings}" Click="OnAiSettingsClicked"/>
                                 <TextBlock x:Name="AiStatusText" Text="" Foreground="#93C5FD" FontSize="11.5" VerticalAlignment="Center"
                                            TextWrapping="Wrap" Margin="8,0,0,0"/>
                             </StackPanel>
@@ -246,11 +247,11 @@
 
                 <!-- 4. Footer: live hint + actions -->
                 <Grid Grid.Row="3" ColumnDefinitions="*, Auto" Margin="0,10,0,0">
-                    <TextBlock Text="Hasil ditampilkan langsung pada grid utama. Tidak ada tabel preview kedua."
+                    <TextBlock Text="{loc:Loc Key=mantraview.transform.previewNote}"
                                Foreground="{DynamicResource TextMutedBrush}" FontSize="11.5" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0"/>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
-                        <Button Classes="Muted" Content="Batal" MinWidth="100" Click="OnCancelClick"/>
-                        <Button x:Name="BtnApply" Classes="Action" Content="Terapkan Hasil" MinWidth="150" Click="OnApplyClicked"/>
+                        <Button Classes="Muted" Content="{loc:Loc Key=mantraview.common.cancel}" MinWidth="100" Click="OnCancelClick"/>
+                        <Button x:Name="BtnApply" Classes="Action" Content="{loc:Loc Key=mantraview.transform.apply}" MinWidth="150" Click="OnApplyClicked"/>
                     </StackPanel>
                 </Grid>
             </Grid>

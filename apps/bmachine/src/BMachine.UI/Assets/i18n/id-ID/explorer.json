@@ -1,0 +1,15 @@
+{
+  "explorer.folder.choose": "Pilih folder",
+  "explorer.picker.iconFolder": "Pilih Folder 7tsp / Ikon",
+  "explorer.picker.iconFile": "Pilih Paket Tema 7tsp atau File Ikon",
+  "explorer.picker.folder": "Pilih Folder",
+  "explorer.action.backupFiles": "Cadangkan file",
+  "explorer.action.copyToClipboard": "Salin ke clipboard",
+  "explorer.copy.success.one": "Berhasil menyalin {0} file",
+  "explorer.copy.success.other": "Berhasil menyalin {0} file",
+  "explorer.delete.confirm.title": "Pindahkan item ke Recycle Bin?",
+  "explorer.delete.confirm.body": "Item ini masih bisa dipulihkan dari Recycle Bin.",
+  "explorer.empty.folder": "Folder ini kosong.",
+  "explorer.empty.search": "Tidak ada file yang cocok dengan pencarian.",
+  "explorer.loading.folder": "Memuat folder…"
+}

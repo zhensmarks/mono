@@ -1,4 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:loc="using:BMachine.UI.Localization"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -99,14 +100,14 @@
 
         <!-- HEADER (satu baris supaya hemat tinggi saat panel dikecilkan) -->
         <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,6,0,4">
-            <TextBlock Grid.Column="0" Text="TONE ADJUSTMENT" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="0" Text="{loc:Loc Key=utilityextra.tone.heading}" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center"/>
             <TextBlock Grid.Column="1" Text="{Binding BatchVM.ToneStatusText}" FontSize="9" Margin="6,0,4,0"
                        Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"
                        TextWrapping="NoWrap" VerticalAlignment="Center"
                        ToolTip.Tip="{Binding BatchVM.ToneStatusText}"/>
             <Button Grid.Column="2" Classes="toneTool" VerticalAlignment="Center"
                     Command="{Binding BatchVM.ClearToneCommand}"
-                    ToolTip.Tip="Kosongkan tab tone aktif">
+                    ToolTip.Tip="{loc:Loc Key=utilityextra.tone.clearTip}">
                 <PathIcon Data="{StaticResource IconTrash}" Width="14" Height="14"
                           Foreground="{DynamicResource ButtonDangerForegroundBrush}"/>
             </Button>
@@ -115,23 +116,23 @@
         <!-- AKSI: PASTE TONE / SEND TONE -->
         <Grid Grid.Row="1" ColumnDefinitions="*,6,*" Margin="0,0,0,6">
             <Button Grid.Column="0" Classes="toneAction" Command="{Binding BatchVM.PasteToneCommand}"
-                    ToolTip.Tip="Rekam layer yang dipilih di dokumen aktif Photoshop (urutan &amp; setingan disimpan)">
+                    ToolTip.Tip="{loc:Loc Key=utilityextra.tone.pasteTip}">
                 <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
                 <StackPanel Orientation="Horizontal" Spacing="5">
                     <PathIcon Data="{StaticResource IconClipboard}" Width="14" Height="14"
                               Foreground="{DynamicResource TextSecondaryBrush}"/>
-                    <TextBlock Text="PASTE TONE"/>
+                    <TextBlock Text="{loc:Loc Key=utilityextra.tone.paste}"/>
                 </StackPanel>
                 </Viewbox>
             </Button>
             <Button Grid.Column="2" Classes="toneAction" Command="{Binding BatchVM.SendToneCommand}"
                     IsEnabled="{Binding BatchVM.HasToneLayers}"
-                    ToolTip.Tip="Ganti layer tone yang dipilih dengan isi cache (posisi &amp; clipping sama)">
+                    ToolTip.Tip="{loc:Loc Key=utilityextra.tone.sendTip}">
                 <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
                 <StackPanel Orientation="Horizontal" Spacing="5">
                     <PathIcon Data="{StaticResource IconSend}" Width="14" Height="14"
                               Foreground="{DynamicResource AccentBlueBrush}"/>
-                    <TextBlock Text="SEND TONE"/>
+                    <TextBlock Text="{loc:Loc Key=utilityextra.tone.send}"/>
                 </StackPanel>
                 </Viewbox>
             </Button>
@@ -142,7 +143,7 @@
                 BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1"
                 CornerRadius="{DynamicResource RadiusSm}" Padding="2">
             <Panel>
-                <TextBlock Text="Belum ada layer. Buka dokumen di Photoshop lalu tekan PASTE TONE."
+                <TextBlock Text="{loc:Loc Key=utilityextra.tone.emptyState}"
                            FontSize="10" TextWrapping="Wrap" TextAlignment="Center" Margin="8"
                            Foreground="{DynamicResource TextSecondaryBrush}"
                            HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -173,14 +174,14 @@
                                                   VerticalAlignment="Center" Margin="0,0,2,0"
                                                   Foreground="{DynamicResource TextSecondaryBrush}"
                                                   IsVisible="{Binding Visible}"
-                                                  ToolTip.Tip="Layer terlihat"/>
+                                                  ToolTip.Tip="{loc:Loc Key=utilityextra.tone.layerVisible}"/>
                                         <PathIcon Grid.Column="2" Data="{StaticResource IconEyeOff}" Width="12" Height="12"
                                                   VerticalAlignment="Center" Margin="0,0,2,0"
                                                   Foreground="{DynamicResource TextSecondaryBrush}" Opacity="0.55"
                                                   IsVisible="{Binding !Visible}"
-                                                  ToolTip.Tip="Layer disembunyikan"/>
+                                                  ToolTip.Tip="{loc:Loc Key=utilityextra.tone.layerHidden}"/>
                                         <Button Grid.Column="3" Classes="toneTool" Click="OnRemoveLayerClick"
-                                                ToolTip.Tip="Hapus layer ini dari tab">
+                                                ToolTip.Tip="{loc:Loc Key=utilityextra.tone.removeLayerTip}">
                                             <PathIcon Data="{StaticResource IconX}" Width="11" Height="11"
                                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
                                         </Button>
@@ -215,7 +216,7 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <Border Classes="toneChip toneAddChip" PointerPressed="OnToneAddChipPressed"
-                        ToolTip.Tip="Tambah tab tone baru (kosong)">
+                        ToolTip.Tip="{loc:Loc Key=utilityextra.tone.addTabTip}">
                     <PathIcon Data="{StaticResource IconPlus}" Width="11" Height="11"
                               Foreground="{DynamicResource AccentBlueBrush}"
                               HorizontalAlignment="Center" VerticalAlignment="Center"/>

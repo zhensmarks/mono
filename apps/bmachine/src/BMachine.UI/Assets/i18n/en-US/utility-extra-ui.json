@@ -1,0 +1,13 @@
+{
+  "utilityextra.tone.heading": "TONE ADJUSTMENT",
+  "utilityextra.tone.clearTip": "Clear the active tone tab",
+  "utilityextra.tone.addTabTip": "Add an empty tone tab",
+  "utilityextra.tone.pasteTip": "Capture the selected layer from the active Photoshop document and save its order and settings.",
+  "utilityextra.tone.layerVisible": "Layer is visible",
+  "utilityextra.tone.layerHidden": "Layer is hidden",
+  "utilityextra.tone.removeLayerTip": "Remove this layer from the tab",
+  "utilityextra.tone.paste": "PASTE TONE",
+  "utilityextra.tone.sendTip": "Replace the selected tone layer with the cached content (same position and clipping)",
+  "utilityextra.tone.send": "SEND TONE",
+  "utilityextra.tone.emptyState": "No layers yet. Open a document in Photoshop, then press PASTE TONE."
+}

@@ -11,18 +11,21 @@ using CommunityToolkit.Mvvm.Messaging;
 using BMachine.UI.Messages;
 using CommunityToolkit.Mvvm.Input;
 using Avalonia;
+using BMachine.UI.Services;
 
 namespace BMachine.App.ViewModels;
 
-public partial class MainWindowViewModel : ObservableObject, IRecipient<ThemeSettingsChangedMessage>, IRecipient<UpdateAvailableMessage>, IRecipient<OpenExitConfirmMessage>
+public partial class MainWindowViewModel : ObservableObject, IRecipient<ThemeSettingsChangedMessage>, IRecipient<UpdateAvailableMessage>, IRecipient<OpenExitConfirmMessage>, IRecipient<ToggleThemeRequestMessage>
 {
     [ObservableProperty]
     private object? _currentView;
 
     // Services
+    private readonly QaStartupOptions _qaOptions;
     private readonly BMachine.Core.Database.DatabaseService _database;
     private readonly BMachine.UI.Services.LanguageService _languageService;
     private readonly BMachine.UI.Services.ProcessLogService _logService;
+    private readonly BMachine.UI.Services.ThemeService _themeService;
 
     [ObservableProperty]
     private IBrush _windowBackground = Brushes.Transparent; // Default
@@ -49,18 +52,45 @@ public partial class MainWindowViewModel : ObservableObject, IRecipient<ThemeSet
     private void RestartApplication()
     {
         var appPath = System.Environment.ProcessPath;
-        if (appPath != null)
+        if (appPath is null) return;
+        try
         {
-            System.Diagnostics.Process.Start(appPath);
             if (Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop)
             {
+                if (desktop.MainWindow is BMachine.App.Views.MainWindow window) window.PersistWindowState();
+                SaveLogPanelStateAsync(CurrentLogPanelOpen).GetAwaiter().GetResult();
+                // The single-instance mutex must be released first. cmd waits, then starts the
+                // replacement exe; kernel32 launch avoids Process.dll missing in some single-file runtimes.
+                RestartLauncher.LaunchAfterExit(appPath, 2);
                 desktop.Shutdown();
             }
             else
             {
+                SaveLogPanelStateAsync(CurrentLogPanelOpen).GetAwaiter().GetResult();
+                RestartLauncher.LaunchAfterExit(appPath, 2);
                 System.Environment.Exit(0);
             }
         }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Restart failed: {ex.GetType().Name}");
+            ConfirmExit();
+        }
+    }
+
+    public async void Receive(ToggleThemeRequestMessage message)
+    {
+        try
+        {
+            // Switch from the visible variant; a stale stored value must never make
+            // the first click appear to do nothing. The chosen value is awaited below.
+            var isDark = Application.Current?.ActualThemeVariant == Avalonia.Styling.ThemeVariant.Dark;
+            var next = isDark ? BMachine.SDK.ThemeVariantType.Light : BMachine.SDK.ThemeVariantType.Dark;
+            await _themeService.SetThemeAsync(next);
+            _cachedSettingsVM?.SyncSelectedTheme(next.ToString());
+            message.Complete();
+        }
+        catch (Exception ex) { message.Fail(ex); }
     }
 
     private string _cachedDarkBg = "#1C1C1C";
@@ -70,18 +100,22 @@ public partial class MainWindowViewModel : ObservableObject, IRecipient<ThemeSet
 
     public MainWindowViewModel(
         BMachine.Core.Database.DatabaseService? db = null, 
-        BMachine.UI.Services.ProcessLogService? logService = null)
+        BMachine.UI.Services.ProcessLogService? logService = null,
+        BMachine.UI.Services.ThemeService? themeService = null,
+        QaStartupOptions? qaOptions = null,
+        BMachine.UI.Services.LanguageService? languageService = null)
     {
+        _qaOptions = qaOptions ?? QaStartupOptions.Production;
         // Init services (Use passed or create default)
-        _database = db ?? new BMachine.Core.Database.DatabaseService();
-        _languageService = new BMachine.UI.Services.LanguageService(_database);
+        _database = db ?? BMachine.Core.Database.DatabaseService.Shared;
+        _languageService = languageService ?? BMachine.UI.Services.LocalizationRuntime.Current ?? new BMachine.UI.Services.LanguageService(_database);
+        if (languageService is null && BMachine.UI.Services.LocalizationRuntime.Current is null)
+            _ = _languageService.InitializeAsync();
         _logService = logService ?? new BMachine.UI.Services.ProcessLogService();
-        
-        // Initialize Language (async fire and forget)
-        _ = _languageService.InitializeAsync();
-        
+        _themeService = themeService ?? new BMachine.UI.Services.ThemeService(_database);
+
+        // LanguageService was initialized by App before MainWindow is created.
         // Load Configs
-        _ = LoadBackgroundConfig();
         _ = LoadShortcutConfig();
 
         // Remove deferred dashboard load, it will be controlled externally by splash screen
@@ -94,25 +128,9 @@ public partial class MainWindowViewModel : ObservableObject, IRecipient<ThemeSet
         }
         
         // Check for updates
-        CheckForUpdatesBackground();
+        if (_qaOptions.CheckForUpdates) CheckForUpdatesBackground();
         
-        // Eager-load SettingsViewModel in background after 1s delay (to ensure Dashboard is ready)
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                await Task.Delay(1000); // Wait for Dashboard to fully initialize
-                await Dispatcher.UIThread.InvokeAsync(() =>
-                {
-                    _cachedSettingsVM = new SettingsViewModel(_database, NavigateToDashboard, _languageService, null);
-                    Console.WriteLine("[MainWindow] SettingsViewModel pre-loaded successfully");
-                });
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"[MainWindow] SettingsViewModel preload failed ({ex.GetType().Name}).");
-            }
-        });
+
     }
 
     private async System.Threading.Tasks.Task LoadBackgroundConfig()
@@ -191,13 +209,22 @@ public partial class MainWindowViewModel : ObservableObject, IRecipient<ThemeSet
     }
 
     private DashboardViewModel? _cachedDashboardVM;
+    public DashboardViewModel? CachedDashboardViewModel => _cachedDashboardVM;
+    public bool CurrentLogPanelOpen => _cachedDashboardVM?.IsLogPanelOpen ?? InitialLogPanelOpen;
 
     [ObservableProperty]
     private bool _isLoadingDashboard = true;
 
     public async Task InitializeDashboardAsync()
     {
+        await LoadBackgroundConfig();
         IsLoadingDashboard = true;
+
+        if (_qaOptions.IsEnabled)
+        {
+            IsLoadingDashboard = false;
+            return;
+        }
 
         if (_cachedDashboardVM == null)
         {
@@ -206,6 +233,8 @@ public partial class MainWindowViewModel : ObservableObject, IRecipient<ThemeSet
             _cachedDashboardVM.OpenEditingListRequested += () => NavigateToEditingList();
             _cachedDashboardVM.OpenRevisionListRequested += () => NavigateToRevisionList();
             _cachedDashboardVM.OpenLateListRequested += () => NavigateToLateList();
+            _cachedDashboardVM.IsLogPanelOpen = InitialLogPanelOpen;
+            _cachedDashboardVM.MarkInitialLoadComplete();
         }
 
         if (_cachedDashboardVM.InitializationTask != null)
@@ -215,7 +244,7 @@ public partial class MainWindowViewModel : ObservableObject, IRecipient<ThemeSet
 
         await Dispatcher.UIThread.InvokeAsync(() =>
         {
-            NavigateToDashboard();
+            if (!_qaOptions.IsEnabled) NavigateToDashboard();
             IsLoadingDashboard = false;
         });
     }
@@ -276,6 +305,7 @@ public partial class MainWindowViewModel : ObservableObject, IRecipient<ThemeSet
     /// <summary>Buka dialog update popup (jendela baru, bukan strip header).</summary>
     private void ShowUpdatePopup(BMachine.UI.Models.UpdateInfo info)
     {
+        if (!_qaOptions.AllowExternalIntegrations) return;
         _ = Dispatcher.UIThread.InvokeAsync(() =>
         {
             // Isi state dulu (versi saat ini, catatan rilis, ukuran payload).
@@ -467,6 +497,7 @@ public partial class MainWindowViewModel : ObservableObject, IRecipient<ThemeSet
 
     public void NavigateToDashboard()
     {
+        if (_qaOptions.IsEnabled) return;
         if (_cachedDashboardVM == null)
         {
             _cachedDashboardVM = new DashboardViewModel(_database, _database, _languageService, _logService);
@@ -489,15 +520,41 @@ public partial class MainWindowViewModel : ObservableObject, IRecipient<ThemeSet
     }
 
     private SettingsViewModel? _cachedSettingsVM;
-    
+
+    public SettingsViewModel? CachedSettingsViewModel => _cachedSettingsVM;
+
+    /// <summary>Production only: QA startup harus membuka Settings segera tanpa preheat.</summary>
+    public bool CanPreheatSettings => _qaOptions.AllowExternalIntegrations && !_qaOptions.IsEnabled;
+
+    /// <summary>Membuat VM Settings lebih awal saat idle supaya klik pertama Settings tidak
+    /// menanggung konstruksi + LoadSettings sekaligus.</summary>
+    public SettingsViewModel EnsureSettingsViewModel()
+    {
+        if (_cachedSettingsVM == null)
+        {
+            _cachedSettingsVM = new SettingsViewModel(_database, NavigateToDashboard, _languageService, null, themeService: _themeService, allowExternalIntegrations: _qaOptions.AllowExternalIntegrations);
+        }
+        return _cachedSettingsVM;
+    }
+
     public void NavigateToSettings()
     {
         // Fallback to lazy loading if eager-loading hasn't completed yet
-        if (_cachedSettingsVM == null)
-        {
-            _cachedSettingsVM = new SettingsViewModel(_database, NavigateToDashboard, _languageService, null);
-        }
+        EnsureSettingsViewModel();
         CurrentView = _cachedSettingsVM;
+    }
+
+    public async Task OpenQaSettingsAppearanceAsync()
+    {
+        if (!_qaOptions.IsEnabled) return;
+        NavigateToSettings();
+        await _cachedSettingsVM!.InitializationTask;
+        _cachedSettingsVM.SelectedMenuIndex = 1;
+        // QA-only override supports matched Default/Sakuga benchmarks without
+        // touching the daily store. Production never reads this variable.
+        _cachedSettingsVM.ApplicationStyle = ApplicationAppearance.Normalize(
+            Environment.GetEnvironmentVariable("BMACHINE_QA_STYLE") ?? "Sakuga");
+        await _cachedSettingsVM.ApplicationStyleChangeTask;
     }
 
     public void NavigateToEditingList()
@@ -524,13 +581,16 @@ public partial class MainWindowViewModel : ObservableObject, IRecipient<ThemeSet
         CurrentView = vm;
     }
 
+    public Task SaveLogPanelStateAsync(bool isLogPanelOpen) =>
+        BMachine.UI.Services.LogPanelPreference.SaveAsync(_database, isLogPanelOpen);
+
     public async System.Threading.Tasks.Task SaveWindowState(double width, double height, Avalonia.Controls.WindowState state, int x, int y, bool isLogPanelOpen)
     {
-        await _database.SetAsync("Configs.Window.Width", width.ToString());
-        await _database.SetAsync("Configs.Window.Height", height.ToString());
+        await _database.SetAsync("Configs.Window.Width", width.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        await _database.SetAsync("Configs.Window.Height", height.ToString(System.Globalization.CultureInfo.InvariantCulture));
         await _database.SetAsync("Configs.Window.State", state.ToString());
-        await _database.SetAsync("Configs.Window.X", x.ToString());
-        await _database.SetAsync("Configs.Window.Y", y.ToString());
+        await _database.SetAsync("Configs.Window.X", x.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        await _database.SetAsync("Configs.Window.Y", y.ToString(System.Globalization.CultureInfo.InvariantCulture));
         await _database.SetAsync("Configs.Window.LogPanel", isLogPanelOpen.ToString());
     }
 
@@ -543,14 +603,16 @@ public partial class MainWindowViewModel : ObservableObject, IRecipient<ThemeSet
         var yStr = await _database.GetAsync<string>("Configs.Window.Y");
         var lpStr = await _database.GetAsync<string>("Configs.Window.LogPanel");
 
-        if (double.TryParse(wStr, out double w) && double.TryParse(hStr, out double h))
+        if (double.TryParse(wStr, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double w) &&
+            double.TryParse(hStr, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double h) &&
+            w >= 500 && h >= 200)
         {
             Avalonia.Controls.WindowState state = Avalonia.Controls.WindowState.Normal;
             if (Enum.TryParse(sStr, out Avalonia.Controls.WindowState parsedState)) state = parsedState;
             
             int x = 0, y = 0;
-            int.TryParse(xStr, out x);
-            int.TryParse(yStr, out y);
+            int.TryParse(xStr, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out x);
+            int.TryParse(yStr, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out y);
             bool logPanel = false;
             bool.TryParse(lpStr, out logPanel);
             

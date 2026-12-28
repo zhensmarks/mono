@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+﻿<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -7,6 +7,7 @@
              xmlns:converters="using:BMachine.UI.Converters"
              xmlns:views="using:BMachine.UI.Views"
              xmlns:controls="using:BMachine.UI.Controls"
+             xmlns:loc="using:BMachine.UI.Localization"
              mc:Ignorable="d" d:DesignWidth="290" d:DesignHeight="600"
              x:Class="BMachine.UI.Views.LogPanelSidebar"
              x:DataType="vm:DashboardViewModel">
@@ -153,7 +154,7 @@
         <!-- LogPanelDropZone: TANPA border kiri — panel ini sudah punya pemisah di sebelahnya
              (LogPanelResizeHandle 2px). Dua garis berdempetan = duplikat
              (DESIGN_SYSTEM §16: satu garis per batas area, garis kanan dihapus). -->
-        <Border x:Name="LogPanelDropZone" Background="{DynamicResource TerminalBackgroundBrush}"
+        <Border x:Name="LogPanelDropZone" Background="Transparent"
             DragDrop.AllowDrop="True"
             DragDrop.DragOver="OnDragOver"
             DragDrop.Drop="OnDrop"
@@ -167,133 +168,173 @@
                     <!-- Navigation Tab Buttons - compact text labels -->
                     <Border Background="{DynamicResource CardBackgroundBrush}"
                             CornerRadius="{DynamicResource RadiusMd}"
-                            Classes="navBand"
+                            Classes="navBand outlinedNavigation"
                             BorderBrush="{DynamicResource NavigationDividerBrush}" BorderThickness="1">
                         <Panel>
-                            <Grid x:Name="PanelTabsGrid" HorizontalAlignment="Stretch" ColumnDefinitions="Auto,Auto,*,*,*,*">
+                            <views:PanelNavigationGrid x:Name="PanelTabsGrid" HorizontalAlignment="Stretch" ColumnDefinitions="Auto,Auto,*,*,*,*">
                                     <RadioButton x:Name="ExplorerPanelTab" Grid.Column="0" Classes="TrelloBoardTab navIconTab LogPanelTab" GroupName="LogPanelTabs" Margin="0"
                                                  IsChecked="{Binding IsExplorerPanelSelected}" IsVisible="{Binding IsOutputExplorerVisible}"
-                                                 Click="OnExplorerTabClick" ToolTip.Tip="Explorer">
+                                                 Click="OnExplorerTabClick" ToolTip.Tip="{loc:Loc Key=logpanel.tab.explorer}">
                                         <PathIcon Classes="navIcon" Data="{StaticResource IconFolder}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                     </RadioButton>
                                     <Border x:Name="ExplorerLogSeparator" Grid.Column="1" Classes="navigationSeparator"
                                             IsVisible="{Binding IsOutputExplorerVisible}"/>
-                                    <RadioButton Grid.Column="2" Classes="TrelloBoardTab LogPanelTab" GroupName="LogPanelTabs" Margin="0" Click="OnConsoleTabClick" ToolTip.Tip="Log">
+                                    <RadioButton Grid.Column="2" Classes="TrelloBoardTab LogPanelTab" GroupName="LogPanelTabs" Margin="0" Click="OnConsoleTabClick" ToolTip.Tip="{loc:Loc Key=logpanel.tab.log}">
                                         <RadioButton.IsChecked>
                                             <MultiBinding Converter="{x:Static BoolConverters.And}">
                                                 <Binding Path="BatchVM.IsConsoleVisible"/>
                                                 <Binding Path="!IsExplorerPanelSelected"/>
                                             </MultiBinding>
                                         </RadioButton.IsChecked>
-                                        <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                            <TextBlock Text="LOG" Classes="navLabel" TextWrapping="NoWrap" VerticalAlignment="Center"/>
-                                        </StackPanel>
+                                        <Viewbox Stretch="Uniform" StretchDirection="DownOnly" Margin="5,2" HorizontalAlignment="Stretch" VerticalAlignment="Center">
+                                            <TextBlock Text="{loc:Loc Key=logpanel.tab.log}" Classes="navLabel" TextWrapping="NoWrap" VerticalAlignment="Center"/>
+                                        </Viewbox>
                                     </RadioButton>
-                                    <RadioButton Grid.Column="3" Classes="TrelloBoardTab LogPanelTab" GroupName="LogPanelTabs" Margin="0" Click="OnMasterTabClick" ToolTip.Tip="Master">
+                                    <RadioButton Grid.Column="3" Classes="TrelloBoardTab LogPanelTab" GroupName="LogPanelTabs" Margin="0" IsVisible="{Binding IsMasterTabEnabled}" Click="OnMasterTabClick" ToolTip.Tip="{loc:Loc Key=logpanel.tab.master}">
                                         <RadioButton.IsChecked>
                                             <MultiBinding Converter="{x:Static BoolConverters.And}">
                                                 <Binding Path="BatchVM.IsMasterVisible"/>
                                                 <Binding Path="!IsExplorerPanelSelected"/>
                                             </MultiBinding>
                                         </RadioButton.IsChecked>
-                                        <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                            <TextBlock Text="MASTER" Classes="navLabel" TextWrapping="NoWrap" VerticalAlignment="Center"/>
-                                        </StackPanel>
+                                        <Viewbox Stretch="Uniform" StretchDirection="DownOnly" Margin="5,2" HorizontalAlignment="Stretch" VerticalAlignment="Center">
+                                            <TextBlock Text="{loc:Loc Key=logpanel.tab.master}" Classes="navLabel" TextWrapping="NoWrap" VerticalAlignment="Center"/>
+                                        </Viewbox>
                                     </RadioButton>
                                     <RadioButton x:Name="DocPanelTab" Grid.Column="4" Classes="TrelloBoardTab LogPanelTab" GroupName="LogPanelTabs" Margin="0"
-                                                 IsVisible="{Binding !BatchVM.IsDocFloating}" Click="OnDocTabClick" ToolTip.Tip="DOC">
+                                                 Click="OnDocTabClick" ToolTip.Tip="{loc:Loc Key=logpanel.tab.document}">
+                                        <RadioButton.IsVisible><MultiBinding Converter="{x:Static BoolConverters.And}"><Binding Path="IsDocTabEnabled"/><Binding Path="!BatchVM.IsDocFloating"/></MultiBinding></RadioButton.IsVisible>
                                         <RadioButton.IsChecked>
                                             <MultiBinding Converter="{x:Static BoolConverters.And}">
                                                 <Binding Path="BatchVM.IsDocVisible"/>
                                                 <Binding Path="!IsExplorerPanelSelected"/>
                                             </MultiBinding>
                                         </RadioButton.IsChecked>
-                                        <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                            <TextBlock Text="DOC" Classes="navLabel" TextWrapping="NoWrap" VerticalAlignment="Center"/>
-                                        </StackPanel>
+                                        <Viewbox Stretch="Uniform" StretchDirection="DownOnly" Margin="5,2" HorizontalAlignment="Stretch" VerticalAlignment="Center">
+                                            <TextBlock Text="{loc:Loc Key=logpanel.tab.document}" Classes="navLabel" TextWrapping="NoWrap" VerticalAlignment="Center"/>
+                                        </Viewbox>
                                     </RadioButton>
                                     <RadioButton x:Name="TonePanelTab" Grid.Column="5" Classes="TrelloBoardTab LogPanelTab" GroupName="LogPanelTabs" Margin="0"
-                                                 IsChecked="{Binding BatchVM.IsToneVisible, Mode=OneWay}" Click="OnToneTabClick" ToolTip.Tip="TONE (adjustment layer Photoshop)">
-                                        <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                            <TextBlock Text="TONE" Classes="navLabel" TextWrapping="NoWrap" VerticalAlignment="Center"/>
-                                        </StackPanel>
+                                                 IsChecked="{Binding BatchVM.IsToneVisible, Mode=OneWay}" Click="OnToneTabClick" ToolTip.Tip="{loc:Loc Key=logpanel.tab.tone}">
+                                        <RadioButton.IsVisible>
+                                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                <Binding Path="IsToneTabEnabled"/>
+                                                <Binding Path="!BatchVM.IsToneFloating"/>
+                                            </MultiBinding>
+                                        </RadioButton.IsVisible>
+                                        <RadioButton.ContextMenu>
+                                            <ContextMenu><MenuItem Header="{loc:Loc Key=logpanel.tone.openWindow}" Click="OnDetachToneClick"/></ContextMenu>
+                                        </RadioButton.ContextMenu>
+                                        <Viewbox Stretch="Uniform" StretchDirection="DownOnly" Margin="5,2" HorizontalAlignment="Stretch" VerticalAlignment="Center">
+                                            <TextBlock Text="{loc:Loc Key=logpanel.tab.tone}" Classes="navLabel" TextWrapping="NoWrap" VerticalAlignment="Center"/>
+                                        </Viewbox>
                                     </RadioButton>
-                            </Grid>
+                            </views:PanelNavigationGrid>
                             <RadioButton Classes="TrelloBoardTab LogPanelTab" GroupName="LogPanelTabs" IsVisible="False" IsChecked="{Binding BatchVM.IsPhotoshopVisible}" Click="OnPhotoshopTabClick" ToolTip.Tip="Photoshop">
                                 <TextBlock Text="PS" FontSize="11" FontWeight="SemiBold" TextWrapping="NoWrap" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </RadioButton>
                         </Panel>
                     </Border>
                     
-                    <!-- Integrated Compact Search -->
-                    <Border Classes="searchBar">
-                        <Border.IsVisible>
-                            <MultiBinding Converter="{x:Static BoolConverters.And}">
-                                <Binding Path="BatchVM.IsSearchVisible"/>
-                                <Binding Path="!IsExplorerPanelSelected"/>
-                            </MultiBinding>
-                        </Border.IsVisible>
-                        <TextBox FontSize="11"
-                                 Watermark="Search..." Background="Transparent" BorderThickness="0"
-                                 VerticalContentAlignment="Center" Padding="10,0,26,0"
-                                 Text="{Binding BatchVM.MasterSearchText, Mode=TwoWay}">
-                            <TextBox.InnerRightContent>
-                                <PathIcon Data="{DynamicResource IconSearch}" Width="14" Height="14"
-                                          Margin="0,0,10,0" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                            </TextBox.InnerRightContent>
-                        </TextBox>
-                    </Border>
                 </StackPanel>
             </Border>
+
             
             <!-- CONTENT (Row 1) -->
-            <Grid Grid.Row="1">
+            <Grid Grid.Row="1" Margin="10,8,10,0">
               <Grid IsVisible="{Binding !IsExplorerPanelSelected}">
                 
-                <!-- 1. CONSOLE VIEW -->
+                <!-- 1. TASK MONITOR VIEW (LOG tab) — ala TaskManager master_creator / FileTask bmachine-rs -->
                 <Grid IsVisible="{Binding BatchVM.IsConsoleVisible}">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
-                    
-                    <!-- Progress Bar -->
-                    <ProgressBar Grid.Row="0" Height="2" IsVisible="{Binding IsProcessing}"
-                                 Value="{Binding ProgressValue}" Maximum="{Binding ProgressMax}"
-                                 IsIndeterminate="{Binding !IsDeterminateProgress}"
-                                 Background="Transparent" Foreground="{DynamicResource PrimaryBrush}"/>
+                    <Grid.Resources>
+                        <DataTemplate x:Key="TaskCardTemplate" x:DataType="vm:MonitorTask">
+                            <Border Margin="0,0,0,6" Padding="10,8" CornerRadius="{DynamicResource RadiusLg}"
+                                    Background="{DynamicResource CardBackgroundBrush}"
+                                    BorderThickness="1"
+                                    BorderBrush="{DynamicResource SeparatorBrush}">
+                                <StackPanel Spacing="6">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <Border Background="{DynamicResource AccentLowOpacityBrush}" CornerRadius="{DynamicResource RadiusPill}"
+                                                    Padding="6,1" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding KindLabel}" FontSize="9" FontWeight="Bold"
+                                                           Foreground="{DynamicResource AccentBlueBrush}"/>
+                                            </Border>
+                                            <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold"
+                                                       TextTrimming="CharacterEllipsis" MaxWidth="140"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Padding="8,2" FontSize="10"
+                                                CornerRadius="{DynamicResource RadiusSm}"
+                                                Content="{loc:Loc Key=trello.views.cancelTask}"
+                                                IsVisible="{Binding CanCancel}"
+                                                Command="{Binding CancelCommand}"/>
+                                    </Grid>
+                                    <ProgressBar Height="6" MinHeight="6" CornerRadius="{DynamicResource RadiusXxs}"
+                                                 Maximum="100" Value="{Binding Progress}"
+                                                 IsIndeterminate="{Binding IsIndeterminate}"
+                                                 Foreground="{DynamicResource AccentBlueBrush}"
+                                                 Background="{DynamicResource BgInputBrush}"/>
+                                    <TextBlock Text="{Binding Status}" FontSize="11"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </Grid.Resources>
 
-                    <ScrollViewer x:Name="LogScrollViewer" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <ItemsControl ItemsSource="{Binding LogItems}" Margin="10,0,10,10">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border Classes.info="{Binding Level, Converter={x:Static vm:LogConverters.IsInfo}}"
-                                            Classes.system="{Binding Level, Converter={x:Static vm:LogConverters.IsSystem}}"
-                                            Classes.success="{Binding Level, Converter={x:Static vm:LogConverters.IsSuccess}}"
-                                            Classes.warning="{Binding Level, Converter={x:Static vm:LogConverters.IsWarning}}"
-                                            Classes.error="{Binding Level, Converter={x:Static vm:LogConverters.IsError}}"
-                                            Classes.debug="{Binding Level, Converter={x:Static vm:LogConverters.IsDebug}}"
-                                            Classes.accent="{Binding Level, Converter={x:Static vm:LogConverters.IsAccent}}"
-                                            Classes="logCard">
-                                        <SelectableTextBlock Text="{Binding Message}" 
-                                                   Classes.info="{Binding Level, Converter={x:Static vm:LogConverters.IsInfo}}"
-                                                   Classes.system="{Binding Level, Converter={x:Static vm:LogConverters.IsSystem}}"
-                                                   Classes.success="{Binding Level, Converter={x:Static vm:LogConverters.IsSuccess}}"
-                                                   Classes.warning="{Binding Level, Converter={x:Static vm:LogConverters.IsWarning}}"
-                                                   Classes.error="{Binding Level, Converter={x:Static vm:LogConverters.IsError}}"
-                                                   Classes.debug="{Binding Level, Converter={x:Static vm:LogConverters.IsDebug}}"
-                                                   Classes.accent="{Binding Level, Converter={x:Static vm:LogConverters.IsAccent}}"
-                                                   FontSize="13" LineHeight="18" FontFamily="{DynamicResource FontMono}"
-                                                   TextWrapping="Wrap"/>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                    <controls:ScrollShadow>
+  <controls:ScrollShadow.Child>
+                        <ScrollViewer x:Name="LogScrollViewer" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Margin="0,0,0,10" Spacing="0">
+                            <!-- Tugas aktif -->
+                            <ItemsControl ItemsSource="{Binding TaskMonitor.ActiveTasks}"
+                                          ItemTemplate="{StaticResource TaskCardTemplate}"/>
+
+                            <!-- Kosong (jika ada history): tetap di atas daftar history -->
+                            <TextBlock IsVisible="{Binding TaskMonitor.HasHistoryWithoutActive}"
+                                       Text="{loc:Loc Key=trello.views.noTasksRunning}" Margin="10,14"
+                                       FontSize="11" HorizontalAlignment="Center"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
+
+                            <!-- History (collapsible, ala master_creator) -->
+                            <Button IsVisible="{Binding TaskMonitor.HasHistory}"
+                                    Margin="0,4,0,0" Padding="4,4"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                    Background="Transparent" BorderThickness="0"
+                                    Command="{Binding TaskMonitor.ToggleHistoryCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <PathIcon Data="{DynamicResource IconChevronDown}" Width="10" Height="10"
+                                              Foreground="{DynamicResource TextSecondaryBrush}"
+                                              IsVisible="{Binding TaskMonitor.IsHistoryExpanded}"/>
+                                    <PathIcon Data="{DynamicResource IconChevronRight}" Width="10" Height="10"
+                                              Foreground="{DynamicResource TextSecondaryBrush}"
+                                              IsVisible="{Binding !TaskMonitor.IsHistoryExpanded}"/>
+                                    <TextBlock Text="{Binding TaskMonitor.HistoryHeader}" FontSize="11" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+
+                            <ItemsControl IsVisible="{Binding TaskMonitor.IsHistoryExpanded}"
+                                          ItemsSource="{Binding TaskMonitor.History}"
+                                          ItemTemplate="{StaticResource TaskCardTemplate}"/>
+
+                            <Button IsVisible="{Binding TaskMonitor.HasHistory}"
+                                    Margin="0,4,0,0" Padding="6,3" HorizontalAlignment="Right"
+                                    Content="{loc:Loc Key=trello.views.clearHistory}" FontSize="10"
+                                    Command="{Binding TaskMonitor.ClearHistoryCommand}"/>
+                        </StackPanel>
                     </ScrollViewer>
+                    </controls:ScrollShadow.Child>
+</controls:ScrollShadow>
+                    <TextBlock IsVisible="{Binding TaskMonitor.IsCompletelyEmpty}"
+                               Text="{loc:Loc Key=trello.views.noTasksRunning}" Margin="10,0"
+                               FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextSecondaryBrush}"/>
                 </Grid>
-
                 <!-- 2. MASTER BROWSER VIEW: TreeView folder + thumbnail 2 kolom -->
-                <TreeView ItemsSource="{Binding BatchVM.MasterNodes}"
+                <controls:ScrollShadow>
+                  <controls:ScrollShadow.Child><TreeView ItemsSource="{Binding BatchVM.MasterNodes}"
                           IsVisible="{Binding BatchVM.IsMasterVisible}"
                           ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                           Background="Transparent" BorderThickness="0"
@@ -309,10 +350,12 @@
                             </Setter>
                         </Style>
                     </TreeView.Styles>
-                </TreeView>
+                </TreeView></controls:ScrollShadow.Child>
+                </controls:ScrollShadow>
 
                 <!-- 3. PHOTOSHOP BROWSER VIEW -->
-                <TreeView ItemsSource="{Binding BatchVM.PhotoshopNodes}"
+                <controls:ScrollShadow>
+                  <controls:ScrollShadow.Child><TreeView ItemsSource="{Binding BatchVM.PhotoshopNodes}"
                           IsVisible="False"
                           ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                           Background="Transparent" BorderThickness="0"
@@ -322,7 +365,8 @@
                              <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
                          </Style>
                     </TreeView.Styles>
-                </TreeView>
+                </TreeView></controls:ScrollShadow.Child>
+                </controls:ScrollShadow>
                 
                 <!-- 4. DOC VIEW -->
                 <Grid IsVisible="{Binding BatchVM.IsDocVisibleInline}" Margin="0,0,0,10">
@@ -331,13 +375,12 @@
 
                 <!-- 5. TONE VIEW: simpan & kirim ulang adjustment layer Photoshop -->
                 <Grid IsVisible="{Binding BatchVM.IsToneVisible}" Margin="0,0,0,10">
-                    <views:TonePanelView />
+                    <views:TonePanelView x:Name="ToneWorkspace" />
                 </Grid>
               </Grid>
-              <views:OutputExplorerView DataContext="{Binding OutputExplorerVM}"
-                                        IsCompactHost="True"
-                                        IsVisible="{Binding DataContext.IsExplorerPanelSelected, ElementName=LogPanelDropZone, FallbackValue=False, TargetNullValue=False}"
-                                        HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+              <views:ForjaRegulerView DataContext="{Binding BatchVM.Regular}"
+                                     IsVisible="{Binding DataContext.IsExplorerPanelSelected, ElementName=LogPanelDropZone, FallbackValue=False, TargetNullValue=False}"
+                                     HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
             </Grid>
             
             <!-- FOOTER (Row 2) : Floating Minimalist Status Bar -->
@@ -371,17 +414,27 @@
                                                                 FontSize="9" FontFamily="{DynamicResource FontMono}" FontWeight="Bold" LetterSpacing="1.5"
                                                                 TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,1,0,0"/>
                              
-                             <!-- Master Browser Target -->
-                             <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding BatchVM.IsMasterVisible}">
-                                 <StackPanel.IsVisible>
-                                     <MultiBinding Converter="{x:Static BoolConverters.And}">
-                                         <Binding Path="BatchVM.IsMasterVisible"/>
-                                         <Binding Path="!BatchVM.IsBusy"/>
-                                     </MultiBinding>
-                                 </StackPanel.IsVisible>
-                                <TextBlock Text="TARGET:" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="9" FontFamily="{DynamicResource FontMono}" FontWeight="Bold" LetterSpacing="1" VerticalAlignment="Center" Margin="0,1,0,0"/>
-                                <TextBlock Text="{Binding BatchVM.MasterBrowserTargetName}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="9" FontFamily="{DynamicResource FontMono}" FontWeight="Bold" LetterSpacing="1" TextTrimming="CharacterEllipsis" MaxWidth="150" VerticalAlignment="Center" Margin="0,1,0,0" ToolTip.Tip="{Binding BatchVM.MasterBrowserTargetPath}"/>
-                             </StackPanel>
+                             <!-- Master Browser Target (klik -> search di bar bawah) -->
+                             <Grid x:Name="Part_MasterTargetHost" Cursor="Hand" Background="Transparent"
+                                   PointerPressed="OnMasterTargetPointerPressed" ToolTip.Tip="{loc:Loc Key=trello.views.clickToSearch}">
+                                 <StackPanel Orientation="Horizontal" Spacing="4">
+                                     <StackPanel.IsVisible>
+                                         <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                             <Binding Path="BatchVM.IsMasterVisible"/>
+                                             <Binding Path="!BatchVM.IsBusy"/>
+                                         </MultiBinding>
+                                     </StackPanel.IsVisible>
+                                    <TextBlock Text="{loc:Loc Key=logpanel.target.label}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="9" FontFamily="{DynamicResource FontMono}" FontWeight="Bold" LetterSpacing="1" VerticalAlignment="Center" Margin="0,1,0,0"/>
+                                    <TextBlock Text="{Binding BatchVM.MasterBrowserTargetName}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="9" FontFamily="{DynamicResource FontMono}" FontWeight="Bold" LetterSpacing="1" TextTrimming="CharacterEllipsis" MaxWidth="150" VerticalAlignment="Center" Margin="0,1,0,0" ToolTip.Tip="{Binding BatchVM.MasterBrowserTargetPath}"/>
+                                 </StackPanel>
+                             </Grid>
+                             <TextBox x:Name="Part_MasterBottomSearchBox" IsVisible="False"
+                                      Text="{Binding BatchVM.MasterSearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                      Watermark="{loc:Loc Key=trello.views.searchWatermark}" Background="Transparent" BorderThickness="0"
+                                      Padding="0" FontSize="10" Height="18" MinHeight="0"
+                                      VerticalContentAlignment="Center"
+                                      LostFocus="OnMasterBottomSearchLostFocus"
+                                      KeyDown="OnMasterBottomSearchKeyDown"/>
  
                              <!-- BUSY INDICATOR -->
                              <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding BatchVM.IsBusy}">
@@ -393,17 +446,17 @@
                      
                      <!-- Actions -->
                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                         <Button Classes="statusBtn" Command="{Binding StopProcessCommand}" IsVisible="{Binding IsProcessing}" ToolTip.Tip="Stop">
+                         <Button Classes="statusBtn" Command="{Binding StopProcessCommand}" IsVisible="{Binding IsProcessing}" ToolTip.Tip="{loc:Loc Key=trello.views.stop}">
                              <PathIcon Data="{StaticResource IconSquare}" Width="14" Height="14" Foreground="{DynamicResource TerminalErrorBrush}"/>
                          </Button>
-                         <Button Classes="statusBtn" Command="{Binding CopyAllLogsCommand}" IsVisible="{Binding BatchVM.IsConsoleVisible}" ToolTip.Tip="Copy Log">
+                         <Button Classes="statusBtn sakugaNativeCopy" Command="{Binding CopyAllLogsCommand}" IsVisible="{Binding BatchVM.IsConsoleVisible}" ToolTip.Tip="{loc:Loc Key=trello.views.copyLog}">
                              <PathIcon Data="{StaticResource IconCopy}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
                          </Button>
-                         <Button Classes="statusBtn" Command="{Binding ClearLogCommand}" IsVisible="{Binding BatchVM.IsConsoleVisible}" ToolTip.Tip="Clear Log">
+                         <Button Classes="statusBtn" Command="{Binding ClearLogCommand}" IsVisible="{Binding BatchVM.IsConsoleVisible}" ToolTip.Tip="{loc:Loc Key=trello.views.clearLog}">
                              <PathIcon Data="{StaticResource IconTrash}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
                          </Button>
-                         <Button Classes="statusBtn" Command="{Binding BatchVM.RefreshMasterCommand}" IsVisible="{Binding BatchVM.IsMasterVisible}" ToolTip.Tip="Refresh">
-                             <PathIcon Data="{StaticResource IconRefresh}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                         <Button Classes="statusBtn" Click="OnMasterSearchButtonClick" IsVisible="{Binding BatchVM.IsMasterVisible}" ToolTip.Tip="{loc:Loc Key=trello.views.searchShortcut}">
+                             <PathIcon Data="{StaticResource IconSearch}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
                          </Button>
                      </StackPanel>
                 </Grid>
@@ -413,6 +466,14 @@
     </Border>
 
     <UserControl.Styles>
+        <!-- The dashboard's 44/48/52-DIP compact caps crowd MASTER's italic ink.
+             This sidebar measures labels first and balances rows when needed;
+             keep shared font metrics and equal ink gutters. DownOnly is only a
+             defensive fallback, not the compact-layout strategy. -->
+        <Style Selector="RadioButton.LogPanelTab:not(.navIconTab)">
+            <Setter Property="MaxWidth" Value="Infinity"/>
+            <Setter Property="Padding" Value="0,2"/>
+        </Style>
         <Style Selector="TreeViewItem:pointerover /template/ Border#PART_LayoutRoot">
             <Setter Property="Background" Value="{DynamicResource BgHoverBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource BorderHoverBrush}"/>

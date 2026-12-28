@@ -7,6 +7,7 @@ using System;
 using System.ComponentModel;
 using System.Linq;
 using BMachine.UI.ViewModels;
+using BMachine.UI.Services;
 using CommunityToolkit.Mvvm.Messaging;
 using Avalonia.Data;
 using Avalonia.Animation;
@@ -431,7 +432,7 @@ public partial class FloatingWidgetView : Window, CommunityToolkit.Mvvm.Messagin
             else if (vm.ShowOthersMenu) contentArea.Children.Add(CreateScrollList(vm.OtherItems, vm));
             else 
             {
-                 var txt = new TextBlock { Text = "Select Category", Foreground = Brushes.Gray, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                 var txt = new TextBlock { Text = LocalizationRuntime.Current?.GetString("toolboxui.floatingWidget.selectCategory", "Select Category") ?? "Select Category", Foreground = Brushes.Gray, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
                  contentArea.Children.Add(txt);
             }
             
@@ -441,7 +442,7 @@ public partial class FloatingWidgetView : Window, CommunityToolkit.Mvvm.Messagin
         catch (Exception ex)
         {
              Console.WriteLine($"[FloatingWidget] Error rebuilding menu: {ex}");
-             _menuContent.Children.Add(new TextBlock { Text = "Menu Error", Foreground = Brushes.Red });
+             _menuContent.Children.Add(new TextBlock { Text = LocalizationRuntime.Current?.GetString("toolboxui.floatingWidget.menuError", "Menu Error") ?? "Menu Error", Foreground = Brushes.Red });
         }
     }
 
@@ -538,7 +539,7 @@ public partial class FloatingWidgetView : Window, CommunityToolkit.Mvvm.Messagin
     
             scroll.Content = listPanel;
             return scroll;
-        } catch { return new TextBlock { Text = "List Error" }; }
+        } catch { return new TextBlock { Text = LocalizationRuntime.Current?.GetString("toolboxui.floatingWidget.listError", "List Error") ?? "List Error" }; }
     }
     
     // Drag State

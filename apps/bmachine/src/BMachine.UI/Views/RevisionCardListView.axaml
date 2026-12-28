@@ -1,5 +1,6 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+﻿<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:BMachine.UI.Localization"
              xmlns:vm="using:BMachine.UI.ViewModels"
              xmlns:models="using:BMachine.UI.Models"
              xmlns:controls="using:BMachine.UI.Controls"
@@ -7,8 +8,8 @@
              xmlns:converters="using:BMachine.UI.Converters"
              x:Class="BMachine.UI.Views.RevisionCardListView"
              x:DataType="vm:RevisionCardListViewModel"
-             Background="{DynamicResource AppBackgroundBrush}">
-    <Grid x:Name="Part_RootGrid" Background="{DynamicResource AppBackgroundBrush}" SizeChanged="OnRootGridSizeChanged">
+             Background="Transparent">
+    <Grid x:Name="Part_RootGrid" Background="Transparent" SizeChanged="OnRootGridSizeChanged">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
             <ColumnDefinition Width="Auto"/>
@@ -60,15 +61,14 @@
                                 <Panel>
                                 <!-- Separator View -->
                                 <Border IsVisible="{Binding IsSeparator}" Margin="0,24,0,8" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,8">
-                                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Left">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                                          <PathIcon Data="{StaticResource IconCheckSquare}" Width="14" Height="14" Foreground="{DynamicResource AccentRevisionBrush}"/>
-                                         <TextBlock Text="{Binding Name}" FontSize="11" FontWeight="Bold" LetterSpacing="2" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                    </StackPanel>
+                                         <TextBlock Grid.Column="1" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" Text="{Binding Name}" FontSize="11" FontWeight="Bold" LetterSpacing="2" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    </Grid>
                                 </Border>
 
                                 <!-- Normal Card View -->
-                                <Button Classes="ghost" Command="{Binding $parent[UserControl].DataContext.SelectCardCommand}"
-                                        CommandParameter="{Binding}"
+                                <Button Classes="ghost" Click="OnCardButtonClick"
                                         IsVisible="{Binding !IsSeparator}"
                                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                         Padding="0" BorderThickness="0" 
@@ -87,7 +87,7 @@
                                             Padding="14,10" MinHeight="60"
                                             BoxShadow="0 1 3 0 #20000000"
                                             Classes.selected="{Binding IsActive}"
-                                            DragDrop.AllowDrop="True" DragDrop.DragOver="OnCardDragOver" DragDrop.Drop="OnCardDrop" DragDrop.DragLeave="OnCardDragLeave">
+                                            DragDrop.AllowDrop="True" DragDrop.DragOver="OnCardDragOver" DragDrop.Drop="OnCardDrop" DragDrop.DragLeave="OnCardDragLeave" Classes="trelloCardSurface">
                                         <Border.Transitions>
                                             <Transitions>
                                                 <BrushTransition Property="BorderBrush" Duration="0:0:0.15"/>
@@ -96,22 +96,23 @@
                                             </Transitions>
                                         </Border.Transitions>
                                         <Border.Styles>
-                                            <Style Selector="Border.selected">
+                                            <Style Selector="Border.trelloCardSurface.selected">
                                                 <Setter Property="BorderBrush" Value="{DynamicResource AccentRevisionBrush}"/>
                                                 <Setter Property="BorderThickness" Value="1.5"/>
                                                 <Setter Property="Background" Value="#10F97316"/>
                                             </Style>
-                                            <Style Selector="Border:pointerover">
+                                            <Style Selector="Border.trelloCardSurface:pointerover">
                                                 <Setter Property="BorderBrush" Value="{DynamicResource BorderHoverBrush}"/>
                                                 <Setter Property="Background" Value="{DynamicResource BgHoverBrush}"/>
                                                 <Setter Property="BoxShadow" Value="0 3 8 0 #40000000"/>
                                             </Style>
-                                            <Style Selector="Border.dragging">
-                                                <Setter Property="Opacity" Value="0.25"/>
+                                            <Style Selector="Border.trelloCardSurface.dragging">
+                                                <Setter Property="Opacity" Value="0"/>
                                             </Style>
                                         </Border.Styles>
 
                                         <Grid>
+<views:TrelloLockSeams x:Name="Part_LockSeams" Margin="-12,-8" IsVisible="{DynamicResource SakugaEnabled}"/>
                                             <!-- Cover Line (Top edge line when card has cover) -->
                                             <Border Height="2" VerticalAlignment="Top" Margin="-14,-10,-14,0" CornerRadius="8,8,0,0"
                                                     Background="{Binding CoverColor}" Opacity="0.9"
@@ -198,7 +199,7 @@
             </Border.IsVisible>
         </Border>
 
-        <views:CardDetailPanelHost Grid.Column="2" IsVisible="{Binding !IsPanelHostedExternally}"/>
+        <views:CardDetailPanelHost MaxWidth="{Binding #Part_RootGrid.Bounds.Width}" Grid.Column="2" IsVisible="{Binding !IsPanelHostedExternally}"/>
 
         <!-- Garis posisi sisip: satu overlay global, selalu di atas kartu mana pun -->
         <Border x:Name="Part_DropLine" Height="5" CornerRadius="2.5"
@@ -212,9 +213,11 @@
             </Border.Effect>
         </Border>
 
+        <views:TrelloMechaSlot x:Name="Part_MechaSlot" ZIndex="850" IsVisible="{DynamicResource SakugaEnabled}"/>
+
         <!-- Ghost kartu yang di-drag (mengikuti kursor seperti Trello) -->
         <Panel Grid.Column="0" Grid.ColumnSpan="3" IsHitTestVisible="False" ZIndex="900">
-            <Border x:Name="Part_DragGhost" IsVisible="False" CornerRadius="{DynamicResource RadiusLg}"
+            <views:TrelloDragGhost x:Name="Part_DragGhost" IsVisible="False" CornerRadius="{DynamicResource RadiusLg}"
                     HorizontalAlignment="Left" VerticalAlignment="Top"
                     Margin="-9999,-9999,0,0" Opacity="0.95"
                     BorderBrush="{DynamicResource AccentRevisionBrush}" BorderThickness="1">
@@ -225,7 +228,7 @@
                     <SolidColorBrush Color="{DynamicResource CardBackground}"/>
                 </Border.Background>
                 <Image x:Name="Part_DragGhostImage" Stretch="Uniform"/>
-            </Border>
+            </views:TrelloDragGhost>
         </Panel>
     </Grid>
 </UserControl>

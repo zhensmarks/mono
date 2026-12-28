@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using BMachine.UI.Models.MantraData;
+using BMachine.UI.Services;
 
 namespace BMachine.UI.Services.MantraData;
 
@@ -66,8 +67,8 @@ public static class DataCleanerService
             suggestions.Add(new DataCleaningSuggestion
             {
                 Code = "trim_spaces",
-                Title = "Rapikan spasi",
-                Detail = $"{whitespace} sel memiliki spasi berlebih. Baris baru tetap dipertahankan.",
+                Title = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.cleaner.trimTitle", "Clean up spacing") ?? "Clean up spacing",
+                Detail = LocalizationRuntime.Current?.FormatWithFallback("mantracontrolsmsg.cleaner.trimDetail", "{0} cells have extra spaces. Line breaks are preserved.", whitespace) ?? $"{whitespace} cells have extra spaces. Line breaks are preserved.",
                 Count = whitespace
             });
         }
@@ -79,8 +80,8 @@ public static class DataCleanerService
             suggestions.Add(new DataCleaningSuggestion
             {
                 Code = "remove_repeated_headers",
-                Title = "Hapus header berulang",
-                Detail = $"{repeated} baris di tengah data menyerupai header tabel.",
+                Title = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.cleaner.repeatedHeaderTitle", "Remove repeated headers") ?? "Remove repeated headers",
+                Detail = LocalizationRuntime.Current?.FormatWithFallback("mantracontrolsmsg.cleaner.repeatedHeaderDetail", "{0} rows in the data resemble table headers.", repeated) ?? $"{repeated} rows in the data resemble table headers.",
                 Count = repeated
             });
         }
@@ -96,8 +97,8 @@ public static class DataCleanerService
             suggestions.Add(new DataCleaningSuggestion
             {
                 Code = "drop_empty_columns",
-                Title = "Hapus kolom kosong",
-                Detail = $"Kolom tanpa isi: {string.Join(", ", emptyColumns)}.",
+                Title = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.cleaner.emptyColumnsTitle", "Remove empty columns") ?? "Remove empty columns",
+                Detail = LocalizationRuntime.Current?.FormatWithFallback("mantracontrolsmsg.cleaner.emptyColumnsDetail", "Columns with no values: {0}.", string.Join(", ", emptyColumns)) ?? $"Columns with no values: {string.Join(", ", emptyColumns)}.",
                 Count = emptyColumns.Count
             });
         }
@@ -118,8 +119,8 @@ public static class DataCleanerService
                 suggestions.Add(new DataCleaningSuggestion
                 {
                     Code = "normalize_gender",
-                    Title = "Normalisasi jenis kelamin",
-                    Detail = $"{genderCount} nilai dapat diubah aman menjadi L/P.",
+                    Title = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.cleaner.genderTitle", "Normalize gender") ?? "Normalize gender",
+                    Detail = LocalizationRuntime.Current?.FormatWithFallback("mantracontrolsmsg.cleaner.genderDetail", "{0} values can safely be converted to L/P.", genderCount) ?? $"{genderCount} values can safely be converted to L/P.",
                     Count = genderCount
                 });
             }
@@ -143,8 +144,8 @@ public static class DataCleanerService
                 suggestions.Add(new DataCleaningSuggestion
                 {
                     Code = "warn_nisn",
-                    Title = "Periksa NISN",
-                    Detail = $"{suspicious.Count} NISN tidak berjumlah 10 digit ({examples}). Tidak akan diubah otomatis.",
+                    Title = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.cleaner.nisnTitle", "Check NISN") ?? "Check NISN",
+                    Detail = LocalizationRuntime.Current?.FormatWithFallback("mantracontrolsmsg.cleaner.nisnDetail", "{0} NISN values do not contain 10 digits ({1}). They will not be changed automatically.", suspicious.Count, examples) ?? $"{suspicious.Count} NISN values do not contain 10 digits ({examples}). They will not be changed automatically.",
                     Count = suspicious.Count,
                     Applicable = false
                 });
@@ -158,8 +159,8 @@ public static class DataCleanerService
             suggestions.Add(new DataCleaningSuggestion
             {
                 Code = "warn_class_sections",
-                Title = "Terdeteksi beberapa bagian kelas",
-                Detail = $"Ada {classMarkers} penanda kelas. Gunakan sebagai petunjuk pemisahan sheet; periksa preview sebelum membagi data.",
+                Title = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.cleaner.classSectionsTitle", "Multiple class sections detected") ?? "Multiple class sections detected",
+                Detail = LocalizationRuntime.Current?.FormatWithFallback("mantracontrolsmsg.cleaner.classSectionsDetail", "There are {0} class markers. Use them as a hint for splitting sheets; check the preview before splitting the data.", classMarkers) ?? $"There are {classMarkers} class markers. Use them as a hint for splitting sheets; check the preview before splitting the data.",
                 Count = classMarkers,
                 Applicable = false
             });

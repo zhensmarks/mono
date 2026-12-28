@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
@@ -15,22 +15,31 @@ using CommunityToolkit.Mvvm.Messaging;
 
 namespace BMachine.UI.ViewModels;
 
-public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mvvm.Messaging.IRecipient<BMachine.UI.Messages.ScriptOrderChangedMessage>
+public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mvvm.Messaging.IRecipient<BMachine.UI.Messages.ScriptOrderChangedMessage>, CommunityToolkit.Mvvm.Messaging.IRecipient<BMachine.UI.Messages.RadialSubmenuDisplayChangedMessage>
 {
     private readonly IDatabase? _database;
+    private readonly IMessenger _messenger;
     private readonly Services.IProcessLogService? _logService;
     private readonly BMachine.Core.Platform.IPlatformService _platformService;
     
-    private const int MaxVisibleItems = 7;
+    private const int MaxVisibleItems = RadialLayout.InnerCapacity;
     private const double CanvasSize = 200.0;
     private const double CenterX = 100.0;
     private const double CenterY = 100.0;
-    private const double ItemRadius = 72.0;    // Distance from center to item (Middle of 44 inward and 100 outward)
+    private const double ItemRadius = RadialLayout.InnerRadius;    // Distance from center to item (Middle of 44 inward and 100 outward)
     private const double ButtonSize = 36.0;
     private const double LabelOffset = 30.0;   // Extra distance for label from item center
     
     [ObservableProperty]
     private bool _isVisible;
+
+    partial void OnIsVisibleChanged(bool value)
+    {
+        if (value) return;
+        StopSubmenuDwell();
+        ClearSubmenu();
+        HighlightItem(null);
+    }
 
     [ObservableProperty]
     private Thickness _menuMargin; 
@@ -67,7 +76,7 @@ public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mv
     private DateTime _lastPageSwitchTime = DateTime.MinValue;
 
     // --- Submenu tab DOC (SEND-TEXT / SEND-LOGO) -------------------------
-    private static bool IsDocActionScript(string fileName, string displayName)
+    internal static bool IsDocActionScript(string fileName, string displayName)
     {
         var normFile = fileName.Replace("-", "").Replace("_", "").Replace(" ", "").ToLowerInvariant();
         if (normFile.StartsWith("sendtext") || normFile.StartsWith("sendlogo"))
@@ -109,6 +118,9 @@ public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mv
 
     /// <summary>Dwell hover (ms) sebelum submenu tab DOC muncul.</summary>
     private const int SubmenuDwellMs = 300;
+    private const int SubmenuExitGraceMs = 225;
+    private Avalonia.Threading.DispatcherTimer? _submenuExitTimer;
+    private RadialMenuItem? _exitNavigationItem;
     
     /// <summary>
     /// Whether the total item count exceeds MaxVisibleItems
@@ -154,15 +166,35 @@ public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mv
     [ObservableProperty] private string _centerTextTitle = "";
     [ObservableProperty] private string _centerTextSubtitle = "";
 
-    public RadialMenuViewModel(IDatabase? database, Services.IProcessLogService? logService = null, BMachine.Core.Platform.IPlatformService? platformService = null)
+    /// <summary>Mode tampilan cincin luar aktif; disebarkan ke tiap item submenu.</summary>
+    [ObservableProperty] private string _submenuDisplayMode = RadialSubmenuDisplay.Auto;
+    partial void OnSubmenuDisplayModeChanged(string value)
+    {
+        var mode = RadialSubmenuDisplay.Normalize(value);
+        foreach (var item in SubmenuItems) item.SubmenuDisplayMode = mode;
+    }
+
+    public void Receive(BMachine.UI.Messages.RadialSubmenuDisplayChangedMessage message)
+        => SubmenuDisplayMode = RadialSubmenuDisplay.Normalize(message.Value);
+
+    public RadialMenuViewModel(IDatabase? database, Services.IProcessLogService? logService = null,
+        BMachine.Core.Platform.IPlatformService? platformService = null, IMessenger? messenger = null)
     {
         _database = database;
         _logService = logService;
         _platformService = platformService ?? BMachine.Core.Platform.PlatformServiceFactory.Get();
         
-        CommunityToolkit.Mvvm.Messaging.WeakReferenceMessenger.Default.RegisterAll(this);
+        _messenger = messenger ?? WeakReferenceMessenger.Default;
+        _messenger.RegisterAll(this);
 
-        SubmenuItems.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasOuterRing));
+        SubmenuItems.CollectionChanged += (_, e) =>
+        {
+            OnPropertyChanged(nameof(HasOuterRing));
+            if (e.NewItems != null)
+                foreach (var item in e.NewItems.OfType<RadialMenuItem>())
+                    item.SubmenuDisplayMode = SubmenuDisplayMode;
+        };
+        SubmenuDisplayMode = RadialSubmenuDisplay.Current;
 
         LoadScripts();
     }
@@ -221,10 +253,7 @@ public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mv
             // the prefix). Urutan grup ikut metadata (scripts.json, key
             // "__tb_group__") sehingga bisa di-pindah posisinya lewat
             // Settings; tidak lagi dipaksa paling atas (Order=-1).
-            var tbFiles = allActionJsx
-                .Where(f => Path.GetFileName(f).StartsWith("_tb_", StringComparison.OrdinalIgnoreCase))
-                .OrderBy(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase)
-                .ToList();
+            var tbFiles = OrderedGroupFiles(RadialLayout.ScriptToolboxKey, RadialLayout.ScriptToolboxFiles(allActionJsx));
 
             var tbConfig = _scriptAliases.TryGetValue("__tb_group__", out var c) ? c : new ScriptConfig();
             if (tbFiles.Count > 0 && tbConfig.Enabled)
@@ -260,11 +289,7 @@ public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mv
             // cuma dapat akses cepat kedua lewat grup.
             foreach (var group in customGroups)
             {
-                var memberPaths = group.Members
-                    .Select(name => Path.Combine(actionPath, name))
-                    .Where(File.Exists)
-                    .OrderBy(p => Path.GetFileName(p), StringComparer.OrdinalIgnoreCase)
-                    .ToList();
+                var memberPaths = OrderedGroupFiles(group.Key, RadialLayout.GroupFiles(actionPath, group));
                 if (memberPaths.Count == 0) continue;
 
                 var labels = memberPaths
@@ -278,6 +303,7 @@ public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mv
                 string groupIcon = group.IconKey;
                 if (_scriptAliases.TryGetValue(group.Key, out var grpAlias))
                 {
+                    if (!grpAlias.Enabled) continue;
                     groupOrder = grpAlias.Order;
                     if (!string.IsNullOrWhiteSpace(grpAlias.Name)) groupName = grpAlias.Name;
                     if (!string.IsNullOrWhiteSpace(grpAlias.Code)) groupCode = grpAlias.Code;
@@ -355,6 +381,7 @@ public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mv
     private void BuildVisibleItems()
             {
                 StopSubmenuDwell(); // dwell batal saat isi menu diganti
+                ClearSubmenu();
                 VisibleItems.Clear();
                 HighlightItem(null);
 
@@ -419,14 +446,13 @@ public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mv
         private void BuildOuterSubmenu(double parentAngle)
         {
             SubmenuItems.Clear();
-            var tabs = _submenuTabs ?? new List<Messages.DocTabSnapshot>();
-            int n = tabs.Count;
+            var tabs = RadialLayout.Order(_submenuTabs ?? new(), tab => tab.Id, OuterOrder(Path.GetFileName(_submenuScriptPath)));
+            int n = tabs.Length;
             if (n == 0) return;
 
             // Busur segmen luar simetris di sekitar sudut item induk:
             // n=2 -> Tab 1 di parent - 22.5°, Tab 2 di parent + 22.5°
             // Garis batas antar-tab tepat menunjuk keluar dari sudut parentAngle.
-            double start = parentAngle - 45.0 * (n - 1) / 2.0;
             for (int i = 0; i < n; i++)
             {
                 var tab = tabs[i];
@@ -436,9 +462,9 @@ public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mv
                     ShortName = tab.Number.ToString(),
                     ScriptPath = _submenuScriptPath,
                     TabId = tab.Id,
-                    Angle = ((start + i * 45.0) % 360.0 + 360.0) % 360.0
+                    Angle = RadialLayout.OuterAngle(parentAngle, i, n)
                 };
-                PlaceOuterItem(item, 128.0);
+                PlaceOuterItem(item, RadialLayout.OuterRadius);
                 SubmenuItems.Add(item);
             }
         }
@@ -472,6 +498,7 @@ public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mv
             bool highlightedWasOuter = _currentHighlightedItem != null
                 && SubmenuItems.Contains(_currentHighlightedItem);
 
+            CancelSubmenuExit();
             _submenuScriptPath = "";
             _submenuTabs = null;
             _outerIsToolboxGroup = false;
@@ -480,21 +507,38 @@ public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mv
 
             if (highlightedWasOuter) HighlightItem(null);
 
-            StopSubmenuDwell();
         }
 
-        /// <summary>
-        /// Tutup cincin luar kalau pointer sudah tidak di item induknya.
-        /// <paramref name="innerUnderPointer"/> = item menu utama di bawah pointer
-        /// (null kalau pointer di ruang kosong). Cincin luar tidak ditutup selama
-        /// pointer masih di induk yang sama, sehingga jalan keluar dari item ke
-        /// cincin luar (jarak 72 → 102 px) tetap mulus.
-        /// </summary>
-        private void CloseOrphanSubmenu(RadialMenuItem? innerUnderPointer)
+        private void BeginSubmenuExit(RadialMenuItem? navigationItem = null)
         {
-            if (_submenuOwner == null) return;
-            if (ReferenceEquals(_submenuOwner, innerUnderPointer)) return;
+            if (_submenuOwner == null || !HasOuterRing) return;
+            _exitNavigationItem = navigationItem;
+
+            // Bound the crossing by the first miss; more move events do not extend it.
+            if (_submenuExitTimer?.IsEnabled == true) return;
+            if (_submenuExitTimer == null)
+            {
+                _submenuExitTimer = new Avalonia.Threading.DispatcherTimer
+                {
+                    Interval = TimeSpan.FromMilliseconds(SubmenuExitGraceMs)
+                };
+                _submenuExitTimer.Tick += OnSubmenuExitTick;
+            }
+            _submenuExitTimer.Start();
+        }
+
+        private void CancelSubmenuExit()
+        {
+            _submenuExitTimer?.Stop();
+            _exitNavigationItem = null;
+        }
+
+        private void OnSubmenuExitTick(object? sender, EventArgs e)
+        {
+            var navigationItem = _exitNavigationItem;
             ClearSubmenu();
+            if (IsVisible && navigationItem != null && VisibleItems.Contains(navigationItem))
+                TryNavigate(navigationItem);
         }
 
         /// <summary>
@@ -508,15 +552,12 @@ public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mv
         // We use a fixed 8-slot grid corresponding to 0, 45, 90, 135, 180, 225, 270, 315.
         // Navigation item is ALWAYS at 180 (South).
         // Other items fill slots closest to 0 (North) first.
-        int[] orderedSlots = new int[] { 0, 45, 315, 90, 270, 135, 225 };
-
-        var nonNavItems = VisibleItems.Where(i => !i.IsNavigation).ToList();
-        var sortedNonNav = nonNavItems.Take(orderedSlots.Length).ToList();
+        var sortedNonNav = VisibleItems.Where(i => !i.IsNavigation).Take(RadialLayout.InnerCapacity).ToList();
         
         // Assign slots 
         for (int i = 0; i < sortedNonNav.Count; i++)
         {
-            sortedNonNav[i].Angle = orderedSlots[i];
+            sortedNonNav[i].Angle = RadialLayout.InnerAngle(i);
         }
 
         foreach (var item in VisibleItems)
@@ -572,88 +613,82 @@ public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mv
         return closest;
     }
 
-    public void UpdateHighlight(Point mousePos, Size windowSize)
-    {
-        double cx = windowSize.Width / 2;
-        double cy = windowSize.Height / 2;
+    public void UpdateHighlight(Point mousePos, Size windowSize) =>
+        UpdateHighlight(mousePos, windowSize, isRelease: false);
 
-        double dx = mousePos.X - cx;
-        double dy = mousePos.Y - cy;
+    public void UpdateReleaseHighlight(Point mousePos, Size windowSize) =>
+        UpdateHighlight(mousePos, windowSize, isRelease: true);
+
+    public void PointerLeftWheel()
+    {
+        HighlightItem(null);
+        StopSubmenuDwell();
+        BeginSubmenuExit();
+    }
+
+    private void UpdateHighlight(Point mousePos, Size windowSize, bool isRelease)
+    {
+        if (isRelease) StopSubmenuDwell();
+        double dx = mousePos.X - windowSize.Width / 2;
+        double dy = mousePos.Y - windowSize.Height / 2;
         double dist = Math.Sqrt(dx * dx + dy * dy);
 
-        // Deadzone: center (< 40px) or outside window bounds (> 145px)
         if (dist < 40 || dist > OuterBandMax)
         {
-            HighlightItem(null);
-            UpdateSubmenuDwell(null);
-            CloseOrphanSubmenu(null);
-            return;
-        }
-
-        // Calculate angle (0 = North/Top, clockwise)
-        double angle = Math.Atan2(dy, dx) * (180 / Math.PI);
-        angle += 90;
-        if (angle < 0) angle += 360;
-
-        // Band luar (cincin pilihan tab DOC) aktif: yang bisa dipilih hanya
-        // segmen luar — menu utama tetap tampil tapi tidak ikut ter-highlight.
-        if (SubmenuItems.Count > 0 && dist >= OuterBandMin)
-        {
-            var outer = ClosestByAngle(SubmenuItems, angle, out var outerDiff);
-            double outerStep = Math.Min(360.0 / SubmenuItems.Count, 45.0);
-            HighlightItem(outer != null && outerDiff < outerStep / 2.0 ? outer : null);
-            UpdateSubmenuDwell(_currentHighlightedItem);
-            return;
-        }
-
-        // Band dalam: item menu utama seperti biasa.
-        var closest = ClosestByAngle(VisibleItems, angle, out var minDiff);
-        double angleStep = VisibleItems.Count > 0 ? Math.Min(360.0 / VisibleItems.Count, 45.0) : 45.0;
-        double threshold = angleStep / 2.0;
-
-        // Cincin luar hanya hidup selama pointer masih di item induknya (atau di
-        // band luar). Begitu pointer pindah ke item lain / ke ruang kosong, cincin
-        // itu langsung ditutup — bukan menempel terus sampai menu ditutup.
-        CloseOrphanSubmenu(closest != null && minDiff < threshold ? closest : null);
-
-        if (closest != null && minDiff < threshold)
-        {
-            // Handle navigation items on hover with hysteresis
-            if (closest.IsNavigation && closest != _currentHighlightedItem)
+            if (isRelease)
             {
-                // Debounce: ignore nav hover within 400ms of last page switch
-                var now = DateTime.UtcNow;
-                if ((now - _lastPageSwitchTime).TotalMilliseconds < 400)
-                    return;
-
-                if (closest.NavigationType == "more")
-                {
-                    _lastPageSwitchTime = now;
-                    CurrentPage = 1;
-                    BuildVisibleItems();
-                    return;
-                }
-                else if (closest.NavigationType == "back")
-                {
-                    _lastPageSwitchTime = now;
-                    CurrentPage = 0;
-                    BuildVisibleItems();
-                    return;
-                }
+                HighlightItem(null);
+                ClearSubmenu();
             }
-
-            // Don't highlight during cooldown after page switch
-            if ((DateTime.UtcNow - _lastPageSwitchTime).TotalMilliseconds < 250)
-                return;
-
-            HighlightItem(closest);
-            UpdateSubmenuDwell(closest);
+            else PointerLeftWheel();
+            return;
         }
-        else
+
+        // 0 = North, clockwise. The empty part of the outer band isn't an item.
+        double angle = (Math.Atan2(dy, dx) * (180 / Math.PI) + 450) % 360;
+        if (HasOuterRing && dist >= OuterBandMin)
         {
-            HighlightItem(null);
-            UpdateSubmenuDwell(null);
+            var nearest = ClosestByAngle(SubmenuItems, angle, out var outerDiff);
+            // Adjacent petals share a seam; a straight move along it isn't a miss.
+            var outer = outerDiff <= RadialLayout.OuterStep(SubmenuItems.Count) / 2 ? nearest : null;
+            HighlightItem(outer);
+            StopSubmenuDwell();
+            if (outer != null) CancelSubmenuExit();
+            else if (isRelease) ClearSubmenu();
+            else BeginSubmenuExit();
+            return;
         }
+
+        var nearestInner = ClosestByAngle(VisibleItems, angle, out var innerDiff);
+        var inner = innerDiff < 22.5 ? nearestInner : null;
+        bool overOwner = inner != null && ReferenceEquals(_submenuOwner, inner);
+        if (overOwner) CancelSubmenuExit();
+        else if (isRelease) ClearSubmenu();
+        else BeginSubmenuExit(inner?.IsNavigation == true ? inner : null);
+
+        if (inner?.IsNavigation == true)
+        {
+            // A chord to a petal can cross MORE/BACK. Only turn the page if
+            // navigation outlasts the crossing, or there is no fan to cross.
+            HighlightItem(null);
+            StopSubmenuDwell();
+            if (!HasOuterRing) TryNavigate(inner);
+            return;
+        }
+
+        if ((DateTime.UtcNow - _lastPageSwitchTime).TotalMilliseconds < 250) return;
+        HighlightItem(inner);
+        if (!isRelease) UpdateSubmenuDwell(overOwner ? null : inner);
+    }
+
+    private void TryNavigate(RadialMenuItem item)
+    {
+        var now = DateTime.UtcNow;
+        if ((now - _lastPageSwitchTime).TotalMilliseconds < 400) return;
+        if (item.NavigationType is not ("more" or "back")) return;
+        _lastPageSwitchTime = now;
+        CurrentPage = item.NavigationType == "more" ? 1 : 0;
+        BuildVisibleItems();
     }
 
     private void HighlightItem(RadialMenuItem? item)
@@ -704,7 +739,7 @@ public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mv
         /// </summary>
         public void ResetPage()
         {
-            ClearSubmenu();
+            _lastPageSwitchTime = DateTime.MinValue;
             CurrentPage = 0;
             BuildVisibleItems();
         }
@@ -754,8 +789,10 @@ public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mv
             _submenuDwellTimer?.Stop();
             var candidate = _dwellCandidate;
             _dwellCandidate = null;
-            if (candidate == null) return;
-            if (!IsVisible) return;
+            if (!IsVisible || candidate == null || !VisibleItems.Contains(candidate)
+                || !ReferenceEquals(candidate, HighlightedItem)) return;
+            if (ReferenceEquals(candidate, _submenuOwner) && HasOuterRing) return;
+            ClearSubmenu();
             TryEnterSubmenu(candidate);
         }
 
@@ -769,7 +806,7 @@ public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mv
             try
             {
                 var msg = new Messages.GetDocTabsRequestMessage();
-                WeakReferenceMessenger.Default.Send(msg);
+                _messenger.Send(msg);
                 if (msg.HasReceivedResponse)
                     return msg.Response.ToList();
             }
@@ -799,6 +836,12 @@ public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mv
             }
 
             if (!item.HasSubmenu) return;
+            if (IsNativeToolboxScript(item.ScriptPath))
+            {
+                if (ReferenceEquals(_submenuOwner, item) && HasOuterRing) return;
+                BuildToolboxModuleSubmenu(item);
+                return;
+            }
 
             // Sudah terbuka untuk item ini -> tidak perlu query ulang.
             if (SubmenuItems.Count > 0 && item.ScriptPath == _submenuScriptPath) return;
@@ -818,8 +861,33 @@ public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mv
             BuildOuterSubmenu(item.Angle);
         }
 
+        internal static bool IsNativeToolboxScript(string path) =>
+            string.Equals(Path.GetFileName(path), "psdbucin_v3.pyw", StringComparison.OrdinalIgnoreCase);
+
+        private void BuildToolboxModuleSubmenu(RadialMenuItem launcher)
+        {
+            ClearSubmenu();
+            _submenuOwner = launcher;
+            var modules = RadialLayout.Order(ToolboxViewModel.CreateModuleCatalog().Where(module => module.IsEnabled),
+                module => module.TargetTab.ToString(), OuterOrder(Path.GetFileName(launcher.ScriptPath)));
+            for (var i = 0; i < modules.Length; i++)
+            {
+                var module = modules[i];
+                var item = new RadialMenuItem
+                {
+                    FullName = module.Name,
+                    ShortName = RadialMenuItem.GenerateShortName(module.Name),
+                    ToolboxTarget = module.TargetTab,
+                    Icon = ResolveIcon(RadialLayout.NativeModuleIcon(module.Icon)),
+                    Angle = RadialLayout.OuterAngle(launcher.Angle, i, modules.Length)
+                };
+                PlaceOuterItem(item, RadialLayout.OuterRadius);
+                SubmenuItems.Add(item);
+            }
+        }
+
         /// <summary>
-        /// Bangun cincin luar untuk grup TOOLBOX / grup custom: satu segmen per
+        /// Bangun cincin luar untuk grup TOOLBOX / grup custom:
         /// file anggota grup. Jalur eksekusi berbeda dari submenu tab DOC:
         /// klik segmen langsung ExecuteScript(path file) tanpa PrepareDocSend.
         /// </summary>
@@ -831,7 +899,6 @@ public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mv
             if (files == null || files.Count == 0) return;
 
             int n = files.Count;
-            double start = parentAngle - 45.0 * (n - 1) / 2.0;
             _outerIsToolboxGroup = true;
             _submenuScriptPath = "";
 
@@ -860,20 +927,17 @@ public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mv
                     ScriptPath = path,
                     Icon = icon,
                     TabId = "",
-                    Angle = ((start + i * 45.0) % 360.0 + 360.0) % 360.0
+                    Angle = RadialLayout.OuterAngle(parentAngle, i, n)
                 };
-                PlaceOuterItem(item, 128.0);
+                PlaceOuterItem(item, RadialLayout.OuterRadius);
                 SubmenuItems.Add(item);
             }
         }
 
-        /// <summary>Nama display file anggota grup: buang prefix "_" + ekstensi, underscore jadi spasi.</summary>
-        private static string GetGroupFileDisplay(string path)
-        {
-            var display = Path.GetFileNameWithoutExtension(path);
-            display = display.TrimStart('_').Replace('_', ' ').Trim();
-            return display.Length > 0 ? display : display;
-        }
+        private string[]? OuterOrder(string key) => _scriptAliases.GetValueOrDefault(RadialLayout.OrderKey(key))?.SubmenuOrder;
+
+        private List<string> OrderedGroupFiles(string key, List<string> files) =>
+            RadialLayout.Order(files, p => Path.GetFileName(p), OuterOrder(key)).ToList();
 
         /// <summary>
         /// Nama tampil anggota grup: nama dari scripts.json kalau sudah diatur,
@@ -882,9 +946,7 @@ public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mv
         private string MemberDisplay(string path)
         {
             var fn = Path.GetFileName(path);
-            if (_scriptAliases.TryGetValue(fn, out var cfg) && !string.IsNullOrWhiteSpace(cfg.Name))
-                return cfg.Name;
-            return GetGroupFileDisplay(path);
+            return RadialLayout.MemberName(fn, _scriptAliases.GetValueOrDefault(fn));
         }
 
         /// <summary>
@@ -896,7 +958,7 @@ public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mv
             try
             {
                 var msg = new Messages.PrepareDocSendRequestMessage(tabId);
-                WeakReferenceMessenger.Default.Send(msg);
+                _messenger.Send(msg);
                 if (!msg.HasReceivedResponse)
                 {
                     // BatchViewModel belum ada → jalan dengan doc_info.json apa adanya.
@@ -915,6 +977,14 @@ public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mv
         {
             if (_currentHighlightedItem != null && !_currentHighlightedItem.IsNavigation)
             {
+                if (_currentHighlightedItem.IsGroupSubmenu)
+                {
+                    // Trigger release on a group owner is not a script pick. It can
+                    // still open the fan for a subsequent click.
+                    if (!ReferenceEquals(_currentHighlightedItem, _submenuOwner))
+                        UpdateSubmenuDwell(_currentHighlightedItem);
+                    return;
+                }
                 ExecuteItem(_currentHighlightedItem);
             }
             else
@@ -936,6 +1006,12 @@ public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mv
         {
             if (item == null || item.IsNavigation) return;
             if (item.IsGroupSubmenu) return; // induk grup tidak eksekusi apa-apa; pilih cincin luar dulu
+            ChoiceAccepted?.Invoke(item);
+            if (item.ToolboxTarget is { } module)
+            {
+                OpenNativeToolbox(module);
+                return;
+            }
             if (_outerIsToolboxGroup)
             {
                 // Cincin luar grup TOOLBOX: langsung jalankan script tanpa menyiapkan DOC.
@@ -1007,7 +1083,7 @@ public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mv
                     IsMaster = isMaster,
                     Order = order,
                     Icon = icon,
-                    HasSubmenu = IsDocActionScript(fileName, displayName)
+                    HasSubmenu = IsNativeToolboxScript(path) || IsDocActionScript(fileName, displayName)
                 });
     }
 
@@ -1053,6 +1129,11 @@ public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mv
     {
         try
         {
+            if (IsNativeToolboxScript(path))
+            {
+                OpenNativeToolbox(null);
+                return;
+            }
             var fileName = Path.GetFileName(path);
             _logService?.AddLog($"[INFO] Menjalankan Action Script: {fileName}");
 
@@ -1088,21 +1169,9 @@ public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mv
             }
             else if (ext == ".pyw")
             {
-                 if (fileName.Equals("psdbucin_v3.pyw", StringComparison.OrdinalIgnoreCase))
-                 {
-                     _logService?.AddLog("[INFO] Launching Native Toolbox Window");
-                     Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-                     {
-                         var window = new Views.ToolboxWindow();
-                         window.Show();
-                     });
-                 }
-                 else
-                 {
-                     _logService?.AddLog($"[INFO] Launching Python Script: {fileName}");
-                     _platformService.RunPythonScript(path, true);
-                     _logService?.AddLog("[SUCCESS] Python script launched.");
-                 }
+                 _logService?.AddLog($"[INFO] Launching Python Script: {fileName}");
+                 _platformService.RunPythonScript(path, true);
+                 _logService?.AddLog("[SUCCESS] Python script launched.");
             }
             else
             {
@@ -1119,5 +1188,31 @@ public partial class RadialMenuViewModel : ObservableObject, CommunityToolkit.Mv
         }
     }
 
+    private void OpenNativeToolbox(ToolboxTab? target)
+    {
+        ClearSubmenu();
+        _logService?.AddLog("[INFO] Launching Native Toolbox Window");
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            var desktop = Application.Current?.ApplicationLifetime as
+                Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime;
+            var window = desktop?.Windows.OfType<Views.ToolboxWindow>().FirstOrDefault()
+                ?? new Views.ToolboxWindow();
+            if (target is { } module && window.DataContext is ToolboxViewModel vm)
+                vm.OpenModuleByTab(module);
+            if (window.WindowState == Avalonia.Controls.WindowState.Minimized)
+                window.WindowState = Avalonia.Controls.WindowState.Normal;
+            var wasTopmost = window.Topmost;
+            window.Topmost = true;
+            if (!window.IsVisible) window.Show();
+            window.Activate();
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => window.Topmost = wasTopmost,
+                Avalonia.Threading.DispatcherPriority.Background);
+        });
+        RequestClose?.Invoke();
+    }
+
+    internal event Action<RadialMenuItem>? ChoiceAccepted;
+    internal RadialMenuItem? SubmenuOwner => _submenuOwner;
     public event Action? RequestClose;
 }

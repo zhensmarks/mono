@@ -1,4 +1,4 @@
-﻿<Window xmlns="https://github.com/avaloniaui"
+<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -8,6 +8,8 @@
         x:Class="BMachine.App.Views.MainWindow"
         x:DataType="local:MainWindowViewModel"
         xmlns:local="using:BMachine.App.ViewModels"
+        xmlns:a="using:BMachine.UI.Services"
+        xmlns:loc="using:BMachine.UI.Localization"
         Title="BMachine"
         Icon="avares://BMachine.App/appicon.ico"
         Width="1280" Height="800"
@@ -18,115 +20,161 @@
         ExtendClientAreaTitleBarHeightHint="40"
         SystemDecorations="Full"
         UseLayoutRounding="True"
-        Background="{DynamicResource AppBackgroundBrush}">
+        Background="Transparent">
+
+    <!-- Logout density belongs to this window; faces belong to the active design system.
+         Keep the legacy clear faces only outside Sakuga, never as local values. -->
+    <Window.Styles>
+        <Style Selector="Button.logoutAction TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="12"/>
+        </Style>
+        <Style Selector="Button.logoutAction[(a|ApplicationAppearance.SakugaActive)=True] TextBlock">
+            <Setter Property="FontWeight" Value="ExtraBold"/>
+        </Style>
+        <Style Selector="Button.logoutAction[(a|ApplicationAppearance.SakugaActive)=False]">
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}"/>
+        </Style>
+        <Style Selector="Button.logoutAction[(a|ApplicationAppearance.SakugaActive)=False] /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent"/>
+        </Style>
+        <Style Selector="Button.logoutSignOut[(a|ApplicationAppearance.SakugaActive)=False]">
+            <Setter Property="Background" Value="#B83A4B"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="BorderBrush" Value="#D86573"/>
+        </Style>
+        <Style Selector="Button.logoutCancel[(a|ApplicationAppearance.SakugaActive)=False]">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}"/>
+        </Style>
+        <Style Selector="Button.logoutRestart[(a|ApplicationAppearance.SakugaActive)=False]">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}"/>
+        </Style>
+        <Style Selector="Button.logoutAction[(a|ApplicationAppearance.SakugaActive)=False]:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource MenuHoverBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        </Style>
+        <Style Selector="Button.logoutSignOut[(a|ApplicationAppearance.SakugaActive)=False]:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#C84A5B"/>
+            <Setter Property="BorderBrush" Value="#E27A86"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+        </Style>
+        <Style Selector="Button.logoutAction[(a|ApplicationAppearance.SakugaActive)=False]:pressed /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource BgActiveBrush}"/>
+        </Style>
+        <Style Selector="Button.logoutSignOut[(a|ApplicationAppearance.SakugaActive)=True] /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="BorderBrush" Value="{DynamicResource ButtonDangerBorderBrush}"/>
+        </Style>
+    </Window.Styles>
 
     <Grid Name="MainRoot" RowDefinitions="Auto, *" RenderTransformOrigin="0.5,0.5">
+        <!-- Window backdrop: fades between themes instead of snapping. Kept below every
+             content layer so nothing else needs an opacity animation on theme switch. -->
+        <Border x:Name="ThemeBackdrop" Grid.RowSpan="2" IsHitTestVisible="False" ZIndex="-1"
+                Background="{DynamicResource AppBackgroundBrush}">
+            <Border.Transitions>
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.22" Easing="CubicEaseOut"/>
+                </Transitions>
+            </Border.Transitions>
+        </Border>
 
             <!-- Exit Confirmation Overlay -->
-            <Grid Grid.RowSpan="2" ZIndex="999" IsVisible="{Binding IsExitConfirmOpen}">
+            <Grid x:Name="LogoutDialogOverlay" Grid.RowSpan="2" ZIndex="999" IsVisible="{Binding IsExitConfirmOpen}">
                 
                 <!-- Window dimmer -->
                 <Border Background="#B3000000" CornerRadius="0" IsHitTestVisible="True"/>
                 
                 <!-- Logout dialog -->
-                <Border Classes="card" MaxWidth="360" Margin="20" VerticalAlignment="Center" HorizontalAlignment="Center"
-                        Padding="0,0,0,20">
+                <!-- Area dialog dikurangi margin 20; MaxHeight card mengikuti area ini
+                     supaya pada window pendek card tepat muat dan ScrollViewer yang
+                     bekerja, bukan konten yang meluber menimpa judul/tombol. -->
+                <Grid Margin="12">
+                <Border x:Name="LogoutDialogSurface" Classes="card" MaxWidth="340"
+                        MaxHeight="{Binding $parent[Grid].Bounds.Height}"
+                        VerticalAlignment="Center" HorizontalAlignment="Center"
+                        Padding="0">
                     <Border.Effect>
                         <DropShadowEffect Color="#000000" BlurRadius="24" Opacity="0.28" OffsetY="8"/>
                     </Border.Effect>
                 
-                <Grid RowDefinitions="Auto, *">
+                <!-- ScrollViewer: pada window pendek, isi dialog discroll (bukan
+                     dikompres) supaya judul, warning, dan 3 tombol tidak saling
+                     menimpa dan tetap terjangkau. Window normal: tanpa scrollbar,
+                     layout desktop tidak berubah. -->
+                <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
+                <Grid Width="320" RowDefinitions="Auto, Auto, Auto" Margin="0,0,0,12">
                     <!-- Subtle Header Decoration -->
-                    <Grid Grid.Row="0" Margin="20,12">
-                        <TextBlock Text="SYSTEM CONFIRMATION" 
+                    <Grid Grid.Row="0" Margin="16,8">
+                        <TextBlock x:Name="LogoutDialogEyebrow" Text="{loc:Loc Key=shell.exit.eyebrow}"
                                    Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" 
                                    FontWeight="Medium" LetterSpacing="1.5"
                                    HorizontalAlignment="Center"/>
                     </Grid>
 
-                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                        <StackPanel Spacing="0" Margin="0,10,0,16">
+                    <!-- Body: ikut mengecil/membesar sesuai tinggi window, tanpa scroll -->
+                    <StackPanel Grid.Row="1" Spacing="0" Margin="0,0,0,6" VerticalAlignment="Center">
                         <!-- Power Icon (Smooth Rounded) -->
-                        <Border Width="48" Height="48" HorizontalAlignment="Center" Margin="0,0,0,12"
-                                Background="{DynamicResource MenuHoverBrush}" CornerRadius="24">
+                        <Border Width="32" Height="32" HorizontalAlignment="Center" Margin="0,0,0,6"
+                                Background="{DynamicResource MenuHoverBrush}" CornerRadius="{DynamicResource RadiusPill}">
                             <PathIcon Data="{StaticResource IconPower}"
-                                      Foreground="{DynamicResource AccentColorBrush}" Width="20" Height="20" 
+                                      Foreground="{DynamicResource AccentColorBrush}" Width="19" Height="19"
                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
 
                         <!-- Title -->
-                        <TextBlock Text="Sign Out of Session" FontWeight="Bold" FontSize="18" 
+                        <TextBlock x:Name="LogoutDialogTitle" Text="{loc:Loc Key=shell.exit.title}" FontWeight="Bold" FontSize="16"
                                    HorizontalAlignment="Center" 
                                    Foreground="{DynamicResource TextPrimaryBrush}" 
                                    Margin="0,0,0,6"/>
                         
                         <!-- Body Text -->
-                        <TextBlock Text="Are you sure you want to end your current session? Unsaved progress in active processes may be lost." 
+                        <TextBlock x:Name="LogoutDialogDescription" Text="{loc:Loc Key=shell.exit.description}"
                                    TextAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" 
-                                   FontSize="12" Margin="24,0,24,20" TextWrapping="Wrap"/>
-                        
-                         <!-- Actions -->
-                         <StackPanel Spacing="8" Margin="24,0">
-                             <Button Command="{Binding ConfirmExitCommand}"
-                                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                                     Background="#B83A4B" Foreground="#FFFFFF"
-                                     BorderBrush="#D86573" BorderThickness="1"
-                                     CornerRadius="6" Height="36" Cursor="Hand" Classes="Clear">
-                                 <TextBlock Text="Sign Out" FontWeight="SemiBold" FontSize="12"/>
-                                 <Button.Styles>
-                                     <Style Selector="Button:pointerover /template/ ContentPresenter">
-                                         <Setter Property="Background" Value="#C84A5B"/>
-                                         <Setter Property="BorderBrush" Value="#E27A86"/>
-                                         <Setter Property="Foreground" Value="#FFFFFF"/>
-                                     </Style>
-                                 </Button.Styles>
-                             </Button>
-
-                             <Button Command="{Binding CancelExitCommand}"
-                                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                                     Background="{DynamicResource CardBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
-                                     BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="1"
-                                     CornerRadius="6" Height="36" Cursor="Hand" Classes="Clear">
-                                 <TextBlock Text="Cancel" FontWeight="SemiBold" FontSize="12"/>
-                                 <Button.Styles>
-                                     <Style Selector="Button:pointerover /template/ ContentPresenter">
-                                         <Setter Property="Background" Value="{DynamicResource MenuHoverBrush}"/>
-                                         <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
-                                     </Style>
-                                 </Button.Styles>
-                             </Button>
-
-                             <Button Command="{Binding RestartApplicationCommand}"
-                                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                                     Background="Transparent" Foreground="{DynamicResource TextSecondaryBrush}"
-                                     BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="1"
-                                     CornerRadius="6" Height="36" Cursor="Hand" Classes="Clear">
-                                 <TextBlock Text="Restart" FontWeight="SemiBold" FontSize="12"/>
-                                 <Button.Styles>
-                                     <Style Selector="Button:pointerover /template/ ContentPresenter">
-                                         <Setter Property="Background" Value="{DynamicResource MenuHoverBrush}"/>
-                                         <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
-                                         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-                                     </Style>
-                                 </Button.Styles>
-                             </Button>
-                         </StackPanel>
+                                   FontSize="11" Margin="16,0,16,0" TextWrapping="Wrap"/>
                     </StackPanel>
-                    </ScrollViewer>
+
+                    <!-- Actions: 3 tombol selalu mengikuti ukuran window -->
+                    <Grid Grid.Row="2" RowDefinitions="Auto,Auto" ColumnDefinitions="*,*" RowSpacing="6" ColumnSpacing="6" Margin="16,0,16,0">
+                        <Button x:Name="LogoutDialogExitButton" Grid.Row="0" Grid.Column="0" Command="{Binding ConfirmExitCommand}"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                Height="28" MinHeight="0" Padding="6,2" Cursor="Hand" Classes="primary danger logoutAction logoutSignOut">
+                            <TextBlock Text="{loc:Loc Key=shell.exit.action}"/>
+                        </Button>
+
+                        <Button x:Name="LogoutDialogCancelButton" Grid.Row="1" Grid.ColumnSpan="2" Command="{Binding CancelExitCommand}"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                Height="28" MinHeight="0" Padding="6,2" Cursor="Hand" Classes="secondary logoutAction logoutCancel">
+                            <TextBlock Text="{loc:Loc Key=common.action.cancel}"/>
+                        </Button>
+
+                        <Button x:Name="LogoutDialogRestartButton" Grid.Row="0" Grid.Column="1" Command="{Binding RestartApplicationCommand}"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                Height="28" MinHeight="0" Padding="6,2" Cursor="Hand" Classes="secondary logoutAction logoutRestart">
+                            <TextBlock Text="{loc:Loc Key=shell.exit.restart}"/>
+                        </Button>
+                    </Grid>
                 </Grid>
-            </Border>
-        </Grid>
+                </Viewbox>
+                </Border>
+                </Grid>
+            </Grid>
 
         <!-- Loading overlay (shown while Dashboard is created after splash) -->
         <Grid Grid.RowSpan="2" IsVisible="{Binding IsLoadingDashboard}" Background="{DynamicResource AppBackgroundBrush}" ZIndex="1">
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12">
                 <ProgressBar IsIndeterminate="True" Width="200" Height="4"/>
-                <TextBlock Text="Memuat Dashboard..." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"/>
+                <TextBlock Text="{loc:Loc Key=shell.dashboard.loading}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"/>
             </StackPanel>
         </Grid>
 
         <!-- Main Content (Fills Window) -->
-        <ContentControl Grid.Row="1" Content="{Binding CurrentView}" Margin="0">
+        <ContentControl x:Name="ViewHost" Grid.Row="1" Margin="0">
             <ContentControl.DataTemplates>
                 <DataTemplate DataType="{x:Type vm:DashboardViewModel}">
                     <views:DashboardView/>

@@ -1,0 +1,10 @@
+<Styles xmlns="https://github.com/avaloniaui" xmlns:fx="using:BMachine.UI.Controls" xmlns:views="using:BMachine.UI.Views">
+    <Style Selector="Slider, ContextMenu, MenuFlyoutPresenter">
+        <Setter Property="fx:SakugaTravel.Enabled" Value="{DynamicResource SakugaEnabled}"/>
+    </Style>
+    <Style Selector="views|ExplorerSettingsView Slider, views|InkfolkProfileWindow Slider#ScaleSlider"><Setter Property="fx:SakugaTravel.Unit" Value="%"/></Style>
+    <Style Selector="views|InkfolkProfileWindow Slider#RotateSlider"><Setter Property="fx:SakugaTravel.Unit" Value="°"/></Style>
+    <Style Selector="RadioButton.TrelloBoardTab:checked, RadioButton.tabHeader:checked, TabItem:selected, Border.tabHeader.selected, Border.docChip.docTabActive">
+        <Setter Property="fx:SakugaTravel.Selected" Value="{DynamicResource SakugaEnabled}"/>
+    </Style>
+</Styles>

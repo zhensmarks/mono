@@ -32,6 +32,8 @@
     <SolidColorBrush x:Key="ModuleTealFgBrush" Color="#0F766E"/>
     <SolidColorBrush x:Key="ModuleVioletBgBrush" Color="#F0EBFF"/>
     <SolidColorBrush x:Key="ModuleVioletFgBrush" Color="#6D28D9"/>
+    <SolidColorBrush x:Key="ModuleDataFgBrush" Color="#74531B"/>
+    <SolidColorBrush x:Key="ModuleDataBgBrush" Color="#FFF1CD"/>
     <SolidColorBrush x:Key="OverlayBrush" Color="#99000000"/>
     <SolidColorBrush x:Key="HoverOverlayBrush" Color="#DFFFFFFF"/>
     <SolidColorBrush x:Key="TintHoverBrush" Color="#0AFFFFFF"/>

@@ -1,0 +1,18 @@
+{
+  "trellolistmsg.loading": "Memuat kartu…",
+  "trellolistmsg.refreshing": "Memperbarui kartu…",
+  "trellolistmsg.configMissing": "Trello belum dikonfigurasi sepenuhnya. Periksa pengaturan Anda.",
+  "trellolistmsg.error": "Kartu tidak dapat dimuat: {0}",
+  "trellolistmsg.cardsLoaded.other": "{0} kartu dimuat",
+  "trellolistmsg.manualAddedWithFailures": "{0} kartu ditambahkan; {1} gagal ditambahkan.",
+  "trellolistmsg.manualAdded": "{0} kartu ditambahkan.",
+  "trellolistmsg.manualRemoved": "Kartu manual dihapus.",
+  "trellolistmsg.removeError": "Kartu tidak dapat dihapus: {0}",
+  "trellolistmsg.manualUnlinked": "{0} kartu manual dilepas dari daftar.",
+  "trellolistmsg.batchUnlinkError": "Kartu yang dipilih tidak dapat dilepas dari daftar: {0}",
+  "trellolistmsg.accTargetMissing": "Tujuan persetujuan Trello belum diatur. Periksa pengaturan Anda.",
+  "trellolistmsg.cardsSentToAcc": "{0} kartu dikirim untuk persetujuan.",
+  "trellolistmsg.cardsSentToAccWithFailures": "{0} kartu dikirim untuk persetujuan; {1} gagal.",
+  "trellolistmsg.batchAccError": "Kartu tidak dapat dikirim untuk persetujuan: {0}",
+  "trellolistmsg.cardsLoaded.one": "{0} kartu dimuat"
+}

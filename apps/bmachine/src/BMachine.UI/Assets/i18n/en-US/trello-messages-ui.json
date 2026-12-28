@@ -1,0 +1,15 @@
+{
+  "activity.movedList": "{0} moved this card from {1} to {2}",
+  "activity.archiveToggle": "{0} archived or unarchived this card",
+  "activity.updatedCard": "{0} updated this card",
+  "activity.copiedCard": "{0} copied this card",
+  "activity.movedBoard": "{0} moved this card to another board",
+  "activity.memberAdded": "{0} added {1} to this card",
+  "activity.memberRemoved": "{0} removed {1} from this card",
+  "activity.attachmentAdded": "{0} added an attachment to this card",
+  "activity.attachmentRemoved": "{0} removed an attachment from this card",
+  "activity.checklistAdded": "{0} added a checklist to this card",
+  "activity.checkItemCompleted": "{0} completed \"{1}\" on this card",
+  "activity.cardCreated": "{0} created this card",
+  "activity.unknown": "{0} {1}"
+}

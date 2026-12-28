@@ -3,6 +3,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="using:BMachine.UI.ViewModels"
+        xmlns:controls="using:BMachine.UI.Controls"
         mc:Ignorable="d" d:DesignWidth="450" d:DesignHeight="280"
         x:Class="BMachine.UI.Views.SplashWindow"
         x:DataType="vm:SplashViewModel"
@@ -16,7 +17,8 @@
         Topmost="True">
 
     <!-- Super Clean & Compact Card -->
-    <Border CornerRadius="{DynamicResource RadiusXl}" ClipToBounds="True" Background="{DynamicResource AppBackgroundBrush}" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="1">
+    <Grid>
+    <Border x:Name="StandardSplash" CornerRadius="{DynamicResource RadiusXl}" ClipToBounds="True" Background="{DynamicResource AppBackgroundBrush}" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="1">
         <Grid>
 
             <!-- Subtle top glow -->
@@ -106,4 +108,26 @@
             </StackPanel>
         </Grid>
     </Border>
+    <Border x:Name="SakugaSplash" IsVisible="False" Margin="5" Background="{DynamicResource SakugaPaperBrush}"
+            BorderBrush="{DynamicResource SakugaInkBrush}" BorderThickness="2" CornerRadius="{DynamicResource RadiusSm}"
+            BoxShadow="{DynamicResource ApplicationSurfaceShadow}" ClipToBounds="True">
+        <Grid RowDefinitions="*,Auto" Margin="0">
+            <controls:SakugaSplashPanel Grid.RowSpan="2"/>
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8" Margin="16">
+                <PathIcon Data="{DynamicResource IconLayers}" Foreground="{DynamicResource AccentColorBrush}" Width="42" Height="42" HorizontalAlignment="Center"/>
+                <TextBlock Text="BMACHINE" FontSize="28" FontWeight="Black" FontStyle="Italic" LetterSpacing="2" Foreground="{DynamicResource SakugaInkBrush}"/>
+                <Border Background="{DynamicResource AccentColorBrush}" Padding="8,3" HorizontalAlignment="Center" CornerRadius="{DynamicResource RadiusXs}">
+                    <TextBlock Text="{Binding StartupLabel}" FontSize="10" FontWeight="Bold" Foreground="White" LetterSpacing="1"/>
+                </Border>
+                <TextBlock Text="{Binding VersionText}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" HorizontalAlignment="Center"/>
+            </StackPanel>
+            <StackPanel Grid.Row="1" Margin="16,0,16,14" Spacing="6">
+                <ItemsControl ItemsSource="{Binding TerminalLogs}" MaxHeight="40">
+                    <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" FontSize="10" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextSecondaryBrush}"/></DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <ProgressBar Value="{Binding Progress}" Maximum="100" Height="7" Foreground="{DynamicResource AccentColorBrush}" Background="{DynamicResource AppBackgroundBrush}" BorderBrush="{DynamicResource SakugaInkBrush}" BorderThickness="1"/>
+            </StackPanel>
+        </Grid>
+    </Border>
+    </Grid>
 </Window>

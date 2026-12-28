@@ -4,6 +4,7 @@ using Avalonia.Interactivity;
 using Avalonia.Input.Platform;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using BMachine.UI.Services;
 using System.Net.Http;
 using System.Threading.Tasks;
 using System.IO;
@@ -427,7 +428,7 @@ public partial class ImageLightboxWindow : Window
 
         var file = await storageProvider.SaveFilePickerAsync(new Avalonia.Platform.Storage.FilePickerSaveOptions
         {
-            Title = "Save Attachment Image",
+            Title = LocalizationRuntime.Current?.GetString("trellobase.saveAttachmentImageTitle", "Save Attachment Image") ?? "Save Attachment Image",
             DefaultExtension = "png",
             SuggestedFileName = "Attachment_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".png",
             FileTypeChoices = new[]

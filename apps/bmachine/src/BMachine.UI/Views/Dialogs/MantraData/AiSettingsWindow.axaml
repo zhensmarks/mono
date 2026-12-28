@@ -1,8 +1,9 @@
 <local:MantraDialogBase xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="using:BMachine.UI.Localization"
         xmlns:local="using:BMachine.UI.Views.Dialogs.MantraData"
         x:Class="BMachine.UI.Views.Dialogs.MantraData.AiSettingsWindow"
-        Title="Pengaturan AI"
+        Title="{loc:Loc Key=platformui.aiTitle}"
         Width="560" Height="430"
         WindowStartupLocation="CenterOwner"
         SystemDecorations="None"
@@ -79,7 +80,7 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
-            <TextBlock Grid.Column="0" Text="{Binding $parent[Window].Title, FallbackValue=Pengaturan AI}"
+            <TextBlock Grid.Column="0" Text="{Binding $parent[Window].Title, FallbackValue=AI settings}"
                        VerticalAlignment="Center" Margin="16,0,0,0" FontWeight="SemiBold"
                        FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" IsHitTestVisible="False"/>
 
@@ -94,44 +95,44 @@
             <Grid RowDefinitions="Auto, Auto, *, Auto, Auto">
 
                 <StackPanel Grid.Row="0" Margin="0,0,0,10">
-                    <TextBlock Text="AI Lokal (Ollama atau API kompatibel)" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                    <TextBlock Text="Hanya contoh dari kolom yang Anda pilih yang dikirim ke server lokal. Nilai hasil tetap dibuat oleh aplikasi ini."
+                    <TextBlock Text="{loc:Loc Key=platformui.aiLocalHeading}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    <TextBlock Text="{loc:Loc Key=platformui.aiPrivacyHint}"
                                Foreground="{DynamicResource TextMutedBrush}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
 
                 <Grid Grid.Row="1" ColumnDefinitions="140, *" RowDefinitions="Auto, Auto, Auto, Auto, Auto">
                     <CheckBox Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2" x:Name="ChkAiEnabled"
-                              Content="Gunakan AI lokal saat meminta saran" VerticalAlignment="Center" Margin="0,4,0,0"/>
+                              Content="{loc:Loc Key=platformui.aiEnable}" VerticalAlignment="Center" Margin="0,4,0,0"/>
 
-                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Penyedia AI:" Classes="FieldLabel" VerticalAlignment="Center" Margin="0,8,0,0"/>
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="{loc:Loc Key=platformui.aiProvider}" Classes="FieldLabel" VerticalAlignment="Center" Margin="0,8,0,0"/>
                     <ComboBox Grid.Row="1" Grid.Column="1" x:Name="CmbAiProvider" Height="32" Margin="0,8,0,0" VerticalContentAlignment="Center"
                               Padding="10,0,8,0" SelectionChanged="OnProviderChanged">
-                        <ComboBoxItem Content="Lokal (Ollama)" Tag="ollama"/>
-                        <ComboBoxItem Content="API (OpenAI-compatible)" Tag="openai"/>
+                        <ComboBoxItem Content="{loc:Loc Key=platformui.aiOllama}" Tag="ollama"/>
+                        <ComboBoxItem Content="{loc:Loc Key=platformui.aiOpenAiCompatibleProvider}" Tag="openai"/>
                         <ComboBoxItem Content="9Router" Tag="9router"/>
                     </ComboBox>
 
-                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Alamat server:" Classes="FieldLabel" VerticalAlignment="Center" Margin="0,8,0,0"/>
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="{loc:Loc Key=platformui.aiServerAddress}" Classes="FieldLabel" VerticalAlignment="Center" Margin="0,8,0,0"/>
                     <TextBox Grid.Row="2" Grid.Column="1" x:Name="TxtAiEndpoint" Height="32" Margin="0,8,0,0" VerticalContentAlignment="Center" Padding="10,0"/>
 
-                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Nama model:" Classes="FieldLabel" VerticalAlignment="Center" Margin="0,8,0,0"/>
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="{loc:Loc Key=platformui.aiModelName}" Classes="FieldLabel" VerticalAlignment="Center" Margin="0,8,0,0"/>
                     <TextBox Grid.Row="3" Grid.Column="1" x:Name="TxtAiModel" Height="32" Margin="0,8,0,0" VerticalContentAlignment="Center" Padding="10,0"
-                             Watermark="contoh: qwen2.5:7b"/>
+                             Watermark="{loc:Loc Key=platformui.aiModelWatermark}"/>
 
-                    <TextBlock Grid.Row="4" Grid.Column="0" Text="API key:" Classes="FieldLabel" VerticalAlignment="Center" Margin="0,8,0,0"/>
+                    <TextBlock Grid.Row="4" Grid.Column="0" Text="{loc:Loc Key=platformui.aiApiKey}" Classes="FieldLabel" VerticalAlignment="Center" Margin="0,8,0,0"/>
                     <TextBox Grid.Row="4" Grid.Column="1" x:Name="TxtAiApiKey" Height="32" Margin="0,8,0,0" VerticalContentAlignment="Center" Padding="10,0"
-                             PasswordChar="*" Watermark="API key (opsional)"/>
+                             PasswordChar="*" Watermark="{loc:Loc Key=platformui.aiApiKeyOptional}"/>
                 </Grid>
 
                 <Grid Grid.Row="2" ColumnDefinitions="Auto, *" Margin="0,10,0,0">
-                    <Button x:Name="BtnAiTest" Classes="AiBtn" Content="Tes Koneksi" Click="OnTestClicked" VerticalAlignment="Top"/>
+                    <Button x:Name="BtnAiTest" Classes="AiBtn" Content="{loc:Loc Key=platformui.aiTestConnection}" Click="OnTestClicked" VerticalAlignment="Top"/>
                     <TextBlock x:Name="TestStatusText" Grid.Column="1" Text="" Foreground="{DynamicResource StatusInfoBrush}" FontSize="11.5" VerticalAlignment="Top"
                                TextWrapping="Wrap" Margin="8,0,0,0"/>
                 </Grid>
 
                 <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,12,0,0">
-                    <Button Classes="Muted" Content="Batal" MinWidth="100" Click="OnCancelClick"/>
-                    <Button Classes="Action" Content="Simpan" MinWidth="110" Click="OnSaveClick"/>
+                    <Button Classes="Muted" Content="{loc:Loc Key=platformui.cancel}" MinWidth="100" Click="OnCancelClick"/>
+                    <Button Classes="Action" Content="{loc:Loc Key=platformui.save}" MinWidth="110" Click="OnSaveClick"/>
                 </StackPanel>
             </Grid>
         </Border>

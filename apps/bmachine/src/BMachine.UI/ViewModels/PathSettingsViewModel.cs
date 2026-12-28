@@ -18,6 +18,9 @@ namespace BMachine.UI.ViewModels;
 
 public partial class PathSettingsViewModel : ObservableObject
 {
+    private static string L(string key, string fallback) => BMachine.UI.Services.LocalizationRuntime.Current?.GetString(key, fallback) ?? fallback;
+    private static string Format(string key, string fallback, params object?[] args) => BMachine.UI.Services.LocalizationRuntime.Current?.Format(key, args) ?? string.Format(BMachine.UI.Services.LocalizationRuntime.Current?.CurrentLanguage ?? System.Globalization.CultureInfo.GetCultureInfo("en-US"), fallback, args);
+
     private readonly IDatabase _database;
     private readonly INotificationService _notificationService;
     private readonly IPlatformService _platformService;
@@ -37,6 +40,43 @@ public partial class PathSettingsViewModel : ObservableObject
         _notificationService = null!;
     }
 
+    [ObservableProperty] private string _pathFolderReguler = "";
+    [ObservableProperty] private string _folderRegulerNotice = "";
+
+    [RelayCommand]
+    private async Task SaveFolderReguler()
+    {
+        var previous = await _database.GetAsync<string>("Batch.FolderReguler.Active") ?? "";
+        var path = PathFolderReguler;
+        if (string.IsNullOrWhiteSpace(path) || !await Task.Run(() => Services.ForjaRegulerInventory.IsRoot(path)))
+        {
+            PathFolderReguler = previous;
+            FolderRegulerNotice = L("explorermsg.regularRootInvalid", "This is not a Regular Folder root. It must contain month folders; the previous root remains in use.");
+            return;
+        }
+        try
+        {
+            await _database.SetAsync("Batch.FolderReguler", JsonSerializer.Serialize(new[] { new { path, locked = false } }));
+            await _database.SetAsync("Batch.FolderReguler.Month", "");
+            await _database.SetAsync("Batch.FolderReguler.Active", path);
+            if (await _database.GetAsync<string>("Batch.FolderReguler.Active") != path) throw new System.IO.IOException("Root read-back mismatch");
+            WeakReferenceMessenger.Default.Send(new ForjaRootChangedMessage(path));
+            FolderRegulerNotice = L("explorermsg.regularRootApplied", "Regular Folder root applied.");
+        }
+        catch (Exception e) { PathFolderReguler = previous; FolderRegulerNotice = Format("explorermsg.regularRootSaveFailed", "Could not save the setting; some changes may have been saved: {0}", e.Message); }
+    }
+
+    [RelayCommand]
+    private async Task BrowseFolderReguler()
+    {
+        var storage = (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow?.StorageProvider;
+        if (storage == null) return;
+        var folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = L("explorermsg.regularRootPickerTitle", "Choose the Regular Folder root"), AllowMultiple = false });
+        if (folders.Count == 0) return;
+        PathFolderReguler = folders[0].Path.LocalPath;
+        await SaveFolderReguler();
+    }
+
     [ObservableProperty] private string _pathProfesi = "";
     [ObservableProperty] private string _pathProfesi8R = "";
     [ObservableProperty] private string _pathSporty = "";
@@ -51,18 +91,18 @@ public partial class PathSettingsViewModel : ObservableObject
     [ObservableProperty] private string _offlineStoragePath = "";
 
     // Auto-save when user manually types into a TextBox (TwoWay binding)
-    partial void OnPathLocalOutputChanged(string value)   => _ = PersistPathAsync("Configs.Master.LocalOutput", value);
-    partial void OnPathOkeBaseChanged(string value)       => _ = PersistPathAsync("Configs.Master.OkeBase", value);
-    partial void OnPathPhotoshopChanged(string value)     => _ = PersistPathAsync("Configs.Master.PhotoshopPath", value);
-    partial void OnPathProfesiChanged(string value)       => _ = PersistPathAsync("Configs.Master.Profesi", value);
-    partial void OnPathProfesi8RChanged(string value)     => _ = PersistPathAsync("Configs.Master.Profesi8R", value);
-    partial void OnPathSportyChanged(string value)        => _ = PersistPathAsync("Configs.Master.Sporty", value);
-    partial void OnPathManasik10RPChanged(string value)   => _ = PersistPathAsync("Configs.Master.Manasik10RP", value);
-    partial void OnPathManasik8RChanged(string value)     => _ = PersistPathAsync("Configs.Master.Manasik8R", value);
-    partial void OnPathPasFotoChanged(string value)       => _ = PersistPathAsync("Configs.Master.PasFoto", value);
-    partial void OnPathWisuda10RPChanged(string value)    => _ = PersistPathAsync("Configs.Master.Wisuda10RP", value);
-    partial void OnPathWisuda8RChanged(string value)      => _ = PersistPathAsync("Configs.Master.Wisuda8R", value);
-    partial void OnOfflineStoragePathChanged(string value)=> _ = PersistPathAsync("Configs.Storage.OfflinePath", value);
+    partial void OnPathLocalOutputChanged(string value) { if (!_isLoadingPaths) _ = PersistPathAsync("Configs.Master.LocalOutput", value); }
+    partial void OnPathOkeBaseChanged(string value) { if (!_isLoadingPaths) _ = PersistPathAsync("Configs.Master.OkeBase", value); }
+    partial void OnPathPhotoshopChanged(string value) { if (!_isLoadingPaths) _ = PersistPathAsync("Configs.Master.PhotoshopPath", value); }
+    partial void OnPathProfesiChanged(string value) { if (!_isLoadingPaths) _ = PersistPathAsync("Configs.Master.Profesi", value); }
+    partial void OnPathProfesi8RChanged(string value) { if (!_isLoadingPaths) _ = PersistPathAsync("Configs.Master.Profesi8R", value); }
+    partial void OnPathSportyChanged(string value) { if (!_isLoadingPaths) _ = PersistPathAsync("Configs.Master.Sporty", value); }
+    partial void OnPathManasik10RPChanged(string value) { if (!_isLoadingPaths) _ = PersistPathAsync("Configs.Master.Manasik10RP", value); }
+    partial void OnPathManasik8RChanged(string value) { if (!_isLoadingPaths) _ = PersistPathAsync("Configs.Master.Manasik8R", value); }
+    partial void OnPathPasFotoChanged(string value) { if (!_isLoadingPaths) _ = PersistPathAsync("Configs.Master.PasFoto", value); }
+    partial void OnPathWisuda10RPChanged(string value) { if (!_isLoadingPaths) _ = PersistPathAsync("Configs.Master.Wisuda10RP", value); }
+    partial void OnPathWisuda8RChanged(string value) { if (!_isLoadingPaths) _ = PersistPathAsync("Configs.Master.Wisuda8R", value); }
+    partial void OnOfflineStoragePathChanged(string value) { if (!_isLoadingPaths) _ = PersistPathAsync("Configs.Storage.OfflinePath", value); }
 
     private async Task PersistPathAsync(string key, string value)
     {
@@ -77,9 +117,15 @@ public partial class PathSettingsViewModel : ObservableObject
     [ObservableProperty]
     private ObservableCollection<EditablePathItem> _additionalPhotoshopPaths = new();
 
+    private bool _isLoadingPaths;
+
     private async void LoadPaths()
     {
         if (_database == null) return;
+        _isLoadingPaths = true;
+        try
+        {
+        PathFolderReguler = await _database.GetAsync<string>("Batch.FolderReguler.Active") ?? "";
         PathProfesi = await _database.GetAsync<string>("Configs.Master.Profesi") ?? "";
         PathProfesi8R = await _database.GetAsync<string>("Configs.Master.Profesi8R") ?? "";
         PathSporty = await _database.GetAsync<string>("Configs.Master.Sporty") ?? "";
@@ -132,6 +178,8 @@ public partial class PathSettingsViewModel : ObservableObject
         
         // Notify any listeners
         WeakReferenceMessenger.Default.Send(new MasterPathsChangedMessage());
+        }
+        finally { _isLoadingPaths = false; }
     }
     
     [RelayCommand]
@@ -142,7 +190,7 @@ public partial class PathSettingsViewModel : ObservableObject
          
          var result = await storageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
          {
-             Title = "Select Additional Master Folder",
+             Title = L("explorermsg.selectAdditionalMasterFolder", "Select an additional master folder"),
              AllowMultiple = false
          });
          
@@ -216,7 +264,7 @@ public partial class PathSettingsViewModel : ObservableObject
          
         var result = await storageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = "Select Folder",
+            Title = L("explorermsg.selectFolder", "Select a folder"),
             AllowMultiple = false
         });
          
@@ -258,7 +306,7 @@ public partial class PathSettingsViewModel : ObservableObject
          
          var result = await storageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
          {
-             Title = "Select Additional Photoshop Folder",
+             Title = L("explorermsg.selectAdditionalPhotoshopFolder", "Select an additional Photoshop folder"),
              AllowMultiple = false
          });
          
@@ -322,7 +370,7 @@ public partial class PathSettingsViewModel : ObservableObject
          
         var result = await storageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = "Select Folder",
+            Title = L("explorermsg.selectFolder", "Select a folder"),
             AllowMultiple = false
         });
          
@@ -364,7 +412,7 @@ public partial class PathSettingsViewModel : ObservableObject
          {
              var result = await storageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
              {
-                 Title = $"Select Executable (.app) for {type}",
+                 Title = Format("explorermsg.selectAppBundleFor", "Select an app bundle for {0}", type),
                  AllowMultiple = false
              });
              
@@ -389,16 +437,16 @@ public partial class PathSettingsViewModel : ObservableObject
          {
              var result = await storageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
              {
-                 Title = $"Select Executable for {type}",
+                 Title = Format("explorermsg.selectExecutableFor", "Select an executable for {0}", type),
                  AllowMultiple = false,
                  FileTypeFilter = new[] 
                  { 
-                     new FilePickerFileType("Executables") 
+                     new FilePickerFileType(L("explorermsg.executables", "Executables")) 
                      { 
                          Patterns = new[] { "*.exe", "*.app", "*.sh", "*.py" },
                          AppleUniformTypeIdentifiers = new[] { "com.apple.application-bundle", "public.executable" }
                      },
-                     new FilePickerFileType("All Files") { Patterns = new[] { "*" } } 
+                     new FilePickerFileType(L("explorermsg.allFiles", "All files")) { Patterns = new[] { "*" } } 
                  }
              });
              
@@ -415,7 +463,7 @@ public partial class PathSettingsViewModel : ObservableObject
                  PathPhotoshop = selectedPath;
                  await _database.SetAsync("Configs.Master.PhotoshopPath", selectedPath);
              }
-             _notificationService?.ShowSuccess($"{type} Path Updated");
+             _notificationService?.ShowSuccess(Format("explorermsg.pathUpdated", "{0} path updated.", type));
          }
     }
 
@@ -434,7 +482,7 @@ public partial class PathSettingsViewModel : ObservableObject
 
         var result = await storageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = "Select Folder",
+            Title = L("explorermsg.selectFolder", "Select a folder"),
             AllowMultiple = false
         });
 

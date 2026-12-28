@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using BMachine.UI.ViewModels;
+using BMachine.UI.Services;
 
 namespace BMachine.UI.Views.Dialogs;
 
@@ -31,7 +32,7 @@ public partial class DocSettingsWindow : Window
     {
         TxtNameSources.Text = BatchViewModel.DefaultNameSources;
         TxtAddressSources.Text = BatchViewModel.DefaultAddressSources;
-        StatusText.Text = "Daftar dikembalikan ke bawaan. Tekan Simpan untuk menerapkan.";
+        StatusText.Text = LocalizationRuntime.Current?.GetString("workflowextra.doc.settingsResetStatus", "Lists restored to defaults. Press Save to apply.") ?? "Daftar dikembalikan ke bawaan. Tekan Simpan untuk menerapkan.";
     }
 
     private void OnCancelClick(object? sender, RoutedEventArgs e)

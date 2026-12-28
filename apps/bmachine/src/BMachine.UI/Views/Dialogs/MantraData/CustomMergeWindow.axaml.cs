@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using BMachine.UI.Models.MantraData;
+using BMachine.UI.Services;
 
 namespace BMachine.UI.Views.Dialogs.MantraData;
 
@@ -117,7 +118,7 @@ public partial class CustomMergeWindow : MantraDialogBase
         {
             var btnAdd = new Button
             {
-                Content = "Tambah Kolom",
+                Content = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.merge.addColumn", "Add Column") ?? "Add Column",
                 FontSize = 11,
                 Padding = new Thickness(8, 2, 8, 2),
                 Margin = new Thickness(0, 2, 0, 2),
@@ -233,7 +234,7 @@ public partial class CustomMergeWindow : MantraDialogBase
         }
         else
         {
-            TxtPreview.Text = "Pilih minimal 2 kolom";
+            TxtPreview.Text = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.merge.minimumTwoColumns", "Select at least 2 columns") ?? "Select at least 2 columns";
         }
     }
 

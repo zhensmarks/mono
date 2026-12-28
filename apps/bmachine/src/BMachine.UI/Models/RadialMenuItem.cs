@@ -38,6 +38,9 @@ public partial class RadialMenuItem : ObservableObject
     [ObservableProperty]
     private bool _isHighlighted;
 
+    // Native Toolbox launcher target, not a script path or a DOC tab.
+    internal ViewModels.ToolboxTab? ToolboxTarget { get; init; }
+
     // Position on canvas
     [ObservableProperty] private double _x;
     [ObservableProperty] private double _y;
@@ -109,7 +112,9 @@ public partial class RadialMenuItem : ObservableObject
                 /// <summary>
                 /// Sudut rotasi teks (dalam derajat) agar mengikuti lengkungan orientasi segmen.
                 /// </summary>
-                [ObservableProperty] private double _textRotation;
+                [ObservableProperty]
+                [NotifyPropertyChangedFor(nameof(OuterContentRotation))]
+                private double _textRotation;
 
                 /// <summary>
                 /// True hanya untuk tombol "More" (tiga titik).
@@ -135,6 +140,53 @@ public partial class RadialMenuItem : ObservableObject
         /// saat LoadScripts; dipakai membangun cincin luar (BuildOuterToolboxSubmenu).
         /// </summary>
         [ObservableProperty] private List<string>? _groupMembers = null;
+
+        /// <summary>
+        /// Mode tampilan cincin luar untuk item ini (Auto/Text/Icon). Diisi oleh
+        /// RadialMenuViewModel dan diperbarui live saat setting berubah.
+        /// </summary>
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(ShowOuterIcon))]
+        [NotifyPropertyChangedFor(nameof(ShowOuterShortName))]
+        [NotifyPropertyChangedFor(nameof(ShowOuterFullName))]
+        [NotifyPropertyChangedFor(nameof(IsOuterIconOnly))]
+        [NotifyPropertyChangedFor(nameof(OuterContentRotation))]
+        private string _submenuDisplayMode = RadialSubmenuDisplay.Auto;
+
+        partial void OnIconChanged(Avalonia.Media.StreamGeometry? value)
+        {
+            OnPropertyChanged(nameof(ShowOuterIcon));
+            OnPropertyChanged(nameof(ShowOuterShortName));
+        }
+
+        partial void OnShortNameChanged(string value)
+        {
+            OnPropertyChanged(nameof(OuterShortGlyph));
+        }
+
+        public bool IsOuterIconOnly => SubmenuDisplayMode == RadialSubmenuDisplay.Icon;
+
+        // A lone icon or fallback glyph stays upright like the inner-ring glyph.
+        public double OuterContentRotation => IsOuterIconOnly ? 0 : TextRotation;
+
+        /// <summary>Auto: ikon jika ada. Text: tanpa ikon. Icon: ikon jika ada.</summary>
+        public bool ShowOuterIcon =>
+            SubmenuDisplayMode != RadialSubmenuDisplay.Text && Icon != null;
+
+        /// <summary>
+        /// Auto: hanya saat tidak ada ikon. Text: selalu (teks saja). Icon: hanya
+        /// sebagai glyph fallback saat item tidak punya ikon.
+        /// </summary>
+        public bool ShowOuterShortName =>
+            SubmenuDisplayMode == RadialSubmenuDisplay.Text || Icon == null;
+
+        /// <summary>Auto/Text menampilkan nama lengkap; Icon tidak menampilkan teks.</summary>
+        public bool ShowOuterFullName =>
+            SubmenuDisplayMode != RadialSubmenuDisplay.Icon;
+
+        /// <summary>Glyph pendek fallback, tidak pernah kosong.</summary>
+        public string OuterShortGlyph =>
+            string.IsNullOrWhiteSpace(ShortName) ? "?" : ShortName;
 
     /// <summary>
     /// Generate short name from full name automatically.

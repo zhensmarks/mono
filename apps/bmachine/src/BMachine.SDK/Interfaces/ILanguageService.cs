@@ -8,10 +8,14 @@ public interface ILanguageService : INotifyPropertyChanged
     CultureInfo CurrentLanguage { get; }
     IReadOnlyList<CultureInfo> AvailableLanguages { get; }
     
-    // Get string by key
+    // Get curated copy by stable key; optional fallback supports a readable preview if wiring is partial.
     string GetString(string key);
+    string GetString(string key, string? fallback);
+    string Format(string key, params object?[] args);
+    string FormatCount(string key, long count);
+    string FormatNumber(double value);
     
-    // Indexer for easier binding
+    // Indexer for direct XAML binding; raise Item[] on locale change.
     string this[string key] { get; }
 
     Task InitializeAsync();

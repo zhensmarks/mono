@@ -1,0 +1,266 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:face="using:BMachine.UI.Controls"
+        xmlns:appearance="using:BMachine.UI.Services">
+    <!-- Theme-gated native controls and decorative faces. Density, commands and
+         ghost/icon/chrome/stat controls remain owned by the base design system.
+         Gate each family directly so detached popup roots also follow live changes.
+         Dynamic resources avoid App startup forward references. No timers/effects. -->
+    <Style Selector="Button, RadioButton, TabItem, ListBoxItem, TextBox, ComboBox, AutoCompleteBox, NumericUpDown, Border.card, Border.cardSm, Border.Card, FlyoutPresenter, MenuFlyoutPresenter, ContextMenu, ToolTip">
+        <Setter Property="appearance:ApplicationAppearance.SakugaActive" Value="{DynamicResource SakugaEnabled}"/>
+    </Style>
+    <Style Selector="Button.primary[(appearance|ApplicationAppearance.SakugaActive)=True], Button.Action[(appearance|ApplicationAppearance.SakugaActive)=True], Button.secondary[(appearance|ApplicationAppearance.SakugaActive)=True], Button.Muted[(appearance|ApplicationAppearance.SakugaActive)=True], Button.accent[(appearance|ApplicationAppearance.SakugaActive)=True], Button.Accent[(appearance|ApplicationAppearance.SakugaActive)=True], Button.danger[(appearance|ApplicationAppearance.SakugaActive)=True], Button.Warn[(appearance|ApplicationAppearance.SakugaActive)=True], Button.docTool[(appearance|ApplicationAppearance.SakugaActive)=True]">
+        <Setter Property="FontWeight" Value="ExtraBold"/>
+        <Setter Property="FontStyle" Value="Italic"/>
+        <Setter Property="BorderThickness" Value="{DynamicResource ApplicationControlOutline}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderDefaultBrush}"/>
+    </Style>
+    <Style Selector="Button.primary[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ ContentPresenter#PART_ContentPresenter, Button.Action[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ ContentPresenter#PART_ContentPresenter, Button.secondary[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ ContentPresenter#PART_ContentPresenter, Button.Muted[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ ContentPresenter#PART_ContentPresenter, Button.accent[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ ContentPresenter#PART_ContentPresenter, Button.Accent[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ ContentPresenter#PART_ContentPresenter, Button.danger[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ ContentPresenter#PART_ContentPresenter, Button.Warn[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ ContentPresenter#PART_ContentPresenter, Button.docTool[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="BorderThickness" Value="{DynamicResource ApplicationControlOutline}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderDefaultBrush}"/>
+        <Setter Property="BoxShadow" Value="{DynamicResource SakugaButtonShadow}"/>
+    </Style>
+    <Style Selector="Button.primary[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.Action[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.secondary[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.Muted[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.accent[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.Accent[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.danger[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.Warn[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.docTool[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="BoxShadow" Value="{DynamicResource SakugaButtonPressedShadow}"/>
+    </Style>
+    <Style Selector="Button.primary[(appearance|ApplicationAppearance.SakugaActive)=True]:focus-visible /template/ ContentPresenter#PART_ContentPresenter, Button.Action[(appearance|ApplicationAppearance.SakugaActive)=True]:focus-visible /template/ ContentPresenter#PART_ContentPresenter, Button.secondary[(appearance|ApplicationAppearance.SakugaActive)=True]:focus-visible /template/ ContentPresenter#PART_ContentPresenter, Button.Muted[(appearance|ApplicationAppearance.SakugaActive)=True]:focus-visible /template/ ContentPresenter#PART_ContentPresenter, Button.accent[(appearance|ApplicationAppearance.SakugaActive)=True]:focus-visible /template/ ContentPresenter#PART_ContentPresenter, Button.Accent[(appearance|ApplicationAppearance.SakugaActive)=True]:focus-visible /template/ ContentPresenter#PART_ContentPresenter, Button.danger[(appearance|ApplicationAppearance.SakugaActive)=True]:focus-visible /template/ ContentPresenter#PART_ContentPresenter, Button.Warn[(appearance|ApplicationAppearance.SakugaActive)=True]:focus-visible /template/ ContentPresenter#PART_ContentPresenter, Button.docTool[(appearance|ApplicationAppearance.SakugaActive)=True]:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderFocusBrush}"/>
+    </Style>
+    <Style Selector="Button.primary[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_Border, Button.Action[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_Border, Button.secondary[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_Border, Button.Muted[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_Border, Button.accent[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_Border, Button.Accent[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_Border, Button.danger[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_Border, Button.Warn[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_Border, Button.docTool[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_Border">
+        <Setter Property="BorderThickness" Value="{DynamicResource ApplicationControlOutline}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderDefaultBrush}"/>
+        <Setter Property="BoxShadow" Value="{DynamicResource SakugaButtonShadow}"/>
+    </Style>
+    <Style Selector="Button.primary[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#PART_Border, Button.Action[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#PART_Border, Button.secondary[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#PART_Border, Button.Muted[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#PART_Border, Button.accent[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#PART_Border, Button.Accent[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#PART_Border, Button.danger[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#PART_Border, Button.Warn[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#PART_Border, Button.docTool[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#PART_Border">
+        <Setter Property="BoxShadow" Value="{DynamicResource SakugaButtonPressedShadow}"/>
+    </Style>
+    <Style Selector="Button.primary[(appearance|ApplicationAppearance.SakugaActive)=True]:focus-visible /template/ Border#PART_Border, Button.Action[(appearance|ApplicationAppearance.SakugaActive)=True]:focus-visible /template/ Border#PART_Border, Button.secondary[(appearance|ApplicationAppearance.SakugaActive)=True]:focus-visible /template/ Border#PART_Border, Button.Muted[(appearance|ApplicationAppearance.SakugaActive)=True]:focus-visible /template/ Border#PART_Border, Button.accent[(appearance|ApplicationAppearance.SakugaActive)=True]:focus-visible /template/ Border#PART_Border, Button.Accent[(appearance|ApplicationAppearance.SakugaActive)=True]:focus-visible /template/ Border#PART_Border, Button.danger[(appearance|ApplicationAppearance.SakugaActive)=True]:focus-visible /template/ Border#PART_Border, Button.Warn[(appearance|ApplicationAppearance.SakugaActive)=True]:focus-visible /template/ Border#PART_Border, Button.docTool[(appearance|ApplicationAppearance.SakugaActive)=True]:focus-visible /template/ Border#PART_Border">
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderFocusBrush}"/>
+    </Style>
+    <Style Selector="TextBox[(appearance|ApplicationAppearance.SakugaActive)=True], ComboBox[(appearance|ApplicationAppearance.SakugaActive)=True], AutoCompleteBox[(appearance|ApplicationAppearance.SakugaActive)=True], NumericUpDown[(appearance|ApplicationAppearance.SakugaActive)=True]">
+        <Setter Property="BorderThickness" Value="{DynamicResource ApplicationControlOutline}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderDefaultBrush}"/>
+    </Style>
+    <Style Selector="Border.card[(appearance|ApplicationAppearance.SakugaActive)=True], Border.cardSm[(appearance|ApplicationAppearance.SakugaActive)=True], Border.Card[(appearance|ApplicationAppearance.SakugaActive)=True]">
+        <Setter Property="BorderThickness" Value="{DynamicResource ApplicationCardOutline}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}"/>
+        <Setter Property="BoxShadow" Value="{DynamicResource ApplicationSurfaceShadow}"/>
+    </Style>
+    <Style Selector="FlyoutPresenter[(appearance|ApplicationAppearance.SakugaActive)=True], MenuFlyoutPresenter[(appearance|ApplicationAppearance.SakugaActive)=True], ContextMenu[(appearance|ApplicationAppearance.SakugaActive)=True]">
+        <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        <Setter Property="BorderThickness" Value="{DynamicResource ApplicationCardOutline}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderDefaultBrush}"/>
+        <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}"/>
+    </Style>
+    <Style Selector="FlyoutPresenter[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border, MenuFlyoutPresenter[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border, ContextMenu[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border">
+        <Setter Property="BoxShadow" Value="{DynamicResource ApplicationSurfaceShadow}"/>
+    </Style>
+    <Style Selector="ToolTip[(appearance|ApplicationAppearance.SakugaActive)=True]">
+        <Setter Property="Background" Value="{DynamicResource SakugaPaperBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="BorderThickness" Value="{DynamicResource ApplicationControlOutline}"/>
+        <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}"/>
+    </Style>
+    <!-- Danger retains its semantic red outline rather than the neutral manga ink. -->
+    <Style Selector="Button.danger[(appearance|ApplicationAppearance.SakugaActive)=True], Button.Warn[(appearance|ApplicationAppearance.SakugaActive)=True]">
+        <Setter Property="BorderBrush" Value="{DynamicResource ButtonDangerBorderBrush}"/>
+    </Style>
+    <Style Selector="Button.danger[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ ContentPresenter#PART_ContentPresenter, Button.Warn[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="BorderBrush" Value="{DynamicResource ButtonDangerBorderBrush}"/>
+    </Style>
+    <Style Selector="Button.danger[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_Border, Button.Warn[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_Border">
+        <Setter Property="BorderBrush" Value="{DynamicResource ButtonDangerBorderBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True], RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True], RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True], RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True], TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]">
+        <Setter Property="FontStyle" Value="Italic"/>
+        <Setter Property="FontWeight" Value="ExtraBold"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="BorderThickness" Value="{DynamicResource ApplicationControlOutline}"/>
+        <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}"/>
+        <Setter Property="Foreground" Value="{DynamicResource SakugaInkBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True]:checked"><Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/></Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover"><Setter Property="Background" Value="{DynamicResource BgHoverBrush}"/></Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_Root, RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked /template/ Border#PART_Root, RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:focus /template/ Border#PART_Root, RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:focus /template/ Border#PART_Root">
+        <Setter Property="BorderBrush" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="BorderThickness" Value="{DynamicResource ApplicationControlOutline}"/>
+        <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked /template/ Border#PART_Indicator">
+        <Setter Property="Background" Value="{DynamicResource AccentColorBrush}"/>
+    </Style>
+    <Style Selector="ListBoxItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected /template/ Border">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+    </Style>
+    <Style Selector="Button[(appearance|ApplicationAppearance.SakugaActive)=True]:not(.ghost):not(.ghostIcon):not(.StatBtn):not(.statWindowBtn):not(.WindowClose):not(.PanelClose)">
+        <Setter Property="FontStyle" Value="Italic"/>
+        <Setter Property="FontWeight" Value="ExtraBold"/>
+    </Style>
+    <!-- A single reaction owner per family; keep native input, validation and popup contracts. -->
+    <Style Selector="ToggleButton.Switch, CheckBox, Expander"><Setter Property="appearance:ApplicationAppearance.SakugaActive" Value="{DynamicResource SakugaEnabled}"/></Style>
+    <Style Selector="ToggleButton.Switch[(appearance|ApplicationAppearance.SakugaActive)=True]">
+        <Setter Property="Template"><ControlTemplate>
+            <Grid ColumnDefinitions="Auto,*" Background="Transparent">
+                <Border Name="SwitchFocusRing" Background="Transparent" CornerRadius="12" VerticalAlignment="Center"><face:SakugaControlMark Name="PaintedSwitch" Width="44" Height="24"/></Border>
+                <ContentPresenter Name="PART_ContentPresenter" Grid.Column="1" Margin="6,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="True" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"/>
+            </Grid>
+        </ControlTemplate></Setter>
+    </Style>
+    <Style Selector="CheckBox[(appearance|ApplicationAppearance.SakugaActive)=True]">
+        <Setter Property="face:SakugaWebInteraction.Enabled" Value="False"/>
+        <Setter Property="Template"><ControlTemplate>
+            <Grid ColumnDefinitions="Auto,*" Background="Transparent" Margin="{TemplateBinding Padding}">
+                <face:SakugaControlMark Name="InkCheck" Width="19" Height="19" VerticalAlignment="Center"/>
+                <ContentPresenter Name="PART_ContentPresenter" Grid.Column="1" Margin="6,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="True" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"/>
+            </Grid>
+        </ControlTemplate></Setter>
+    </Style>
+    <Style Selector="TextBox[(appearance|ApplicationAppearance.SakugaActive)=True], Expander[(appearance|ApplicationAppearance.SakugaActive)=True]"><Setter Property="face:SakugaWebInteraction.Enabled" Value="False"/></Style>
+    <Style Selector="ComboBox[(appearance|ApplicationAppearance.SakugaActive)=True]"><Setter Property="face:SakugaPopupInteraction.Enabled" Value="False"/></Style>
+    <Style Selector="Button.Muted[(appearance|ApplicationAppearance.SakugaActive)=True]:not(.sakugaCopy), Button.secondary[(appearance|ApplicationAppearance.SakugaActive)=True]:not(.sakugaCopy), Button.Cancel[(appearance|ApplicationAppearance.SakugaActive)=True], Button[IsCancel=True][(appearance|ApplicationAppearance.SakugaActive)=True]">
+        <Setter Property="face:SakugaInteraction.Enabled" Value="False"/>
+        <Setter Property="face:SakugaControlBeat.Enabled" Value="True"/>
+        <Setter Property="Background" Value="{DynamicResource SakugaPaperBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource SakugaShadowBrush}"/>
+        <Setter Property="CornerRadius" Value="6"/>
+    </Style>
+    <Style Selector="Button.primary[(appearance|ApplicationAppearance.SakugaActive)=True], Button.Primary[(appearance|ApplicationAppearance.SakugaActive)=True], Button.Action[(appearance|ApplicationAppearance.SakugaActive)=True]">
+        <Setter Property="Background" Value="{DynamicResource SakugaPaperBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="CornerRadius" Value="6"/>
+    </Style>
+    <Style Selector="Button.primary[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ ContentPresenter#PART_ContentPresenter, Button.Primary[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ ContentPresenter#PART_ContentPresenter, Button.Action[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SakugaPaperBrush}"/><Setter Property="Foreground" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource SakugaInkBrush}"/><Setter Property="CornerRadius" Value="6"/>
+    </Style>
+    <Style Selector="Button.secondary[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ ContentPresenter#PART_ContentPresenter, Button.Muted[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SakugaPaperBrush}"/><Setter Property="Foreground" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource SakugaShadowBrush}"/><Setter Property="CornerRadius" Value="6"/>
+    </Style>
+    <Style Selector="Button.primary[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.Primary[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.Action[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource SakugaPaperBrush}"/>
+    </Style>
+    <Style Selector="TextBox[(appearance|ApplicationAppearance.SakugaActive)=True], ComboBox[(appearance|ApplicationAppearance.SakugaActive)=True], AutoCompleteBox[(appearance|ApplicationAppearance.SakugaActive)=True], Expander[(appearance|ApplicationAppearance.SakugaActive)=True]"><Setter Property="face:SakugaControlBeat.Enabled" Value="True"/></Style>
+    <Style Selector="TextBox[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_BorderElement">
+        <Setter Property="CornerRadius" Value="6"/><Setter Property="BoxShadow" Value="{DynamicResource SakugaButtonShadow}"/>
+    </Style>
+    <Style Selector="TextBox[(appearance|ApplicationAppearance.SakugaActive)=True]:focus /template/ Border#PART_BorderElement">
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderFocusBrush}"/><Setter Property="BorderThickness" Value="2,2,2,3"/>
+    </Style>
+    <Style Selector="AutoCompleteBox[(appearance|ApplicationAppearance.SakugaActive)=True]:focus-within /template/ TextBox">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+    </Style>
+    <Style Selector="AutoCompleteBox[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ ListBox, Expander[(appearance|ApplicationAppearance.SakugaActive)=True]"><Setter Property="BorderThickness" Value="2"/><Setter Property="BorderBrush" Value="{DynamicResource SakugaInkBrush}"/><Setter Property="CornerRadius" Value="8"/></Style>
+    <Style Selector="ToolTip[(appearance|ApplicationAppearance.SakugaActive)=True]"><Setter Property="Template"><ControlTemplate>
+        <Grid RowDefinitions="6,Auto" IsHitTestVisible="False">
+            <Border Grid.Row="1" CornerRadius="9" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" BoxShadow="{DynamicResource SakugaButtonShadow}">
+                <ContentPresenter Name="PART_ContentPresenter" Margin="{TemplateBinding Padding}" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"/>
+            </Border>
+            <Path Name="SpeechTail" Grid.RowSpan="2" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12,0,0,0" Data="M0 8 L3 1 L12 8" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="2" Fill="{TemplateBinding Background}"/>
+        </Grid>
+    </ControlTemplate></Setter></Style>
+    <Style Selector="ToggleButton.Switch[(appearance|ApplicationAppearance.SakugaActive)=True]:focus-visible /template/ Border#SwitchFocusRing"><Setter Property="BorderBrush" Value="{DynamicResource BorderFocusBrush}"/><Setter Property="BorderThickness" Value="1"/></Style>
+    <Style Selector="Button.primary[(appearance|ApplicationAppearance.SakugaActive)=True], Button.Primary[(appearance|ApplicationAppearance.SakugaActive)=True], Button.Action[(appearance|ApplicationAppearance.SakugaActive)=True]"><Setter Property="face:SakugaControlBeat.Enabled" Value="True"/></Style>
+    <Style Selector="Button.sakugaImpactFrame[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource SakugaInkBrush}"/><Setter Property="Foreground" Value="{DynamicResource SakugaPaperBrush}"/><Setter Property="BoxShadow" Value="{DynamicResource SakugaButtonPressedShadow}"/></Style>
+    <!-- Cape-Whip header adaptation: upstream is a 256x48 card with r14,
+         inset label + open chevron, not Katana's capsule. At desktop density use
+         r8, an opaque paper face and a quiet tinted open header. Native popup
+         selection stays native; this is not the upstream inline cape animation. -->
+    <Style Selector="ComboBox[(appearance|ApplicationAppearance.SakugaActive)=True]">
+        <Setter Property="face:SakugaSelectCurl.Enabled" Value="True"/>
+        <Setter Property="CornerRadius" Value="8"/>
+        <Setter Property="Padding" Value="12,0,8,0"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="Foreground" Value="{DynamicResource SakugaInkBrush}"/>
+    </Style>
+    <!-- Semi 11.2.0 paints the trigger on Background, with separate selection and glyph parts.
+         Style the parts, not a replacement template: native clear, validation and popup still work. -->
+    <Style Selector="ComboBox[(appearance|ApplicationAppearance.SakugaActive)=True]:not(:disabled) /template/ ContentPresenter#ContentPresenter">
+        <Setter Property="Foreground" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+    </Style>
+    <!-- Plain selection labels get their own TextBlock; the base text style would otherwise win over inheritance. -->
+    <Style Selector="ComboBox[(appearance|ApplicationAppearance.SakugaActive)=True]:not(:disabled) /template/ ContentPresenter#ContentPresenter TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+    </Style>
+    <Style Selector="ComboBox[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ PathIcon#DropDownGlyph">
+        <!-- Cape-Whip's open chevron, expressed as a crisp filled ribbon for PathIcon. -->
+        <Setter Property="Data" Value="M0 0 L6 5 L12 0 L12 3 L6 8 L0 3 Z"/>
+        <Setter Property="Width" Value="12"/>
+        <Setter Property="Height" Value="8"/>
+        <Setter Property="Margin" Value="0,0,12,0"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="RenderTransformOrigin" Value="50%,50%"/>
+    </Style>
+    <Style Selector="ComboBox[(appearance|ApplicationAppearance.SakugaActive)=True]:not(:disabled) /template/ PathIcon#DropDownGlyph">
+        <Setter Property="Foreground" Value="{DynamicResource SakugaInkBrush}"/>
+    </Style>
+    <Style Selector="ComboBox[(appearance|ApplicationAppearance.SakugaActive)=True]:dropdownopen /template/ PathIcon#DropDownGlyph">
+        <Setter Property="RenderTransform"><RotateTransform Angle="180"/></Setter>
+    </Style>
+    <!-- Fluent's trigger/popup variants use PART_* names. -->
+    <Style Selector="ComboBox[(appearance|ApplicationAppearance.SakugaActive)=True]:not(:error) /template/ Border#Background, ComboBox[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_BorderElement">
+        <Setter Property="CornerRadius" Value="8"/>
+        <Setter Property="Background" Value="{DynamicResource SakugaPaperBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="BorderThickness" Value="2"/>
+        <Setter Property="BoxShadow" Value="{DynamicResource SakugaButtonShadow}"/>
+    </Style>
+    <Style Selector="ComboBox[(appearance|ApplicationAppearance.SakugaActive)=True]:dropdownopen:not(:error) /template/ Border#Background, ComboBox[(appearance|ApplicationAppearance.SakugaActive)=True]:dropdownopen /template/ Border#PART_BorderElement, ComboBox[(appearance|ApplicationAppearance.SakugaActive)=True]:focus-visible:not(:error) /template/ Border#Background, ComboBox[(appearance|ApplicationAppearance.SakugaActive)=True]:focus-visible /template/ Border#PART_BorderElement">
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderFocusBrush}"/>
+    </Style>
+    <Style Selector="ComboBox[(appearance|ApplicationAppearance.SakugaActive)=True]:dropdownopen:not(:error) /template/ Border#Background">
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
+    </Style>
+    <Style Selector="ComboBox[(appearance|ApplicationAppearance.SakugaActive)=True]:disabled /template/ Border#Background">
+        <Setter Property="Background" Value="{DynamicResource BgInputBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
+        <Setter Property="BoxShadow" Value="0 0 0 0 Transparent"/>
+    </Style>
+    <Style Selector="ComboBox[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PopupBorder, ComboBox[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_PopupBorder">
+        <Setter Property="CornerRadius" Value="8"/>
+        <Setter Property="Padding" Value="2"/>
+        <Setter Property="Background" Value="{DynamicResource SakugaPaperBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="BorderThickness" Value="2"/>
+        <Setter Property="BoxShadow" Value="{DynamicResource SakugaButtonShadow}"/>
+    </Style>
+    <Style Selector="ComboBox[(appearance|ApplicationAppearance.SakugaActive)=True] ComboBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="BorderBrush" Value="{DynamicResource PanelDividerBrush}"/>
+        <Setter Property="BorderThickness" Value="0,0,0,1"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+    </Style>
+    <Style Selector="Expander[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ ToggleButton"><Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/><Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/><Setter Property="FontWeight" Value="Bold"/></Style>
+    <!-- The owner already supplies the input's minimum height. Reapplying the
+         standalone 36-DIP TextBox floor inside a compact autocomplete clips the
+         top/bottom outline even when the centered glyph itself still fits. -->
+    <Style Selector="AutoCompleteBox[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ TextBox">
+        <Setter Property="MinHeight" Value="0"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <!-- Keep compact dimensions: only the template's decorative padding yields to
+         the selected font's line metrics. Never change owner Height/MinHeight. -->
+    <Style Selector="Button[(appearance|ApplicationAppearance.SakugaActive)=True]:not(.ghost):not(.ghostIcon):not(.StatBtn):not(.statWindowBtn):not(.WindowClose):not(.PanelClose) /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="Padding">
+            <MultiBinding Converter="{x:Static face:SakugaTextPadding.Instance}">
+                <Binding Path="Padding" RelativeSource="{RelativeSource TemplatedParent}"/>
+                <Binding Path="Bounds" RelativeSource="{RelativeSource TemplatedParent}"/>
+                <Binding Path="BorderThickness" RelativeSource="{RelativeSource Self}"/>
+                <Binding Path="FontFamily" RelativeSource="{RelativeSource TemplatedParent}"/>
+                <Binding Path="FontSize" RelativeSource="{RelativeSource TemplatedParent}"/>
+                <Binding Path="FontStyle" RelativeSource="{RelativeSource TemplatedParent}"/>
+                <Binding Path="FontWeight" RelativeSource="{RelativeSource TemplatedParent}"/>
+            </MultiBinding>
+        </Setter>
+    </Style>
+    <StyleInclude Source="avares://BMachine.UI/Styles/SakugaStepper.axaml"/>
+    <StyleInclude Source="avares://BMachine.UI/Styles/SakugaNavigation.axaml"/>
+</Styles>

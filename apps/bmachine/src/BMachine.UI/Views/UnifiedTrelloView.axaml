@@ -1,5 +1,5 @@
-<UserControl xmlns="https://github.com/avaloniaui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+﻿<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:loc="using:BMachine.UI.Localization" xmlns:appearance="using:BMachine.UI.Services"
              xmlns:vm="using:BMachine.UI.ViewModels"
              xmlns:models="using:BMachine.UI.Models"
              xmlns:controls="using:BMachine.UI.Controls"
@@ -8,7 +8,70 @@
              x:Class="BMachine.UI.Views.UnifiedTrelloView"
              x:DataType="vm:UnifiedTrelloViewModel"
              Background="{DynamicResource AppBackgroundBrush}">
-             
+
+    <UserControl.Styles>
+        <!-- Only the selection toolbar owns these overrides; tabs keep their navigation face. -->
+        <Style Selector="Border.bulkToolbar">
+            <Setter Property="Padding" Value="{DynamicResource SpaceMd}"/>
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="BoxShadow" Value="0 4 16 0 #30000000, 0 0 0 1 #10FFFFFF inset"/>
+        </Style>
+        <Style Selector="Border.bulkToolbar:not(.sakuga) PathIcon.bulkUnlinkIcon"><Setter Property="Foreground" Value="{DynamicResource ButtonDangerForegroundBrush}"/></Style>
+        <Style Selector="Border.bulkToolbar.sakuga">
+            <Setter Property="Background" Value="{DynamicResource SakugaPaperBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource SakugaInkBrush}"/>
+            <Setter Property="BorderThickness" Value="{DynamicResource ApplicationControlOutline}"/>
+            <Setter Property="BoxShadow" Value="{DynamicResource SakugaButtonShadow}"/>
+            <Style Selector="^ Border.navigationSeparator"><Setter Property="IsVisible" Value="False"/></Style>
+            <Style Selector="^ ToggleButton.bulkSelect">
+                <Setter Property="Template">
+                    <ControlTemplate>
+                        <Border Name="SelectFace" Background="Transparent" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Padding="3,0">
+                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                <Border Name="CheckFace" Width="17" Height="17" Background="{DynamicResource SakugaPaperBrush}"
+                                        BorderBrush="{DynamicResource SakugaInkBrush}" BorderThickness="2" CornerRadius="{DynamicResource RadiusXxs}">
+                                    <Path Name="CheckMark" Data="M 2 6 L 5 9 L 11 2" Stroke="{DynamicResource TextOnPrimaryBrush}" StrokeThickness="2"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="False"/>
+                                </Border>
+                                <TextBlock Text="{loc:Loc Key=trellolists.selection.all}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SakugaInkBrush}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                    </ControlTemplate>
+                </Setter>
+                <Style Selector="^:checked /template/ Border#CheckFace"><Setter Property="Background" Value="{DynamicResource AccentColorBrush}"/></Style>
+                <Style Selector="^:checked /template/ Path#CheckMark"><Setter Property="IsVisible" Value="True"/></Style>
+                <Style Selector="^:pointerover /template/ Border#SelectFace"><Setter Property="Background" Value="{DynamicResource BgHoverBrush}"/></Style>
+                <Style Selector="^:focus-visible /template/ Border#SelectFace"><Setter Property="BorderBrush" Value="{DynamicResource BorderFocusBrush}"/></Style>
+            </Style>
+            <Style Selector="^ Button /template/ ContentPresenter#PART_ContentPresenter">
+                <Setter Property="BoxShadow" Value="0 0 0 0 Transparent"/>
+                <Setter Property="BorderThickness" Value="1"/>
+            </Style>
+            <Style Selector="^ Button.bulkAcc /template/ ContentPresenter#PART_ContentPresenter">
+                <Setter Property="Background" Value="{DynamicResource ButtonPrimaryBackgroundBrush}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource ButtonPrimaryBackgroundBrush}"/>
+            </Style>
+            <Style Selector="^ Button.bulkAcc TextBlock"><Setter Property="Foreground" Value="{DynamicResource TextOnPrimaryBrush}"/></Style>
+            <Style Selector="^ Button.bulkAcc:pressed /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource SakugaInkBrush}"/></Style>
+            <Style Selector="^ Button.Muted /template/ ContentPresenter#PART_ContentPresenter">
+                <Setter Property="Background" Value="{DynamicResource BgHoverBrush}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
+            </Style>
+            <Style Selector="^ Button.danger /template/ ContentPresenter#PART_ContentPresenter">
+                <Setter Property="Background" Value="{DynamicResource SakugaPaperBrush}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
+            </Style>
+            <Style Selector="^ Button.danger TextBlock"><Setter Property="Foreground" Value="{DynamicResource AccentLateBrush}"/></Style>
+            <Style Selector="^ Button.danger PathIcon"><Setter Property="Foreground" Value="{DynamicResource AccentLateBrush}"/></Style>
+            <Style Selector="^ Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="BorderBrush" Value="{DynamicResource AccentLateBrush}"/></Style>
+            <Style Selector="^ Button.Muted:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="BorderBrush" Value="{DynamicResource BorderHoverBrush}"/></Style>
+            <Style Selector="^ Button.Muted:pressed /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource ButtonSecondaryPressedBrush}"/></Style>
+            <Style Selector="^ Button:focus-visible /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="BorderBrush" Value="{DynamicResource SakugaInkBrush}"/><Setter Property="BorderThickness" Value="2"/></Style>
+        </Style>
+    </UserControl.Styles>
+
     <Grid x:Name="Part_RootGrid" SizeChanged="OnRootGridSizeChanged">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
@@ -17,7 +80,7 @@
         </Grid.ColumnDefinitions>
         <GridSplitter x:Name="Part_DetailSplitter" Grid.Column="1" ResizeDirection="Columns" Background="Transparent" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                       IsVisible="{Binding ShouldShowPanelScreen}"
-                      ToolTip.Tip="Resize detail panel">
+                      ToolTip.Tip="{loc:Loc Key=trellolists.panel.resize}">
             <GridSplitter.Styles>
                 <Style Selector="GridSplitter:pointerover">
                     <Setter Property="Background" Value="{DynamicResource AccentColorBrush}"/>
@@ -25,42 +88,48 @@
                 </Style>
             </GridSplitter.Styles>
         </GridSplitter>
-        
-        
-        <!-- LEFT COLUMN / LIST SCREEN: Status + Tabs + Card List + Bottom (compact: hidden when panel open) -->
-        <Grid x:Name="Part_ListScreen" Grid.Column="0" IsVisible="{Binding IsListScreenVisible}">
+
+
+        <!-- LEFT COLUMN / LIST SCREEN: kartu rounded seperti dashboard/log panel -->
+        <Border x:Name="Part_ListCardBorder" Grid.Column="0" Margin="8,8,0,8"
+                Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource SeparatorBrush}"
+                BorderThickness="1" CornerRadius="{DynamicResource RadiusLg}" ClipToBounds="True">
+        <Grid x:Name="Part_ListScreen" IsVisible="{Binding IsListScreenVisible}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/> <!-- Status (top, window mode) -->
                 <RowDefinition Height="Auto"/> <!-- Tab & Header Popup Area -->
                 <RowDefinition Height="*"/>    <!-- Main Content List -->
                 <RowDefinition Height="Auto"/> <!-- Status (bottom, embedded mode) -->
             </Grid.RowDefinitions>
-        
+
         <!-- ROW 0: Top Status Bar (Window mode only) -->
         <Border Grid.Row="0" Margin="20,10,20,0" Padding="12,8" Background="{DynamicResource CardBackgroundBrush}" BorderThickness="1" BorderBrush="{DynamicResource SeparatorBrush}" CornerRadius="{DynamicResource RadiusMd}" IsVisible="{Binding IsNotEmbedded}">
             <Grid ColumnDefinitions="*, Auto">
-                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <!-- Status Dot of Active ViewModel -->
-                    <Ellipse Width="6" Height="6" VerticalAlignment="Center" ToolTip.Tip="{Binding ActiveViewModel.ConnectionStatusText, StringFormat='{}Status: {0}'}">
-                        <Ellipse.Styles>
-                            <Style Selector="Ellipse">
-                                <Setter Property="Fill" Value="{DynamicResource StatusDangerBrush}"/> <!-- Red (Offline) -->
-                            </Style>
-                            <Style Selector="Ellipse.online">
-                                <Setter Property="Fill" Value="{DynamicResource StatusSuccessBrush}"/> <!-- Green (Online) -->
-                            </Style>
-                        </Ellipse.Styles>
-                        <Classes.online>
-                            <Binding Path="ActiveViewModel.IsOnline"/>
-                        </Classes.online>
-                        <Ellipse.Transitions>
-                            <Transitions>
-                                <BrushTransition Property="Fill" Duration="0:0:0.3"/>
-                            </Transitions>
-                        </Ellipse.Transitions>
-                    </Ellipse>
-                    <TextBlock Text="{Binding ActiveViewModel.StatusMessage}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
-                </StackPanel>
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" VerticalAlignment="Center">
+                    <Panel>
+                        <Ellipse Classes="trelloConnectionDot" Width="6" Height="6" VerticalAlignment="Center" ToolTip.Tip="{Binding ActiveViewModel.ConnectionStatusText, StringFormat='{}Status: {0}'}">
+                            <Ellipse.Styles>
+                                <Style Selector="Ellipse">
+                                    <Setter Property="Fill" Value="{DynamicResource StatusDangerBrush}"/> <!-- Red (Offline) -->
+                                </Style>
+                                <Style Selector="Ellipse.online">
+                                    <Setter Property="Fill" Value="{DynamicResource StatusSuccessBrush}"/> <!-- Green (Online) -->
+                                </Style>
+                            </Ellipse.Styles>
+                            <Classes.online>
+                                <Binding Path="ActiveViewModel.IsOnline"/>
+                            </Classes.online>
+                            <Ellipse.Transitions>
+                                <Transitions>
+                                    <BrushTransition Property="Fill" Duration="0:0:0.3"/>
+                                </Transitions>
+                            </Ellipse.Transitions>
+                        </Ellipse>
+                        <!-- Keep the native dot only. A missing status-face template falls back
+                             through App.ViewLocator and creates a second full card list here. -->
+                    </Panel>
+                    <TextBlock Grid.Column="1" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ActiveViewModel.StatusMessage}" Text="{Binding ActiveViewModel.StatusMessage}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                </Grid>
 
 
                 <!-- Action Toolbar (Top Right) -->
@@ -71,15 +140,15 @@
                     <Button Command="{Binding AddManualCardCommand}"
                             IsVisible="{Binding IsEditingSelected}"
                             Classes="ghostIcon" Background="Transparent" BorderThickness="0" Padding="8" CornerRadius="{DynamicResource RadiusMd}" Cursor="Hand"
-                            ToolTip.Tip="Add Manual Cards">
+                            ToolTip.Tip="{loc:Loc Key=trellolists.action.addManual}">
                         <PathIcon Data="{StaticResource IconPlus}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
                     </Button>
 
                     <!-- Refresh Icon -->
-                    <Button Command="{Binding RefreshActiveListCommand}"
+                    <Button x:Name="Part_TopRefresh" controls:SakugaInteraction.Enabled="False" Command="{Binding RefreshActiveListCommand}"
                             IsEnabled="{Binding !ActiveViewModel.IsRefreshing}"
                             Classes="ghostIcon" Background="Transparent" BorderThickness="0" Padding="8" CornerRadius="{DynamicResource RadiusMd}" Cursor="Hand"
-                            ToolTip.Tip="Refresh Data">
+                            ToolTip.Tip="{loc:Loc Key=trellolists.action.refresh}">
                         <PathIcon Data="{StaticResource IconRefresh}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
                     </Button>
                 </StackPanel>
@@ -88,52 +157,52 @@
         </Border>
 
         <!-- ROW 1: Tabs & Header Area -->
-        <Panel Grid.Row="1" Margin="20,10,20,10">
-            
+        <StackPanel Grid.Row="1">
+        <Panel Margin="{DynamicResource TrelloBulkHeaderMargin}">
+
             <!-- Trello Board Tabs - card bordered, no icon (sesuai editing list yang benar) -->
-            <Border Background="{DynamicResource CardBackgroundBrush}"
+            <Border Classes="outlinedNavigation" Background="{DynamicResource CardBackgroundBrush}"
                     BorderBrush="{DynamicResource NavigationDividerBrush}" BorderThickness="1"
                     CornerRadius="{DynamicResource RadiusMd}"
                     Padding="4"
                     HorizontalAlignment="Center"
-                    Margin="0,0,0,10"
+                    Margin="{DynamicResource TrelloBulkNavigationMargin}"
                     IsVisible="{Binding !ActiveViewModel.HasSelectedCards}">
                 <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                     <!-- EDITING Tab -->
                     <RadioButton Classes="TrelloBoardTab CompactTab" GroupName="TrelloBoardTabs" IsChecked="{Binding IsEditingSelected}" Command="{Binding SwitchToEditingCommand}">
-                        <TextBlock Text="EDITING" Classes="navLabel" VerticalAlignment="Center"/>
+                        <TextBlock Text="{loc:Loc Key=trellolists.tab.editing}" Classes="navLabel" VerticalAlignment="Center"/>
                     </RadioButton>
                     <!-- REVISI Tab -->
                     <RadioButton Classes="TrelloBoardTab CompactTab" GroupName="TrelloBoardTabs" IsChecked="{Binding IsRevisionSelected}" Command="{Binding SwitchToRevisionCommand}">
-                        <TextBlock Text="REVISI" Classes="navLabel" VerticalAlignment="Center"/>
+                        <TextBlock Text="{loc:Loc Key=trellolists.tab.revision}" Classes="navLabel" VerticalAlignment="Center"/>
                     </RadioButton>
                     <!-- SUSULAN Tab -->
                     <RadioButton Classes="TrelloBoardTab CompactTab" GroupName="TrelloBoardTabs" IsChecked="{Binding IsLateSelected}" Command="{Binding SwitchToLateCommand}">
-                        <TextBlock Text="SUSULAN" Classes="navLabel" VerticalAlignment="Center"/>
+                        <TextBlock Text="{loc:Loc Key=trellolists.tab.late}" Classes="navLabel" VerticalAlignment="Center"/>
                     </RadioButton>
                 </StackPanel>
             </Border>
 
              <!-- OVERLAY: Top Header Action Bar (Shows when cards are selected) -->
-             <Border Background="{DynamicResource CardBackgroundBrush}"
-                     BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1"
-                     CornerRadius="{DynamicResource RadiusMd}" HorizontalAlignment="Center" Padding="8,6"
+             <Border Classes="bulkToolbar" Classes.sakuga="{DynamicResource SakugaEnabled}"
+                     CornerRadius="{DynamicResource RadiusMd}" HorizontalAlignment="Center"
                      Margin="0,0,0,10"
                      IsVisible="{Binding ActiveViewModel.HasSelectedCards}"
-                     BoxShadow="0 4 16 0 #30000000, 0 0 0 1 #10FFFFFF inset" ZIndex="10">
+                     ZIndex="10">
                   <Border.Transitions>
                       <Transitions>
                           <DoubleTransition Property="Opacity" Duration="0:0:0.2"/>
                       </Transitions>
                   </Border.Transitions>
-                  <StackPanel Orientation="Horizontal" Spacing="10">
+                  <Grid ColumnDefinitions="Auto,Auto,Auto" ColumnSpacing="{DynamicResource TrelloBulkGroupGap}">
                       <!-- Left: Selection Info & Toggle -->
-                      <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                      <StackPanel Orientation="Horizontal" Spacing="{DynamicResource TrelloBulkSelectionGap}" VerticalAlignment="Center">
                           <!-- Select All / Deselect Toolbar Toggle -->
                           <ToggleButton IsChecked="{Binding ActiveViewModel.IsAllSelected, Mode=TwoWay}"
                                         Command="{Binding ActiveViewModel.ToggleSelectAllCardsCommand}"
-                                        Classes="Clear" Padding="4" Background="Transparent" 
-                                        CornerRadius="{DynamicResource RadiusSm}" Cursor="Hand" ToolTip.Tip="Select All">
+                                        Classes="Clear bulkSelect" Padding="4" Background="Transparent"
+                                        CornerRadius="{DynamicResource RadiusSm}" Cursor="Hand" ToolTip.Tip="{loc:Loc Key=trellolists.selection.all}">
                               <ToggleButton.Styles>
                                   <Style Selector="ToggleButton">
                                       <Setter Property="Transitions">
@@ -166,23 +235,23 @@
                               </ToggleButton.Styles>
                               <PathIcon Width="14" Height="14"/>
                           </ToggleButton>
-                          
-                          <TextBlock Text="{Binding ActiveViewModel.CardsSelectedCount, StringFormat='Terpilih: {0}'}" 
-                                     FontSize="12" FontWeight="SemiBold" 
+
+                          <TextBlock Text="{Binding ActiveViewModel.CardsSelectedCount, StringFormat='{}{0}'}"
+                                     FontSize="12" FontWeight="SemiBold"
                                      Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                       </StackPanel>
-                      
+
                       <!-- Divider -->
-                      <Border Classes="navigationSeparator"/>
-                      
+                      <Border Grid.Column="1" Classes="navigationSeparator"/>
+
                       <!-- Right: Batch Actions -->
-                       <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                             <!-- Batch Unlink for Manual Cards -->
                             <Button Command="{Binding ActiveViewModel.BatchUnlinkCommand}"
                                     IsVisible="{Binding ActiveViewModel.HasSelectedManualCards}"
-                                    ToolTip.Tip="Putus Tautan"
-                                    Classes="danger" Padding="8,4" CornerRadius="{DynamicResource RadiusSm}"
-                                    Cursor="Hand" FontSize="11" Height="24">
+                                    ToolTip.Tip="{loc:Loc Key=trellolists.action.unlink}"
+                                    Classes="danger" Padding="{DynamicResource TrelloBulkActionPadding}" CornerRadius="{DynamicResource RadiusSm}"
+                                    Cursor="Hand" FontSize="11" Height="32">
                                 <Button.Styles>
                                     <Style Selector="Button">
                                         <Setter Property="Transitions">
@@ -203,50 +272,61 @@
                                     </Style>
                                 </Button.Styles>
                                 <StackPanel Orientation="Horizontal" Spacing="4">
-                                    <PathIcon Data="{StaticResource IconTrash}" Width="14" Height="14" Foreground="{DynamicResource ButtonDangerForegroundBrush}"/>
-                                    <TextBlock Text="Unlink" FontWeight="SemiBold"/>
+                                    <PathIcon Classes="bulkUnlinkIcon" Data="{StaticResource IconTrash}" Width="14" Height="14"/>
+                                    <TextBlock Text="{loc:Loc Key=trellolists.action.unlink}" FontWeight="SemiBold"/>
                                 </StackPanel>
                             </Button>
-                                
-                                <!-- Batch ACC for Regular Cards -->
-                                <Button Classes="small" Command="{Binding ActiveViewModel.BatchAccCommand}"
-                                        IsVisible="{Binding ActiveViewModel.HasSelectedRegularCards}"
-                                        ToolTip.Tip="ACC Marketing"
-                                        Background="{DynamicResource AccentLowOpacityBrush}" BorderBrush="{DynamicResource AccentSubtleHoverBrush}" BorderThickness="1" 
-                                        Foreground="{DynamicResource StatusInfoBrush}" Padding="8,4" CornerRadius="{DynamicResource RadiusSm}" 
-                                        Cursor="Hand" FontSize="11" Height="24">
-                                    <Button.Styles>
-                                        <Style Selector="Button">
-                                            <Setter Property="Transitions">
-                                                <Transitions>
-                                                    <BrushTransition Property="Background" Duration="0:0:0.15"/>
-                                                    <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.15"/>
-                                                </Transitions>
-                                            </Setter>
-                                        </Style>
-                                        <Style Selector="Button:pointerover">
-                                            <Setter Property="Background" Value="#280078D7"/>
-                                            <Setter Property="RenderTransform" Value="scale(1.02)"/>
-                                        </Style>
-                                        <Style Selector="Button:pressed">
-                                            <Setter Property="RenderTransform" Value="scale(0.98)"/>
-                                        </Style>
-                                    </Button.Styles>
-                                    <TextBlock Text="ACC" FontWeight="SemiBold"/>
-                                </Button>
+
+                            <!-- Batch ACC for Regular Cards -->
+                            <Button Classes="small primary bulkAcc" Command="{Binding ActiveViewModel.BatchAccCommand}"
+                                    IsVisible="{Binding ActiveViewModel.HasSelectedRegularCards}" ToolTip.Tip="{loc:Loc Key=trellocards.acc.marketing}"
+                                    Padding="{DynamicResource TrelloBulkActionPadding}" Cursor="Hand" FontSize="11" Height="32">
+                                <Button.Styles>
+                                    <Style Selector="Button[(appearance|ApplicationAppearance.SakugaActive)=False]">
+                                        <Setter Property="Background" Value="{DynamicResource AccentLowOpacityBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentSubtleHoverBrush}"/>
+                                        <Setter Property="BorderThickness" Value="1"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource StatusInfoBrush}"/>
+                                        <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}"/>
+                                    </Style>
+                                    <Style Selector="Button">
+                                        <Setter Property="Transitions">
+                                            <Transitions>
+                                                <BrushTransition Property="Background" Duration="0:0:0.15"/>
+                                                <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.15"/>
+                                            </Transitions>
+                                        </Setter>
+                                    </Style>
+                                    <Style Selector="Button:pointerover">
+                                        <Setter Property="RenderTransform" Value="scale(1.02)"/>
+                                    </Style>
+                                    <Style Selector="Button[(appearance|ApplicationAppearance.SakugaActive)=False]:pointerover">
+                                        <Setter Property="Background" Value="#280078D7"/>
+                                    </Style>
+                                    <Style Selector="Button:pressed">
+                                        <Setter Property="RenderTransform" Value="scale(0.98)"/>
+                                    </Style>
+                                </Button.Styles>
+                                <TextBlock Text="ACC"/>
+                            </Button>
 
                             <Button Command="{Binding ActiveViewModel.ShowBatchMovePanelCommand}"
-                                    ToolTip.Tip="Pindah Massal"
+                                    ToolTip.Tip="{loc:Loc Key=trellolists.action.batchMove.help}"
                                     IsEnabled="{Binding ActiveViewModel.IsOnline}"
-                                    Classes="Muted" Height="32" Padding="12,0" CornerRadius="{DynamicResource RadiusSm}" 
+                                    Classes="Muted" Height="32" Padding="{DynamicResource TrelloBulkMovePadding}" CornerRadius="{DynamicResource RadiusSm}"
                                     Cursor="Hand" FontSize="12">
-                                <TextBlock Text="Move" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{loc:Loc Key=trellolists.action.move}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                             </Button>
                        </StackPanel>
-                  </StackPanel>
+                  </Grid>
              </Border>
-            
+
         </Panel>
+
+        <views:TrelloPullHeader x:Name="Part_PullHeader" IsVisible="{DynamicResource SakugaEnabled}"
+            IsEnabled="{Binding !ActiveViewModel.IsRefreshing}" IsRefreshing="{Binding ActiveViewModel.IsRefreshing}" Command="{Binding RefreshActiveListCommand}"
+            Cursor="Hand" ToolTip.Tip="{loc:Loc Key=trellolists.action.pullRefresh}"/>
+        </StackPanel>
 
         <!-- ROW 2: Dynamic Content Area -->
         <ContentControl Grid.Row="2" Content="{Binding ActiveViewModel}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
@@ -264,37 +344,42 @@
         </ContentControl>
 
         <!-- Loading Bar (thin, at top of content area) -->
-        <ProgressBar Grid.Row="2" VerticalAlignment="Top" ZIndex="5"
+        <Panel Grid.Row="2" VerticalAlignment="Top" ZIndex="5" IsVisible="{Binding !#Part_PullHeader.IsVisible}">
+        <ProgressBar x:Name="Part_RefreshLine" VerticalAlignment="Top"
                      IsIndeterminate="True"
                      IsVisible="{Binding ActiveViewModel.IsRefreshing}"
                      Height="2" Margin="0"
                      Foreground="{DynamicResource AccentColorBrush}"/>
+        </Panel>
 
         <!-- ROW 3: Bottom Status Bar (Embedded/Dashboard mode only) -->
-        <Border Grid.Row="3" Margin="20,10,20,10" Padding="12,8" Background="{DynamicResource AppBackgroundBrush}" BorderThickness="1" BorderBrush="{DynamicResource SeparatorBrush}" CornerRadius="{DynamicResource RadiusXl}" IsVisible="{Binding IsEmbedded}">
+        <Border Grid.Row="3" Margin="20,10,20,10" Padding="12,8" Background="{DynamicResource CardBackgroundBrush}" BorderThickness="1" BorderBrush="{DynamicResource SeparatorBrush}" CornerRadius="{DynamicResource RadiusXl}" IsVisible="{Binding IsEmbedded}">
             <Grid ColumnDefinitions="*, Auto">
-                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <!-- Status Dot -->
-                    <Ellipse Width="6" Height="6" VerticalAlignment="Center" ToolTip.Tip="{Binding ActiveViewModel.ConnectionStatusText, StringFormat='{}Status: {0}'}">
-                        <Ellipse.Styles>
-                            <Style Selector="Ellipse">
-                                <Setter Property="Fill" Value="{DynamicResource StatusDangerBrush}"/>
-                            </Style>
-                            <Style Selector="Ellipse.online">
-                                <Setter Property="Fill" Value="{DynamicResource StatusSuccessBrush}"/>
-                            </Style>
-                        </Ellipse.Styles>
-                        <Classes.online>
-                            <Binding Path="ActiveViewModel.IsOnline"/>
-                        </Classes.online>
-                        <Ellipse.Transitions>
-                            <Transitions>
-                                <BrushTransition Property="Fill" Duration="0:0:0.3"/>
-                            </Transitions>
-                        </Ellipse.Transitions>
-                    </Ellipse>
-                    <TextBlock Text="{Binding ActiveViewModel.StatusMessage}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
-                </StackPanel>
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" VerticalAlignment="Center">
+                    <Panel>
+                        <Ellipse Classes="trelloConnectionDot" Width="6" Height="6" VerticalAlignment="Center" ToolTip.Tip="{Binding ActiveViewModel.ConnectionStatusText, StringFormat='{}Status: {0}'}">
+                            <Ellipse.Styles>
+                                <Style Selector="Ellipse">
+                                    <Setter Property="Fill" Value="{DynamicResource StatusDangerBrush}"/>
+                                </Style>
+                                <Style Selector="Ellipse.online">
+                                    <Setter Property="Fill" Value="{DynamicResource StatusSuccessBrush}"/>
+                                </Style>
+                            </Ellipse.Styles>
+                            <Classes.online>
+                                <Binding Path="ActiveViewModel.IsOnline"/>
+                            </Classes.online>
+                            <Ellipse.Transitions>
+                                <Transitions>
+                                    <BrushTransition Property="Fill" Duration="0:0:0.3"/>
+                                </Transitions>
+                            </Ellipse.Transitions>
+                        </Ellipse>
+                        <!-- Keep the native dot only. A missing status-face template falls back
+                             through App.ViewLocator and creates a second full card list here. -->
+                    </Panel>
+                    <TextBlock Grid.Column="1" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ActiveViewModel.StatusMessage}" Text="{Binding ActiveViewModel.StatusMessage}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                </Grid>
 
                 <!-- Action Toolbar (Bottom Right) -->
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
@@ -303,38 +388,40 @@
                     <Button Command="{Binding AddManualCardCommand}"
                             IsVisible="{Binding IsEditingSelected}"
                             Classes="ghostIcon" Background="Transparent" BorderThickness="0" Padding="8" CornerRadius="{DynamicResource RadiusMd}" Cursor="Hand"
-                            ToolTip.Tip="Add Manual Cards">
+                            ToolTip.Tip="{loc:Loc Key=trellolists.action.addManual}">
                         <PathIcon Data="{StaticResource IconPlus}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
                     </Button>
                     <!-- Refresh -->
-                    <Button Command="{Binding RefreshActiveListCommand}"
+                    <Button x:Name="Part_BottomRefresh" controls:SakugaInteraction.Enabled="False" Command="{Binding RefreshActiveListCommand}"
                             IsEnabled="{Binding !ActiveViewModel.IsRefreshing}"
                             Classes="ghostIcon" Background="Transparent" BorderThickness="0" Padding="8" CornerRadius="{DynamicResource RadiusMd}" Cursor="Hand"
-                            ToolTip.Tip="Refresh Data">
+                            ToolTip.Tip="{loc:Loc Key=trellolists.action.refresh}">
                         <PathIcon Data="{StaticResource IconRefresh}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
                     </Button>
                 </StackPanel>
             </Grid>
         </Border>
 
-        </Grid> <!-- End LEFT column -->
+        </Grid>
+        </Border> <!-- End LEFT column -->
 
         <!-- RIGHT COLUMN / PANEL SCREEN: Detail and side panel host -->
         <Grid x:Name="Part_RightColumnContainer" Grid.Column="2" IsVisible="{Binding IsPanelScreenVisible}">
             <Grid x:Name="Part_PanelContent">
         <Border x:Name="Part_MainPanelBorder" IsVisible="{Binding ShouldShowRightPanel}" HorizontalAlignment="Stretch" MinWidth="0" MaxWidth="650"
-                Background="{DynamicResource AppBackgroundBrush}"
-                BorderBrush="{DynamicResource PanelDividerBrush}" BorderThickness="1,0,0,0">
+                Margin="0,8,8,8" Background="{DynamicResource CardBackgroundBrush}"
+                BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="1"
+                CornerRadius="{DynamicResource RadiusLg}" ClipToBounds="True">
         <Grid>
             <!-- Add Manual Panel (Editing tab only) -->
-            <Border IsVisible="{Binding EditingVM.IsAddManualPanelOpen}" Background="{DynamicResource AppBackgroundBrush}">
+            <Border IsVisible="{Binding EditingVM.IsAddManualPanelOpen}" Background="{DynamicResource CardBackgroundBrush}">
                 <Grid RowDefinitions="Auto, *" DataContext="{Binding EditingVM}">
                     <!-- Futuristic Header -->
                     <Border Grid.Row="0" Padding="20,15" Background="Transparent" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource SeparatorBrush}">
                         <Grid ColumnDefinitions="*, Auto">
                             <StackPanel Spacing="4">
-                                <TextBlock Text="Add Manual Cards" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                <TextBlock Text="Paste Trello links below to manually track them." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                <TextBlock Text="{loc:Loc Key=trellolists.manual.title}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Text="{loc:Loc Key=trellolists.manual.help}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
                             </StackPanel>
                             <Button Grid.Column="1" Command="{Binding CloseAddManualPanelCommand}"
                                     Classes="PanelClose" VerticalAlignment="Center">
@@ -345,12 +432,19 @@
                     <ScrollViewer Grid.Row="1">
                         <StackPanel Spacing="16" Margin="20">
                             <!-- Input -->
-                            <Border Background="{DynamicResource AppBackgroundBrush}" CornerRadius="{DynamicResource RadiusXl}" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="1">
-                                <TextBox Text="{Binding ManualCardLinkInput}" AcceptsReturn="True" 
-                                         Watermark="https://trello.com/c/..."
-                                         Background="Transparent" BorderThickness="0" 
-                                         Padding="15" FontSize="13" TextWrapping="Wrap" VerticalContentAlignment="Top"
-                                         Height="200" SelectionBrush="{DynamicResource AccentColorBrush}"/>
+                            <Border Background="{DynamicResource BgInputBrush}" CornerRadius="{DynamicResource RadiusXl}" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="1">
+                                <TextBox Text="{Binding ManualCardLinkInput}" AcceptsReturn="True"
+                                                                         Watermark="https://trello.com/c/..."
+
+                                                                         Padding="15" FontSize="13" TextWrapping="Wrap" VerticalContentAlignment="Top"
+                                                                         Height="200" SelectionBrush="{DynamicResource AccentColorBrush}">
+                        <TextBox.Styles>
+                            <Style Selector="TextBox[(appearance|ApplicationAppearance.SakugaActive)=False]">
+                                <Setter Property="Background" Value="Transparent"/>
+                                <Setter Property="BorderThickness" Value="0"/>
+                            </Style>
+                        </TextBox.Styles>
+</TextBox>
                             </Border>
                             <Button Command="{Binding ConfirmAddManualCardCommand}"
                                     IsEnabled="{Binding !IsLoadingManualAdd}"
@@ -358,8 +452,8 @@
                                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                     Height="38" CornerRadius="{DynamicResource RadiusSm}" Cursor="Hand">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <PathIcon Data="{StaticResource IconPlus}" Width="14" Height="14" Foreground="{DynamicResource ButtonPrimaryForegroundBrush}"/>
-                                    <TextBlock Text="Import Cards" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource ButtonPrimaryForegroundBrush}"/>
+                                    <PathIcon Data="{StaticResource IconPlus}" Width="14" Height="14"/>
+                                                                        <TextBlock Text="{loc:Loc Key=trellolists.manual.import}" FontSize="13"/>
                                 </StackPanel>
                             </Button>
                         </StackPanel>
@@ -385,14 +479,15 @@
         </Border>
 
         <!-- Batch Move Panel (same appearance as Move Card side panel) -->
-        <Border x:Name="Part_MovePanel" HorizontalAlignment="Stretch" MaxWidth="500" Background="{DynamicResource AppBackgroundBrush}"
-                BorderBrush="{DynamicResource TextSecondaryBrush}" BorderThickness="0"
+        <Border x:Name="Part_MovePanel" HorizontalAlignment="Stretch" MaxWidth="500" Margin="0,8,8,8"
+                Background="{DynamicResource CardBackgroundBrush}"
+                BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusLg}" ClipToBounds="True"
                 IsVisible="{Binding ActiveViewModel.IsBatchMoveMode}">
             <Grid RowDefinitions="Auto, *, Auto" Margin="20">
                 <Grid ColumnDefinitions="*, Auto" Margin="0,0,0,20">
                     <StackPanel Spacing="4">
-                        <TextBlock Text="Batch Move" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                        <TextBlock Text="{Binding ActiveViewModel.CardsSelectedCount, StringFormat='{}{0} Cards Selected'}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="300"/>
+                        <TextBlock Text="{loc:Loc Key=trellolists.move.title}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <TextBlock Text="{Binding ActiveViewModel.CardsSelectedCount, StringFormat='{}{0}'}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="300"/>
                     </StackPanel>
                     <Button Grid.Column="1" Command="{Binding ActiveViewModel.CloseMovePanelCommand}"
                             Classes="PanelClose" VerticalAlignment="Center">
@@ -404,33 +499,33 @@
                     <ProgressBar IsIndeterminate="True" IsVisible="{Binding ActiveViewModel.IsLoadingMoveData}" Height="4" Margin="0,0,0,10" Foreground="{DynamicResource AccentColorBrush}" CornerRadius="{DynamicResource RadiusXxs}"/>
 
                     <StackPanel Spacing="8">
-                        <TextBlock Text="Destination Board" FontSize="13" FontWeight="Medium" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <TextBlock Text="{loc:Loc Key=trellolists.move.board}" FontSize="13" FontWeight="Medium" Foreground="{DynamicResource TextPrimaryBrush}"/>
                         <Border Background="{DynamicResource CardBackgroundBrush}" BorderThickness="1" BorderBrush="{DynamicResource SeparatorBrush}" CornerRadius="{DynamicResource RadiusXl}">
                             <AutoCompleteBox x:Name="Part_BatchMoveBoardBox" ItemsSource="{Binding ActiveViewModel.AvailableBoards}"
-                                             SelectedItem="{Binding ActiveViewModel.SelectedMoveBoard}"
-                                             Text="{Binding ActiveViewModel.MoveBoardSearchText, Mode=TwoWay}"
-                                             ValueMemberBinding="{Binding Name}"
-                                             Watermark="Search board..."
-                                             HorizontalAlignment="Stretch"
-                                             FilterMode="Contains"
-                                             MinimumPrefixLength="0"
-                                             Background="Transparent" BorderThickness="0" Padding="12,10" FontSize="13"/>
+                                                                         SelectedItem="{Binding ActiveViewModel.SelectedMoveBoard}"
+                                                                         Text="{Binding ActiveViewModel.MoveBoardSearchText, Mode=TwoWay}"
+                                                                         ValueMemberBinding="{Binding Name}"
+                                                                         Watermark="{loc:Loc Key=trellolists.move.searchBoard}"
+                                                                         HorizontalAlignment="Stretch"
+                                                                         FilterMode="Contains"
+                                                                         MinimumPrefixLength="0"
+                                                                         Padding="12,10" FontSize="13"><AutoCompleteBox.Styles><Style Selector="AutoCompleteBox[(appearance|ApplicationAppearance.SakugaActive)=False]"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/></Style></AutoCompleteBox.Styles></AutoCompleteBox>
                         </Border>
                     </StackPanel>
 
                     <StackPanel Spacing="8">
-                        <TextBlock Text="Destination List" FontSize="13" FontWeight="Medium" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <TextBlock Text="{loc:Loc Key=trellolists.move.list}" FontSize="13" FontWeight="Medium" Foreground="{DynamicResource TextPrimaryBrush}"/>
                         <Border Background="{DynamicResource CardBackgroundBrush}" BorderThickness="1" BorderBrush="{DynamicResource SeparatorBrush}" CornerRadius="{DynamicResource RadiusXl}">
                             <AutoCompleteBox x:Name="Part_BatchMoveListBox" ItemsSource="{Binding ActiveViewModel.AvailableLists}"
-                                             SelectedItem="{Binding ActiveViewModel.SelectedMoveList}"
-                                             Text="{Binding ActiveViewModel.MoveListSearchText, Mode=TwoWay}"
-                                             ValueMemberBinding="{Binding Name}"
-                                             Watermark="Search list..."
-                                             HorizontalAlignment="Stretch"
-                                             FilterMode="Contains"
-                                             MinimumPrefixLength="0"
-                                             IsEnabled="{Binding ActiveViewModel.SelectedMoveBoard, Converter={x:Static ObjectConverters.IsNotNull}}"
-                                             Background="Transparent" BorderThickness="0" Padding="12,10" FontSize="13"/>
+                                                                         SelectedItem="{Binding ActiveViewModel.SelectedMoveList}"
+                                                                         Text="{Binding ActiveViewModel.MoveListSearchText, Mode=TwoWay}"
+                                                                         ValueMemberBinding="{Binding Name}"
+                                                                         Watermark="{loc:Loc Key=trellolists.move.searchList}"
+                                                                         HorizontalAlignment="Stretch"
+                                                                         FilterMode="Contains"
+                                                                         MinimumPrefixLength="0"
+                                                                         IsEnabled="{Binding ActiveViewModel.SelectedMoveBoard, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                                                         Padding="12,10" FontSize="13"><AutoCompleteBox.Styles><Style Selector="AutoCompleteBox[(appearance|ApplicationAppearance.SakugaActive)=False]"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/></Style></AutoCompleteBox.Styles></AutoCompleteBox>
                         </Border>
                     </StackPanel>
 
@@ -440,7 +535,7 @@
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                             Margin="0,10,0,0"
                             IsEnabled="{Binding ActiveViewModel.SelectedMoveList, Converter={x:Static ObjectConverters.IsNotNull}}"
-                            Content="Confirm Move"/>
+                            Content="{loc:Loc Key=trellolists.move.confirm}"/>
                 </StackPanel>
             </Grid>
         </Border>

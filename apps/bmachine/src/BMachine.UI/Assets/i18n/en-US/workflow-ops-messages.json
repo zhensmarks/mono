@@ -261,5 +261,6 @@
   "workflowops.status.directRenderNoRows": "Direct render: no runnable rows. Fix photo/PSD pairing first.",
   "workflowops.status.directRenderProgress": "Direct render {0}/{1}: {2}",
   "workflowops.status.directRenderDone": "Direct render complete: {0}/{1} cards{2}. Output: {3}",
-  "workflowops.status.directRenderError": "Direct render error: {0}"
+  "workflowops.status.directRenderError": "Direct render error: {0}",
+  "workflowops.status.static.00": "Ready. Open a data file or drop a spreadsheet here."
 }

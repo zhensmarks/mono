@@ -7,31 +7,72 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using BMachine.UI.Services;
 
 namespace BMachine.UI.ViewModels;
 
 public partial class MantraGandaViewModel : ObservableObject
 {
+    private static string Text(string key, string fallback) => LocalizationRuntime.Current?.GetString("mantragandamsg." + key, fallback) ?? fallback;
+    private static string Format(string key, string fallback, params object?[] args) => string.Format(LocalizationRuntime.Current?.CurrentLanguage ?? System.Globalization.CultureInfo.GetCultureInfo("en-US"), Text(key, fallback), args);
+
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OutputNamePreview))]
+    [NotifyPropertyChangedFor(nameof(IsMasterPathEmpty))]
     private string _masterPath = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsFolderDataMode))]
     private string _dataFolder = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OutputNamePreview))]
     private int _duplicateCount = 10;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OutputNamePreview))]
     private int _startNumber = 1;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OutputNamePreview))]
     private string _separator = " ";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OutputNamePreview))]
     private string _customBaseName = string.Empty;
 
     [ObservableProperty]
-    private string _actionButtonText = "Gandakan Sekarang";
+    [NotifyPropertyChangedFor(nameof(OutputNamePreview))]
+    private bool _isNumberOnly;
+
+    public bool IsMasterPathEmpty => string.IsNullOrWhiteSpace(MasterPath);
+    public bool IsFolderDataMode => !string.IsNullOrWhiteSpace(DataFolder);
+
+    public string OutputNamePreview
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(MasterPath)) return Text("previewChoose", "Choose a master file to preview the output name.");
+            if (DuplicateCount < 1 || StartNumber < 0) return Text("previewCount", "Check the count and starting number.");
+            var first = BuildManualName(MasterPath, CustomBaseName, Separator, IsNumberOnly, StartNumber);
+            if (!IsSimpleFileName(first)) return Text("previewNameInvalid", "The base name or separator is invalid.");
+            if (DuplicateCount == 1) return first;
+            var last = BuildManualName(MasterPath, CustomBaseName, Separator, IsNumberOnly, (long)StartNumber + DuplicateCount - 1);
+            return $"{first} … {last}";
+        }
+    }
+
+    private static string BuildManualName(string master, string baseName, string separator, bool numbersOnly, long number)
+    {
+        var prefix = string.IsNullOrWhiteSpace(baseName) ? Path.GetFileNameWithoutExtension(master) : baseName.Trim();
+        return (numbersOnly ? "" : prefix + separator)
+            + number.ToString(System.Globalization.CultureInfo.InvariantCulture) + Path.GetExtension(master);
+    }
+
+    private static bool IsSimpleFileName(string name) => name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
+
+    [ObservableProperty]
+    private string _actionButtonText = Text("buttonDuplicate", "Duplicate now");
 
     [ObservableProperty]
     private bool _isProcessing = false;
@@ -39,7 +80,7 @@ public partial class MantraGandaViewModel : ObservableObject
     private bool _isCancelled = false;
 
     [ObservableProperty]
-    private string _statusText = "Siap untuk menggandakan";
+    private string _statusText = Text("readyStatus", "Ready to duplicate.");
 
     [ObservableProperty]
     private int _progressValue = 0;
@@ -79,7 +120,7 @@ public partial class MantraGandaViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(DataFolder) || !Directory.Exists(DataFolder))
         {
             DataFileFormatItems.Clear();
-            DataFileFormatItems.Add("Semua");
+            DataFileFormatItems.Add(Text("allFormats", "All"));
             DetectedSourceExtensions = Array.Empty<string>();
             DataFileFormat = 0;
             return;
@@ -101,7 +142,7 @@ public partial class MantraGandaViewModel : ObservableObject
 
         DetectedSourceExtensions = found.ToArray();
         DataFileFormatItems.Clear();
-        DataFileFormatItems.Add("Semua");
+        DataFileFormatItems.Add(Text("allFormats", "All"));
         foreach (var ext in DetectedSourceExtensions)
         {
             var label = ext == ".jpg" ? "JPG" : ext.TrimStart('.').ToUpperInvariant();
@@ -117,8 +158,8 @@ public partial class MantraGandaViewModel : ObservableObject
     {
         get
         {
-            // Index 0 = Semua (Semua extension yang ada di folder data)
             if (DataFileFormat == 0)
+                // Index 0 represents every detected source format.
                 return DetectedSourceExtensions.Length > 0
                     ? DetectedSourceExtensions
                     : (IReadOnlyCollection<string>)AllKnownExtensions;
@@ -161,16 +202,16 @@ public partial class MantraGandaViewModel : ObservableObject
 
         if (string.IsNullOrWhiteSpace(MasterPath))
         {
-            StatusText = "Pilih file/folder sumber terlebih dahulu";
-            ActionButtonText = "Gandakan Sekarang";
+            StatusText = Text("chooseSource", "Choose a source file or folder first.");
+            ActionButtonText = Text("buttonDuplicate", "Duplicate now");
             IsManualConfigVisible = string.IsNullOrWhiteSpace(DataFolder);
             IsManualFieldsVisible = string.IsNullOrWhiteSpace(DataFolder);
         }
         else if (!string.IsNullOrWhiteSpace(DataFolder))
         {
             var sourceFormatLabel = DataFileFormatItemsList.ElementAtOrDefault(Math.Clamp(DataFileFormat, 0, DataFileFormatItems.Count - 1)) ?? "Semua";
-            StatusText = $"Siap menggandakan berdasarkan folder data ({sourceFormatLabel})";
-            ActionButtonText = "Sesuaikan Ganda";
+            StatusText = string.Format(Text("readyFolder", "Ready to duplicate from the data folder ({0})."), sourceFormatLabel);
+            ActionButtonText = Text("buttonAdjust", "Adjust duplicates");
             // Tipe file sumber tetap harus bisa diubah walau folder data sudah terisi.
             // Field manual (jumlah/mulai/pemisah/nama dasar) disembunyikan.
             IsManualConfigVisible = true;
@@ -178,16 +219,16 @@ public partial class MantraGandaViewModel : ObservableObject
         }
         else if (DuplicateCount <= 0)
         {
-            StatusText = "Jumlah duplikat harus lebih dari 0";
-            ActionButtonText = "Gandakan Sekarang";
+            StatusText = Text("countInvalid", "The duplicate count must be greater than 0.");
+            ActionButtonText = Text("buttonDuplicate", "Duplicate now");
             IsManualConfigVisible = true;
             IsManualFieldsVisible = true;
         }
         else
         {
             var formatLabel = DataFileFormatItemsList.ElementAtOrDefault(Math.Clamp(DataFileFormat, 0, DataFileFormatItems.Count - 1)) ?? "Semua";
-            StatusText = $"Siap membuat {DuplicateCount} duplikat manual ({formatLabel})";
-            ActionButtonText = "Gandakan Sekarang";
+            StatusText = string.Format(Text("readyManual", "Ready to create {0} manual copies ({1})."), DuplicateCount, formatLabel);
+            ActionButtonText = Text("buttonDuplicate", "Duplicate now");
             IsManualConfigVisible = true;
             IsManualFieldsVisible = true;
         }
@@ -198,14 +239,14 @@ public partial class MantraGandaViewModel : ObservableObject
     {
         MasterPath = string.Empty;
         DataFolder = string.Empty;
-        StatusText = "Pilih file/folder sumber terlebih dahulu";
+        StatusText = Text("chooseSource", "Choose a source file or folder first.");
     }
 
     [RelayCommand]
     public void StopDuplicate()
     {
         _isCancelled = true;
-        StatusText = "Membatalkan...";
+        StatusText = Text("canceling", "Canceling…");
     }
 
     private static readonly Regex OnlyParen = new Regex(@"^\(\s*(\d+)\s*\)$", RegexOptions.Compiled);
@@ -228,6 +269,9 @@ public partial class MantraGandaViewModel : ObservableObject
     public async Task ExecuteDuplicateAsync()
     {
         if (string.IsNullOrWhiteSpace(MasterPath) || IsProcessing) return;
+        var masterPath = MasterPath;
+        if (!File.Exists(masterPath) && !Directory.Exists(masterPath)) { StatusText = Text("masterMissing", "The master file or folder could not be found."); return; }
+                if (IsFolderDataMode && !Directory.Exists(DataFolder)) { StatusText = Text("dataMissing", "The data folder could not be found."); return; }
         // Di mode folder data, jumlah duplikat manual tidak relevan — pakai panjang dataFiles.
         // Tanpa data folder, jumlah duplikat harus > 0.
         if (string.IsNullOrWhiteSpace(DataFolder) && DuplicateCount <= 0) return;
@@ -319,7 +363,7 @@ public partial class MantraGandaViewModel : ObservableObject
                             {
                                 Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => 
                                 {
-                                    Logs.Add($"[FAIL] Master PSD tidak ditemukan untuk {relPath}");
+                                    Logs.Add(Format("logMasterMissing", "[FAIL] No master PSD found for {0}", relPath));
                                     ProgressValue = i + 1;
                                 });
                                 continue;
@@ -340,7 +384,7 @@ public partial class MantraGandaViewModel : ObservableObject
                                 File.Copy(selectedMaster, targetPath);
                                 Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => 
                                 {
-                                    Logs.Add($"[OK] Dibuat: {relPath} -> {Path.GetFileName(targetPath)}");
+                                    Logs.Add(Format("logCreatedFromData", "[OK] Created: {0} → {1}", relPath, Path.GetFileName(targetPath)));
                                     ProgressValue = i + 1;
                                 });
                             }
@@ -348,7 +392,7 @@ public partial class MantraGandaViewModel : ObservableObject
                             {
                                 Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => 
                                 {
-                                    Logs.Add($"[SKIP] {relPath} sudah ada di master");
+                                    Logs.Add(Format("logExistsInMaster", "[SKIP] {0} already exists in the master folder", relPath));
                                     ProgressValue = i + 1;
                                 });
                             }
@@ -356,7 +400,7 @@ public partial class MantraGandaViewModel : ObservableObject
 
                         if (usedParentMatch)
                             Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
-                                Logs.Add("[INFO] Sebagian master PSD diambil dari folder induk (data lebih dalam dari master)"));
+                                Logs.Add(Text("logParentMaster", "[INFO] Some master PSDs were found in parent folders because the data is nested deeper.")));
                     }
                     else
                     {
@@ -388,7 +432,7 @@ public partial class MantraGandaViewModel : ObservableObject
                                 File.Copy(MasterPath, newPath);
                                 Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
                                 {
-                                    Logs.Add($"[OK] Dibuat: {relPath}");
+                                    Logs.Add(Format("logCreated", "[OK] Created: {0}", relPath));
                                     ProgressValue = i + 1;
                                 });
                             }
@@ -396,44 +440,48 @@ public partial class MantraGandaViewModel : ObservableObject
                             {
                                 Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
                                 {
-                                    Logs.Add($"[SKIP] {relPath} sudah ada");
+                                    Logs.Add(Format("logAlreadyExists", "[SKIP] {0} already exists", relPath));
                                     ProgressValue = i + 1;
                                 });
                             }
                         }
                     }
 
-                    Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => StatusText = $"Selesai. {dataFiles.Length} file diproses dari folder data.");
+                    Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => StatusText = string.Format(Text("folderDone", "Done. Processed {0} files from the data folder."), dataFiles.Length));
                 }
                 else
                 {
                     if (isMasterDir)
                     {
-                        Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => StatusText = "Mode duplikat manual memerlukan single master file, bukan folder.");
+                        Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => StatusText = Text("manualNeedsFile", "Manual duplication requires a single master file, not a folder."));
                         return;
                     }
                     
-                    var directory = Path.GetDirectoryName(MasterPath) ?? "";
-                    var originalFileNameWithoutExt = Path.GetFileNameWithoutExtension(MasterPath);
-                    var extension = Path.GetExtension(MasterPath);
-                    
-                    var baseNameToUse = string.IsNullOrWhiteSpace(CustomBaseName) ? originalFileNameWithoutExt : CustomBaseName;
-                    Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => ProgressMaximum = DuplicateCount);
-
-                    for (int i = 0; i < DuplicateCount; i++)
+                    var directory = Path.GetDirectoryName(masterPath) ?? "";
+                    var prefix = CustomBaseName;
+                    var separator = Separator;
+                    var numbersOnly = IsNumberOnly;
+                    var firstNumber = StartNumber;
+                    var count = DuplicateCount;
+                    if (firstNumber < 0 || !IsSimpleFileName(BuildManualName(masterPath, prefix, separator, numbersOnly, firstNumber)))
+                    {
+                        Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => StatusText = Text("nameInvalid", "The base name, separator, or starting number is invalid."));
+                        return;
+                    }
+                    Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => ProgressMaximum = count);
+                    var processed = 0;
+                    for (int i = 0; i < count; i++)
                     {
                         if (_isCancelled) break;
-
-                        var currentNumber = StartNumber + i;
-                        var newFileName = $"{baseNameToUse}{Separator}{currentNumber}{extension}";
+                        var newFileName = BuildManualName(masterPath, prefix, separator, numbersOnly, (long)firstNumber + i);
                         var newPath = Path.Combine(directory, newFileName);
 
                         if (!File.Exists(newPath))
                         {
-                            File.Copy(MasterPath, newPath);
+                            File.Copy(masterPath, newPath);
                             Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => 
                             {
-                                Logs.Add($"[OK] Dibuat: {newFileName}");
+                                Logs.Add(Format("logCreated", "[OK] Created: {0}", newFileName));
                                 ProgressValue = i + 1;
                             });
                         }
@@ -441,17 +489,20 @@ public partial class MantraGandaViewModel : ObservableObject
                         {
                             Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => 
                             {
-                                Logs.Add($"[SKIP] {newFileName} sudah ada");
+                                Logs.Add(Format("logAlreadyExists", "[SKIP] {0} already exists", newFileName));
                                 ProgressValue = i + 1;
                             });
                         }
+                        processed++;
                     }
-                    Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => StatusText = $"Selesai. {DuplicateCount} file manual diproses.");
+                    Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => StatusText = _isCancelled
+                        ? string.Format(Text("manualStopped", "Stopped. Processed {0} of {1} files."), processed, count)
+                        : string.Format(Text("manualDone", "Done. Processed {0} manual copies."), processed));
                 }
             }
             catch (Exception ex)
             {
-                Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => StatusText = $"Error: {ex.Message}");
+                Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => StatusText = string.Format(Text("error", "Error: {0}"), ex.Message));
             }
         });
 

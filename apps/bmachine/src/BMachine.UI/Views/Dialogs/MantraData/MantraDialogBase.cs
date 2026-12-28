@@ -20,6 +20,12 @@ public abstract class MantraDialogBase : Window
         ExtendClientAreaTitleBarHeightHint = -1;
     }
 
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == ContentProperty && change.NewValue is Border face) face.Classes.Add("sakugaDialogFace");
+    }
+
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);

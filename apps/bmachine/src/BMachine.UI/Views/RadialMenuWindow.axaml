@@ -1,10 +1,11 @@
-<Window xmlns="https://github.com/avaloniaui"
+﻿<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="using:BMachine.UI.ViewModels"
         xmlns:models="using:BMachine.UI.Models"
         xmlns:controls="using:BMachine.UI.Controls"
+        xmlns:appearance="using:BMachine.UI.Services"
         mc:Ignorable="d" d:DesignWidth="400" d:DesignHeight="400"
         x:Class="BMachine.UI.Views.RadialMenuWindow"
         x:DataType="vm:RadialMenuViewModel"
@@ -17,6 +18,7 @@
         Background="Transparent"
         TransparencyLevelHint="Transparent"
         CanResize="False"
+        controls:SakugaPopupInteraction.Enabled="False"
         Title="RadialMenu">
 
     <Window.Resources>
@@ -26,28 +28,27 @@
         <DataTemplate x:Key="RadialItemTemplate" x:DataType="models:RadialMenuItem">
             <Grid Width="36" Height="36" ClipToBounds="False">
                 <!-- Regular script button -->
-                <Button Classes="MenuButton"
+                <Button Classes="MenuButton" controls:SakugaInteraction.Enabled="False" controls:SakugaPressVisual.Enabled="False"
                         Classes.highlighted="{Binding IsHighlighted}"
                         IsVisible="{Binding !IsNavigation}"
                         Command="{Binding DataContext.ExecuteItemCommand, ElementName=RadialRoot}"
                         CommandParameter="{Binding}">
                     <Grid>
                         <!-- Ikon (jika ada) -->
-                        <PathIcon Data="{Binding Icon}" Width="18" Height="18"
+                        <PathIcon Classes="fixedGlyph" Data="{Binding Icon}" Width="18" Height="18"
                                   VerticalAlignment="Center" HorizontalAlignment="Center"
                                   IsVisible="{Binding Icon, Converter={x:Static ObjectConverters.IsNotNull}}"/>
                         <!-- Singkatan: HANYA kalau tidak ada ikon. Auto-generated (GenerateShortName),
                              jadi tidak akan kosong — aturan "jangan dua-duanya". -->
-                        <TextBlock Text="{Binding ShortName}"
+                        <TextBlock Classes="radialPrimaryText" Text="{Binding ShortName}"
                                    FontSize="13" FontWeight="SemiBold"
                                    VerticalAlignment="Center" HorizontalAlignment="Center"
-                                   Foreground="{DynamicResource TextPrimaryBrush}"
                                    IsVisible="{Binding Icon, Converter={x:Static ObjectConverters.IsNull}}"/>
                     </Grid>
                 </Button>
 
                 <!-- Navigation button (More / Back) -->
-                <Button Classes="NavButton"
+                <Button Classes="NavButton" controls:SakugaInteraction.Enabled="False" controls:SakugaPressVisual.Enabled="False"
                         IsVisible="{Binding IsNavigation}"
                         IsHitTestVisible="False">
                     <Grid>
@@ -60,7 +61,7 @@
                             <Ellipse Width="3.5" Height="3.5" Fill="{DynamicResource TextSecondaryBrush}"/>
                         </StackPanel>
                         <!-- Ikon (jika ada) -->
-                        <PathIcon Data="{Binding Icon}" Width="16" Height="16"
+                        <PathIcon Classes="fixedGlyph" Data="{Binding Icon}" Width="16" Height="16"
                                   HorizontalAlignment="Center" VerticalAlignment="Center"
                                   Foreground="{DynamicResource TextSecondaryBrush}"
                                   IsVisible="{Binding Icon, Converter={x:Static ObjectConverters.IsNotNull}}"/>
@@ -192,10 +193,117 @@
                 </Transitions>
             </Setter>
         </Style>
+        <Style Selector="Grid.radialSurface Border.centreHub">
+            <Setter Property="Width" Value="88"/>
+            <Setter Property="Height" Value="88"/>
+        </Style>
+        <Style Selector="Grid.radialSurface Ellipse.hubOutline">
+            <Setter Property="Width" Value="88"/>
+            <Setter Property="Height" Value="88"/>
+        </Style>
+        <Style Selector="Grid.radialSurface[Tag=Compact] Border.centreHub">
+            <Setter Property="Width" Value="64"/>
+            <Setter Property="Height" Value="64"/>
+        </Style>
+        <Style Selector="Grid.radialSurface[Tag=Compact] Ellipse.hubOutline">
+            <Setter Property="Width" Value="64"/>
+            <Setter Property="Height" Value="64"/>
+        </Style>
+        <Style Selector="Grid.radialSurface Ellipse.ringOutline">
+            <Setter Property="Opacity" Value="0.18"/>
+            <Setter Property="StrokeThickness" Value="1"/>
+        </Style>
+        <Style Selector="Grid.radialSurface[Tag=Ink] Ellipse.ringOutline">
+            <Setter Property="Opacity" Value="1"/>
+            <Setter Property="StrokeThickness" Value="2.5"/>
+        </Style>
+        <Style Selector="Grid.radialSurface[Tag=Ink] Canvas.radialDividers">
+            <Setter Property="Opacity" Value="0.85"/>
+        </Style>
+        <Style Selector="Canvas.radialDividers">
+            <Setter Property="Opacity" Value="0.18"/>
+        </Style>
+        <Style Selector="PathIcon.outerGlyph">
+            <Setter Property="Width" Value="12"/>
+            <Setter Property="Height" Value="12"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        </Style>
+        <Style Selector="PathIcon.outerGlyph.iconOnly">
+            <Setter Property="Width" Value="18"/>
+            <Setter Property="Height" Value="18"/>
+        </Style>
+        <Style Selector="PathIcon.outerGlyph.highlighted">
+            <Setter Property="Foreground" Value="{DynamicResource RadialMenuHoverForegroundBrush}"/>
+        </Style>
+        <!-- Local faces only: RadialMenuStyle remains the user's manual preference.
+             Sakuga overrides presentation, never wedge angles, pointer bands or commands. -->
+        <Style Selector="Grid.radialSurface">
+            <Setter Property="appearance:ApplicationAppearance.SakugaActive" Value="{DynamicResource SakugaEnabled}"/>
+        </Style>
+        <Style Selector="controls|PieWedge.radialSelection">
+            <Setter Property="Fill" Value="{DynamicResource AccentBlueBrush}"/>
+            <Setter Property="Opacity" Value="0.5"/>
+        </Style>
+        <Style Selector="controls|PieWedge.radialPanel">
+            <Setter Property="StrokeThickness" Value="0.5"/>
+            <Setter Property="StrokeOpacity" Value="0.15"/>
+        </Style>
+        <Style Selector="Canvas.radialDividers Line">
+            <Setter Property="StrokeThickness" Value="1"/>
+        </Style>
+        <Style Selector="Canvas.sakugaRegistration">
+            <Setter Property="IsVisible" Value="False"/>
+        </Style>
+        <Style Selector="TextBlock.radialPrimaryText">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        </Style>
+        <Style Selector="TextBlock.radialSecondaryText">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+        </Style>
+        <Style Selector="Grid.radialSurface[(appearance|ApplicationAppearance.SakugaActive)=True] Button.MenuButton:pointerover, Grid.radialSurface[(appearance|ApplicationAppearance.SakugaActive)=True] Button.MenuButton.highlighted">
+            <Setter Property="RenderTransform" Value="none"/>
+        </Style>
+        <Style Selector="Grid.radialSurface[(appearance|ApplicationAppearance.SakugaActive)=True] Button.NavButton /template/ Border#PART_Bg">
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+        </Style>
+        <Style Selector="Grid.radialSurface[(appearance|ApplicationAppearance.SakugaActive)=True] Button.NavButton:focus /template/ Border#PART_Bg">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+        </Style>
+        <Style Selector="Grid.radialSurface[(appearance|ApplicationAppearance.SakugaActive)=True] controls|PieWedge.radialSelection">
+            <Setter Property="Fill" Value="{DynamicResource AccentColorBrush}"/>
+            <Setter Property="Opacity" Value="1"/>
+            <Setter Property="Stroke" Value="{DynamicResource SakugaInkBrush}"/>
+            <Setter Property="StrokeThickness" Value="2"/>
+            <Setter Property="HoverStroke" Value="{DynamicResource SakugaInkBrush}"/>
+        </Style>
+        <Style Selector="Grid.radialSurface[(appearance|ApplicationAppearance.SakugaActive)=True] controls|PieWedge.radialPanel">
+            <Setter Property="StrokeThickness" Value="2"/>
+            <Setter Property="StrokeOpacity" Value="1"/>
+        </Style>
+        <Style Selector="Grid.radialSurface[(appearance|ApplicationAppearance.SakugaActive)=True] Ellipse.ringOutline">
+            <Setter Property="Opacity" Value="1"/>
+            <Setter Property="StrokeThickness" Value="2"/>
+        </Style>
+        <Style Selector="Grid.radialSurface[(appearance|ApplicationAppearance.SakugaActive)=True] Canvas.radialDividers">
+            <Setter Property="Opacity" Value="1"/>
+        </Style>
+        <Style Selector="Grid.radialSurface[(appearance|ApplicationAppearance.SakugaActive)=True] Canvas.radialDividers Line">
+            <Setter Property="StrokeThickness" Value="2"/>
+        </Style>
+        <Style Selector="Grid.radialSurface[(appearance|ApplicationAppearance.SakugaActive)=True] Canvas.sakugaRegistration">
+            <Setter Property="IsVisible" Value="True"/>
+        </Style>
+        <Style Selector="Grid.radialSurface[(appearance|ApplicationAppearance.SakugaActive)=True] Button.MenuButton.highlighted, Grid.radialSurface[(appearance|ApplicationAppearance.SakugaActive)=True] PathIcon.outerGlyph.highlighted">
+            <Setter Property="Foreground" Value="{DynamicResource TextOnPrimaryBrush}"/>
+        </Style>
+        <Style Selector="Grid.radialSurface[(appearance|ApplicationAppearance.SakugaActive)=True] Button.MenuButton.highlighted TextBlock, Grid.radialSurface[(appearance|ApplicationAppearance.SakugaActive)=True] Grid.outerLabel.highlighted TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextOnPrimaryBrush}"/>
+        </Style>
     </Window.Styles>
 
     <Border Background="Transparent">
-        <Grid>
+        <Grid x:Name="RadialSurface" Classes="radialSurface" Tag="{DynamicResource RadialMenuStyle}">
              <!-- 1. Main background plate: circular clip (ring + wedges), not a square card -->
              <Border Width="200" Height="200" CornerRadius="{DynamicResource RadiusPill}"
                      HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -204,38 +312,37 @@
              </Border>
 
              <!-- 2. Segmented Divider Lines (Absolute 22.5 Degree Math Offsets to perfectly frame the 45-degree slices) -->
-             <Canvas Width="200" Height="200" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" Opacity="0.18">
+             <Canvas Width="200" Height="200" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" Classes="radialDividers">
                  <!-- 22.5° -->
-                 <Line StartPoint="116.84,59.35" EndPoint="138.27,7.61" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1"/>
+                 <Line StartPoint="116.84,59.35" EndPoint="138.27,7.61" Stroke="{DynamicResource TextPrimaryBrush}"/>
                  <!-- 67.5° -->
-                 <Line StartPoint="140.65,83.16" EndPoint="192.39,61.73" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1"/>
+                 <Line StartPoint="140.65,83.16" EndPoint="192.39,61.73" Stroke="{DynamicResource TextPrimaryBrush}"/>
                  <!-- 112.5° -->
-                 <Line StartPoint="140.65,116.84" EndPoint="192.39,138.27" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1"/>
+                 <Line StartPoint="140.65,116.84" EndPoint="192.39,138.27" Stroke="{DynamicResource TextPrimaryBrush}"/>
                  <!-- 157.5° -->
-                 <Line StartPoint="116.84,140.65" EndPoint="138.27,192.39" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1"/>
+                 <Line StartPoint="116.84,140.65" EndPoint="138.27,192.39" Stroke="{DynamicResource TextPrimaryBrush}"/>
                  <!-- 202.5° -->
-                 <Line StartPoint="83.16,140.65" EndPoint="61.73,192.39" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1"/>
+                 <Line StartPoint="83.16,140.65" EndPoint="61.73,192.39" Stroke="{DynamicResource TextPrimaryBrush}"/>
                  <!-- 247.5° -->
-                 <Line StartPoint="59.35,116.84" EndPoint="7.61,138.27" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1"/>
+                 <Line StartPoint="59.35,116.84" EndPoint="7.61,138.27" Stroke="{DynamicResource TextPrimaryBrush}"/>
                  <!-- 292.5° -->
-                 <Line StartPoint="59.35,83.16" EndPoint="7.61,61.73" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1"/>
+                 <Line StartPoint="59.35,83.16" EndPoint="7.61,61.73" Stroke="{DynamicResource TextPrimaryBrush}"/>
                  <!-- 337.5° -->
-                 <Line StartPoint="83.16,59.35" EndPoint="61.73,7.61" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1"/>
+                 <Line StartPoint="83.16,59.35" EndPoint="61.73,7.61" Stroke="{DynamicResource TextPrimaryBrush}"/>
              </Canvas>
 
              <!-- Hover Pie Wedge (Accent Glow Highlight with Custom Overlay Indicators) -->
-             <controls:PieWedge Width="200" Height="200"
+             <controls:PieWedge Classes="radialSelection" Width="200" Height="200"
                                 HorizontalAlignment="Center" VerticalAlignment="Center"
                                 StartAngle="{Binding WedgeStart}" SweepAngle="{Binding WedgeSweep}"
                                 InnerRadius="44" OuterRadius="100"
-                                Fill="{DynamicResource AccentBlueBrush}" Opacity="0.5"
                                 ShowHoverIndicators="True" HoverStroke="{DynamicResource TextPrimaryBrush}"
                                 HoverStrokeThickness="2"
                                 IsVisible="{Binding IsWedgeVisible}"
                                 IsHitTestVisible="False"/>
 
              <!-- 5. Solid central hub (circular to match inner ring) -->
-             <Border Width="88" Height="88" CornerRadius="{DynamicResource RadiusPill}"
+             <Border Classes="centreHub" CornerRadius="{DynamicResource RadiusPill}"
                      Background="{DynamicResource CardBackgroundBrush}"
                      HorizontalAlignment="Center" VerticalAlignment="Center">
                  <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,5,0,0">
@@ -244,12 +351,18 @@
                  </StackPanel>
              </Border>
 
+             <!-- Static registration dashes, inside the existing hub; never intercept input. -->
+             <Canvas Classes="sakugaRegistration" Width="88" Height="88" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+                 <Line StartPoint="35,10" EndPoint="53,10" Stroke="{DynamicResource AccentColorBrush}" StrokeThickness="3"/>
+                 <Line StartPoint="38,77" EndPoint="50,77" Stroke="{DynamicResource SakugaInkBrush}" StrokeThickness="2"/>
+             </Canvas>
+
              <!-- 5b. Cincin LUAR (Arc Fan pilihan tab DOC untuk SEND-TEXT / SEND-LOGO).
                   HANYA busur parsial (bukan 360°) yang menempel langsung di luar item induk.
                   Tiap tab digambar sebagai annular wedge (arc petal) mandiri dengan tema gelap,
                   border pembatas, hover glow accent biru, dan tipografi nomor + judul tab yang
                   dirotasi presisi mengikuti lengkungan segmen. -->
-             <Panel IsVisible="{Binding HasOuterRing}">
+             <Panel x:Name="OuterSubmenuPanel" IsVisible="{Binding HasOuterRing}" Tag="{DynamicResource RadialSubmenuDisplayMode}">
                  <!-- Lapisan 1: Annular Wedges untuk tiap tab -->
                  <ItemsControl ItemsSource="{Binding SubmenuItems}">
                      <ItemsControl.ItemsPanel>
@@ -261,22 +374,18 @@
                          <DataTemplate x:DataType="models:RadialMenuItem">
                              <Panel Width="320" Height="320">
                                  <!-- Base wedge: background solid gelap + border halus (tipis & transparan) -->
-                                 <controls:PieWedge Width="320" Height="320"
+                                 <controls:PieWedge Classes="radialPanel" Width="320" Height="320"
                                                     StartAngle="{Binding WedgeStartAngle}"
                                                     SweepAngle="{Binding WedgeSweepAngle}"
                                                     InnerRadius="104" OuterRadius="152"
-                                                    Fill="{DynamicResource CardBackgroundBrush}"
+                                                    Fill="{DynamicResource AppBackgroundBrush}"
                                                     Stroke="{DynamicResource TextPrimaryBrush}"
-                                                    StrokeThickness="0.5"
-                                                    StrokeOpacity="0.15"
                                                     IsHitTestVisible="False"/>
                                  <!-- Hover wedge: accent biru menyala + arc indikator halus + chevron -->
-                                 <controls:PieWedge Width="320" Height="320"
+                                 <controls:PieWedge Classes="radialSelection" Width="320" Height="320"
                                                     StartAngle="{Binding WedgeStartAngle}"
                                                     SweepAngle="{Binding WedgeSweepAngle}"
                                                     InnerRadius="104" OuterRadius="152"
-                                                    Fill="{DynamicResource AccentBlueBrush}"
-                                                    Opacity="0.75"
                                                     ShowHoverIndicators="True"
                                                     HoverStroke="{DynamicResource TextPrimaryBrush}"
                                                     HoverStrokeThickness="1.5"
@@ -302,42 +411,39 @@
                      </ItemsControl.Styles>
                      <ItemsControl.ItemTemplate>
                          <DataTemplate x:DataType="models:RadialMenuItem">
-                             <!-- Kontainer 60x28 dengan RenderTransformOrigin 50%,50% (unit relatif wajib tanda %) agar rotasi tepat di pusat geometrisnya -->
-                             <StackPanel Width="60" Height="28"
-                                         HorizontalAlignment="Center" VerticalAlignment="Center"
-                                         RenderTransformOrigin="50%,50%"
-                                         Spacing="1" IsHitTestVisible="False">
-                                 <StackPanel.RenderTransform>
-                                     <RotateTransform Angle="{Binding TextRotation}"/>
-                                 </StackPanel.RenderTransform>
-                                 <!-- Ikon anggota grup (segmen tab DOC tidak punya ikon, jadi baris ini hilang sendiri) -->
-                                 <Viewbox Width="12" Height="12" HorizontalAlignment="Center"
-                                            IsVisible="{Binding Icon, Converter={x:Static ObjectConverters.IsNotNull}}">
-                                            <Path Data="{Binding Icon}" Fill="Transparent"
-                                                  Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.8"
-                                                  StrokeLineCap="Round" StrokeJoin="Round" Stretch="Uniform"/>
-                                 </Viewbox>
-                                 <TextBlock Text="{Binding ShortName}"
-                                            FontSize="13" FontWeight="Bold"
-                                            Foreground="{DynamicResource TextPrimaryBrush}"
-                                            HorizontalAlignment="Center"
-                                            TextAlignment="Center"
-                                            IsVisible="{Binding Icon, Converter={x:Static ObjectConverters.IsNull}}"/>
-                                 <TextBlock Text="{Binding FullName}"
-                                            FontSize="8.5"
-                                            Foreground="{DynamicResource TextSecondaryBrush}"
-                                            HorizontalAlignment="Center"
-                                            MaxWidth="56" TextTrimming="CharacterEllipsis"
-                                            TextAlignment="Center"/>
-                             </StackPanel>
+                             <!-- Fixed anchor matches PlaceOuterItem; center the visible content in every mode. -->
+                             <Grid Classes="outerLabel" Classes.highlighted="{Binding IsHighlighted}" Width="60" Height="28" IsHitTestVisible="False"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="50%,50%">
+                                 <Grid.RenderTransform>
+                                     <RotateTransform Angle="{Binding OuterContentRotation}"/>
+                                 </Grid.RenderTransform>
+                                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="1">
+                                     <PathIcon Classes="fixedGlyph outerGlyph"
+                                               Classes.iconOnly="{Binding IsOuterIconOnly}"
+                                               Classes.highlighted="{Binding IsHighlighted}"
+                                               Data="{Binding Icon}" HorizontalAlignment="Center"
+                                               IsVisible="{Binding ShowOuterIcon}"/>
+                                     <TextBlock Classes="radialPrimaryText" Text="{Binding OuterShortGlyph}"
+                                                FontSize="13" FontWeight="Bold"
+                                                HorizontalAlignment="Center"
+                                                TextAlignment="Center"
+                                                IsVisible="{Binding ShowOuterShortName}"/>
+                                     <TextBlock Classes="radialSecondaryText" Text="{Binding FullName}"
+                                                FontSize="8.5"
+                                                HorizontalAlignment="Center"
+                                                MaxWidth="56" TextTrimming="CharacterEllipsis"
+                                                TextAlignment="Center"
+                                                IsVisible="{Binding ShowOuterFullName}"/>
+                                 </StackPanel>
+                             </Grid>
                          </DataTemplate>
                      </ItemsControl.ItemTemplate>
                  </ItemsControl>
              </Panel>
 
              <!-- 6. Foreground Structural Rings (Concentric borders drawn over the hub and wedges) -->
-             <Ellipse Width="200" Height="200" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1" Opacity="0.18" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
-             <Ellipse Width="88" Height="88" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1" Opacity="0.18" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
+             <Ellipse Width="200" Height="200" Stroke="{DynamicResource TextPrimaryBrush}" Classes="ringOutline" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
+             <Ellipse Stroke="{DynamicResource TextPrimaryBrush}" Classes="ringOutline hubOutline" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
 
              <!-- Radial Menu Items overlay... (cincin DALAM — tampilan utama tidak berubah) -->
              <ItemsControl ItemsSource="{Binding VisibleItems}" ClipToBounds="False"
@@ -359,8 +465,7 @@
                    </DataTemplate>
                </ItemsControl.ItemTemplate>
              </ItemsControl>
-
-
+             <controls:RadialRhythmLayer x:Name="RhythmLayer" IsHitTestVisible="False" Focusable="False"/>
         </Grid>
     </Border>
 </Window>

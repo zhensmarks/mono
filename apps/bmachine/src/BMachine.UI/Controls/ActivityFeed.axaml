@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+<UserControl xmlns:loc="using:BMachine.UI.Localization" xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -11,7 +11,7 @@
         <Grid RowDefinitions="Auto, *">
             <!-- Header -->
             <Grid ColumnDefinitions="*, Auto" Margin="20,20,20,20">
-                <TextBlock Text="ACTIVITY" 
+                <TextBlock Text="{loc:Loc Key=activity.title}"
                            Foreground="{DynamicResource TextSecondaryBrush}" 
                            FontSize="12" 
                            FontWeight="Bold"
@@ -20,7 +20,7 @@
                 <Button Grid.Column="1" Classes="Clear" Background="Transparent" Padding="5" Cursor="Hand">
                     <Button.Flyout>
                         <MenuFlyout>
-                            <MenuItem Header="Hapus Aktivitas" Command="{Binding #Root.ClearCommand}">
+                            <MenuItem Header="{loc:Loc Key=activity.clear}" Command="{Binding #Root.ClearCommand}">
                                 <MenuItem.Icon>
                                     <shapes:Path Data="{StaticResource IconTrash}" Width="12" Height="12" Stretch="Uniform" Fill="{DynamicResource TextPrimaryBrush}"/>
                                 </MenuItem.Icon>

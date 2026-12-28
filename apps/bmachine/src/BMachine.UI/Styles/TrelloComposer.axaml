@@ -1,0 +1,59 @@
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:a="using:BMachine.UI.Services" xmlns:s="using:BMachine.UI.Controls">
+  <!-- Local to TrelloComposerFrame. Default/Ink retain their native faces. -->
+  <Style Selector="Border.beamComposer">
+    <Setter Property="a:ApplicationAppearance.SakugaActive" Value="{DynamicResource SakugaEnabled}"/>
+  </Style>
+  <Style Selector="Border.beamComposer[(a|ApplicationAppearance.SakugaActive)=True]">
+    <Setter Property="Background" Value="{DynamicResource SakugaPaperBrush}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource SakugaInkBrush}"/>
+    <Setter Property="BorderThickness" Value="2"/>
+    <Setter Property="CornerRadius" Value="24"/>
+    <Setter Property="Padding" Value="4"/>
+  </Style>
+  <Style Selector="Border.beamComposer[(a|ApplicationAppearance.SakugaActive)=True]:focus-within">
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+  </Style>
+  <Style Selector="Border.beamComposer[(a|ApplicationAppearance.SakugaActive)=True] TextBox">
+    <Setter Property="Background" Value="{DynamicResource SakugaPaperBrush}"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="CornerRadius" Value="18"/>
+    <Setter Property="Foreground" Value="{DynamicResource SakugaInkBrush}"/>
+  </Style>
+  <Style Selector="Border.beamComposer[(a|ApplicationAppearance.SakugaActive)=True] TextBox /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource SakugaPaperBrush}"/>
+    <Setter Property="BorderThickness" Value="0"/>
+  </Style>
+  <Style Selector="Border.beamComposer[(a|ApplicationAppearance.SakugaActive)=True] Button">
+    <Setter Property="s:SakugaWebInteraction.Enabled" Value="False"/>
+    <Setter Property="s:SakugaInteraction.Enabled" Value="False"/>
+    <Setter Property="Foreground" Value="{DynamicResource SakugaInkBrush}"/>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="ComposerActionFace" Background="{DynamicResource SakugaPaperBrush}" CornerRadius="18" BorderThickness="0">
+          <ContentPresenter Name="ComposerContent" Content="{TemplateBinding Content}"
+                            HorizontalContentAlignment="Center" VerticalContentAlignment="Center"/>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Border.beamComposer[(a|ApplicationAppearance.SakugaActive)=True] Button /template/ ContentPresenter#ComposerContent">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="CornerRadius" Value="18"/>
+    <Setter Property="Padding" Value="0"/>
+  </Style>
+  <Style Selector="Border.beamComposer[(a|ApplicationAppearance.SakugaActive)=True] Button.primary">
+    <Setter Property="Foreground" Value="{DynamicResource SakugaPaperBrush}"/>
+  </Style>
+  <Style Selector="Border.beamComposer[(a|ApplicationAppearance.SakugaActive)=True] Button.primary /template/ Border#ComposerActionFace">
+    <Setter Property="Background" Value="{DynamicResource SakugaInkBrush}"/>
+  </Style>
+  <Style Selector="Border.beamComposer[(a|ApplicationAppearance.SakugaActive)=True] Button:focus-visible /template/ Border#ComposerActionFace">
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+    <Setter Property="BorderThickness" Value="2"/>
+  </Style>
+  <Style Selector="Border.beamComposer[(a|ApplicationAppearance.SakugaActive)=True] Button:disabled /template/ Border#ComposerActionFace">
+    <Setter Property="Opacity" Value="0.5"/>
+  </Style>
+</Styles>

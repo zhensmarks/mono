@@ -1,0 +1,15 @@
+{
+  "activity.movedList": "{0} memindahkan kartu ini dari {1} ke {2}",
+  "activity.archiveToggle": "{0} mengarsipkan atau membatalkan arsip kartu ini",
+  "activity.updatedCard": "{0} memperbarui kartu ini",
+  "activity.copiedCard": "{0} menyalin kartu ini",
+  "activity.movedBoard": "{0} memindahkan kartu ini ke board lain",
+  "activity.memberAdded": "{0} menambahkan {1} ke kartu ini",
+  "activity.memberRemoved": "{0} menghapus {1} dari kartu ini",
+  "activity.attachmentAdded": "{0} menambahkan lampiran ke kartu ini",
+  "activity.attachmentRemoved": "{0} menghapus lampiran dari kartu ini",
+  "activity.checklistAdded": "{0} menambahkan checklist ke kartu ini",
+  "activity.checkItemCompleted": "{0} menyelesaikan \"{1}\" di kartu ini",
+  "activity.cardCreated": "{0} membuat kartu ini",
+  "activity.unknown": "{0} {1}"
+}

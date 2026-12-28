@@ -3,6 +3,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:BMachine.UI.ViewModels"
+             xmlns:loc="using:BMachine.UI.Localization"
              xmlns:p="using:Avalonia.Controls.Primitives"
              xmlns:converters="using:BMachine.UI.Converters"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
@@ -30,28 +31,28 @@
                          <!-- Initial Setup -->
                          <StackPanel Spacing="20" IsVisible="{Binding !IsSetupConfigured}">
                              <PathIcon Data="{StaticResource IconLock}" Width="48" Height="48" Foreground="{DynamicResource AccentBlueBrush}" HorizontalAlignment="Center"/>
-                             <TextBlock Text="Setup Your Locker" FontWeight="Bold" FontSize="20" HorizontalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                             <TextBlock Text="Create a password to generate your secure key. You swill need this password and an Authenticator app (Google Auth/Authy) to unlock files later." 
+                             <TextBlock Text="{loc:Loc Key=explorerview.lockerSetup}" FontWeight="Bold" FontSize="20" HorizontalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                             <TextBlock Text="{loc:Loc Key=explorerview.lockerPasswordHelp}" 
                                         TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"/>
                              
-                             <TextBox Text="{Binding SetupPassword}" PasswordChar="•" Watermark="Create Password" />
-                             <TextBox Text="{Binding SetupConfirmPassword}" PasswordChar="•" Watermark="Confirm Password" />
+                             <TextBox Text="{Binding SetupPassword}" PasswordChar="•" Watermark="{loc:Loc Key=explorerview.createPassword}" />
+                             <TextBox Text="{Binding SetupConfirmPassword}" PasswordChar="•" Watermark="{loc:Loc Key=explorerview.confirmPassword}" />
                              
-                             <Button Command="{Binding GenerateSetupCommand}" Classes="Primary" HorizontalAlignment="Stretch" Content="Generate Security Config"/>
-                             <Button Command="{Binding CancelSetupCommand}" Content="Cancel" Classes="Clear" HorizontalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                             <Button Command="{Binding GenerateSetupCommand}" Classes="Primary" HorizontalAlignment="Stretch" Content="{loc:Loc Key=explorerview.generateSecurity}"/>
+                             <Button Command="{Binding CancelSetupCommand}" Content="{loc:Loc Key=explorerview.cancel}" Classes="Clear" HorizontalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"/>
                          </StackPanel>
 
                          <!-- QR Code Display -->
                          <StackPanel Spacing="20" IsVisible="{Binding IsSetupConfigured}">
-                             <TextBlock Text="Scan QR Code" FontWeight="Bold" FontSize="20" HorizontalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                             <TextBlock Text="Scan this with Google Authenticator or Authy. This is your ONLY key to unlock files." 
+                             <TextBlock Text="{loc:Loc Key=explorerview.scanQr}" FontWeight="Bold" FontSize="20" HorizontalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                             <TextBlock Text="{loc:Loc Key=explorerview.scanQrHelp}" 
                                         TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}"/>
                              
                              <Border Background="White" CornerRadius="{DynamicResource RadiusSm}" Padding="10" HorizontalAlignment="Center">
                                  <Image Source="{Binding SetupQrCode}" Width="200" Height="200"/>
                              </Border>
                              
-                             <Button Command="{Binding CloseSetupCommand}" Classes="Primary" HorizontalAlignment="Stretch" Content="I've Scanned It, Let's Go"/>
+                             <Button Command="{Binding CloseSetupCommand}" Classes="Primary" HorizontalAlignment="Stretch" Content="{loc:Loc Key=explorerview.scannedContinue}"/>
                          </StackPanel>
 
                          <TextBlock Text="{Binding StatusText}" Foreground="Red" HorizontalAlignment="Center" IsVisible="{Binding StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
@@ -68,8 +69,8 @@
                     IsVisible="{Binding !IsConfigured}" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <StackPanel Spacing="20">
                     <PathIcon Data="{StaticResource IconAlertTriangle}" Width="48" Height="48" Foreground="Orange" HorizontalAlignment="Center"/>
-                    <TextBlock Text="Locker Not Configured" FontWeight="Bold" FontSize="24" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
-                    <Button Command="{Binding EnterSetupCommand}" Classes="Primary" Content="Start Configuration" HorizontalAlignment="Center"/>
+                    <TextBlock Text="{loc:Loc Key=explorerview.lockerNotConfigured}" FontWeight="Bold" FontSize="24" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
+                    <Button Command="{Binding EnterSetupCommand}" Classes="Primary" Content="{loc:Loc Key=explorerview.startConfiguration}" HorizontalAlignment="Center"/>
                 </StackPanel>
             </Border>
 
@@ -91,9 +92,9 @@
                          </Button.Styles>
                      <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="15">
                          <PathIcon Data="{StaticResource IconCirclePlus}" Width="64" Height="64" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" Opacity="0.5"/>
-                         <TextBlock Text="DRAG FOLDERS HERE" FontSize="16" FontWeight="Bold" 
+                         <TextBlock Text="{loc:Loc Key=explorerview.dropFolders}" FontSize="16" FontWeight="Bold" 
                                     Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center"/>
-                         <TextBlock Text="Drop folder to lock or unlock" FontSize="12" 
+                         <TextBlock Text="{loc:Loc Key=explorerview.dropLockUnlock}" FontSize="12" 
                                     Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" Opacity="0.7"/>
                      </StackPanel>
                  </Button>
@@ -111,7 +112,7 @@
                                  <TextBlock Text="{Binding FolderPath}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
                              </StackPanel>
                              <!-- Clear Button -->
-                             <Button Grid.Column="1" Command="{Binding ClearFolderCommand}" Classes="Clear" ToolTip.Tip="Close Folder" Margin="5,0,0,0">
+                             <Button Grid.Column="1" Command="{Binding ClearFolderCommand}" Classes="Clear" ToolTip.Tip="{loc:Loc Key=explorerview.closeFolder}" Margin="5,0,0,0">
                                  <PathIcon Data="{StaticResource IconX2}" Foreground="{DynamicResource TextSecondaryBrush}"/>
                              </Button>
                          </Grid>
@@ -128,7 +129,7 @@
                                      <ItemsControl.ItemTemplate>
                                          <DataTemplate>
                                              <Grid ColumnDefinitions="Auto, *" Margin="0,2">
-                                                 <PathIcon Data="{Binding Icon, Converter={StaticResource IconConverter}}" Width="16" Height="16" Margin="0,0,8,0" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                                 <PathIcon Classes="fixedGlyph" Data="{Binding Icon, Converter={StaticResource IconConverter}}" Width="16" Height="16" Margin="0,0,8,0" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
                                                  <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                              </Grid>
                                          </DataTemplate>
@@ -158,12 +159,12 @@
                     <!-- Buttons (Centered) -->
                     <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding !IsProcessing}" HorizontalAlignment="Center">
                          <Button Command="{Binding LockFolderCommand}" IsEnabled="{Binding CanLock}" 
-                                 Content="LOCK FOLDER" FontWeight="Bold"
+                                 Content="{loc:Loc Key=explorerview.lockFolder}" FontWeight="Bold"
                                  Background="#1AFF0000" Foreground="{DynamicResource StatusDangerBrush}" BorderBrush="{DynamicResource StatusDangerBrush}" BorderThickness="1"
                                  CornerRadius="{DynamicResource RadiusSm}" Padding="15,0" Height="32" VerticalContentAlignment="Center"/>
                                  
                          <Button Command="{Binding StartUnlockCommand}" IsEnabled="{Binding CanUnlock}"
-                                 Content="UNLOCK FOLDER" FontWeight="Bold"
+                                 Content="{loc:Loc Key=explorerview.unlockFolder}" FontWeight="Bold"
                                  Background="#1A00FF00" Foreground="#00FF00" BorderBrush="#00FF00" BorderThickness="1"
                                  CornerRadius="{DynamicResource RadiusSm}" Padding="15,0" Height="32" VerticalContentAlignment="Center"/>
                     </StackPanel>
@@ -173,13 +174,13 @@
                             HorizontalAlignment="Right" VerticalAlignment="Center"
                             Background="Transparent" BorderThickness="0" Padding="0"
                             CornerRadius="{DynamicResource RadiusSm}" Height="32" Width="32"
-                            ToolTip.Tip="Settings">
+                            ToolTip.Tip="{loc:Loc Key=explorerview.lockerSettings}">
                         <PathIcon Data="{StaticResource IconSettings}" 
                                   Width="16" Height="16" Foreground="{DynamicResource TextSecondaryBrush}"/>
                     </Button>
                     
                     <!-- Cancel Button for Processing -->
-                     <Button Command="{Binding CancelCommand}" Content="CANCEL" IsVisible="{Binding IsProcessing}" Foreground="Red" HorizontalAlignment="Right"/>
+                     <Button Command="{Binding CancelCommand}" Content="{loc:Loc Key=explorerview.cancelUpper}" IsVisible="{Binding IsProcessing}" Foreground="Red" HorizontalAlignment="Right"/>
                 </Grid>
             </Border>
             
@@ -187,14 +188,14 @@
             <Border Grid.Row="0" Grid.RowSpan="2" Background="{DynamicResource ScrimStrongBrush}" CornerRadius="{DynamicResource RadiusSm}" IsVisible="{Binding IsUnlocking}" Margin="-20">
                  <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="15" Width="300">
                      <PathIcon Data="{StaticResource IconUnlock}" Width="40" Height="40" Foreground="{DynamicResource AccentGreenBrush}" HorizontalAlignment="Center"/>
-                     <TextBlock Text="Enter Authenticator Code" FontWeight="Bold" FontSize="16" Foreground="White" HorizontalAlignment="Center"/>
+                     <TextBlock Text="{loc:Loc Key=explorerview.authenticatorCode}" FontWeight="Bold" FontSize="16" Foreground="White" HorizontalAlignment="Center"/>
                      
                      <TextBox Text="{Binding OtpInput}" Watermark="000 000" HorizontalContentAlignment="Center" FontSize="20" FontWeight="Bold" CornerRadius="{DynamicResource RadiusSm}"
                               Background="#20FFFFFF" BorderThickness="1" BorderBrush="{DynamicResource BorderSubtleBrush}" Foreground="White" CaretBrush="White"/>
                      
                      <Grid ColumnDefinitions="*, *" Margin="0,10,0,0">
-                         <Button Grid.Column="0" Command="{Binding CancelUnlockCommand}" Content="Cancel" Classes="Clear" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center"/>
-                         <Button Grid.Column="1" Command="{Binding ConfirmUnlockCommand}" Content="Unlock" Classes="Primary" HorizontalAlignment="Stretch"/>
+                         <Button Grid.Column="0" Command="{Binding CancelUnlockCommand}" Content="{loc:Loc Key=explorerview.cancel}" Classes="Clear" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center"/>
+                         <Button Grid.Column="1" Command="{Binding ConfirmUnlockCommand}" Content="{loc:Loc Key=explorerview.unlock}" Classes="Primary" HorizontalAlignment="Stretch"/>
                      </Grid>
                  </StackPanel>
             </Border>

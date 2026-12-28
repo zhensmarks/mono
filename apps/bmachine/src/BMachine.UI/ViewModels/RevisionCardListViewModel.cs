@@ -31,9 +31,9 @@ public partial class RevisionCardListViewModel : BaseTrelloListViewModel, Commun
     // Timer for Auto-Refresh
     private Avalonia.Threading.DispatcherTimer? _timer;
 
-    public void StartAutoRefresh()
+    public void StartAutoRefresh(bool refreshNow = true)
     {
-        RefreshCommand.Execute(null);
+        if (refreshNow) RefreshCommand.Execute(null);
         if (_timer == null)
         {
             _timer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
@@ -68,11 +68,11 @@ public partial class RevisionCardListViewModel : BaseTrelloListViewModel, Commun
         
         if (isFirstLoad) 
         {
-             StatusMessage = "Memuat data...";
+             StatusMessage = L("trellolistmsg.loading", "Loading cards…");
         }
         else
         {
-             StatusMessage = "Refreshing...";
+             StatusMessage = L("trellolistmsg.refreshing", "Refreshing cards…");
         }
         
         try 
@@ -83,7 +83,7 @@ public partial class RevisionCardListViewModel : BaseTrelloListViewModel, Commun
 
             if (string.IsNullOrEmpty(apiKey) || string.IsNullOrEmpty(token) || string.IsNullOrEmpty(listId))
             {
-                StatusMessage = "Config missing.";
+                StatusMessage = L("trellolistmsg.configMissing", "Trello is not fully configured. Check your settings.");
                 IsRefreshing = false;
                 return;
             }
@@ -91,11 +91,11 @@ public partial class RevisionCardListViewModel : BaseTrelloListViewModel, Commun
             var cards = await FetchCards(listId, apiKey, token);
             UpdateCardsCollection(cards);
             
-            StatusMessage = $"Dimuat {Cards.Count} card";
+            StatusMessage = CountMessage("trellolistmsg.cardsLoaded", "{0} card loaded", "{0} cards loaded", Cards.Count, "{0} kartu dimuat");
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Error: {ex.Message}";
+            StatusMessage = L("trellolistmsg.error", "Could not load cards: {0}", ex.Message);
         }
         finally
         {
@@ -105,4 +105,24 @@ public partial class RevisionCardListViewModel : BaseTrelloListViewModel, Commun
 
     public override void RequestRefresh() => RefreshCommand.Execute(null);
 
+
+    private static string L(string key, string fallback, params object?[] args)
+    {
+        var language = global::BMachine.UI.Services.LocalizationRuntime.Current;
+        return language is null
+            ? string.Format(System.Globalization.CultureInfo.GetCultureInfo("en-US"), fallback, args)
+            : language.Format(key, args);
+    }
+
+    private static string CountMessage(string key, string oneFallback, string otherFallback, int count, string indonesianFallback)
+    {
+        var language = global::BMachine.UI.Services.LocalizationRuntime.Current;
+        if (language is null)
+        {
+            var fallback = count == 1 ? oneFallback : otherFallback;
+            return string.Format(System.Globalization.CultureInfo.GetCultureInfo("en-US"), fallback, count);
+        }
+        var category = language.CurrentLanguage.Name == "id-ID" ? "other" : count == 1 ? "one" : "other";
+        return language.Format($"{key}.{category}", count);
+    }
 }

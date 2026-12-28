@@ -286,10 +286,12 @@ public partial class ExplorerTabItemViewModel : ObservableObject
 
     partial void OnPinnedTabColorChanged(string value) => OnPropertyChanged(nameof(BadgeBrush));
 
-    public string PinMenuText => IsPinned ? "Unpin Tab" : "Pin Tab";
+    public string PinMenuText => IsPinned
+        ? LocalizationRuntime.Current?.GetString("explorermsg.unpinTab", "Unpin tab") ?? "Unpin tab"
+        : LocalizationRuntime.Current?.GetString("explorermsg.pinTab", "Pin tab") ?? "Pin tab";
 
     public string Title => string.IsNullOrEmpty(ExplorerViewModel.CurrentPath)
-        ? "Output"
+        ? LocalizationRuntime.Current?.GetString("explorermsg.outputTitle", "Output") ?? "Output"
         : System.IO.Path.GetFileName(ExplorerViewModel.CurrentPath.TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar));
 
     public string TitleInitials
@@ -320,7 +322,9 @@ public partial class ExplorerTabItemViewModel : ObservableObject
         get
         {
             var count = ExplorerViewModel.SelectedItems?.Count ?? 0;
-            return count > 1 ? $"{count} items selected" : "";
+            return count > 1
+                ? LocalizationRuntime.Current?.Format("explorermsg.selectionInfo", count) ?? $"{count} items selected"
+                : "";
         }
     }
 
@@ -349,7 +353,7 @@ public partial class ExplorerTabItemViewModel : ObservableObject
     {
         var dialog = new Avalonia.Controls.Window
         {
-            Title = "Rename Tab",
+            Title = LocalizationRuntime.Current?.GetString("explorermsg.renameTab", "Rename tab") ?? "Rename tab",
             SizeToContent = Avalonia.Controls.SizeToContent.WidthAndHeight,
             WindowStartupLocation = Avalonia.Controls.WindowStartupLocation.CenterOwner,
             CanResize = false,
@@ -359,7 +363,7 @@ public partial class ExplorerTabItemViewModel : ObservableObject
         var textBox = new Avalonia.Controls.TextBox
         {
             Text = PinnedTabLabel,
-            Watermark = "e.g. DK, HM ...",
+            Watermark = LocalizationRuntime.Current?.GetString("explorermsg.pinnedTabLabelExample", "e.g. DK, HM…") ?? "e.g. DK, HM…",
             Width = 180,
             MaxLength = 2,
             Margin = new Avalonia.Thickness(16, 0, 16, 0),
@@ -367,7 +371,7 @@ public partial class ExplorerTabItemViewModel : ObservableObject
 
         var okBtn = new Avalonia.Controls.Button
         {
-            Content = "OK",
+            Content = LocalizationRuntime.Current?.GetString("common.action.ok", "OK") ?? "OK",
             HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right,
             Margin = new Avalonia.Thickness(8),
             MinWidth = 60,
@@ -375,7 +379,7 @@ public partial class ExplorerTabItemViewModel : ObservableObject
 
         var cancelBtn = new Avalonia.Controls.Button
         {
-            Content = "Cancel",
+            Content = LocalizationRuntime.Current?.GetString("explorermsg.cancel", "Cancel") ?? "Cancel",
             HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right,
             Margin = new Avalonia.Thickness(4, 8, 8, 8),
             MinWidth = 60,
@@ -392,7 +396,7 @@ public partial class ExplorerTabItemViewModel : ObservableObject
         var panel = new Avalonia.Controls.StackPanel { Spacing = 10, Margin = new Avalonia.Thickness(0, 16, 0, 0) };
         panel.Children.Add(new Avalonia.Controls.TextBlock
         {
-            Text = "Short label for pinned tab (max 2 chars):",
+            Text = LocalizationRuntime.Current?.GetString("explorermsg.pinnedTabLabelHint", "Short label for pinned tab (up to 2 characters):") ?? "Short label for pinned tab (up to 2 characters):",
             Margin = new Avalonia.Thickness(16, 0, 16, 0),
             FontSize = 12,
         });

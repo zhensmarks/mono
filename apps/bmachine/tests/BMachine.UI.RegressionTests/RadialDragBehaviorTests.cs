@@ -21,6 +21,7 @@ namespace BMachine.UI.RegressionTests;
 ///
 /// AppData diisolasi lewat BMACHINE_APPDATA_ROOT; skrip roda dibaca dari BaseDirectory\Scripts\Action.
 /// </summary>
+[Collection(RadialTestAppData.CollectionName)]
 public class RadialDragBehaviorTests
 {
     private static readonly string[] SeedFiles =

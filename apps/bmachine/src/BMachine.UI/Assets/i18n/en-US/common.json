@@ -1,0 +1,20 @@
+{
+  "common.action.saveChanges": "Save changes",
+  "common.action.cancel": "Cancel",
+  "common.action.copyToClipboard": "Copy to clipboard",
+  "common.action.retry": "Try again",
+  "common.action.close": "Close",
+  "common.action.ok": "OK",
+  "common.action.delete": "Delete",
+  "common.context.cut": "Cut",
+  "common.context.copy": "Copy",
+  "common.context.paste": "Paste",
+  "common.context.selectAll": "Select all",
+  "common.state.loading": "Loading…",
+  "common.state.saving": "Saving…",
+  "common.error.generic": "Something went wrong. Try again.",
+  "common.error.viewNotFound": "View not found: {0}",
+  "common.error.noChanges": "There are no changes to save.",
+  "common.files.count.one": "{0} file",
+  "common.files.count.other": "{0} files"
+}

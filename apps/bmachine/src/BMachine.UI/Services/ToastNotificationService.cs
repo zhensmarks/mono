@@ -14,12 +14,14 @@ namespace BMachine.UI.Services;
 /// </summary>
 public class ToastNotificationService : INotificationService
 {
-    private static ToastNotificationService? _instance;
+    private const int PendingLimit = 32;
+    private readonly object _gate = new();
+    private readonly Queue<(string Message, ToastType Type)> _incoming = new();
+    private bool _posted;
     private InAppToast? _toastControl;
-    private readonly Queue<ToastMessage> _messageQueue = new();
-    private bool _isShowingToast;
 
-    public static ToastNotificationService Instance => _instance ??= new ToastNotificationService();
+
+    public static ToastNotificationService Instance { get; } = new();
 
     private ToastNotificationService() { }
 
@@ -29,7 +31,23 @@ public class ToastNotificationService : INotificationService
     /// </summary>
     public void RegisterToastControl(InAppToast toast)
     {
-        _toastControl = toast;
+        Dispatcher.UIThread.VerifyAccess();
+        lock (_gate)
+        {
+            if (ReferenceEquals(_toastControl, toast)) return;
+            _incoming.Clear();
+            _toastControl = toast;
+        }
+    }
+
+    internal void UnregisterToastControl(InAppToast toast)
+    {
+        lock (_gate)
+        {
+            if (_toastControl != toast) return;
+            _toastControl = null;
+            _incoming.Clear();
+        }
     }
 
     public void ShowInfo(string message, string? title = null)
@@ -104,53 +122,26 @@ public class ToastNotificationService : INotificationService
 
     private void EnqueueToast(string message, ToastType type)
     {
-        if (_toastControl == null)
+        lock (_gate)
         {
-            // Fallback: jika toast belum registered, log ke console
-            System.Diagnostics.Debug.WriteLine($"[Toast] {type}: {message}");
-            return;
+            if (_toastControl == null) return;
+            if (_incoming.Count == PendingLimit) _incoming.Dequeue();
+            _incoming.Enqueue((message, type));
+            if (_posted) return;
+            _posted = true;
         }
-
-        _messageQueue.Enqueue(new ToastMessage { Message = message, Type = type });
-
-        if (!_isShowingToast)
-        {
-            _ = ProcessQueueAsync();
-        }
+        Dispatcher.UIThread.Post(Drain);
     }
 
-    private async Task ProcessQueueAsync()
+    private void Drain()
     {
-        if (_toastControl == null) return;
-
-        _isShowingToast = true;
-
-        while (_messageQueue.Count > 0)
+        (string Message, ToastType Type)[] batch;
+        lock (_gate)
         {
-            var toast = _messageQueue.Dequeue();
-            
-            try
-            {
-                await Dispatcher.UIThread.InvokeAsync(async () =>
-                {
-                    await _toastControl.ShowAsync(toast.Message, toast.Type, durationMs: 3000);
-                });
-
-                // Delay sebelum toast berikutnya (agar tidak langsung tumpuk)
-                await Task.Delay(500);
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"[ToastNotificationService] Error: {ex.Message}");
-            }
+            batch = _incoming.ToArray();
+            _incoming.Clear();
+            _posted = false;
         }
-
-        _isShowingToast = false;
-    }
-
-    private class ToastMessage
-    {
-        public string Message { get; set; } = string.Empty;
-        public ToastType Type { get; set; }
+        foreach (var item in batch) _toastControl?.Receive(item.Message, item.Type);
     }
 }

@@ -119,8 +119,12 @@ function saveMasterConfig(stepsObj, redaksiLines) {
 function loadAdvancedPresets(){var f=new File(Folder.userData+"/save_master_presets.json");if(!f.exists)return[];try{f.open("r");var d=eval("("+f.read()+")");f.close();return d&&d.presets&&d.presets.constructor===Array?d.presets:[];}catch(e){try{f.close();}catch(x){}return[];}}
 function saveAdvancedPresets(p){var f=new File(Folder.userData+"/save_master_presets.json");try{f.open("w");f.write(({presets:p}).toSource());f.close();return true;}catch(e){try{f.close();}catch(x){}return false;}}
 function isBatchEnabled(value){return value==="all"||value===true||String(value).toLowerCase()==="true"||String(value)==="1"||String(value).toLowerCase()==="on";}
+function hasAdvancedOutput(c){return !!(c.saveMaster||c.exportJpg||c.exportPng||c.crop2x3||c.crop4x6||c.saveToBahan);}
+function advancedRunOptions(c){
+ return {saveMaster:!!c.saveMaster,exportJpg:!!c.exportJpg,exportPng:!!c.exportPng,processAction:!!c.processAction,keepOpen:!!c.keepOpen,batch:isBatchEnabled(c.batch),path:"",crop2x3:!!c.crop2x3,crop4x6:!!c.crop4x6,saveToBahan:!!c.saveToBahan};
+}
 // Build tooltip for a preset button: keterangan user + ringkasan centangan
-function buildPresetTip(c){
+function buildPresetTip(c, selectedScope){
  var lines=[];
  if(c.desc&&String(c.desc).replace(/^\s+|\s+$/g,"")){
   lines.push("["+String(c.desc).replace(/^\s+|\s+$/g,"")+"]");
@@ -133,7 +137,8 @@ function buildPresetTip(c){
  if(c.crop4x6)ctrl.push("crop 4x6");
  if(c.saveToBahan)ctrl.push("BAHAN"+(c.exportPng?" #BAHAN PNG":"")+(c.exportJpg?" #BAHAN JPG":""));
  if(c.processAction)ctrl.push("anti ramijud");
- if(c.batch)ctrl.push("BATCH");
+ if(selectedScope)ctrl.push("dokumen terpilih saja");
+ else if(c.batch)ctrl.push("BATCH");
  if(!c.keepOpen)ctrl.push("tutup dokumen");
  if(ctrl.length){
   lines.push("Kontrol: "+ctrl.join(", "));
@@ -153,6 +158,9 @@ function showAdvancedMode(){
  rowDesc.add("statictext",undefined,"Keterangan:").preferredSize=[80,20];
  var desc=rowDesc.add("edittext",undefined,"");desc.preferredSize=[260,22];
  desc.helpTip="Keterangan bebas: jelaskan preset ini untuk apa. Muncul di tooltip tombol preset saat hover."
+ var showInSelected=dlg.add("checkbox",undefined,"Tampilkan di Terpilih");
+ showInSelected.value=false;
+ showInSelected.helpTip="Simpan preset agar muncul di dropdown Preset Advanced pada mode Terpilih. Mode Terpilih memakai daftar pilihan dokumen, bukan opsi Batch preset.";
  var row1=dlg.add("group");row1.orientation="row";
  var master=row1.add("checkbox",undefined,"Save PSD");master.value=true;
  master.helpTip="Simpan master PSD (ukuran asli, tanpa crop) ke folder tujuan. Sumber raster (JPG/PNG) otomatis dikonversi ke PSD."
@@ -188,14 +196,15 @@ function showAdvancedMode(){
  run.helpTip="Jalankan langsung semua centang di atas (PSD/JPG/PNG/crop/BAHAN/anti ramijud) tanpa disimpan jadi preset."
  var cancel=buttons.add("button",undefined,"Cancel");
  cancel.helpTip="Batal tanpa eksekusi, kembali ke dialog Save Master."
- function conf(){return{name:name.text,desc:desc.text,saveMaster:master.value,exportJpg:jpg.value,exportPng:png.value,processAction:action.value,keepOpen:keep.value,batch:batch.value,crop2x3:c23.value,crop4x6:c46.value,saveToBahan:bBahan.value};}
- function execute(c){if(!c.saveMaster&&!c.exportJpg&&!c.exportPng&&!c.crop2x3&&!c.crop4x6&&!c.saveToBahan){alert("Aktifkan minimal satu proses.");return;}dlg.close(1);runAdvancedMode({saveMaster:!!c.saveMaster,exportJpg:!!c.exportJpg,exportPng:!!c.exportPng,processAction:!!c.processAction,keepOpen:!!c.keepOpen,batch:isBatchEnabled(c.batch),path:"",crop2x3:!!c.crop2x3,crop4x6:!!c.crop4x6,saveToBahan:!!c.saveToBahan});}
+ function conf(){return{name:name.text,desc:desc.text,showInSelected:showInSelected.value,saveMaster:master.value,exportJpg:jpg.value,exportPng:png.value,processAction:action.value,keepOpen:keep.value,batch:batch.value,crop2x3:c23.value,crop4x6:c46.value,saveToBahan:bBahan.value};}
+ function execute(c){if(!hasAdvancedOutput(c)){alert("Aktifkan minimal satu proses.");return;}dlg.close(1);runAdvancedMode(advancedRunOptions(c));}
  // Indeks preset yang sedang diedit (-1 = mode baru). Saat diisi, Simpan
  // MENGGANTI entry ini (boleh ganti nama) alih-alih menambah entry baru.
  var editingIdx=-1;
  function setPresetFields(c){
   name.text=c.name||"";
   desc.text=c.desc||"";
+  showInSelected.value=c.showInSelected===true;
   master.value=!!c.saveMaster;
   jpg.value=!!c.exportJpg;
   png.value=!!c.exportPng;
@@ -249,18 +258,20 @@ function showAdvancedMode(){
  var _advResult=dlg.show();
  return _advResult;
 }
-function runAdvancedMode(c){
- var docsList=[];var batchMode=isBatchEnabled(c.batch);
+function runAdvancedMode(c, selectedDocs){
+ var selectedScope=typeof selectedDocs!=="undefined";
+ var docsList=[];var batchMode=!selectedScope&&isBatchEnabled(c.batch);
  // Crop PAS FOTO dari Advanced: hasilnya ke subfolder 2x3 / 4x6, persis tombol di
  // dialog utama. TIDAK otomatis membuat <base>.jpg ukuran asli (3x4) — itu hanya
  // dibuat kalau checkbox JPG dicentang (Advanced bersifat custom).
  var crop2x3=isBatchEnabled(c.crop2x3),crop4x6=isBatchEnabled(c.crop4x6);
- if(batchMode){for(var i=0;i<app.documents.length;i++){docsList.push(app.documents[i]);}}
+ if(selectedScope){docsList=selectedDocs;}
+ else if(batchMode){for(var i=0;i<app.documents.length;i++){docsList.push(app.documents[i]);}}
  else if(app.activeDocument){docsList.push(app.activeDocument);}
  var ok=[],fail=[],stop=false,requested=false;
  if(!docsList.length){alert("Tidak ada dokumen untuk diproses.");return;}
  var w=new Window("palette","Advanced Save Progress");w.orientation="column";w.alignChildren=["fill","top"];w.margins=10;
- var status=w.add("statictext",undefined,(batchMode?"BATCH ON - ":"DOKUMEN AKTIF - ")+docsList.length+" dokumen");
+ var status=w.add("statictext",undefined,(selectedScope?"TERPILIH - ":batchMode?"BATCH ON - ":"DOKUMEN AKTIF - ")+docsList.length+" dokumen");
  var cancel=w.add("button",undefined,"Batal setelah langkah berjalan");
  cancel.onClick=function(){requested=true;status.text="Pembatalan diminta; menunggu langkah aktif selesai...";w.update();};
  w.show();
@@ -866,6 +877,48 @@ function main() {
             for (var k = 0; k < lstDocs.items.length; k++) lstDocs.items[k].selected = false;
         };
 
+        var SELECTED_ADVANCED_PRESET = 102;
+        var presetRun = null;
+        var savedPresets = loadAdvancedPresets();
+        var selectedPresets = [];
+        for (var pi = 0; pi < savedPresets.length; pi++) {
+            var preset = savedPresets[pi];
+            if (preset && preset.showInSelected === true && typeof preset.name === "string" && preset.name) {
+                selectedPresets.push(preset);
+            }
+        }
+        if (selectedPresets.length > 0) {
+            var presetRow = rightCol.add("group");
+            presetRow.orientation = "row";
+            var presetPicker = presetRow.add("dropdownlist", undefined, ["Preset Advanced"]);
+            presetPicker.preferredSize.width = 225;
+            presetPicker.maximumSize.width = 225;
+            for (pi = 0; pi < selectedPresets.length; pi++) {
+                presetPicker.add("item", selectedPresets[pi].name);
+            }
+            presetPicker.selection = 0;
+            var btnRunPreset = presetRow.add("button", undefined, "Jalankan");
+            btnRunPreset.enabled = false;
+            presetPicker.onChange = function () {
+                var index = presetPicker.selection ? presetPicker.selection.index - 1 : -1;
+                btnRunPreset.enabled = index >= 0;
+                btnRunPreset.helpTip = index >= 0 ? buildPresetTip(selectedPresets[index], true) : "";
+            };
+            btnRunPreset.onClick = function () {
+                var index = presetPicker.selection ? presetPicker.selection.index - 1 : -1;
+                if (index < 0) return;
+                var config = selectedPresets[index];
+                if (!hasAdvancedOutput(config)) { alert("Preset ini belum punya proses aktif. Edit preset di Advanced."); return; }
+                var docs = [];
+                for (var di = 0; di < lstDocs.items.length; di++) {
+                    if (lstDocs.items[di].selected) docs.push(allDocs[di]);
+                }
+                if (!docs.length) { alert("Pilih minimal satu dokumen."); return; }
+                presetRun = { options: advancedRunOptions(config), docs: docs };
+                selDlg.close(SELECTED_ADVANCED_PRESET);
+            };
+        }
+
         var btnSelCancel = selDlg.add("button", undefined, "CANCEL");
         btnSelCancel.alignment = "center";
 
@@ -880,6 +933,10 @@ function main() {
         btnSelCancel.onClick = function () { selDlg.close(0); };
 
         var selChoice = selDlg.show();
+        if (selChoice == SELECTED_ADVANCED_PRESET) {
+            if (presetRun) runAdvancedMode(presetRun.options, presetRun.docs);
+            return;
+        }
         if (selChoice >= 1 && (selChoice <= 5 || selChoice == 101)) {
             // Kumpulkan dokumen terpilih
             var selectedIndices = [];

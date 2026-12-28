@@ -1,0 +1,21 @@
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:s="using:BMachine.UI.Controls" xmlns:a="using:BMachine.UI.Services">
+    <Style Selector="Border#LogoutDialogSurface, Border#ProfileDropdownSurface, Border.sakugaDialogFace, Border.sakugaMenuFace, FlyoutPresenter, MenuFlyoutPresenter, ContextMenu">
+        <Setter Property="a:ApplicationAppearance.SakugaActive" Value="{DynamicResource SakugaEnabled}"/>
+    </Style>
+    <Style Selector="Border#LogoutDialogSurface[(a|ApplicationAppearance.SakugaActive)=True], Border#ProfileDropdownSurface[(a|ApplicationAppearance.SakugaActive)=True]">
+        <Setter Property="s:SakugaSurfaceArt.Kind" Value="Overlay"/>
+    </Style>
+    <Style Selector="Border.sakugaDialogFace[(a|ApplicationAppearance.SakugaActive)=True], FlyoutPresenter[(a|ApplicationAppearance.SakugaActive)=True]">
+        <Setter Property="s:SakugaSurfaceArt.Kind" Value="Dialog"/>
+    </Style>
+    <Style Selector="Border.sakugaMenuFace[(a|ApplicationAppearance.SakugaActive)=True], MenuFlyoutPresenter[(a|ApplicationAppearance.SakugaActive)=True], ContextMenu[(a|ApplicationAppearance.SakugaActive)=True]">
+        <Setter Property="s:SakugaSurfaceArt.Kind" Value="Menu"/>
+    </Style>
+    <Style Selector="Popup#PhotoFilterPopup">
+        <Setter Property="s:SakugaPopupInteraction.Enabled" Value="{DynamicResource SakugaEnabled}"/>
+    </Style>
+    <Style Selector="Border[(s|SakugaDropInteraction.Enabled)=True]">
+        <Setter Property="s:SakugaSurfaceArt.Kind" Value="Crater"/>
+    </Style>
+</Styles>

@@ -4,6 +4,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:views="using:BMachine.UI.Views"
         xmlns:vm="using:BMachine.UI.ViewModels"
+             xmlns:loc="using:BMachine.UI.Localization"
         mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="700"
         x:Class="BMachine.UI.Views.ExplorerWindow"
         Title="Explorer"
@@ -45,7 +46,7 @@
                     <Grid ColumnDefinitions="*, Auto">
                         <TextBox x:Name="HeaderSearchBox" Grid.Column="0"
                                  Text="{Binding SelectedTab.ExplorerViewModel.SearchText, Mode=TwoWay}"
-                                 Watermark="Cari file..." FontFamily="{DynamicResource FontPrimary}"
+                                 Watermark="{loc:Loc Key=explorerview.searchWatermark}" FontFamily="{DynamicResource FontPrimary}"
                                  FontSize="12" FontWeight="SemiBold"
                                  Foreground="{DynamicResource TextPrimaryBrush}"
                                  BorderThickness="0" Background="Transparent" Padding="2,0"
@@ -106,8 +107,8 @@
                                             <ContextMenu>
                                                 <MenuItem Header="{Binding PinMenuText}" Command="{Binding TogglePinCommand}"/>
                                                 <Separator/>
-                                                <MenuItem Header="Change Color" Command="{Binding CyclePinnedColorCommand}"/>
-                                                <MenuItem Header="Rename…" Command="{Binding RenamePinnedCommand}"/>
+                                                <MenuItem Header="{loc:Loc Key=explorerview.changeColor}" Command="{Binding CyclePinnedColorCommand}"/>
+                                                <MenuItem Header="{loc:Loc Key=explorerview.rename}" Command="{Binding RenamePinnedCommand}"/>
                                             </ContextMenu>
                                         </Border.ContextMenu>
                                         <ToolTip.Tip>
@@ -239,7 +240,7 @@
                                                         Width="20" Height="20" Padding="0"
                                                         Margin="4,0,0,0"
                                                         Background="Transparent" BorderThickness="0"
-                                                        Click="OnCloseTabClick" ToolTip.Tip="Close Tab">
+                                                        Click="OnCloseTabClick" ToolTip.Tip="{loc:Loc Key=explorerview.closeTab}">
                                                     <PathIcon Data="{StaticResource IconX}" Width="14" Height="14"/>
                                                 </Button>
                                             </Grid>
@@ -269,7 +270,7 @@
             <!-- Right: Window controls -->
             <StackPanel Grid.Column="1" Orientation="Horizontal"
                         VerticalAlignment="Top" Margin="0,4,8,0" Spacing="2">
-                <Button Click="OnCloseWindow" Classes="WindowClose" ToolTip.Tip="Close Explorer">
+                <Button Click="OnCloseWindow" Classes="WindowClose" ToolTip.Tip="{loc:Loc Key=explorerview.closeExplorer}">
                     <PathIcon Data="{StaticResource IconX}"/>
                 </Button>
             </StackPanel>

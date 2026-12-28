@@ -1,0 +1,11 @@
+{
+  "shell.exit.eyebrow": "CONFIRM ACTION",
+  "shell.exit.title": "Exit BMachine?",
+  "shell.exit.description": "BMachine will close. Any work still running may be interrupted.",
+  "shell.exit.action": "Exit",
+  "shell.exit.restart": "Restart",
+  "shell.dashboard.loading": "Loading dashboard…",
+  "shell.startup.dataDashboard": "Loading your data and dashboard…",
+  "shell.startup.ready": "BMachine is ready.",
+  "shell.startup.session": "STARTING SESSION"
+}

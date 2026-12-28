@@ -1,8 +1,9 @@
 <local:MantraDialogBase xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="using:BMachine.UI.Views.Dialogs.MantraData"
+        xmlns:loc="using:BMachine.UI.Localization"
         x:Class="BMachine.UI.Views.Dialogs.MantraData.MantraInputDialog"
-        Title="Input"
+        Title="{loc:Loc Key=mantraview.input.title}"
         Width="520"
         MinWidth="520" MinHeight="240"
         MaxHeight="640"
@@ -24,19 +25,19 @@
             <Grid RowDefinitions="Auto, Auto, Auto, Auto">
                 <Border Grid.Row="0" Background="Transparent" PointerPressed="OnTitleBarPointerPressed" Margin="-22,-22,-22,0" Padding="22,8,22,12">
                     <Grid ColumnDefinitions="*,Auto">
-                        <TextBlock Grid.Column="0" x:Name="TxtTitle" Text="Input Data" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
-                        <Button Grid.Column="1" Classes="WindowClose" Click="OnCloseButtonClick" ToolTip.Tip="Close">
+                        <TextBlock Grid.Column="0" x:Name="TxtTitle" Text="{loc:Loc Key=mantraview.input.dataTitle}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                        <Button Grid.Column="1" Classes="WindowClose" Click="OnCloseButtonClick" ToolTip.Tip="{loc:Loc Key=common.action.close}">
                             <PathIcon Data="{StaticResource IconX}"/>
                         </Button>
                     </Grid>
                 </Border>
-                <TextBlock x:Name="TxtPrompt" Grid.Row="1" Text="Masukkan nilai:" FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="19" Margin="0,0,0,14"/>
+                <TextBlock x:Name="TxtPrompt" Grid.Row="1" Text="{loc:Loc Key=mantraview.input.prompt}" FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="19" Margin="0,0,0,14"/>
                 <TextBox x:Name="InputBox" Grid.Row="2" Height="36" FontSize="13" VerticalContentAlignment="Center"
                          Background="{DynamicResource BgInputBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1"
                          CornerRadius="{DynamicResource RadiusSm}" Padding="10,0" KeyDown="OnInputBoxKeyDown"/>
                 <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,18,0,0">
-                    <Button Classes="Muted" Content="Batal" MinWidth="90" Click="OnCancelClick"/>
-                    <Button Classes="Action" Content="Simpan" MinWidth="110" Click="OnOkClick"/>
+                    <Button Classes="Muted" Content="{loc:Loc Key=mantraview.common.cancel}" MinWidth="90" Click="OnCancelClick"/>
+                    <Button Classes="Action" Content="{loc:Loc Key=mantraview.common.save}" MinWidth="110" Click="OnOkClick"/>
                 </StackPanel>
             </Grid>
         </Border>

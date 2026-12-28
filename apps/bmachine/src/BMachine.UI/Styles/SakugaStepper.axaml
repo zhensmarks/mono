@@ -1,0 +1,85 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:fx="using:BMachine.UI.Controls"
+        xmlns:appearance="using:BMachine.UI.Services">
+    <!-- Semi 11.2.0 NumericUpDown retains PART_Spinner / PART_TextBox and
+         DataValidationErrors. Only the spinner's visual arrangement is replaced. -->
+    <Style Selector="NumericUpDown[(appearance|ApplicationAppearance.SakugaActive)=True]">
+        <Setter Property="fx:SakugaWebInteraction.Enabled" Value="False"/>
+        <Setter Property="fx:SakugaStepperPulse.Enabled" Value="True"/>
+        <Setter Property="MinHeight" Value="32"/>
+        <Setter Property="CornerRadius" Value="16"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+    </Style>
+    <Style Selector="NumericUpDown[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ ButtonSpinner#PART_Spinner">
+        <Setter Property="MinHeight" Value="0"/>
+        <Setter Property="VerticalAlignment" Value="Stretch"/>
+        <Setter Property="Template"><ControlTemplate>
+            <Border Name="KineticFrame" Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="2,2,2,3" CornerRadius="16">
+                <Grid ColumnDefinitions="Auto,*,Auto" Margin="2,0">
+                    <RepeatButton Name="PART_DecreaseButton" Width="20" MinWidth="0" MinHeight="0" Padding="0"
+                        Focusable="False" Background="Transparent" BorderThickness="0"
+                        IsVisible="{TemplateBinding ShowButtonSpinner}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center">
+                        <PathIcon Width="10" Height="10" Data="M0,4 L10,4 L10,6 L0,6 Z" Foreground="{DynamicResource SakugaInkBrush}"/>
+                    </RepeatButton>
+                    <Grid Grid.Column="1" ColumnDefinitions="5,*,5">
+                        <Path Grid.Column="0" Width="3" Height="12" Stretch="Fill" VerticalAlignment="Center"
+                            Data="M3,0 L0,0 L0,12 L3,12" Stroke="{DynamicResource SakugaInkBrush}" StrokeThickness="1" IsHitTestVisible="False"/>
+                        <ContentPresenter Name="PART_ContentPresenter" Grid.Column="1" MinWidth="0"
+                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                            Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"/>
+                        <Path Grid.Column="2" Width="3" Height="12" Stretch="Fill" VerticalAlignment="Center"
+                            Data="M0,0 L3,0 L3,12 L0,12" Stroke="{DynamicResource SakugaInkBrush}" StrokeThickness="1" IsHitTestVisible="False"/>
+                    </Grid>
+                    <RepeatButton Name="PART_IncreaseButton" Grid.Column="2" Width="20" MinWidth="0" MinHeight="0" Padding="0"
+                        Focusable="False" Background="Transparent" BorderThickness="0"
+                        IsVisible="{TemplateBinding ShowButtonSpinner}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center">
+                        <PathIcon Width="10" Height="10" Data="M0,4 L4,4 L4,0 L6,0 L6,4 L10,4 L10,6 L6,6 L6,10 L4,10 L4,6 L0,6 Z" Foreground="{DynamicResource SakugaInkBrush}"/>
+                    </RepeatButton>
+                </Grid>
+            </Border>
+        </ControlTemplate></Setter>
+    </Style>
+    <Style Selector="NumericUpDown[(appearance|ApplicationAppearance.SakugaActive)=True]:not(:error) /template/ ButtonSpinner#PART_Spinner">
+        <Setter Property="Background" Value="{DynamicResource SakugaPaperBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource SakugaInkBrush}"/>
+    </Style>
+    <Style Selector="NumericUpDown[(appearance|ApplicationAppearance.SakugaActive)=True]:focus-within:not(:error) /template/ ButtonSpinner#PART_Spinner">
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderFocusBrush}"/>
+    </Style>
+    <Style Selector="NumericUpDown[(appearance|ApplicationAppearance.SakugaActive)=True]:error /template/ ButtonSpinner#PART_Spinner">
+        <Setter Property="BorderBrush" Value="{DynamicResource DataValidationErrorsSelectedBorderBrush}"/>
+    </Style>
+    <Style Selector="NumericUpDown[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ TextBox#PART_TextBox">
+        <Setter Property="fx:SakugaWebInteraction.Enabled" Value="False"/>
+        <Setter Property="MinHeight" Value="0"/>
+        <Setter Property="MinWidth" Value="0"/>
+        <Setter Property="Height" Value="NaN"/>
+        <Setter Property="Margin" Value="0"/>
+        <Setter Property="Padding" Value="1,0"/>
+        <Setter Property="TextAlignment" Value="Center"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="BorderThickness" Value="0"/>
+    </Style>
+    <Style Selector="NumericUpDown[(appearance|ApplicationAppearance.SakugaActive)=True]:not(:error) /template/ TextBox#PART_TextBox">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{DynamicResource SakugaInkBrush}"/>
+    </Style>
+    <Style Selector="NumericUpDown[(appearance|ApplicationAppearance.SakugaActive)=True]:not(:error) /template/ TextBox#PART_TextBox /template/ Border#PART_ContentPresenterBorder">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+    </Style>
+    <Style Selector="NumericUpDown[(appearance|ApplicationAppearance.SakugaActive)=True]:disabled">
+        <Setter Property="Opacity" Value="0.55"/>
+    </Style>
+    <Style Selector="NumericUpDown[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ ButtonSpinner /template/ RepeatButton">
+        <Setter Property="VerticalAlignment" Value="Stretch"/>
+        <Setter Property="CornerRadius" Value="12"/>
+    </Style>
+    <Style Selector="NumericUpDown[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ ButtonSpinner /template/ RepeatButton:disabled">
+        <Setter Property="Opacity" Value="0.35"/>
+    </Style>
+</Styles>

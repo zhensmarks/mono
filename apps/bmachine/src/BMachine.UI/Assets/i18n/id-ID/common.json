@@ -1,0 +1,20 @@
+{
+  "common.action.saveChanges": "Simpan perubahan",
+  "common.action.cancel": "Batal",
+  "common.action.copyToClipboard": "Salin ke clipboard",
+  "common.action.retry": "Coba lagi",
+  "common.action.close": "Tutup",
+  "common.action.ok": "Oke",
+  "common.action.delete": "Hapus",
+  "common.context.cut": "Potong",
+  "common.context.copy": "Salin",
+  "common.context.paste": "Tempel",
+  "common.context.selectAll": "Pilih semua",
+  "common.state.loading": "Memuat…",
+  "common.state.saving": "Menyimpan…",
+  "common.error.generic": "Terjadi kendala. Coba lagi.",
+  "common.error.viewNotFound": "Tampilan tidak ditemukan: {0}",
+  "common.error.noChanges": "Tidak ada perubahan untuk disimpan.",
+  "common.files.count.one": "{0} file",
+  "common.files.count.other": "{0} file"
+}

@@ -1,0 +1,23 @@
+{
+  "startup.database.connect": "Connecting to SQLite database…",
+  "startup.settings.load": "Loading theme and interface settings…",
+  "startup.theme.applied": "Theme applied.",
+  "startup.theme.warning": "Could not apply the selected theme.",
+  "startup.settings.preload": "Loading saved settings…",
+  "startup.settings.cached": "Settings are ready.",
+  "startup.settings.warning": "Some saved settings could not be loaded.",
+  "startup.dependencies.check": "Checking Python engine and scripts…",
+  "startup.engine.ready": "Python engine is ready.",
+  "startup.qa.integrationsDisabled": "QA mode: external integrations and plugins are off.",
+  "startup.services.prepare": "Preparing connected services…",
+  "startup.services.ready": "Connected services are ready.",
+  "startup.plugins.prepare": "Preparing extensions…",
+  "startup.plugins.buildGraph": "Preparing the extension dependency map…",
+  "startup.plugins.load": "Loading BMachine extensions…",
+  "startup.plugins.loaded": "Loaded {0} extensions.",
+  "startup.plugins.warning": "Some extensions could not be loaded.",
+  "startup.ui.sync": "Finishing interface setup…",
+  "startup.ready": "Ready.",
+  "startup.loading": "Loading…",
+  "startup.versionLabel": "VERSION"
+}

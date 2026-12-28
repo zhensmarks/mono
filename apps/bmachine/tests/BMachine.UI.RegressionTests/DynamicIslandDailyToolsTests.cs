@@ -186,7 +186,7 @@ public sealed class DynamicIslandDailyToolsTests
         tools.ToggleFocus(DateTimeOffset.UnixEpoch);
         tools.Refresh(DateTimeOffset.UnixEpoch.AddMinutes(45));
         Assert.False(tools.FocusRunning);
-        Assert.Contains("istirahat", tools.FocusPhase);
+        Assert.Equal("05:00", tools.FocusTime);
         tools.ResetFocus();
         Assert.Equal("25:00", tools.FocusTime);
         Assert.False(tools.FocusRunning);
@@ -222,6 +222,6 @@ public sealed class DynamicIslandDailyToolsTests
         Assert.Equal("24:55", Value("FocusTime"));
         Call("ScheduleWater", now, 10);
         Call("Refresh", now.AddMinutes(10));
-        Assert.Equal("Waktunya minum", Value("WaterStatus"));
+        Assert.True((bool)tools.GetType().GetProperty("WaterReminderDue")!.GetValue(tools)!);
     }
 }

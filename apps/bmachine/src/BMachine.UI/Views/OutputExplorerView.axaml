@@ -3,6 +3,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:BMachine.UI.ViewModels"
+             xmlns:loc="using:BMachine.UI.Localization"
              xmlns:models="using:BMachine.UI.ViewModels"
              xmlns:services="using:BMachine.UI.Services"
              xmlns:converters="using:BMachine.UI.Converters"
@@ -22,14 +23,9 @@
         <converters:EnumMatchConverter x:Key="EnumMatchConverter"/>
 
         <!-- BACKGROUND CONTEXT MENU (Shared) -->
-    <ContextMenu x:Key="BackgroundMenu" 
-                  
-                 BorderThickness="1" 
-                 BorderBrush="{DynamicResource SeparatorBrush}" 
-                 CornerRadius="{DynamicResource RadiusLg}" 
-                 Padding="5">
-        <MenuItem Header="Sort by">
-            <MenuItem Header="Name" 
+    <ContextMenu x:Key="BackgroundMenu">
+        <MenuItem Header="{loc:Loc Key=explorerview.sortBy}">
+            <MenuItem Header="{loc:Loc Key=explorerview.name}" 
                       ToggleType="Radio"
                       IsChecked="{Binding SortBy, Converter={StaticResource EnumMatchConverter}, ConverterParameter=Name, Mode=TwoWay}">
                 <MenuItem.Icon>
@@ -37,7 +33,7 @@
                               IsVisible="{Binding SortBy, Converter={StaticResource EnumMatchConverter}, ConverterParameter=Name}"/>
                 </MenuItem.Icon>
             </MenuItem>
-            <MenuItem Header="Date" 
+            <MenuItem Header="{loc:Loc Key=explorerview.date}" 
                       ToggleType="Radio"
                       IsChecked="{Binding SortBy, Converter={StaticResource EnumMatchConverter}, ConverterParameter=Date, Mode=TwoWay}">
                 <MenuItem.Icon>
@@ -45,7 +41,7 @@
                               IsVisible="{Binding SortBy, Converter={StaticResource EnumMatchConverter}, ConverterParameter=Date}"/>
                 </MenuItem.Icon>
             </MenuItem>
-            <MenuItem Header="Type" 
+            <MenuItem Header="{loc:Loc Key=explorerview.type}" 
                       ToggleType="Radio"
                       IsChecked="{Binding SortBy, Converter={StaticResource EnumMatchConverter}, ConverterParameter=Type, Mode=TwoWay}">
                 <MenuItem.Icon>
@@ -54,7 +50,7 @@
                 </MenuItem.Icon>
             </MenuItem>
             <Separator/>
-            <MenuItem Header="Descending" 
+            <MenuItem Header="{loc:Loc Key=explorerview.descending}" 
                       ToggleType="CheckBox"
                       IsChecked="{Binding IsSortDescending, Mode=TwoWay}">
                 <MenuItem.Icon>
@@ -64,8 +60,8 @@
             </MenuItem>
         </MenuItem>
         
-        <MenuItem Header="Group by">
-            <MenuItem Header="(None)" 
+        <MenuItem Header="{loc:Loc Key=explorerview.groupBy}">
+            <MenuItem Header="{loc:Loc Key=explorerview.none}" 
                       ToggleType="Radio"
                       IsChecked="{Binding GroupBy, Converter={StaticResource EnumMatchConverter}, ConverterParameter=None, Mode=TwoWay}">
                 <MenuItem.Icon>
@@ -73,7 +69,7 @@
                               IsVisible="{Binding GroupBy, Converter={StaticResource EnumMatchConverter}, ConverterParameter=None}"/>
                 </MenuItem.Icon>
             </MenuItem>
-            <MenuItem Header="Date" 
+            <MenuItem Header="{loc:Loc Key=explorerview.date}" 
                       ToggleType="Radio"
                       IsChecked="{Binding GroupBy, Converter={StaticResource EnumMatchConverter}, ConverterParameter=Date, Mode=TwoWay}">
                 <MenuItem.Icon>
@@ -81,7 +77,7 @@
                               IsVisible="{Binding GroupBy, Converter={StaticResource EnumMatchConverter}, ConverterParameter=Date}"/>
                 </MenuItem.Icon>
             </MenuItem>
-             <MenuItem Header="Type" 
+             <MenuItem Header="{loc:Loc Key=explorerview.type}" 
                        ToggleType="Radio"
                        IsChecked="{Binding GroupBy, Converter={StaticResource EnumMatchConverter}, ConverterParameter=Type, Mode=TwoWay}">
                 <MenuItem.Icon>
@@ -91,23 +87,23 @@
             </MenuItem>
         </MenuItem>
         
-        <MenuItem Header="Undo" Command="{Binding UndoCommand}" InputGesture="Ctrl+Z" IsEnabled="{Binding CanUndo}"/>
+        <MenuItem Header="{loc:Loc Key=explorerview.undo}" Command="{Binding UndoCommand}" InputGesture="Ctrl+Z" IsEnabled="{Binding CanUndo}"/>
         <Separator/>
-        <MenuItem Header="Paste" Command="{Binding PasteItemCommand}" InputGesture="Ctrl+V"/>
+        <MenuItem Header="{loc:Loc Key=explorerview.paste}" Command="{Binding PasteItemCommand}" InputGesture="Ctrl+V"/>
         
         <Separator/>
         
-        <MenuItem Header="New">
-            <MenuItem Header="Folder" Command="{Binding OpenNewFolderPopupCommand}"/>
-            <MenuItem Header="Text File" Command="{Binding OpenNewFilePopupCommand}"/>
+        <MenuItem Header="{loc:Loc Key=explorerview.new}">
+            <MenuItem Header="{loc:Loc Key=explorerview.folder}" Command="{Binding OpenNewFolderPopupCommand}"/>
+            <MenuItem Header="{loc:Loc Key=explorerview.textFile}" Command="{Binding OpenNewFilePopupCommand}"/>
         </MenuItem>
         
         <Separator/>
         
-        <MenuItem Header="Refresh" Command="{Binding RefreshCommand}" InputGesture="F5"/>
+        <MenuItem Header="{loc:Loc Key=explorerview.refresh}" Command="{Binding RefreshCommand}" InputGesture="F5"/>
         
-        <MenuItem Header="This Folder Only" 
-                  ToggleType="CheckBox"
+        <MenuItem Header="{loc:Loc Key=explorerview.thisFolderOnly}"
+                          ToggleType="CheckBox"
                   IsChecked="{Binding IsLocalSettings, Mode=TwoWay}">
             <MenuItem.Icon>
                 <PathIcon Data="{StaticResource IconCheck}" Width="14" Height="14"
@@ -131,17 +127,17 @@
                 <Grid ColumnDefinitions="Auto, *, Auto">
                     <!-- Left: Navigation Buttons -->
                     <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="1" VerticalAlignment="Center">
-                        <Button Command="{Binding GoBackCommand}" IsEnabled="{Binding CanGoBack}" Classes="Clear" ToolTip.Tip="Back (Alt+Left)" Padding="5,4">
+                        <Button Command="{Binding GoBackCommand}" IsEnabled="{Binding CanGoBack}" Classes="Clear" ToolTip.Tip="{loc:Loc Key=explorerview.back}" Padding="5,4">
                             <PathIcon Data="{StaticResource IconChevronRight}" Width="14" Height="14" RenderTransform="rotate(180deg)"/>
                         </Button>
-                        <Button Command="{Binding GoForwardCommand}" IsEnabled="{Binding CanGoForward}" Classes="Clear" ToolTip.Tip="Forward (Alt+Right)" Padding="5,4">
+                        <Button Command="{Binding GoForwardCommand}" IsEnabled="{Binding CanGoForward}" Classes="Clear" ToolTip.Tip="{loc:Loc Key=explorerview.forward}" Padding="5,4">
                             <PathIcon Data="{StaticResource IconChevronRight}" Width="14" Height="14"/>
                         </Button>
-                        <Button Command="{Binding NavigateUpCommand}" IsEnabled="{Binding CanNavigateUp}" Classes="Clear" ToolTip.Tip="Up (Alt+Up)" Padding="5,4">
+                        <Button Command="{Binding NavigateUpCommand}" IsEnabled="{Binding CanNavigateUp}" Classes="Clear" ToolTip.Tip="{loc:Loc Key=explorerview.up}" Padding="5,4">
                             <PathIcon Data="{StaticResource IconArrowUp}" Width="14" Height="14"/>
                         </Button>
                         <Rectangle Width="1" Height="14" Fill="{DynamicResource SeparatorBrush}" Margin="3,0" Opacity="0.5"/>
-                        <Button Command="{Binding RefreshCommand}" Classes="Clear" ToolTip.Tip="Refresh (F5)" Padding="5,4">
+                        <Button Command="{Binding RefreshCommand}" Classes="Clear" ToolTip.Tip="{loc:Loc Key=explorerview.refreshShortcut}" Padding="5,4">
                             <PathIcon Data="{StaticResource IconRefresh}" Width="14" Height="14"/>
                         </Button>
                     </StackPanel>
@@ -198,7 +194,7 @@
                         <TextBlock Text="{Binding StatusSummary}" FontSize="11" VerticalAlignment="Center"
                                    Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,2,0"/>
                         <Button Command="{Binding ToggleSearchCommand}" Classes="Clear"
-                                ToolTip.Tip="Search (Ctrl+F)" Padding="5,4">
+                                ToolTip.Tip="{loc:Loc Key=explorerview.search}" Padding="5,4">
                             <PathIcon Data="{StaticResource IconSearch}" Width="14" Height="14"/>
                         </Button>
                     </StackPanel>
@@ -220,8 +216,8 @@
                             <DataTemplate x:DataType="models:SidebarItemViewModel">
                                 <Grid ColumnDefinitions="Auto, *" Background="Transparent" Height="28" ToolTip.Tip="{Binding Name}">
                                     <Grid.ContextMenu>
-                                        <ContextMenu BorderThickness="1" BorderBrush="{DynamicResource SeparatorBrush}" CornerRadius="{DynamicResource RadiusLg}" Padding="5">
-                                            <MenuItem Header="Remove Pin" Command="{Binding #ExplorerRoot.DataContext.RemoveFromQuickAccessCommand}" CommandParameter="{Binding}"/>
+                                        <ContextMenu>
+                                            <MenuItem Header="{loc:Loc Key=explorerview.removePin}" Command="{Binding #ExplorerRoot.DataContext.RemoveFromQuickAccessCommand}" CommandParameter="{Binding}"/>
                                         </ContextMenu>
                                     </Grid.ContextMenu>
                                     <Interaction.Behaviors>
@@ -253,7 +249,7 @@
                     </ListBox>
                          
                     <!-- Settings Button -->
-                    <Button Grid.Row="1" Classes="Clear" Margin="4,5" HorizontalAlignment="Center" ToolTip.Tip="Explorer Settings" Click="OpenSettings_Click">
+                    <Button Grid.Row="1" Classes="Clear" Margin="4,5" HorizontalAlignment="Center" ToolTip.Tip="{loc:Loc Key=explorerview.settings}" Click="OpenSettings_Click">
                         <PathIcon Data="{StaticResource IconSettings}" Width="16" Height="16" Foreground="{DynamicResource TextSecondaryBrush}"/>
                     </Button>
                     
@@ -303,8 +299,8 @@
                              
                              <!-- 2. Config Missing -->
                              <StackPanel Spacing="5" IsVisible="{Binding IsRootPathMissing}" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                  <TextBlock Text="Local Output belum disetting." Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center"/>
-                                  <TextBlock Text="Silahkan atur di menu Settings > Paths" Foreground="{DynamicResource AccentColorBrush}" FontSize="12" HorizontalAlignment="Center" Cursor="Hand"/>
+                                  <TextBlock Text="{loc:Loc Key=explorerview.outputNotConfigured}" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center"/>
+                                  <TextBlock Text="{loc:Loc Key=explorerview.configurePaths}" Foreground="{DynamicResource AccentColorBrush}" FontSize="12" HorizontalAlignment="Center" Cursor="Hand"/>
                              </StackPanel>
                     </Grid>
 
@@ -351,24 +347,24 @@
                                        PointerMoved="OnItemPointerMoved"
                                        PointerReleased="OnItemPointerReleased">
                                       <Grid.ContextMenu>
-                                          <ContextMenu  BorderThickness="1" BorderBrush="{DynamicResource SeparatorBrush}" CornerRadius="{DynamicResource RadiusLg}" Padding="5">
+                                          <ContextMenu>
                                               <!-- Open actions -->
-                                              <MenuItem Header="Open" Command="{Binding #ExplorerRoot.DataContext.OpenItemCommand}" CommandParameter="{Binding}" FontWeight="Bold"/>
-                                              <MenuItem Header="Open in New Tab" Command="{Binding #ExplorerRoot.DataContext.OpenItemInNewTabCommand}" CommandParameter="{Binding}" IsVisible="{Binding IsDirectory}"/>
-                                              <MenuItem Header="Open with..." Command="{Binding #ExplorerRoot.DataContext.OpenWithCommand}" CommandParameter="{Binding}" IsVisible="{Binding !IsDirectory}"/>
+                                              <MenuItem Header="{loc:Loc Key=explorerview.open}" Command="{Binding #ExplorerRoot.DataContext.OpenItemCommand}" CommandParameter="{Binding}" FontWeight="Bold"/>
+                                              <MenuItem Header="{loc:Loc Key=explorerview.openNewTab}" Command="{Binding #ExplorerRoot.DataContext.OpenItemInNewTabCommand}" CommandParameter="{Binding}" IsVisible="{Binding IsDirectory}"/>
+                                              <MenuItem Header="{loc:Loc Key=explorerview.openWith}" Command="{Binding #ExplorerRoot.DataContext.OpenWithCommand}" CommandParameter="{Binding}" IsVisible="{Binding !IsDirectory}"/>
 
                                               <!-- Batch Scripts injected dynamically -->
                                               <Separator Tag="BatchMarker"/>
                                               
-                                              <MenuItem Header="Pin to Sidebar" Command="{Binding #ExplorerRoot.DataContext.AddToQuickAccessCommand}" CommandParameter="{Binding}"/>
-                                              <MenuItem Header="Rename" Command="{Binding #ExplorerRoot.DataContext.RenameItemCommand}" CommandParameter="{Binding}" InputGesture="F2"/>
-                                              <MenuItem Header="Batch Rename" Command="{Binding #ExplorerRoot.DataContext.BatchRenameFromClipboardCommand}"/>
+                                              <MenuItem Header="{loc:Loc Key=explorerview.pinSidebar}" Command="{Binding #ExplorerRoot.DataContext.AddToQuickAccessCommand}" CommandParameter="{Binding}"/>
+                                              <MenuItem Header="{loc:Loc Key=explorerview.rename}" Command="{Binding #ExplorerRoot.DataContext.RenameItemCommand}" CommandParameter="{Binding}" InputGesture="F2"/>
+                                              <MenuItem Header="{loc:Loc Key=explorerview.batchRename}" Command="{Binding #ExplorerRoot.DataContext.BatchRenameFromClipboardCommand}"/>
                                               <Separator/>
-                                              <MenuItem Header="Copy" Command="{Binding #ExplorerRoot.DataContext.CopyItemCommand}" CommandParameter="{Binding}" InputGesture="Ctrl+C"/>
-                                              <MenuItem Header="Cut" Command="{Binding #ExplorerRoot.DataContext.CutItemCommand}" CommandParameter="{Binding}" InputGesture="Ctrl+X"/>
-                                              <MenuItem Header="Paste" Command="{Binding #ExplorerRoot.DataContext.PasteItemCommand}" InputGesture="Ctrl+V" IsVisible="{Binding #ExplorerRoot.DataContext.HasFileClipboard}"/>
+                                              <MenuItem Classes="sakugaNativeCopy" Header="{loc:Loc Key=explorerview.copy}" Command="{Binding #ExplorerRoot.DataContext.CopyItemCommand}" CommandParameter="{Binding}" InputGesture="Ctrl+C"/>
+                                              <MenuItem Header="{loc:Loc Key=explorerview.cut}" Command="{Binding #ExplorerRoot.DataContext.CutItemCommand}" CommandParameter="{Binding}" InputGesture="Ctrl+X"/>
+                                              <MenuItem Header="{loc:Loc Key=explorerview.paste}" Command="{Binding #ExplorerRoot.DataContext.PasteItemCommand}" InputGesture="Ctrl+V" IsVisible="{Binding #ExplorerRoot.DataContext.HasFileClipboard}"/>
                                               <Separator/>
-                                              <MenuItem Header="Delete" Command="{Binding #ExplorerRoot.DataContext.DeleteItemCommand}" CommandParameter="{Binding}" Foreground="{DynamicResource StatusDangerBrush}"/>
+                                              <MenuItem Header="{loc:Loc Key=explorerview.deleteRecycle}" Command="{Binding #ExplorerRoot.DataContext.DeleteItemCommand}" CommandParameter="{Binding}" Foreground="{DynamicResource StatusDangerBrush}"/>
                                           </ContextMenu>
                                       </Grid.ContextMenu>
 
@@ -498,23 +494,23 @@
                                        PointerMoved="OnItemPointerMoved"
                                        PointerReleased="OnItemPointerReleased">
                                        <Grid.ContextMenu>
-                                          <ContextMenu  BorderThickness="1" BorderBrush="{DynamicResource SeparatorBrush}" CornerRadius="{DynamicResource RadiusLg}" Padding="5">
+                                          <ContextMenu>
 
                                               <!-- Batch Scripts injected dynamically -->
                                               <Separator Tag="BatchMarker"/>
                                               
                                               
-                                              <MenuItem Header="Pin to Sidebar" Command="{Binding #ExplorerRoot.DataContext.AddToQuickAccessCommand}" CommandParameter="{Binding}"/>
-                                              <MenuItem Header="Rename" Command="{Binding #ExplorerRoot.DataContext.RenameItemCommand}" CommandParameter="{Binding}" InputGesture="F2"/>
-                                              <MenuItem Header="Batch Rename" Command="{Binding #ExplorerRoot.DataContext.BatchRenameFromClipboardCommand}"/>
-                                              <MenuItem Header="Copy" Command="{Binding #ExplorerRoot.DataContext.CopyItemCommand}" CommandParameter="{Binding}" InputGesture="Ctrl+C"/>
-                                              <MenuItem Header="Cut" Command="{Binding #ExplorerRoot.DataContext.CutItemCommand}" CommandParameter="{Binding}" InputGesture="Ctrl+X"/>
-                                              <MenuItem Header="Paste" Command="{Binding #ExplorerRoot.DataContext.PasteItemCommand}" InputGesture="Ctrl+V" IsVisible="{Binding #ExplorerRoot.DataContext.HasFileClipboard}"/>
+                                              <MenuItem Header="{loc:Loc Key=explorerview.pinSidebar}" Command="{Binding #ExplorerRoot.DataContext.AddToQuickAccessCommand}" CommandParameter="{Binding}"/>
+                                              <MenuItem Header="{loc:Loc Key=explorerview.rename}" Command="{Binding #ExplorerRoot.DataContext.RenameItemCommand}" CommandParameter="{Binding}" InputGesture="F2"/>
+                                              <MenuItem Header="{loc:Loc Key=explorerview.batchRename}" Command="{Binding #ExplorerRoot.DataContext.BatchRenameFromClipboardCommand}"/>
+                                              <MenuItem Classes="sakugaNativeCopy" Header="{loc:Loc Key=explorerview.copy}" Command="{Binding #ExplorerRoot.DataContext.CopyItemCommand}" CommandParameter="{Binding}" InputGesture="Ctrl+C"/>
+                                              <MenuItem Header="{loc:Loc Key=explorerview.cut}" Command="{Binding #ExplorerRoot.DataContext.CutItemCommand}" CommandParameter="{Binding}" InputGesture="Ctrl+X"/>
+                                              <MenuItem Header="{loc:Loc Key=explorerview.paste}" Command="{Binding #ExplorerRoot.DataContext.PasteItemCommand}" InputGesture="Ctrl+V" IsVisible="{Binding #ExplorerRoot.DataContext.HasFileClipboard}"/>
                                               <Separator/>
                                               <!-- REMOVED New Folder/File per request -->
-                                              <MenuItem Header="Refresh" Command="{Binding #ExplorerRoot.DataContext.RefreshCommand}"/>
+                                              <MenuItem Header="{loc:Loc Key=explorerview.refresh}" Command="{Binding #ExplorerRoot.DataContext.RefreshCommand}"/>
                                               <Separator/>
-                                              <MenuItem Header="Delete" Command="{Binding #ExplorerRoot.DataContext.DeleteItemCommand}" CommandParameter="{Binding}" Foreground="{DynamicResource StatusDangerBrush}"/>
+                                              <MenuItem Header="{loc:Loc Key=explorerview.deleteRecycle}" Command="{Binding #ExplorerRoot.DataContext.DeleteItemCommand}" CommandParameter="{Binding}" Foreground="{DynamicResource StatusDangerBrush}"/>
                                           </ContextMenu>
                                        </Grid.ContextMenu>
                                        <Grid Grid.Column="0" Width="28" VerticalAlignment="Center">
@@ -756,22 +752,22 @@
                                                PointerMoved="OnItemPointerMoved"
                                                PointerReleased="OnItemPointerReleased">
                                               <Grid.ContextMenu>
-                                                  <ContextMenu  BorderThickness="1" BorderBrush="{DynamicResource SeparatorBrush}" CornerRadius="{DynamicResource RadiusLg}" Padding="5">
-                                                      <MenuItem Header="Open" Command="{Binding #ExplorerRoot.DataContext.OpenItemCommand}" CommandParameter="{Binding}" FontWeight="Bold"/>
-                                                      <MenuItem Header="Open with..." Command="{Binding #ExplorerRoot.DataContext.OpenWithCommand}" CommandParameter="{Binding}" IsVisible="{Binding !IsDirectory}"/>
+                                                  <ContextMenu>
+                                                      <MenuItem Header="{loc:Loc Key=explorerview.open}" Command="{Binding #ExplorerRoot.DataContext.OpenItemCommand}" CommandParameter="{Binding}" FontWeight="Bold"/>
+                                                      <MenuItem Header="{loc:Loc Key=explorerview.openWith}" Command="{Binding #ExplorerRoot.DataContext.OpenWithCommand}" CommandParameter="{Binding}" IsVisible="{Binding !IsDirectory}"/>
                                                       <Separator/>
 
                                                       <!-- Batch Scripts injected dynamically -->
                                                       <Separator Tag="BatchMarker"/>
-                                                      <MenuItem Header="Pin to Sidebar" Command="{Binding #ExplorerRoot.DataContext.AddToQuickAccessCommand}" CommandParameter="{Binding}"/>
-                                                      <MenuItem Header="Rename" Command="{Binding #ExplorerRoot.DataContext.RenameItemCommand}" CommandParameter="{Binding}" InputGesture="F2"/>
-                                                      <MenuItem Header="Batch Rename" Command="{Binding #ExplorerRoot.DataContext.BatchRenameFromClipboardCommand}"/>
+                                                      <MenuItem Header="{loc:Loc Key=explorerview.pinSidebar}" Command="{Binding #ExplorerRoot.DataContext.AddToQuickAccessCommand}" CommandParameter="{Binding}"/>
+                                                      <MenuItem Header="{loc:Loc Key=explorerview.rename}" Command="{Binding #ExplorerRoot.DataContext.RenameItemCommand}" CommandParameter="{Binding}" InputGesture="F2"/>
+                                                      <MenuItem Header="{loc:Loc Key=explorerview.batchRename}" Command="{Binding #ExplorerRoot.DataContext.BatchRenameFromClipboardCommand}"/>
                                                       <Separator/>
-                                                      <MenuItem Header="Copy" Command="{Binding #ExplorerRoot.DataContext.CopyItemCommand}" CommandParameter="{Binding}" InputGesture="Ctrl+C"/>
-                                                      <MenuItem Header="Cut" Command="{Binding #ExplorerRoot.DataContext.CutItemCommand}" CommandParameter="{Binding}" InputGesture="Ctrl+X"/>
-                                                      <MenuItem Header="Paste" Command="{Binding #ExplorerRoot.DataContext.PasteItemCommand}" InputGesture="Ctrl+V" IsVisible="{Binding #ExplorerRoot.DataContext.HasFileClipboard}"/>
+                                                      <MenuItem Classes="sakugaNativeCopy" Header="{loc:Loc Key=explorerview.copy}" Command="{Binding #ExplorerRoot.DataContext.CopyItemCommand}" CommandParameter="{Binding}" InputGesture="Ctrl+C"/>
+                                                      <MenuItem Header="{loc:Loc Key=explorerview.cut}" Command="{Binding #ExplorerRoot.DataContext.CutItemCommand}" CommandParameter="{Binding}" InputGesture="Ctrl+X"/>
+                                                      <MenuItem Header="{loc:Loc Key=explorerview.paste}" Command="{Binding #ExplorerRoot.DataContext.PasteItemCommand}" InputGesture="Ctrl+V" IsVisible="{Binding #ExplorerRoot.DataContext.HasFileClipboard}"/>
                                                       <Separator/>
-                                                      <MenuItem Header="Delete" Command="{Binding #ExplorerRoot.DataContext.DeleteItemCommand}" CommandParameter="{Binding}" Foreground="{DynamicResource StatusDangerBrush}"/>
+                                                      <MenuItem Header="{loc:Loc Key=explorerview.deleteRecycle}" Command="{Binding #ExplorerRoot.DataContext.DeleteItemCommand}" CommandParameter="{Binding}" Foreground="{DynamicResource StatusDangerBrush}"/>
                                                   </ContextMenu>
                                               </Grid.ContextMenu>
                                               <Grid Grid.Column="0" Width="26" VerticalAlignment="Center">
@@ -832,22 +828,22 @@
                                                PointerMoved="OnItemPointerMoved"
                                                PointerReleased="OnItemPointerReleased">
                                               <Grid.ContextMenu>
-                                                  <ContextMenu  BorderThickness="1" BorderBrush="{DynamicResource SeparatorBrush}" CornerRadius="{DynamicResource RadiusLg}" Padding="5">
-                                                      <MenuItem Header="Open" Command="{Binding #ExplorerRoot.DataContext.OpenItemCommand}" CommandParameter="{Binding}" FontWeight="Bold"/>
-                                                      <MenuItem Header="Open with..." Command="{Binding #ExplorerRoot.DataContext.OpenWithCommand}" CommandParameter="{Binding}" IsVisible="{Binding !IsDirectory}"/>
+                                                  <ContextMenu>
+                                                      <MenuItem Header="{loc:Loc Key=explorerview.open}" Command="{Binding #ExplorerRoot.DataContext.OpenItemCommand}" CommandParameter="{Binding}" FontWeight="Bold"/>
+                                                      <MenuItem Header="{loc:Loc Key=explorerview.openWith}" Command="{Binding #ExplorerRoot.DataContext.OpenWithCommand}" CommandParameter="{Binding}" IsVisible="{Binding !IsDirectory}"/>
                                                       <Separator/>
 
                                                       <!-- Batch Scripts injected dynamically -->
                                                       <Separator Tag="BatchMarker"/>
-                                                      <MenuItem Header="Pin to Sidebar" Command="{Binding #ExplorerRoot.DataContext.AddToQuickAccessCommand}" CommandParameter="{Binding}"/>
-                                                      <MenuItem Header="Rename" Command="{Binding #ExplorerRoot.DataContext.RenameItemCommand}" CommandParameter="{Binding}" InputGesture="F2"/>
-                                                      <MenuItem Header="Batch Rename" Command="{Binding #ExplorerRoot.DataContext.BatchRenameFromClipboardCommand}"/>
+                                                      <MenuItem Header="{loc:Loc Key=explorerview.pinSidebar}" Command="{Binding #ExplorerRoot.DataContext.AddToQuickAccessCommand}" CommandParameter="{Binding}"/>
+                                                      <MenuItem Header="{loc:Loc Key=explorerview.rename}" Command="{Binding #ExplorerRoot.DataContext.RenameItemCommand}" CommandParameter="{Binding}" InputGesture="F2"/>
+                                                      <MenuItem Header="{loc:Loc Key=explorerview.batchRename}" Command="{Binding #ExplorerRoot.DataContext.BatchRenameFromClipboardCommand}"/>
                                                       <Separator/>
-                                                      <MenuItem Header="Copy" Command="{Binding #ExplorerRoot.DataContext.CopyItemCommand}" CommandParameter="{Binding}" InputGesture="Ctrl+C"/>
-                                                      <MenuItem Header="Cut" Command="{Binding #ExplorerRoot.DataContext.CutItemCommand}" CommandParameter="{Binding}" InputGesture="Ctrl+X"/>
-                                                      <MenuItem Header="Paste" Command="{Binding #ExplorerRoot.DataContext.PasteItemCommand}" InputGesture="Ctrl+V" IsVisible="{Binding #ExplorerRoot.DataContext.HasFileClipboard}"/>
+                                                      <MenuItem Classes="sakugaNativeCopy" Header="{loc:Loc Key=explorerview.copy}" Command="{Binding #ExplorerRoot.DataContext.CopyItemCommand}" CommandParameter="{Binding}" InputGesture="Ctrl+C"/>
+                                                      <MenuItem Header="{loc:Loc Key=explorerview.cut}" Command="{Binding #ExplorerRoot.DataContext.CutItemCommand}" CommandParameter="{Binding}" InputGesture="Ctrl+X"/>
+                                                      <MenuItem Header="{loc:Loc Key=explorerview.paste}" Command="{Binding #ExplorerRoot.DataContext.PasteItemCommand}" InputGesture="Ctrl+V" IsVisible="{Binding #ExplorerRoot.DataContext.HasFileClipboard}"/>
                                                       <Separator/>
-                                                      <MenuItem Header="Delete" Command="{Binding #ExplorerRoot.DataContext.DeleteItemCommand}" CommandParameter="{Binding}" Foreground="{DynamicResource StatusDangerBrush}"/>
+                                                      <MenuItem Header="{loc:Loc Key=explorerview.deleteRecycle}" Command="{Binding #ExplorerRoot.DataContext.DeleteItemCommand}" CommandParameter="{Binding}" Foreground="{DynamicResource StatusDangerBrush}"/>
                                                   </ContextMenu>
                                               </Grid.ContextMenu>
                                               <Grid Grid.Column="0" Width="26" VerticalAlignment="Center">
@@ -891,7 +887,7 @@
                         <Grid RowDefinitions="Auto, *" Margin="8">
                             <Grid Grid.Row="0" ColumnDefinitions="*, Auto" Margin="0,0,0,6">
                                 <TextBlock Grid.Column="0" Text="{Binding PreviewPanelTitle}" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                                <Button Grid.Column="1" Classes="Clear ghostIcon" Command="{Binding ClosePreviewPanelCommand}" Background="Transparent" BorderThickness="0" Padding="4" Cursor="Hand" ToolTip.Tip="Close Preview">
+                                <Button Grid.Column="1" Classes="Clear ghostIcon" Command="{Binding ClosePreviewPanelCommand}" Background="Transparent" BorderThickness="0" Padding="4" Cursor="Hand" ToolTip.Tip="{loc:Loc Key=explorerview.closePreview}">
                                     <PathIcon Data="{StaticResource IconX}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                     <Button.Styles>
                                         <Style Selector="Button:pointerover /template/ ContentPresenter">
@@ -935,7 +931,7 @@
                     <PathIcon Grid.Column="0" Data="{StaticResource IconFolder}" Width="24" Height="24" Foreground="{DynamicResource AccentColorBrush}" Margin="5,0,15,0"/>
                     <TextBox Grid.Column="1" Text="{Binding NewItemName}" 
                              IsVisible="{Binding IsNewFolderVisible}"
-                             Watermark="Name for new folder..." 
+                             Watermark="{loc:Loc Key=explorerview.newFolderName}" 
                              FontSize="18" 
                              BorderThickness="0" 
                              Background="Transparent"
@@ -957,7 +953,7 @@
                             <KeyBinding Gesture="Escape" Command="{Binding ClosePopupsCommand}"/>
                         </TextBox.KeyBindings>
                     </TextBox>
-                    <TextBlock Grid.Column="2" Text="↵ to create  ·  esc to cancel" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="10,0,5,0" Opacity="0.5" TextWrapping="Wrap"/>
+                    <TextBlock Grid.Column="2" Text="{loc:Loc Key=explorerview.createCancelHint}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="10,0,5,0" Opacity="0.5" TextWrapping="Wrap"/>
                 </Grid>
             </Border>
         </Grid>
@@ -975,7 +971,7 @@
                     <PathIcon Grid.Column="0" Data="{StaticResource IconFile}" Width="24" Height="24" Foreground="{DynamicResource TextPrimaryBrush}" Margin="5,0,15,0"/>
                     <TextBox Grid.Column="1" Text="{Binding NewItemName}" 
                              IsVisible="{Binding IsNewFileVisible}"
-                             Watermark="Name for new file (e.g. index.ts)" 
+                             Watermark="{loc:Loc Key=explorerview.newFileName}" 
                              FontSize="18" 
                              BorderThickness="0" 
                              Background="Transparent"
@@ -997,7 +993,7 @@
                             <KeyBinding Gesture="Escape" Command="{Binding ClosePopupsCommand}"/>
                         </TextBox.KeyBindings>
                     </TextBox>
-                    <TextBlock Grid.Column="2" Text="↵ to create  ·  esc to cancel" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="10,0,5,0" Opacity="0.5" TextWrapping="Wrap"/>
+                    <TextBlock Grid.Column="2" Text="{loc:Loc Key=explorerview.createCancelHint}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="10,0,5,0" Opacity="0.5" TextWrapping="Wrap"/>
                 </Grid>
             </Border>
         </Grid>
@@ -1005,14 +1001,14 @@
         <Grid Grid.Row="0" Grid.RowSpan="3" Background="{DynamicResource OverlayBrush}" IsVisible="{Binding IsDuplicateVisible}">
             <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="24" MinWidth="320" BoxShadow="0 8 32 0 #80000000">
                 <StackPanel Spacing="15">
-                    <TextBlock Text="Duplicate Items" FontWeight="Bold" FontSize="16"/>
+                    <TextBlock Text="{loc:Loc Key=explorerview.duplicateItems}" FontWeight="Bold" FontSize="16"/>
                      <StackPanel Orientation="Horizontal" Spacing="10">
-                        <TextBlock Text="Quantity:" VerticalAlignment="Center"/>
+                        <TextBlock Text="{loc:Loc Key=explorerview.quantity}" VerticalAlignment="Center"/>
                         <NumericUpDown Value="{Binding DuplicateCount}" Minimum="1" Maximum="100" Width="100"/>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
-                        <Button Content="Cancel" Command="{Binding ClosePopupsCommand}" Classes="Secondary"/>
-                        <Button Content="Duplicate" Command="{Binding ConfirmDuplicateCommand}" Classes="Accent"/>
+                        <Button Content="{loc:Loc Key=explorerview.cancel}" Command="{Binding ClosePopupsCommand}" Classes="Secondary"/>
+                        <Button Content="{loc:Loc Key=explorerview.duplicate}" Command="{Binding ConfirmDuplicateCommand}" Classes="Accent"/>
                     </StackPanel>
                 </StackPanel>
             </Border>

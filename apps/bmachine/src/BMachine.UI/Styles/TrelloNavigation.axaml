@@ -161,28 +161,37 @@
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
             <ControlTemplate>
-                <Border Name="PART_Root"
-                        Background="{TemplateBinding Background}"
-                        CornerRadius="{TemplateBinding CornerRadius}"
-                        BorderBrush="{TemplateBinding BorderBrush}"
-                        BorderThickness="{TemplateBinding BorderThickness}">
-                    <Panel>
-                        <Grid Margin="{TemplateBinding Padding}">
-                            <ContentPresenter Content="{TemplateBinding Content}"
-                                              HorizontalAlignment="Stretch"
-                                              HorizontalContentAlignment="Center"
-                                              VerticalAlignment="Center" />
-                        </Grid>
-                        <Border Name="PART_Indicator"
-                                Width="14" Height="3"
-                                CornerRadius="1.5"
-                                Background="{DynamicResource AccentBlueBrush}"
-                                HorizontalAlignment="Center"
-                                VerticalAlignment="Bottom"
-                                Margin="0,0,0,3"
-                                Opacity="0" />
-                    </Panel>
-                </Border>
+                <!-- Rectangular hit surface: rounded corners must not create dead padding. -->
+                <Panel Background="Transparent">
+                    <Border Name="PART_Root"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}">
+                        <Panel>
+                            <!-- Optional decorative interior. Native themes keep it transparent. -->
+                            <Border Name="PART_Inner"
+                                    Margin="3"
+                                    CornerRadius="14"
+                                    Background="Transparent"
+                                    IsHitTestVisible="False" />
+                            <Grid Margin="{TemplateBinding Padding}">
+                                <ContentPresenter Content="{TemplateBinding Content}"
+                                                  HorizontalAlignment="Stretch"
+                                                  HorizontalContentAlignment="Center"
+                                                  VerticalAlignment="Center" />
+                            </Grid>
+                            <Border Name="PART_Indicator"
+                                    Width="14" Height="3"
+                                    CornerRadius="1.5"
+                                    Background="{DynamicResource AccentBlueBrush}"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Bottom"
+                                    Margin="0,0,0,3"
+                                    Opacity="0" />
+                        </Panel>
+                    </Border>
+                </Panel>
             </ControlTemplate>
         </Setter>
     </Style>
@@ -232,9 +241,7 @@
         <Setter Property="BorderBrush" Value="Transparent" />
         <Setter Property="BorderThickness" Value="1" />
     </Style>
-    <Style Selector="RadioButton.CompactTab">
-        <Setter Property="Padding" Value="12,5" />
-    </Style>
+
     <Style Selector="RadioButton.LogPanelTab:checked /template/ Border#PART_Root">
         <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource BorderDefaultBrush}" />
@@ -271,6 +278,45 @@
     <Style Selector="Button.navChip">
         <Setter Property="Height" Value="36" />
         <Setter Property="MinHeight" Value="36" />
+        <!-- Same rectangular hit surface as tabs; PART_Root keeps the rounded visual. -->
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Panel Background="Transparent">
+                    <Border Name="PART_Root"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}">
+                        <ContentPresenter Name="PART_ContentPresenter"
+                                          Background="{TemplateBinding Background}"
+                                          BorderBrush="{TemplateBinding BorderBrush}"
+                                          BorderThickness="{TemplateBinding BorderThickness}"
+                                          CornerRadius="{TemplateBinding CornerRadius}"
+                                          Padding="{TemplateBinding Padding}"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                    </Border>
+                </Panel>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <!-- Same text-tab size across Dashboard and LOG; LOG can shrink inside its star slots. -->
+    <Style Selector="RadioButton.CompactTab">
+            <Setter Property="Padding" Value="12,5" />
+        </Style>
+        <Style Selector="Border.navBand RadioButton.CompactTab">
+            <Setter Property="Width" Value="52" />
+    </Style>
+    <Style Selector="RadioButton.LogPanelTab:not(.navIconTab)">
+        <Setter Property="MaxWidth" Value="52" />
+    </Style>
+    <Style Selector="Border.navBand RadioButton.CompactTab, RadioButton.LogPanelTab:not(.navIconTab)">
+        <Setter Property="Padding" Value="3,4" />
+    </Style>
+    <Style Selector="RadioButton.CompactTab TextBlock.navLabel, RadioButton.LogPanelTab TextBlock.navLabel">
+        <Setter Property="FontSize" Value="11" />
     </Style>
 
     <!-- Responsive nav density: host view root gets NavSm/NavXs class by width -->
@@ -279,7 +325,14 @@
         <Setter Property="MinHeight" Value="30" />
     </Style>
     <Style Selector=".NavSm RadioButton.CompactTab">
-        <Setter Property="Padding" Value="9,4" />
+            <Setter Property="Padding" Value="9,4" />
+        </Style>
+        <Style Selector=".NavSm Border.navBand RadioButton.CompactTab">
+            <Setter Property="Width" Value="48" />
+            <Setter Property="Padding" Value="3,4" />
+    </Style>
+    <Style Selector=".NavSm RadioButton.LogPanelTab:not(.navIconTab)">
+        <Setter Property="MaxWidth" Value="48" />
     </Style>
     <Style Selector=".NavSm RadioButton TextBlock.navLabel, .NavSm Button.navChip TextBlock.navLabel">
         <Setter Property="FontSize" Value="10" />
@@ -290,7 +343,14 @@
         <Setter Property="FontSize" Value="9" />
     </Style>
     <Style Selector=".NavXs RadioButton.CompactTab">
-        <Setter Property="Padding" Value="6,3" />
+            <Setter Property="Padding" Value="6,3" />
+        </Style>
+        <Style Selector=".NavXs Border.navBand RadioButton.CompactTab">
+            <Setter Property="Width" Value="44" />
+            <Setter Property="Padding" Value="3,4" />
+    </Style>
+    <Style Selector=".NavXs RadioButton.LogPanelTab:not(.navIconTab)">
+        <Setter Property="MaxWidth" Value="44" />
     </Style>
     <Style Selector=".NavXs RadioButton TextBlock.navLabel, .NavXs Button.navChip TextBlock.navLabel">
         <Setter Property="FontSize" Value="9" />
@@ -315,19 +375,23 @@
         <Setter Property="Height" Value="24" />
     </Style>
 
-    <!-- Icon-only nav chip (profile): content-sized like the explorer icon tab, so the
-         gap on both sides of the icon matches (MinWidth here left dead space that made
-         the icon look pushed to the left). -->
+    <!-- Icon-only nav chip (profile): exact square keeps the glyph optically centered
+         and matches the 36/30/26 tab heights without content-dependent widths. -->
     <Style Selector="Button.navIconChip">
         <Setter Property="Padding" Value="8,0" />
-        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Width" Value="36" />
+        <Setter Property="MinWidth" Value="36" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
     </Style>
     <Style Selector=".NavSm Button.navIconChip">
         <Setter Property="Padding" Value="7,0" />
+        <Setter Property="Width" Value="30" />
+        <Setter Property="MinWidth" Value="30" />
     </Style>
     <Style Selector=".NavXs Button.navIconChip">
         <Setter Property="Padding" Value="6,0" />
+        <Setter Property="Width" Value="26" />
+        <Setter Property="MinWidth" Value="26" />
     </Style>
 
     <!-- Icon-only tab keeps its own tight width instead of a full star slot -->

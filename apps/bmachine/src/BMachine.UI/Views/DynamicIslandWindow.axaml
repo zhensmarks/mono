@@ -1,0 +1,18 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:BMachine.UI.Controls"
+        x:Class="BMachine.UI.Views.DynamicIslandWindow"
+        Width="196" Height="36"
+        MinWidth="0" MinHeight="0"
+        SystemDecorations="None"
+        ShowInTaskbar="False"
+        Topmost="True"
+        CanResize="False"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent"
+        WindowStartupLocation="Manual">
+    <controls:DynamicIslandSurface x:Name="Part_Surface"
+                                    DataContext="{Binding}"
+                                    HorizontalAlignment="Stretch"
+                                    VerticalAlignment="Stretch"/>
+</Window>

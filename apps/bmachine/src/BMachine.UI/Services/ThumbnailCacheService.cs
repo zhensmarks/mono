@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Concurrent;
 using System.IO;
+using System.Collections.Generic;
+using Avalonia;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
@@ -17,14 +19,12 @@ public static class ThumbnailCacheService
 {
     private const int DefaultMaxEdge = 96;
 
-    // ponytail: batas kasar thumbnail di RAM. Kelebihan dibuang sekaligus (bulk clear),
-    // cukup karena thumbnail 96px murah di-decode ulang. Ganti LRU kalau cache miss terasa.
-    private const int MaxMemoryEntries = 400;
+    private const long MaxCacheBytes = 16 * 1024 * 1024;
     private const int MaxFailedKeys = 2000;
-
-    // In-memory cache keyed by cache key (path + write ticks) so the same
-    // bitmap instance is reused while the app is running.
-    private static readonly ConcurrentDictionary<string, Bitmap> _memoryCache = new();
+    private static readonly object CacheLock = new();
+    private static readonly Dictionary<string, (Bitmap Image, LinkedListNode<string> Node, long Bytes)> Cache = new();
+    private static readonly LinkedList<string> Recency = new();
+    private static long _cacheBytes;
     private static readonly ConcurrentDictionary<string, byte> _failedKeys = new();
     private static readonly System.Threading.SemaphoreSlim _decodeGate = new(4, 4);
 
@@ -97,10 +97,12 @@ public static class ThumbnailCacheService
     {
         if (string.IsNullOrEmpty(jpgPath) || !File.Exists(jpgPath)) return null;
 
-        string key = BuildKey(jpgPath);
+        if (maxEdge <= 0) return null;
+        string key = BuildKey(jpgPath) + "|" + maxEdge;
         if (_failedKeys.ContainsKey(key)) return null;
 
-        if (_memoryCache.TryGetValue(key, out var cached) && cached != null)
+        var cached = Lookup(key);
+        if (cached != null)
             return cached;
 
         // Limit how many JPGs are decoded at once so a folder with many files
@@ -108,7 +110,7 @@ public static class ThumbnailCacheService
         await _decodeGate.WaitAsync();
         try
         {
-            return await Task.Run(() => LoadOrCreate(jpgPath, key, maxEdge));
+            return Lookup(key) ?? await Task.Run(() => LoadOrCreate(jpgPath, key, maxEdge));
         }
         finally
         {
@@ -164,7 +166,7 @@ public static class ThumbnailCacheService
                 try
                 {
                     using var stream = File.OpenRead(jpgPath);
-                    thumb = new Bitmap(stream);
+                    thumb = Fit(new Bitmap(stream), maxEdge);
                 }
                 catch
                 {
@@ -177,6 +179,8 @@ public static class ThumbnailCacheService
                 MarkFailed(key);
                 return null;
             }
+
+            thumb = Fit(thumb, maxEdge);
 
             // Persist to the disk cache for the next run.
             try
@@ -199,10 +203,42 @@ public static class ThumbnailCacheService
         }
     }
 
+    private static Bitmap Fit(Bitmap image, int edge)
+    {
+        var size = image.PixelSize;
+        var ratio = (double)edge / Math.Max(size.Width, size.Height);
+        if (ratio >= 1) return image;
+        using (image)
+            return image.CreateScaledBitmap(new PixelSize(Math.Max(1, (int)(size.Width * ratio)),
+                Math.Max(1, (int)(size.Height * ratio))), BitmapInterpolationMode.MediumQuality);
+    }
+
+    private static Bitmap? Lookup(string key)
+    {
+        lock (CacheLock)
+        {
+            if (!Cache.TryGetValue(key, out var entry)) return null;
+            Recency.Remove(entry.Node);
+            Recency.AddLast(entry.Node);
+            return entry.Image;
+        }
+    }
+
     private static void Store(string key, Bitmap bitmap)
     {
-        if (_memoryCache.Count >= MaxMemoryEntries) _memoryCache.Clear();
-        _memoryCache[key] = bitmap;
+        long bytes = 4L * bitmap.PixelSize.Width * bitmap.PixelSize.Height;
+        lock (CacheLock)
+        {
+            if (Cache.ContainsKey(key) || bytes > MaxCacheBytes) return;
+            while ((_cacheBytes + bytes > MaxCacheBytes || Cache.Count >= 400) && Recency.First is { } oldest)
+            {
+                _cacheBytes -= Cache[oldest.Value].Bytes;
+                Cache.Remove(oldest.Value);
+                Recency.RemoveFirst();
+            }
+            Cache.Add(key, (bitmap, Recency.AddLast(key), bytes));
+            _cacheBytes += bytes;
+        }
     }
 
     private static void MarkFailed(string key)

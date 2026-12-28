@@ -18,6 +18,21 @@ public class SettingsPreloadService
         _database = database;
     }
 
+    public async Task LoadWidgetAppearanceAsync()
+    {
+        var pattern = await _database.GetAsync<string>("Settings.Widget.Pattern");
+        var surface = await _database.GetAsync<string>("Settings.Widget.Surface");
+        if (Avalonia.Application.Current is { } app)
+        {
+            app.Resources["WidgetPattern"] = NormalizeWidgetPattern(pattern);
+            app.Resources["WidgetSurface"] = NormalizeWidgetSurface(surface);
+        }
+    }
+    public static string NormalizeWidgetPattern(string? value) =>
+        value is "Doodle" or "Rust Doodle" or "Dots" or "Impulse" or "Seigaiha" or "None" ? value : "Doodle";
+    public static string NormalizeWidgetSurface(string? value) =>
+        value is "Solid" or "Gradient" or "Glass" or "Outline" or "Gauge" ? value : "Outline";
+
     public async Task PreloadAllSettingsAsync()
     {
         // All settings keys that are loaded by SettingsViewModel and DashboardViewModel
@@ -25,6 +40,7 @@ public class SettingsPreloadService
         {
             // User Profile
             "User.Name",
+            "User.ProfileAlias",
             "User.Avatar",
             
             // Trello Integration
@@ -54,6 +70,7 @@ public class SettingsPreloadService
             
             // Theme & Appearance (already loaded by ThemeService, but included for completeness)
             "Settings.Theme",
+            "Settings.Appearance.ApplicationStyle",
             "Settings.Accent",
             "Settings.Font",
             "Settings.BorderLight",
@@ -91,6 +108,7 @@ public class SettingsPreloadService
             
             // Visual Settings
             "Settings.StatSpeed",
+            "Settings.UiDensity",
             "Settings.FloatingWidget",
             "Dashboard.IsFloatingWidgetVisible",
             
@@ -128,10 +146,24 @@ public class SettingsPreloadService
             "Configs.Explorer.ShortcutSwitchTab"
         };
 
-        // Load all settings in parallel for maximum speed
+        // Satu query untuk semua key; cache DatabaseService dipakai ulang oleh layar Dashboard & Settings.
+        if (!string.IsNullOrWhiteSpace(_database.DatabasePath))
+        {
+            try
+            {
+                var coreDb = BMachine.Core.Database.DatabaseService.Shared;
+                if (string.Equals(coreDb.DatabasePath, _database.DatabasePath, StringComparison.OrdinalIgnoreCase))
+                {
+                    await coreDb.PreloadKeysAsync(settingsKeys);
+                    await coreDb.PreloadSmallKeysAsync();
+                    return;
+                }
+            }
+            catch { }
+        }
+
         var loadTasks = settingsKeys.Select(key => _database.GetAsync<string>(key));
         await Task.WhenAll(loadTasks);
-        
         Console.WriteLine($"[SettingsPreloadService] Preloaded {settingsKeys.Length} settings keys");
     }
 }

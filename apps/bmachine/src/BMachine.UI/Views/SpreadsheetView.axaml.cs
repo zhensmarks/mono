@@ -6,6 +6,7 @@ using Avalonia.VisualTree;
 using Avalonia.Styling;
 using Avalonia.Data;
 using BMachine.UI.ViewModels;
+using BMachine.UI.Services;
 using System.Collections.Specialized;
 using System.Linq;
 using Avalonia.Interactivity;
@@ -281,7 +282,7 @@ public partial class SpreadsheetView : UserControl
 
                     var todayBtn = new Button 
                     { 
-                        Content = "TODAY",
+                        Content = SpreadsheetViewModel.Msg("spreadsheetmsg.today", "Today"),
                         FontWeight = Avalonia.Media.FontWeight.Bold,
                         FontSize = 10,
                         Padding = new Thickness(4, 0),
@@ -294,7 +295,7 @@ public partial class SpreadsheetView : UserControl
                         BorderThickness = new Thickness(1)
                     };
                     todayBtn.Classes.Add("DateBtn");
-                    ToolTip.SetTip(todayBtn, "Isi dengan tanggal hari ini");
+                    ToolTip.SetTip(todayBtn, SpreadsheetViewModel.Msg("spreadsheetmsg.todayTooltip", "Fill with today's date"));
                     
                     todayBtn.Click += (s, e) => 
                     {
@@ -328,7 +329,7 @@ public partial class SpreadsheetView : UserControl
                         BorderThickness = new Thickness(1)
                     };
                     manualBtn.Classes.Add("DateBtn");
-                    ToolTip.SetTip(manualBtn, "Pilih tanggal manual...");
+                    ToolTip.SetTip(manualBtn, LocalizationRuntime.Current?.GetString("sheet.date.manual.tip", "Choose a date manually") ?? "Choose a date manually");
 
                     var icon = new PathIcon { Width = 13, Height = 13 };
                     if (Application.Current?.TryFindResource("IconCalendarFilled", out var iconRes) == true && iconRes is Avalonia.Media.Geometry geom)
@@ -658,7 +659,7 @@ public partial class SpreadsheetView : UserControl
                             row.Cells[colIndex].Value = ""; // Clear content
                         }
                     }
-                    vm.StatusText = $"Cleared {selectedRows.Count} cells in focused column.";
+                    vm.StatusText = SpreadsheetViewModel.Msg("spreadsheetmsg.cellsCleared", "Cleared {0} cells in focused column.", selectedRows.Count);
                     e.Handled = true;
                 }
             }
@@ -681,7 +682,7 @@ public partial class SpreadsheetView : UserControl
         var sourceRow = visualOrder.FirstOrDefault(r => selectedRows.Contains(r));
         if (sourceRow == null) return; // Safety check
 
-        vm.StatusText = $"Fill from sheet row {sourceRow.SheetRowNumber} ({visualOrder.IndexOf(sourceRow) + 1} in view)...";
+        vm.StatusText = SpreadsheetViewModel.Msg("spreadsheetmsg.fillFromRow", "Fill from sheet row {0} ({1} in view)...", sourceRow.SheetRowNumber, visualOrder.IndexOf(sourceRow) + 1);
         
         // Determine which columns to fill
         // If a column is focused, only fill that column
@@ -726,7 +727,7 @@ public partial class SpreadsheetView : UserControl
         {
             columnName = "all cols";
         }
-        vm.StatusText = $"Filled {count} rows from sheet row {sourceRow.SheetRowNumber} to [{string.Join(",", targetIndices)}] ({columnName}){sourceVal}";
+        vm.StatusText = SpreadsheetViewModel.Msg("spreadsheetmsg.filledRows", "Filled {0} rows from sheet row {1} to [{2}] ({3}){4}", count, sourceRow.SheetRowNumber, string.Join(",", targetIndices), columnName, sourceVal);
     }
 
     private void OnDataGridPointerPressed(object? sender, Avalonia.Input.PointerPressedEventArgs e)
@@ -778,7 +779,7 @@ public partial class SpreadsheetView : UserControl
                     try { _dataGrid?.BeginEdit(); }
                     catch { _openDropdownOnNextEdit = false; }
                 }, Avalonia.Threading.DispatcherPriority.Input);
-                singleVm.StatusText = clickedColumn.IsDropdown ? "Pilih dari daftar..." : "Editing...";
+                singleVm.StatusText = clickedColumn.IsDropdown ? SpreadsheetViewModel.Msg("spreadsheetmsg.chooseFromList", "Choose from the list...") : SpreadsheetViewModel.Msg("spreadsheetmsg.editing", "Editing...");
             }
         }
 
@@ -797,7 +798,7 @@ public partial class SpreadsheetView : UserControl
                     }
                     catch { }
                 }, Avalonia.Threading.DispatcherPriority.Input);
-                vm.StatusText = "Editing...";
+                vm.StatusText = SpreadsheetViewModel.Msg("spreadsheetmsg.editing", "Editing...");
             }
         }
     }
@@ -807,7 +808,7 @@ public partial class SpreadsheetView : UserControl
         _openDropdownOnNextEdit = false;
         if (DataContext is SpreadsheetViewModel vm)
         {
-            vm.StatusText = "Ready";
+            vm.StatusText = SpreadsheetViewModel.Msg("spreadsheetmsg.ready", "Ready");
         }
     }
 

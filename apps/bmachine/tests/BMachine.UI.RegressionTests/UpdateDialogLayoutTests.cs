@@ -14,9 +14,8 @@ namespace BMachine.UI.RegressionTests;
 /// </summary>
 public class UpdateDialogLayoutTests
 {
-    private static Button FindButton(Visual root, string label) =>
-        root.GetVisualDescendants().OfType<Button>()
-            .First(b => b.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == label));
+    private static Button FindButton(Visual root, string name) =>
+        root.GetVisualDescendants().OfType<Button>().Single(b => b.Name == name);
 
     [AvaloniaFact]
     public void TombolAksiTerrenderDenganTinggiSama()
@@ -26,8 +25,8 @@ public class UpdateDialogLayoutTests
         {
             window.Show();
 
-            var apply = FindButton(window, "Perbarui sekarang");
-            var dismiss = FindButton(window, "Nanti");
+            var apply = FindButton(window, "ApplyUpdateButton");
+            var dismiss = FindButton(window, "DismissUpdateButton");
 
             Assert.Equal(apply.Bounds.Height, dismiss.Bounds.Height);
         }
@@ -45,8 +44,8 @@ public class UpdateDialogLayoutTests
         {
             window.Show();
 
-            var apply = FindButton(window, "Perbarui sekarang");
-            var dismiss = FindButton(window, "Nanti");
+            var apply = FindButton(window, "ApplyUpdateButton");
+            var dismiss = FindButton(window, "DismissUpdateButton");
 
             Assert.Equal(apply.BorderThickness, dismiss.BorderThickness);
         }
@@ -62,8 +61,8 @@ public class UpdateDialogLayoutTests
         {
             window.Show();
 
-            var apply = FindButton(window, "Perbarui sekarang");
-            var dismiss = FindButton(window, "Nanti");
+            var apply = FindButton(window, "ApplyUpdateButton");
+            var dismiss = FindButton(window, "DismissUpdateButton");
 
             // Cari berdasarkan nama tipe: namespace ContentPresenter berbeda antar versi Avalonia.
             var applyPresenter = apply.GetVisualDescendants().First(d => d.GetType().Name == "ContentPresenter");

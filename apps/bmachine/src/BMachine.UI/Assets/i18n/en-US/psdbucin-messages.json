@@ -1,0 +1,16 @@
+{
+  "psdbucinmsg.waiting": "Waiting for folders…",
+  "psdbucinmsg.selectFolders": "Select both folders first.",
+  "psdbucinmsg.checking": "Checking folders…",
+  "psdbucinmsg.noMasterPsd": "Warning: No PSD files found in the Master folder.",
+  "psdbucinmsg.noPhotos": "Warning: No photos found in the folder.",
+  "psdbucinmsg.ready": "Ready: {0} templates • {1} photos",
+  "psdbucinmsg.error": "Error: {0}",
+  "psdbucinmsg.emptyFolder": "The selected folders are empty.",
+  "psdbucinmsg.allPhotosDone": "Finished processing all photos.",
+  "psdbucinmsg.selectMaster": "Select the Master PSD folder first.",
+  "psdbucinmsg.noMasterFiles": "No PSD files found in the Master folder.",
+  "psdbucinmsg.manualProgress": "Manual: {0}",
+  "psdbucinmsg.manualDone": "Manual processing complete.",
+  "psdbucinmsg.photoProgress": "{0} / {1}"
+}

@@ -1,0 +1,14 @@
+{
+  "lockermsg.lockerPasswordRequired": "Enter the same password in both fields.",
+  "lockermsg.lockerSetupSaved": "Setup saved. Scan the QR code with your authenticator app.",
+  "lockermsg.lockerReady": "Ready",
+  "lockermsg.lockerFilesLocked": "Finished. All files in the selected folder are locked.",
+  "lockermsg.lockerFilesUnlocked": "Finished. All files in the selected folder are unlocked.",
+  "lockermsg.operationCancelled": "Cancelled.",
+  "lockermsg.enterAuthenticatorCode": "Enter the code from your authenticator app.",
+  "lockermsg.qrError": "QR code error: {0}",
+  "lockermsg.setupError": "Setup error: {0}",
+  "lockermsg.operationError": "Error: {0}",
+  "lockermsg.chooseFolder": "Choose a folder",
+  "lockermsg.additionalFiles": "... and {0} more files"
+}

@@ -49,6 +49,10 @@ public partial class InAppToast : UserControl
     {
         InitializeComponent();
         DataContext = this;
+        PropertyChanged += (_, e) =>
+        {
+            if (e.Property == Services.ApplicationAppearance.SakugaActiveProperty && (_stack != null || _playing)) ResetNotifications();
+        };
     }
 
     public async Task ShowAsync(string message, ToastType type = ToastType.Info, int durationMs = 3000)
@@ -58,6 +62,7 @@ public partial class InAppToast : UserControl
             Message = message;
             ApplyTypeStyle(type);
             IsVisible = true;
+            BMachine.UI.Controls.SakugaToastReaction.Shown(this);
         });
 
         await Task.Delay(durationMs);
@@ -66,6 +71,52 @@ public partial class InAppToast : UserControl
         {
             IsVisible = false;
         });
+    }
+
+    private NotifyStack? _stack;
+    private readonly Queue<(string Text, ToastType Type)> _ordinary = new();
+    private int _generation;
+    private bool _playing;
+
+    internal void Receive(string text, ToastType type)
+    {
+        if (Services.ApplicationAppearance.GetSakugaActive(this))
+        {
+            if (_stack == null) NotificationHost.Children.Add(_stack = new NotifyStack());
+            _stack.Push(text, type);
+            return;
+        }
+        if (_ordinary.Count == 32) _ordinary.Dequeue();
+        _ordinary.Enqueue((text, type));
+        if (!_playing) _ = PlayOrdinary(_generation);
+    }
+
+    private async Task PlayOrdinary(int generation)
+    {
+        _playing = true;
+        while (generation == _generation && _ordinary.TryDequeue(out var item))
+        {
+            Message = item.Text; ApplyTypeStyle(item.Type); IsVisible = true;
+            await Task.Delay(3000);
+            if (generation != _generation) return;
+            IsVisible = false;
+            await Task.Delay(500);
+        }
+        if (generation == _generation) _playing = false;
+    }
+
+    private void ResetNotifications()
+    {
+        _generation++; _ordinary.Clear(); _playing = false;
+        IsVisible = false;
+        if (_stack != null) { NotificationHost.Children.Remove(_stack); _stack = null; }
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        Services.ToastNotificationService.Instance.UnregisterToastControl(this);
+        ResetNotifications();
+        base.OnDetachedFromVisualTree(e);
     }
 
     private void ApplyTypeStyle(ToastType type)

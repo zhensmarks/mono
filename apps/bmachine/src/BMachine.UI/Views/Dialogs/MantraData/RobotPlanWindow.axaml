@@ -1,0 +1,172 @@
+<local:MantraDialogBase xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="using:BMachine.UI.Localization"
+        xmlns:local="using:BMachine.UI.Views.Dialogs.MantraData"
+        xmlns:vm="using:BMachine.UI.ViewModels"
+        x:Class="BMachine.UI.Views.Dialogs.MantraData.RobotPlanWindow"
+        Title="{loc:Loc Key=mantraview.robot.title}"
+        Width="940" Height="720"
+        MinWidth="820" MinHeight="600"
+        CanResize="True"
+        WindowStartupLocation="CenterOwner"
+        SystemDecorations="None"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaChromeHints="NoChrome"
+        ExtendClientAreaTitleBarHeightHint="-1"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+
+    <Window.Styles>
+        <Style Selector="Button.SmallBtn">
+            <Setter Property="Background" Value="{DynamicResource ButtonSecondaryBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource ButtonSecondaryForegroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ButtonSecondaryBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="5"/>
+            <Setter Property="Padding" Value="12,5"/>
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style Selector="Button.SmallBtn:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource ButtonSecondaryHoverBrush}"/>
+        </Style>
+        <Style Selector="Button.SectionTitle">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        </Style>
+        <Style Selector="ListBox.RobotList">
+            <Setter Property="Background" Value="{DynamicResource BgInputBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderDefaultBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="FontSize" Value="11.5"/>
+        </Style>
+        <Style Selector="TextBox.RobotInput">
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+    </Window.Styles>
+
+    <Border Background="{DynamicResource AppBackgroundBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" ClipToBounds="True">
+        <Grid RowDefinitions="Auto,*">
+
+            <!-- Title bar -->
+            <Grid Grid.Row="0" Height="40" Background="Transparent" PointerPressed="OnTitleBarPointerPressed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="{Binding $parent[Window].Title, FallbackValue=Robot Pasangan}" VerticalAlignment="Center" Margin="16,0,0,0"
+                           FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" IsHitTestVisible="False"/>
+                <Button Grid.Column="1" Classes="WindowClose" Click="OnCloseButtonClick">
+                    <PathIcon Data="{StaticResource IconX}"/>
+                </Button>
+                <Rectangle Grid.ColumnSpan="2" Height="1" Fill="{DynamicResource SeparatorBrush}" VerticalAlignment="Bottom"/>
+            </Grid>
+
+            <Grid Grid.Row="1" Margin="14" RowDefinitions="Auto,Auto,*,Auto,Auto" >
+
+                <!-- 1. SUMBER: sheet + format + folder -->
+                <Border Grid.Row="0" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusLg}" Padding="14" Margin="0,0,0,10">
+                    <Grid ColumnDefinitions="*,320" RowDefinitions="Auto,Auto,Auto,Auto">
+                        <TextBlock Grid.Row="0" Grid.ColumnSpan="2" Classes="SectionTitle" Text="{loc:Loc Key=workflow.robotSource}" Margin="0,0,0,8"/>
+                        <StackPanel Grid.Row="1" Grid.Column="0" Spacing="4">
+                            <TextBlock Text="{loc:Loc Key=mantraview.robot.sheetSources}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}"/>
+                            <ListBox Classes="RobotList" Height="108" ItemsSource="{Binding RobotSheets}" SelectionMode="AlwaysSelected">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <CheckBox Content="{Binding Name}" IsChecked="{Binding IsSelected, Mode=TwoWay}" MinHeight="22"/>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </StackPanel>
+                        <StackPanel Grid.Row="1" Grid.Column="1" Margin="12,0,0,0" Spacing="6">
+                            <TextBlock Text="{loc:Loc Key=workflow.photoFormat}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}"/>
+                            <ComboBox Height="30" FontSize="11.5" SelectedItem="{Binding RobotPhotoFormat}"
+                                      ItemsSource="{x:Static local:RobotPlanWindow.PhotoFormatLabels}"/>
+                            <Button Classes="SmallBtn" Content="{loc:Loc Key=mantraview.robot.build}" Command="{Binding BuildRobotPlanCommand}"/>
+                            <Button Classes="SmallBtn" Content="{loc:Loc Key=mantraview.robot.reset}" Command="{Binding ResetRobotSessionCommand}"/>
+                        </StackPanel>
+                        <Grid Grid.Row="2" Grid.ColumnSpan="2" Margin="0,10,0,0" ColumnDefinitions="Auto,*,Auto,*" RowDefinitions="Auto,Auto">
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="{loc:Loc Key=mantraview.robot.psdFolder}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,8,4"/>
+                            <TextBox x:Name="PsdBox" Grid.Row="0" Grid.Column="1" Classes="RobotInput" Text="{Binding RobotPsdFolder}" Margin="0,0,6,4"/>
+                            <Button Grid.Row="0" Grid.Column="2" Classes="SmallBtn" Content="{loc:Loc Key=mantraview.robot.choose}" Click="OnPickPsdFolder" Margin="0,0,12,4"/>
+                            <TextBlock Grid.Row="0" Grid.Column="3" Text="{Binding MasterPsdStatus}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="{loc:Loc Key=mantraview.robot.photoFolder}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBox x:Name="PhotoBox" Grid.Row="1" Grid.Column="1" Classes="RobotInput" Text="{Binding RobotPhotoFolder}" Margin="0,0,6,0"/>
+                            <Button Grid.Row="1" Grid.Column="2" Classes="SmallBtn" Content="{loc:Loc Key=mantraview.robot.choose}" Click="OnPickPhotoFolder" Margin="0,0,12,0"/>
+                            <TextBlock Grid.Row="1" Grid.Column="3" Text="{Binding PhotoFolderStatus}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                        </Grid>
+                        <TextBlock Grid.Row="3" Grid.ColumnSpan="2" Text="{Binding RobotReadySummary}" Margin="0,8,0,0" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                    </Grid>
+                </Border>
+
+                <!-- 2. KONFLIK + pilihan manual -->
+                <Border Grid.Row="1" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusLg}" Padding="14" Margin="0,0,0,10">
+                    <Grid RowDefinitions="Auto,Auto,*">
+                        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
+                            <TextBlock Classes="SectionTitle" Text="{loc:Loc Key=mantraview.robot.conflicts}"/>
+                            <TextBlock FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"><Run Text="{Binding RobotConflicts.Count, Mode=OneWay}"/><Run Text="{loc:Loc Key=mantraview.robot.rowCountSuffix}"/></TextBlock>
+                        </StackPanel>
+                        <TextBlock Grid.Row="1" Text="{loc:Loc Key=mantraview.robot.conflictHelp}"
+                                   FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,6" TextWrapping="Wrap"/>
+                        <ListBox Grid.Row="2" Classes="RobotList" MaxHeight="180" ItemsSource="{Binding RobotConflicts}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto" Margin="2">
+                                        <StackPanel Grid.Column="0" Spacing="1">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="11.5"/>
+                                                <TextBlock Text="{Binding StatusLabel}" FontSize="10.5" Foreground="{DynamicResource TextFaintBrush}"/>
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding ProblemsText}" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap"/>
+                                            <TextBlock FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}">
+                                                <Run Text="{loc:Loc Key=mantraview.robot.photoLabel}"/><Run Text="{Binding PhotoDisplay, Mode=OneWay}"/><Run Text="  PSD: "/><Run Text="{Binding PsdDisplay, Mode=OneWay}"/>
+                                            </TextBlock>
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Classes="SmallBtn" Content="{loc:Loc Key=mantraview.robot.pickPhoto}" Command="{Binding $parent[Window].DataContext.PickRobotAssetCommand}" CommandParameter="{Binding}" Margin="6,0,0,0"/>
+                                        <Button Grid.Column="2" Classes="SmallBtn" Content="{loc:Loc Key=mantraview.robot.clearChoice}" Command="{Binding $parent[Window].DataContext.ClearRobotRowAssignmentsCommand}" CommandParameter="{Binding}" Margin="6,0,0,0"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </Border>
+
+                <!-- 3. ROBOT Semua/Bagi + pratinjau -->
+                <Border Grid.Row="2" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusLg}" Padding="14" Margin="0,0,0,10">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto,Auto" RowDefinitions="Auto,Auto">
+                        <TextBlock Grid.Row="0" Grid.ColumnSpan="8" Classes="SectionTitle" Text="{loc:Loc Key=mantraview.robot.mode}" Margin="0,0,0,8"/>
+                        <RadioButton x:Name="RadioSemua" Grid.Row="1" Grid.Column="0" Content="{loc:Loc Key=mantraview.robot.all}" GroupName="RobotMode" Checked="OnRobotModeChecked" Tag="Semua" Margin="0,0,10,0" MinHeight="24"/>
+                        <RadioButton x:Name="RadioBagi" Grid.Row="1" Grid.Column="1" Content="{loc:Loc Key=mantraview.robot.split}" GroupName="RobotMode" Checked="OnRobotModeChecked" Tag="Bagi" Margin="0,0,14,0" MinHeight="24"/>
+                        <TextBlock Grid.Row="1" Grid.Column="2" Text="{loc:Loc Key=workflow.batchCount}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <NumericUpDown Grid.Row="1" Grid.Column="3" Width="84" Height="30" Value="{Binding RobotBatchCount}" Minimum="1" Maximum="500" Margin="0,0,14,0"/>
+                        <TextBlock Grid.Row="1" Grid.Column="4" Text="{loc:Loc Key=mantraview.robot.maxBatch}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <NumericUpDown Grid.Row="1" Grid.Column="5" Width="84" Height="30" Value="{Binding RobotMaxPerBatch}" Minimum="1" Maximum="5000" Margin="0,0,14,0"/>
+                        <Button Grid.Row="1" Grid.Column="6" Classes="SmallBtn" Content="{loc:Loc Key=mantraview.robot.preview}" Command="{Binding PreviewRobotBatchesCommand}" Margin="0,0,8,0"/>
+                        <Button Grid.Row="1" Grid.Column="7" Classes="SmallBtn" Content="{loc:Loc Key=mantraview.robot.start}" Command="{Binding StartRobotBatchesCommand}"/>
+                    </Grid>
+                </Border>
+
+                <!-- 4. BATCH berjalan -->
+                <Border Grid.Row="3" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusLg}" Padding="14" Margin="0,0,0,10">
+                    <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="*,Auto,Auto">
+                        <TextBlock Grid.Row="0" Grid.ColumnSpan="3" Classes="SectionTitle" Text="{loc:Loc Key=workflow.batchSection}" Margin="0,0,0,6"/>
+                        <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Text="{Binding RobotPreviewText}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                        <TextBlock Grid.Row="2" Grid.ColumnSpan="3" Text="{Binding RobotBatchText}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,8" TextWrapping="Wrap"/>
+                        <Button Grid.Row="3" Grid.Column="0" Classes="SmallBtn" Content="{loc:Loc Key=mantraview.robot.runBatch}" Command="{Binding RunRobotBatchCommand}" HorizontalAlignment="Left" IsEnabled="{Binding !IsRobotBusy}"/>
+                        <Button Grid.Row="3" Grid.Column="1" Classes="SmallBtn" Content="{loc:Loc Key=mantraview.robot.markDone}" Command="{Binding MarkRobotBatchDoneCommand}" IsEnabled="{Binding RobotCanMarkDone}" Margin="8,0,0,0"/>
+                        <Button Grid.Row="3" Grid.Column="2" Classes="SmallBtn" Content="{loc:Loc Key=mantraview.robot.nextBatch}" Command="{Binding AdvanceRobotBatchCommand}" IsEnabled="{Binding RobotCanAdvance}" Margin="8,0,0,0"/>
+                        <TextBlock Grid.Row="4" Grid.ColumnSpan="3" Text="{Binding RobotStatusText}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                    </Grid>
+                </Border>
+
+                <!-- 5. LOG -->
+                <ListBox Grid.Row="4" Classes="RobotList" Height="110" ItemsSource="{Binding RobotLog}" ScrollViewer.VerticalScrollBarVisibility="Visible" FontFamily="Consolas, monospace"/>
+            </Grid>
+        </Grid>
+    </Border>
+</local:MantraDialogBase>

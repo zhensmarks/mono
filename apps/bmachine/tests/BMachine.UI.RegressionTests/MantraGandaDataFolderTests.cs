@@ -57,6 +57,29 @@ public class MantraGandaDataFolderTests
         throw new TimeoutException($"ExecuteDuplicateAsync tidak selesai dalam {timeoutMs} ms. Status: {vm.StatusText}");
     }
 
+    [AvaloniaTheory]
+    [InlineData(false, "abeng 1.psd", "abeng 10.psd")]
+    [InlineData(true, "1.psd", "10.psd")]
+    public void ManualModeCreatesTheNamesShownInItsPreview(bool numbersOnly, string first, string last)
+    {
+        var (root, _, masterDir) = MakeTemp("manual_names");
+        try
+        {
+            var master = Path.Combine(masterDir, "abeng.psd");
+            File.WriteAllText(master, "master");
+            var vm = new MantraGandaViewModel { MasterPath = master, DuplicateCount = 10, StartNumber = 1 };
+            vm.IsNumberOnly = numbersOnly;
+            var preview = vm.OutputNamePreview;
+            Assert.Contains(first, preview);
+            Assert.Contains(last, preview);
+            RunGanda(vm);
+            Assert.Equal("master", File.ReadAllText(Path.Combine(masterDir, first)));
+            Assert.Equal("master", File.ReadAllText(Path.Combine(masterDir, last)));
+            Assert.Equal(11, Directory.GetFiles(masterDir, "*.psd").Length);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     [AvaloniaFact]
     public void DataFolderModeRunsEvenWhenDuplicateCountIsZero()
     {

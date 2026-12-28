@@ -55,7 +55,13 @@ public class NavigationNoIconsRegressionTests
             .Where(tab => Attribute(tab, "GroupName") == "LogPanelTabs" && Attribute(tab, "IsVisible") != "False")
             .ToArray();
 
-        Assert.Equal(new[] { "LOG", "MASTER", "DOC", "TONE" }, tabs.Where(tab => TextLabels(tab).Any()).Select(tab => Assert.Single(TextLabels(tab))));
+        Assert.Equal(new[]
+        {
+            "{loc:Loc Key=logpanel.tab.log}",
+            "{loc:Loc Key=logpanel.tab.master}",
+            "{loc:Loc Key=logpanel.tab.document}",
+            "{loc:Loc Key=logpanel.tab.tone}"
+        }, tabs.Where(tab => TextLabels(tab).Any()).Select(tab => Assert.Single(TextLabels(tab))));
         Assert.Single(tabs.Where(tab => !TextLabels(tab).Any()));
         foreach (var tab in tabs)
         {
@@ -83,15 +89,17 @@ public class NavigationNoIconsRegressionTests
     public void SettingsSectionNavigationKeepsTextOrderSeparatorsAndInteractionStatesWithoutIcons()
     {
         var document = ReadAxaml("apps/bmachine/src/BMachine.UI/Views/SettingsView.axaml");
-        var expected = new (string Name, string Label, string? Classes)[]
+        var expected = new (string Name, string Label, string? Classes, string Icon)[]
         {
-            ("SettingsItemGeneral", "{Binding Language[Nav.General]}", null),
-            ("SettingsItemAppearance", "{Binding Language[Nav.Appearance]}", null),
-            ("SettingsItemAccount", "{Binding Language[Nav.Account]}", "sep"),
-            ("SettingsItemExtensions", "{Binding Language[Nav.Extensions]}", null),
-            ("SettingsItemScriptManager", "Script Manager", "sep"),
-            ("SettingsItemPaths", "Paths", null),
-            ("SettingsItemAbout", "About", "sep")
+            ("SettingsItemGeneral", "{Binding Language[Nav.General]}", "category", "SidebarIconGeneral"),
+            ("SettingsItemAppearance", "{Binding Language[Nav.Appearance]}", null, "SidebarIconAppearance"),
+            ("SettingsItemAccount", "{Binding Language[Nav.Account]}", "sep category", "SidebarIconAccount"),
+            ("SettingsItemExtensions", "{Binding Language[Nav.Extensions]}", null, "SidebarIconExtensions"),
+            ("SettingsItemScriptManager", "{loc:Loc Key=settingsshell.nav.automation}", "sep category", "SidebarIconScriptManager"),
+            ("SettingsItemPaths", "{loc:Loc Key=settingshell.nav.paths}", null, "SidebarIconPaths"),
+            ("SettingsItemAbout", "{loc:Loc Key=settingshell.nav.about}", "sep category", "SidebarIconAbout"),
+            ("SettingsItemShortcuts", "{loc:Loc Key=settingshell.nav.shortcuts}", "sep category", "SidebarIconShortcuts"),
+            ("SettingsItemDynamicIsland", "{loc:Loc Key=settingshell.nav.dynamic_island}", null, "SidebarIconDynamicIsland")
         };
 
         var items = document.Descendants(Avalonia + "ListBoxItem")
@@ -103,12 +111,20 @@ public class NavigationNoIconsRegressionTests
         {
             Assert.Equal(entry.Name, Attribute(item, "Name"));
             Assert.Equal(entry.Classes, Attribute(item, "Classes"));
-            Assert.False(ContainsVisualIcon(item));
+            Assert.True(ContainsVisualIcon(item));
+            var icon = Assert.Single(item.Descendants(Avalonia + "PathIcon"));
+            Assert.Equal($"{{Binding {entry.Icon}}}", Attribute(icon, "Data"));
+            Assert.Equal("16", Attribute(icon, "Width"));
+            Assert.Equal("16", Attribute(icon, "Height"));
             Assert.False(ContainsNavigationGlyph(item));
             var text = Assert.Single(item.Descendants(Avalonia + "TextBlock"));
-            Assert.Equal(entry.Label, Attribute(text, "Text"));
+            var actualLabel = Attribute(text, "Text") ?? string.Empty;
+            if (entry.Label.StartsWith("{loc:", StringComparison.Ordinal))
+                Assert.StartsWith("{loc:Loc Key=", actualLabel, StringComparison.Ordinal);
+            else
+                Assert.Equal(entry.Label, actualLabel);
             Assert.Equal("12", Attribute(text, "FontSize"));
-            Assert.Equal("9", Attribute(item.Descendants(Avalonia + "StackPanel").Single(), "Spacing"));
+            Assert.Equal("10", Attribute(item.Descendants(Avalonia + "StackPanel").Single(), "Spacing"));
         }
 
         var source = ReadRepoFile("apps/bmachine/src/BMachine.UI/Views/SettingsView.axaml");
@@ -124,9 +140,33 @@ public class NavigationNoIconsRegressionTests
         Assert.DoesNotContain(document.Descendants(Avalonia + "Button"),
             button => Attribute(button, "Click") == "OnMobileBackClick");
 
-        var language = ReadRepoFile("apps/bmachine/src/BMachine.UI/Services/LanguageService.cs");
-        Assert.Contains("[\"Nav.Back\"] = \"Back\"", language);
-        Assert.Contains("[\"Nav.Back\"] = \"Kembali\"", language);
+        var english = ReadRepoFile("apps/bmachine/src/BMachine.UI/Assets/i18n/en-US/settings.json");
+        var indonesian = ReadRepoFile("apps/bmachine/src/BMachine.UI/Assets/i18n/id-ID/settings.json");
+        Assert.Contains("\"Nav.Back\": \"Back\"", english);
+        Assert.Contains("\"Nav.Back\": \"Kembali\"", indonesian);
+    }
+
+    [Fact]
+    public void SettingsShellPortsRustSidebarSearchAndRoundedContentPanel()
+    {
+        var document = ReadAxaml("apps/bmachine/src/BMachine.UI/Views/SettingsView.axaml");
+        var sidebar = document.Descendants().Single(e => Attribute(e, "Name") == "Part_Sidebar");
+        var title = sidebar.Descendants(Avalonia + "TextBlock").First(t => Attribute(t, "Text") == "{loc:Loc Key=settingsui.sidebar.settings}");
+        Assert.Equal("20", Attribute(title, "FontSize"));
+
+        var search = sidebar.Descendants(Avalonia + "TextBox")
+            .Single(t => (Attribute(t, "Text") ?? "").Contains("SettingsSearchQuery"));
+        Assert.Contains("TwoWay", Attribute(search, "Text"));
+        Assert.Equal("{loc:Loc Key=settingsui.search.watermark}", Attribute(search, "Watermark"));
+
+        var panel = document.Descendants(Avalonia + "Border")
+            .First(b => (Attribute(b, "CornerRadius") ?? "").Contains("RadiusLg")
+                        && (Attribute(b, "Background") ?? "").Contains("CardBackgroundBrush"));
+        Assert.Contains("ClipToBounds", panel.Attributes().Select(a => a.Name.LocalName));
+        Assert.Contains("IconPackOptions", document.ToString());
+        Assert.Contains("SelectedIconPackOption", document.ToString());
+        Assert.Contains("PreviewIconHome", document.ToString());
+        Assert.Contains("TextWrapping", ReadRepoFile("apps/bmachine/src/BMachine.UI/Views/SettingsView.axaml"));
     }
 
     [Fact]
@@ -138,6 +178,17 @@ public class NavigationNoIconsRegressionTests
         Assert.NotNull(FindNamed(toolbox, "GandaActionFooter"));
         Assert.NotNull(FindNamed(toolbox, "GandaConfigurationFields"));
         Assert.Contains("UpdateGandaResponsiveLayout", ReadRepoFile("apps/bmachine/src/BMachine.UI/Views/ToolboxWindow.axaml.cs"));
+    }
+
+    [Fact]
+    public void ToolboxModuleHeaderLeavesModuleSwitchingToTheLauncher()
+    {
+        var toolbox = ReadAxaml("apps/bmachine/src/BMachine.UI/Views/ToolboxWindow.axaml");
+        var header = FindNamed(toolbox, "ModuleOverlayHeader");
+        Assert.Empty(header.Descendants(Avalonia + "RadioButton"));
+        var buttons = header.Elements(Avalonia + "Button").ToArray();
+        Assert.Equal(2, buttons.Length);
+        Assert.All(buttons, button => Assert.Equal("{Binding CloseOverlayCommand}", Attribute(button, "Command")));
     }
 
     [Fact]
@@ -157,7 +208,12 @@ public class NavigationNoIconsRegressionTests
         var dashboardTabs = dashboard.Descendants(Avalonia + "RadioButton")
             .Where(tab => Attribute(tab, "GroupName") == "NavTabs")
             .ToArray();
-        Assert.Equal(new[] { "HOME", "BATCH", "LOCKER" }, dashboardTabs.Select(tab => Assert.Single(TextLabels(tab))));
+        Assert.Equal(new[]
+        {
+            "{loc:Loc Key=dashboardui.home}",
+            "{loc:Loc Key=dashboardui.batch}",
+            "{loc:Loc Key=dashboardui.locker}"
+        }, dashboardTabs.Select(tab => Assert.Single(TextLabels(tab))));
         Assert.All(dashboardTabs, tab =>
         {
             Assert.False(ContainsVisualIcon(tab));
@@ -167,22 +223,26 @@ public class NavigationNoIconsRegressionTests
         // Profil sengaja ikon saja (user minta ikon user, bukan teks nama).
         var profile = FindNamed(dashboard, "Part_ProfileNavButton");
         Assert.True(ContainsVisualIcon(profile));
-        Assert.Equal("IconUserCircle", Attribute(profile.Descendants(Avalonia + "PathIcon").Single(), "Data")?.Trim('{', '}', ' ').Replace("StaticResource ", string.Empty));
+        // Only inspect the trigger, not the richer flyout's action/header icons.
+        var triggerIcons = profile.Descendants(Avalonia + "PathIcon")
+            .Where(icon => !icon.Ancestors(Avalonia + "Flyout").Any()).ToArray();
+        Assert.Equal("IconUserCircle", Attribute(Assert.Single(triggerIcons), "Data")?.Trim('{', '}', ' ').Replace("StaticResource ", string.Empty));
         var settingsEntry = dashboard.Descendants(Avalonia + "Button").Single(button => Attribute(button, "Click") == "OnSettingsClick");
-        Assert.Contains("Settings", TextLabels(settingsEntry));
-        Assert.False(ContainsVisualIcon(settingsEntry));
+        Assert.Equal("{loc:Loc Key=dashboardui.settings}", Assert.Single(TextLabels(settingsEntry)));
+        Assert.True(ContainsVisualIcon(settingsEntry));
+        Assert.Single(settingsEntry.Descendants(Avalonia + "PathIcon"));
 
         var toolbox = ReadAxaml("apps/bmachine/src/BMachine.UI/Views/ToolboxWindow.axaml");
         var back = toolbox.Descendants(Avalonia + "Button")
             .Single(button => (Attribute(button, "Command") ?? string.Empty).Contains("ExitAdvancedModeCommand", StringComparison.Ordinal));
-        Assert.Equal("Kembali", Assert.Single(TextLabels(back)));
+        Assert.Equal("{loc:Loc Key=toolbox.backButton}", Assert.Single(TextLabels(back)));
         Assert.False(ContainsVisualIcon(back));
         Assert.False(ContainsNavigationGlyph(back));
         Assert.Equal("8", Attribute(back.Descendants(Avalonia + "StackPanel").Single(), "Spacing"));
 
         var advancedEntry = toolbox.Descendants(Avalonia + "Button")
             .Single(button => (Attribute(button, "Command") ?? string.Empty).Contains("ToggleAdvancedModeCommand", StringComparison.Ordinal));
-        Assert.Equal("Advanced Mode", Attribute(advancedEntry, "Content"));
+        Assert.Equal("{loc:Loc Key=toolbox.advancedButton}", Attribute(advancedEntry, "Content"));
         Assert.False(ContainsVisualIcon(advancedEntry));
         Assert.False(ContainsNavigationGlyph(advancedEntry));
     }

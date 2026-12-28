@@ -21,5 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/BMachine.UI/BMachine.UI.csproj" />
+    <!-- Untuk regresi layout dialog logout di MainWindow (BMachine.App). -->
+    <ProjectReference Include="../../src/BMachine.App/BMachine.App.csproj" />
   </ItemGroup>
 </Project>

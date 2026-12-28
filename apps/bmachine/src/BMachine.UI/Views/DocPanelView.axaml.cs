@@ -1,8 +1,8 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Markup.Xaml;
-using Avalonia.VisualTree;
 using BMachine.UI.ViewModels;
+using BMachine.UI.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -14,60 +14,6 @@ public partial class DocPanelView : UserControl
     public DocPanelView()
     {
         InitializeComponent();
-        DataContextChanged += (_, _) => SubscribeActiveTabTracking();
-        SubscribeActiveTabTracking();
-    }
-
-    private BatchViewModel? _trackedVm;
-
-    private void SubscribeActiveTabTracking()
-    {
-        var vm = ResolveBatchVm();
-        if (ReferenceEquals(_trackedVm, vm)) return;
-
-        if (_trackedVm != null)
-        {
-            _trackedVm.PropertyChanged -= OnVmPropertyChanged;
-            _trackedVm.DocTabs.CollectionChanged -= OnDocTabsChanged;
-        }
-        _trackedVm = vm;
-        if (_trackedVm != null)
-        {
-            _trackedVm.PropertyChanged += OnVmPropertyChanged;
-            _trackedVm.DocTabs.CollectionChanged += OnDocTabsChanged;
-        }
-
-        UpdateActiveChips();
-    }
-
-    private void OnDocTabsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
-    {
-        // Chip baru/terhapus: perbarui highlight setelah container dibuat.
-        Avalonia.Threading.Dispatcher.UIThread.Post(UpdateActiveChips,
-            Avalonia.Threading.DispatcherPriority.Loaded);
-    }
-
-    private void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == nameof(BatchViewModel.ActiveDocTab))
-            UpdateActiveChips();
-    }
-
-    private void UpdateActiveChips()
-    {
-        var active = _trackedVm?.ActiveDocTab;
-        var chips = this.GetVisualDescendants()
-            .OfType<Avalonia.Controls.Border>()
-            .Where(b => b.Classes.Contains("docChip"))
-            .ToList();
-
-        foreach (var chip in chips)
-        {
-            if (ReferenceEquals(chip.DataContext, active))
-                chip.Classes.Add("docTabActive");
-            else
-                chip.Classes.Remove("docTabActive");
-        }
     }
 
     private void InitializeComponent()
@@ -191,14 +137,14 @@ public partial class DocPanelView : UserControl
 
         var delete = new MenuItem
         {
-            Header = $"Hapus tab {tab.Number}",
+            Header = LocalizationRuntime.Current?.Format("workflowextra.doc.deleteTab", "Delete tab {0}", tab.Number) ?? $"Hapus tab {tab.Number}",
             IsEnabled = vm.DocTabs.Count > 1
         };
         delete.Click += (_, _) => vm.CloseDocTabCommand.Execute(tab);
 
         var info = new MenuItem
         {
-            Header = string.IsNullOrWhiteSpace(tab.Name) ? "(tab kosong)" : tab.Name,
+            Header = string.IsNullOrWhiteSpace(tab.Name) ? LocalizationRuntime.Current?.GetString("workflowextra.doc.emptyTab", "(empty tab)") ?? "(tab kosong)" : tab.Name,
             IsEnabled = false
         };
 

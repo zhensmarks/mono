@@ -1,3 +1,4 @@
+using System.Xml.Linq;
 using Avalonia.Controls;
 using Avalonia.Media;
 using BMachine.UI.Converters;
@@ -134,10 +135,10 @@ public class NavigationVisualRegressionTests
         Assert.Contains("Classes=\"navigationSeparator\"", view);
         Assert.Contains("IsVisible=\"{Binding IsOutputExplorerVisible}\"", view);
         Assert.Contains("x:Name=\"DocPanelTab\"", view);
-        Assert.Contains("Text=\"DOC\" Classes=\"navLabel\"", view);
+        Assert.Contains("Text=\"{loc:Loc Key=logpanel.tab.document}\" Classes=\"navLabel\"", view);
         // TONE duduk tepat di sebelah DOC.
         Assert.Contains("x:Name=\"TonePanelTab\"", view);
-        Assert.Contains("Text=\"TONE\" Classes=\"navLabel\"", view);
+        Assert.Contains("Text=\"{loc:Loc Key=logpanel.tab.tone}\" Classes=\"navLabel\"", view);
         Assert.Contains("<Binding Path=\"!BatchVM.IsDocFloating\"/>", view);
         Assert.Contains("<Binding Path=\"IsDocTabEnabled\"/>", view);
     }
@@ -148,12 +149,30 @@ public class NavigationVisualRegressionTests
         var dashboard = ReadRepoFile("apps/bmachine/src/BMachine.UI/Views/DashboardView.axaml");
         var designSystem = ReadRepoFile("apps/bmachine/src/BMachine.UI/Styles/BMachineDesignSystem.axaml");
 
-        Assert.Contains("BorderBrush=\"{DynamicResource NavigationDividerBrush}\"", dashboard);
-        Assert.Contains("Classes=\"navigationSeparator\"", dashboard);
+        // Profile now separates from HOME/BATCH/LOCKER as a standalone far-left circular avatar chip.
+        var document = XDocument.Parse(dashboard);
+        var band = Assert.Single(document.Descendants(), e => HasClass(e, "navBand"));
+        Assert.Equal("{DynamicResource NavigationDividerBrush}", (string?)band.Attribute("BorderBrush"));
+        var tabs = band.Descendants().Where(e => e.Name.LocalName == "RadioButton").ToArray();
+        Assert.Equal(new[]
+        {
+            "{loc:Loc Key=dashboardui.home}",
+            "{loc:Loc Key=dashboardui.batch}",
+            "{loc:Loc Key=dashboardui.locker}"
+        }, tabs.Select(t => (string?)t.Elements().Single(e => e.Name.LocalName == "TextBlock").Attribute("Text")));
+        Assert.All(tabs, t => Assert.Equal("NavTabs", (string?)t.Attribute("GroupName")));
+        var profile = Assert.Single(document.Descendants(), e => HasClass(e, "navAvatarChip"));
+        Assert.DoesNotContain(band, profile.Ancestors());
+        Assert.Contains("Classes=\"ghost navChip navAvatarChip\"", dashboard);
+        Assert.Contains("HorizontalAlignment=\"Left\"", dashboard);
+        Assert.Contains("x:Name=\"ProfileNavAvatarFrame\"", dashboard);
         Assert.Contains("Button.IconBtn, Button.iconBtn", designSystem);
         Assert.Contains("Style Selector=\"Button.docTool\"", designSystem);
         Assert.Contains("MinWidth\" Value=\"32\"", designSystem);
         Assert.Contains("MinHeight\" Value=\"32\"", designSystem);
+
+        static bool HasClass(XElement element, string name) =>
+            ((string?)element.Attribute("Classes"))?.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Contains(name) == true;
     }
 
     [Theory]
@@ -208,8 +227,8 @@ public class NavigationVisualRegressionTests
     {
         var dashboard = ReadRepoFile("apps/bmachine/src/BMachine.UI/Views/DashboardView.axaml");
 
-        Assert.Equal(6, System.Text.RegularExpressions.Regex.Matches(dashboard, "Header=\\\"Replace \\(Auto\\)\\\"").Count);
-        Assert.DoesNotContain("Header=\\\"Replace (Manual)\\\"", dashboard);
+        Assert.Equal(6, System.Text.RegularExpressions.Regex.Matches(dashboard, "Header=\\\"\\{loc:Loc Key=dashboardui.replaceAuto\\}\\\"").Count);
+        Assert.DoesNotContain("dashboardui.replaceManual", dashboard);
         Assert.DoesNotContain("ReplaceSourceManualCommand", dashboard);
         Assert.DoesNotContain("ReplaceOutputManualCommand", dashboard);
     }
@@ -221,12 +240,14 @@ public class NavigationVisualRegressionTests
         var dashboard = ReadRepoFile("apps/bmachine/src/BMachine.UI/Views/DashboardView.axaml");
         var navigationStyles = ReadRepoFile("apps/bmachine/src/BMachine.UI/Styles/TrelloNavigation.axaml");
 
-        Assert.Contains("Text=\"LOG\" Classes=\"navLabel\"", sidebar);
-        Assert.Contains("Text=\"MASTER\" Classes=\"navLabel\"", sidebar);
-        Assert.Contains("Text=\"DOC\" Classes=\"navLabel\"", sidebar);
+        Assert.Contains("Text=\"{loc:Loc Key=logpanel.tab.log}\" Classes=\"navLabel\"", sidebar);
+        Assert.Contains("Text=\"{loc:Loc Key=logpanel.tab.master}\" Classes=\"navLabel\"", sidebar);
+        Assert.Contains("Text=\"{loc:Loc Key=logpanel.tab.document}\" Classes=\"navLabel\"", sidebar);
         Assert.Contains("Classes=\"TrelloBoardTab CompactTab\"", dashboard);
         Assert.Contains("BorderBrush=\"{DynamicResource NavigationDividerBrush}\"", dashboard);
-        Assert.Contains("Width=\"2\" HorizontalAlignment=\"Center\" VerticalAlignment=\"Stretch\"", dashboard);
+        Assert.Contains("x:Name=\"LogPanelResizeHandle\"", dashboard);
+        Assert.Contains("Width=\"8\" Margin=\"0,8,0,8\"", dashboard);
+        Assert.DoesNotContain("Width=\"2\" HorizontalAlignment=\"Center\" VerticalAlignment=\"Stretch\"", dashboard);
         Assert.Contains("RadioButton.TrelloBoardTab:checked /template/ Border#PART_Indicator", navigationStyles);
         // Indicator sits on the bottom edge inside the template (was an overflow margin of -8 before).
         Assert.Contains("Name=\"PART_Indicator\"", navigationStyles);
@@ -302,7 +323,7 @@ public class NavigationVisualRegressionTests
         var batchVm = ReadRepoFile("apps/bmachine/src/BMachine.UI/ViewModels/BatchViewModel.cs");
 
         Assert.Contains("Click=\"OnCopyImageClick\"", lightbox);
-        Assert.Contains("ToolTip.Tip=\"Copy Image\"", lightbox);
+        Assert.Contains("ToolTip.Tip=\"{loc:Loc Key=lightbox.copyImage}\"", lightbox);
         Assert.Contains("SetBitmapAsync", codeBehind);
         Assert.Contains("PasteLogo", batchVm);
     }
@@ -328,19 +349,6 @@ public class NavigationVisualRegressionTests
             Assert.Contains($"\"{key}\"", picker);
         }
     }
-    [Fact]
-    public void RadialSubmenuClosesWhenPointerLeavesItsParentItem()
-    {
-        var vm = ReadRepoFile("apps/bmachine/src/BMachine.UI/ViewModels/RadialMenuViewModel.cs");
-
-        // Cincin luar harus tahu siapa induknya, dan ditutup saat pointer keluar dari induk itu.
-        Assert.Contains("private RadialMenuItem? _submenuOwner;", vm);
-        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(vm, @"_submenuOwner = item;").Count);
-        Assert.Contains("CloseOrphanSubmenu(closest != null && minDiff < threshold ? closest : null);", vm);
-        Assert.Contains("CloseOrphanSubmenu(null);", vm);
-        Assert.Contains("_submenuOwner = null;", vm);
-    }
-
     [Fact]
     public void RadialGroupMembersAreEditableAndFollowMetadata()
     {
@@ -416,8 +424,8 @@ public class TonePanelRegressionTests
         Assert.Contains("{Binding BatchVM.SendToneCommand}", view);
         Assert.Contains("{Binding BatchVM.ActiveToneTab.Layers}", view);
         Assert.Contains("{Binding BatchVM.ToneTabs}", view);
-        Assert.Contains("Text=\"PASTE TONE\"", view);
-        Assert.Contains("Text=\"SEND TONE\"", view);
+        Assert.Contains("Text=\"{loc:Loc Key=utilityextra.tone.paste}\"", view);
+        Assert.Contains("Text=\"{loc:Loc Key=utilityextra.tone.send}\"", view);
         Assert.Contains("{Binding !BatchVM.HasToneLayers}", view);
     }
 

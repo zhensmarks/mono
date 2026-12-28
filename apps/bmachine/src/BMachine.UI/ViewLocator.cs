@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using CommunityToolkit.Mvvm.ComponentModel;
 using BMachine.UI.ViewModels;
+using BMachine.UI.Services;
 using System;
 
 namespace BMachine.UI;
@@ -21,7 +22,11 @@ public class ViewLocator : IDataTemplate
             return (Control)Activator.CreateInstance(type)!;
         }
         
-        return new TextBlock { Text = "Not Found: " + name };
+        return new TextBlock
+        {
+            Text = LocalizationRuntime.Current?.FormatWithFallback("common.error.viewNotFound", "View not found: {0}", name)
+                ?? $"View not found: {name}"
+        };
     }
 
     public bool Match(object? data)

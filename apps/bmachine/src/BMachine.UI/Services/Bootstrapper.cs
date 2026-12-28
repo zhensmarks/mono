@@ -1,5 +1,6 @@
 using System;
 using System.Threading.Tasks;
+using BMachine.Core.PluginSystem;
 using BMachine.SDK;
 using BMachine.UI.ViewModels;
 
@@ -8,71 +9,87 @@ namespace BMachine.UI.Services;
 public class Bootstrapper
 {
     private readonly IDatabase _database;
+    private readonly ILanguageService _languageService;
+    public ThemeService ThemeService { get; }
 
-    public Bootstrapper(IDatabase database)
+    /// <summary>Manager plugin aktif setelah bootstrap; dipakai UI untuk
+    /// menampilkan menu &amp; widget dari plugin.</summary>
+    public static PluginManager? PluginManager { get; private set; }
+
+    public Bootstrapper(IDatabase database, ILanguageService? languageService = null)
     {
         _database = database;
+        _languageService = languageService ?? LocalizationRuntime.Current ?? new LanguageService(database);
+        ThemeService = new ThemeService(database);
     }
 
-    public async Task InitializeAsync(IProgress<double>? progress = null, IProgress<string>? status = null)
+    public async Task InitializeAsync(IProgress<double>? progress = null, IProgress<string>? status = null, bool allowExternalIntegrations = true)
     {
+        await _languageService.InitializeAsync();
+
         // 1. Init Database
-        status?.Report("Menghubungkan Database SQLite...");
+        status?.Report(L("startup.database.connect"));
         progress?.Report(10);
         await Task.Yield();
 
         // 2. Load Core Settings
-        status?.Report("Memuat Pengaturan Tema & UI...");
+        status?.Report(L("startup.settings.load"));
         progress?.Report(20);
         
         // Initialize Theme BEFORE verifying scripts or showing UI
         try
         {
-            var themeService = new ThemeService(_database);
-            await themeService.InitializeAsync();
-            status?.Report("Tema berhasil diterapkan.");
+            await ThemeService.InitializeAsync();
+            status?.Report(L("startup.theme.applied"));
         }
         catch (Exception ex)
         {
             Console.WriteLine($"[WARNING] Theme initialization failed ({ex.GetType().Name}).");
-            status?.Report("Peringatan: Gagal memuat UI Tema khusus.");
+            status?.Report(L("startup.theme.warning"));
         }
         progress?.Report(30);
 
         // 2a. Preload All Settings (with robust error handling)
-        status?.Report("Memuat Konfigurasi Aplikasi (Preload)...");
+        status?.Report(L("startup.settings.preload"));
         progress?.Report(35);
         try
         {
             var settingsPreload = new SettingsPreloadService(_database);
-            await settingsPreload.PreloadAllSettingsAsync();
-            status?.Report("Konfigurasi tersimpan ke memori.");
+            if (allowExternalIntegrations) await settingsPreload.PreloadAllSettingsAsync();
+            status?.Report(L("startup.settings.cached"));
         }
         catch (Exception ex)
         {
             // Don't crash if preload fails - just log and continue
             Console.WriteLine($"[WARNING] Settings preload failed ({ex.GetType().Name}); continuing with defaults.");
-            status?.Report("Peringatan Preload: Konfigurasi tidak dapat dimuat.");
+            status?.Report(L("startup.settings.warning"));
         }
         progress?.Report(50);
 
         // 3. Verify Scripts
-        status?.Report("Memeriksa dependensi Engine & Script Python...");
+        status?.Report(L("startup.dependencies.check"));
         progress?.Report(55);
         await Task.Yield(); 
-        status?.Report("Engine Python OK.");
+        status?.Report(L("startup.engine.ready"));
+
+        if (!allowExternalIntegrations)
+        {
+            status?.Report(L("startup.qa.integrationsDisabled"));
+            progress?.Report(100);
+            return;
+        }
 
         // 4. Initialize Services
-        status?.Report("Menyiapkan Layanan Eksternal...");
+        status?.Report(L("startup.services.prepare"));
         progress?.Report(65);
         await Task.Yield();
-        status?.Report("Layanan tersambung.");
+        status?.Report(L("startup.services.ready"));
         
         // Register Update Service (Singleton-ish via ServiceLocator pattern typically, but here we just ensure logic is ready)
         // For now, MainWindowViewModel creates it, so we might just log ready.
         
         // 5. Initialize Plugins
-        status?.Report("Menyiapkan Arsitektur Plugin...");
+        status?.Report(L("startup.plugins.prepare"));
         progress?.Report(75);
         try
         {
@@ -82,7 +99,7 @@ public class Bootstrapper
             var nav = new NavigationService(); 
             var notify = ToastNotificationService.Instance; 
             
-            status?.Report("Membangun Plugin Dependency Graph...");
+            status?.Report(L("startup.plugins.buildGraph"));
             // Build mocked/real dep graph
             var pluginManager = new BMachine.Core.PluginSystem.PluginManager(
                 System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "plugins"),
@@ -95,24 +112,27 @@ public class Bootstrapper
                 new AppServiceProvider() // Use Simple Provider
             );
             
-            status?.Report("Memuat Plugin BMachine v2...");
+            status?.Report(L("startup.plugins.load"));
             progress?.Report(80);
             await pluginManager.LoadAllPluginsAsync();
-            status?.Report("Semua plugin telah dimuat.");
+            PluginManager = pluginManager;
+            status?.Report(_languageService.Format("startup.plugins.loaded", pluginManager.Plugins.Count));
         }
         catch (Exception ex)
         {
              Console.WriteLine($"[WARNING] Plugin initialization failed ({ex.GetType().Name}).");
-             status?.Report("Peringatan: Sebagian plugin gagal dimuat.");
+             status?.Report(L("startup.plugins.warning"));
         }
 
         // 6. Finalizing
-        status?.Report("Melakukan sinkronisasi akhir antarmuka...");
+        status?.Report(L("startup.ui.sync"));
         progress?.Report(85);
 
-        status?.Report("Selesai!");
+        status?.Report(L("startup.ready"));
         progress?.Report(100);
     }
+
+    private string L(string key) => _languageService.GetString(key);
 
     // Quick mock services to satisfy constructor if real ones aren't available yet
     // In a real app we'd use DI container.

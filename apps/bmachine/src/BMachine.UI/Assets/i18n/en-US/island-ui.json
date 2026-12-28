@@ -196,5 +196,11 @@
   "islandui.settings.lyricOffsetHeading": "GLOBAL LYRIC OFFSET",
   "islandui.settings.lyricOffsetHelp": "Applies to every song. Per-track offset still applies on the Media page.",
   "islandui.settings.lyricOffsetReset": "Zero",
-  "islandui.settings.lyricOffsetResetTip": "Reset the global offset to 0"
+  "islandui.settings.lyricOffsetResetTip": "Reset the global offset to 0",
+  "islandui.focus.preset15": "15m",
+  "islandui.focus.preset25": "25m",
+  "islandui.focus.preset50": "50m",
+  "islandui.focus.preset15.accessibility": "Focus 15 minutes",
+  "islandui.focus.preset25.accessibility": "Focus 25 minutes",
+  "islandui.focus.preset50.accessibility": "Focus 50 minutes"
 }

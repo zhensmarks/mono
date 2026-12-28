@@ -116,7 +116,7 @@ public static class LocalUpdateService
 
             if (!finished)
             {
-                errors.Add($"tidak merespons: {candidate}");
+                errors.Add(LocalizationRuntime.Current?.FormatWithFallback("dashboardmsg.update.folderTimeout", "Update folder did not respond: {0}", candidate) ?? $"Update folder did not respond: {candidate}");
                 continue;
             }
 
@@ -165,17 +165,17 @@ public static class LocalUpdateService
             }
 
             var status = info.AlreadyAppliedWithoutRestart
-                ? $"v{info.CurrentVersion}: pembaruan skrip sudah diterapkan tanpa restart (versi program baru terpasang setelah aplikasi dibuka ulang)."
+                ? (LocalizationRuntime.Current?.FormatWithFallback("dashboardmsg.update.appliedWithoutRestart", "v{0}: the script update was applied without restarting (the new app version will be installed after reopening the app).", info.CurrentVersion) ?? $"v{info.CurrentVersion}: the script update was applied without restarting (the new app version will be installed after reopening the app).")
                 : info.IsUpdateAvailable
-                    ? $"Versi baru v{parsedManifest.LatestVersion} tersedia."
-                    : $"Sudah versi terbaru (v{info.CurrentVersion}).";
+                    ? (LocalizationRuntime.Current?.FormatWithFallback("dashboardmsg.update.available", "New version v{0} is available.", parsedManifest.LatestVersion) ?? $"New version v{parsedManifest.LatestVersion} is available.")
+                    : (LocalizationRuntime.Current?.FormatWithFallback("dashboardmsg.update.upToDate", "Already up to date (v{0}).", info.CurrentVersion) ?? $"Already up to date (v{info.CurrentVersion}).");
 
             return (info, status);
         }
 
         info.SourceFolder = ResolveFolder(folder);
-        var detail = errors.Count > 0 ? string.Join(" | ", errors) : "manifest.json tidak ditemukan";
-        return (info, $"Folder update tidak bisa dibaca ({detail})");
+        var detail = errors.Count > 0 ? string.Join(" | ", errors) : (LocalizationRuntime.Current?.GetString("dashboardmsg.update.manifestNotFound", "manifest.json was not found") ?? "manifest.json was not found");
+        return (info, LocalizationRuntime.Current?.FormatWithFallback("dashboardmsg.update.folderUnreadable", "Update folder cannot be read ({0})", detail) ?? $"Update folder cannot be read ({detail})");
     }
 
     private static bool TryReadManifest(string folder, out UpdateInfo? info, out string error)
@@ -188,7 +188,7 @@ public static class LocalUpdateService
             var path = Path.Combine(folder, ManifestFileName);
             if (!File.Exists(path))
             {
-                error = $"manifest.json tidak ditemukan di {folder}";
+                error = LocalizationRuntime.Current?.FormatWithFallback("dashboardmsg.update.manifestNotFoundAt", "manifest.json was not found in {0}", folder) ?? $"manifest.json was not found in {folder}";
                 return false;
             }
 
@@ -197,7 +197,7 @@ public static class LocalUpdateService
 
             if (!root.TryGetProperty("version", out var versionEl) || versionEl.ValueKind != JsonValueKind.String)
             {
-                error = "manifest.json tidak punya field 'version'.";
+                error = LocalizationRuntime.Current?.GetString("dashboardmsg.update.manifestMissingVersion", "manifest.json is missing the 'version' field.") ?? "manifest.json is missing the 'version' field.";
                 return false;
             }
 
@@ -236,7 +236,7 @@ public static class LocalUpdateService
         }
         catch (Exception ex)
         {
-            error = $"Gagal membaca manifest: {ex.Message}";
+            error = LocalizationRuntime.Current?.FormatWithFallback("dashboardmsg.update.manifestReadFailed", "Failed to read manifest: {0}", ex.Message) ?? $"Failed to read manifest: {ex.Message}";
             return false;
         }
     }
@@ -486,7 +486,7 @@ public static class LocalUpdateService
         }
 
         var installDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
-        var (needRestart, reason) = EvaluateRestart(info, selectedComponents, installDir);
+        var (needRestart, _) = EvaluateRestart(info, selectedComponents, installDir);
         var script = BuildApplyScript(payload, installDir, Environment.ProcessId, selectedComponents, info.Components, needRestart);
         var scriptPath = Path.Combine(Path.GetTempPath(), $"bmachine-update-{Guid.NewGuid():N}.ps1");
 
@@ -506,7 +506,7 @@ public static class LocalUpdateService
 
             Process.Start(psi);
             var message = needRestart
-                ? $"Update disiapkan ({reason}) Aplikasi akan menutup lalu terbuka lagi dengan versi baru."
+                ? "Pembaruan siap. Aplikasi akan ditutup lalu dibuka kembali."
                 : "Update skrip diterapkan tanpa menutup aplikasi (langsung berlaku saat tombol dipakai).";
             return new ApplyResult(true, message, needRestart);
         }

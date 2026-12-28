@@ -10,13 +10,69 @@ namespace BMachine.UI.Services;
 public class ThemeService : IThemeService, IRecipient<ThemeSettingsChangedMessage>
 {
     private readonly IDatabase _database;
+    private readonly System.Threading.SemaphoreSlim _themeChangeGate = new(1, 1);
     private string _lightBgColor = "#F5F5F5";
     private string _darkBgColor = "#1C1C1C";
 
-    public ThemeService(IDatabase database)
+    public ThemeService(IDatabase database) : this(database, new SakugaEntitlementService(database)) { }
+
+    public ThemeService(IDatabase database, SakugaEntitlementService entitlement)
     {
         _database = database;
+        Entitlement = entitlement;
         WeakReferenceMessenger.Default.RegisterAll(this);
+    }
+    public SakugaEntitlementService Entitlement { get; }
+
+    public string ApplicationStyle { get; private set; } = "Default";
+    private readonly SemaphoreSlim _widgetArtworkWrites = new(1, 1);
+
+    public async Task SetApplicationStyleAsync(string? value, bool persist = true)
+    {
+        var selected = ApplicationAppearance.Normalize(value);
+        if (selected == "Sakuga" && !await Entitlement.RevalidateAsync()) selected = "Default";
+        var styleChanged = selected != AppearancePaletteService.CurrentApplicationStyle;
+        if (persist) await _database.SetAsync(ApplicationAppearance.SettingKey, selected);
+        if (selected == "Sakuga")
+        {
+            AppearancePaletteService.SetSakugaPalette(false, await _database.GetAsync<string>(ApplicationAppearance.SakugaPaletteDarkKey));
+            AppearancePaletteService.SetSakugaPalette(true, await _database.GetAsync<string>(ApplicationAppearance.SakugaPaletteLightKey));
+            await _widgetArtworkWrites.WaitAsync();
+            try
+            {
+                var artwork = SakugaWidgetArtwork.Find(await _database.GetAsync<string>(SakugaWidgetArtwork.SettingKey));
+                if (Application.Current is { } app) app.Resources[SakugaWidgetArtwork.ResourceKey] = artwork.Id;
+            }
+            finally { _widgetArtworkWrites.Release(); }
+        }
+        ApplicationStyle = selected;
+        // Re-applying the already-active style forces a full resource-layer rebuild across
+        // every bound control; SettingsVM preheat did this right after startup and froze
+        // the UI for seconds. Only paint when the style actually changes, or when the app
+        // still lacks the SakugaEnabled marker (fresh/test hosts must still get false).
+        var markerMatches = Application.Current is { } markerApp &&
+            markerApp.Resources.TryGetResource("SakugaEnabled", markerApp.ActualThemeVariant, out var marker) &&
+            marker is bool enabled && enabled == (selected == "Sakuga");
+        if (styleChanged || !markerMatches) AppearancePaletteService.SetApplicationStyle(ApplicationStyle);
+    }
+
+    public async Task SetSakugaWidgetArtworkAsync(string? id)
+    {
+        if (ApplicationStyle != "Sakuga" || !Entitlement.IsLicensed) return;
+        var artwork = SakugaWidgetArtwork.Find(id);
+        if (Application.Current is { } app) app.Resources[SakugaWidgetArtwork.ResourceKey] = artwork.Id;
+        // Paint immediately, but serialize SQLite writes so rapid choices restore the latest one.
+        await _widgetArtworkWrites.WaitAsync();
+        try { await _database.SetAsync(SakugaWidgetArtwork.SettingKey, artwork.Id); }
+        finally { _widgetArtworkWrites.Release(); }
+    }
+
+    public async Task SetSakugaPaletteAsync(bool light, string? name)
+    {
+        if (ApplicationStyle != "Sakuga" || !Entitlement.IsLicensed) return;
+        var selected = ApplicationAppearance.NormalizePalette(name);
+        await _database.SetAsync(light ? ApplicationAppearance.SakugaPaletteLightKey : ApplicationAppearance.SakugaPaletteDarkKey, selected);
+        AppearancePaletteService.SetSakugaPalette(light, selected);
     }
 
     public async Task InitializeAsync()
@@ -74,7 +130,7 @@ public class ThemeService : IThemeService, IRecipient<ThemeSettingsChangedMessag
         // jika tidak, template layer yang menentukan tampilan).
         if (Enum.TryParse<ThemeVariantType>(themeStr, out var theme))
         {
-            SetTheme(theme);
+            ApplyTheme(theme);
         }
         else
         {
@@ -103,6 +159,12 @@ public class ThemeService : IThemeService, IRecipient<ThemeSettingsChangedMessag
         SetAccentColor(accentStr);
         SetFontFamily(fontStr);
         AppearancePaletteService.Select(await _database.GetAsync<string>(AppearancePaletteService.SettingKey));
+        if (Application.Current is { } motionApp)
+        {
+            motionApp.Resources["SakugaMotion"] = await _database.GetAsync<string>("Settings.Appearance.Sakuga.Motion") ?? "Lite";
+            motionApp.Resources["SakugaReducedMotion"] = await _database.GetAsync<string>("Settings.Appearance.Sakuga.ReducedMotion") == "True";
+        }
+        await SetApplicationStyleAsync(await _database.GetAsync<string>(ApplicationAppearance.SettingKey), persist: false);
     }
     
     // ... Existing Fields ...
@@ -135,7 +197,37 @@ public class ThemeService : IThemeService, IRecipient<ThemeSettingsChangedMessag
     private string _lightBorderColor = "#E5E7EB";
     private string _darkBorderColor = "#333333";
 
-    public void SetTheme(ThemeVariantType theme)
+    public async Task ReapplyPersistedThemeAsync()
+    {
+        var stored = await _database.GetAsync<string>("Settings.Theme") ?? "Dark";
+        if (!Enum.TryParse<ThemeVariantType>(stored, out var theme)) return;
+        var requested = Application.Current?.RequestedThemeVariant;
+        var alreadyApplied = theme switch
+        {
+            ThemeVariantType.Light => requested == ThemeVariant.Light,
+            ThemeVariantType.Dark => requested == ThemeVariant.Dark,
+            _ => requested == ThemeVariant.Default
+        };
+        // Startup already applied the saved theme during bootstrap. Re-running the whole
+        // palette rebuild here only anchors the splash screen for another ~0.6s.
+        if (alreadyApplied) return;
+        ApplyTheme(theme);
+    }
+
+    public void SetTheme(ThemeVariantType theme) => _ = SetThemeAsync(theme);
+
+    public async Task SetThemeAsync(ThemeVariantType theme)
+    {
+        await _themeChangeGate.WaitAsync();
+        try
+        {
+            ApplyTheme(theme);
+            await _database.SetAsync("Settings.Theme", theme.ToString());
+        }
+        finally { _themeChangeGate.Release(); }
+    }
+
+    private void ApplyTheme(ThemeVariantType theme)
     {
         if (Application.Current == null) return;
 
@@ -167,7 +259,6 @@ public class ThemeService : IThemeService, IRecipient<ThemeSettingsChangedMessag
 
         // Recompute layer (light/dark aware), re-apply manual di atasnya
         AppearancePaletteService.ApplyCurrent();
-        _database.SetAsync("Settings.Theme", theme.ToString());
     }
 
     public void Receive(ThemeSettingsChangedMessage message)

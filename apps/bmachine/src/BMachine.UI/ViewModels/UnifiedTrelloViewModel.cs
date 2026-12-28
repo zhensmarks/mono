@@ -170,28 +170,28 @@ public partial class UnifiedTrelloViewModel : ObservableObject
     [RelayCommand]
     private void SwitchToLate() => SelectedTab = 2;
 
-    public void EnsureActiveTabAutoRefreshStarted()
+    public void EnsureActiveTabAutoRefreshStarted(bool refreshNow = true)
     {
         switch (SelectedTab)
         {
             case 0:
                 if (!_editingAutoRefreshStarted)
                 {
-                    EditingVM.StartAutoRefresh();
+                    EditingVM.StartAutoRefresh(refreshNow);
                     _editingAutoRefreshStarted = true;
                 }
                 break;
             case 1:
                 if (!_revisionAutoRefreshStarted)
                 {
-                    RevisionVM.StartAutoRefresh();
+                    RevisionVM.StartAutoRefresh(refreshNow);
                     _revisionAutoRefreshStarted = true;
                 }
                 break;
             case 2:
                 if (!_lateAutoRefreshStarted)
                 {
-                    LateVM.StartAutoRefresh();
+                    LateVM.StartAutoRefresh(refreshNow);
                     _lateAutoRefreshStarted = true;
                 }
                 break;

@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Markup.Xaml;
+using BMachine.UI.Services;
 using BMachine.UI.ViewModels;
 using System;
 using System.Collections.Generic;
@@ -14,6 +15,7 @@ public partial class CommentWindow : Window
     public CommentWindow()
     {
         InitializeComponent();
+        CompactCommentComposer.Attach(CommentsViewport, ComposerArea, ComposerToggle, Part_CommentTextBox);
     }
 
     protected override void OnDataContextChanged(EventArgs e)
@@ -128,7 +130,7 @@ public partial class CommentWindow : Window
 
         var files = await topLevel.StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions
         {
-            Title = "Select Images to Attach",
+            Title = LocalizationRuntime.Current?.GetString("trellobase.selectImagesToAttachTitle", "Select Images to Attach") ?? "Select Images to Attach",
             AllowMultiple = true,
             FileTypeFilter = new[]
             {

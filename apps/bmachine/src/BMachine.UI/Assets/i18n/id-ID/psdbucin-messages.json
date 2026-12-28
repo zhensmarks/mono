@@ -1,0 +1,16 @@
+{
+  "psdbucinmsg.waiting": "Menunggu folder…",
+  "psdbucinmsg.selectFolders": "Pilih kedua folder terlebih dahulu.",
+  "psdbucinmsg.checking": "Memeriksa folder…",
+  "psdbucinmsg.noMasterPsd": "Peringatan: Tidak ada file PSD di folder Master.",
+  "psdbucinmsg.noPhotos": "Peringatan: Tidak ada foto di folder.",
+  "psdbucinmsg.ready": "Siap: {0} template • {1} foto",
+  "psdbucinmsg.error": "Error: {0}",
+  "psdbucinmsg.emptyFolder": "Folder yang dipilih kosong.",
+  "psdbucinmsg.allPhotosDone": "Semua foto selesai diproses.",
+  "psdbucinmsg.selectMaster": "Pilih folder Master PSD terlebih dahulu.",
+  "psdbucinmsg.noMasterFiles": "Tidak ada file PSD di folder Master.",
+  "psdbucinmsg.manualProgress": "Manual: {0}",
+  "psdbucinmsg.manualDone": "Pemrosesan manual selesai.",
+  "psdbucinmsg.photoProgress": "{0} / {1}"
+}

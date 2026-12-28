@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using Avalonia;
+using Avalonia.Headless.XUnit;
 using BMachine.UI.Models;
 using BMachine.UI.ViewModels;
 using Xunit;
@@ -12,6 +13,9 @@ namespace BMachine.UI.RegressionTests;
 /// grup / tab DOC), wedge cincin dalam milik tombol induk TIDAK ikut menyala.
 /// Keluhan user: "2-2 nya nyala, harusnya yang di dalam tidak ikut menyala".
 /// </summary>
+// Konstruktor RadialMenuViewModel membaca AppData + resource Avalonia: butuh isolasi
+// AppData (env proses-global, jangan paralel dengan tes radial lain) dan UI thread.
+[Collection(RadialTestAppData.CollectionName)]
 public class RadialSingleHighlightTests
 {
     private const double Window = 320.0;
@@ -28,9 +32,10 @@ public class RadialSingleHighlightTests
             WedgeSweepAngle = 45
         };
 
-    [Fact]
+    [AvaloniaFact]
     public void OuterRingHoverDoesNotLightInnerWedge()
     {
+        using var _appData = RadialTestAppData.Create();
         var vm = new RadialMenuViewModel(null);
         vm.VisibleItems.Clear();
         vm.SubmenuItems.Clear();
@@ -55,9 +60,10 @@ public class RadialSingleHighlightTests
         Assert.True(vm.IsWedgeVisible);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void InnerWedgeFollowsMainRingNotTabId()
     {
+        using var _appData = RadialTestAppData.Create();
         var vm = new RadialMenuViewModel(null);
         vm.VisibleItems.Clear();
         vm.SubmenuItems.Clear();
@@ -92,8 +98,30 @@ public class RadialSingleHighlightTests
         // TIDAK boleh memakai TabId.
         Assert.Contains("TabId = \"\",", src);
         // Cincin luar tetap punya highlight sendiri.
-        Assert.Contains("InnerRadius=\"104\" OuterRadius=\"152\"", radial);
-        Assert.Contains("IsVisible=\"{Binding IsHighlighted}\"", radial);
+        // The redesigned outer ring uses a 320px template surface rather than literal radii.
+        var doc = System.Xml.Linq.XDocument.Parse(radial);
+        var hover = doc.Descendants().Single(e => e.Name.LocalName == "PieWedge"
+            && (string?)e.Attribute("IsVisible") == "{Binding IsHighlighted}");
+        Assert.Equal("320", (string?)hover.Attribute("Width"));
+        Assert.Equal("320", (string?)hover.Attribute("Height"));
+        Assert.Equal("True", (string?)hover.Attribute("ShowHoverIndicators"));
+        Assert.Equal("{Binding WedgeStartAngle}", (string?)hover.Attribute("StartAngle"));
+        Assert.Equal("{Binding WedgeSweepAngle}", (string?)hover.Attribute("SweepAngle"));
+    }
+
+    [AvaloniaFact]
+    public void Constructor_LoadsSyntheticAliasWithIconKey_OnUiThread()
+    {
+        // Buktikan jalur app + thread benar-benar jalan: alias sintetis punya IconKey,
+        // jadi AddItem mengeksekusi Application.Current!.TryGetResource di UI thread.
+        using var _appData = RadialTestAppData.Create();
+        var vm = new RadialMenuViewModel(null);
+
+        var risoA = vm.ActionItems.SingleOrDefault(i => i.FullName == "RISO A");
+        Assert.NotNull(risoA);
+        Assert.Equal("RA", risoA!.ShortName);
+        Assert.NotNull(risoA.Icon); // IconKey "IconGrid" harus resolve dari resource headless app
+        Assert.NotNull(vm.ActionItems.SingleOrDefault(i => i.FullName == "RISO B"));
     }
 
     private static string ReadRepoFile(string relativePath)

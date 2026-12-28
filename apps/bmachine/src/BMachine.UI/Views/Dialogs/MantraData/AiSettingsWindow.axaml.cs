@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using BMachine.UI.Services;
 using BMachine.UI.Models.MantraData;
 using BMachine.UI.Services.MantraData;
 
@@ -71,22 +72,22 @@ public partial class AiSettingsWindow : MantraDialogBase
         string endpoint = TxtAiEndpoint.Text?.Trim() ?? "";
         if (string.IsNullOrWhiteSpace(endpoint))
         {
-            TestStatusText.Text = "Alamat server belum diisi.";
+            TestStatusText.Text = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.ai.serverAddressMissing", "Server address has not been entered.") ?? "Server address has not been entered.";
             return;
         }
 
-        TestStatusText.Text = "Menghubungi server AI...";
+        TestStatusText.Text = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.ai.connecting", "Connecting to AI server…") ?? "Connecting to AI server…";
         BtnAiTest.IsEnabled = false;
         try
         {
             var models = await _aiService.ListModelsAsync(endpoint, CurrentProvider, TxtAiApiKey.Text?.Trim() ?? "");
             if (models.Count == 0)
             {
-                TestStatusText.Text = "Terhubung. Model tersedia: (belum ada model).";
+                TestStatusText.Text = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.ai.connectedNoModels", "Connected. Available models: (none found).") ?? "Connected. Available models: (none found).";
             }
             else
             {
-                TestStatusText.Text = "Terhubung. Model tersedia: " + string.Join(", ", models);
+                TestStatusText.Text = LocalizationRuntime.Current?.FormatWithFallback("mantracontrolsmsg.ai.connectedModels", "Connected. Available models: {0}", string.Join(", ", models)) ?? $"Connected. Available models: {string.Join(", ", models)}";
                 if (string.IsNullOrWhiteSpace(TxtAiModel.Text))
                     TxtAiModel.Text = models[0];
             }
@@ -108,7 +109,7 @@ public partial class AiSettingsWindow : MantraDialogBase
         string model = TxtAiModel.Text?.Trim() ?? "";
         if (enabled && (string.IsNullOrWhiteSpace(endpoint) || string.IsNullOrWhiteSpace(model)))
         {
-            TestStatusText.Text = "Alamat server dan nama model wajib diisi saat AI diaktifkan.";
+            TestStatusText.Text = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.ai.requiredWhenEnabled", "Server address and model name are required when AI is enabled.") ?? "Server address and model name are required when AI is enabled.";
             return;
         }
 

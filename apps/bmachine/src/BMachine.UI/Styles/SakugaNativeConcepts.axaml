@@ -1,0 +1,72 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:fx="using:BMachine.UI.Controls"
+        xmlns:appearance="using:BMachine.UI.Services">
+    <!-- Supplemental native concepts, separate from the shared control-face owner.
+         No new OTP/rating/hold/dial semantics. All values, navigation, automation and
+         hit targets stay native. Static identity survives Off/reduced motion. -->
+    <Style Selector="ProgressBar, Slider, TabControl, TabItem, TreeViewItem, ListBoxItem, Border.ToastContainer">
+        <Setter Property="appearance:ApplicationAppearance.SakugaActive" Value="{DynamicResource SakugaEnabled}"/>
+    </Style>
+    <Style Selector="Slider[(appearance|ApplicationAppearance.SakugaActive)=True], TabControl[(appearance|ApplicationAppearance.SakugaActive)=True]">
+        <Setter Property="fx:SakugaWebInteraction.Enabled" Value="False"/>
+        <Setter Property="fx:SakugaNativeFeedback.Enabled" Value="True"/>
+    </Style>
+    <Style Selector="ProgressBar[(appearance|ApplicationAppearance.SakugaActive)=True]">
+        <Setter Property="Template"><ControlTemplate>
+            <Grid>
+            <Border Name="PART_Indicator" IsVisible="False" IsHitTestVisible="False"/>
+            <fx:SakugaProgressFace Value="{TemplateBinding Value}" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}"
+                IsIndeterminate="{TemplateBinding IsIndeterminate}" Orientation="{TemplateBinding Orientation}"
+                Ink="{DynamicResource SakugaInkBrush}" Paper="{DynamicResource SakugaPaperBrush}" Fill="{DynamicResource AccentColorBrush}"/>
+            </Grid>
+        </ControlTemplate></Setter>
+    </Style>
+    <Style Selector="Slider[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Thumb">
+        <Setter Property="Background" Value="{DynamicResource SakugaPaperBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="BorderThickness" Value="2"/>
+    </Style>
+    <Style Selector="Slider[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ RepeatButton /template/ Border#TrackBackground">
+        <Setter Property="Background" Value="{DynamicResource SakugaPaperBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    <Style Selector="Slider[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ RepeatButton#PART_DecreaseButton /template/ Border#TrackBackground">
+        <Setter Property="Background" Value="{DynamicResource AccentColorBrush}"/>
+    </Style>
+    <Style Selector="TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected /template/ Border#PART_LayoutRoot">
+        <Setter Property="Background" Value="{DynamicResource SakugaPaperBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="BorderThickness" Value="2,2,2,0"/>
+        <Setter Property="CornerRadius" Value="6,6,0,0"/>
+    </Style>
+    <!-- Tree/list are native navigation concepts, not invented sortable contracts.
+         Keep existing per-view templates/commands/indentation and selection models. -->
+    <Style Selector="TreeViewItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected /template/ Border#PART_LayoutRoot">
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="BorderThickness" Value="2,0,0,1"/>
+    </Style>
+    <Style Selector="ListBoxItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="BorderThickness" Value="2,0,0,1"/>
+    </Style>
+    <Style Selector="Button.sakugaNativeCopy"><Setter Property="appearance:ApplicationAppearance.SakugaActive" Value="{DynamicResource SakugaEnabled}"/></Style>
+    <Style Selector="Button.sakugaNativeCopy[(appearance|ApplicationAppearance.SakugaActive)=True]">
+        <Setter Property="fx:SakugaInteraction.Enabled" Value="False"/>
+        <Setter Property="fx:SakugaControlBeat.Enabled" Value="False"/>
+        <Setter Property="fx:SakugaNativeFeedback.Enabled" Value="True"/>
+        <Setter Property="Background" Value="{DynamicResource SakugaPaperBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="BorderThickness" Value="2"/>
+        <Setter Property="CornerRadius" Value="{DynamicResource RadiusPill}"/>
+    </Style>
+    <!-- Copy leaf activation is clipboard intent, not a generic menu-close beat. -->
+    <Style Selector="MenuItem.sakugaNativeCopy"><Setter Property="appearance:ApplicationAppearance.SakugaActive" Value="{DynamicResource SakugaEnabled}"/></Style>
+    <Style Selector="MenuItem.sakugaNativeCopy[(appearance|ApplicationAppearance.SakugaActive)=True]">
+        <Setter Property="fx:SakugaNativeFeedback.Enabled" Value="True"/>
+    </Style>
+    <StyleInclude Source="avares://BMachine.UI/Styles/SakugaToastSurface.axaml"/>
+</Styles>

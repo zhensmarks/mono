@@ -1,5 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:loc="using:BMachine.UI.Localization" xmlns:appearance="using:BMachine.UI.Services"
              xmlns:vm="using:BMachine.UI.ViewModels"
              xmlns:models="using:BMachine.UI.Models"
              xmlns:controls="using:BMachine.UI.Controls"
@@ -10,7 +10,7 @@
     <ScrollViewer x:Name="Part_CommentScrollViewer" BringIntoViewOnFocusChange="False">
         <StackPanel Spacing="15">
             <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoadingComments}" Height="2" Margin="0,20" Foreground="{DynamicResource AccentBlueBrush}"/>
-            <TextBlock Text="No comments yet." IsVisible="{Binding !Comments.Count}"
+            <TextBlock Text="{loc:Loc Key=trello.comments.empty}" IsVisible="{Binding !Comments.Count}"
                        FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center"/>
 
             <ItemsControl ItemsSource="{Binding Comments}" Focusable="False">
@@ -20,19 +20,19 @@
                             <Border IsVisible="{Binding IsActivity, Converter={x:Static BoolConverters.Not}}" Background="{DynamicResource BgInputBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusXl}" Padding="16" Margin="0,0,0,12" BoxShadow="0 2 10 0 #05000000">
                                 <Grid RowDefinitions="Auto, *">
                                     <Grid Grid.Row="0" ColumnDefinitions="*, Auto" Margin="0,0,0,8">
-                                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding MemberCreatorName}" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
-                                            <TextBlock Text="{Binding Date, StringFormat='{}{0:dd MMM HH:mm}'}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,1,0,0"/>
-                                        </StackPanel>
+                                        <Grid RowDefinitions="Auto,Auto" RowSpacing="3" VerticalAlignment="Center">
+                                                                                    <TextBlock Text="{Binding MemberCreatorName}" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                                                                    <TextBlock Grid.Row="1" Text="{Binding Date, StringFormat='{}{0:dd MMM HH:mm}'}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                                                </Grid>
 
                                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" IsVisible="{Binding IsMine}">
                                             <Button Classes="ghostIcon" Command="{Binding $parent[UserControl].DataContext.BeginEditCommentCommand}" CommandParameter="{Binding}"
-                                                    Background="Transparent" BorderThickness="0" Padding="4" Cursor="Hand" ToolTip.Tip="Edit Comment"
+                                                    Background="Transparent" BorderThickness="0" Padding="4" Cursor="Hand" ToolTip.Tip="{loc:Loc Key=trello.comment.edit}"
                                                     IsVisible="{Binding !IsEditing}">
                                                 <PathIcon Data="{StaticResource IconEdit}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                             </Button>
                                             <Button Classes="ghostIcon" Command="{Binding $parent[UserControl].DataContext.DeleteCommentCommand}" CommandParameter="{Binding}"
-                                                    Background="Transparent" BorderThickness="0" Padding="4" Cursor="Hand" ToolTip.Tip="Delete Comment"
+                                                    Background="Transparent" BorderThickness="0" Padding="4" Cursor="Hand" ToolTip.Tip="{loc:Loc Key=trello.comment.delete}"
                                                     IsVisible="{Binding !IsEditing}">
                                                 <PathIcon Data="{StaticResource IconTrash}" Width="14" Height="14" Foreground="{DynamicResource StatusDangerBrush}"/>
                                             </Button>
@@ -47,13 +47,37 @@
 
                                         <StackPanel IsVisible="{Binding IsEditing}" Spacing="6" Margin="0,8,0,0">
                                             <TextBox Text="{Binding EditText}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60"
-                                                     Background="{DynamicResource AppBackgroundBrush}" BorderBrush="{DynamicResource SeparatorBrush}" CornerRadius="{DynamicResource RadiusXl}" BorderThickness="1"
-                                                     Padding="12" FontSize="13"/>
+
+                                                                                                 Padding="12" FontSize="13">
+                        <TextBox.Styles>
+                            <Style Selector="TextBox[(appearance|ApplicationAppearance.SakugaActive)=False]">
+                                <Setter Property="Background" Value="{DynamicResource BgInputBrush}"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}"/>
+                                <Setter Property="CornerRadius" Value="{DynamicResource RadiusXl}"/>
+                                <Setter Property="BorderThickness" Value="1"/>
+                            </Style>
+                        </TextBox.Styles>
+</TextBox>
                                             <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-                                                <Button Classes="ghost" Content="Cancel" Command="{Binding $parent[UserControl].DataContext.CancelEditCommentCommand}" CommandParameter="{Binding}"
-                                                         Foreground="{DynamicResource TextSecondaryBrush}" Padding="12,6" CornerRadius="{DynamicResource RadiusMd}" Cursor="Hand" FontSize="12" FontWeight="Medium"/>
-                                                <Button Content="Save" Command="{Binding $parent[UserControl].DataContext.SaveEditCommentCommand}" CommandParameter="{Binding}"
-                                                        Background="{DynamicResource AccentColorBrush}" Foreground="White" Padding="12,6" CornerRadius="{DynamicResource RadiusMd}" Cursor="Hand" FontSize="12" FontWeight="SemiBold"/>
+                                                <Button Classes="secondary" Content="{loc:Loc Key=trello.action.cancel}" Command="{Binding $parent[UserControl].DataContext.CancelEditCommentCommand}" CommandParameter="{Binding}"
+                                                                                                         Padding="12,6" Cursor="Hand" FontSize="12" FontWeight="Medium">
+                        <Button.Styles>
+                            <Style Selector="Button[(appearance|ApplicationAppearance.SakugaActive)=False]">
+                                <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+                                <Setter Property="CornerRadius" Value="{DynamicResource RadiusMd}"/>
+                            </Style>
+                        </Button.Styles>
+</Button>
+                                                <Button Classes="primary" Content="{loc:Loc Key=trello.action.save}" Command="{Binding $parent[UserControl].DataContext.SaveEditCommentCommand}" CommandParameter="{Binding}"
+                                                                                                        Padding="12,6" Cursor="Hand" FontSize="12" FontWeight="SemiBold">
+                        <Button.Styles>
+                            <Style Selector="Button[(appearance|ApplicationAppearance.SakugaActive)=False]">
+                                <Setter Property="Background" Value="{DynamicResource AccentColorBrush}"/>
+                                <Setter Property="Foreground" Value="White"/>
+                                <Setter Property="CornerRadius" Value="{DynamicResource RadiusMd}"/>
+                            </Style>
+                        </Button.Styles>
+</Button>
                                             </StackPanel>
                                         </StackPanel>
                                     </Grid>

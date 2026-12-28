@@ -1,0 +1,98 @@
+<local:MantraDialogBase xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:BMachine.UI.Views.Dialogs.MantraData"
+        xmlns:loc="using:BMachine.UI.Localization"
+        x:Class="BMachine.UI.Views.Dialogs.MantraData.ColumnPresetApplyWindow"
+        Title="{loc:Loc Key=dialogsextra.columnPreset.title}"
+        Width="560" Height="620"
+        MinWidth="520" MinHeight="480"
+        CanResize="True"
+        WindowStartupLocation="CenterOwner"
+        SystemDecorations="None"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaChromeHints="NoChrome"
+        ExtendClientAreaTitleBarHeightHint="-1"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+
+    <Border Background="{DynamicResource AppBackgroundBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusMd}" ClipToBounds="True">
+        <Grid RowDefinitions="Auto,*">
+
+            <!-- ═══ WINDOW TITLE BAR ═══ -->
+            <Grid Grid.Row="0" Height="40" Background="Transparent" PointerPressed="OnTitleBarPointerPressed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Grid.Column="0" Text="{Binding $parent[Window].Title, FallbackValue=Apply column preset}"
+                           VerticalAlignment="Center" Margin="16,0,0,0" FontWeight="SemiBold"
+                           FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" IsHitTestVisible="False"/>
+
+                <Button Grid.Column="1" Classes="WindowClose" Click="OnCloseButtonClick">
+                    <PathIcon Data="{StaticResource IconX}"/>
+                </Button>
+
+                <Rectangle Grid.ColumnSpan="2" Height="1" Fill="{DynamicResource SeparatorBrush}" VerticalAlignment="Bottom"/>
+            </Grid>
+
+            <Border Grid.Row="1" Margin="16" Padding="20" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusLg}">
+                <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10">
+
+                    <StackPanel Grid.Row="0" Margin="0,0,0,4">
+                        <TextBlock Text="{loc:Loc Key=dialogsextra.columnPreset.title}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <TextBlock Text="{loc:Loc Key=dialogsextra.columnPreset.help}"
+                                   FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="1" Spacing="8">
+                        <TextBlock Text="{loc:Loc Key=dialogsextra.columnPreset.preset}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        <ComboBox x:Name="CmbPreset" HorizontalAlignment="Stretch" Height="34" FontSize="12"
+                                  VerticalContentAlignment="Center" Padding="10,0,8,0"
+                                  Background="{DynamicResource BgInputBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
+                                  BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}"
+                                  SelectionChanged="OnPresetSelectionChanged"/>
+                        <CheckBox x:Name="ChkOverwrite" Content="{loc:Loc Key=dialogsextra.columnPreset.overwrite}"
+                                  FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
+                                  IsChecked="False" Checked="OnOverwriteChanged" Unchecked="OnOverwriteChanged"/>
+                    </StackPanel>
+
+                    <ListBox Grid.Row="2" x:Name="LstSheets" Background="Transparent" BorderThickness="0"
+                             SelectionMode="AlwaysSelected" Padding="0">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Border Padding="10,8" CornerRadius="{DynamicResource RadiusSm}" Margin="0,2">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                                        <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                  IsEnabled="{Binding IsAllowed}" VerticalAlignment="Top"/>
+                                        <StackPanel Grid.Column="1" Spacing="2">
+                                            <TextBlock Text="{Binding SheetName}" FontSize="12.5" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                            <TextBlock Text="{Binding SamplesText}" FontSize="11"
+                                                       Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap"
+                                                       IsVisible="{Binding HasSamples}"/>
+                                            <TextBlock Text="{Binding StatusText}" FontSize="11" TextWrapping="Wrap"
+                                                       Foreground="{DynamicResource LogWarningBrush}"
+                                                       IsVisible="{Binding IsBlocked}"/>
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="2" Text="{Binding StatusShort}" FontSize="11"
+                                                   VerticalAlignment="Top"
+                                                   Foreground="{DynamicResource LogSuccessBrush}"
+                                                   IsVisible="{Binding IsAllowed}"/>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,12,0,0">
+                        <Button Classes="Muted" Content="{loc:Loc Key=dialogs.common.cancel}" MinWidth="90" Click="OnCancelClick"/>
+                        <Button x:Name="BtnApply" Classes="Action" Content="{loc:Loc Key=dialogsextra.columnPreset.apply}" MinWidth="130"
+                                Background="{DynamicResource ButtonPrimaryBackgroundBrush}" Foreground="{DynamicResource ButtonPrimaryForegroundBrush}"
+                                Click="OnApplyClick"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</local:MantraDialogBase>

@@ -13,11 +13,21 @@ using Google.Apis.Services;
 using Google.Apis.Sheets.v4;
 using Google.Apis.Sheets.v4.Data;
 using BMachine.SDK;
+using BMachine.UI.Models;
+using BMachine.UI.Services;
 
 namespace BMachine.UI.ViewModels;
 
 public partial class SpreadsheetViewModel : ObservableObject
 {
+    internal static string Msg(string key, string fallback, params object?[] args)
+    {
+        var fullKey = $"spreadsheetmsg.{key}";
+        var localizer = LocalizationRuntime.Current;
+        var format = localizer?.GetString(fullKey, fallback) ?? fallback;
+        return args.Length == 0 ? format : localizer?.Format(fullKey, args)
+            ?? string.Format(localizer?.CurrentLanguage ?? CultureInfo.GetCultureInfo("en-US"), format, args);
+    }
     private readonly IDatabase _database;
     private SheetsService? _sheetsService;
     private string? _sheetId;
@@ -33,22 +43,30 @@ public partial class SpreadsheetViewModel : ObservableObject
     private CultureInfo _sheetCulture = CultureInfo.CurrentCulture;
 
     [ObservableProperty] private bool _isLoading;
-    [ObservableProperty] private string _statusText = "Ready";
+    [ObservableProperty] private string _statusText = Msg("ready", "Ready");
     [ObservableProperty] private bool _isOnline = true;
     [ObservableProperty] private string _searchText = "";
     [ObservableProperty] private bool _hasChanges;
     [ObservableProperty] private ObservableCollection<SpreadsheetColumnViewModel> _columns = new();
     [ObservableProperty] private ObservableCollection<SpreadsheetRowViewModel> _rows = new();
-    [ObservableProperty] private ObservableCollection<SpreadsheetRowViewModel> _filteredRows = new();
+    [ObservableProperty] private ObservableCollection<SpreadsheetRowViewModel> _filteredRows = new RangeObservableCollection<SpreadsheetRowViewModel>();
+
+    // Same coalescing policy as Mantra Data: keep the text binding live, defer the grid reset.
+    private static readonly TimeSpan LiveFilterDelay = TimeSpan.FromMilliseconds(150);
+    private readonly UiDebouncedAction _filterDebounce;
 
     public SpreadsheetViewModel(IDatabase database)
     {
         _database = database;
+        _filterDebounce = new UiDebouncedAction(FilterRows, LiveFilterDelay);
     }
 
     partial void OnSearchTextChanged(string value)
     {
-        FilterRows();
+        if (string.IsNullOrWhiteSpace(value))
+            FilterRows();
+        else
+            _filterDebounce.Schedule();
     }
 
     [ObservableProperty] private DateTime? _selectedDateFilter;
@@ -60,83 +78,129 @@ public partial class SpreadsheetViewModel : ObservableObject
     {
         IsTodayFilterActive = value.HasValue && value.Value.Date == DateTime.Today;
         HasManualDateFilter = value.HasValue && value.Value.Date != DateTime.Today;
-        FilterDateDisplay = value.HasValue 
-            ? (value.Value.Date == DateTime.Today ? "Today" : value.Value.ToString("dd MMM yyyy")) 
+        FilterDateDisplay = value.HasValue
+            ? (value.Value.Date == DateTime.Today ? Msg("today", "Today") : value.Value.ToString("dd MMM yyyy", LocalizationRuntime.Current?.CurrentLanguage ?? CultureInfo.GetCultureInfo("en-US")))
             : "";
         FilterRows();
     }
 
     private void FilterRows()
     {
-        IEnumerable<SpreadsheetRowViewModel> filtered = Rows;
-
-        // 1. Smart Text Search
-        if (!string.IsNullOrWhiteSpace(SearchText))
-        {
-            var parts = SearchText.Split(new[] { " AND ", " and " }, StringSplitOptions.RemoveEmptyEntries);
-            foreach (var p in parts)
-            {
-                var lowerSearch = p.ToLowerInvariant().Trim();
-                int colonIndex = lowerSearch.IndexOf(':');
-                
-                if (colonIndex > 0)
-                {
-                    string colName = lowerSearch.Substring(0, colonIndex).Trim();
-                    string searchValue = lowerSearch.Substring(colonIndex + 1).Trim();
-                    
-                    var targetCols = Columns.Where(c => c.Header.ToLowerInvariant().Contains(colName)).ToList();
-                    if (targetCols.Any())
-                    {
-                        filtered = filtered.Where(r => 
-                            targetCols.Any(col => 
-                                col.Index < r.Cells.Count && 
-                                r.Cells[col.Index].Value.ToLowerInvariant().Contains(searchValue)
-                            )
-                        );
-                    }
-                    else
-                    {
-                        // Fallback
-                        filtered = filtered.Where(r => r.Cells.Any(c => c.Value.ToLowerInvariant().Contains(lowerSearch)));
-                    }
-                }
-                else
-                {
-                    filtered = filtered.Where(r => r.Cells.Any(c => c.Value.ToLowerInvariant().Contains(lowerSearch)));
-                }
-            }
-        }
-
-        // 2. Date Filter (Targeting "ORDER TIME" column)
+        _filterDebounce.Cancel();
+        var parts = ParseFilterParts(SearchText);
+        var datePrefix = SelectedDateFilter?.ToString("yyyy-MM-dd");
+        int? dateColumnIndex = null;
         if (SelectedDateFilter.HasValue)
         {
-            var dateStr = SelectedDateFilter.Value.ToString("yyyy-MM-dd");
-            
-            // Find column with "ORDER TIME" in header (case-insensitive)
-            // If not found, ignore filter or maybe warn? For now ignore.
-            var timeCol = Columns.FirstOrDefault(c => c.Header.ToUpperInvariant().Contains("ORDER TIME"));
-            
-            if (timeCol != null)
-            {
-                filtered = filtered.Where(r => 
-                {
-                    if (timeCol.Index < r.Cells.Count)
-                    {
-                         var val = r.Cells[timeCol.Index].Value;
-                         // Check if starts with YYYY-MM-DD
-                         return val.StartsWith(dateStr);
-                    }
-                    return false;
-                });
-            }
+            // Date filter targets the ORDER TIME column when the sheet has it.
+            dateColumnIndex = Columns.FirstOrDefault(c => c.Header.ToUpperInvariant().Contains("ORDER TIME"))?.Index;
         }
 
-        FilteredRows = new ObservableCollection<SpreadsheetRowViewModel>(filtered.ToList());
-        
-        if (Rows.Count > 0)
-            StatusText = $"{FilteredRows.Count} found (of {Rows.Count})";
+        var matched = new List<SpreadsheetRowViewModel>(Rows.Count);
+        foreach (var row in Rows)
+        {
+            if (parts.Count > 0 && !RowMatchesFilter(row, parts)) continue;
+            if (dateColumnIndex is int dateIdx && datePrefix is not null)
+            {
+                if (dateIdx < 0 || dateIdx >= row.Cells.Count) continue;
+                if (!row.Cells[dateIdx].Value.StartsWith(datePrefix)) continue;
+            }
+            matched.Add(row);
+        }
+
+        StatusText = Rows.Count > 0
+            ? Msg("filteredCount", "{0} of {1} rows", matched.Count, Rows.Count)
+            : IsLoading ? Msg("loading", "Loading…") : Msg("noData", "No data.");
+
+        if (FilteredRows.Count == matched.Count)
+        {
+            var unchanged = true;
+            for (var i = 0; i < matched.Count; i++)
+            {
+                if (!ReferenceEquals(FilteredRows[i], matched[i]))
+                {
+                    unchanged = false;
+                    break;
+                }
+            }
+            if (unchanged) return;
+        }
+
+        if (FilteredRows is RangeObservableCollection<SpreadsheetRowViewModel> range)
+        {
+            range.ReplaceAll(matched);
+            // Keeps the existing view contract: a FilteredRows notification clears
+            // selection and schedules the cell highlight refresh.
+            OnPropertyChanged(nameof(FilteredRows));
+        }
         else
-            StatusText = IsLoading ? "Loading..." : "No data.";
+        {
+            FilteredRows = new RangeObservableCollection<SpreadsheetRowViewModel>(matched);
+        }
+    }
+
+    private List<(string Needle, int[]? ColumnIndices)> ParseFilterParts(string? searchText)
+    {
+        var parts = new List<(string Needle, int[]? ColumnIndices)>();
+        if (string.IsNullOrWhiteSpace(searchText)) return parts;
+
+        var rawParts = searchText.Split(new[] { " AND ", " and " }, StringSplitOptions.RemoveEmptyEntries);
+        foreach (var raw in rawParts)
+        {
+            var part = raw.ToLowerInvariant().Trim();
+            var colon = part.IndexOf(':');
+            if (colon > 0)
+            {
+                var colName = part[..colon].Trim();
+                var searchValue = part[(colon + 1)..].Trim();
+                var targetIndexes = Columns
+                    .Where(c => c.Header.ToLowerInvariant().Contains(colName))
+                    .Select(c => c.Index)
+                    .Distinct()
+                    .ToArray();
+                parts.Add(targetIndexes.Length > 0 ? (searchValue, targetIndexes) : (part, null));
+            }
+            else
+            {
+                parts.Add((part, null));
+            }
+        }
+        return parts;
+    }
+
+    private static bool RowMatchesFilter(
+        SpreadsheetRowViewModel row,
+        List<(string Needle, int[]? ColumnIndices)> parts)
+    {
+        foreach (var (needle, columnIndexes) in parts)
+        {
+            var hit = false;
+            if (columnIndexes is not null)
+            {
+                foreach (var index in columnIndexes)
+                {
+                    if (index >= 0 && index < row.Cells.Count
+                        && row.Cells[index].Value.Contains(needle, StringComparison.OrdinalIgnoreCase))
+                    {
+                        hit = true;
+                        break;
+                    }
+                }
+            }
+            else
+            {
+                foreach (var cell in row.Cells)
+                {
+                    if (cell.Value.Contains(needle, StringComparison.OrdinalIgnoreCase))
+                    {
+                        hit = true;
+                        break;
+                    }
+                }
+            }
+            if (!hit) return false;
+        }
+        return true;
     }
 
     [RelayCommand]
@@ -172,7 +236,7 @@ public partial class SpreadsheetViewModel : ObservableObject
         IsLoading = true;
         _isLoadingWidths = true;
         _isLoadingSettings = true;
-        StatusText = "Loading data...";
+        StatusText = Msg("loadingData", "Loading spreadsheet data…");
         
         try
         {
@@ -202,7 +266,7 @@ public partial class SpreadsheetViewModel : ObservableObject
                 string.IsNullOrEmpty(_sheetName) ||
                 string.IsNullOrEmpty(_range))
             {
-                StatusText = "Error: Google integration is not configured in Settings.";
+                StatusText = Msg("notConfigured", "Google integration isn't configured. Add the spreadsheet details in Settings.");
                 return;
             }
 
@@ -555,7 +619,7 @@ public partial class SpreadsheetViewModel : ObservableObject
                 HasChanges = false;
 
                 FilterRows();
-                StatusText = $"{Rows.Count} rows loaded from '{_sheetName}'";
+                StatusText = Msg("rowsLoaded", "Loaded {0} rows from '{1}'.", Rows.Count, _sheetName);
                 await RestoreDraftsAsync();
             }
             else
@@ -565,13 +629,13 @@ public partial class SpreadsheetViewModel : ObservableObject
                 Rows.Clear();
                 HasChanges = false;
                 FilterRows();
-                StatusText = "No data found.";
+                StatusText = Msg("noDataFound", "No rows were returned by this spreadsheet range.");
             }
         }
         catch (Exception ex)
         {
             if (IsCurrentLoad(loadGeneration))
-                StatusText = $"Google Sheets request failed ({ex.GetType().Name}).";
+                StatusText = Msg("requestFailed", "Google Sheets request failed ({0}).", ex.GetType().Name);
             System.Diagnostics.Debug.WriteLine($"Spreadsheet request failed: {ex.GetType().Name}");
         }
         finally
@@ -590,7 +654,7 @@ public partial class SpreadsheetViewModel : ObservableObject
     private void CheckHasChanges()
     {
         HasChanges = Rows.Any(r => r.Cells.Any(c => c.IsChanged));
-        if (HasChanges) StatusText = "Unsaved changes...";
+        if (HasChanges) StatusText = Msg("unsavedChanges", "You have unsaved changes.");
     }
 
     /// <summary>
@@ -646,7 +710,13 @@ public partial class SpreadsheetViewModel : ObservableObject
             var mismatches = SpreadsheetRowAnchorGuard.FindMismatches(
                 anchors, response.Values, firstRow, columnCount);
             if (mismatches.Count > 0)
-                return SpreadsheetRowAnchorGuard.Describe(mismatches);
+            {
+                var first = mismatches[0];
+                return Msg("alignmentMismatch",
+                    "The sheet has changed since it was loaded{0}: row {1} now contains '{2}' instead of '{3}'. Save was canceled to avoid writing to the wrong rows. Refresh to continue; your draft edits will be restored.",
+                    mismatches.Count > 1 ? string.Format(LocalizationRuntime.Current?.CurrentLanguage ?? CultureInfo.GetCultureInfo("en-US"), " ({0} more rows)", mismatches.Count - 1) : string.Empty,
+                    first.SheetRowNumber, first.ActualDisplay, first.ExpectedDisplay);
+            }
         }
 
         return null;
@@ -738,10 +808,9 @@ public partial class SpreadsheetViewModel : ObservableObject
             if (result.Applied > 0)
             {
                 HasChanges = true;
-                var leftover = result.Remaining.Count > 0
-                    ? $" {result.Remaining.Count} draft tidak bisa diterapkan karena data sheet sudah berubah."
-                    : string.Empty;
-                StatusText = $"{result.Applied} perubahan draft dipulihkan, belum di-push ke sheet.{leftover}";
+                StatusText = result.Remaining.Count > 0
+                    ? Msg("draftRestoredWithLeftovers", "Restored {0} draft changes. {1} couldn't be applied because the sheet has changed.", result.Applied, result.Remaining.Count)
+                    : Msg("draftRestored", "Restored {0} draft changes; they haven't been saved to the sheet yet.", result.Applied);
             }
         }
         catch (Exception ex)
@@ -755,20 +824,20 @@ public partial class SpreadsheetViewModel : ObservableObject
     {
         if (_sheetsService == null || string.IsNullOrEmpty(_sheetId) || string.IsNullOrEmpty(_sheetName))
         {
-            StatusText = "Google Sheets is not ready. Refresh and check the integration settings.";
+            StatusText = Msg("notReady", "Google Sheets isn't ready. Refresh and check the integration settings.");
             return;
         }
 
         if (IsLoading)
         {
-            StatusText = "Wait for the current spreadsheet operation to finish.";
+            StatusText = Msg("waitForOperation", "Wait for the current spreadsheet operation to finish.");
             return;
         }
 
         var changes = SpreadsheetCellWritePlanner.Create(Rows, _sheetName, _rangeStartCol, _sheetCulture);
 
         IsLoading = true;
-        StatusText = "Checking sheet alignment...";
+        StatusText = Msg("checkingAlignment", "Checking that the sheet hasn't changed…");
         var savedCount = 0;
         try
         {
@@ -782,7 +851,7 @@ public partial class SpreadsheetViewModel : ObservableObject
                 return;
             }
 
-            StatusText = "Saving changes...";
+            StatusText = Msg("savingChanges", "Saving changes…");
             foreach (var batch in changes.GroupBy(c => c.MappedValue.InputMode))
             {
                 var entries = batch.ToList();
@@ -830,8 +899,8 @@ public partial class SpreadsheetViewModel : ObservableObject
         {
             CheckHasChanges();
             StatusText = savedCount > 0
-                ? $"Saved {savedCount} cells; remaining changes failed ({ex.GetType().Name})."
-                : $"Google Sheets save failed ({ex.GetType().Name}).";
+                ? Msg("partialSaveFailed", "Saved {0} cells, but the remaining changes failed ({1}).", savedCount, ex.GetType().Name)
+                : Msg("saveFailed", "Google Sheets save failed ({0}).", ex.GetType().Name);
             return;
         }
         finally
@@ -846,14 +915,16 @@ public partial class SpreadsheetViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusText = $"Cell values saved ({savedCount}); column-width save failed ({ex.GetType().Name}).";
+            StatusText = Msg("widthSaveFailed", "Saved {0} cell values, but couldn't save column widths ({1}).", savedCount, ex.GetType().Name);
             return;
         }
 
         CheckHasChanges();
         StatusText = HasChanges
-            ? $"Saved {savedCount} cells; newer edits are still unsaved."
-            : SpreadsheetSaveStatus.GetCompletionMessage(savedCount);
+            ? Msg("savedWithNewerEdits", "Saved {0} cells. Newer edits are still unsaved.", savedCount)
+            : savedCount > 0
+                ? Msg("saveAccepted", "Save request accepted for {0} cells.", savedCount)
+                : Msg("nothingToSave", "No changes to save.");
     }
 
     [RelayCommand]
@@ -935,7 +1006,7 @@ public partial class SpreadsheetViewModel : ObservableObject
              // Wait, `Value` setter triggers `IsChanged`. So SaveChanges will pick it up.
              // We don't need to do direct API call here unless requested.
              // Let's just clear the value.
-             StatusText = $"Cleared date in {colVM.Header}. Don't forget to Save.";
+             StatusText = Msg("dateCleared", "Cleared the date in {0}. Save to send the change to the sheet.", colVM.Header);
         }
     }
 
@@ -1017,7 +1088,7 @@ public partial class SpreadsheetViewModel : ObservableObject
             {
                 var batchReq = new BatchUpdateSpreadsheetRequest { Requests = requests };
                 await _sheetsService.Spreadsheets.BatchUpdate(batchReq, _sheetId).ExecuteAsync();
-                StatusText += $" | {requests.Count} column widths synced.";
+                StatusText += " " + Msg("widthsSynced", "Synced {0} column widths.", requests.Count);
             }
             catch (Exception ex)
             {
@@ -1131,7 +1202,7 @@ public partial class SpreadsheetRowViewModel : ObservableObject
                 if (Avalonia.Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop)
                 {
                     desktop.MainWindow?.Clipboard?.SetTextAsync(id);
-                    _parent.StatusText = $"Copied ID: {id}";
+                    _parent.StatusText = SpreadsheetViewModel.Msg("copiedId", "Copied ID: {0}", id);
                 }
             }
         }
@@ -1153,7 +1224,7 @@ public partial class SpreadsheetRowViewModel : ObservableObject
                     FileName = $"https://trello.com/search?q={id}", 
                     UseShellExecute = true 
                 });
-                _parent.StatusText = $"Opening Trello Search: {id}";
+                _parent.StatusText = SpreadsheetViewModel.Msg("openingTrelloSearch", "Opening Trello Search for ID: {0}", id);
             }
         }
     }

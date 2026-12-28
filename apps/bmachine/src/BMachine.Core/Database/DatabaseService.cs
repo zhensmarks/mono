@@ -1,26 +1,46 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
 using BMachine.SDK;
 using BMachine.Core.Security;
-using Microsoft.Data.Sqlite;
-using System.Text.Json;
 
 namespace BMachine.Core.Database;
 
+/// <summary>
+/// Single key/value store for the whole process.
+/// Opening a SqliteConnection and deserializing JSON on every UI read made
+/// navigation and startup repeat the same queries; one shared instance keeps a
+/// small read-through cache and invalidates it on every write.
+/// </summary>
 public class DatabaseService : IDatabase, IActivityService
 {
     private readonly string _connectionString;
     private readonly ISecureCredentialStore _secureCredentialStore;
     private readonly SemaphoreSlim _credentialGate = new(1, 1);
-    
+    private readonly ConcurrentDictionary<string, string?> _cache = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, DatabaseService> SharedInstances = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>One shared instance per database path (startup, dashboard, toolbox reuse the same cache).</summary>
+    public static DatabaseService Shared
+    {
+        get
+        {
+            var dbPath = BMachine.Core.Platform.PlatformServiceFactory.Get().GetAppDataDirectory();
+            var path = Path.Combine(dbPath, "BMachine.db");
+            return SharedInstances.GetOrAdd(path, p => new DatabaseService(p));
+        }
+    }
+
     public DatabaseService(string databasePath = "BMachine.db")
     {
         _secureCredentialStore = SecureCredentialStore.CreateForCurrentPlatform();
         // Use Platform Service to get persistent app data path
         var platform = BMachine.Core.Platform.PlatformServiceFactory.Get();
         var appData = platform.GetAppDataDirectory();
-        
-        var fullPath = Path.Combine(appData, databasePath);
+
+        var fullPath = Path.IsPathRooted(databasePath) ? databasePath : Path.Combine(appData, databasePath);
         DatabasePath = fullPath;
-        
+
         // DefaultTimeout: kalau proses lain memegang BMachine.db, penulis
         // menunggu berbatas (15s) lalu gagal jelas. Dulu tanpa ini splash
         // nyangkut selamanya di "Menghubungkan Database SQLite...".
@@ -33,6 +53,62 @@ public class DatabaseService : IDatabase, IActivityService
     }
 
     public string DatabasePath { get; private set; }
+
+    /// <summary>Mengisi cache baca banyak key dalam satu query.</summary>
+    public async Task PreloadKeysAsync(IEnumerable<string> keys)
+    {
+        var wanted = keys.Where(k => !IsTrelloSecret(k) && !_cache.ContainsKey(k)).Distinct(StringComparer.Ordinal).ToList();
+        if (wanted.Count == 0) return;
+        using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync();
+        var command = connection.CreateCommand();
+        var names = new List<string>();
+        for (var i = 0; i < wanted.Count; i++)
+        {
+            var name = "$k" + i;
+            names.Add(name);
+            command.Parameters.AddWithValue(name, wanted[i]);
+        }
+        command.CommandText = $"SELECT Key, Value FROM KeyValueStore WHERE Key IN ({string.Join(",", names)})";
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            var key = reader.GetString(0);
+            _cache[key] = reader.GetString(1);
+            found.Add(key);
+        }
+        foreach (var key in wanted) if (!found.Contains(key)) _cache[key] = null;
+    }
+
+    /// <summary>Warm the read cache for every small non-secret setting in one query.
+    /// Avalonia startup reads ~150 settings across Dashboard/Settings; with cold cache
+    /// each one opens its own SQLite connection on the UI thread and adds up to seconds
+    /// of first-launch jank.</summary>
+    public async Task PreloadSmallKeysAsync(int maxValueLength = 20000)
+    {
+        using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync();
+        var command = connection.CreateCommand();
+        command.CommandText = "SELECT Key, Value FROM KeyValueStore WHERE length(Value) <= $max";
+        command.Parameters.AddWithValue("$max", maxValueLength);
+        using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            var key = reader.GetString(0);
+            if (IsTrelloSecret(key) || IsSensitiveSettingKey(key)) continue;
+            _cache[key] = reader.GetString(1);
+        }
+    }
+
+    private static bool IsSensitiveSettingKey(string key) =>
+        key.Contains("Password", StringComparison.OrdinalIgnoreCase) ||
+        key.Contains("Secret", StringComparison.OrdinalIgnoreCase) ||
+        key.Contains("Credential", StringComparison.OrdinalIgnoreCase) ||
+        key.EndsWith("OvpnUsername", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Membuang semua nilai tersimpan dari cache baca; dipakai setelah menulis langsung ke DB.</summary>
+    public void InvalidateCache() => _cache.Clear();
 
     private void InitializeDatabase()
     {
@@ -51,13 +127,13 @@ public class DatabaseService : IDatabase, IActivityService
 
         // Clear Cache on Startup (Session-based)
         // We only clear entries that are marked as 'Cache' type or have specific keys if we want to be selective.
-        // But user asked for "cache expiry saat aplikasi close". Since persistence is needed for "offline fallback", 
+        // But user asked for "cache expiry saat aplikasi close". Since persistence is needed for "offline fallback",
         // actually we should NOT clear it immediately on startup if we want to show last valid data until we fetch new one?
         // Wait, User said: "cache expiry muungkin dibuat saat jam 12 malam saja mungkin, atau saat aplikasi di close saja ya?"
         // Me: "Saya akan set agar Persistent (tetap ada meski di-close) tapi di-refresh otomatis saat App dibuka."
         // So I will NOT clear it here. I will let the Service layer overwrite it.
         // But I will add the Table Create command just to be sure it matches.
-        
+
         var command = connection.CreateCommand();
         command.CommandText = @"
             CREATE TABLE IF NOT EXISTS KeyValueStore (
@@ -90,6 +166,13 @@ public class DatabaseService : IDatabase, IActivityService
             return secret is null ? null : (T)(object)secret;
         }
 
+        if (_cache.TryGetValue(key, out var cached))
+        {
+            if (cached is null) return null;
+            try { return JsonSerializer.Deserialize<T>(cached); }
+            catch { return null; }
+        }
+
         using var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync();
 
@@ -100,15 +183,17 @@ public class DatabaseService : IDatabase, IActivityService
         var result = await command.ExecuteScalarAsync();
         if (result is string json)
         {
-            try 
+                _cache[key] = json;
+                try
             {
                 return JsonSerializer.Deserialize<T>(json);
             }
-            catch 
+            catch
             {
                 return null;
             }
         }
+        _cache[key] = null;
         return null;
     }
 
@@ -117,7 +202,7 @@ public class DatabaseService : IDatabase, IActivityService
         if (IsTrelloSecret(key))
         {
             if (value is not null && value is not string)
-                throw new ArgumentException("Trello secrets must be stored as strings.", nameof(value));
+                throw new ArgumentException("Trello secrets must be stored as strings.", nameof(key));
 
             await _credentialGate.WaitAsync();
             try
@@ -151,12 +236,13 @@ public class DatabaseService : IDatabase, IActivityService
                 Value = excluded.Value, 
                 Type = excluded.Type, 
                 UpdatedAt = excluded.UpdatedAt;";
-        
+
         command.Parameters.AddWithValue("$key", key);
         command.Parameters.AddWithValue("$value", json);
         command.Parameters.AddWithValue("$type", type);
 
         await command.ExecuteNonQueryAsync();
+        _cache[key] = json;
     }
 
     public async Task DeleteAsync(string key)
@@ -178,12 +264,13 @@ public class DatabaseService : IDatabase, IActivityService
 
         using var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync();
-        
+
         var command = connection.CreateCommand();
         command.CommandText = "DELETE FROM KeyValueStore WHERE Key = $key";
         command.Parameters.AddWithValue("$key", key);
-        
+
         await command.ExecuteNonQueryAsync();
+        _cache.TryRemove(key, out _);
     }
 
     private async Task<string?> GetTrelloSecretAsync(string key)
@@ -262,7 +349,7 @@ public class DatabaseService : IDatabase, IActivityService
     // Ideally we map predicates to SQL but that's complex for generic key-value
     public async Task<IEnumerable<T>> QueryAsync<T>(Func<T, bool> predicate) where T : class
     {
-         using var connection = new SqliteConnection(_connectionString);
+        using var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync();
 
         var command = connection.CreateCommand();
@@ -281,40 +368,40 @@ public class DatabaseService : IDatabase, IActivityService
                 {
                     results.Add(item);
                 }
-             }
-             catch { /* Ignore serialization errors */ }
+            }
+            catch { /* Ignore serialization errors */ }
         }
-        
+
         return results;
     }
-    
+
     // IActivityService Implementation
     public async Task LogAsync(string type, string title, string description)
     {
         using var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync();
-        
+
         var command = connection.CreateCommand();
         command.CommandText = @"
             INSERT INTO Activities (Type, Title, Description, CreatedAt)
             VALUES ($type, $title, $description, CURRENT_TIMESTAMP)";
-            
+
         command.Parameters.AddWithValue("$type", type);
         command.Parameters.AddWithValue("$title", title);
         command.Parameters.AddWithValue("$description", description);
-        
+
         await command.ExecuteNonQueryAsync();
     }
-    
+
     public async Task<int> GetCountAsync(string type)
     {
         using var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync();
-        
+
         var command = connection.CreateCommand();
         command.CommandText = "SELECT COUNT(*) FROM Activities WHERE Type = $type";
         command.Parameters.AddWithValue("$type", type);
-        
+
         var result = await command.ExecuteScalarAsync();
         return Convert.ToInt32(result);
     }
@@ -323,11 +410,11 @@ public class DatabaseService : IDatabase, IActivityService
     {
         using var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync();
-        
+
         var command = connection.CreateCommand();
         command.CommandText = "SELECT Id, Type, Title, Description, CreatedAt FROM Activities ORDER BY Id DESC LIMIT $limit";
         command.Parameters.AddWithValue("$limit", count);
-        
+
         var results = new List<ActivityLog>();
         using var reader = await command.ExecuteReaderAsync();
         while (await reader.ReadAsync())
@@ -347,7 +434,7 @@ public class DatabaseService : IDatabase, IActivityService
     {
         using var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync();
-        
+
         var command = connection.CreateCommand();
         command.CommandText = "DELETE FROM Activities";
         await command.ExecuteNonQueryAsync();

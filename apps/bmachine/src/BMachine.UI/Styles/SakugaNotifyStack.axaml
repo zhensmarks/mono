@@ -1,0 +1,13 @@
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Style Selector="Button.notifyCard">
+        <Setter Property="Background" Value="{DynamicResource SakugaPaperBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="BorderThickness" Value="2"/><Setter Property="CornerRadius" Value="{DynamicResource RadiusLg}"/>
+        <Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="MinWidth" Value="0"/><Setter Property="MinHeight" Value="40"/><Setter Property="Height" Value="NaN"/>
+        <Setter Property="Padding" Value="8,5"/>
+        <Setter Property="Template"><ControlTemplate><Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}" BoxShadow="{DynamicResource SakugaButtonShadow}"><ContentPresenter Content="{TemplateBinding Content}"/></Border></ControlTemplate></Setter>
+    </Style>
+    <Style Selector="Button.notifyCard:focus-visible"><Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/></Style>
+</Styles>

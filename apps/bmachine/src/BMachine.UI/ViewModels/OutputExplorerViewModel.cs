@@ -19,6 +19,9 @@ namespace BMachine.UI.ViewModels;
 
 public partial class OutputExplorerViewModel : ObservableObject
 {
+    private static string L(string key, string fallback) => Services.LocalizationRuntime.Current?.GetString(key, fallback) ?? fallback;
+    private static string Format(string key, string fallback, params object?[] args) => Services.LocalizationRuntime.Current?.Format(key, args) ?? string.Format(Services.LocalizationRuntime.Current?.CurrentLanguage ?? System.Globalization.CultureInfo.GetCultureInfo("en-US"), fallback, args);
+
     private readonly IDatabase _database;
     private readonly INotificationService _notificationService;
     private readonly Services.FileOperationManager _fileManager;
@@ -233,20 +236,22 @@ public partial class OutputExplorerViewModel : ObservableObject
         get
         {
             if (string.IsNullOrWhiteSpace(SearchText)) return string.Empty;
-            if (IsSearching) return "Mencari...";
+            if (IsSearching) return L("explorermsg.searching", "Searching…");
 
             int count = Items.OfType<ExplorerItemViewModel>().Count();
-            if (count == 0) return "Tidak ada hasil";
+            if (count == 0) return L("explorermsg.noSearchResults", "No results");
 
-            var text = count == 1 ? "1 hasil" : $"{count} hasil";
-            return SearchTruncated ? text + " (dibatasi)" : text;
+            var text = count == 1
+                ? Format("explorermsg.searchResultSingular", "{0} result", count)
+                : Format("explorermsg.searchResultCount", "{0} results", count);
+            return SearchTruncated ? text + L("explorermsg.searchResultsLimited", " (limited)") : text;
         }
     }
 
     /// <summary>Empty-state text: a search with no hits says so instead of "folder kosong".</summary>
     public string EmptyStateText => string.IsNullOrWhiteSpace(SearchText)
-        ? "Folder kosong."
-        : $"Tidak ada hasil untuk \"{SearchText}\" di folder ini atau subfoldernya.";
+        ? L("explorermsg.folderEmpty", "This folder is empty.")
+        : Format("explorermsg.noResultsForQuery", "No results for \"{0}\" in this folder or its subfolders.", SearchText);
 
 
     partial void OnIsSearchingChanged(bool value) => OnPropertyChanged(nameof(SearchResultSummary));
@@ -377,7 +382,7 @@ public partial class OutputExplorerViewModel : ObservableObject
 
              QuickAccessItems.Add(newItem);
              await SaveQuickAccessAsync();
-             _notificationService.ShowSuccess($"Pinned {item.Name} to sidebar");
+             _notificationService.ShowSuccess(Format("explorermsg.folderPinned", "Pinned {0} to the sidebar.", item.Name));
         }
     }
 
@@ -401,7 +406,7 @@ public partial class OutputExplorerViewModel : ObservableObject
         }
         else
         {
-            _notificationService.ShowError($"Folder not found: {targetPath}");
+            _notificationService.ShowError(Format("explorermsg.folderNotFound", "Folder not found: {0}", targetPath));
         }
     }
 
@@ -628,7 +633,7 @@ public partial class OutputExplorerViewModel : ObservableObject
         {
             var folder = await desktop.MainWindow.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
             {
-                Title = "Select Folder to Pin",
+                Title = L("explorermsg.selectFolderToPin", "Select a folder to pin"),
                 AllowMultiple = false
             });
 
@@ -650,7 +655,7 @@ public partial class OutputExplorerViewModel : ObservableObject
 
                 QuickAccessItems.Add(newItem);
                 await SaveQuickAccessAsync();
-                _notificationService.ShowSuccess($"Pinned {newItem.Name}");
+                _notificationService.ShowSuccess(Format("explorermsg.folderPinned", "Pinned {0} to the sidebar.", newItem.Name));
             }
         }
     }
@@ -686,7 +691,7 @@ public partial class OutputExplorerViewModel : ObservableObject
             var path = Path.GetFullPath(Environment.ExpandEnvironmentVariables(input));
             if (!Directory.Exists(path))
             {
-                _notificationService.ShowError("The folder path does not exist.", "Address Bar");
+                _notificationService.ShowError(L("explorermsg.addressPathMissing", "The folder path does not exist."), L("explorermsg.addressBar", "Address bar"));
                 CancelAddressBar();
                 return;
             }
@@ -696,7 +701,7 @@ public partial class OutputExplorerViewModel : ObservableObject
         }
         catch
         {
-            _notificationService.ShowError("The folder path is invalid.", "Address Bar");
+            _notificationService.ShowError(L("explorermsg.addressPathInvalid", "The folder path is invalid."), L("explorermsg.addressBar", "Address bar"));
             CancelAddressBar();
         }
     }
@@ -1264,7 +1269,7 @@ public partial class OutputExplorerViewModel : ObservableObject
     {
         if (_undoStack.Count == 0)
         {
-            _notificationService.ShowInfo("Nothing to undo.");
+            _notificationService.ShowInfo(L("explorermsg.nothingToUndo", "Nothing to undo."));
             return;
         }
 
@@ -1286,7 +1291,7 @@ public partial class OutputExplorerViewModel : ObservableObject
                         File.Move(entry.Path, entry.OtherPath);
                     else
                     {
-                        _notificationService.ShowError("Undo failed: the item is no longer where the rename left it.");
+                        _notificationService.ShowError(L("explorermsg.undoRenameUnavailable", "Undo failed: the item is no longer where the rename left it."));
                         return;
                     }
                     break;
@@ -1308,7 +1313,7 @@ public partial class OutputExplorerViewModel : ObservableObject
                         else if (File.Exists(dest)) File.Delete(dest);
                         else
                         {
-                            _notificationService.ShowError("Undo failed: the copy is still running.");
+                            _notificationService.ShowError(L("explorermsg.undoCopyRunning", "Undo failed: the copy is still running."));
                             return;
                         }
                     }
@@ -1322,7 +1327,7 @@ public partial class OutputExplorerViewModel : ObservableObject
                         else if (File.Exists(dst) && !File.Exists(src)) File.Move(dst, src);
                         else
                         {
-                            _notificationService.ShowError("Undo failed: the move is still running.");
+                            _notificationService.ShowError(L("explorermsg.undoMoveRunning", "Undo failed: the move is still running."));
                             return;
                         }
                     }
@@ -1331,18 +1336,18 @@ public partial class OutputExplorerViewModel : ObservableObject
                 case "recycle":
                     _undoStack.RemoveAt(_undoStack.Count - 1);
                     OnPropertyChanged(nameof(CanUndo));
-                    _notificationService.ShowInfo("Deleted to the Recycle Bin — restore it from there.");
+                    _notificationService.ShowInfo(L("explorermsg.sentToRecycleBin", "Moved to the Recycle Bin. Restore it from there if needed."));
                     return;
             }
 
             _undoStack.RemoveAt(_undoStack.Count - 1);
             OnPropertyChanged(nameof(CanUndo));
-            _notificationService.ShowSuccess($"Undo: {entry.Description}");
+            _notificationService.ShowSuccess(Format("explorermsg.undoCompleted", "Undid: {0}", entry.Description));
             LoadItems();
         }
         catch (System.Exception ex)
         {
-            _notificationService.ShowError($"Undo failed: {ex.Message}");
+            _notificationService.ShowError(Format("explorermsg.undoFailed", "Undo failed: {0}", ex.Message));
         }
     }
 
@@ -1358,7 +1363,9 @@ public partial class OutputExplorerViewModel : ObservableObject
             if (count == 0) return string.Empty;
 
             int selected = SelectedItems?.Count ?? 0;
-            return selected > 1 ? $"{count} items, {selected} selected" : $"{count} items";
+            return selected > 1
+                ? Format("explorermsg.statusItemsSelected", "{0} items, {1} selected", count, selected)
+                : Format("explorermsg.statusItems", "{0} items", count);
         }
     }
 
@@ -1399,12 +1406,12 @@ public partial class OutputExplorerViewModel : ObservableObject
             }
             catch
             {
-                PreviewPanelContent = "(Could not read file.)";
+                PreviewPanelContent = L("explorermsg.previewReadFailed", "(Could not read file.)");
             }
         }
         else
         {
-            PreviewPanelContent = "(Preview for .docx: open with default app to view.)";
+            PreviewPanelContent = L("explorermsg.docxPreviewHint", "(.docx preview: open with the default app to view.)");
         }
         IsPreviewPanelVisible = true;
     }
@@ -1534,7 +1541,7 @@ try {{
         }
         catch (System.Exception ex)
         {
-             _notificationService.ShowError($"Failed to open in Photoshop: {ex.Message}", "Error");
+             _notificationService.ShowError(Format("explorermsg.photoshopOpenFailed", "Could not open in Photoshop: {0}", ex.Message), L("explorermsg.errorTitle", "Error"));
              try { _platformService.OpenWithDefaultApp(imagePath); } catch { }
         }
     }
@@ -1548,7 +1555,7 @@ try {{
         var items = GetSelectedItems(parameter);
         if (!items.Any())
         {
-            _notificationService.ShowError("No items selected.");
+            _notificationService.ShowError(L("explorermsg.noItemsSelected", "No items selected."));
             return;
         }
 
@@ -1556,7 +1563,7 @@ try {{
         if (await _clipboard.SetFilePathsAsync(paths))
             UpdateClipboardStateAsync();
         else
-            _notificationService.ShowError("Clipboard is not available (CopyItem).");
+            _notificationService.ShowError(L("explorermsg.clipboardUnavailable", "The clipboard is unavailable."));
     }
 
     [RelayCommand]
@@ -1565,7 +1572,7 @@ try {{
         var items = GetSelectedItems(parameter);
         if (!items.Any())
         {
-            _notificationService.ShowError("No items selected.");
+            _notificationService.ShowError(L("explorermsg.noItemsSelected", "No items selected."));
             return;
         }
 
@@ -1576,7 +1583,7 @@ try {{
         if (await _clipboard.SetFilePathsAsync(paths))
             UpdateClipboardStateAsync();
         else
-            _notificationService.ShowError("Clipboard is not available (CutItem).");
+            _notificationService.ShowError(L("explorermsg.clipboardUnavailable", "The clipboard is unavailable."));
     }
 
 
@@ -1585,7 +1592,7 @@ try {{
     {
         if (string.IsNullOrEmpty(CurrentPath) || !Directory.Exists(CurrentPath))
         {
-            _notificationService.ShowError("Tidak ada folder tujuan untuk paste.");
+            _notificationService.ShowError(L("explorermsg.pasteDestinationMissing", "There is no destination folder to paste into."));
             return;
         }
 
@@ -1594,7 +1601,7 @@ try {{
             var fileList = await _clipboard.GetFilePathsAsync();
             if (fileList == null || fileList.Count == 0)
             {
-                _notificationService.ShowError("Tidak ada file atau folder di clipboard.");
+                _notificationService.ShowError(L("explorermsg.clipboardHasNoFiles", "The clipboard contains no files or folders."));
                 return;
             }
 
@@ -1624,7 +1631,7 @@ try {{
                 // Pasting a folder into its own subtree would recurse forever (copy) or throw (move).
                 if (Directory.Exists(cleanPath) && IsPathInside(cleanPath, CurrentPath))
                 {
-                    _notificationService.ShowError($"Cannot paste '{Path.GetFileName(cleanPath)}' into its own folder.");
+                    _notificationService.ShowError(Format("explorermsg.pasteIntoOwnFolder", "Cannot paste '{0}' into its own folder.", Path.GetFileName(cleanPath)));
                     continue;
                 }
 
@@ -1671,7 +1678,7 @@ try {{
         }
         catch (Exception ex)
         {
-            _notificationService.ShowError($"Paste Error: {ex.Message}");
+            _notificationService.ShowError(Format("explorermsg.pasteFailed", "Paste failed: {0}", ex.Message));
         }
     }
 
@@ -1701,7 +1708,7 @@ try {{
             // and fills the disk.
             if (Directory.Exists(sourcePath) && IsPathInside(sourcePath, CurrentPath))
             {
-                _notificationService.ShowError($"Cannot copy '{fileName}' into its own folder.");
+                _notificationService.ShowError(Format("explorermsg.copyIntoOwnFolder", "Cannot copy '{0}' into its own folder.", fileName));
                 continue;
             }
 
@@ -1785,7 +1792,7 @@ try {{
             }
             catch (System.Exception ex)
             {
-                _notificationService.ShowError($"Rename failed: {ex.Message}");
+                _notificationService.ShowError(Format("explorermsg.renameOperationFailed", "Rename failed: {0}", ex.Message));
                 LoadItems(); // Revert UI
             }
         }
@@ -1823,8 +1830,8 @@ try {{
 
         var label = items.Count == 1 ? $"'{items[0].Name}'" : $"{items.Count} item";
         var confirmed = await _notificationService.ShowConfirmAsync(
-            $"Hapus permanen {label}? Tindakan ini tidak bisa dibatalkan.",
-            "Hapus Permanen");
+            Format("explorermsg.permanentDeleteConfirm", "Permanently delete {0}? This cannot be undone.", label),
+            L("explorermsg.permanentDeleteTitle", "Delete permanently"));
 
         if (!confirmed) return;
 
@@ -1866,7 +1873,7 @@ try {{
                     if (_platformService.MoveToRecycleBin(item.FullPath))
                         deletedCount++;
                     else
-                        _notificationService.ShowError($"Could not move {item.Name} to Recycle Bin.");
+                        _notificationService.ShowError(Format("explorermsg.recycleBinMoveFailed", "Could not move {0} to the Recycle Bin.", item.Name));
                 }
                 else
                 {
@@ -1876,7 +1883,7 @@ try {{
             }
             catch (System.Exception ex)
             {
-                _notificationService.ShowError($"Failed to delete {item.Name}: {ex.Message}");
+                _notificationService.ShowError(Format("explorermsg.deleteFailed", "Could not delete {0}: {1}", item.Name, ex.Message));
             }
         }
 
@@ -2657,7 +2664,9 @@ try {{
         }
     }
 
-    public string ShowInExplorerHeader => RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? "Show in Finder" : "Show in Explorer";
+    public string ShowInExplorerHeader => RuntimeInformation.IsOSPlatform(OSPlatform.OSX)
+        ? L("explorermsg.showInFinder", "Show in Finder")
+        : L("explorermsg.showInExplorer", "Show in Explorer");
 
     /// <summary>
     /// True when <paramref name="candidate"/> is strictly inside <paramref name="parent"/>.
@@ -2691,14 +2700,14 @@ try {{
             if (!string.IsNullOrEmpty(CurrentPath))
             {
                 await SetClipboardTextAsync(CurrentPath);
-                _notificationService.ShowSuccess("Path copied!");
+                _notificationService.ShowSuccess(L("explorermsg.pathCopied", "Path copied to clipboard."));
             }
             return;
         }
 
         var text = string.Join(Environment.NewLine, items.Select(x => x.FullPath));
         await SetClipboardTextAsync(text);
-        _notificationService.ShowSuccess($"{items.Count()} path(s) copied!");
+        _notificationService.ShowSuccess(Format("explorermsg.pathsCopied", "Copied {0} paths to the clipboard.", items.Count()));
     }
 
     [RelayCommand]
@@ -2709,7 +2718,7 @@ try {{
 
         var text = string.Join(Environment.NewLine, items.Select(x => x.Name));
         if (await _clipboard.SetTextAsync(text))
-            _notificationService.ShowSuccess("Name copied to clipboard.");
+            _notificationService.ShowSuccess(L("explorermsg.nameCopied", "Name copied to clipboard."));
     }
 
     [RelayCommand]
@@ -2794,7 +2803,7 @@ try {{
         {
             Log($"[NewExplorerWindow] ERROR: {ex.Message}");
             Log(ex.StackTrace ?? "");
-            _notificationService.ShowError($"Failed to open new window: {ex.Message}");
+            _notificationService.ShowError(Format("explorermsg.openWindowFailed", "Could not open a new window: {0}", ex.Message));
         }
     }
 
@@ -2906,7 +2915,7 @@ try {{
         if (!folders.Any()) return;
 
         var scriptName = Path.GetFileName(script.Path);
-        _notificationService.ShowSuccess($"Executing {script.Name} on {folders.Count} folders...");
+        _notificationService.ShowSuccess(Format("explorermsg.scriptExecuting", "Running {0} on {1} folders…", script.Name, folders.Count));
 
         try
         {
@@ -2973,7 +2982,7 @@ try {{
         }
         catch (Exception ex)
         {
-            _notificationService.ShowError($"Script error: {ex.Message}");
+            _notificationService.ShowError(Format("explorermsg.scriptFailed", "Script failed: {0}", ex.Message));
         }
     }
 
@@ -2990,7 +2999,7 @@ try {{
         }
         catch (Exception ex)
         {
-            _notificationService.ShowError($"Failed to create folder: {ex.Message}");
+            _notificationService.ShowError(Format("explorermsg.createFolderFailed", "Could not create folder: {0}", ex.Message));
         }
         return Task.CompletedTask;
     }
@@ -3010,7 +3019,7 @@ try {{
         }
         catch (Exception ex)
         {
-            _notificationService.ShowError($"Failed to create file: {ex.Message}");
+            _notificationService.ShowError(Format("explorermsg.createFileFailed", "Could not create file: {0}", ex.Message));
         }
     }
 
@@ -3114,7 +3123,7 @@ try {{
                      }
                      catch (Exception ex)
                      {
-                         _notificationService.ShowError($"Failed to rename {item.Name}: {ex.Message}");
+                         _notificationService.ShowError(Format("explorermsg.renameFailed", "Could not rename {0}: {1}", item.Name, ex.Message));
                      }
                  }
                  if (renamePairs.Count > 0)
@@ -3126,7 +3135,7 @@ try {{
                      });
 
                  Refresh();
-                 _notificationService.ShowSuccess($"Batch Renamed {count} items.");
+                 _notificationService.ShowSuccess(Format("explorermsg.batchRenameCompleted", "Renamed {0} items.", count));
              }
         }
     }
@@ -3226,7 +3235,7 @@ try {{
             }
             else
             {
-                _notificationService.ShowError($"Path not found: {path}");
+                _notificationService.ShowError(Format("explorermsg.pathNotFound", "Path not found: {0}", path));
             }
         }
     }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using BMachine.UI.Models.MantraData;
+using BMachine.UI.Services;
 
 namespace BMachine.UI.Services.MantraData;
 
@@ -15,8 +16,8 @@ public class TransformService
             new TransformPreset
             {
                 Code = "custom",
-                Title = "Atur sendiri",
-                Description = "Anda menentukan kolom, urutan, prefix, dan pemisah. Asisten hanya menyusun dan memproses pilihan tersebut.",
+                Title = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.transform.customTitle", "Custom setup") ?? "Custom setup",
+                Description = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.transform.customDescription", "You choose the columns, order, prefix, and separator. The assistant only arranges and processes those choices.") ?? "You choose the columns, order, prefix, and separator. The assistant only arranges and processes those choices.",
                 Recommended = true
             }
         };
@@ -37,8 +38,8 @@ public class TransformService
             presets.Add(new TransformPreset
             {
                 Code = "student_data",
-                Title = "Nama + DATA siswa",
-                Description = "Gabungkan NISN, TTL, alamat, RT/RW, kelurahan, kecamatan, dan kode pos menjadi DATA multiline.",
+                Title = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.transform.studentDataTitle", "Name + student DATA") ?? "Name + student DATA",
+                Description = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.transform.studentDataDescription", "Combine NISN, birth details, address, RT/RW, village, district, and postal code into multiline DATA.") ?? "Combine NISN, birth details, address, RT/RW, village, district, and postal code into multiline DATA.",
                 Recommended = false
             });
         }
@@ -48,8 +49,8 @@ public class TransformService
             presets.Add(new TransformPreset
             {
                 Code = "merge_ttl",
-                Title = "Gabungkan tempat dan tanggal lahir",
-                Description = "Membuat kolom Tempat, Tanggal Lahir tanpa mengubah kedua kolom sumber.",
+                Title = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.transform.mergeTtlTitle", "Combine birthplace and birth date") ?? "Combine birthplace and birth date",
+                Description = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.transform.mergeTtlDescription", "Create a Place, Date of Birth column without changing either source column.") ?? "Create a Place, Date of Birth column without changing either source column.",
                 Recommended = false
             });
         }
@@ -59,8 +60,8 @@ public class TransformService
             presets.Add(new TransformPreset
             {
                 Code = "guru_oke2",
-                Title = "Photoshop guru: NAMA + DATA",
-                Description = "Membuat NAMA serta DATA berisi Jabatan dan TTL.",
+                Title = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.transform.teacherTitle", "Teacher Photoshop: NAME + DATA") ?? "Teacher Photoshop: NAME + DATA",
+                Description = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.transform.teacherDescription", "Create NAME and DATA containing Position and birth details.") ?? "Create NAME and DATA containing Position and birth details.",
                 Recommended = false
             });
         }
@@ -70,8 +71,8 @@ public class TransformService
             presets.Add(new TransformPreset
             {
                 Code = "nisn_name",
-                Title = "Ambil NISN + NAMA",
-                Description = "Menyisakan dua kolom identitas tanpa mengubah NISN atau menghapus nol awal.",
+                Title = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.transform.nisnNameTitle", "Keep NISN + NAME") ?? "Keep NISN + NAME",
+                Description = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.transform.nisnNameDescription", "Keep two identity columns without changing NISN or removing leading zeros.") ?? "Keep two identity columns without changing NISN or removing leading zeros.",
                 Recommended = false
             });
         }
@@ -247,7 +248,7 @@ public class TransformService
         bool keepSources)
     {
         if (columns.Count == 0)
-            throw new ArgumentException("Pilih minimal satu kolom sumber.");
+            throw new ArgumentException(LocalizationRuntime.Current?.GetString("mantracontrolsmsg.transform.minimumSourceColumn", "Select at least one source column.") ?? "Select at least one source column.");
 
         if (string.IsNullOrWhiteSpace(targetHeader))
             throw new ArgumentException("Nama header hasil belum diisi.");
@@ -392,9 +393,18 @@ public class TransformService
         return value;
     }
 
-    private string CleanHeader(string value)
+    /// <summary>
+    /// Normalisasi nama header untuk pencocokan preset lintas sheet:
+    /// huruf kecil, karakter non-alfanumerik jadi spasi.
+    /// </summary>
+    public static string NormalizeHeader(string value)
     {
         return Regex.Replace(value?.ToLowerInvariant() ?? "", @"[^a-z0-9]+", " ").Trim();
+    }
+
+    private string CleanHeader(string value)
+    {
+        return NormalizeHeader(value);
     }
 }
 

@@ -6,13 +6,17 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using BMachine.UI.Models.MantraData;
+using BMachine.UI.Services;
 using BMachine.UI.Services.MantraData;
 
 namespace BMachine.UI.Views.Dialogs.MantraData;
 
 public partial class TransformWindow : MantraDialogBase
 {
+    private static string L(string key, string fallback) => global::BMachine.UI.Services.LocalizationRuntime.Current?.GetString(key, fallback) ?? fallback;
+
     private readonly TransformService _transformService;
     private readonly LocalAIService _aiService;
     private readonly MantraDataSettings _settings;
@@ -28,6 +32,7 @@ public partial class TransformWindow : MantraDialogBase
     private bool _loading;
     private bool _suppressPreview;
     private int _currentIndex = -1;
+    private readonly DispatcherTimer _previewTimer = new() { Interval = TimeSpan.FromMilliseconds(120) };
 
     public TransformWindow(
         List<string> headers,
@@ -41,6 +46,12 @@ public partial class TransformWindow : MantraDialogBase
         
         _loading = true;
         InitializeComponent();
+        _previewTimer.Tick += (_, _) =>
+        {
+            _previewTimer.Stop();
+            if (!_loading && !_suppressPreview) PreviewChanged?.Invoke();
+        };
+        Closed += (_, _) => _previewTimer.Stop();
         _loading = false;
         DataContext = _layers;
 
@@ -146,7 +157,8 @@ public partial class TransformWindow : MantraDialogBase
     private void RaisePreview()
     {
         if (_loading || _suppressPreview) return;
-        PreviewChanged?.Invoke();
+        _previewTimer.Stop();
+        _previewTimer.Start();
     }
 
     public List<LayerTransformSpec> BuildSpecs()
@@ -185,22 +197,25 @@ public partial class TransformWindow : MantraDialogBase
         _layers.Add(layer);
         Subscribe(layer);
         _loading = true;
+        _suppressPreview = true;
         try
         {
             LstLayers.SelectedIndex = _layers.Count - 1;
+            LoadLayer(_layers.Count - 1);
         }
         finally
         {
+            _suppressPreview = false;
             _loading = false;
         }
-        LoadLayer(_layers.Count - 1);
+        RaisePreview();
     }
 
     private void OnRemoveLayerClicked(object? sender, RoutedEventArgs e)
     {
         if (_layers.Count <= 1)
         {
-            AiStatusText.Text = "Minimal harus ada satu layer hasil.";
+            AiStatusText.Text = L("workflowmsg.transform.minimumLayer", "At least one output layer is required.");
             return;
         }
         var index = LstLayers.SelectedIndex;
@@ -208,15 +223,18 @@ public partial class TransformWindow : MantraDialogBase
         _layers.RemoveAt(index);
         _currentIndex = -1;
         _loading = true;
+        _suppressPreview = true;
         try
         {
             LstLayers.SelectedIndex = Math.Min(index, _layers.Count - 1);
+            LoadLayer(LstLayers.SelectedIndex);
         }
         finally
         {
+            _suppressPreview = false;
             _loading = false;
         }
-        LoadLayer(LstLayers.SelectedIndex);
+        RaisePreview();
     }
 
     private List<ColumnEntryItem> SelectedEntries(LayerItemView layer) =>
@@ -230,14 +248,14 @@ public partial class TransformWindow : MantraDialogBase
         var selected = SelectedEntries(layer);
         if (selected.Count == 0)
         {
-            AiStatusText.Text = "Centang dahulu kolom sumber untuk layer ini.";
+            AiStatusText.Text = L("workflowmsg.transform.selectSource", "Select source columns for this layer first.");
             return;
         }
 
         bool aiEnabled = _settings.AiEnabled && !string.IsNullOrWhiteSpace(_settings.AiModel);
         if (aiEnabled)
         {
-            AiStatusText.Text = "Memproses...";
+            AiStatusText.Text = L("workflowmsg.transform.processing", "Working…");
             BtnSuggest.IsEnabled = false;
             try
             {
@@ -267,11 +285,11 @@ public partial class TransformWindow : MantraDialogBase
                 foreach (var entry in ordered)
                     layer.Entries.Add(entry);
 
-                AiStatusText.Text = "Saran AI diterapkan.";
+                AiStatusText.Text = L("workflowmsg.transform.aiApplied", "AI suggestion applied.");
             }
             catch (LocalAIException ex)
             {
-                AiStatusText.Text = ex.Message + " Saran offline digunakan.";
+                AiStatusText.Text = ex.Message + " " + (LocalizationRuntime.Current?.GetString("mantracontrolsmsg.transform.offlineSuggestion", "Offline suggestion used.") ?? "Offline suggestion used.");
                 ApplyOfflineFormat(layer, selected);
             }
             finally
@@ -281,7 +299,7 @@ public partial class TransformWindow : MantraDialogBase
         }
         else
         {
-            AiStatusText.Text = "Saran offline digunakan.";
+            AiStatusText.Text = LocalizationRuntime.Current?.GetString("mantracontrolsmsg.transform.offlineSuggestion", "Offline suggestion used.") ?? "Offline suggestion used.";
             ApplyOfflineFormat(layer, selected);
         }
 
@@ -348,7 +366,7 @@ public partial class TransformWindow : MantraDialogBase
         }
         if (specs.Count == 0)
         {
-            AiStatusText.Text = "Tidak ada kolom untuk diatur.";
+            AiStatusText.Text = L("workflowmsg.transform.noColumns", "There are no columns to arrange.");
             return;
         }
 
@@ -383,7 +401,7 @@ public partial class TransformWindow : MantraDialogBase
         bool doAi = useAi && _settings.AiEnabled && !string.IsNullOrWhiteSpace(_settings.AiModel);
         if (doAi)
         {
-            AiStatusText.Text = "Memproses...";
+            AiStatusText.Text = L("workflowmsg.transform.processing", "Working…");
             BtnAutoArrange.IsEnabled = false;
             try
             {
@@ -416,7 +434,7 @@ public partial class TransformWindow : MantraDialogBase
                     foreach (var entry in ordered)
                         layer.Entries.Add(entry);
                 }
-                AiStatusText.Text = "Susunan otomatis AI diterapkan.";
+                AiStatusText.Text = L("workflowmsg.transform.aiLayoutApplied", "AI layout applied.");
             }
             catch (LocalAIException ex)
             {
@@ -429,7 +447,7 @@ public partial class TransformWindow : MantraDialogBase
         }
         else
         {
-            AiStatusText.Text = "Susunan manual diterapkan.";
+            AiStatusText.Text = L("workflowmsg.transform.manualLayout", "Manual layout applied.");
         }
 
         foreach (var layer in newLayers)
@@ -460,6 +478,7 @@ public partial class TransformWindow : MantraDialogBase
 
     private void OnApplyClicked(object? sender, RoutedEventArgs e)
     {
+        _previewTimer.Stop();
         var specs = BuildSpecs();
 
         try
@@ -468,7 +487,7 @@ public partial class TransformWindow : MantraDialogBase
         }
         catch (Exception ex) when (ex is ArgumentException or KeyNotFoundException)
         {
-            AiStatusText.Text = "Rencana layer belum lengkap: " + ex.Message;
+            AiStatusText.Text = string.Format(L("workflowmsg.transform.planIncomplete", "Layer plan is incomplete: {0}"), ex.Message);
             return;
         }
 
@@ -479,6 +498,7 @@ public partial class TransformWindow : MantraDialogBase
 
     private void OnCancelClick(object? sender, RoutedEventArgs e)
     {
+        _previewTimer.Stop();
         Confirmed = false;
         Close(false);
     }

@@ -1,5 +1,8 @@
-﻿using System;
+using System;
 using System.Collections.ObjectModel;
+using System.Linq;
+using System.ComponentModel;
+using BMachine.UI.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -22,11 +25,58 @@ public enum ToolboxTab
 public sealed partial class ToolboxModule : ObservableObject
 {
     public required string Name { get; init; }
-    public required string Description { get; init; }
     public required ToolboxTab TargetTab { get; init; }
+    private string Localized(string field, string fallback)
+    {
+        var key = (TargetTab, field) switch
+        {
+            (ToolboxTab.PsdBucin, "category") => "toolboxui.module.PsdBucin.category",
+            (ToolboxTab.PsdBucin, "caption") => "toolboxui.module.PsdBucin.caption",
+            (ToolboxTab.PsdBucin, "description") => "toolboxui.module.PsdBucin.description",
+            (ToolboxTab.PsdBucin, "details") => "toolboxui.module.PsdBucin.details",
+            (ToolboxTab.MantraNama, "category") => "toolboxui.module.MantraNama.category",
+            (ToolboxTab.MantraNama, "caption") => "toolboxui.module.MantraNama.caption",
+            (ToolboxTab.MantraNama, "description") => "toolboxui.module.MantraNama.description",
+            (ToolboxTab.MantraNama, "details") => "toolboxui.module.MantraNama.details",
+            (ToolboxTab.MantraGanda, "category") => "toolboxui.module.MantraGanda.category",
+            (ToolboxTab.MantraGanda, "caption") => "toolboxui.module.MantraGanda.caption",
+            (ToolboxTab.MantraGanda, "description") => "toolboxui.module.MantraGanda.description",
+            (ToolboxTab.MantraGanda, "details") => "toolboxui.module.MantraGanda.details",
+            (ToolboxTab.MantraData, "category") => "toolboxui.module.MantraData.category",
+            (ToolboxTab.MantraData, "caption") => "toolboxui.module.MantraData.caption",
+            (ToolboxTab.MantraData, "description") => "toolboxui.module.MantraData.description",
+            (ToolboxTab.MantraData, "details") => "toolboxui.module.MantraData.details",
+            _ => throw new ArgumentOutOfRangeException(nameof(field))
+        };
+        return LocalizationRuntime.Current?.GetString(key, fallback) ?? fallback;
+    }
+
+    public string Description => Localized("description", TargetTab switch
+    {
+        ToolboxTab.PsdBucin => "Automatically generate master PSDs from a photo folder.",
+        ToolboxTab.MantraNama => "Match and rename files across master PSD panels.",
+        ToolboxTab.MantraGanda => "Duplicate master PSDs into multiple files or folders.",
+        _ => "Manage batch data and manifests."
+    });
+    public string LauncherCategory => Localized("category", TargetTab switch
+    {
+        ToolboxTab.PsdBucin => "PSD master",
+        ToolboxTab.MantraNama => "Naming",
+        ToolboxTab.MantraGanda => "Duplication",
+        _ => "Batch data"
+    });
+    public string LauncherCaption => Localized("caption", TargetTab switch
+    {
+        ToolboxTab.PsdBucin => "Photo folder → PSD",
+        ToolboxTab.MantraNama => "Match names",
+        ToolboxTab.MantraGanda => "Master → copies",
+        _ => "Tables & manifests"
+    });
 
     /// <summary>Modul nonaktif (mis. maintenance) tetap tampil, tapi tidak bisa dibuka.</summary>
-    public bool IsEnabled { get; init; } = true;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsMaintenance), nameof(ShowOpenPill), nameof(ShowRunningPill), nameof(ShowLockedPill))]
+    private bool _isEnabled = true;
 
     /// <summary>blue | teal | violet | gray - warna kotak ikon. Amber dikunci untuk status maintenance.</summary>
     public string Tint { get; init; } = "blue";
@@ -36,6 +86,22 @@ public sealed partial class ToolboxModule : ObservableObject
 
     /// <summary>Modul ini punya progress numerik (Mantra Nama tidak).</summary>
     public bool HasNumericProgress { get; init; } = true;
+
+    public string Details => Localized("details", TargetTab switch
+    {
+        ToolboxTab.PsdBucin => "MASTER & OUTPUT · PHOTO INPUT\nMANUAL VIEWER · PHOTO FILE PROCESSING",
+        ToolboxTab.MantraNama => "MATCH & RENAME · ADVANCED MODE\nLIST · THUMBNAILS · PAIR SUGGESTIONS",
+        ToolboxTab.MantraGanda => "COPY COUNT · START NUMBER\nSEPARATOR · RESULT PREVIEW",
+        _ => "BATCH · MANIFEST · EXPORT"
+    });
+
+    internal void RefreshLocalization()
+    {
+        OnPropertyChanged(nameof(Description));
+        OnPropertyChanged(nameof(LauncherCategory));
+        OnPropertyChanged(nameof(LauncherCaption));
+        OnPropertyChanged(nameof(Details));
+    }
 
     public bool IsMaintenance => !IsEnabled;
 
@@ -105,55 +171,30 @@ public partial class ToolboxViewModel : ObservableObject
 
     public ToolboxViewModel()
     {
-        var db = new BMachine.Core.Database.DatabaseService();
+        var db = BMachine.Core.Database.DatabaseService.Shared;
         MantraDataVM = new MantraDataViewModel(db);
 
-        _bucinCard = new ToolboxModule
+        Modules.CollectionChanged += (_, e) =>
         {
-            Name = "MANTRA BUCIN",
-            Description = "Otomatis generate master PSD dari folder foto.",
-            TargetTab = ToolboxTab.PsdBucin,
-            Tint = "blue",
-            Icon = "layers"
+            if (e.OldItems != null) foreach (ToolboxModule module in e.OldItems) module.PropertyChanged -= OnModuleChanged;
+            if (e.NewItems != null) foreach (ToolboxModule module in e.NewItems) module.PropertyChanged += OnModuleChanged;
+            NotifyModuleAvailability();
         };
-        _namaCard = new ToolboxModule
-        {
-            Name = "MANTRA NAMA",
-            Description = "Cocokkan & ganti nama antar panel master PSD.",
-            TargetTab = ToolboxTab.MantraNama,
-            Tint = "teal",
-            Icon = "type",
-            HasNumericProgress = false
-        };
-        _gandaCard = new ToolboxModule
-        {
-            Name = "MANTRA GANDA",
-            Description = "Gandakan master PSD ke banyak file / folder.",
-            TargetTab = ToolboxTab.MantraGanda,
-            Tint = "violet",
-            Icon = "copy"
-        };
-
-        Modules.Add(_bucinCard);
-        Modules.Add(_namaCard);
-        Modules.Add(_gandaCard);
-
-        // MANTRA DATA sengaja nonaktif: tampil redup + badge MAINTENANCE.
-        Modules.Add(new ToolboxModule
-        {
-            Name = "MANTRA DATA",
-            Description = "Kelola data & manifest batch.",
-            TargetTab = ToolboxTab.MantraData,
-            Tint = "gray",
-            Icon = "db",
-            IsEnabled = false
-        });
+        foreach (var module in CreateModuleCatalog()) Modules.Add(module);
+        _bucinCard = Modules.Single(module => module.TargetTab == ToolboxTab.PsdBucin);
+        _namaCard = Modules.Single(module => module.TargetTab == ToolboxTab.MantraNama);
+        _gandaCard = Modules.Single(module => module.TargetTab == ToolboxTab.MantraGanda);
+        if (LocalizationRuntime.Current is { } language)
+            language.PropertyChanged += OnLanguageChanged;
 
         // Propagasi IsBreadcrumbVisible saat manual mode berubah
         PsdBucinVM.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(PsdBucinViewModel.IsManualModeActive))
+            {
                 OnPropertyChanged(nameof(IsBreadcrumbVisible));
+                OnPropertyChanged(nameof(IsBucinManualViewerVisible));
+            }
         };
 
         // Sinkronkan status proses ke kartu launcher (indikator background)
@@ -206,6 +247,49 @@ public partial class ToolboxViewModel : ObservableObject
         };
     }
 
+    private void OnLanguageChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(LanguageService.CurrentLanguage) && !string.IsNullOrEmpty(e.PropertyName)) return;
+        foreach (var module in Modules) module.RefreshLocalization();
+        OnPropertyChanged(nameof(CurrentModuleTitle));
+    }
+
+    // Shared by the launcher and native radial shortcuts; each caller gets fresh items.
+    internal static ToolboxModule[] CreateModuleCatalog() =>
+    [
+        new()
+        {
+            Name = "MANTRA BUCIN",
+            TargetTab = ToolboxTab.PsdBucin,
+            Tint = "blue",
+            Icon = "layers"
+        },
+        new()
+        {
+            Name = "MANTRA NAMA",
+            TargetTab = ToolboxTab.MantraNama,
+            Tint = "teal",
+            Icon = "type",
+            HasNumericProgress = false
+        },
+        new()
+        {
+            Name = "MANTRA GANDA",
+            TargetTab = ToolboxTab.MantraGanda,
+            Tint = "violet",
+            Icon = "copy"
+        },
+        // Data editor is available; live Robot dispatch retains its own safety gate.
+        new()
+        {
+            Name = "MANTRA DATA",
+            TargetTab = ToolboxTab.MantraData,
+            Tint = "teal",
+            Icon = "db",
+            IsEnabled = true
+        }
+    ];
+
     // -- Indikator background per modul --
 
     public bool IsBucinRunning => _bucinCard.IsRunning;
@@ -233,12 +317,32 @@ public partial class ToolboxViewModel : ObservableObject
         }
     }
 
+    public bool IsBucinModuleEnabled => IsModuleEnabled(ToolboxTab.PsdBucin);
+    public bool IsNamaModuleEnabled => IsModuleEnabled(ToolboxTab.MantraNama);
+    public bool IsGandaModuleEnabled => IsModuleEnabled(ToolboxTab.MantraGanda);
+    public bool IsDataModuleEnabled => IsModuleEnabled(ToolboxTab.MantraData);
+    private bool IsModuleEnabled(ToolboxTab tab) => Modules.Any(m => m.TargetTab == tab && m.IsEnabled);
+
+    private void OnModuleChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ToolboxModule.IsEnabled)) NotifyModuleAvailability();
+    }
+
+    private void NotifyModuleAvailability()
+    {
+        OnPropertyChanged(nameof(IsBucinModuleEnabled));
+        OnPropertyChanged(nameof(IsNamaModuleEnabled));
+        OnPropertyChanged(nameof(IsGandaModuleEnabled));
+        OnPropertyChanged(nameof(IsDataModuleEnabled));
+        if (IsOverlayOpen && !IsModuleEnabled(CurrentTab)) CloseOverlay();
+    }
+
     // -- Navigasi --
 
     [RelayCommand]
     public void SwitchTab(ToolboxTab tab)
     {
-        CurrentTab = tab;
+        if (IsModuleEnabled(tab)) CurrentTab = tab;
     }
 
     /// <summary>
@@ -275,7 +379,11 @@ public partial class ToolboxViewModel : ObservableObject
     };
 
     /// <summary>Breadcrumb hanya tampil di dalam popup modul, bukan di launcher dan bukan saat viewer manual.</summary>
-    public bool IsBreadcrumbVisible => IsOverlayOpen && !PsdBucinVM.IsManualModeActive;
+    public bool IsBreadcrumbVisible => IsOverlayOpen && !IsBucinManualViewerVisible;
+
+    public bool IsBucinManualViewerVisible => IsOverlayOpen && IsPsdBucinVisible && PsdBucinVM.IsManualModeActive;
+
+    internal void OpenModuleByTab(ToolboxTab tab) => OpenModule(Modules.FirstOrDefault(module => module.TargetTab == tab));
 
     /// <summary>Kembali dari modul ke launcher - alias CloseOverlay.</summary>
     [RelayCommand]
@@ -288,6 +396,7 @@ public partial class ToolboxViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(IsBreadcrumbVisible));
         IsHomeVisible = !value;
+        OnPropertyChanged(nameof(IsBucinManualViewerVisible));
     }
 
     partial void OnIsHomeVisibleChanged(bool value)
@@ -298,6 +407,8 @@ public partial class ToolboxViewModel : ObservableObject
     partial void OnCurrentTabChanged(ToolboxTab value)
     {
         OnPropertyChanged(nameof(CurrentModuleTitle));
+        OnPropertyChanged(nameof(IsBreadcrumbVisible));
+        OnPropertyChanged(nameof(IsBucinManualViewerVisible));
         OnPropertyChanged(nameof(IsPsdBucinVisible));
         OnPropertyChanged(nameof(IsMantraNamaVisible));
         OnPropertyChanged(nameof(IsMantraGandaVisible));
@@ -307,24 +418,24 @@ public partial class ToolboxViewModel : ObservableObject
     public bool IsPsdBucinVisible
     {
         get => CurrentTab == ToolboxTab.PsdBucin;
-        set { if (value) CurrentTab = ToolboxTab.PsdBucin; }
+        set { if (value) SwitchTab(ToolboxTab.PsdBucin); }
     }
 
     public bool IsMantraNamaVisible
     {
         get => CurrentTab == ToolboxTab.MantraNama;
-        set { if (value) CurrentTab = ToolboxTab.MantraNama; }
+        set { if (value) SwitchTab(ToolboxTab.MantraNama); }
     }
 
     public bool IsMantraGandaVisible
     {
         get => CurrentTab == ToolboxTab.MantraGanda;
-        set { if (value) CurrentTab = ToolboxTab.MantraGanda; }
+        set { if (value) SwitchTab(ToolboxTab.MantraGanda); }
     }
 
     public bool IsMantraDataVisible
     {
         get => CurrentTab == ToolboxTab.MantraData;
-        set { if (value) CurrentTab = ToolboxTab.MantraData; }
+        set { if (value) SwitchTab(ToolboxTab.MantraData); }
     }
 }

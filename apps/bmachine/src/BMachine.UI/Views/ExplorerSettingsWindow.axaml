@@ -3,11 +3,14 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="using:BMachine.UI.ViewModels"
+             xmlns:loc="using:BMachine.UI.Localization"
         xmlns:views="using:BMachine.UI.Views"
+        xmlns:controls="using:BMachine.UI.Controls"
+        xmlns:appearance="using:BMachine.UI.Services"
         mc:Ignorable="d" d:DesignWidth="480" d:DesignHeight="540"
         x:Class="BMachine.UI.Views.ExplorerSettingsWindow"
         x:DataType="vm:OutputExplorerViewModel"
-        Title="Explorer Settings"
+        Title="{loc:Loc Key=explorerview.explorerSettingsTitle}"
         Width="480" Height="540" MinWidth="440" MinHeight="340"
         WindowStartupLocation="CenterOwner"
         CanResize="True"
@@ -44,31 +47,35 @@
             <Setter Property="Background" Value="{DynamicResource MenuHoverBrush}"/>
         </Style>
 
+        <!-- The local segmented selection foreground otherwise assumes an inverted fill. -->
+        <Style Selector="Border.sakugaTabsRail RadioButton.Segmented[(appearance|ApplicationAppearance.SakugaActive)=True], Border.sakugaTabsRail RadioButton.Segmented[(appearance|ApplicationAppearance.SakugaActive)=True]:checked, Border.sakugaTabsRail RadioButton.Segmented[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover">
+            <Setter Property="Foreground" Value="{DynamicResource SakugaInkBrush}"/>
+        </Style>
     </Window.Styles>
 
     <Border Background="{DynamicResource AppBackgroundBrush}" BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusXl}" ClipToBounds="True">
         <Grid RowDefinitions="Auto,Auto,*,Auto">
             <Grid ColumnDefinitions="*,Auto" Background="{DynamicResource CardBackgroundBrush}">
                 <Border Name="DragHeader" Background="Transparent" Padding="16,12" PointerPressed="OnHeaderPointerPressed">
-                    <TextBlock Text="Explorer Settings" FontSize="14" FontWeight="SemiBold"/>
+                    <TextBlock Text="{loc:Loc Key=explorerview.settings}" FontSize="14" FontWeight="SemiBold"/>
                 </Border>
                 <Button Grid.Column="1" Classes="Clear" Width="32" Height="32" Padding="8" Margin="0,4,8,4"
-                        Click="Close_Click" ToolTip.Tip="Close" AutomationProperties.Name="Close Explorer Settings">
+                        Click="Close_Click" ToolTip.Tip="{loc:Loc Key=platformui.close}" AutomationProperties.Name="{loc:Loc Key=explorerview.closeExplorerSettings}">
                     <PathIcon Data="{DynamicResource IconX}" Width="14" Height="14"/>
                 </Button>
             </Grid>
-            <Border Grid.Row="1" Margin="16,12,16,0" Background="{DynamicResource CardBackgroundBrush}"
+            <controls:SakugaTabRail Classes="sakugaTabsRail" Grid.Row="1" Margin="16,12,16,0" Background="{DynamicResource CardBackgroundBrush}"
                     CornerRadius="{DynamicResource RadiusSm}" Padding="3" BorderThickness="1"
                     BorderBrush="{DynamicResource SeparatorBrush}">
                 <Grid ColumnDefinitions="*,*">
                     <RadioButton Classes="Segmented" GroupName="ExplorerSettingsTabs" IsChecked="{Binding ExplorerSettingsVM.IsGeneralTabVisible}">
-                        <TextBlock Text="General" Foreground="{Binding $parent[RadioButton].Foreground}"/>
+                        <TextBlock Text="{loc:Loc Key=explorerview.general}" Foreground="{Binding $parent[RadioButton].Foreground}"/>
                     </RadioButton>
                     <RadioButton Grid.Column="1" Classes="Segmented" GroupName="ExplorerSettingsTabs" IsChecked="{Binding ExplorerSettingsVM.IsShortcutsTabVisible}">
-                        <TextBlock Text="Appearance &amp; Shortcuts" Foreground="{Binding $parent[RadioButton].Foreground}"/>
+                        <TextBlock Text="{loc:Loc Key=explorerview.appearanceShortcuts}" Foreground="{Binding $parent[RadioButton].Foreground}"/>
                     </RadioButton>
                 </Grid>
-            </Border>
+            </controls:SakugaTabRail>
             <Grid Grid.Row="2" Margin="16,12,16,12">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                               IsVisible="{Binding ExplorerSettingsVM.IsGeneralTabVisible}">
@@ -78,31 +85,31 @@
                         <Border Background="{DynamicResource CardBackgroundBrush}" CornerRadius="{DynamicResource RadiusMd}" Padding="14" BorderThickness="1" BorderBrush="{DynamicResource SeparatorBrush}">
                             <StackPanel Spacing="12">
                                 <Grid RowDefinitions="Auto,Auto">
-                                    <TextBlock Grid.Row="0" Text="DEFAULT EXPLORER PATH" FontWeight="Bold" FontSize="10" LetterSpacing="1.2" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,2"/>
-                                    <TextBlock Grid.Row="1" Text="The root folder to open when the Explorer starts." FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                                    <TextBlock Grid.Row="0" Text="{loc:Loc Key=explorerview.defaultPath}" FontWeight="Bold" FontSize="10" LetterSpacing="1.2" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,2"/>
+                                    <TextBlock Grid.Row="1" Text="{loc:Loc Key=explorerview.defaultPathHelp}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
                                 </Grid>
                                 <Grid ColumnDefinitions="*,Auto">
                                     <TextBox Grid.Column="0" Text="{Binding ExplorerSettingsVM.DefaultExplorerPath}" Margin="0,0,8,0" Watermark="C:\Output..." VerticalContentAlignment="Center"/>
-                                    <Button Grid.Column="1" Content="Browse" Classes="primary" Command="{Binding ExplorerSettingsVM.BrowsePathCommand}" CommandParameter="DefaultExplorerPath" VerticalAlignment="Center"/>
+                                    <Button Grid.Column="1" Content="{loc:Loc Key=explorerview.browse}" Classes="primary" Command="{Binding ExplorerSettingsVM.BrowsePathCommand}" CommandParameter="DefaultExplorerPath" VerticalAlignment="Center"/>
                                 </Grid>
                             </StackPanel>
                         </Border>
                         <Border Background="{DynamicResource CardBackgroundBrush}" CornerRadius="{DynamicResource RadiusMd}" Padding="14" BorderThickness="1" BorderBrush="{DynamicResource SeparatorBrush}">
                             <StackPanel Spacing="12">
                                 <Grid RowDefinitions="Auto,Auto">
-                                    <TextBlock Grid.Row="0" Text="VIEW MODE" FontWeight="Bold" FontSize="10" LetterSpacing="1.2" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,2"/>
-                                    <TextBlock Grid.Row="1" Text="Choose how files and folders are displayed by default." FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                                    <TextBlock Grid.Row="0" Text="{loc:Loc Key=explorerview.viewMode}" FontWeight="Bold" FontSize="10" LetterSpacing="1.2" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,2"/>
+                                    <TextBlock Grid.Row="1" Text="{loc:Loc Key=explorerview.viewModeHelp}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
                                 </Grid>
                                 <Border Background="{DynamicResource AppBackgroundBrush}" CornerRadius="{DynamicResource RadiusSm}" Padding="3" HorizontalAlignment="Stretch" BorderThickness="1" BorderBrush="{DynamicResource SeparatorBrush}">
                                     <Grid ColumnDefinitions="*,*,*">
                                         <RadioButton Grid.Column="0" IsChecked="{Binding IsVerticalLayout}" Classes="Segmented" FontSize="11">
-                                            <TextBlock Text="List" Foreground="{Binding $parent[RadioButton].Foreground}" FontSize="11"/>
+                                            <TextBlock Text="{loc:Loc Key=explorerview.list}" Foreground="{Binding $parent[RadioButton].Foreground}" FontSize="11"/>
                                         </RadioButton>
                                         <RadioButton Grid.Column="1" IsChecked="{Binding IsHorizontalLayout}" Classes="Segmented" FontSize="11">
-                                            <TextBlock Text="Grid" Foreground="{Binding $parent[RadioButton].Foreground}" FontSize="11"/>
+                                            <TextBlock Text="{loc:Loc Key=explorerview.grid}" Foreground="{Binding $parent[RadioButton].Foreground}" FontSize="11"/>
                                         </RadioButton>
                                         <RadioButton Grid.Column="2" IsChecked="{Binding IsThumbnailLayout}" Classes="Segmented" FontSize="11">
-                                            <TextBlock Text="Thumbnails" Foreground="{Binding $parent[RadioButton].Foreground}" FontSize="11"/>
+                                            <TextBlock Text="{loc:Loc Key=explorerview.thumbnails}" Foreground="{Binding $parent[RadioButton].Foreground}" FontSize="11"/>
                                         </RadioButton>
                                     </Grid>
                                 </Border>
@@ -110,11 +117,11 @@
                         </Border>
                         <Border Background="{DynamicResource CardBackgroundBrush}" CornerRadius="{DynamicResource RadiusMd}" Padding="14" BorderThickness="1" BorderBrush="{DynamicResource SeparatorBrush}">
                             <StackPanel Spacing="12">
-                                <TextBlock Text="LAYOUT &amp; NAVIGATION" FontWeight="Bold" FontSize="10" LetterSpacing="1.2" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                <TextBlock Text="{loc:Loc Key=explorerview.layoutNavigation}" FontWeight="Bold" FontSize="10" LetterSpacing="1.2" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                 <Grid ColumnDefinitions="*,Auto">
                                     <Grid RowDefinitions="Auto,Auto" Margin="0,0,8,0">
-                                        <TextBlock Text="Show Path Bar" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                        <TextBlock Grid.Row="1" Text="Display breadcrumb path bar at the top." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{loc:Loc Key=explorerview.showPathBar}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                        <TextBlock Grid.Row="1" Text="{loc:Loc Key=explorerview.pathBarHelp}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
                                     </Grid>
                                     <ToggleButton Grid.Column="1" Classes="Switch" IsChecked="{Binding IsShowPathBar}"/>
                                 </Grid>
@@ -130,9 +137,9 @@
             </Grid>
             <Border Grid.Row="3" Padding="16,8" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource SeparatorBrush}">
                 <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Text="Drag the title bar to move this window" FontSize="11" VerticalAlignment="Center"
+                    <TextBlock Text="{loc:Loc Key=explorerview.moveTitle}" FontSize="11" VerticalAlignment="Center"
                                Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,8,0"/>
-                    <Button Grid.Column="1" Content="Done" Click="Close_Click"/>
+                    <Button Grid.Column="1" Content="{loc:Loc Key=explorerview.done}" Click="Close_Click"/>
                 </Grid>
             </Border>
         </Grid>

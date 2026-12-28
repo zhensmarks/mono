@@ -1,0 +1,81 @@
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:appearance="using:BMachine.UI.Services" xmlns:face="using:BMachine.UI.Controls">
+    <!-- Command/command.js: ink frame, paper bar, separated rows, strong selected
+         band. Compact inline adaptation, NOT the upstream modal/command workflow.
+         Semi 11.2.0 installed parts verified in Skia: PART_TextBox,
+         PART_Popup > ListBox#PART_SelectingItemsControl > Border#border.
+         No template replacement, input interception, or motion scheduler. -->
+    <Style Selector="AutoCompleteBox[(appearance|ApplicationAppearance.SakugaActive)=True]">
+        <Setter Property="face:SakugaAutocompleteSearch.Enabled" Value="True"/>
+    </Style>
+    <Style Selector="AutoCompleteBox[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ TextBox#PART_TextBox">
+        <Setter Property="MinHeight" Value="0"/>
+        <Setter Property="CornerRadius" Value="9"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="Padding" Value="6,0,8,0"/>
+    </Style>
+    <!-- Don't override Semi's contextual validation/disabled face. -->
+    <Style Selector="AutoCompleteBox[(appearance|ApplicationAppearance.SakugaActive)=True]:not(:error):not(:disabled) /template/ TextBox#PART_TextBox:not(:error):not(:disabled)">
+        <Setter Property="Background" Value="{DynamicResource SakugaPaperBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="BorderThickness" Value="2"/>
+    </Style>
+    <Style Selector="AutoCompleteBox[(appearance|ApplicationAppearance.SakugaActive)=True]:not(:error):not(:disabled):focus-within /template/ TextBox#PART_TextBox:not(:error)">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+    </Style>
+    <Style Selector="AutoCompleteBox[(appearance|ApplicationAppearance.SakugaActive)=True]:not(:error):not(:disabled) /template/ TextBox#PART_TextBox:not(:error):not(:disabled) /template/ Border#PART_ContentPresenterBorder">
+        <Setter Property="Background" Value="{DynamicResource SakugaPaperBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="BorderThickness" Value="2"/>
+    </Style>
+    <Style Selector="AutoCompleteBox[(appearance|ApplicationAppearance.SakugaActive)=True]:not(:error):not(:disabled):focus-within /template/ TextBox#PART_TextBox:not(:error):not(:disabled) /template/ Border#PART_ContentPresenterBorder">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+    </Style>
+    <Style Selector="AutoCompleteBox[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Popup#PART_Popup > Border">
+        <Setter Property="Background" Value="{DynamicResource SakugaPaperBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="BorderThickness" Value="2"/>
+        <Setter Property="CornerRadius" Value="9"/>
+        <Setter Property="Margin" Value="0,3,0,0"/>
+        <Setter Property="BoxShadow" Value="{DynamicResource SakugaButtonShadow}"/>
+    </Style>
+    <Style Selector="AutoCompleteBox[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ ListBox#PART_SelectingItemsControl">
+        <Setter Property="Background" Value="{DynamicResource SakugaPaperBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="BorderThickness" Value="2"/>
+        <Setter Property="CornerRadius" Value="9"/>
+        <Setter Property="Padding" Value="3"/>
+    </Style>
+    <Style Selector="AutoCompleteBox[(appearance|ApplicationAppearance.SakugaActive)=True] ListBoxItem">
+        <Setter Property="MinWidth" Value="0"/>
+        <Setter Property="MinHeight" Value="30"/>
+        <Setter Property="Padding" Value="10,5"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="CornerRadius" Value="3"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    </Style>
+    <Style Selector="AutoCompleteBox[(appearance|ApplicationAppearance.SakugaActive)=True] ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SakugaPaperBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource PanelDividerBrush}"/>
+        <Setter Property="BorderThickness" Value="3,0,0,1"/>
+    </Style>
+    <Style Selector="AutoCompleteBox[(appearance|ApplicationAppearance.SakugaActive)=True] ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+    </Style>
+    <Style Selector="AutoCompleteBox[(appearance|ApplicationAppearance.SakugaActive)=True] ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, AutoCompleteBox[(appearance|ApplicationAppearance.SakugaActive)=True] ListBoxItem:focus /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource SakugaPaperBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+    </Style>
+    <Style Selector="AutoCompleteBox[(appearance|ApplicationAppearance.SakugaActive)=True] ListBoxItem TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource SakugaInkBrush}"/>
+    </Style>
+    <Style Selector="AutoCompleteBox[(appearance|ApplicationAppearance.SakugaActive)=True] ListBoxItem:selected TextBlock, AutoCompleteBox[(appearance|ApplicationAppearance.SakugaActive)=True] ListBoxItem:focus TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource SakugaPaperBrush}"/>
+    </Style>
+</Styles>

@@ -26,7 +26,7 @@ public partial class SpreadsheetWindow : Window
         if (DataContext is BMachine.UI.ViewModels.SpreadsheetViewModel vm && vm.IsLoading)
         {
             e.Cancel = true;
-            vm.StatusText = "Wait for saving or loading to finish before closing.";
+            vm.StatusText = BMachine.UI.ViewModels.SpreadsheetViewModel.Msg("spreadsheetmsg.waitToClose", "Wait for saving or loading to finish before closing.");
             base.OnClosing(e);
             return;
         }
@@ -77,9 +77,9 @@ public partial class SpreadsheetWindow : Window
     protected virtual Task<bool> AskToDiscardUnsavedChangesAsync()
     {
         var dialog = new Dialogs.MantraData.MantraConfirmDialog(
-            "Belum di-push ke spreadsheet",
-            "Ada perubahan yang belum dikirim ke spreadsheet. Perubahan ini tetap tersimpan "
-            + "sebagai draft dan akan muncul lagi saat window dibuka. Tutup sekarang?");
+            BMachine.UI.ViewModels.SpreadsheetViewModel.Msg("spreadsheetmsg.discardDialogTitle", "Not pushed to spreadsheet"),
+            BMachine.UI.ViewModels.SpreadsheetViewModel.Msg("spreadsheetmsg.discardDialogBody", "There are changes that haven't been sent to the spreadsheet. These changes will remain saved "
+            + "as a draft and will appear again when the window is reopened. Close now?"));
         return dialog.ShowDialog<bool>(this);
     }
 

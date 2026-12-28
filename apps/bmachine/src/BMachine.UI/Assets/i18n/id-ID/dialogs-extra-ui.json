@@ -1,0 +1,7 @@
+{
+  "dialogsextra.columnPreset.title": "Terapkan preset kolom",
+  "dialogsextra.columnPreset.help": "Pilih preset, tinjau pratinjau tiap sheet, lalu terapkan ke sheet yang dipilih. Kolom sumber dicocokkan berdasarkan nama header.",
+  "dialogsextra.columnPreset.preset": "Preset",
+  "dialogsextra.columnPreset.overwrite": "Ganti kolom hasil yang sudah ada (wajib untuk sheet yang sudah memiliki kolom hasil)",
+  "dialogsextra.columnPreset.apply": "Terapkan"
+}

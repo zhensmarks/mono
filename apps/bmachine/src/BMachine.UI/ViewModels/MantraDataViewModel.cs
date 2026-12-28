@@ -407,7 +407,7 @@ public partial class MantraDataViewModel : ObservableObject
     private string _currentFilePath = string.Empty;
 
     [ObservableProperty]
-    private string _statusMessage = "Siap. Buka file data atau tarik spreadsheet ke sini.";
+    private string _statusMessage = WorkflowText("workflowops.status.static.00", "Ready. Open a data file or drop a spreadsheet here.");
 
     [ObservableProperty]
     private bool _isLoading = false;

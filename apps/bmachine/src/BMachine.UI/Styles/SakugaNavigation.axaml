@@ -1,0 +1,334 @@
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:appearance="using:BMachine.UI.Services" xmlns:tabs="using:BMachine.UI.Controls">
+    <!-- Navigation only. Native templates/commands and density remain owned by their views.
+         Reserve one transparent frame: focus/selection never changes text geometry. -->
+    <Style Selector="TabStripItem">
+        <Setter Property="appearance:ApplicationAppearance.SakugaActive" Value="{DynamicResource SakugaEnabled}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True], RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True], RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True], RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True], RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True], TabItem[(appearance|ApplicationAppearance.SakugaActive)=True], TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_Root, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_Root, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_Root, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_Root, RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_Root, TabItem[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_Root, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_Root">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_Border, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_Border, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_Border, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_Border, RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_Border, TabItem[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_Border, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_Border">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_LayoutRoot, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_LayoutRoot, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_LayoutRoot, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_LayoutRoot, RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_LayoutRoot, TabItem[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_LayoutRoot, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_LayoutRoot">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#Background, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#Background, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#Background, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#Background, RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#Background, TabItem[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#Background, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#Background">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover, RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover, TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover">
+        <Setter Property="Background" Value="{DynamicResource BgHoverBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover /template/ Border#PART_Root, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover /template/ Border#PART_Root, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover /template/ Border#PART_Root, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover /template/ Border#PART_Root, RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover /template/ Border#PART_Root, TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover /template/ Border#PART_Root, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover /template/ Border#PART_Root">
+        <Setter Property="Background" Value="{DynamicResource BgHoverBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover /template/ Border#PART_Border, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover /template/ Border#PART_Border, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover /template/ Border#PART_Border, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover /template/ Border#PART_Border, RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover /template/ Border#PART_Border, TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover /template/ Border#PART_Border, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover /template/ Border#PART_Border">
+        <Setter Property="Background" Value="{DynamicResource BgHoverBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover /template/ Border#PART_LayoutRoot, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover /template/ Border#PART_LayoutRoot, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover /template/ Border#PART_LayoutRoot, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover /template/ Border#PART_LayoutRoot, RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover /template/ Border#PART_LayoutRoot, TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover /template/ Border#PART_LayoutRoot, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover /template/ Border#PART_LayoutRoot">
+        <Setter Property="Background" Value="{DynamicResource BgHoverBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover /template/ Border#Background, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover /template/ Border#Background, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover /template/ Border#Background, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover /template/ Border#Background, RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover /template/ Border#Background, TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover /template/ Border#Background, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover /template/ Border#Background">
+        <Setter Property="Background" Value="{DynamicResource BgHoverBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed, RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed, TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed">
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleHoverBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#PART_Root, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#PART_Root, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#PART_Root, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#PART_Root, RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#PART_Root, TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#PART_Root, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#PART_Root">
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleHoverBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#PART_Border, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#PART_Border, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#PART_Border, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#PART_Border, RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#PART_Border, TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#PART_Border, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#PART_Border">
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleHoverBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#PART_LayoutRoot, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#PART_LayoutRoot, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#PART_LayoutRoot, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#PART_LayoutRoot, RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#PART_LayoutRoot, TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#PART_LayoutRoot, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#PART_LayoutRoot">
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleHoverBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#Background, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#Background, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#Background, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#Background, RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#Background, TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#Background, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:pressed /template/ Border#Background">
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleHoverBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True]:checked, RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True]:checked, TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected">
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked /template/ Border#PART_Root, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked /template/ Border#PART_Root, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked /template/ Border#PART_Root, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True]:checked /template/ Border#PART_Root, RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True]:checked /template/ Border#PART_Root, TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected /template/ Border#PART_Root, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected /template/ Border#PART_Root">
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked /template/ Border#PART_Border, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked /template/ Border#PART_Border, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked /template/ Border#PART_Border, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True]:checked /template/ Border#PART_Border, RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True]:checked /template/ Border#PART_Border, TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected /template/ Border#PART_Border, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected /template/ Border#PART_Border">
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked /template/ Border#PART_LayoutRoot, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked /template/ Border#PART_LayoutRoot, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked /template/ Border#PART_LayoutRoot, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True]:checked /template/ Border#PART_LayoutRoot, RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True]:checked /template/ Border#PART_LayoutRoot, TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected /template/ Border#PART_LayoutRoot, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected /template/ Border#PART_LayoutRoot">
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked /template/ Border#Background, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked /template/ Border#Background, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked /template/ Border#Background, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True]:checked /template/ Border#Background, RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True]:checked /template/ Border#Background, TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected /template/ Border#Background, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected /template/ Border#Background">
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:pointerover, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:pointerover, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:pointerover, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:pointerover, RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:pointerover, TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected:pointerover, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected:pointerover">
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleHoverBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:pointerover /template/ Border#PART_Root, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:pointerover /template/ Border#PART_Root, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:pointerover /template/ Border#PART_Root, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:pointerover /template/ Border#PART_Root, RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:pointerover /template/ Border#PART_Root, TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected:pointerover /template/ Border#PART_Root, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected:pointerover /template/ Border#PART_Root">
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleHoverBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:pointerover /template/ Border#PART_Border, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:pointerover /template/ Border#PART_Border, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:pointerover /template/ Border#PART_Border, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:pointerover /template/ Border#PART_Border, RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:pointerover /template/ Border#PART_Border, TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected:pointerover /template/ Border#PART_Border, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected:pointerover /template/ Border#PART_Border">
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleHoverBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:pointerover /template/ Border#PART_LayoutRoot, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:pointerover /template/ Border#PART_LayoutRoot, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:pointerover /template/ Border#PART_LayoutRoot, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:pointerover /template/ Border#PART_LayoutRoot, RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:pointerover /template/ Border#PART_LayoutRoot, TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected:pointerover /template/ Border#PART_LayoutRoot, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected:pointerover /template/ Border#PART_LayoutRoot">
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleHoverBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:pointerover /template/ Border#Background, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:pointerover /template/ Border#Background, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:pointerover /template/ Border#Background, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:pointerover /template/ Border#Background, RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:pointerover /template/ Border#Background, TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected:pointerover /template/ Border#Background, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected:pointerover /template/ Border#Background">
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleHoverBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:focus, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True]:focus, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True]:focus, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True]:focus, RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True]:focus, TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:focus, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:focus">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:focus /template/ Border#PART_Root, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True]:focus /template/ Border#PART_Root, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True]:focus /template/ Border#PART_Root, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True]:focus /template/ Border#PART_Root, RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True]:focus /template/ Border#PART_Root, TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:focus /template/ Border#PART_Root, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:focus /template/ Border#PART_Root">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:focus /template/ Border#PART_Border, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True]:focus /template/ Border#PART_Border, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True]:focus /template/ Border#PART_Border, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True]:focus /template/ Border#PART_Border, RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True]:focus /template/ Border#PART_Border, TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:focus /template/ Border#PART_Border, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:focus /template/ Border#PART_Border">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:focus /template/ Border#PART_LayoutRoot, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True]:focus /template/ Border#PART_LayoutRoot, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True]:focus /template/ Border#PART_LayoutRoot, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True]:focus /template/ Border#PART_LayoutRoot, RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True]:focus /template/ Border#PART_LayoutRoot, TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:focus /template/ Border#PART_LayoutRoot, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:focus /template/ Border#PART_LayoutRoot">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:focus /template/ Border#Background, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True]:focus /template/ Border#Background, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True]:focus /template/ Border#Background, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True]:focus /template/ Border#Background, RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True]:focus /template/ Border#Background, TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:focus /template/ Border#Background, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:focus /template/ Border#Background">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:focus, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:focus, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:focus, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:focus, RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:focus, TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected:focus, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected:focus">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:focus /template/ Border#PART_Root, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:focus /template/ Border#PART_Root, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:focus /template/ Border#PART_Root, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:focus /template/ Border#PART_Root, RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:focus /template/ Border#PART_Root, TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected:focus /template/ Border#PART_Root, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected:focus /template/ Border#PART_Root">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:focus /template/ Border#PART_Border, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:focus /template/ Border#PART_Border, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:focus /template/ Border#PART_Border, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:focus /template/ Border#PART_Border, RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:focus /template/ Border#PART_Border, TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected:focus /template/ Border#PART_Border, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected:focus /template/ Border#PART_Border">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:focus /template/ Border#PART_LayoutRoot, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:focus /template/ Border#PART_LayoutRoot, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:focus /template/ Border#PART_LayoutRoot, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:focus /template/ Border#PART_LayoutRoot, RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:focus /template/ Border#PART_LayoutRoot, TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected:focus /template/ Border#PART_LayoutRoot, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected:focus /template/ Border#PART_LayoutRoot">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:focus /template/ Border#Background, RadioButton.LogPanelTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:focus /template/ Border#Background, RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:focus /template/ Border#Background, RadioButton.tabHeader[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:focus /template/ Border#Background, RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:focus /template/ Border#Background, TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected:focus /template/ Border#Background, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected:focus /template/ Border#Background">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+    </Style>
+    <Style Selector="TabItem[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ ContentPresenter#PART_ContentPresenter, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    <Style Selector="TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover /template/ ContentPresenter#PART_ContentPresenter, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource BgHoverBrush}"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    <Style Selector="TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected /template/ ContentPresenter#PART_ContentPresenter, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    <Style Selector="TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleHoverBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    <Style Selector="TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:focus /template/ ContentPresenter#PART_ContentPresenter, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:focus /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource BgHoverBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    <Style Selector="TabItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected:focus /template/ ContentPresenter#PART_ContentPresenter, TabStripItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected:focus /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_Indicator, RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked /template/ Border#PART_Indicator">
+        <Setter Property="Opacity" Value="0"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True]:checked TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloNavButton[(appearance|ApplicationAppearance.SakugaActive)=True]:checked PathIcon">
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+    </Style>
+    <!-- Only workbook sheet navigation: ordinary lists and Settings' selected rail are excluded. -->
+    <Style Selector="ListBox.SheetTabs ListBoxItem[(appearance|ApplicationAppearance.SakugaActive)=True] /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+    </Style>
+    <Style Selector="ListBox.SheetTabs ListBoxItem[(appearance|ApplicationAppearance.SakugaActive)=True]:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.SheetTabs ListBoxItem[(appearance|ApplicationAppearance.SakugaActive)=True]:focus /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+    </Style>
+    <!-- Labels retain the base compact type metrics instead of adding italic overhang. -->
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]">
+        <Setter Property="FontStyle" Value="Normal"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True] TextBlock.navLabel">
+        <Setter Property="TextTrimming" Value="None"/>
+        <Setter Property="TextWrapping" Value="NoWrap"/>
+    </Style>
+    <!-- Preserve the 52/48/44 DIP chips; recover one DIP per side for LOCKER's full label. -->
+    <Style Selector="Border.navBand RadioButton.CompactTab[(appearance|ApplicationAppearance.SakugaActive)=True]">
+        <Setter Property="Padding" Value="2,4"/>
+    </Style>
+    <!-- Keyboard focus is a solid accent face, distinct from the tinted selected face. -->
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:focus-visible /template/ Border#PART_Root, RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:checked:focus-visible /template/ Border#PART_Root">
+        <Setter Property="Background" Value="{DynamicResource AccentColorBrush}"/>
+    </Style>
+    <Style Selector="RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]:focus-visible TextBlock.navLabel">
+        <Setter Property="Foreground" Value="{DynamicResource ButtonPrimaryForegroundBrush}"/>
+    </Style>
+
+
+    <!-- Original compact Sakuga navigation. The native template owns each tab's
+         outline and indicator; the surrounding band never paints a moving face. -->
+    <Style Selector="Border.outlinedNavigation RadioButton.TrelloBoardTab[(appearance|ApplicationAppearance.SakugaActive)=True]">
+        <Setter Property="Foreground" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="CornerRadius" Value="8"/>
+        <Setter Property="FocusAdorner" Value="{x:Null}"/>
+        <Setter Property="tabs:SakugaInteraction.Enabled" Value="False"/>
+        <Setter Property="tabs:SakugaWebInteraction.Enabled" Value="False"/>
+        <Setter Property="tabs:SakugaTravel.Selected" Value="False"/>
+        <Style Selector="^ /template/ Border#PART_Root, ^:checked /template/ Border#PART_Root, ^:focus /template/ Border#PART_Root, ^:checked:focus /template/ Border#PART_Root">
+            <Setter Property="BorderBrush" Value="{DynamicResource SakugaInkBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Background" Value="Transparent"/>
+        </Style>
+        <Style Selector="^ /template/ Border#PART_Inner">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+        </Style>
+        <Style Selector="^:pointerover /template/ Border#PART_Inner">
+            <Setter Property="Background" Value="{DynamicResource BgHoverBrush}"/>
+        </Style>
+        <Style Selector="^:pressed /template/ Border#PART_Inner">
+            <Setter Property="Background" Value="{DynamicResource AccentSubtleHoverBrush}"/>
+        </Style>
+        <Style Selector="^:checked /template/ Border#PART_Inner">
+            <Setter Property="Background" Value="{DynamicResource AccentLowOpacityBrush}"/>
+        </Style>
+        <Style Selector="^:checked:pointerover /template/ Border#PART_Inner">
+            <Setter Property="Background" Value="{DynamicResource AccentSubtleHoverBrush}"/>
+        </Style>
+        <Style Selector="^:focus-visible:not(:pressed) /template/ Border#PART_Inner, ^:checked:focus-visible:not(:pressed) /template/ Border#PART_Inner">
+            <Setter Property="Background" Value="{DynamicResource AccentSubtleHoverBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentColorBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+        <Style Selector="^:focus-visible TextBlock.navLabel">
+            <Setter Property="Foreground" Value="{DynamicResource SakugaInkBrush}"/>
+        </Style>
+        <Style Selector="^:checked /template/ Border#PART_Indicator">
+            <Setter Property="Background" Value="{DynamicResource AccentColorBrush}"/>
+            <Setter Property="Height" Value="2"/>
+            <Setter Property="Margin" Value="0,0,0,2"/>
+            <Setter Property="Opacity" Value="1"/>
+        </Style>
+    </Style>
+
+    <!-- Paint is owned by the row; item templates retain native sizing, content and input. -->
+    <!-- Upstream Tabs has no lettering. These owners replace, rather than stack
+         with, the old segmented-click and travel adapters. -->
+    <Style Selector="Border.sakugaTabsRail[(appearance|ApplicationAppearance.SakugaActive)=True] RadioButton">
+        <Setter Property="tabs:SakugaInteraction.Enabled" Value="False"/>
+        <Setter Property="tabs:SakugaWebInteraction.Enabled" Value="False"/>
+    </Style>
+    <Style Selector="Border.sakugaTabsRail[(appearance|ApplicationAppearance.SakugaActive)=True] RadioButton:checked, TabControl[TabStripPlacement=Top][(appearance|ApplicationAppearance.SakugaActive)=True] TabItem:selected">
+        <Setter Property="tabs:SakugaTravel.Selected" Value="False"/>
+    </Style>
+    <Style Selector="Border.sakugaTabsRail">
+        <Setter Property="appearance:ApplicationAppearance.SakugaActive" Value="{DynamicResource SakugaEnabled}"/>
+    </Style>
+    <Style Selector="Border.sakugaTabsRail[(appearance|ApplicationAppearance.SakugaActive)=True], StackPanel.sakugaTabStack">
+        <Setter Property="tabs:SakugaTabChrome.Enabled" Value="{DynamicResource SakugaEnabled}"/>
+        <Setter Property="tabs:SakugaTabChrome.Paper" Value="{DynamicResource SakugaPaperBrush}"/>
+        <Setter Property="tabs:SakugaTabChrome.Ink" Value="{DynamicResource SakugaInkBrush}"/>
+        <Setter Property="tabs:SakugaTabChrome.Shadow" Value="{DynamicResource SakugaShadowBrush}"/>
+        <Setter Property="tabs:SakugaTabChrome.Accent" Value="{DynamicResource AccentColorBrush}"/>
+    </Style>
+    <Style Selector="Border.sakugaTabsRail[(appearance|ApplicationAppearance.SakugaActive)=True] Border.navigationSeparator">
+        <Setter Property="Opacity" Value="0"/>
+    </Style>
+    <!-- Track the cap's higher optical center without remeasuring the italic label
+         or shifting the native hit target on selection. -->
+    <Style Selector="Border.roundedSakugaRail[(appearance|ApplicationAppearance.SakugaActive)=True] RadioButton:checked TextBlock.navLabel">
+        <Setter Property="RenderTransform"><TranslateTransform X="-0.5" Y="-1"/></Setter>
+    </Style>
+    <!-- Semi supplies a blue selection pipe and a full-width header separator.
+         The new rail already owns both lines; leave the template parts in place. -->
+    <Style Selector="TabControl[TabStripPlacement=Top][(appearance|ApplicationAppearance.SakugaActive)=True] /template/ Border#PART_BorderSeparator, TabControl[TabStripPlacement=Top][(appearance|ApplicationAppearance.SakugaActive)=True] TabItem /template/ Border#PART_SelectedPipe, TabControl[TabStripPlacement=Top][(appearance|ApplicationAppearance.SakugaActive)=True] TabItem:selected /template/ Border#PART_SelectedPipe">
+        <Setter Property="Opacity" Value="0"/>
+    </Style>
+    <!-- Keep the same ItemsPresenter host through theme switches: rebuilding an
+         ItemsPanel during selection can reset the native selected tab. Outside
+         Sakuga the host is just the standard horizontal StackPanel. -->
+    <Style Selector="TabControl[TabStripPlacement=Top]">
+        <Setter Property="ItemsPanel"><ItemsPanelTemplate><tabs:SakugaTabStack Classes="sakugaTabStack" Orientation="Horizontal"/></ItemsPanelTemplate></Setter>
+    </Style>
+    <Style Selector="TabControl[TabStripPlacement=Top][(appearance|ApplicationAppearance.SakugaActive)=True]">
+        <Setter Property="tabs:SakugaNativeFeedback.Enabled" Value="False"/>
+    </Style>
+    <Style Selector="Border.sakugaTabsRail[(appearance|ApplicationAppearance.SakugaActive)=True] RadioButton, TabControl[TabStripPlacement=Top][(appearance|ApplicationAppearance.SakugaActive)=True] TabItem">
+        <Setter Property="FocusAdorner" Value="{x:Null}"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{DynamicResource SakugaInkBrush}"/>
+    </Style>
+    <Style Selector="Border.sakugaTabsRail[(appearance|ApplicationAppearance.SakugaActive)=True] RadioButton:checked, Border.sakugaTabsRail[(appearance|ApplicationAppearance.SakugaActive)=True] RadioButton:pointerover, Border.sakugaTabsRail[(appearance|ApplicationAppearance.SakugaActive)=True] RadioButton:pressed, TabControl[TabStripPlacement=Top][(appearance|ApplicationAppearance.SakugaActive)=True] TabItem:selected, TabControl[TabStripPlacement=Top][(appearance|ApplicationAppearance.SakugaActive)=True] TabItem:pointerover">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{DynamicResource SakugaInkBrush}"/>
+    </Style>
+    <Style Selector="Border.sakugaTabsRail[(appearance|ApplicationAppearance.SakugaActive)=True] RadioButton:focus-visible TextBlock.navLabel">
+        <Setter Property="Foreground" Value="{DynamicResource SakugaInkBrush}"/>
+    </Style>
+    <Style Selector="TabControl[TabStripPlacement=Top][(appearance|ApplicationAppearance.SakugaActive)=True] TabItem">
+        <Setter Property="FontStyle" Value="Normal"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="TabControl[TabStripPlacement=Top][(appearance|ApplicationAppearance.SakugaActive)=True] TabItem:selected, TabControl[TabStripPlacement=Top][(appearance|ApplicationAppearance.SakugaActive)=True] TabItem:pointerover, TabControl[TabStripPlacement=Top][(appearance|ApplicationAppearance.SakugaActive)=True] TabItem:selected:pointerover">
+        <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="Border.sakugaTabsRail[(appearance|ApplicationAppearance.SakugaActive)=True] RadioButton /template/ Border, Border.sakugaTabsRail[(appearance|ApplicationAppearance.SakugaActive)=True] RadioButton:pointerover /template/ Border, Border.sakugaTabsRail[(appearance|ApplicationAppearance.SakugaActive)=True] RadioButton:pressed /template/ Border, Border.sakugaTabsRail[(appearance|ApplicationAppearance.SakugaActive)=True] RadioButton:checked /template/ Border, Border.sakugaTabsRail[(appearance|ApplicationAppearance.SakugaActive)=True] RadioButton:checked:pointerover /template/ Border, Border.sakugaTabsRail[(appearance|ApplicationAppearance.SakugaActive)=True] RadioButton:focus /template/ Border, Border.sakugaTabsRail[(appearance|ApplicationAppearance.SakugaActive)=True] RadioButton:checked:focus /template/ Border, Border.sakugaTabsRail[(appearance|ApplicationAppearance.SakugaActive)=True] RadioButton:focus-visible /template/ Border">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+    </Style>
+    <Style Selector="TabControl[TabStripPlacement=Top][(appearance|ApplicationAppearance.SakugaActive)=True] TabItem /template/ Border, TabControl[TabStripPlacement=Top][(appearance|ApplicationAppearance.SakugaActive)=True] TabItem:pointerover /template/ Border, TabControl[TabStripPlacement=Top][(appearance|ApplicationAppearance.SakugaActive)=True] TabItem:pressed /template/ Border, TabControl[TabStripPlacement=Top][(appearance|ApplicationAppearance.SakugaActive)=True] TabItem:selected /template/ Border, TabControl[TabStripPlacement=Top][(appearance|ApplicationAppearance.SakugaActive)=True] TabItem:selected:pointerover /template/ Border, TabControl[TabStripPlacement=Top][(appearance|ApplicationAppearance.SakugaActive)=True] TabItem:focus /template/ Border, TabControl[TabStripPlacement=Top][(appearance|ApplicationAppearance.SakugaActive)=True] TabItem:selected:focus /template/ Border">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+    </Style>
+    <Style Selector="TabControl[TabStripPlacement=Top][(appearance|ApplicationAppearance.SakugaActive)=True] TabItem /template/ Border#PART_LayoutRoot, TabControl[TabStripPlacement=Top][(appearance|ApplicationAppearance.SakugaActive)=True] TabItem:pointerover /template/ Border#PART_LayoutRoot, TabControl[TabStripPlacement=Top][(appearance|ApplicationAppearance.SakugaActive)=True] TabItem:selected /template/ Border#PART_LayoutRoot, TabControl[TabStripPlacement=Top][(appearance|ApplicationAppearance.SakugaActive)=True] TabItem:focus /template/ Border#PART_LayoutRoot, TabControl[TabStripPlacement=Top][(appearance|ApplicationAppearance.SakugaActive)=True] TabItem:selected:focus /template/ Border#PART_LayoutRoot">
+        <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    <Style Selector="TabControl[TabStripPlacement=Top][(appearance|ApplicationAppearance.SakugaActive)=True] TabItem /template/ ContentPresenter#PART_ContentPresenter, TabControl[TabStripPlacement=Top][(appearance|ApplicationAppearance.SakugaActive)=True] TabItem:pointerover /template/ ContentPresenter#PART_ContentPresenter, TabControl[TabStripPlacement=Top][(appearance|ApplicationAppearance.SakugaActive)=True] TabItem:pressed /template/ ContentPresenter#PART_ContentPresenter, TabControl[TabStripPlacement=Top][(appearance|ApplicationAppearance.SakugaActive)=True] TabItem:selected /template/ ContentPresenter#PART_ContentPresenter, TabControl[TabStripPlacement=Top][(appearance|ApplicationAppearance.SakugaActive)=True] TabItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter, TabControl[TabStripPlacement=Top][(appearance|ApplicationAppearance.SakugaActive)=True] TabItem:focus /template/ ContentPresenter#PART_ContentPresenter, TabControl[TabStripPlacement=Top][(appearance|ApplicationAppearance.SakugaActive)=True] TabItem:selected:focus /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+    </Style>
+    <Style Selector="Border.sakugaTabsRail[(appearance|ApplicationAppearance.SakugaActive)=True] RadioButton:pointerover, TabControl[TabStripPlacement=Top][(appearance|ApplicationAppearance.SakugaActive)=True] TabItem:pointerover, ListBox.SheetTabs.sakugaTabsRail ListBoxItem:pointerover">
+        <Setter Property="tabs:SakugaTabChrome.Cue" Value="Hover"/>
+    </Style>
+    <Style Selector="Border.sakugaTabsRail[(appearance|ApplicationAppearance.SakugaActive)=True] RadioButton:pressed, TabControl[TabStripPlacement=Top][(appearance|ApplicationAppearance.SakugaActive)=True] TabItem:pressed, ListBox.SheetTabs.sakugaTabsRail ListBoxItem:pressed">
+        <Setter Property="tabs:SakugaTabChrome.Cue" Value="Press"/>
+    </Style>
+    <Style Selector="Border.sakugaTabsRail[(appearance|ApplicationAppearance.SakugaActive)=True] RadioButton:focus-visible, TabControl[TabStripPlacement=Top][(appearance|ApplicationAppearance.SakugaActive)=True] TabItem:focus-visible, ListBox.SheetTabs.sakugaTabsRail ListBoxItem:focus-visible">
+        <Setter Property="tabs:SakugaTabChrome.Cue" Value="Focus"/>
+    </Style>
+</Styles>

@@ -1,0 +1,10 @@
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:appearance="using:BMachine.UI.Services">
+    <!-- Also included after InAppToast's local semantic styles: local scope outranks
+         application styles. Preserve severity border and icon, queue and text. -->
+    <Style Selector="Border.ToastContainer"><Setter Property="appearance:ApplicationAppearance.SakugaActive" Value="{DynamicResource SakugaEnabled}"/></Style>
+    <Style Selector="Border.ToastContainer[(appearance|ApplicationAppearance.SakugaActive)=True]">
+        <Setter Property="Background" Value="{DynamicResource SakugaPaperBrush}"/>
+        <Setter Property="CornerRadius" Value="{DynamicResource RadiusSm}"/>
+        <Setter Property="BoxShadow" Value="{DynamicResource SakugaButtonShadow}"/>
+    </Style>
+</Styles>

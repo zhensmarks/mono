@@ -16,6 +16,7 @@ using BMachine.UI.Models;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using BMachine.UI.Services;
 
 namespace BMachine.UI.ViewModels;
 
@@ -24,6 +25,33 @@ namespace BMachine.UI.ViewModels;
 /// </summary>
     public partial class BatchViewModel : ObservableObject, IRecipient<FolderDeletedMessage>, IRecipient<OpenMasterBrowserMessage>, IRecipient<MasterPathsChangedMessage>, IRecipient<BatchAddFoldersMessage>, IRecipient<MasterBrowserSyncFromExplorerMessage>
     {
+        private static string WorkflowText(string key, string fallback, params object[] args)
+        {
+            var language = LocalizationRuntime.Current;
+            var text = language?.GetString(key, fallback) ?? fallback;
+            if (args.Length == 0) return text;
+            return string.Format(language?.CurrentLanguage ?? CultureInfo.GetCultureInfo("en-US"), text, args);
+        }
+
+        // Count-specific copy uses WorkflowPluralFormat so one/other wording stays locale-aware.
+        private static string WorkflowCountText(string key, long count, string oneFallback, string otherFallback)
+        {
+            var language = LocalizationRuntime.Current;
+            if (language is not null) return language.FormatCount(key, count);
+            var fallback = count == 1 ? oneFallback : otherFallback;
+            return string.Format(CultureInfo.GetCultureInfo("en-US"), fallback, count);
+        }
+
+        private static string WorkflowPluralFormat(string key, long count, string oneFallback, string otherFallback, params object[] args)
+        {
+            var language = LocalizationRuntime.Current;
+            var category = language?.CurrentLanguage.Name == "id-ID" ? "other" : count == 1 ? "one" : "other";
+            var localizedKey = $"{key}.{category}";
+            var fallback = count == 1 ? oneFallback : otherFallback;
+            if (language is not null) return language.Format(localizedKey, args);
+            return string.Format(CultureInfo.GetCultureInfo("en-US"), fallback, args);
+        }
+
         private readonly IDatabase? _database;
         private readonly Services.IProcessLogService? _logService;
         private readonly BMachine.Core.Platform.IPlatformService _platformService;
@@ -44,9 +72,15 @@ namespace BMachine.UI.ViewModels;
             _database = database;
             _logService = logService;
             _platformService = platformService ?? BMachine.Core.Platform.PlatformServiceFactory.Get();
+            if (database != null) Regular = new ForjaRegulerViewModel(database, this);
 
-            // Initial doc tab + keep the event subscribed for lifetime
-            DocTabs.Add(new DocTabItem { Title = "Redaksi" });
+            // Initial doc tab + keep the event subscribed for lifetime.
+            // Tab pertama langsung ditandai aktif: chip 1 harus ter-highlight
+            // walau panel DOC cuma punya satu tab.
+            var initialDocTab = new DocTabItem { IsActive = true };
+            DocTabs.Add(initialDocTab);
+            _loadedDocTab = initialDocTab;
+            ActiveDocTab = initialDocTab;
             DocTabs.CollectionChanged += (s, e) => OnDocTabsCollectionChanged(e);
 
             // Tab TONE (adjustment layer Photoshop) - simpan > kirim ulang.
@@ -274,7 +308,7 @@ namespace BMachine.UI.ViewModels;
                     var relativePath = GetRelativePathFromMonth(effectivePath);
                     
                     // If folder is "PILIHAN", we point Output to its parent (Project Folder)
-                    if (folderName.Equals("PILIHAN", System.StringComparison.OrdinalIgnoreCase))
+                    if (Services.ForjaRegulerInventory.IsPilihanName(folderName))
                     {
                         relativePath = relativePath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
                         relativePath = Path.GetDirectoryName(relativePath) ?? relativePath;
@@ -288,7 +322,7 @@ namespace BMachine.UI.ViewModels;
                     string displayName; 
                     string outputHeader; 
                     
-                    if (folderName.Equals("PILIHAN", System.StringComparison.OrdinalIgnoreCase))
+                    if (Services.ForjaRegulerInventory.IsPilihanName(folderName))
                     {
                         // Label source = label output (tanpa prefix "...\") agar sejajar dengan kolom OUTPUT
                         displayName = parentName;
@@ -326,6 +360,8 @@ namespace BMachine.UI.ViewModels;
 
         // 3. Atomic Assignment on UI Thread
         SourceFolders = newCollection;
+
+        Regular?.SynchronizeBatchSource(newCollection.FirstOrDefault());
 
         // Koleksi baru = subscription CollectionChanged lama hilang, jadi update manual.
         _hookedRoots.Clear();
@@ -365,7 +401,7 @@ namespace BMachine.UI.ViewModels;
         effectivePath = effectivePath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var folderName = Path.GetFileName(effectivePath);
         var relativePath = GetRelativePathFromMonth(effectivePath);
-        if (folderName.Equals("PILIHAN", StringComparison.OrdinalIgnoreCase))
+        if (Services.ForjaRegulerInventory.IsPilihanName(folderName))
         {
             relativePath = relativePath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             relativePath = Path.GetDirectoryName(relativePath) ?? relativePath;
@@ -373,7 +409,7 @@ namespace BMachine.UI.ViewModels;
         var outputPath = string.IsNullOrEmpty(OutputBasePath) ? "" : Path.Combine(OutputBasePath, relativePath);
         var parentName = new DirectoryInfo(effectivePath).Parent?.Name ?? "";
         string displayName, outputHeader;
-        if (folderName.Equals("PILIHAN", StringComparison.OrdinalIgnoreCase))
+        if (Services.ForjaRegulerInventory.IsPilihanName(folderName))
         {
             // Label source = label output (tanpa prefix "...\") agar sejajar dengan kolom OUTPUT
             displayName = parentName;
@@ -476,7 +512,9 @@ namespace BMachine.UI.ViewModels;
     [RelayCommand]
     private void Clear()
     {
+        foreach (var root in SourceFolders) root.Dispose();
         SourceFolders.Clear();
+        Regular?.SynchronizeBatchSource(null);
         UpdateRootRowVisibility();
         OnPropertyChanged(nameof(HasFolders));
         OnPropertyChanged(nameof(ShowDropZone));
@@ -533,7 +571,14 @@ namespace BMachine.UI.ViewModels;
     public bool IsDocVisible => DocPanelStatePolicy.IsVisibleInPanel(SelectedActivityMode, IsDocFloating);
     public bool IsDocVisibleInline => IsDocVisible;
     /// <summary>Mode 4 = tab TONE (adjustment layer Photoshop).</summary>
-    public bool IsToneVisible => SelectedActivityMode == DocPanelStatePolicy.ToneActivityMode;
+    public bool IsToneVisible => SelectedActivityMode == DocPanelStatePolicy.ToneActivityMode && !IsToneFloating;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsToneVisible))]
+    private bool _isToneFloating;
+
+    [ObservableProperty]
+    private bool _isBatchFloating;
 
     private int _lastNonDocActivityMode;
     private int? _activityModeToRestoreAfterFloatingDoc;
@@ -648,7 +693,7 @@ namespace BMachine.UI.ViewModels;
     public partial class DocTabItem : ObservableObject
     {
         public string Id { get; set; } = Guid.NewGuid().ToString("N");
-        [ObservableProperty] private string _title = "Redaksi";
+        [ObservableProperty] private string _title = WorkflowText("workflowmsg.batch.docTabDefault", "Editorial");
         /// <summary>Nomor urut yang ditampilkan di chip (1, 2, 3, ...).</summary>
         [ObservableProperty] private int _number = 1;
         [ObservableProperty] private string _name = "";
@@ -658,6 +703,9 @@ namespace BMachine.UI.ViewModels;
         [ObservableProperty] private string _logoPath2 = "";
         [ObservableProperty] private Avalonia.Media.Imaging.Bitmap? _logoImage2;
         [ObservableProperty] private bool _showSecondLogo = false;
+        /// <summary>Highlight chip aktif. Dipakai binding Classes.docTabActive supaya
+        /// status aktif tidak bergantung pada timing pembuatan container.</summary>
+        [ObservableProperty] private bool _isActive;
 
         public string NumberText => Number.ToString(CultureInfo.InvariantCulture);
 
@@ -683,6 +731,9 @@ namespace BMachine.UI.ViewModels;
     /// Dipakai untuk menyimpan balik isi field ke tab yang benar saat pindah tab.</summary>
     private DocTabItem? _loadedDocTab;
     private bool _switchingDocTab;
+    /// <summary>True saat koleksi tab sedang dibangun ulang dari restore; auto-select
+    /// ditahan supaya tab tidak "memilih sendiri" di tengah proses.</summary>
+    private bool _isRestoringDocTabs;
 
     private void OnDocTabsCollectionChanged(NotifyCollectionChangedEventArgs e)
     {
@@ -703,10 +754,15 @@ namespace BMachine.UI.ViewModels;
         }
 
         // Kalau tab yang sedang terpakai dihapus, pilih tab pengganti.
-        if (_loadedDocTab != null && !DocTabs.Contains(_loadedDocTab))
-            LoadDocTab(DocTabs.Count > 0 ? DocTabs[0] : null);
-        else if (DocTabs.Count == 0)
-            LoadDocTab(null);
+        // Saat restore, pemilihan ditahan: restore memanggil LoadDocTab sendiri
+        // di akhir, jadi jangan memilih tab di tengah pembangunan koleksi.
+        if (!_isRestoringDocTabs)
+        {
+            if (_loadedDocTab != null && !DocTabs.Contains(_loadedDocTab))
+                LoadDocTab(DocTabs.Count > 0 ? DocTabs[0] : null);
+            else if (DocTabs.Count == 0)
+                LoadDocTab(null);
+        }
 
         OnPropertyChanged(nameof(HasMultipleDocTabs));
         RenumberDocTabs();
@@ -769,9 +825,24 @@ namespace BMachine.UI.ViewModels;
     /// Muat satu tab ke field datar. Isi field yang sekarang disimpan lebih dulu
     /// ke tab yang sedang dimuat (_loadedDocTab), supaya tiap tab punya draf sendiri.
     /// </summary>
+    private void ApplyDocTabActiveFlags(DocTabItem? active)
+    {
+        foreach (var t in DocTabs)
+        {
+            var isActive = ReferenceEquals(t, active);
+            if (t.IsActive != isActive) t.IsActive = isActive;
+        }
+    }
+
     private void LoadDocTab(DocTabItem? target)
     {
-        if (ReferenceEquals(target, _loadedDocTab) && target != null) return;
+        if (ReferenceEquals(target, _loadedDocTab) && target != null)
+        {
+            // Klik chip yang sudah aktif: jangan muat ulang (tidak "loncat"),
+            // cukup rapikan flag highlight supaya tab tunggal tetap ter-highlight.
+            ApplyDocTabActiveFlags(target);
+            return;
+        }
 
         _switchingDocTab = true;
         try
@@ -791,6 +862,7 @@ namespace BMachine.UI.ViewModels;
             // 2. Muat tab tujuan (tab baru = semua kosong).
             _loadedDocTab = target;
             ActiveDocTab = target;
+            ApplyDocTabActiveFlags(target);
 
             SchoolName = target?.Name ?? "";
             SchoolAddress = target?.Address ?? "";
@@ -842,7 +914,7 @@ namespace BMachine.UI.ViewModels;
     private void AddDocTab()
     {
         // Tab baru selalu kosong; draf tab lama sudah disimpan oleh LoadDocTab.
-        var tab = new DocTabItem { Title = $"Redaksi {DocTabs.Count + 1}" };
+        var tab = new DocTabItem { Title = WorkflowText("workflowmsg.batch.docTabNumbered", "Editorial {0}", DocTabs.Count + 1) };
         DocTabs.Add(tab);
         LoadDocTab(tab);
     }
@@ -928,6 +1000,19 @@ namespace BMachine.UI.ViewModels;
         public ToneTabItem()
         {
             Layers.CollectionChanged += (_, _) => RefreshCounters();
+            if (LocalizationRuntime.Current is { } language)
+            {
+                var weak = new WeakReference<ToneTabItem>(this);
+                PropertyChangedEventHandler? handler = null;
+                handler = (sender, _) =>
+                {
+                    if (weak.TryGetTarget(out var item))
+                        item.OnPropertyChanged(nameof(TabTooltip));
+                    else if (sender is INotifyPropertyChanged source && handler is not null)
+                        source.PropertyChanged -= handler;
+                };
+                language.PropertyChanged += handler;
+            }
         }
 
         public string Id { get; set; } = Guid.NewGuid().ToString("N");
@@ -945,11 +1030,16 @@ namespace BMachine.UI.ViewModels;
         {
             get
             {
-                var head = $"{Title} (tone {Number})";
-                if (Layers.Count == 0) return $"{head}\n(masih kosong)";
+                var head = WorkflowText("workflowmsg.batch.toneTabTooltipHeader", "{0} (Tone {1})", Title, Number);
+                if (Layers.Count == 0)
+                    return WorkflowText("workflowmsg.batch.toneTabTooltipEmpty", "{0}\n(empty)", head);
                 var names = Layers.Take(6).Select(l => l.Name);
-                var more = Layers.Count > 6 ? $"\n+{Layers.Count - 6} lagi" : "";
-                return $"{head}\n{Layers.Count} adjustment layer\n" + string.Join("\n", names) + more;
+                var layerCount = WorkflowPluralFormat("workflowmsg.batch.toneTabTooltipLayers", Layers.Count,
+                    "{0} adjustment layer", "{0} adjustment layers", Layers.Count);
+                var more = Layers.Count > 6
+                    ? WorkflowText("workflowmsg.batch.toneTabTooltipMore", "\n+{0} more", Layers.Count - 6)
+                    : "";
+                return $"{head}\n{layerCount}\n" + string.Join("\n", names) + more;
             }
         }
 
@@ -971,7 +1061,7 @@ namespace BMachine.UI.ViewModels;
 
     [ObservableProperty] private ObservableCollection<ToneTabItem> _toneTabs = new();
     [ObservableProperty] private ToneTabItem? _activeToneTab;
-    [ObservableProperty] private string _toneStatusText = "Belum ada data tone.";
+    [ObservableProperty] private string _toneStatusText = WorkflowText("workflowmsg.batch.toneEmpty", "No tone data yet.");
 
     public bool HasToneLayers => ActiveToneTab is { Layers.Count: > 0 };
 
@@ -991,9 +1081,10 @@ namespace BMachine.UI.ViewModels;
         OnPropertyChanged(nameof(HasToneLayers));
         ToneStatusText = ActiveToneTab switch
         {
-            null => "Belum ada data tone.",
-            { Layers.Count: 0 } => "Kosong. Tekan PASTE TONE untuk mengambil adjustment layer.",
-            var t => $"{t.Layers.Count} adjustment layer siap dikirim."
+            null => WorkflowText("workflowmsg.batch.toneEmpty", "No tone data yet."),
+            { Layers.Count: 0 } => WorkflowText("workflowmsg.batch.toneEmptyPrompt", "No adjustment layers yet. Select Paste Tone to capture them from Photoshop."),
+            var t => WorkflowCountText("workflowmsg.batch.toneLayerCount", t.Layers.Count,
+                "{0} adjustment layer ready to send.", "{0} adjustment layers ready to send.")
         };
     }
 
@@ -1170,7 +1261,7 @@ namespace BMachine.UI.ViewModels;
         catch (Exception ex)
         {
             _logService?.AddLog($"[ERROR] PASTE TONE gagal: {ex.Message}");
-            ToneStatusText = $"PASTE TONE gagal: {ex.Message}";
+            ToneStatusText = WorkflowText("workflowmsg.batch.pasteToneFailed", "PASTE TONE failed: {0}", ex.Message);
         }
     }
 
@@ -1182,7 +1273,7 @@ namespace BMachine.UI.ViewModels;
         if (!Process.GetProcessesByName("Photoshop").Any())
         {
             _logService?.AddLog("[WARNING] Photoshop tidak berjalan. Tidak bisa mengambil tone.");
-            ToneStatusText = "Photoshop tidak berjalan.";
+            ToneStatusText = WorkflowText("workflowmsg.batch.photoshopClosed", "Photoshop is not running.");
             return;
         }
 
@@ -1190,7 +1281,7 @@ namespace BMachine.UI.ViewModels;
         if (photoshopExe == null)
         {
             _logService?.AddLog("[ERROR] Exe Photoshop tidak ditemukan. Atur di Settings > Paths.");
-            ToneStatusText = "Exe Photoshop tidak ditemukan (atur di Settings > Paths).";
+            ToneStatusText = WorkflowText("workflowmsg.batch.photoshopMissing", "Photoshop executable not found. Check Settings > Paths.");
             return;
         }
 
@@ -1198,14 +1289,14 @@ namespace BMachine.UI.ViewModels;
         if (scriptPath == null)
         {
             _logService?.AddLog("[ERROR] Script _TONE_GET.jsx tidak ditemukan.");
-            ToneStatusText = "Script _TONE_GET.jsx tidak ditemukan.";
+            ToneStatusText = WorkflowText("workflowmsg.batch.toneScriptMissing", "Required Photoshop script not found: {0}", "_TONE_GET.jsx");
             return;
         }
 
         var capturePath = Path.Combine(ToneFolder(), "tone_capture.json");
         try { if (File.Exists(capturePath)) File.Delete(capturePath); } catch { }
 
-        ToneStatusText = "Mengambil tone dari Photoshop...";
+        ToneStatusText = WorkflowText("workflowmsg.batch.toneLoading", "Reading tone from Photoshop…");
         try
         {
             _platformService.RunJsxInPhotoshop(scriptPath, photoshopExe);
@@ -1213,7 +1304,7 @@ namespace BMachine.UI.ViewModels;
         catch (Exception ex)
         {
             _logService?.AddLog($"[ERROR] Gagal menjalankan Photoshop: {ex.Message}");
-            ToneStatusText = $"Gagal menjalankan Photoshop: {ex.Message}";
+            ToneStatusText = WorkflowText("workflowmsg.batch.toneLaunchFailed", "Could not start Photoshop: {0}", ex.Message);
             return;
         }
 
@@ -1249,7 +1340,7 @@ namespace BMachine.UI.ViewModels;
         if (json == null)
         {
             _logService?.AddLog("[WARNING] Tone tidak terbaca. Pastikan dokumen aktif di Photoshop terbuka.");
-            ToneStatusText = "Gagal membaca tone dari Photoshop.";
+            ToneStatusText = WorkflowText("workflowmsg.batch.toneReadFailed", "Could not read tone from Photoshop. Make sure a document is open.");
             return;
         }
 
@@ -1259,11 +1350,11 @@ namespace BMachine.UI.ViewModels;
         {
             var msg = error switch
             {
-                "no-document" => "Tidak ada dokumen terbuka di Photoshop.",
-                "no-layer" or "no-adjustment" or "no-adjustment-key" => "Tidak ada layer di dokumen aktif yang bisa direkam.",
-                _ when error.StartsWith("cache-create-failed", StringComparison.Ordinal) => $"Gagal membuat cache TONE: {error}",
-                _ when error.StartsWith("cache-save-failed", StringComparison.Ordinal) => $"Gagal menyimpan cache TONE: {error}",
-                _ => $"Photoshop gagal membaca layer: {error}"
+                "no-document" => WorkflowText("workflowmsg.batch.toneNoDocument", "No document is open in Photoshop."),
+                "no-layer" or "no-adjustment" or "no-adjustment-key" => WorkflowText("workflowmsg.batch.toneNoUsableLayers", "The active document has no layers that can be captured."),
+                _ when error.StartsWith("cache-create-failed", StringComparison.Ordinal) => WorkflowText("workflowmsg.batch.toneCacheCreateFailed", "Could not create the TONE cache: {0}", error),
+                _ when error.StartsWith("cache-save-failed", StringComparison.Ordinal) => WorkflowText("workflowmsg.batch.toneCacheSaveFailed", "Could not save the TONE cache: {0}", error),
+                _ => WorkflowText("workflowmsg.batch.toneReadFailureDetails", "Photoshop could not read the layers: {0}", error)
             };
             _logService?.AddLog($"[WARNING] {msg}");
             ToneStatusText = msg;
@@ -1277,15 +1368,20 @@ namespace BMachine.UI.ViewModels;
 
         if (layers.Count == 0)
         {
-            _logService?.AddLog("[WARNING] Tidak ada layer yang direkam.");
-            ToneStatusText = "Tidak ada layer yang direkam.";
+            _logService?.AddLog("[WARNING] " + WorkflowText("workflowmsg.batch.toneNoLayers", "No adjustment layers were captured."));
+            ToneStatusText = WorkflowText("workflowmsg.batch.toneNoLayers", "No adjustment layers were captured.");
         }
         else
         {
-            var label = string.IsNullOrWhiteSpace(source) ? "dokumen aktif" : source;
-            var scope = mode == "selection" ? "layer pilihan" : "semua layer";
-            _logService?.AddLog($"[INFO] Tone di-paste dari {label}: {layers.Count} layer ({scope}).");
-            ToneStatusText = $"{layers.Count} layer {scope} diambil dari {label}.";
+            var label = string.IsNullOrWhiteSpace(source)
+                ? WorkflowText("workflowmsg.batch.activeDocument", "the active document")
+                : source;
+            var scope = mode == "selection"
+                ? WorkflowText("workflowmsg.batch.toneScope.selection", "selected layers")
+                : WorkflowText("workflowmsg.batch.toneScope.all", "all layers");
+            var captured = WorkflowText("workflowmsg.batch.toneCaptured", "Captured {0} {1} from {2}.", layers.Count, scope, label);
+            _logService?.AddLog("[INFO] " + captured);
+            ToneStatusText = captured;
         }
 
         SaveToneDataAsync();
@@ -1306,7 +1402,7 @@ namespace BMachine.UI.ViewModels;
         catch (Exception ex)
         {
             _logService?.AddLog($"[ERROR] SEND TONE gagal: {ex.Message}");
-            ToneStatusText = $"SEND TONE gagal: {ex.Message}";
+            ToneStatusText = WorkflowText("workflowmsg.batch.sendToneFailed", "SEND TONE failed: {0}", ex.Message);
         }
     }
 
@@ -1316,14 +1412,14 @@ namespace BMachine.UI.ViewModels;
         if (tab == null || tab.Layers.Count == 0)
         {
             _logService?.AddLog("[WARNING] Tab TONE masih kosong. Tekan PASTE TONE dulu.");
-            ToneStatusText = "Tab tone kosong.";
+            ToneStatusText = WorkflowText("workflowmsg.batch.toneTabEmpty", "The TONE tab is empty. Select Paste Tone first.");
             return;
         }
 
         if (!Process.GetProcessesByName("Photoshop").Any())
         {
             _logService?.AddLog("[WARNING] Photoshop tidak berjalan. Tidak bisa mengirim tone.");
-            ToneStatusText = "Photoshop tidak berjalan.";
+            ToneStatusText = WorkflowText("workflowmsg.batch.photoshopClosed", "Photoshop is not running.");
             return;
         }
 
@@ -1331,7 +1427,7 @@ namespace BMachine.UI.ViewModels;
         if (photoshopExe == null)
         {
             _logService?.AddLog("[ERROR] Exe Photoshop tidak ditemukan. Atur di Settings > Paths.");
-            ToneStatusText = "Exe Photoshop tidak ditemukan (atur di Settings > Paths).";
+            ToneStatusText = WorkflowText("workflowmsg.batch.photoshopMissing", "Photoshop executable not found. Check Settings > Paths.");
             return;
         }
 
@@ -1339,7 +1435,7 @@ namespace BMachine.UI.ViewModels;
         if (scriptPath == null)
         {
             _logService?.AddLog("[ERROR] Script _TONE_SEND.jsx tidak ditemukan.");
-            ToneStatusText = "Script _TONE_SEND.jsx tidak ditemukan.";
+            ToneStatusText = WorkflowText("workflowmsg.batch.toneScriptMissing", "Required Photoshop script not found: {0}", "_TONE_SEND.jsx");
             return;
         }
 
@@ -1350,7 +1446,7 @@ namespace BMachine.UI.ViewModels;
         var resultPath = Path.Combine(ToneFolder(), "tone_send.json");
         try { if (File.Exists(resultPath)) File.Delete(resultPath); } catch { }
 
-        ToneStatusText = "Mengirim tone ke Photoshop...";
+        ToneStatusText = WorkflowText("workflowmsg.batch.toneSending", "Sending tone to Photoshop…");
         try
         {
             _platformService.RunJsxInPhotoshop(scriptPath, photoshopExe);
@@ -1358,7 +1454,7 @@ namespace BMachine.UI.ViewModels;
         catch (Exception ex)
         {
             _logService?.AddLog($"[ERROR] Gagal menjalankan Photoshop: {ex.Message}");
-            ToneStatusText = $"Gagal menjalankan Photoshop: {ex.Message}";
+            ToneStatusText = WorkflowText("workflowmsg.batch.toneLaunchFailed", "Could not start Photoshop: {0}", ex.Message);
             return;
         }
 
@@ -1384,7 +1480,7 @@ namespace BMachine.UI.ViewModels;
         if (sendJson == null)
         {
             _logService?.AddLog("[WARNING] SEND TONE: hasil dari Photoshop tidak terbaca.");
-            ToneStatusText = "Hasil SEND TONE tidak terbaca. Cek dokumen aktif di Photoshop.";
+            ToneStatusText = WorkflowText("workflowmsg.batch.toneSendResultUnreadable", "Could not read the SEND TONE result. Check the active Photoshop document.");
             return;
         }
 
@@ -1402,7 +1498,7 @@ namespace BMachine.UI.ViewModels;
         catch (Exception ex)
         {
             _logService?.AddLog($"[WARNING] SEND TONE: JSON tidak valid ({ex.Message}).");
-            ToneStatusText = "Hasil SEND TONE tidak valid.";
+            ToneStatusText = WorkflowText("workflowmsg.batch.toneResultInvalid", "The SEND TONE result is invalid.");
             return;
         }
 
@@ -1410,23 +1506,28 @@ namespace BMachine.UI.ViewModels;
         {
             var msg = sendError switch
             {
-                "no-document" => "Tidak ada dokumen aktif di Photoshop.",
-                "no-cache" => "Cache TONE belum ada. Tekan PASTE TONE dulu.",
-                "cache-empty" => "Cache TONE tidak berisi layer.",
-                "keep-empty" => "Semua layer sudah dihapus dari tab TONE.",
-                _ when sendError.StartsWith("cache-open-failed", StringComparison.Ordinal) => $"Gagal membuka cache TONE: {sendError}",
-                _ => $"SEND TONE gagal: {sendError}"
+                "no-document" => WorkflowText("workflowmsg.batch.toneNoDocument", "No document is open in Photoshop."),
+                "no-cache" => WorkflowText("workflowmsg.batch.toneNoCache", "No TONE cache is available. Select Paste Tone first."),
+                "cache-empty" => WorkflowText("workflowmsg.batch.toneCacheEmpty", "The TONE cache contains no layers."),
+                "keep-empty" => WorkflowText("workflowmsg.batch.toneKeepEmpty", "All layers have been removed from the TONE tab."),
+                _ when sendError.StartsWith("cache-open-failed", StringComparison.Ordinal) => WorkflowText("workflowmsg.batch.toneCacheOpenFailed", "Could not open the TONE cache: {0}", sendError),
+                _ => WorkflowText("workflowmsg.batch.sendToneFailureDetails", "SEND TONE failed: {0}", sendError)
             };
             _logService?.AddLog($"[WARNING] {msg}");
             ToneStatusText = msg;
             return;
         }
 
-        var targetLabel = string.IsNullOrWhiteSpace(sendTarget) ? "dokumen aktif" : sendTarget;
-        _logService?.AddLog($"[INFO] Tone dikirim ke {targetLabel}: {applied}/{total} layer.");
-        ToneStatusText = applied == total
-            ? $"{applied} layer dikirim ke {targetLabel}."
-            : $"{applied} dari {total} layer terkirim ke {targetLabel}.";
+        var targetLabel = string.IsNullOrWhiteSpace(sendTarget)
+            ? WorkflowText("workflowmsg.batch.activeDocument", "the active document")
+            : sendTarget;
+        var result = applied == total
+            ? WorkflowPluralFormat("workflowmsg.batch.toneSentComplete", applied,
+                "Sent {0} layer to {1}.", "Sent {0} layers to {1}.", applied, targetLabel)
+            : WorkflowPluralFormat("workflowmsg.batch.toneSentPartial", applied,
+                "Sent {0} of {1} layers to {2}.", "Sent {0} of {1} layers to {2}.", applied, total, targetLabel);
+        _logService?.AddLog("[INFO] " + result);
+        ToneStatusText = result;
     }
 
     private static string JsonEscape(string? value)
@@ -1843,11 +1944,12 @@ namespace BMachine.UI.ViewModels;
             var tabsJson = await _database.GetAsync<string>("Doc.Tabs");
             var restored = LoadDocTabsFromJson(tabsJson);
 
+            _isRestoringDocTabs = true;
             DocTabs.Clear();
             foreach (var t in restored)
                 DocTabs.Add(t);
             if (DocTabs.Count == 0)
-                DocTabs.Add(new DocTabItem { Title = "Redaksi" });
+                DocTabs.Add(new DocTabItem());
 
             var legacyTab = DocTabs[0];
 
@@ -1905,6 +2007,7 @@ namespace BMachine.UI.ViewModels;
         }
         finally
         {
+            _isRestoringDocTabs = false;
             _isLoadingDoc = false;
         }
 
@@ -1933,7 +2036,7 @@ namespace BMachine.UI.ViewModels;
                     Title = (el.TryGetProperty("Title", out var t) || el.TryGetProperty("title", out t))
                             && t.ValueKind == System.Text.Json.JsonValueKind.String
                         ? t.GetString() ?? ""
-                        : "Redaksi",
+                        : WorkflowText("workflowmsg.batch.docTabDefault", "Editorial"),
                     Name = el.TryGetProperty("name", out var n) && n.ValueKind == System.Text.Json.JsonValueKind.String ? n.GetString() ?? "" : "",
                     Address = el.TryGetProperty("address", out var a) && a.ValueKind == System.Text.Json.JsonValueKind.String ? a.GetString() ?? "" : "",
                     LogoPath = el.TryGetProperty("logoPath", out var l) && l.ValueKind == System.Text.Json.JsonValueKind.String ? l.GetString() ?? "" : "",
@@ -2424,7 +2527,7 @@ if ($img -ne $null) {{
         System.Diagnostics.Debug.WriteLine($"[MasterGrid] LoadMasterNodes called filter='{filter}' IsMasterVisible={IsMasterVisible}");
         if (IsBusy) return;
         IsBusy = true;
-        BusyMessage = "Loading Master Browser...";
+        BusyMessage = WorkflowText("workflowmsg.batch.loadingMaster", "Loading Master Browser…");
 
         try
         {
@@ -2524,7 +2627,7 @@ if ($img -ne $null) {{
     {
         if (IsBusy) return;
         IsBusy = true;
-        BusyMessage = "Loading Photoshop Browser...";
+        BusyMessage = WorkflowText("workflowmsg.batch.loadingPhotoshop", "Loading Photoshop Browser…");
 
         try
         {
@@ -2932,7 +3035,7 @@ if ($img -ne $null) {{
         try
         {
              // Copy in background
-             BusyMessage = $"Copying {item.Name}...";
+             BusyMessage = WorkflowText("workflowmsg.batch.copying", "Copying {0}…", item.Name);
              IsBusy = true;
              
              await Task.Run(() => File.Copy(source, dest));
@@ -2981,7 +3084,7 @@ if ($img -ne $null) {{
         if (item.IsDirectory) return;
         
         IsBusy = true;
-        BusyMessage = $"Placement {item.Name}..."; // "Placement" sounds cool? Or "Placing..."
+        BusyMessage = WorkflowText("workflowmsg.batch.placing", "Placing {0}…", item.Name);
         
         try
         {
@@ -3945,7 +4048,7 @@ if ($img -ne $null) {{
 
         var folders = await topLevel.StorageProvider.OpenFolderPickerAsync(new Avalonia.Platform.Storage.FolderPickerOpenOptions
         {
-            Title = "Select Master Template Folder",
+            Title = WorkflowText("workflowmsg.batch.selectMasterTemplateFolder", "Select Master Template Folder"),
             AllowMultiple = false
         });
 
@@ -3968,7 +4071,7 @@ if ($img -ne $null) {{
     private bool _isFolderOverlayVisible = false;
 
     [ObservableProperty]
-    private string _folderOverlayTitle = "New Folder";
+    private string _folderOverlayTitle = WorkflowText("workflowmsg.batch.newFolder", "New Folder");
 
     [ObservableProperty]
     private string _folderOverlayType = "Source";
@@ -3994,11 +4097,13 @@ if ($img -ne $null) {{
     private void OpenFolderOverlay(string type)
     {
         FolderOverlayType = type;
-        FolderOverlayTitle = type.Equals("Source", StringComparison.OrdinalIgnoreCase) ? "New Source Folder" : "New Output Folder";
+        FolderOverlayTitle = type.Equals("Source", StringComparison.OrdinalIgnoreCase)
+            ? WorkflowText("workflowmsg.batch.newSourceFolder", "New Source Folder")
+            : WorkflowText("workflowmsg.batch.newOutputFolder", "New Output Folder");
         FolderOverlayGridColumn = type.Equals("Source", StringComparison.OrdinalIgnoreCase) ? 0 : 1;
         FolderOverlayDescription = type.Equals("Source", StringComparison.OrdinalIgnoreCase)
-            ? "Create inside the selected Source / Input folder."
-            : "Create inside the current Output / Master destination.";
+            ? WorkflowText("workflowmsg.batch.folderSourceDescription", "Create inside the selected Source / Input folder.")
+            : WorkflowText("workflowmsg.batch.folderOutputDescription", "Create inside the current Output / Master destination.");
         NewFolderName = "";
         IsFolderTemplatesVisible = false;
         SetFolderOverlayStatus("");
@@ -4039,7 +4144,7 @@ if ($img -ne $null) {{
     {
         if (string.IsNullOrWhiteSpace(NewFolderName))
         {
-            SetFolderOverlayStatus("Enter a folder name before saving a template.");
+            SetFolderOverlayStatus(WorkflowText("workflowmsg.batch.folderTemplateNameRequired", "Enter a folder name before saving a template."));
             return;
         }
 
@@ -4048,10 +4153,10 @@ if ($img -ne $null) {{
         {
             FolderTemplates.Add(t);
             await SaveFolderTemplatesAsync();
-            SetFolderOverlayStatus("Template saved.");
+            SetFolderOverlayStatus(WorkflowText("workflowmsg.batch.folderTemplateSaved", "Template saved."));
         }
         else
-            SetFolderOverlayStatus("That template is already saved.");
+            SetFolderOverlayStatus(WorkflowText("workflowmsg.batch.folderTemplateExists", "That template is already saved."));
     }
 
     [RelayCommand]
@@ -4111,7 +4216,7 @@ if ($img -ne $null) {{
     {
         if (string.IsNullOrWhiteSpace(NewFolderName))
         {
-            SetFolderOverlayStatus("Enter a folder name to continue.");
+            SetFolderOverlayStatus(WorkflowText("workflowmsg.batch.folderNameRequired", "Enter a folder name to continue."));
             return;
         }
 
@@ -4153,7 +4258,7 @@ if ($img -ne $null) {{
         if (string.IsNullOrEmpty(targetPath))
         {
             _logService?.AddLog("[WARNING] Cannot create folder: Target path not found.");
-            SetFolderOverlayStatus("No destination folder is available for this batch.");
+            SetFolderOverlayStatus(WorkflowText("workflowmsg.batch.folderDestinationMissing", "No destination folder is available for this batch."));
             return;
         }
         
@@ -4187,13 +4292,13 @@ if ($img -ne $null) {{
             else
             {
                  _logService?.AddLog($"[WARNING] Folder already exists: {NewFolderName}");
-                 SetFolderOverlayStatus("A folder with that name already exists.");
+                 SetFolderOverlayStatus(WorkflowText("workflowmsg.batch.folderAlreadyExists", "A folder with that name already exists."));
             }
         }
         catch (Exception ex)
         {
             _logService?.AddLog($"[ERROR] Failed to create folder: {ex.Message}");
-            SetFolderOverlayStatus($"Could not create folder: {ex.Message}");
+            SetFolderOverlayStatus(WorkflowText("workflowmsg.batch.folderCreateFailed", "Could not create the folder: {0}", ex.Message));
         }
     }
 
@@ -4205,7 +4310,9 @@ if ($img -ne $null) {{
     {
         if (_database != null)
         {
-            OutputBasePath = await _database.GetAsync<string>("Configs.Master.LocalOutput") ?? "";
+            OutputBasePath = await _database.GetAsync<string>("Paths.LocalOutput")
+                ?? await _database.GetAsync<string>("Configs.Master.LocalOutput") ?? "";
+            if (Regular != null) await Regular.RefreshWorkingSetCommand.ExecuteAsync(null);
             MasterTemplatePath = await _database.GetAsync<string>("Configs.Master.LastTemplatePath") ?? "";
             
             // Load custom scripts path
@@ -4232,7 +4339,7 @@ if ($img -ne $null) {{
 
         var folders = await topLevel.StorageProvider.OpenFolderPickerAsync(new Avalonia.Platform.Storage.FolderPickerOpenOptions
         {
-            Title = "Select Scripts Root Folder",
+            Title = WorkflowText("workflowmsg.batch.selectScriptsRootFolder", "Select Scripts Root Folder"),
             AllowMultiple = false
         });
 

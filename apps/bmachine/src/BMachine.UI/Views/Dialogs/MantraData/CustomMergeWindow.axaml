@@ -1,8 +1,9 @@
 <local:MantraDialogBase xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="using:BMachine.UI.Views.Dialogs.MantraData"
+        xmlns:loc="using:BMachine.UI.Localization"
         x:Class="BMachine.UI.Views.Dialogs.MantraData.CustomMergeWindow"
-        Title="Gabung Kolom"
+        Title="{loc:Loc Key=dialogs.merge.title}"
         Width="520" Height="560"
         MinWidth="480" MinHeight="520"
         CanResize="False"
@@ -42,8 +43,8 @@
         <Grid RowDefinitions="Auto, *, Auto">
             <!-- Header -->
             <StackPanel Grid.Row="0" Margin="0,0,0,14">
-                <TextBlock Text="Gabung Kolom" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                <TextBlock Text="Pilih kolom dan format gabungan data secara instan." FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,4,0,0"/>
+                <TextBlock Text="{loc:Loc Key=dialogs.merge.title}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                <TextBlock Text="{loc:Loc Key=dialogs.merge.help}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,4,0,0"/>
             </StackPanel>
 
             <!-- Scrollable Content -->
@@ -51,7 +52,7 @@
                 <StackPanel Spacing="12">
                     <!-- 1. Kolom Terpilih -->
                     <StackPanel Spacing="6">
-                        <TextBlock Text="Kolom yang digabung:" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        <TextBlock Text="{loc:Loc Key=dialogs.merge.selectedColumns}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}"/>
                         <Border Background="{DynamicResource BgInputBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Padding="8,6">
                             <WrapPanel x:Name="PanelSelectedColumns" VerticalAlignment="Center"/>
                         </Border>
@@ -59,26 +60,26 @@
 
                     <!-- 2. Pilihan Format -->
                     <StackPanel Spacing="6">
-                        <TextBlock Text="Pilihan Format:" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        <TextBlock Text="{loc:Loc Key=dialogs.merge.format}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}"/>
                         <UniformGrid Columns="3">
-                            <RadioButton x:Name="RbSpace" Content="Spasi (A B)" Margin="0,0,6,8"
+                            <RadioButton x:Name="RbSpace" Content="{loc:Loc Key=dialogs.merge.space}" Margin="0,0,6,8"
                                          IsCheckedChanged="OnPresetChanged" IsChecked="True" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12"/>
-                            <RadioButton x:Name="RbBracket" Content="Kurung A (B)" Margin="0,0,6,8"
+                            <RadioButton x:Name="RbBracket" Content="{loc:Loc Key=dialogs.merge.parentheses}" Margin="0,0,6,8"
                                          IsCheckedChanged="OnPresetChanged" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12"/>
-                            <RadioButton x:Name="RbComma" Content="Koma (A, B)" Margin="0,0,0,8"
+                            <RadioButton x:Name="RbComma" Content="{loc:Loc Key=dialogs.merge.comma}" Margin="0,0,0,8"
                                          IsCheckedChanged="OnPresetChanged" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12"/>
-                            <RadioButton x:Name="RbPipe" Content="Pipa (A | B)" Margin="0,0,6,0"
+                            <RadioButton x:Name="RbPipe" Content="{loc:Loc Key=dialogs.merge.pipe}" Margin="0,0,6,0"
                                          IsCheckedChanged="OnPresetChanged" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12"/>
-                            <RadioButton x:Name="RbNewline" Content="Baris Baru" Margin="0,0,6,0"
+                            <RadioButton x:Name="RbNewline" Content="{loc:Loc Key=dialogs.merge.newLine}" Margin="0,0,6,0"
                                          IsCheckedChanged="OnPresetChanged" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12"/>
-                            <RadioButton x:Name="RbCustom" Content="Custom..." Margin="0,0,0,0"
+                            <RadioButton x:Name="RbCustom" Content="{loc:Loc Key=dialogs.merge.custom}" Margin="0,0,0,0"
                                          IsCheckedChanged="OnPresetChanged" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12"/>
                         </UniformGrid>
                     </StackPanel>
 
                     <!-- Custom Separator box -->
                     <Grid x:Name="PanelCustomSep" ColumnDefinitions="Auto, *" IsVisible="False" Margin="0,2,0,0">
-                        <TextBlock Grid.Column="0" Text="Karakter Pemisah:" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,10,0"/>
+                        <TextBlock Grid.Column="0" Text="{loc:Loc Key=dialogs.merge.separator}" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,10,0"/>
                         <TextBox x:Name="TxtCustomSep" Grid.Column="1" Height="32" FontSize="12" VerticalContentAlignment="Center"
                                  TextChanged="OnCustomSepChanged" Background="{DynamicResource BgInputBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}"
                                  CornerRadius="{DynamicResource RadiusSm}" Padding="10,0"/>
@@ -86,7 +87,7 @@
 
                     <!-- 3. Nama Kolom Hasil -->
                     <StackPanel Spacing="6">
-                        <TextBlock Text="Nama Kolom Hasil:" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        <TextBlock Text="{loc:Loc Key=dialogs.merge.resultColumn}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}"/>
                         <TextBox x:Name="TxtNewColName" Height="34" FontSize="12.5" VerticalContentAlignment="Center"
                                  Background="{DynamicResource BgInputBrush}" Foreground="{DynamicResource TextPrimaryBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" CornerRadius="{DynamicResource RadiusSm}" Padding="10,0"/>
                     </StackPanel>
@@ -94,21 +95,21 @@
                     <!-- 4. Pratinjau Baris 1 -->
                     <Border Background="{DynamicResource BgInputBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Padding="12,8">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <TextBlock Text="Hasil Baris 1:" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/>
+                            <TextBlock Text="{loc:Loc Key=dialogs.merge.previewRow}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"/>
                             <TextBlock x:Name="TxtPreview" Text="—" FontSize="12" FontWeight="SemiBold" Foreground="#38BDF8" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                     </Border>
 
                     <!-- 5. Opsi Hapus Kolom Asal -->
-                    <CheckBox x:Name="ChkDeleteSource" Content="Hapus kolom asal setelah digabung"
+                    <CheckBox x:Name="ChkDeleteSource" Content="{loc:Loc Key=dialogs.merge.deleteSources}"
                               IsChecked="True" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
                 </StackPanel>
             </ScrollViewer>
 
             <!-- Action Buttons -->
             <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,16,0,0">
-                <Button Classes="Muted" Content="Batal" MinWidth="90" Click="OnCancelClick"/>
-                <Button Classes="Action" Content="Gabung Sekarang" MinWidth="150" Click="OnMergeClick"/>
+                <Button Classes="Muted" Content="{loc:Loc Key=dialogs.common.cancel}" MinWidth="90" Click="OnCancelClick"/>
+                <Button Classes="Action" Content="{loc:Loc Key=dialogs.merge.mergeNow}" MinWidth="150" Click="OnMergeClick"/>
             </StackPanel>
         </Grid>
     </Border>

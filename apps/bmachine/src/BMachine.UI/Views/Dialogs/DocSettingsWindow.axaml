@@ -1,10 +1,11 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="using:BMachine.UI.Localization"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d" d:DesignWidth="520" d:DesignHeight="520"
         x:Class="BMachine.UI.Views.Dialogs.DocSettingsWindow"
-        Title="Pengaturan DOC"
+        Title="{loc:Loc Key=platformui.docTitle}"
         Width="520" Height="540"
         MinWidth="440" MinHeight="420"
         WindowStartupLocation="CenterOwner"
@@ -102,7 +103,7 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <TextBlock Grid.Column="0" Text="PENGATURAN DOC"
+                <TextBlock Grid.Column="0" Text="{loc:Loc Key=platformui.docTitleCaps}"
                            VerticalAlignment="Center" Margin="16,0,0,0" FontWeight="SemiBold"
                            FontSize="12" LetterSpacing="1"
                            Foreground="{DynamicResource TextSecondaryBrush}" IsHitTestVisible="False"/>
@@ -119,40 +120,40 @@
                     <StackPanel Spacing="14">
 
                         <StackPanel Spacing="4">
-                            <TextBlock Text="Teks Sumber yang Dicari" FontSize="16" FontWeight="SemiBold"
+                            <TextBlock Text="{loc:Loc Key=platformui.docSourceHeading}" FontSize="16" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}"/>
                             <TextBlock Classes="Hint"
-                                       Text="Tentukan teks asli (placeholder) yang ada di dalam PSD. Saat Anda mengirim Nama/Alamat dari tab DOC ke Photoshop, hanya layer yang teksnya cocok dengan daftar di bawah ini yang akan diganti. Isi satu teks per baris."/>
+                                       Text="{loc:Loc Key=platformui.docSourceHint}"/>
                         </StackPanel>
 
                         <!-- NAMA -->
                         <StackPanel Spacing="6">
-                            <TextBlock Classes="FieldLabel" Text="Teks Nama (placeholder)"/>
+                            <TextBlock Classes="FieldLabel" Text="{loc:Loc Key=platformui.docNamePlaceholder}"/>
                             <TextBox x:Name="TxtNameSources" Height="84"
                                      AcceptsReturn="True" TextWrapping="Wrap"
                                      ScrollViewer.VerticalScrollBarVisibility="Auto"
                                      Watermark="TK DELAPAN MATA AIR"/>
                             <TextBlock Classes="Hint"
-                                       Text="Contoh: TK DELAPAN MATA AIR. Pencocokan mengabaikan besar/kecil huruf dan spasi berlebih."/>
+                                       Text="{loc:Loc Key=platformui.docNameHint}"/>
                         </StackPanel>
 
                         <!-- ALAMAT -->
                         <StackPanel Spacing="6">
-                            <TextBlock Classes="FieldLabel" Text="Teks Alamat (placeholder)"/>
+                            <TextBlock Classes="FieldLabel" Text="{loc:Loc Key=platformui.docAddressPlaceholder}"/>
                             <TextBox x:Name="TxtAddressSources" Height="110"
                                      AcceptsReturn="True" TextWrapping="Wrap"
                                      ScrollViewer.VerticalScrollBarVisibility="Auto"
                                      Watermark="JL. SARI ENDAH NO. 7A GEGERKALONG HILIR BANDUNG"/>
                             <TextBlock Classes="Hint"
-                                       Text="Bisa lebih dari satu baris jika template PSD memakai variasi alamat yang berbeda. Satu variasi per baris."/>
+                                       Text="{loc:Loc Key=platformui.docAddressHint}"/>
                         </StackPanel>
 
                         <Border Background="#10181F26" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1"
                                 CornerRadius="{DynamicResource RadiusSm}" Padding="12,10">
                             <StackPanel Spacing="3">
-                                <TextBlock Classes="FieldLabel" Text="Catatan"/>
+                                <TextBlock Classes="FieldLabel" Text="{loc:Loc Key=platformui.note}"/>
                                 <TextBlock Classes="Hint"
-                                           Text="Jika daftar dibiarkan kosong, penggantian teks untuk field tersebut tidak akan dijalankan. Tekan &quot;Default&quot; untuk mengembalikan daftar bawaan."/>
+                                           Text="{loc:Loc Key=platformui.docEmptyHint}"/>
                             </StackPanel>
                         </Border>
 
@@ -161,15 +162,15 @@
 
                 <!-- ═══ FOOTER ═══ -->
                 <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,14,0,0">
-                    <Button Grid.Column="0" Classes="Muted" Content="Default" Click="OnResetDefaultClick"
-                            ToolTip.Tip="Kembalikan daftar teks sumber ke bawaan"/>
+                    <Button Grid.Column="0" Classes="Muted" Content="{loc:Loc Key=platformui.resetDefaults}" Click="OnResetDefaultClick"
+                            ToolTip.Tip="{loc:Loc Key=platformui.docResetTip}"/>
 
                     <TextBlock x:Name="StatusText" Grid.Column="1" Text=""
                                Foreground="{DynamicResource StatusInfoBrush}" FontSize="11.5" VerticalAlignment="Center"
                                TextWrapping="Wrap" Margin="12,0"/>
 
-                    <Button Grid.Column="2" Classes="Muted" Content="Batal" MinWidth="90" Click="OnCancelClick"/>
-                    <Button Grid.Column="3" Classes="Action" Content="Simpan" MinWidth="100"
+                    <Button Grid.Column="2" Classes="Muted" Content="{loc:Loc Key=platformui.cancel}" MinWidth="90" Click="OnCancelClick"/>
+                    <Button Grid.Column="3" Classes="Action" Content="{loc:Loc Key=platformui.save}" MinWidth="100"
                             Margin="10,0,0,0" Click="OnSaveClick"/>
                 </Grid>
             </Grid>

@@ -53,7 +53,8 @@ public class LocalUpdateTests : IDisposable
         var (info, status) = await LocalUpdateService.CheckAsync(_folder, allowFallback: false);
 
         Assert.False(info.IsUpdateAvailable);
-        Assert.Contains("terbaru", status);
+        Assert.True(status.Contains("up to date", StringComparison.OrdinalIgnoreCase)
+            || status.Contains("terbaru", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

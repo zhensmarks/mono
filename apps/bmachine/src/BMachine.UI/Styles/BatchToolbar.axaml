@@ -1,0 +1,47 @@
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Only the Batch footer and Folder Reguler search row import this contract.
+         Do not inherit docTool's fixed minimum/padding or its NavXs/NavSm sizes. -->
+    <Style Selector="Button.batchTool">
+        <Setter Property="Width" Value="{DynamicResource DensityIconBtn}"/>
+        <Setter Property="Height" Value="{DynamicResource DensityIconBtn}"/>
+        <Setter Property="MinWidth" Value="0"/>
+        <Setter Property="MinHeight" Value="0"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.batchTool /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="MinWidth" Value="0"/>
+        <Setter Property="MinHeight" Value="0"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.batchTool PathIcon">
+        <Setter Property="Width" Value="16"/>
+        <Setter Property="Height" Value="16"/>
+        <Setter Property="HorizontalAlignment" Value="Center"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="ComboBox.batchChoice, TextBox.batchSearch">
+        <Setter Property="Height" Value="{DynamicResource DensityIconBtn}"/>
+        <Setter Property="MinHeight" Value="0"/>
+        <Setter Property="Padding" Value="4,0"/>
+        <Setter Property="FontSize" Value="11"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="ComboBox.batchChoice">
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <!-- The native Semi trigger otherwise reserves a gallery-sized glyph gutter.
+         Keep the selected label complete at the production 180-DIP panel floor. -->
+    <Style Selector="ComboBox.batchChoice /template/ PathIcon#DropDownGlyph">
+        <Setter Property="Width" Value="10"/>
+        <Setter Property="Height" Value="8"/>
+        <Setter Property="Margin" Value="0,0,6,0"/>
+    </Style>
+    <Style Selector="TextBox.batchSearch">
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+</Styles>

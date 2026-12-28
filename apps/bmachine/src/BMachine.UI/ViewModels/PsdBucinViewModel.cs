@@ -2,10 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Avalonia.Media.Imaging;
+using BMachine.UI.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -28,7 +30,7 @@ public partial class PsdBucinViewModel : ObservableObject
     private string _photoDirectory = string.Empty;
 
     [ObservableProperty]
-    private string _statusText = "Menunggu Folder...";
+    private string _statusText = Text("waiting");
 
     [ObservableProperty]
     private bool _canStart = false;
@@ -92,6 +94,34 @@ public partial class PsdBucinViewModel : ObservableObject
     private static readonly Regex SpaceForm = new(@"^(\d+)\s*\(\s*\d+\s*\)(?:\b.*)?$", RegexOptions.Compiled);
     private static readonly Regex TightForm = new(@"^\d+\(\s*(\d+)\s*\)$", RegexOptions.Compiled);
 
+    private static readonly CultureInfo DefaultCulture = CultureInfo.GetCultureInfo("en-US");
+    private static CultureInfo ActiveCulture => LocalizationRuntime.Current?.CurrentLanguage ?? DefaultCulture;
+    private static string Fallback(string key) => key switch
+    {
+        "waiting" => "Waiting for folders…",
+        "selectFolders" => "Select both folders first.",
+        "checking" => "Checking folders…",
+        "noMasterPsd" => "Warning: No PSD files found in the Master folder.",
+        "noPhotos" => "Warning: No photos found in the folder.",
+        "ready" => "Ready: {0} templates • {1} photos",
+        "error" => "Error: {0}",
+        "emptyFolder" => "The selected folders are empty.",
+        "allPhotosDone" => "Finished processing all photos.",
+        "selectMaster" => "Select the Master PSD folder first.",
+        "noMasterFiles" => "No PSD files found in the Master folder.",
+        "manualProgress" => "Manual: {0}",
+        "manualDone" => "Manual processing complete.",
+        "photoProgress" => "{0} / {1}",
+        _ => "Bucin status unavailable."
+    };
+    private static string Text(string key) => LocalizationRuntime.Current?.GetString($"psdbucinmsg.{key}", Fallback(key)) ?? Fallback(key);
+    private static string Copy(string key, params object?[] args)
+    {
+        var runtime = LocalizationRuntime.Current;
+        var format = runtime?.GetString($"psdbucinmsg.{key}", Fallback(key)) ?? Fallback(key);
+        return string.Format(runtime?.CurrentLanguage ?? DefaultCulture, format, args);
+    }
+
     public PsdBucinViewModel()
     {
     }
@@ -106,19 +136,19 @@ public partial class PsdBucinViewModel : ObservableObject
 
         if (string.IsNullOrWhiteSpace(master) && string.IsNullOrWhiteSpace(photo))
         {
-            StatusText = "Menunggu Folder...";
+            StatusText = Text("waiting");
             CanStart = false;
             return;
         }
 
         if (string.IsNullOrWhiteSpace(master) || string.IsNullOrWhiteSpace(photo))
         {
-            StatusText = "Pilih kedua folder terlebih dahulu";
+            StatusText = Text("selectFolders");
             CanStart = false;
             return;
         }
 
-        StatusText = "Memeriksa folder...";
+        StatusText = Text("checking");
         CanStart = false;
 
         try
@@ -142,23 +172,23 @@ public partial class PsdBucinViewModel : ObservableObject
 
             if (psdCount == 0)
             {
-                StatusText = "Peringatan: Tidak ada PSD di folder Master";
+                StatusText = Text("noMasterPsd");
                 CanStart = false;
             }
             else if (jpgCount == 0)
             {
-                StatusText = "Peringatan: Tidak ada Foto di folder";
+                StatusText = Text("noPhotos");
                 CanStart = false;
             }
             else
             {
-                StatusText = $"Siap: {psdCount} Template • {jpgCount} Foto";
+                StatusText = Copy("ready", psdCount, jpgCount);
                 CanStart = true;
             }
         }
         catch (Exception ex)
         {
-            StatusText = $"Error: {ex.Message}";
+            StatusText = Copy("error", ex.Message);
             CanStart = false;
         }
     }
@@ -168,7 +198,7 @@ public partial class PsdBucinViewModel : ObservableObject
     {
         MasterDirectory = string.Empty;
         PhotoDirectory = string.Empty;
-        StatusText = "Menunggu Folder...";
+        StatusText = Text("waiting");
         CanStart = false;
     }
 
@@ -226,14 +256,14 @@ public partial class PsdBucinViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(MasterDirectory) || string.IsNullOrWhiteSpace(PhotoDirectory))
         {
-            StatusText = "Pilih kedua folder terlebih dahulu";
+            StatusText = Text("selectFolders");
             return;
         }
 
         PrepareData();
         if (_jpgPhotos.Count == 0 || _psdMasters.Count == 0)
         {
-            StatusText = "Folder kosong!";
+            StatusText = Text("emptyFolder");
             return;
         }
 
@@ -270,12 +300,12 @@ public partial class PsdBucinViewModel : ObservableObject
         if (_currentIndex >= _jpgPhotos.Count)
         {
             ExitManualMode();
-            StatusText = "Selesai memproses semua foto.";
+            StatusText = Text("allPhotosDone");
             return;
         }
 
         var (fullJpg, relJpg) = _jpgPhotos[_currentIndex];
-        ManualProgressText = $"{_currentIndex + 1} / {_jpgPhotos.Count}";
+        ManualProgressText = Copy("photoProgress", _currentIndex + 1, _jpgPhotos.Count);
         ManualFilename = relJpg;
 
         IsLoadingImage = true;
@@ -450,7 +480,7 @@ public partial class PsdBucinViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(MasterDirectory) || !Directory.Exists(MasterDirectory))
         {
-            StatusText = "Pilih Folder Master PSD terlebih dahulu!";
+            StatusText = Text("selectMaster");
             return;
         }
 
@@ -460,7 +490,7 @@ public partial class PsdBucinViewModel : ObservableObject
 
         if (masterFiles.Count == 0)
         {
-            StatusText = "Tidak ada file PSD di folder Master!";
+            StatusText = Text("noMasterFiles");
             return;
         }
 
@@ -487,7 +517,7 @@ public partial class PsdBucinViewModel : ObservableObject
                Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
                 {
                     ProgressValue = i + 1;
-                    ProgressText = $"Manual: {Path.GetFileName(file)}";
+                    ProgressText = Copy("manualProgress", Path.GetFileName(file));
                 });
 
                 try
@@ -509,7 +539,7 @@ public partial class PsdBucinViewModel : ObservableObject
 
        Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
         {
-            ProgressText = "Selesai (Manual)";
+            ProgressText = Text("manualDone");
             IsProcessing = false;
             OnAutoProcessCompleted?.Invoke();
         });

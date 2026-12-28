@@ -28,6 +28,11 @@ public partial class FloatingItem : ObservableObject
 
 public partial class FloatingWidgetViewModel : ObservableObject
 {
+    private static string UiText(string key, string fallback, params object?[] args) =>
+        args.Length == 0
+            ? (BMachine.UI.Services.LocalizationRuntime.Current?.GetString(key, fallback) ?? fallback)
+            : (BMachine.UI.Services.LocalizationRuntime.Current?.Format(key, args) ?? string.Format(BMachine.UI.Services.LocalizationRuntime.Current?.CurrentLanguage ?? System.Globalization.CultureInfo.GetCultureInfo("en-US"), fallback, args));
+
     private readonly IDatabase? _database;
     private readonly Services.IProcessLogService? _logService;
     private readonly BMachine.Core.Platform.IPlatformService _platformService;
@@ -78,9 +83,9 @@ public partial class FloatingWidgetViewModel : ObservableObject
         LoadScripts();
         LoadOthers();
         
-        // Auto-refresh scripts every 5 seconds (optional)
-        _scanTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
-        _scanTimer.Tick += (s, e) => { LoadMetadata(); LoadScripts(); LoadOthers(); };
+        // Auto-refresh scripts berkala hanya saat widget terlihat.
+        _scanTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+        _scanTimer.Tick += (s, e) => { if (IsVisible) { LoadMetadata(); LoadScripts(); LoadOthers(); } };
         _scanTimer.Start();
         
         // Listen for Refresh Signal
@@ -550,7 +555,7 @@ public partial class FloatingWidgetViewModel : ObservableObject
         var window = GetActiveWindow();
         if (window == null) 
         {
-             _logService?.AddLog("[ERROR] No active window found for dialogs.");
+             _logService?.AddLog($"[ERROR] {UiText("miscmsg.widget.noActiveWindow", "No active window was found for the dialog.")}");
              return (null, null);
         }
 
@@ -558,7 +563,7 @@ public partial class FloatingWidgetViewModel : ObservableObject
         _logService?.AddLog($"[DEBUG] Asking for INPUT folder for {titleSuffix}...");
         var inputResult = await window.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = $"Select INPUT Folder for {titleSuffix}",
+            Title = UiText("miscmsg.widget.folderPickerInput", "Select INPUT folder for {0}", titleSuffix),
             AllowMultiple = false
         });
         
@@ -591,7 +596,7 @@ public partial class FloatingWidgetViewModel : ObservableObject
             _logService?.AddLog($"[DEBUG] Asking for OUTPUT folder...");
             var outputResult = await window.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
             {
-                Title = $"Select OUTPUT Folder for {titleSuffix}",
+                Title = UiText("miscmsg.widget.folderPickerOutput", "Select OUTPUT folder for {0}", titleSuffix),
                 AllowMultiple = false,
                 SuggestedStartLocation = inputResult[0] // Suggest same folder
             });
@@ -776,7 +781,7 @@ public partial class FloatingWidgetViewModel : ObservableObject
         _logService?.AddLog("[BUAT MASTER] Pilih folder PILIHAN...");
         var inputResult = await window.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = "Pilih Folder PILIHAN untuk Buat Master",
+            Title = UiText("miscmsg.widget.selectChoiceFolder", "Select the CHOICE folder to create a master"),
             AllowMultiple = false
         });
 

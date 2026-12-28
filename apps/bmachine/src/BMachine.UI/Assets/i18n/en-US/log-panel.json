@@ -1,0 +1,9 @@
+{
+  "logpanel.tab.explorer": "Regular workflow",
+  "logpanel.tab.log": "Log",
+  "logpanel.tab.master": "Master",
+  "logpanel.tab.document": "Document",
+  "logpanel.tab.tone": "Tone (Photoshop adjustment layer)",
+  "logpanel.tone.openWindow": "Tone — Open in new window",
+  "logpanel.target.label": "TARGET:"
+}

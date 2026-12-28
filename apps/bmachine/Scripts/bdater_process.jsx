@@ -1033,23 +1033,31 @@
                 }
 
                 if (!revisionMode && photo) replaceSmartObjectContents(doc, layers.foto, photo);
-                completed = true;
-                var okMsg = "OK     | " + decodeName(psdFile.name) + " | pasangan ke-" + (occurrence + 1) + " | " + decodeName(photo ? photo.name : "(tanpa foto)");
-                log.push(okMsg);
-                success++;
+                // Revisi dengan foto opsional: report/log tidak boleh menyentuh
+                // photo.name ketika photo == null (belum ada foto terpilih).
+                var photoLabel = photo ? decodeName(photo.name) : "(tanpa foto)";
+                var okMsg = "OK     | " + decodeName(psdFile.name) + " | pasangan ke-" + (occurrence + 1) + " | " + photoLabel;
 
                 pageReport.filled = 1;
                 pageReport.items.push({
                     no: p + 1,
                     slot: "LAYER " + layers.number,
                     nama: decodeName(psdFile.name),
-                    foto: decodeName(photo.name),
+                    foto: photoLabel,
                     ok: true,
-                    photoOk: true,
+                    photoOk: !!photo,
                     textOk: true,
                     matchScore: 100,
-                    info: "Berhasil diisi & foto diganti"
+                    info: revisionMode && !photo ? "Revisi teks selesai (tanpa foto)" : "Berhasil diisi & foto diganti"
                 });
+
+                // Ownership selesai: tanda "completed" hanya setelah seluruh
+                // pencatatan sukses beres. Jika ada yang gagal sebelum titik ini,
+                // dokumen ditutup oleh finally dan dihitung GAGAL (bukan setengah
+                // sukses yang tertinggal terbuka).
+                completed = true;
+                log.push(okMsg);
+                success++;
             } catch (itemError) {
                 var errDesc = decodeName(psdFile.name) + " | " + itemError.message + " (baris " + itemError.line + ")";
                 log.push("GAGAL  | " + errDesc);

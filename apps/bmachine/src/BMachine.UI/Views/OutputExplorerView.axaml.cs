@@ -262,7 +262,7 @@ public partial class OutputExplorerView : UserControl
 
         var rowItem = new MenuItem
         {
-            Header = "BUAT MASTER",
+            Header = LocalizationRuntime.Current?.GetString("explorerview.batch.makeMaster", "MAKE MASTER") ?? "MAKE MASTER",
             Icon = icon,
             FontWeight = Avalonia.Media.FontWeight.Bold,
             Tag = "BatchButtonRow",

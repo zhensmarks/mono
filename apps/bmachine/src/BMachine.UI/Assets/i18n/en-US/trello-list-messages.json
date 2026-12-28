@@ -1,0 +1,18 @@
+{
+  "trellolistmsg.loading": "Loading cards…",
+  "trellolistmsg.refreshing": "Refreshing cards…",
+  "trellolistmsg.configMissing": "Trello is not fully configured. Check your settings.",
+  "trellolistmsg.error": "Could not load cards: {0}",
+  "trellolistmsg.cardsLoaded.one": "{0} card loaded",
+  "trellolistmsg.cardsLoaded.other": "{0} cards loaded",
+  "trellolistmsg.manualAddedWithFailures": "Added {0} cards; {1} could not be added.",
+  "trellolistmsg.manualAdded": "Added {0} cards.",
+  "trellolistmsg.manualRemoved": "Manual card removed.",
+  "trellolistmsg.removeError": "Could not remove the card: {0}",
+  "trellolistmsg.manualUnlinked": "Unlinked {0} manual cards.",
+  "trellolistmsg.batchUnlinkError": "Could not unlink the selected cards: {0}",
+  "trellolistmsg.accTargetMissing": "The Trello approval destination is not set up. Check your settings.",
+  "trellolistmsg.cardsSentToAcc": "Sent {0} cards to approval.",
+  "trellolistmsg.cardsSentToAccWithFailures": "Sent {0} cards to approval; {1} failed.",
+  "trellolistmsg.batchAccError": "Could not send cards for approval: {0}"
+}

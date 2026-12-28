@@ -160,7 +160,7 @@ Semua icon UI memakai outline Tabler melalui `PathIcon` + `StreamGeometry` dari 
 - Icon WAJIB berada di kotak persegi (`Width` = `Height`) dan memakai `Stretch="Uniform"`.
 - Ukuran kontainer (button/grid) minimal `IconSize + 8` (contoh icon 16 → kontainer minimal 24). Jangan set `Width`/`Height` kontainer lebih kecil dari itu.
 - Jangan set `ClipToBounds="True"` pada button/grid yang membungkus icon kecuali kontainernya sudah cukup besar.
-- Stroke `1.8` di `PathIcon` default. Jika icon dipakai di ukuran `xs` (12), boleh turun ke `1.5` agar tidak penuh.
+- Untuk paket impor, generator memanggang stroke pada kanvas SVG: Hairline `1.2`, Lucide `1.5`, paket lain `1.8`. Sidebar Settings dan preview paket memakai `PathIcon.iconPackGlyph` (fill saja), bukan template yang menambah stroke kedua. `Settings.IconPack` dimuat sebelum window utama. Template `PathIcon` bersama memilih padanan glyph aplikasi saat paket berubah, termasuk di window lain yang sudah terbuka. Ikon tanpa padanan mempertahankan bentuk aslinya. Gunakan `fixedGlyph` untuk ikon yang dipilih per skrip, folder, atau item; template tetap memilih fill atau stroke yang sesuai tanpa mengganti pilihan itu. Jangan ubah ukuran slot, ikon solid, atau geometri Tabler bawaan untuk mengatur ketebalan paket.
 - Icon di dalam Button otomatis ikut `Foreground` button.
 - **Teks di dalam Button juga WAJIB ikut `Foreground` button** — jangan mengandalkan
   warisan. Style global `TextBlock` (`Foreground=TextPrimaryBrush`) punya precedence
@@ -179,13 +179,23 @@ Semua icon UI memakai outline Tabler melalui `PathIcon` + `StreamGeometry` dari 
 
 `Border.card` — Bg CardBackgroundBrush, border SeparatorBrush 1px, radius 10, padding 16, ClipToBounds True. `Border.cardSm` — radius 8, padding 12. Tanpa shadow/glow.
 
+**Dashboard HOME compact (`NavXs`, lebar < 760 DIP):** empat kartu tetap 2×2. Jarak di bawah header, antarbaris, dan bawah grid menjadi 4 DIP; padding vertikal di dalam kartu menjadi 8 DIP. Panah ikut turun/naik bersama header kartu; inset horizontal tetap. Ruang yang kembali dipakai oleh angka, dengan ukuran tetap dibatasi ruang label satuan dan tinggi kartu. Jangan terapkan kepadatan HOME ke BATCH, LOG, atau window lebar.
+
 ---
 
 ## 10. Navigation Pill (Trello style)
 
+**Dashboard dan LOG:** sejajarkan posisi atas dan tinggi tombol tab. Lebar tombol teks dibagi per ukuran window: desktop 52 DIP, `NavSm` 48 DIP, `NavXs` 44 DIP. Jika panel LOG sangat sempit, slot teksnya boleh menyusut agar semua tab tetap muat. Tab ikon folder tetap berukuran sesuai isi. Jangan pasang garis horizontal penuh di bawah navigasi LOG; indikator aktif pendek di dalam tombol tetap dipakai.
+
 `RadioButton.TrelloBoardTab` — card bordered (CardBackground + Separator 1px, radius 8, padding 4) berisi pill. Pill: transparent, radius 6, padding 12,7, label `TextBlock.navLabel` (family `Inter ExtraBold`, 12), hover #22272B, active #263B82F6 + indicator 20×3 Accent, opacity 0→1 (reserve space). Hover inactive tetap abu #22272B, bukan Accent. Lihat [`TrelloNavigation.axaml`](src/BMachine.UI/Styles/TrelloNavigation.axaml).
 
 ---
+
+### Toolbar seleksi massal Trello (Sakuga)
+
+Saat ada seleksi, ganti tab dengan satu frame kertas bergaris tinta 2 DIP dan bayangan offset. Di kiri, `Semua` memakai kotak centang 17 DIP; di kanan, kelompok aksi setinggi 32 DIP berjeda 4 DIP. `ACC` memakai isian aksen dan `TextOnPrimaryBrush`, `Move` memakai permukaan netral, dan `Unlink` mempertahankan warna bahaya. Beri bayangan pada frame, bukan tiap tombol; jangan sisipkan divider navigasi atau menyisakan slot untuk aksi yang tersembunyi. Status seleksi, urutan fokus, perintah, dan tampilan Default/Ink tetap milik kontrol asli.
+
+**Containment wajib, termasuk saat bergerak (viewport 280 DIP ke atas).** Header memberi margin horizontal 4 DIP kepada toolbar; nav tetap memiliki inset efektif 20 DIP lewat margin tambahan 16 DIP, sehingga posisi tab tidak berubah. Frame memakai `SpaceMd` (12 DIP) pada keempat sisi, bukan sekadar clipping. Struktur: frame → Grid `Auto,Auto,Auto` dengan gap 4 DIP → grup seleksi (gap 2 DIP), divider kondisional, grup aksi satu baris (gap 4 DIP). Padding ACC/Unlink = `4,0`, Move = `8,0`; gunakan token `TrelloBulk*` di design system. Pada 280/300/320/920 DIP, semua sudut bounds tombol, presenter wajah, dan label harus berada ≥3 DIP di dalam garis frame, termasuk hover 1.02, press, squash, tilt, dan rebound Sakuga. Verifikasi font Inter produksi, tema light/dark, seleksi reguler dan campuran. **DILARANG:** menyembunyikan overspill dengan `ClipToBounds`, ellipsis/trimming label aksi, mengecilkan font/ikon, membuang label/perintah, atau mematikan motion untuk meloloskan tes. Tes wajib mengukur bounds terhadap frame (bukan hanya window), lebar/tinggi `TextLayout` utuh, dan satu baris; simpan render regular/mixed serta press/rebound.
 
 ## 11. Hover / Active / Focus — aturan umum
 
@@ -336,6 +346,12 @@ Kalau sebuah elemen butuh ruang lebih: beri ruangnya dari awal (`MinWidth`, leba
 
 ## 22. Context Menu — wajib seragam di seluruh aplikasi
 
+Menu konteks berbagi `BMachineMenuItemTheme`: font 11 DIP, tinggi minimum 22 DIP,
+padding baris 8×3 DIP, padding popup 3 DIP, ikon 16 DIP, dan lebar mengikuti isi.
+Submenu memakai inset yang sama. Kolom ikon diratakan per popup; slot shortcut kosong
+tidak mengambil ruang. Jangan override padding, border, atau radius pada pemakai.
+Pertahankan command, shortcut, submenu dan aturan visibility yang sudah ada.
+
 SEMUA permukaan teks wajib memakai context menu aplikasi (tema ContextMenu/MenuItem
 sendiri), BUKAN bawaan Semi.Avalonia:
 
@@ -361,7 +377,18 @@ Control.ContextRequestedEvent.AddClassHandler<TextBox>((c, e) => { ... menu.Open
 - Muncul permukaan teks baru (mis. kontrol teks pihak ketiga): tambahkan handler tipe itu
   di file yang sama, JANGAN biarkan terpasang menu bawaan.
 
+### Empty state BATCH
+
+Drop zone mengisi baris konten BATCH tanpa tinggi minimum paksa. Isi berupa ikon 18 DIP
+dan satu judul, gap 6 DIP dan inset 8 DIP, terpusat dalam `Viewbox` Uniform/DownOnly.
+Jangan tambah border kedua atau subtitle yang mengulang instruksi. Seluruh kotak tetap
+menerima drop; layout HOME dan panel SOURCE/OUTPUT tidak ikut berubah.
+
 ## 23. Panel Edit Slot Radial (Settings → Script Manager → RADIAL MENU)
+
+**Susun menu:** kartu selebar maksimum 354 DIP memuat pemilih submenu, petunjuk, lalu artboard 320×320 yang mengecil proporsional saat sempit. Roda induk memakai radius 72 dan cincin luar 128 DIP; sudut, urutan, dan anggota mengikuti menu live. Klik induk grup di roda atau pilih submenu dari halaman yang aktif; klik dua kali untuk detail induk. Klik anggota preview tidak menjalankan script, modul, atau aksi DOC.
+
+Lepas item di item lain untuk **tukar dua posisi**, bukan geser semua. Slot kosong di roda induk hanya menaruh item di akhir urutan yang dipadatkan (*packed*); cincin luar hanya menerima pertukaran item yang tampil, tanpa slot kosong. Esc, lepas di luar target, atau kehilangan pointer capture tidak menyimpan perubahan. Urutan submenu disimpan per induk dalam `scripts.json` milik pengguna, dengan nama file, ID tab DOC, atau target modul sebagai identitas. Katalog/dokumen asli tidak berubah; jika tab/modul tidak tersedia, pilihan itu tidak digambar.
 
 Dua mode, satu panel:
 
@@ -379,13 +406,13 @@ Implementasi layout: satu `Grid x:Name="RadialRowGrid"` yang **kolomnya diatur c
 
 | Kondisi | Kolom | Hasil |
 |---------|-------|-------|
-| panel tertutup | `*, Auto, *` (roda di kolom 1) | roda **center** |
+| panel tertutup | `*` (kartu maksimal 354 DIP) | roda **center**, dapat menyusut |
 | panel buka, lebar cukup | `Auto, *` (roda kiri, panel kanan) | **kiri-kanan**, panel fleksibel |
 | panel buka, terlalu sempit | `*` + baris `Auto, Auto` | panel turun baris (fallback, tidak terpotong) |
 
 Kunci "tidak terpotong": kolom panel memakai `*` (bukan `Auto`, bukan lebar tetap) sehingga panel
 ikut menyusut mengisi sisa lebar. `MinWidth` panel dipakai sebagai ambang keputusan di code-behind
-(roda 234 + gap 16 + panel 280 + 8), bukan sebagai pemaksa lebar.
+(roda 354 + gap 16 + panel 280 + 8), bukan sebagai pemaksa lebar.
 
 Chevron `<` `>` di kiri/kanan roda **tidak dipakai lagi** — pindah halaman pakai slot navigasi
 `MORE`/`BACK` di roda itu sendiri (`IsNavigationReserved`).
@@ -462,6 +489,20 @@ DILARANG menambah tombol teks, warna lokal, atau varian tombol berbeda di toolba
 
 ---
 
+## Editor profil Inkfolk
+
+Nama kerja tetap menggunakan `User.Name` (identitas checklist dan badge Trello). Alias disimpan
+terpisah di `User.ProfileAlias`; tampilan identitas Dashboard mengutamakan alias dan kembali ke
+nama kerja jika alias kosong. Nama untuk avatar adalah seed terpisah; alias tidak mengganti potret
+yang sudah tersimpan tanpa perubahan avatar dan aksi Simpan.
+
+Editor memakai Inkfolk 1.1.0 (MIT) secara lokal, enam kartu gaya, opsi yang diambil dari manifest
+renderer, dan pratinjau statis. Pemilih baju muncul hanya pada Studio, Clay, dan Doodle. Render
+preview didebounce dan diserialkan; ganti seed memperbarui keenam thumbnail, edit trait hanya
+memperbarui preview. Desktop: preview dan latar di kiri, gaya dan trait di kanan. Di bawah 570 DIP bagian disusun ke
+bawah; badan bisa di-scroll dan aksi tetap di bawah. Simpan membuat PNG dan resep yang berpasangan;
+Batal tidak menyimpan alias atau avatar. Upload dan preset lama tetap tersedia.
+
 ## 26. Pembaruan (dialog startup + baris di flyout profil)
 
 **Kapan dipakai:** cek update jalan SEKALI saat startup (`CheckForUpdatesBackground`), hasilnya
@@ -476,11 +517,11 @@ disimpan di memori (`UpdateInfo`). Hasil itu dipakai dua tempat, tidak pernah di
    **Nanti**. Ini penanda non-intrusif: `IsVisible="{Binding HasPendingUpdate}"` membaca flag
    **in-memory**, jadi membuka flyout TIDAK membaca folder share (UNC) → tanpa lag.
 
-**Struktur dialog (atas ke bawah):** Border card `RadiusMd` + border `SeparatorBrush` → header
-(ikon unduh 42x42 `RadiusPill` di atas `AccentColorBrush`, label "PEMBARUAN TERSEDIA" 11 bold +
-badge versi `RadiusPill`, baris "Versi saat ini: 11") → badan scroll (teks keterangan 12 +
-`ItemsControl` `UpdateNoteItems`: poin 11.5 berbutir, atau header versi `------- vX -------` 11 bold
-kalau user tertinggal >1 versi) → baris aksi.
+**Struktur dialog (atas ke bawah):** card dengan `RadiusMd` dan inset 16 DIP. Judul 18 DIP di kiri,
+X di kolom kanan, lalu versi lama ke versi baru dan ukuran unduhan pada baris terpisah. Badan scroll
+memuat peringatan simpan pekerjaan, judul Catatan rilis, poin versi, dan pilihan komponen jika tersedia.
+Status ada di footer di luar scroll, selebar area isi, di atas indikator progres. Jangan letakkan
+teks di samping indikator atau tampilkan alasan teknis manifest sebagai status sukses.
 
 **Ukuran compact (jangan dinaikkan lagi):** `Width="380"` + `SizeToContent="Height"` +
 `MinHeight="200"` `MaxHeight="520"` + `ScrollViewer MaxHeight="200"` untuk badan. Dialog HANYA
@@ -488,8 +529,13 @@ setinggi isinya, jadi tidak lagi 460x540: terukur 380x200 (satu versi tertinggal
 380x324 (9 versi → badan scroll, tinggi terkunci). Struktur Grid `Auto,Auto,Auto` (bukan `Auto,*,Auto`,
 yang memaksa baris badan mengisi sisa tinggi window).
 
-**Angka baris aksi (§4):** kedua tombol `MinHeight="36"` `Padding="16,8"` `Radius 6` — pakai
-`MinHeight`, BUKAN `Height`. Tombol primary memakai `BorderThickness="1"` dengan
+**Baris aksi (§4/§17):** kedua tombol memakai `MinHeight="{DynamicResource DensityBtnHeight}"`
+dan `Padding="{DynamicResource DensityBtnPadding}"`; modifier `updateAction` mengikuti font tombol.
+Kedua aksi dikelompokkan di tengah dengan jarak 8 DIP; tinggi dan padding tetap mengikuti density.
+`WrapPanel` boleh membungkus aksi bila kedua label tidak muat.
+Saat menyiapkan update, aksi primary disabled memakai surface/foreground secondary dan opacity 0.8
+agar tetap terbaca; status/progress tetap menjelaskan bahwa aksi sedang tidak tersedia.
+Tombol primary memakai `BorderThickness="1"` dengan
 `BorderBrush="{DynamicResource ButtonPrimaryBackgroundBrush}"` (warna sama dengan background)
 agar luas isi kedua tombol IDENTIK (dulu 32 vs 34 px karena `BorderThickness` 0 vs 1 — diukur
 user dengan penggaris).
@@ -502,7 +548,7 @@ ULANG saat `DashboardViewModel` dibuat (`MarkInitialLoadComplete`).
 
 DILARANG:
 - Membaca `LocalUpdateService.CheckAsync` (folder UNC) saat flyout dibuka — cek hanya saat startup.
-- `Height="..."` pada tombol dialog; pakai `MinHeight="36"` (§4).
+- `Height="..."` tetap pada tombol aksi dialog; pakai token `DensityBtnHeight` (§17).
 - Warna hardcode di dialog (`Foreground="White"`, `Background="#..."`, `CornerRadius="<angka>"`);
   pakai `TextOnPrimaryBrush`, token brush, `RadiusPill`/`RadiusXxs`.
 - `Foreground` lokal pada label/tombol aksi dialog — biarkan style `Button.<variant> TextBlock`
@@ -570,6 +616,11 @@ inline (Enter = simpan, `Batal` = keluar). Nilainya disimpan ke `scripts.json` p
 jadi perubahan ikut terbaca oleh roda (cincin luar memakai `MemberDisplay` + `Code`/`IconKey` dari
 alias, bukan nama file mentah). Ini satu-satunya jalan mengubah nama/ikon script berprefix `_`
 (mis. `_tb_SELEKSI.jsx`) karena file berprefix `_` tidak pernah masuk daftar `ActionScripts`.
+
+**Tampilan cincin luar:** alas segmen memakai `AppBackgroundBrush` yang sama dengan cincin utama,
+dengan aksen hover di atas alas solid. Mode **Hanya ikon** menaruh glyph 18 × 18 DIP di pusat segmen,
+tegak seperti ikon cincin utama. Nama lengkap tetap muncul di hub saat disorot; item tanpa ikon memakai
+kode pendek agar slot tidak kosong. Mode dengan label tetap memakai ikon 12 DIP dan rotasi tangensial.
 
 **Cincin luar menutup sendiri:** `RadialMenuViewModel` menyimpan `_submenuOwner` (item induk yang
 cincinnya terbuka). Begitu pointer pindah ke item lain, ke ruang kosong, ke deadzone tengah, atau
@@ -641,20 +692,13 @@ DILARANG:
 
 Layar pertama ToolboxWindow adalah grid kartu modul, bukan lagi tab pill.
 
-**Sumber data:** `ToolboxViewModel.Modules` (`ObservableCollection<ToolboxModule>`, field `Name`,
-`Description`, `TargetTab`, `IsEnabled`, `Tint`, `Icon`). Tambah/hapus modul = ubah list itu saja;
-XAML (`ItemsControl` + `UniformGrid Columns=2`) menyesuaikan sendiri. Jangan hardcode kartu di XAML.
+**Sumber data:** `ToolboxViewModel.Modules` (`ObservableCollection<ToolboxModule>`). Tambah/hapus/urutkan ulang melalui koleksi; `ItemsControl` memakai satu template. `LauncherCategory` dan `LauncherCaption` opsional; `Icon` yang tidak dikenal mendapat ilustrasi generik. Jangan pin modul tertentu ke sel atau memakai indeks koleksi dalam XAML.
 
-**Header:** satu-satunya header adalah teks brand di konten (`BMACHINE` + `TOOLBOX` dalam SATU
-`TextBlock` berisi dua `Run`, supaya baseline dijamin sama). Title bar window sengaja TIDAK berisi
-teks judul — dua header sekaligus ditolak user. `Margin="-1,0,0,20"` pada brand mengompensasi
-side-bearing glyph "B" supaya ink-nya sejajar border kartu.
+**Grid seragam:** `LauncherTilePanel` memakai dua kolom pada lebar window mulai 760 DIP dan satu kolom di bawahnya. Semua baris memakai tinggi yang sama (isi tertinggi atau jatah viewport), dengan gutter 8 DIP. Baris terakhir yang belum penuh memakai seluruh lebar tanpa slot dummy. Jika isi lebih tinggi dari viewport, pertahankan tinggi minimum dan biarkan scroll. `Button.moduleCard` memakai `Height=NaN` dan presenter stretch agar tinggi tombol global tidak mengunci kartu.
 
-**Kartu:** `Button.moduleCard` — `CardBackgroundBrush` + `SeparatorBrush` 1px + `RadiusLg`,
-`Padding 20,18`, `MinHeight 104`, isi `Grid` 3 kolom: kotak ikon 44px (`Border.moduleIcon` +
-`PathIcon.moduleGlyph`), judul `h3`/deskripsi `body`, pill aksi di kanan. Hover = border
-`AccentColorBrush` + `BgHoverBrush` (tanpa lift/shadow — aturan §11). Fokus keyboard =
-`BorderFocusBrush` lewat `:focus-visible` saja.
+**Header dan wajah kartu Panel Mantra:** brand kecil dan judul layar di satu header, tanpa title bar kedua. Kanan atas hanya tombol tutup; status proses tetap ada pada kartu dan footer, bukan badge SIAP/AKTIF. Setiap kartu punya kolom kiri berisi kategori, nama, deskripsi/detail atau progres, serta aksi BUKA/LIHAT/LOCKED di bawah. Area kanan berisi panel ilustrasi vektor tugas, dengan caption berwarna kontras yang menyesuaikan tema. Di bawah 760 DIP, kategori/detail/caption disembunyikan; judul, deskripsi, status proses, aksi, dan thumbnail tetap tersedia. Dilarang menutupi aksi dengan art, memakai watermark berulang untuk mengisi ruang, atau menambah animasi idle.
+
+**State interaksi:** permukaan memakai `CardBackgroundBrush`, `SeparatorBrush` 1 DIP dan `RadiusLg`. Hover = `BgHoverBrush` dan `AccentColorBrush`, fokus = `BorderFocusBrush`. Area gambar tidak menerima input; seluruh kartu tetap menjalankan satu command native.
 
 **State maintenance:** `IsEnabled=false` → `:disabled` opacity 0.5, status tampil sebagai chip
 `Border.maintenanceChip` (amber, 11px) di samping judul, aksi jadi pill `LOCKED` (+ ikon kunci),
@@ -666,6 +710,184 @@ hover `BgHoverBrush` + `TextPrimaryBrush`) menempel kiri-atas konten, `Margin="1
 (`!IsHomeVisible && !PsdBucinVM.IsManualModeActive`). DILARANG memakai pill mengambang di tengah-atas;
 tombol back selalu di jalur kiri header.
 
-**Isi modul tidak berubah:** klik kartu hanya memanggil `OpenModuleCommand` yang men-set `CurrentTab`
-dan `IsHomeVisible=false`; form asli tiap modul (PsdBucin/MantraNama/MantraGanda/MantraData) tetap
-utuh, tanpa header tambahan di dalam modul.
+**Buka modul:** kartu memanggil `OpenModuleCommand`; status proses tetap tampil di launcher ketika overlay ditutup.
+
+**Akses radial:** slot lama BUCIN (`psdbucin_v3.pyw`) membuka Toolbox saat dipilih langsung.
+Saat hover mencapai dwell radial, cincin luar menampilkan modul Toolbox yang aktif dari katalog launcher.
+Pilih modul untuk membuka tabnya di jendela yang sama; slot, alias, urutan, dan grup skrip TOOLBOX (`_tb_*.jsx`) tidak berubah.
+
+**Header modul:** nama modul aktif, breadcrumb Toolbox, dan tombol tutup. Pindah modul dari launcher; tidak ada tab modul kedua di dalam popup.
+
+**Mantra Nama:** preset Hapus Kurung membuang karakter `(` dan `)` saja, bukan isi atau ekstensi.
+
+## 30. Uniform grid responsif Mantra Bucin dan Mantra Nama
+
+Semua panel utama mengisi tinggi ruang konten popup; jangan sisakan bidang kosong besar di bawah kartu atau di antara panel dan footer.
+
+- **Mantra Bucin setup:** footer status/Clear/MULAI tetap di baris bawah. Dua drop-card memakai sel `*` seragam. Pada window landscape dengan lebar ≥720 DIP dan bukan portrait ekstrem, Master dan Foto berdampingan dengan gutter 12 DIP. Pada lebar <720 DIP atau tinggi >1.15× lebar, grid berpindah menjadi satu kolom dan dua baris dengan gutter vertikal 8 DIP. Isi dropzone berada pada row `*`; path + Pilih tetap di row bawah kartu. Drag-drop dan command tidak berubah.
+- **Mantra Nama normal:** Preview dan Konfigurasi menjadi dua kartu `*` yang berbagi viewport pada lebar ≥900 DIP dan bukan portrait ekstrem; pada lebar <900 DIP atau tinggi >1.15× lebar, kartu bertumpuk atas-bawah dan masing-masing membagi tinggi yang tersedia. Preview list tetap punya scroll internal; Konfigurasi punya scroll tersembunyi yang tetap dapat digulir. Filter preview berada pada baris sendiri agar judul dan input tidak bertabrakan di panel sempit.
+- **Advanced Mode Nama:** pertahankan isi, pasangan kiri/kanan, command, drag, serta pilihan List/Thumbnail. Seluruh panel boleh bergulir vertikal; panel referensi, target, dan review mempertahankan scroll internal. Jangan mengubah urutan atau logika rename.
+- **Verifikasi:** ukur layout di window lebar, sempit, dan portrait; pastikan sel grid mengisi tinggi yang tersedia tanpa overlap, clipping, atau overflow horizontal. Pastikan footer Bucin tetap terlihat dan command native masih terpasang. Uji perubahan ukuran berulang agar mode kolom/baris kembali dengan benar.
+
+**Mantra Ganda:** mode manual menawarkan Nama master + nomor dan Nomor saja. Footer menampilkan
+nama pertama dan terakhir dari fungsi yang sama dengan eksekusi. Saat master dan folder data
+terisi, ringkasan dan panel Aktivitas mengisi seluruh sisa tinggi di atas footer. Hanya daftar
+aktivitas yang bergulir di mode folder; form manual tetap bisa digulir. Lokasi output tidak berubah.
+## Settings — pengelompokan tujuan
+
+General: bahasa, filter BATCH, visibility workspace, backup/impor dan jam sistem.
+Account: nama kerja, alias/avatar, Trello/Google dan sinkronisasi board.
+Shortcuts: rekam trigger global, referensi editor dan petunjuk slot radial.
+Appearance: mode/palet, gaya, kepadatan, ikon, komponen menu/widget dan gerakan.
+Override background/aksen/widget dilipat pada Lanjutan, bukan memenuhi halaman utama.
+Automation: isi master script dan slot/grup radial. Paths: editor lokasi kerja.
+Extensions: plugin. About: versi dan pembaruan.
+
+Jangan mengubah key DB atau menggabungkan alias dengan nama kerja. Semua binding dan
+command tetap digunakan sekali. Indeks navigasi lama 0–6 dipertahankan; Shortcuts=7.
+Pencarian kategori mengikuti isi yang baru, bukan lokasi lama. Kontrol Appearance
+tidak boleh menawarkan SaveProfile. Gaya radial berbeda dari isi slot radial.
+
+## Sakuga C# — port kontrol bersama dari Rust
+
+Sakuga memakai paper/ink netral dengan aksen ungu: dark #0E0E13/#16161C,
+light #FDFDFB/#FFFFFF; outline ink dan shadow hard-offset tanpa blur. Radius
+2/3/4/5/6 DIP mengikuti sumber Rust. Style gated melalui SakugaActive agar
+Default/Ink kembali tanpa residu. Tidak mengganti template/input/command native.
+
+Tombol aksi, input, kartu dan popup menerima layer bersama; ghost/chrome tetap
+ringkas. Toggle memakai vektor, bukan atlas WebP. Scheduler hanya berjalan saat
+ada efek aktif, memakai buffer snapshot reusable, lalu melepas referensi callback.
+Off/reduced motion diperiksa sebelum membuat host efek. Tidak ada timer per kontrol.
+
+Uji headless 40 tombol / 20 siklus style menghasilkan median 57.3 ms, maksimum
+67.0 ms per siklus Default→Sakuga→Default termasuk dua layout; private bytes
+88.4→88.1 MiB. Ini BUKAN FPS/latensi klik atau total RAM app harian. Cakupan
+lanjutan yang belum parity: toast manga Rust, burst shards/puffs, pola widget,
+chrome khusus, serta kontrol custom yang override lokal. Jangan menyebut full parity.
+
+## Sakuga Web VFX — adapter native
+
+Referensi upstream MIT `finktheartist/sakuga-vfx`, commit
+7528b254aad27dbb60273ad37961457139da6680. Registry berisi 30 komponen,
+gallery 31 kartu karena primary/secondary memakai komponen button yang sama.
+38 lettering path asli dibundel di Assets/Sakuga/sfx/web beserta atribusi/lisensi.
+
+Adapter CheckBox/Radio/TextBox/Slider/NumericUpDown/Expander/TabControl/ProgressBar
+mengamati perubahan native tanpa mengubah value atau mengeksekusi command.
+Satu host per top-level membatasi dua reaksi aktif, interval 100 ms, umur 450 ms.
+Vektor burst/puff/slash/sparkle adalah adaptasi ringan, BUKAN salinan frame-perfect
+core.js. Input teks/password tidak disimpan atau diperiksa. Progress don hanya
+saat mencapai maksimum; tidak menandakan sukses backend. Rail Tabs menggantikan
+efek klik/segmented lama pada kelompok yang diadopsi. Theme/reduced/Off/hidden
+menonaktifkan reaksi; tidak ada timer per kontrol. Inventaris lengkap dan gap
+harus dibaca sebelum mengklaim full parity: registry 30 bukan 30 fitur aplikasi.
+
+Integrasi lanjutan: dropdown/menu/flyout/dialog/tooltip memakai adapter popup;
+dropzone BATCH/Toolbox/Mantra memakai adapter drag tanpa mengubah data/Handled;
+InAppToast mengirim reaksi arrival tanpa mengubah status hasil. Painted toggle
+43 frame asli memakai shared atlas maksimal 128 px per cell (decoded ~3.6 MB).
+Semua frame, termasuk ON/OFF, memakai kanvas upstream 150×162.5 terhadap
+lebar switch referensi 108, dengan offset −75/−115.6 dari pusat. Jangan pangkas
+atau regangkan endpoint. Side Panel di profil Dashboard memakai Switch Sakuga
+44×24 sebagai dekorasi; status, klik, fokus, dan aksi keyboard tetap milik baris.
+Trigger Katana memakai border pil 2 DIP, paper/ink, dan segitiga yang berbalik
+saat daftar terbuka, pada bagian template Semi asli; jangan ganti popup native.
+Squash/rebound tombol memakai scheduler yang sama dan mempertahankan transform native.
+Renderer menambah bounded cel cube, contrail, splash ring dan lightning.
+Belum frame-perfect: choreography staged/smear/liquid dari browser, serta
+rating/swipe/hold/dial yang belum punya fitur native.
+Jangan menambah hold-confirm pada aksi destruktif atau mengganti OTP enam digit
+menjadi empat hanya karena demonstrasi web. Semua pintasan/drag/perintah tetap.
+
+### Sakuga Tabs — rail horizontal
+
+Uji coba `flatSakugaRail` hanya berlaku untuk navigasi Dashboard, LogPanel, dan
+Unified Trello dalam gaya Sakuga. Setiap baris memakai satu bidang `SakugaPaperBrush`
+radius 8 DIP, outline 1 DIP dengan tinta 20%, dan isian pilihan dari `AccentColorBrush`
+28% dengan inset 2,5 DIP. Tab idle hanya menampilkan label/ikon; tidak ada divider,
+underline, kotak per tab, atau flap. Fokus keyboard mengikuti tab yang difokuskan,
+bukan isian pilihan. Ukuran hit target, posisi label, label utuh, dan jarak 4 DIP
+antarbaris LogPanel pada lebar 180 DIP tetap dipertahankan.
+
+Hanya Full yang menggeser isian di dalam baris yang sama (maks. 220 ms). Pindah
+antarbaris, Off/Lite, dan reduced motion langsung memakai posisi akhir. Animasi
+tidak menunda pemilihan native atau perintah tab. Explorer Settings, Settings
+Light/Dark, sheet workbook, dan `TabControl` atas tetap memakai rail lama.
+Default/Ink, nav radial, toolbar Forja, dan tombol aksi tidak ikut uji coba ini.
+
+## Logout — tiga aksi langsung terlihat
+
+Dialog lebar dasar 320 DIP, header dan warning ringkas, tiga tombol
+28 DIP dengan gap 6 DIP. Aksi dua baris: Sign Out dan Restart sama lebar
+berdampingan di baris pertama; Cancel memenuhi baris kedua. Viewbox Uniform/DownOnly menyusutkan dialog jika viewport
+kurang; tidak ada scroll. Cancel/Restart/Sign Out selalu terlihat sekaligus.
+Pertahankan command dan urutan aksi; jangan menjalankan logout untuk uji layout.
+
+### Permukaan Sakuga: dialog, flyout, dan dropzone
+
+Dalam tema Sakuga, gambar langsung di background kontrol agar pola sudut, garis tinta,
+dan crater tidak mengambil ruang layout, fokus, klik atau data drop. Pada dialog dan
+flyout Full, sheet turun singkat; dialog logout dan modal mendarat dengan lettering
+ヒュン → ズドン. Saat ditutup, bilah シュッ dilukis di owner, **bukan** menunda penutupan.
+Dropzone Toolbox/BATCH menampilkan crater pipih dan enam batu di kaki area; batu naik
+pada drag-enter, lalu gelombang dan batu menyebar saat event drop diterima. ゴゴゴゴ dan
+ドゴォン menyatakan interaksi, bukan operasi file berhasil. Maksimal 460 ms per beat;
+tidak ada loop hover. Reduced motion/Off mempertahankan gambar diam. Default/Ink
+mengembalikan background asli. Jangan mengubah susunan tombol logout atau menambah
+checkmark/status sukses ketika mengubah dekorasi ini.
+
+## Dynamic Island (Settings -> Dynamic Island, index menu 8)
+
+Pill kecil mengambang di atas aplikasi lain, dirender Avalonia (bukan Buleen Rust).
+Window: `SystemDecorations="None"`, `ShowInTaskbar="False"`, `Topmost="True"`,
+`TransparencyLevelHint="Transparent"`, `WindowStartupLocation="Manual"`, `CanResize="False"`.
+Satu instance static (`DynamicIslandWindow.Instance`), diatur `DynamicIslandService.Current`.
+
+Isi pill (`Controls/DynamicIslandSurface.axaml`) dipakai BERSAMA oleh window nyata dan
+pratinjau di Settings. Pill menampilkan jam dan tanggal; panel menggantikan pill, bukan
+menumpuk di bawahnya. Panel memakai satu baris tab bernama: Ringkasan, Statistik (mode
+Statistik/Lengkap), Aktivitas (mode Lengkap). Minimal hanya menampilkan Ringkasan tanpa
+baris tab. Jam/tanggal pada Ringkasan tidak muncul bersamaan dengan jam/tanggal pill.
+
+Aturan DILARANG:
+- Jangan hardcode warna/hex di view pill; pakai token tema (`CardBackgroundBrush`,
+  `BorderDefaultBrush`, `BgInputBrush`, `SeparatorBrush`, `AccentSubtleBrush`, `AccentColorBrush`).
+- Jangan ubah indeks menu Settings lama 0-7 (General..Shortcuts). Dynamic Island = index 8,
+  item ke-9, tanpa `Tag` kategori agar header kategori lama tidak bergeser.
+- Jangan start island saat `allowExternalIntegrations:false` (QA/preview).
+- Jangan pakai glyph Unicode untuk ikon; pakai `PathIcon` + resource `TablerIcons.axaml`.
+
+Gaya Sakuga (khusus): saat `SakugaEnabled` true dan `IsSakuga` VM true (`DynamicIslandService`
+menerima perubahan dari `AppearancePaletteService`), `Border.islandPill.sakuga` memakai
+`SakugaPaperBrush`, border `SakugaInkBrush` dengan `ApplicationControlOutline` (2 DIP),
+`ApplicationSurfaceShadow` (hard shadow, blur 0), dan `SakugaPaletteGradientBrush` untuk
+strip. Tile statistik Sakuga memakai `SakugaPaperBrush` + border `SakugaInkBrush`.
+Semua warna berasal dari `ApplicationAppearance.SakugaTokens(light, palette)`, jadi ganti
+palet di Appearance langsung mengganti warna pill.
+
+Ukuran (DIP) di `DynamicIslandAppearance.Metrics`: Compact 0.88 / Normal 1.0 / Large 1.12 dari
+Collapsed 196x36, Expanded 392x220, radius 18, TopMargin 10. Posisi dari `Screen.WorkingArea`
+dibagi `Screen.Scaling`, margin tepi 16 DIP. Hover default untuk setting yang belum pernah
+disimpan; pilihan Click lama tetap dihormati. Di mode Hover, pointer keluar dari seluruh
+panel mengembalikannya ke pill setelah 250 ms, terlepas dari opsi Auto-hide. Auto-hide
+menunggu 1–15 detik saat pill ditinggal sebelum menyusut menjadi garis 44×4 DIP di area
+interaksi 88×12 DIP. Pointer masuk lagi membatalkan hitung mundur. Satu surface memiliki
+event pointer dan satu timer deadline; garis yang sudah idle tidak polling. Transisi window
+200 ms mengikuti titik jangkar yang sama. Tidak ada notch, hitbox sebesar panel saat garis,
+atau panah dan counter yang menduplikasi navigasi tab.
+
+Palet Violet lama tetap terdaftar sebagai `Violet · Original Sakuga` (Dark `#0E0E13`, Shade `#16161C`, Accent `#7C3AED`, Light `#FDFDFB`) bersama lima pilihan baru; alias DB `Violet` tetap dipetakan ke palet lama. Custom manual warna Appearance tetap tersedia di mode Default/Ink.
+
+Blueprint lengkap: `docs/DYNAMIC_ISLAND_BLUEPRINT.md`. Tes: `tests/BMachine.UI.RegressionTests/DynamicIslandTests.cs` dan `DynamicIslandRevisionTests.cs`.
+
+## 31. Preferensi Tampilan dengan Draft Simpan/Batal
+
+Halaman `SettingsView` → Appearance memakai satu alur edit draft untuk Bahasa, tema System/Light/Dark, warna aksen, palet template, gaya aplikasi, dan Reduced Motion Sakuga. Perubahan draft tidak mengubah resource aktif atau database sebelum `Simpan preferensi`; `Batal` memulihkan draft dari nilai tersimpan dan `Reset ke bawaan` hanya mengatur ulang draft (Dark, English, aksen bawaan, palet Classic, gaya Default, Reduced Motion mati). Tema/palet/aksen/lang wajib ditulis ulang ke state persisten hanya saat Save.
+
+- Kartu tema = tiga pilihan sejajar `Auto`, `Terang`, `Gelap`; ukuran 84 DIP lewat `AppearanceThemeCardHeight`, latar/border pakai token theme, pilihan aktif menonjol lewat `AccentColorBrush`, bukan warna hardcode.
+- Swatch aksen = opsi nyata dari `AppearanceAccentSwatches`, ukuran 34 DIP lewat `AppearanceSwatchSize`; warna dari `ColorOption.Brush`, pilihan aktif punya outline dan check. Jangan tampilkan `Random/Campur` atau `Custom` sebagai swatch.
+- Gaya aplikasi pakai daftar `ApplicationStyles` (Sakuga hanya jika aktivasi tersedia). Reduced Motion tetap draft dan disabled kecuali gaya Sakuga aktif dan berlisensi; jangan menambah Auto Play/kualitas foto tanpa fungsi BMachine yang terimplementasi.
+- Pertahankan palet template dan penyesuaian lanjutan yang sudah ada, tetapi tempatkan terpisah dari hierarki utama. Opsi lanjutan yang masih auto-save harus punya label yang membedakannya; jangan menamai tombol Save seolah menyimpan kontrol yang tetap immediate.
+- UI automation/regression wajib membuktikan: mengubah draft tidak mengubah Settings.Theme/Settings.Accent/Appearance.Palette atau tema live; Cancel membuang draft; Save mengubah ketiganya sekaligus dan tema aktif; resize 900/500/360 DIP tidak clipping kartu tema. Screenshot render/test = preview headless; bukan screenshot VM.
+- Test: `AppearancePreferencesTransactionTests` dan `SettingsModeTests`. Perubahan UI appearance belum boleh dipublish tanpa gate `mono-publish-guard` dan verifikasi visual VM.

@@ -1,15 +1,16 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+﻿<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:BMachine.UI.Localization"
              xmlns:vm="using:BMachine.UI.ViewModels"
              xmlns:models="using:BMachine.UI.Models"
              xmlns:controls="using:BMachine.UI.Controls"
              xmlns:views="using:BMachine.UI.Views"
              x:Class="BMachine.UI.Views.EditingCardListView"
              x:DataType="vm:EditingCardListViewModel"
-             Background="{DynamicResource AppBackgroundBrush}">
+             Background="Transparent">
     <UserControl.Resources>
     </UserControl.Resources>
-    <Grid x:Name="Part_RootGrid" Background="{DynamicResource AppBackgroundBrush}" SizeChanged="OnRootGridSizeChanged">
+    <Grid x:Name="Part_RootGrid" Background="Transparent" SizeChanged="OnRootGridSizeChanged">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
             <ColumnDefinition Width="Auto"/>
@@ -60,15 +61,14 @@
                                 <Panel>
                                 <!-- Separator View -->
                                 <Border IsVisible="{Binding IsSeparator}" Margin="0,24,0,8" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,8">
-                                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Left">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                                          <PathIcon Data="{StaticResource IconCheckSquare}" Width="14" Height="14" Foreground="{DynamicResource AccentEditingBrush}"/>
-                                         <TextBlock Text="{Binding Name}" FontSize="11" FontWeight="Bold" LetterSpacing="2" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                    </StackPanel>
+                                         <TextBlock Grid.Column="1" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" Text="{Binding Name}" FontSize="11" FontWeight="Bold" LetterSpacing="2" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    </Grid>
                                 </Border>
 
                                 <!-- Normal Card View -->
-                                <Button Classes="ghost" Command="{Binding $parent[UserControl].DataContext.SelectCardCommand}"
-                                        CommandParameter="{Binding}"
+                                <Button Classes="ghost" Click="OnCardButtonClick"
                                         IsVisible="{Binding !IsSeparator}"
                                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                         Padding="0" BorderThickness="0" 
@@ -87,7 +87,7 @@
                                             Padding="14,10" MinHeight="60"
                                             BoxShadow="0 1 3 0 #20000000"
                                             Classes.selected="{Binding IsActive}"
-                                            DragDrop.AllowDrop="True" DragDrop.DragOver="OnCardDragOver" DragDrop.Drop="OnCardDrop" DragDrop.DragLeave="OnCardDragLeave">
+                                            DragDrop.AllowDrop="True" DragDrop.DragOver="OnCardDragOver" DragDrop.Drop="OnCardDrop" DragDrop.DragLeave="OnCardDragLeave" Classes="trelloCardSurface">
                                         <Border.Transitions>
                                             <Transitions>
                                                 <BrushTransition Property="BorderBrush" Duration="0:0:0.15"/>
@@ -96,22 +96,23 @@
                                             </Transitions>
                                         </Border.Transitions>
                                         <Border.Styles>
-                                            <Style Selector="Border.selected">
+                                            <Style Selector="Border.trelloCardSurface.selected">
                                                 <Setter Property="BorderBrush" Value="{DynamicResource AccentEditingBrush}"/>
                                                 <Setter Property="BorderThickness" Value="1.5"/>
                                                 <Setter Property="Background" Value="#103B82F6"/>
                                             </Style>
-                                            <Style Selector="Border:pointerover">
+                                            <Style Selector="Border.trelloCardSurface:pointerover">
                                                 <Setter Property="BorderBrush" Value="{DynamicResource BorderHoverBrush}"/>
                                                 <Setter Property="Background" Value="{DynamicResource BgHoverBrush}"/>
                                                 <Setter Property="BoxShadow" Value="0 3 8 0 #40000000"/>
                                             </Style>
-                                            <Style Selector="Border.dragging">
-                                                <Setter Property="Opacity" Value="0.25"/>
+                                            <Style Selector="Border.trelloCardSurface.dragging">
+                                                <Setter Property="Opacity" Value="0"/>
                                             </Style>
                                         </Border.Styles>
 
                                         <Grid>
+<views:TrelloLockSeams x:Name="Part_LockSeams" Margin="-12,-8" IsVisible="{DynamicResource SakugaEnabled}"/>
                                             <!-- Cover Line (Top edge line when card has cover) -->
                                             <Border Height="2" VerticalAlignment="Top" Margin="-14,-10,-14,0" CornerRadius="8,8,0,0"
                                                     Background="{Binding CoverColor}" Opacity="0.9"
@@ -152,7 +153,7 @@
                                             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0" Spacing="6">
                                                 <!-- ACC Badge -->
                                                 <Border CornerRadius="5" Padding="5,2" Background="{DynamicResource AccentLowOpacityBrush}" BorderBrush="{DynamicResource AccentSubtleHoverBrush}" BorderThickness="1"
-                                                        IsVisible="{Binding IsAcc}" ToolTip.Tip="Menunggu ACC Marketing">
+                                                        IsVisible="{Binding IsAcc}" ToolTip.Tip="{loc:Loc Key=trellocards.menunggu.acc.marketing}">
                                                     <TextBlock Text="ACC" FontSize="9" FontWeight="Bold" LetterSpacing="1" Foreground="{DynamicResource StatusInfoBrush}"/>
                                                 </Border>
 
@@ -211,9 +212,11 @@
             </Border.Effect>
         </Border>
 
+        <views:TrelloMechaSlot x:Name="Part_MechaSlot" ZIndex="850" IsVisible="{DynamicResource SakugaEnabled}"/>
+
         <!-- Ghost kartu yang di-drag (mengikuti kursor seperti Trello) -->
         <Panel Grid.Column="0" Grid.ColumnSpan="2" IsHitTestVisible="False" ZIndex="900">
-            <Border x:Name="Part_DragGhost" IsVisible="False" CornerRadius="{DynamicResource RadiusLg}"
+            <views:TrelloDragGhost x:Name="Part_DragGhost" IsVisible="False" CornerRadius="{DynamicResource RadiusLg}"
                     HorizontalAlignment="Left" VerticalAlignment="Top"
                     Margin="-9999,-9999,0,0" Opacity="0.95"
                     BorderBrush="{DynamicResource AccentEditingBrush}" BorderThickness="1">
@@ -224,21 +227,21 @@
                     <SolidColorBrush Color="{DynamicResource CardBackground}"/>
                 </Border.Background>
                 <Image x:Name="Part_DragGhostImage" Stretch="Uniform"/>
-            </Border>
+            </views:TrelloDragGhost>
         </Panel>
 
         <!-- Side Panels Container (hidden when panel is hosted by UnifiedTrelloView) -->
-        <Grid Grid.Column="1" IsVisible="{Binding !IsPanelHostedExternally}" x:Name="Part_PanelsContainer">
+        <Grid Grid.Column="1" IsVisible="{Binding !IsPanelHostedExternally}" x:Name="Part_PanelsContainer" MaxWidth="{Binding #Part_RootGrid.Bounds.Width}">
         <!-- Side Panel: Card Details -->
         <Border x:Name="Part_DetailPanel" MinWidth="400" MaxWidth="500" Background="{DynamicResource SurfaceElevatedBrush}" 
                 BorderBrush="{DynamicResource PanelDividerBrush}" BorderThickness="1,0,0,0"
                 IsVisible="{Binding IsDetailPanelOpen}"
                 PointerPressed="OnDetailPanelPointerPressed">
-             <Grid RowDefinitions="Auto, *, Auto" Margin="24">
+             <Grid RowDefinitions="Auto, *, Auto" Margin="20">
                  
                  <!-- Offline Banner -->
-                 <Border Grid.Row="0" Background="{DynamicResource ButtonDangerBackgroundBrush}" Margin="-24,-24,-24,24" Padding="12" IsVisible="{Binding !IsOnline}" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource ButtonDangerHoverBrush}">
-                     <TextBlock Text="SYSTEM OFFLINE [READ ONLY]" Foreground="White" FontWeight="Bold" LetterSpacing="2" HorizontalAlignment="Center" FontSize="11"/>
+                 <Border Grid.Row="0" Background="{DynamicResource ButtonDangerBackgroundBrush}" Margin="-20,-20,-20,20" Padding="12" IsVisible="{Binding !IsOnline}" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource ButtonDangerHoverBrush}">
+                     <TextBlock Text="{loc:Loc Key=trellocards.system.offline.read.only}" Foreground="White" FontWeight="Bold" LetterSpacing="2" HorizontalAlignment="Center" FontSize="11"/>
                  </Border>
 
                  <!-- Scrollable Content -->
@@ -272,7 +275,7 @@
                                      Command="{Binding OpenSpreadsheetAndSearchCommand}"
                                      CommandParameter="{Binding SelectedCard.DisplayId}"
                                      IsVisible="{Binding SelectedCard.HasDisplayId}"
-                                     Cursor="Hand" ToolTip.Tip="Click to Open Sheet &amp; Search ID">
+                                     Cursor="Hand" ToolTip.Tip="{loc:Loc Key=trellocards.click.to.open.sheet.search.id}">
                                    <Button.Styles>
                                        <Style Selector="Button:pointerover /template/ ContentPresenter">
                                            <Setter Property="Background" Value="Transparent"/>
@@ -294,7 +297,7 @@
                                        Command="{Binding ShowAttachmentsCommand}"
                                        CommandParameter="{Binding SelectedCard}"
                                        IsVisible="{Binding SelectedCard.HasAttachments}"
-                                       Cursor="Hand" ToolTip.Tip="View Attachments">
+                                       Cursor="Hand" ToolTip.Tip="{loc:Loc Key=trellocards.view.attachments}">
                                    <Button.Styles>
                                        <Style Selector="Button:pointerover /template/ ContentPresenter">
                                            <Setter Property="Background" Value="Transparent"/>
@@ -343,7 +346,7 @@
                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0">
                                <!-- Comment -->
                                <Button Command="{Binding ShowCommentsCommand}" CommandParameter="{Binding SelectedCard}"
-                                       Classes="Clear" Padding="0" Background="Transparent" ToolTip.Tip="Comments">
+                                       Classes="Clear" Padding="0" Background="Transparent" ToolTip.Tip="{loc:Loc Key=trellocards.comments}">
                                    <Button.Styles>
                                        <Style Selector="Button:pointerover /template/ ContentPresenter">
                                            <Setter Property="Background" Value="Transparent"/>
@@ -353,12 +356,12 @@
                                        </Style>
                                    </Button.Styles>
                                    <Border Classes="action" BorderBrush="{DynamicResource AccentEditingBrush}" BorderThickness="1" Background="Transparent" CornerRadius="{DynamicResource RadiusSm}" Height="32" Padding="16,0">
-                                        <TextBlock Text="COMMENT" FontSize="11" FontWeight="Bold" LetterSpacing="2" Foreground="{DynamicResource AccentEditingBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{loc:Loc Key=trellocards.comment}" FontSize="11" FontWeight="Bold" LetterSpacing="2" Foreground="{DynamicResource AccentEditingBrush}" VerticalAlignment="Center"/>
                                    </Border>
                                </Button>
                                <!-- Checklist -->
                                <Button Command="{Binding ShowChecklistsCommand}" CommandParameter="{Binding SelectedCard}"
-                                       Classes="Clear" Padding="0" Background="Transparent" ToolTip.Tip="Checklists">
+                                       Classes="Clear" Padding="0" Background="Transparent" ToolTip.Tip="{loc:Loc Key=trellocards.checklists}">
                                    <Button.Styles>
                                        <Style Selector="Button:pointerover /template/ ContentPresenter">
                                            <Setter Property="Background" Value="Transparent"/>
@@ -368,12 +371,12 @@
                                        </Style>
                                    </Button.Styles>
                                    <Border Classes="action" BorderBrush="{DynamicResource AccentEditingBrush}" BorderThickness="1" Background="Transparent" CornerRadius="{DynamicResource RadiusSm}" Height="32" Padding="16,0">
-                                        <TextBlock Text="CHECKLIST" FontSize="11" FontWeight="Bold" LetterSpacing="2" Foreground="{DynamicResource AccentEditingBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{loc:Loc Key=trellocards.checklist}" FontSize="11" FontWeight="Bold" LetterSpacing="2" Foreground="{DynamicResource AccentEditingBrush}" VerticalAlignment="Center"/>
                                    </Border>
                                </Button>
                                <!-- Move -->
                                <Button Command="{Binding StartMoveCardCommand}" CommandParameter="{Binding SelectedCard}"
-                                       Classes="Clear" Padding="0" Background="Transparent" IsEnabled="{Binding IsOnline}" IsVisible="{Binding !SelectedCard.IsManual}" ToolTip.Tip="Move Card">
+                                       Classes="Clear" Padding="0" Background="Transparent" IsEnabled="{Binding IsOnline}" IsVisible="{Binding !SelectedCard.IsManual}" ToolTip.Tip="{loc:Loc Key=trellocards.move.card}">
                                    <Button.Styles>
                                        <Style Selector="Button:pointerover /template/ ContentPresenter">
                                            <Setter Property="Background" Value="Transparent"/>
@@ -384,17 +387,17 @@
                                    </Button.Styles>
                                    <Panel>
                                        <Border Classes="action" BorderBrush="{DynamicResource AccentEditingBrush}" BorderThickness="1" Background="Transparent" CornerRadius="{DynamicResource RadiusSm}" Height="32" Padding="16,0" IsVisible="{Binding !SelectedCard.IsAcc}">
-                                            <TextBlock Text="MOVE" FontSize="11" FontWeight="Bold" LetterSpacing="2" Foreground="{DynamicResource AccentEditingBrush}" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{loc:Loc Key=trellocards.move}" FontSize="11" FontWeight="Bold" LetterSpacing="2" Foreground="{DynamicResource AccentEditingBrush}" VerticalAlignment="Center"/>
                                        </Border>
                                        <Border Classes="action" BorderBrush="{DynamicResource StatusInfoBrush}" BorderThickness="1" Background="Transparent" CornerRadius="{DynamicResource RadiusSm}" Height="32" Padding="16,0" IsVisible="{Binding SelectedCard.IsAcc}">
-                                            <TextBlock Text="MOVE (ACC)" FontSize="11" FontWeight="Bold" LetterSpacing="2" Foreground="{DynamicResource StatusInfoBrush}" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{loc:Loc Key=trellocards.move.acc}" FontSize="11" FontWeight="Bold" LetterSpacing="2" Foreground="{DynamicResource StatusInfoBrush}" VerticalAlignment="Center"/>
                                        </Border>
                                    </Panel>
                                </Button>
 
                                <!-- Unlink Manual Card -->
                                <Button Command="{Binding RemoveManualCardCommand}" CommandParameter="{Binding SelectedCard}"
-                                       Classes="Clear" Padding="0" Background="Transparent" IsVisible="{Binding SelectedCard.IsManual}" ToolTip.Tip="Remove Manual Card">
+                                       Classes="Clear" Padding="0" Background="Transparent" IsVisible="{Binding SelectedCard.IsManual}" ToolTip.Tip="{loc:Loc Key=trellocards.remove.manual.card}">
                                    <Button.Styles>
                                        <Style Selector="Button:pointerover /template/ ContentPresenter">
                                            <Setter Property="Background" Value="Transparent"/>
@@ -404,7 +407,7 @@
                                        </Style>
                                    </Button.Styles>
                                    <Border Classes="action" BorderBrush="{DynamicResource StatusDangerBrush}" BorderThickness="1" Background="Transparent" CornerRadius="{DynamicResource RadiusSm}" Height="32" Padding="16,0">
-                                        <TextBlock Text="UNLINK" FontSize="11" FontWeight="Bold" LetterSpacing="2" Foreground="{DynamicResource StatusDangerBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{loc:Loc Key=trellocards.unlink}" FontSize="11" FontWeight="Bold" LetterSpacing="2" Foreground="{DynamicResource StatusDangerBrush}" VerticalAlignment="Center"/>
                                    </Border>
                                </Button>
                            </StackPanel>
@@ -413,7 +416,7 @@
 
                            <!-- Description -->
                            <StackPanel Spacing="12">
-                               <TextBlock Text="DESCRIPTION" FontWeight="Bold" LetterSpacing="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11"/>
+                               <TextBlock Text="{loc:Loc Key=trellocards.description}" FontWeight="Bold" LetterSpacing="2" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11"/>
                                <SelectableTextBlock Text="{Binding SelectedCard.Description}" 
                                                     TextWrapping="Wrap"
                                                     Background="Transparent" 
@@ -434,8 +437,8 @@
                 <Border Grid.Row="0" Padding="24" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource BorderSubtleBrush}">
                     <Grid ColumnDefinitions="*, Auto">
                         <StackPanel Spacing="4">
-                            <TextBlock Text="ADD MANUAL CARD" FontSize="18" FontWeight="Bold" LetterSpacing="2" Foreground="White"/>
-                            <TextBlock Text="PASTE TRELLO LINKS BELOW" FontSize="11" FontWeight="Bold" LetterSpacing="1" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <TextBlock Text="{loc:Loc Key=trellocards.add.manual.card}" FontSize="18" FontWeight="Bold" LetterSpacing="2" Foreground="White"/>
+                            <TextBlock Text="{loc:Loc Key=trellocards.paste.trello.links.below}" FontSize="11" FontWeight="Bold" LetterSpacing="1" Foreground="{DynamicResource TextSecondaryBrush}"/>
                         </StackPanel>
                         <Button Classes="ghostIcon" Grid.Column="1" Command="{Binding CloseAddManualPanelCommand}"
                                 Background="Transparent" BorderThickness="0" Cursor="Hand" VerticalAlignment="Top">
@@ -445,7 +448,7 @@
                 </Border>
 
                 <ScrollViewer Grid.Row="1">
-                    <StackPanel Spacing="24" Margin="24">
+                    <StackPanel Spacing="24" Margin="20">
                         <Border Background="{DynamicResource BgInputBrush}" CornerRadius="{DynamicResource RadiusSm}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1">
                             <TextBox Text="{Binding ManualCardLinkInput}" AcceptsReturn="True" 
                                      Watermark="https://trello.com/c/..."
@@ -460,7 +463,7 @@
                         </Border>
 
                         <Button Command="{Binding ConfirmAddManualCardCommand}" 
-                                Content="ADD CARDS"
+                                Content="{loc:Loc Key=trellocards.add.cards}"
                                 Background="{DynamicResource AccentEditingBrush}" Foreground="White"
                                 IsEnabled="{Binding !IsLoadingManualAdd}"
                                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
@@ -472,19 +475,19 @@
         </Border>
 
                 <!-- Side Panel: Comments -->
-        <Border x:Name="Part_CommentPanel" MinWidth="400" MaxWidth="500" Background="{DynamicResource SurfaceElevatedBrush}" 
+        <Border x:Name="Part_CommentPanel" MinWidth="0" MaxWidth="500" Background="{DynamicResource SurfaceElevatedBrush}"
                 BorderBrush="{DynamicResource PanelDividerBrush}" BorderThickness="1,0,0,0"
                 IsVisible="{Binding IsCommentPanelOpen}"
                 PointerPressed="OnSubPanelPointerPressed">
-            <Grid RowDefinitions="Auto, *, Auto" Margin="24">
+            <Grid RowDefinitions="Auto, *, Auto" Margin="20">
                 <Grid Grid.Row="0" ColumnDefinitions="*, Auto" Margin="0,0,0,24">
                     <StackPanel Spacing="4">
-                         <TextBlock Text="COMMENTS" FontSize="18" FontWeight="Bold" LetterSpacing="2" Foreground="White"/>
+                         <TextBlock Text="{loc:Loc Key=trellocards.comments}" FontSize="18" FontWeight="Bold" LetterSpacing="2" Foreground="White"/>
                          <TextBlock Text="{Binding SelectedCard.Name}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="300" LetterSpacing="1"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12">
                         <Button Classes="ghostIcon" Click="OnOpenCommentWindowClicked"
-                                Background="Transparent" BorderThickness="0" Padding="4" Cursor="Hand" ToolTip.Tip="Open in New Window">
+                                Background="Transparent" BorderThickness="0" Padding="4" Cursor="Hand" ToolTip.Tip="{loc:Loc Key=trellocards.open.in.new.window}">
                             <PathIcon Data="{StaticResource IconOpenWindow}" Width="16" Height="16" Foreground="{DynamicResource TextSecondaryBrush}"/>
                         </Button>
                         <Button Classes="ghostIcon" Command="{Binding CloseCommentsPanelCommand}"
@@ -497,7 +500,7 @@
                 <ScrollViewer x:Name="Part_CommentScrollViewer" Grid.Row="1">
                     <StackPanel Spacing="16">
                         <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoadingComments}" Margin="0,24"/>
-                        <TextBlock Text="NO LOGS FOUND." IsVisible="{Binding !Comments.Count}" 
+                        <TextBlock Text="{loc:Loc Key=trellocards.no.logs.found}" IsVisible="{Binding !Comments.Count}" 
                                    Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="Bold" LetterSpacing="2" HorizontalAlignment="Center"/>
                         
                         <ItemsControl ItemsSource="{Binding Comments}">
@@ -515,12 +518,12 @@
                                                 <!-- Action Bar -->
                                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" IsVisible="{Binding IsMine}">
                                                     <Button Classes="ghostIcon" Command="{Binding $parent[UserControl].DataContext.BeginEditCommentCommand}" CommandParameter="{Binding}"
-                                                            Background="Transparent" BorderThickness="0" Padding="4" Cursor="Hand" ToolTip.Tip="Edit Comment"
+                                                            Background="Transparent" BorderThickness="0" Padding="4" Cursor="Hand" ToolTip.Tip="{loc:Loc Key=trellocards.edit.comment}"
                                                             IsVisible="{Binding !IsEditing}">
                                                         <PathIcon Data="{StaticResource IconEdit}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                                     </Button>
                                                     <Button Classes="ghostIcon" Command="{Binding $parent[UserControl].DataContext.DeleteCommentCommand}" CommandParameter="{Binding}"
-                                                            Background="Transparent" BorderThickness="0" Padding="4" Cursor="Hand" ToolTip.Tip="Delete Comment"
+                                                            Background="Transparent" BorderThickness="0" Padding="4" Cursor="Hand" ToolTip.Tip="{loc:Loc Key=trellocards.delete.comment}"
                                                             IsVisible="{Binding !IsEditing}">
                                                         <PathIcon Data="{StaticResource IconTrash}" Width="14" Height="14" Foreground="{DynamicResource StatusDangerBrush}"/>
                                                     </Button>
@@ -539,9 +542,9 @@
                                                              Background="{DynamicResource BgInputBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}"
                                                              Padding="8" FontSize="13" Foreground="White"/>
                                                     <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-                                                        <Button Classes="small" Content="CANCEL" Command="{Binding $parent[UserControl].DataContext.CancelEditCommentCommand}" CommandParameter="{Binding}"
+                                                        <Button Classes="small" Content="{loc:Loc Key=trellocards.cancel}" Command="{Binding $parent[UserControl].DataContext.CancelEditCommentCommand}" CommandParameter="{Binding}"
                                                                 Background="Transparent" Foreground="{DynamicResource TextSecondaryBrush}" Padding="16,8" CornerRadius="{DynamicResource RadiusSm}" Cursor="Hand" FontSize="11" FontWeight="Bold"/>
-                                                        <Button Classes="small" Content="SAVE" Command="{Binding $parent[UserControl].DataContext.SaveEditCommentCommand}" CommandParameter="{Binding}"
+                                                        <Button Classes="small" Content="{loc:Loc Key=trellocards.save}" Command="{Binding $parent[UserControl].DataContext.SaveEditCommentCommand}" CommandParameter="{Binding}"
                                                                 Background="{DynamicResource AccentEditingBrush}" Foreground="White" Padding="16,8" CornerRadius="{DynamicResource RadiusSm}" Cursor="Hand" FontSize="11" FontWeight="Bold"/>
                                                     </StackPanel>
                                                 </StackPanel>
@@ -562,7 +565,7 @@
                                 CornerRadius="{DynamicResource RadiusSm}" Padding="12" Margin="0,0,0,8"
                                 IsVisible="{Binding HasPendingAttachments}">
                             <StackPanel Spacing="8">
-                                <TextBlock Text="ATTACHMENTS" FontSize="10" FontWeight="Bold" LetterSpacing="2" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                <TextBlock Text="{loc:Loc Key=trellocards.attachments}" FontSize="10" FontWeight="Bold" LetterSpacing="2" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                 <ItemsControl ItemsSource="{Binding PendingAttachments}">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate>
@@ -600,7 +603,7 @@
                                 CornerRadius="{DynamicResource RadiusSm}" Padding="16" Margin="0,0,0,8"
                                 IsVisible="{Binding IsPresetPanelOpen}">
                             <StackPanel Spacing="12">
-                                 <TextBlock Text="QUICK REPLIES (MAX 5)" FontSize="10" FontWeight="Bold" LetterSpacing="2" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                 <TextBlock Text="{loc:Loc Key=trellocards.quick.replies.max.5}" FontSize="10" FontWeight="Bold" LetterSpacing="2" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                  
                                  <ItemsControl ItemsSource="{Binding CommentPresets}">
                                      <ItemsControl.ItemTemplate>
@@ -622,14 +625,14 @@
 
                                  <!-- Add New Preset -->
                                  <Grid ColumnDefinitions="*, Auto" IsVisible="{Binding CommentPresets.Count, Converter={x:Static ObjectConverters.IsNotNull}}"> 
-                                      <TextBox Text="{Binding NewPresetText}" Watermark="New preset... (Enter to save)" 
+                                      <TextBox Text="{Binding NewPresetText}" Watermark="{loc:Loc Key=trellocards.new.preset.enter.to.save}" 
                                                Background="{DynamicResource BgInputBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Padding="8" Margin="0,0,8,0" Foreground="White" FontSize="12">
                                           <TextBox.KeyBindings>
                                               <KeyBinding Gesture="Enter" Command="{Binding AddCommentPresetCommand}"/>
                                           </TextBox.KeyBindings>
                                       </TextBox>
                                       <Button Classes="ghostIcon" Grid.Column="1" Command="{Binding AddCommentPresetCommand}"
-                                              Background="Transparent" BorderThickness="0" Padding="8" Cursor="Hand" ToolTip.Tip="Save Preset">
+                                              Background="Transparent" BorderThickness="0" Padding="8" Cursor="Hand" ToolTip.Tip="{loc:Loc Key=trellocards.save.preset}">
                                           <PathIcon Data="{StaticResource IconCheck}" Width="14" Height="14" Foreground="{DynamicResource StatusSuccessBrush}"/>
                                       </Button>
                                  </Grid>
@@ -663,39 +666,25 @@
                         </Border>
     
                         <!-- Comment input: textbox + send share one row height -->
-                        <Grid ColumnDefinitions="*,Auto" MinHeight="48">
-                            <TextBox x:Name="Part_CommentTextBox" Grid.Column="0"
-                                     Text="{Binding NewCommentText}" Watermark="Write a log entry... (@mention)" 
-                                     Background="{DynamicResource BgInputBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Padding="12"
-                                     Margin="0,0,12,0" AcceptsReturn="True" TextWrapping="Wrap"
-                                     MinHeight="48" MaxHeight="120" VerticalAlignment="Stretch" Foreground="White" FontSize="13">
-                             <TextBox.KeyBindings>
-                                 <KeyBinding Gesture="Enter" Command="{Binding SendCommentCommand}"/>
-                             </TextBox.KeyBindings>
-                             <TextBox.InnerLeftContent>
-                                 <Button Classes="ghostIcon" x:Name="Part_InlineAttachButton"
-                                         Command="{Binding AddAttachmentCommand}"
-                                         Background="Transparent" BorderThickness="0" Padding="12,0,4,0" Margin="0" Cursor="Hand"
-                                         ToolTip.Tip="Attach Image">
-                                     <PathIcon Data="{StaticResource IconPaperclip}" Width="16" Height="16" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                 </Button>
-                             </TextBox.InnerLeftContent>
-                             <TextBox.InnerRightContent>
-                                  <Button Classes="ghostIcon" Command="{Binding TogglePresetPanelCommand}"
-                                          Background="Transparent" BorderThickness="0" Padding="8" Margin="0,0,4,0" Cursor="Hand" ToolTip.Tip="Quick Replies">
-                                      <PathIcon Data="{StaticResource IconChevronUp}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                  </Button>
-                             </TextBox.InnerRightContent>
-                            </TextBox>
-                            <Button Grid.Column="1" Command="{Binding SendCommentCommand}" 
-                                    Classes="Clear" MinWidth="48" CornerRadius="{DynamicResource RadiusSm}" Cursor="Hand" ToolTip.Tip="Send Comment"
-                                    VerticalAlignment="Stretch" HorizontalAlignment="Stretch"
-                                    HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
-                                <Border Background="{DynamicResource AccentEditingBrush}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
-                                    <PathIcon Data="{StaticResource IconSend}" Foreground="White" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                </Border>
-                            </Button>
-                        </Grid>
+                        <views:TrelloComposerFrame Margin="0,10,0,0">
+<Grid ColumnDefinitions="*,36,36,36" ColumnSpacing="4" MinWidth="0" MinHeight="40">
+<TextBox x:Name="Part_CommentTextBox" controls:SakugaWebInteraction.Enabled="False" Text="{Binding NewCommentText}" Watermark="{loc:Loc Key=trellocards.write.a.comment.mention}" Padding="8,6" Margin="0" AcceptsReturn="True" TextWrapping="NoWrap" MinWidth="0" VerticalContentAlignment="Center" MinHeight="40" MaxHeight="120" FontSize="13">
+
+<TextBox.KeyBindings>
+<KeyBinding Gesture="Enter" Command="{Binding #Part_LaunchComment.LaunchCommand}"/>
+</TextBox.KeyBindings>
+</TextBox>
+<Button Classes="ghostIcon" Grid.Column="1" x:Name="Part_InlineAttachButton" Command="{Binding AddAttachmentCommand}" Background="Transparent" BorderThickness="0" Padding="0" Margin="0" HorizontalAlignment="Left" Width="36" Height="36" MinWidth="0" VerticalAlignment="Center" Cursor="Hand" ToolTip.Tip="{loc:Loc Key=trellocards.attach.image}">
+<PathIcon Data="{StaticResource IconPaperclip}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
+</Button>
+<Button Classes="ghostIcon" Grid.Column="2" Command="{Binding TogglePresetPanelCommand}" Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand" ToolTip.Tip="{loc:Loc Key=trellocards.quick.replies}" Width="36" Height="36" MinWidth="0" VerticalAlignment="Center" Margin="0">
+<PathIcon Data="{StaticResource IconChevronUp}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
+</Button>
+<views:TrelloLaunchButton Grid.Column="3" x:Name="Part_LaunchComment" controls:SakugaInteraction.Enabled="False" Classes="primary" Command="{Binding SendCommentCommand}" Padding="0" Cursor="Hand" ToolTip.Tip="{loc:Loc Key=trellocards.send.comment}" Width="36" Height="36" MinWidth="0" VerticalAlignment="Center" Margin="0">
+<PathIcon Data="{StaticResource IconSend}" Width="14" Height="14" Margin="2,0,0,0"/>
+</views:TrelloLaunchButton>
+</Grid>
+</views:TrelloComposerFrame>
                     </StackPanel>
                 </Grid>
             </Grid>
@@ -706,16 +695,16 @@
                 BorderBrush="{DynamicResource PanelDividerBrush}" BorderThickness="1,0,0,0"
                 IsVisible="{Binding IsChecklistPanelOpen}"
                 PointerPressed="OnSubPanelPointerPressed">
-            <Grid RowDefinitions="Auto, *, Auto" Margin="24">
+            <Grid RowDefinitions="Auto, *, Auto" Margin="20">
                 <Grid ColumnDefinitions="*, Auto, Auto" Margin="0,0,0,24">
                     <StackPanel Spacing="4">
-                         <TextBlock Text="CHECKLISTS" FontSize="18" FontWeight="Bold" LetterSpacing="2" Foreground="White"/>
+                         <TextBlock Text="{loc:Loc Key=trellocards.checklists}" FontSize="18" FontWeight="Bold" LetterSpacing="2" Foreground="White"/>
                          <TextBlock Text="{Binding SelectedCard.Name}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="300" LetterSpacing="1"/>
                     </StackPanel>
                     <Button Classes="ghostIcon" Grid.Column="1" Margin="0,0,4,0"
                             Command="{Binding RefreshChecklistsCommand}"
                             Background="Transparent" BorderThickness="0" Padding="4" Cursor="Hand"
-                            ToolTip.Tip="Refresh checklist dari Trello">
+                            ToolTip.Tip="{loc:Loc Key=trellocards.refresh.checklist.dari.trello}">
                         <PathIcon Data="{StaticResource IconRefresh}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}"/>
                     </Button>
                     <Button Classes="ghostIcon" Grid.Column="2" Command="{Binding CloseChecklistPanelCommand}"
@@ -727,7 +716,7 @@
                 <ScrollViewer Grid.Row="1">
                     <StackPanel Spacing="24">
                         <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoadingChecklists}" Margin="0,24"/>
-                        <TextBlock Text="NO CHECKLISTS FOUND." IsVisible="{Binding !Checklists.Count}" 
+                        <TextBlock Text="{loc:Loc Key=trellocards.no.checklists.found}" IsVisible="{Binding !Checklists.Count}" 
                                    Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="Bold" LetterSpacing="2" HorizontalAlignment="Center"/>
                         
                         <ItemsControl ItemsSource="{Binding Checklists}">
@@ -743,7 +732,7 @@
                                             <Button Classes="ghostIcon" Grid.Column="2"
                                                     Command="{Binding $parent[UserControl].DataContext.DeleteChecklistCommand}" 
                                                     CommandParameter="{Binding}"
-                                                    Background="Transparent" BorderThickness="0" Padding="8,4" Cursor="Hand" ToolTip.Tip="Delete Checklist">
+                                                    Background="Transparent" BorderThickness="0" Padding="8,4" Cursor="Hand" ToolTip.Tip="{loc:Loc Key=trellocards.delete.checklist}">
                                                 <PathIcon Data="{StaticResource IconTrash}" Width="14" Height="14" Foreground="{DynamicResource StatusDangerBrush}"/>
                                             </Button>
                                         </Grid>
@@ -779,17 +768,17 @@
                 <StackPanel Grid.Row="2" Margin="0,16,0,0">
                      <Border Background="{DynamicResource BgInputBrush}" BorderBrush="{DynamicResource BorderDefaultBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusSm}" Padding="20" IsVisible="{Binding IsDuplicateMode}" Margin="0,0,0,12">
                          <StackPanel Spacing="16">
-                             <TextBlock Text="DUPLICATE CHECKLIST" FontWeight="Bold" LetterSpacing="2" Foreground="White" FontSize="11"/>
+                             <TextBlock Text="{loc:Loc Key=trellocards.duplicate.checklist}" FontWeight="Bold" LetterSpacing="2" Foreground="White" FontSize="11"/>
                              <StackPanel Spacing="8">
-                                  <TextBlock Text="NEW NAME" FontSize="10" FontWeight="Bold" LetterSpacing="1" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                  <TextBox Text="{Binding DuplicateChecklistName}" Watermark="Name" IsReadOnly="True" Background="Transparent" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource SeparatorBrush}" Padding="8" Foreground="White" CornerRadius="{DynamicResource RadiusSm}"/>
+                                  <TextBlock Text="{loc:Loc Key=trellocards.new.name}" FontSize="10" FontWeight="Bold" LetterSpacing="1" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                  <TextBox Text="{Binding DuplicateChecklistName}" Watermark="{loc:Loc Key=trellocards.name}" IsReadOnly="True" Background="Transparent" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource SeparatorBrush}" Padding="8" Foreground="White" CornerRadius="{DynamicResource RadiusSm}"/>
                              </StackPanel>
                              <StackPanel Spacing="8">
-                                  <TextBlock Text="SOURCE" FontSize="10" FontWeight="Bold" LetterSpacing="1" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                  <TextBlock Text="{loc:Loc Key=trellocards.source}" FontSize="10" FontWeight="Bold" LetterSpacing="1" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                    <AutoCompleteBox ItemsSource="{Binding Checklists}" 
                                                     SelectedItem="{Binding SelectedSourceChecklist}" 
                                                     ValueMemberBinding="{Binding Name}"
-                                                    Watermark="Select source..." 
+                                                    Watermark="{loc:Loc Key=trellocards.select.source}" 
                                                     HorizontalAlignment="Stretch"
                                                     FilterMode="Contains"
                                                     MinimumPrefixLength="0"
@@ -797,9 +786,9 @@
                                                     Background="{DynamicResource CardBackgroundBrush}" BorderThickness="0" CornerRadius="{DynamicResource RadiusSm}" Foreground="{DynamicResource TextPrimaryBrush}" Padding="8"/>
                              </StackPanel>
                              <Grid ColumnDefinitions="*, *" Margin="0,8,0,0">
-                                 <Button Classes="ghost" Grid.Column="0" Content="CANCEL" Command="{Binding ToggleDuplicateModeCommand}" 
+                                 <Button Classes="ghost" Grid.Column="0" Content="{loc:Loc Key=trellocards.cancel}" Command="{Binding ToggleDuplicateModeCommand}" 
                                           Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Left" Padding="12,8" FontWeight="Bold"/>
-                                 <Button Grid.Column="1" Content="CREATE COPY" Command="{Binding DuplicateChecklistCommand}" 
+                                 <Button Grid.Column="1" Content="{loc:Loc Key=trellocards.create.copy}" Command="{Binding DuplicateChecklistCommand}" 
                                          Background="{DynamicResource AccentEditingBrush}" Foreground="White" HorizontalAlignment="Right" Padding="12,8" FontWeight="Bold" CornerRadius="{DynamicResource RadiusSm}"/>
                              </Grid>
                          </StackPanel>
@@ -811,7 +800,7 @@
                              HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" CornerRadius="{DynamicResource RadiusSm}" Padding="12" Cursor="Hand">
                          <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
                              <PathIcon Data="{StaticResource IconPlus}" Width="14" Height="14" Foreground="{DynamicResource AccentEditingBrush}"/>
-                             <TextBlock Text="DUPLICATE CHECKLIST" FontWeight="Bold" LetterSpacing="2" FontSize="12"/>
+                             <TextBlock Text="{loc:Loc Key=trellocards.duplicate.checklist}" FontWeight="Bold" LetterSpacing="2" FontSize="12"/>
                          </StackPanel>
                      </Button>
                 </StackPanel>
@@ -823,10 +812,10 @@
                 BorderBrush="{DynamicResource PanelDividerBrush}" BorderThickness="1,0,0,0"
                 IsVisible="{Binding IsAttachmentPanelOpen}"
                 PointerPressed="OnSubPanelPointerPressed">
-            <Grid RowDefinitions="Auto, *, Auto" Margin="24">
+            <Grid RowDefinitions="Auto, *, Auto" Margin="20">
                 <Grid ColumnDefinitions="*, Auto" Margin="0,0,0,24">
                     <StackPanel Spacing="4">
-                         <TextBlock Text="ATTACHMENTS" FontSize="18" FontWeight="Bold" LetterSpacing="2" Foreground="White"/>
+                         <TextBlock Text="{loc:Loc Key=trellocards.attachments}" FontSize="18" FontWeight="Bold" LetterSpacing="2" Foreground="White"/>
                          <TextBlock Text="{Binding SelectedCard.Name}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="300" LetterSpacing="1"/>
                     </StackPanel>
                     <Button Classes="ghostIcon" Grid.Column="1" Command="{Binding CloseAttachmentPanelCommand}"
@@ -838,7 +827,7 @@
                 <ScrollViewer Grid.Row="1">
                     <StackPanel Spacing="24">
                         <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsLoadingAttachments}" Margin="0,24"/>
-                        <TextBlock Text="NO ATTACHMENTS." IsVisible="{Binding !Attachments.Count}" 
+                        <TextBlock Text="{loc:Loc Key=trellocards.no.attachments}" IsVisible="{Binding !Attachments.Count}" 
                                    Foreground="{DynamicResource TextSecondaryBrush}" FontWeight="Bold" LetterSpacing="2" HorizontalAlignment="Center"/>
                         
                         <ItemsControl ItemsSource="{Binding Attachments}">
@@ -864,7 +853,7 @@
                                             <!-- Download Overlay (Top Right) -->
                                             <Button Grid.Row="0" VerticalAlignment="Top" HorizontalAlignment="Right" Background="{DynamicResource OverlayBrush}" CornerRadius="{DynamicResource RadiusSm}" Margin="8" Padding="6"
                                                     Command="{Binding $parent[UserControl].DataContext.DownloadAttachmentCommand}" CommandParameter="{Binding}"
-                                                    ToolTip.Tip="Download File">
+                                                    ToolTip.Tip="{loc:Loc Key=trellocards.download.file}">
                                                  <PathIcon Data="{StaticResource IconDownload}" Foreground="White" Width="14" Height="14"/>
                                             </Button> 
                                             
@@ -893,5 +882,4 @@
         </Grid> <!-- End Part_PanelsContainer -->
     </Grid>
 </UserControl>
-
 
