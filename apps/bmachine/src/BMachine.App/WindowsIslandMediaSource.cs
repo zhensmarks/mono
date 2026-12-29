@@ -96,15 +96,21 @@ internal sealed class WindowsIslandMediaSource : IIslandMediaSource
     {
         if (_current is not { } s || !Equals(_manager?.GetCurrentSession(), s)) return false;
         var info = s.GetPlaybackInfo();
-        return action switch
+        switch (action)
         {
-            IslandMediaAction.Previous when info.Controls.IsPreviousEnabled => await s.TrySkipPreviousAsync(),
-            IslandMediaAction.Next when info.Controls.IsNextEnabled => await s.TrySkipNextAsync(),
-            IslandMediaAction.Toggle when info.Controls.IsPlayPauseToggleEnabled => await s.TryTogglePlayPauseAsync(),
-            IslandMediaAction.Toggle when info.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing && info.Controls.IsPauseEnabled => await s.TryPauseAsync(),
-            IslandMediaAction.Toggle when info.Controls.IsPlayEnabled => await s.TryPlayAsync(),
-            _ => false
-        };
+            case IslandMediaAction.Previous:
+                return info.Controls.IsPreviousEnabled && await s.TrySkipPreviousAsync();
+            case IslandMediaAction.Next:
+                return info.Controls.IsNextEnabled && await s.TrySkipNextAsync();
+            case IslandMediaAction.Toggle:
+                var playing = info.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+                if (info.Controls.IsPlayPauseToggleEnabled && await s.TryTogglePlayPauseAsync()) return true;
+                if (playing)
+                    return info.Controls.IsPauseEnabled && await s.TryPauseAsync();
+                return info.Controls.IsPlayEnabled && await s.TryPlayAsync();
+            default:
+                return false;
+        }
     }
 
     public async Task<bool> SeekAsync(TimeSpan position)

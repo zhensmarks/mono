@@ -78,7 +78,7 @@
   </ItemGroup>
 
   <PropertyGroup>
-    <Version>15.54.1</Version>
+    <Version>15.54.2</Version>
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>

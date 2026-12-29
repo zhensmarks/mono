@@ -401,7 +401,18 @@ public partial class DynamicIslandSurface : UserControl
             return;
         }
         if (vm.MediaSource is not { } media || !Enum.TryParse<IslandMediaAction>(tag, out var action)) return;
-        try { await media.ControlAsync(action); await RefreshMediaAsync(vm); }
+        try
+        {
+            var ok = await media.ControlAsync(action);
+            if (ok && action == IslandMediaAction.Toggle && vm.Track is { } current)
+            {
+                // SMTC often reports the old PlaybackStatus for a short moment after the toggle call.
+                // Reflect the new state immediately, then reconcile with the player a bit later.
+                vm.Track = current with { Playing = !current.Playing };
+                await Task.Delay(180);
+            }
+            await RefreshMediaAsync(vm);
+        }
         catch { vm.MediaStatus = Text("islandui.media.controlUnavailable", "Media controls are unavailable."); }
     }
 
