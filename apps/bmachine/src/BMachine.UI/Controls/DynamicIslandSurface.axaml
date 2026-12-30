@@ -205,13 +205,11 @@
                     <Grid Grid.Column="1" VerticalAlignment="Center">
                         <StackPanel IsVisible="{Binding ShowPillLyric}" Spacing="0" VerticalAlignment="Center">
                             <local:IslandKaraokeText x:Name="Part_PillLyric" Text="{Binding PillLyricText}"
-                                                      FontSize="{Binding PillLyricFontSize}" FontWeight="Bold"
+                                                      FontSize="{Binding PillLyricFontSize}" FontWeight="SemiBold"
                                                       BaseForeground="{DynamicResource TextSecondaryBrush}"
                                                       Fill="{DynamicResource TextPrimaryBrush}"
+                                                      Trimming="CharacterEllipsis"
                                                       Progress="{Binding PillLyricProgress}"/>
-                            <TextBlock x:Name="Part_PillNextLyric" Text="{Binding PillNextLyricText}" IsVisible="{Binding HasNextLyric}"
-                                       TextWrapping="Wrap" FontSize="{Binding PillNextLyricFontSize}"
-                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
                         </StackPanel>
                         <StackPanel IsVisible="{Binding !ShowPillLyric}" Spacing="2" VerticalAlignment="Center">
                             <TextBlock x:Name="Part_PillTitle" Text="{Binding Track.Title}" TextTrimming="CharacterEllipsis"
@@ -240,6 +238,17 @@
                                 Width="{Binding PillControlSize}" Height="{Binding PillControlSize}" MinWidth="{Binding PillControlSize}"
                                 Click="OnMediaClick" ToolTip.Tip="{loc:Loc Key=islandui.media.next}" AutomationProperties.Name="{loc:Loc Key=islandui.media.next}">
                             <PathIcon Data="{StaticResource IconPlayerSkipForward}" Width="{Binding PillIconControlSize}" Height="{Binding PillIconControlSize}"/>
+                        </Button>
+                        <Button x:Name="Part_PillLyricsToggle" Classes="islandToggle islandMediaControl" Classes.lyricsOn="{Binding ShowPillLyrics}" Tag="lyrics"
+                                IsEnabled="{Binding HasLyrics}" Click="OnMediaClick"
+                                Width="{Binding PillControlSize}" Height="{Binding PillControlSize}" MinWidth="{Binding PillControlSize}"
+                                ToolTip.Tip="{loc:Loc Key=islandui.media.toggleLyrics}" AutomationProperties.Name="{loc:Loc Key=islandui.media.toggleLyrics}">
+                            <PathIcon Data="{StaticResource IconMicrophone}" Width="{Binding PillIconControlSize}" Height="{Binding PillIconControlSize}"/>
+                        </Button>
+                        <Button x:Name="Part_PillExpand" Classes="islandToggle islandMediaControl" Click="OnToggleClick"
+                                Width="{Binding PillControlSize}" Height="{Binding PillControlSize}" MinWidth="{Binding PillControlSize}"
+                                ToolTip.Tip="{loc:Loc Key=islandui.media.expand}" AutomationProperties.Name="{loc:Loc Key=islandui.media.expand}">
+                            <PathIcon Data="{StaticResource IconChevronDown}" Width="{Binding PillIconControlSize}" Height="{Binding PillIconControlSize}"/>
                         </Button>
                     </StackPanel>
                 </Grid>

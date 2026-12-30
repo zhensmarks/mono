@@ -42,10 +42,17 @@ public partial class DynamicIslandViewModel
     [ObservableProperty] private string _lyricsSource = "";
     public bool HasActiveLyric => _lyricAt.HasValue;
     public bool HasLyrics => Track is not null && _lyricTrack == Track.Id && _lines.Length > 0;
-    // Pill menampilkan lirik kapan pun lagu punya lirik (termasuk intro sebelum baris pertama) —
-    // saat pointer masuk (hover) teks berganti ke judul/artis dan kontrol transport muncul ala Aeri.
-    public bool ShowPillLyric => HasLyrics && !IsPointerInside;
+    // Aeri: satu baris lirik saat pointer di luar; hover menggantinya dengan judul/artis
+    // dan menggeser kontrol keluar. Tombol mikrofon mengaktifkan/menonaktifkan mode lirik.
+    [ObservableProperty] private bool _showPillLyrics = true;
+    public bool ShowPillLyric => HasLyrics && ShowPillLyrics && !IsPointerInside;
     public bool ShowPillControls => IsPointerInside;
+    public void TogglePillLyrics()
+    {
+        ShowPillLyrics = !ShowPillLyrics;
+        OnPropertyChanged(nameof(ShowPillLyric));
+        NotifyPillHeightIfChanged();
+    }
     /// <summary>Isi "mengisi warna" (karaoke) lirik di pill: 0..1 sepanjang baris aktif.</summary>
     public double PillLyricProgress => double.IsFinite(LyricProgress) ? Math.Clamp(LyricProgress, 0, 1) : 0;
     [ObservableProperty] private bool _showDailyTools;
@@ -186,7 +193,8 @@ public partial class DynamicIslandViewModel
             previous?.Dispose();
         }
         if (newValue?.Playing == true && IsLine) IsLine = false;
-        if ((oldValue?.Playing == true) != (newValue?.Playing == true)) NotifyPresentation();
+        if ((oldValue?.Playing == true) != (newValue?.Playing == true)
+            || (oldValue is null) != (newValue is null)) NotifyPresentation();
         OnPropertyChanged(nameof(HasTrack));
         OnPropertyChanged(nameof(TrackProgress));
         OnPropertyChanged(nameof(ElapsedText));

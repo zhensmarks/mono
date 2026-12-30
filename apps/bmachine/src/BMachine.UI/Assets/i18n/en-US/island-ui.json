@@ -4,6 +4,8 @@
   "islandui.media.previous": "Previous track",
   "islandui.media.playPause": "Play or pause",
   "islandui.media.next": "Next track",
+  "islandui.media.toggleLyrics": "Show or hide lyrics",
+  "islandui.media.expand": "Open music panel",
   "islandui.island.compact": "Collapse",
   "islandui.home.today": "TODAY",
   "islandui.home.editing": "EDITING",

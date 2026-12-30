@@ -41,8 +41,52 @@ public sealed class DynamicIslandDailyToolsTests
         vm.CheckAutoHide(now.AddMinutes(1));
         Assert.False(vm.IsLine);
         vm.Track = vm.Track with { Playing = false };
+        Assert.True(vm.ShowMediaPill);
+        Assert.False(vm.ShowIdlePill);
         vm.CheckAutoHide(now.AddMinutes(1));
+        Assert.True(vm.IsPill);
+        vm.Track = null;
+        vm.CheckAutoHide(now.AddMinutes(2));
         Assert.True(vm.IsLine);
+    }
+
+    [Fact]
+    public void MediaPillMatchesAeriProportionsAndKeepsFixedHeight()
+    {
+        var vm = new DynamicIslandViewModel();
+        vm.Track = new BMachine.UI.Services.IslandTrack("first", "Example", "Artist", TimeSpan.Zero,
+            TimeSpan.FromMinutes(1), true, true, true, true, true);
+        Assert.True(vm.ImportLyrics("[00:00.00]First lyric line\n[00:10.00]Second lyric line"));
+
+        Assert.Equal(216, vm.SurfaceWidth);
+        Assert.Equal(56, vm.SurfaceHeight);
+        Assert.Equal(37, vm.PillRingSize);
+        Assert.Equal(32, vm.PillCoverSize);
+        Assert.Equal(28, vm.CornerRadius);
+        Assert.Equal(1, vm.PillLyricLines);
+
+        vm.PointerEntered(DateTime.Now);
+        Assert.Equal(394, vm.SurfaceWidth);
+        Assert.Equal(56, vm.SurfaceHeight);
+        Assert.True(vm.ShowPillControls);
+        Assert.False(vm.ShowPillLyric);
+    }
+
+    [Fact]
+    public void PillLyricsCanBeSwitchedOffWithoutChangingExpandedPlayerMode()
+    {
+        var vm = new DynamicIslandViewModel();
+        vm.Track = new BMachine.UI.Services.IslandTrack("first", "Example", "Artist", TimeSpan.Zero,
+            TimeSpan.FromMinutes(1), true, true, true, true, true);
+        Assert.True(vm.ImportLyrics("[00:00.00]First lyric line"));
+        Assert.True(vm.ShowPillLyric);
+
+        vm.TogglePillLyrics();
+        Assert.False(vm.ShowPillLyric);
+        Assert.False(vm.LyricsOnly);
+
+        vm.TogglePillLyrics();
+        Assert.True(vm.ShowPillLyric);
     }
 
     [Fact]

@@ -30,6 +30,8 @@ public sealed class IslandKaraokeText : Control
         TextElement.FontWeightProperty.AddOwner<IslandKaraokeText>();
     public static readonly StyledProperty<FontFamily> FontFamilyProperty =
         TextElement.FontFamilyProperty.AddOwner<IslandKaraokeText>();
+    public static readonly StyledProperty<TextTrimming> TrimmingProperty =
+        AvaloniaProperty.Register<IslandKaraokeText, TextTrimming>(nameof(Trimming), TextTrimming.None);
     public static readonly StyledProperty<double> ProgressProperty =
         AvaloniaProperty.Register<IslandKaraokeText, double>(nameof(Progress));
 
@@ -39,15 +41,16 @@ public sealed class IslandKaraokeText : Control
     private double _cachedFontSize = double.NaN;
     private FontWeight _cachedWeight;
     private FontFamily? _cachedFamily;
+    private TextTrimming _cachedTrimming = TextTrimming.None;
     private double[] _weights = [];
     private string? _weightsText;
     private int _painted = -1;
 
     static IslandKaraokeText()
     {
-        AffectsMeasure<IslandKaraokeText>(TextProperty, FontSizeProperty, FontWeightProperty, FontFamilyProperty);
+        AffectsMeasure<IslandKaraokeText>(TextProperty, FontSizeProperty, FontWeightProperty, FontFamilyProperty, TrimmingProperty);
         AffectsRender<IslandKaraokeText>(TextProperty, BaseForegroundProperty, FillProperty,
-            FontSizeProperty, FontWeightProperty, FontFamilyProperty, ProgressProperty);
+            FontSizeProperty, FontWeightProperty, FontFamilyProperty, ProgressProperty, TrimmingProperty);
     }
 
     public string? Text { get => GetValue(TextProperty); set => SetValue(TextProperty, value); }
@@ -56,6 +59,7 @@ public sealed class IslandKaraokeText : Control
     public double FontSize { get => GetValue(FontSizeProperty); set => SetValue(FontSizeProperty, value); }
     public FontWeight FontWeight { get => GetValue(FontWeightProperty); set => SetValue(FontWeightProperty, value); }
     public FontFamily FontFamily { get => GetValue(FontFamilyProperty); set => SetValue(FontFamilyProperty, value); }
+    public TextTrimming Trimming { get => GetValue(TrimmingProperty); set => SetValue(TrimmingProperty, value); }
     public double Progress { get => GetValue(ProgressProperty); set => SetValue(ProgressProperty, value); }
 
     /// <summary>Jumlah huruf yang sudah diwarnai <see cref="Fill"/> saat ini.</summary>
@@ -199,15 +203,17 @@ public sealed class IslandKaraokeText : Control
         var text = Text ?? string.Empty;
         var progress = double.IsFinite(Progress) ? Math.Clamp(Progress, 0, 1) : 0;
         var painted = Math.Clamp((int)Math.Floor(CharAt(WeightsFor(text), progress)), 0, text.Length);
+        var visibleLength = text.Length;
+        painted = Math.Min(painted, visibleLength);
 
-        if (painted != _painted)
+        if (painted != _painted || _painted < 0)
         {
             _painted = painted;
             var baseBrush = BaseForeground ?? Brushes.Gray;
             var fillBrush = Fill ?? Brushes.White;
             // Isi dulu, lalu sisanya: dua span, satu layout. Span kosong aman (count 0).
             _layout.SetForegroundBrush(fillBrush, 0, painted);
-            _layout.SetForegroundBrush(baseBrush, painted, text.Length - painted);
+            _layout.SetForegroundBrush(baseBrush, painted, visibleLength - painted);
         }
         context.DrawText(_layout, new Point(0, 0));
     }
@@ -226,7 +232,7 @@ public sealed class IslandKaraokeText : Control
         var family = FontFamily ?? Avalonia.Media.FontFamily.Default;
         if (Math.Abs(width - _cachedWidth) <= 0.5 && _cachedText == text
             && Math.Abs(FontSize - _cachedFontSize) <= 0.01 && _cachedWeight == FontWeight
-            && Equals(_cachedFamily, family))
+            && Equals(_cachedFamily, family) && _cachedTrimming == Trimming)
             return;
 
         _cachedText = text;
@@ -234,11 +240,14 @@ public sealed class IslandKaraokeText : Control
         _cachedFontSize = FontSize;
         _cachedWeight = FontWeight;
         _cachedFamily = family;
+        _cachedTrimming = Trimming;
         _painted = -1;
         _layout = text.Length == 0 ? null : new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
             new Typeface(family, FontStyle.Normal, FontWeight), FontSize, Brushes.Transparent)
         {
-            MaxTextWidth = width
+            MaxTextWidth = width,
+            MaxTextHeight = Trimming == TextTrimming.None ? double.PositiveInfinity : FontSize * 1.5,
+            Trimming = Trimming
         };
         LineCount = _layout is null ? 0 : Math.Max(1, (int)Math.Round(_layout.Height / Math.Max(1, FontSize * 1.32)));
     }

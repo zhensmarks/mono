@@ -317,6 +317,10 @@
         <Setter Property="RenderTransform" Value="scale(0.92)"/>
     </Style>
 
+    <Style Selector="Button.islandMediaControl.lyricsOn">
+        <Setter Property="Foreground" Value="{DynamicResource AccentColorBrush}"/>
+    </Style>
+
     <!-- Rail navigasi bawah island: ikon bersih, tab aktif = kaca aksen. -->
     <Style Selector="ToggleButton.islandTool">
         <Setter Property="Template" Value="{StaticResource IslandPillTemplate}"/>

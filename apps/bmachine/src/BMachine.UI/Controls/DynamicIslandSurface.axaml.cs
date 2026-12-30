@@ -397,7 +397,7 @@ public partial class DynamicIslandSurface : UserControl
         if (_vm is not { } vm || sender is not Button { Tag: string tag }) return;
         if (tag == "lyrics")
         {
-            vm.LyricsOnly = !vm.LyricsOnly;
+            vm.TogglePillLyrics();
             return;
         }
         if (vm.MediaSource is not { } media || !Enum.TryParse<IslandMediaAction>(tag, out var action)) return;

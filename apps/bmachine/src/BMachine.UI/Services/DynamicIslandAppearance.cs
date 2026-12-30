@@ -13,10 +13,11 @@ public sealed class DynamicIslandMetrics
 {
     public double CollapsedWidth { get; init; } = 248;
     public double CollapsedHeight { get; init; } = 44;
-    public double MediaPillWidth { get; init; } = 352;
-    /// <summary>Lebar pill saat pointer di luar (fokus lirik saja, kontrol disembunyikan) — pola Aeri: 216 → 290 saat hover.</summary>
-    public double MediaPillRestWidth { get; init; } = 264;
-    public double MediaPillHeight { get; init; } = 52;
+    // Mengikuti mini-player pill Aeri (src/ui/mini.rs): 216 px saat diam,
+    // 394 px saat hover di Windows, dan tinggi tetap 56 px.
+    public double MediaPillWidth { get; init; } = 394;
+    public double MediaPillRestWidth { get; init; } = 216;
+    public double MediaPillHeight { get; init; } = 56;
     public double ExpandedWidth { get; init; } = 456;
     public double ExpandedHeight { get; init; } = 276;
     /// <summary>Faktor skala ukuran island (Compact 0.88, Normal 1.0, Large 1.12).</summary>
@@ -121,9 +122,9 @@ public static class DynamicIslandAppearance
         {
             CollapsedWidth = Math.Round(248 * scale),
             CollapsedHeight = Math.Round(44 * scale),
-            MediaPillWidth = Math.Round(352 * scale),
-            MediaPillRestWidth = Math.Round(264 * scale),
-            MediaPillHeight = Math.Round(52 * scale),
+            MediaPillWidth = Math.Round(394 * scale),
+            MediaPillRestWidth = Math.Round(216 * scale),
+            MediaPillHeight = Math.Round(56 * scale),
             ExpandedWidth = Math.Round(456 * scale),
             ExpandedHeight = Math.Round(276 * scale),
             Scale = scale,

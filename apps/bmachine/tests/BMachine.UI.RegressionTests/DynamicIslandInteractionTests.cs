@@ -227,11 +227,11 @@ public sealed class DynamicIslandInteractionTests : LocalizationRuntimeTestBase
         Assert.Equal(vm.CollapsedWidth, vm.SurfaceWidth);
         vm.Track = new BMachine.UI.Services.IslandTrack("sing", "Example", "Artist", TimeSpan.FromSeconds(1),
             TimeSpan.FromMinutes(1), true, false, true, true, true);
-        // Istirahat = lebar fokus lirik (264), hover = melebar (352) ala pill Aeri.
-        Assert.Equal(264, vm.SurfaceWidth);
-        Assert.Equal(52, vm.SurfaceHeight);
+        // Istirahat = fokus lirik Aeri (216), hover = 394 dengan kontrol transport.
+        Assert.Equal(216, vm.SurfaceWidth);
+        Assert.Equal(56, vm.SurfaceHeight);
         vm.IsPointerInside = true;
-        Assert.Equal(352, vm.SurfaceWidth);
+        Assert.Equal(394, vm.SurfaceWidth);
         Assert.True(vm.HasNowPlaying);
         var sample = DateTimeOffset.Now;
         vm.AdvanceLyricClock(sample);
@@ -264,8 +264,8 @@ public sealed class DynamicIslandInteractionTests : LocalizationRuntimeTestBase
             window.UpdateLayout();
 
             // Istirahat: fokus lagu — judul tampil (tanpa lirik), kontrol transport tersembunyi, cincin progres aktif.
-            Assert.Equal(264, vm.SurfaceWidth);
-            Assert.Equal(52, vm.SurfaceHeight);
+            Assert.Equal(216, vm.SurfaceWidth);
+            Assert.Equal(56, vm.SurfaceHeight);
             Assert.True(surface.FindControl<Grid>("Part_PillMedia")!.IsEffectivelyVisible);
             Assert.Equal("Album track", surface.FindControl<TextBlock>("Part_PillTitle")!.Text);
             Assert.False(surface.FindControl<Button>("Part_PlayPause")!.IsEffectivelyVisible);
@@ -279,7 +279,7 @@ public sealed class DynamicIslandInteractionTests : LocalizationRuntimeTestBase
             vm.IsPointerInside = true;
             window.Width = vm.SurfaceWidth;
             window.UpdateLayout();
-            Assert.Equal(352, vm.SurfaceWidth);
+            Assert.Equal(394, vm.SurfaceWidth);
             Assert.True(surface.FindControl<Button>("Part_PlayPause")!.IsEffectivelyVisible);
             Assert.Equal(24, surface.FindControl<Button>("Part_PlayPause")!.Bounds.Height);
         }
@@ -287,16 +287,15 @@ public sealed class DynamicIslandInteractionTests : LocalizationRuntimeTestBase
     }
 
     [Fact]
-    public void CollapsedPillAndExpandedPanelUseRoundedRectangleRadius()
+    public void CollapsedPillUsesFullCapsuleAndExpandedPanelUsesCardRadius()
     {
         var vm = new DynamicIslandViewModel { IsExpanded = false, IsLine = false };
-        Assert.InRange(vm.CornerRadius, 8, 14);
-        Assert.True(vm.CornerRadius < vm.SurfaceHeight / 2);
+        Assert.Equal(vm.SurfaceHeight / 2, vm.CornerRadius);
         vm.Track = new BMachine.UI.Services.IslandTrack("radius", "Example", "Artist", TimeSpan.FromSeconds(1),
             TimeSpan.FromMinutes(1), true, false, true, true, true);
-        Assert.InRange(vm.CornerRadius, 8, 14);
+        Assert.Equal(28, vm.CornerRadius);
         vm.IsExpanded = true;
-        Assert.InRange(vm.CornerRadius, 12, 18);
+        Assert.Equal(22, vm.CornerRadius);
         Assert.True(vm.CornerRadius < vm.SurfaceHeight / 2);
     }
 
@@ -317,6 +316,15 @@ public sealed class DynamicIslandInteractionTests : LocalizationRuntimeTestBase
             Assert.True(surface.FindControl<IslandKaraokeText>("Part_PillLyric")!.IsEffectivelyVisible);
             Assert.False(surface.FindControl<TextBlock>("Part_PillTitle")!.IsEffectivelyVisible);
             Assert.StartsWith(new string('A', 60), surface.FindControl<IslandKaraokeText>("Part_PillLyric")!.Text);
+
+            // Efek karaoke tetap aktif di pill: isi warna maju mengikuti posisi lagu.
+            var pillLyric = surface.FindControl<IslandKaraokeText>("Part_PillLyric")!;
+            vm.Track = vm.Track with { Position = TimeSpan.FromSeconds(6) };
+            window.UpdateLayout();
+            Assert.InRange(pillLyric.Progress, 0.05, 0.95);
+            Assert.True(pillLyric.FilledCharacters > 0);
+            Assert.Equal(vm.PillLyricProgress, pillLyric.Progress);
+
             vm.ToggleExpanded();
             vm.DailyPage = "media";
             window.Width = vm.SurfaceWidth;
@@ -345,11 +353,10 @@ public sealed class DynamicIslandInteractionTests : LocalizationRuntimeTestBase
             window.UpdateLayout();
             var lyric = surface.FindControl<IslandKaraokeText>("Part_PillLyric")!;
             Assert.True(lyric.IsEffectivelyVisible);
-            Assert.True(lyric.Bounds.Width >= 140, $"lyric column width {lyric.Bounds.Width:0.#}");
+            Assert.True(lyric.Bounds.Width >= 130, $"lyric column width {lyric.Bounds.Width:0.#}");
             Assert.False(surface.FindControl<TextBlock>("Part_PillTitle")!.IsEffectivelyVisible);
-            // Tidak ada lagi chevron / tombol buka pemutar di pill.
-            Assert.Null(surface.GetVisualDescendants().OfType<Button>()
-                .FirstOrDefault(b => b.IsEffectivelyVisible && ToolTip.GetTip(b) is string tip && tip.Contains("pemutar lengkap")));
+            // Aeri: saat pointer di luar, seluruh kontrol (termasuk expand) disembunyikan.
+            Assert.False(surface.FindControl<StackPanel>("Part_PillControls")!.IsEffectivelyVisible);
 
             // Cincin progres di sekeliling sampul (pola Aeri) menggantikan garis bawah; ikut progres lagu.
             var ring = surface.FindControl<IslandCoverRing>("Part_PillRing")!;
@@ -376,7 +383,8 @@ public sealed class DynamicIslandInteractionTests : LocalizationRuntimeTestBase
             window.Show();
             Assert.True(surface.FindControl<IslandKaraokeText>("Part_PillLyric")!.IsEffectivelyVisible);
             Assert.Equal("First line", surface.FindControl<IslandKaraokeText>("Part_PillLyric")!.Text);
-            Assert.Equal("Second line", surface.FindControl<TextBlock>("Part_PillNextLyric")!.Text);
+            Assert.Null(surface.FindControl<TextBlock>("Part_PillNextLyric"));
+            Assert.Equal(1, vm.PillLyricLines);
         }
         finally { window.Close(); }
     }
@@ -911,13 +919,13 @@ public sealed class DynamicIslandInteractionTests : LocalizationRuntimeTestBase
             Assert.True(lyric.IsEffectivelyVisible);
             Assert.False(title.IsEffectivelyVisible);
             Assert.False(controls.IsEffectivelyVisible);
-            Assert.Equal(264, vm.SurfaceWidth);
+            Assert.Equal(216, vm.SurfaceWidth);
 
-            // Hover: pill melebar, teks berganti ke judul/artis, kontrol transport muncul (pola Aeri gambar #2).
+            // Hover: pill melebar ke ukuran Aeri, teks berganti ke judul/artis, kontrol transport muncul.
             vm.IsPointerInside = true;
             window.Width = vm.SurfaceWidth;
             window.UpdateLayout();
-            Assert.Equal(352, vm.SurfaceWidth);
+            Assert.Equal(394, vm.SurfaceWidth);
             Assert.False(lyric.IsEffectivelyVisible);
             Assert.True(title.IsEffectivelyVisible);
             Assert.True(controls.IsEffectivelyVisible);
@@ -928,7 +936,7 @@ public sealed class DynamicIslandInteractionTests : LocalizationRuntimeTestBase
             vm.IsPointerInside = false;
             window.Width = vm.SurfaceWidth;
             window.UpdateLayout();
-            Assert.Equal(264, vm.SurfaceWidth);
+            Assert.Equal(216, vm.SurfaceWidth);
             Assert.True(lyric.IsEffectivelyVisible);
             Assert.False(controls.IsEffectivelyVisible);
         }
@@ -973,17 +981,18 @@ public sealed class DynamicIslandInteractionTests : LocalizationRuntimeTestBase
         vm.Track = new IslandTrack("hover-play", "Lagu", "Artis", TimeSpan.FromSeconds(5),
             TimeSpan.FromMinutes(3), true, false, true, true, true);
         Assert.True(vm.IsTrackPlaying);
-        Assert.Equal(264, vm.SurfaceWidth);
+        Assert.Equal(216, vm.SurfaceWidth);
         vm.PointerEntered(Now);
         Assert.True(vm.IsPointerInside);
         Assert.False(vm.IsExpanded);
-        Assert.Equal(352, vm.SurfaceWidth);
+        Assert.Equal(394, vm.SurfaceWidth);
         vm.PointerExited(Now);
-        Assert.Equal(264, vm.SurfaceWidth);
-        // Lagu jeda: hover kembali membuka panel seperti biasa.
+        Assert.Equal(216, vm.SurfaceWidth);
+        // Lagu jeda tetap berupa pill; hover hanya menampilkan kontrol, bukan membuka panel.
         vm.Track = vm.Track with { Playing = false };
         vm.PointerEntered(Now.AddSeconds(1));
-        Assert.True(vm.IsExpanded);
+        Assert.False(vm.IsExpanded);
+        Assert.Equal(394, vm.SurfaceWidth);
     }
 
     [AvaloniaFact]
